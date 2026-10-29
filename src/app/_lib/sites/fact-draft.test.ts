@@ -11,6 +11,8 @@ import { useStoreBackend } from "@/app/_lib/testing/store-backend";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { confirmFacts, loadFactsGate, type FactsGateDeps } from "@/app/_lib/accounts/fact-confirm";
 import { draftPending } from "@/app/_lib/accounts/fact-confirm-gate";
+import { publishStore } from "@/app/_lib/publish/store";
+import { unpublishTenant } from "@/app/_lib/publish/publish";
 import { filesAttestationStore, recordConfirmation, type AttestationStore } from "./attestations";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
 import { draftIsCurrent, factDraftStatus, promoteFactDraft, type DraftPromoteDeps } from "./fact-draft";
@@ -52,6 +54,7 @@ let roots: StoreRoots;
 let store: AttestationStore;
 let sent: EmailMessage[];
 let state: SubscriptionState;
+let savedPublishDir: string | undefined;
 
 useStoreBackend();
 
@@ -59,6 +62,8 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-fact-draft-"));
   roots = { prospectsRoot: join(dir, "prospects"), sitesRoot: join(dir, "sites") };
   store = filesAttestationStore(join(dir, "facts"));
+  savedPublishDir = process.env.NORTHLIGHT_PUBLISH_DIR;
+  process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
   sent = [];
   state = "active";
   setProviders({
@@ -71,7 +76,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => {
+  rmSync(dir, { recursive: true, force: true });
+  if (savedPublishDir === undefined) delete process.env.NORTHLIGHT_PUBLISH_DIR;
+  else process.env.NORTHLIGHT_PUBLISH_DIR = savedPublishDir;
+});
 
 const baseFacts = () => BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
 const proof = () => parseFixtureProof(readFileSync(join(VANDENBERG, "proof.json"), "utf8"), join(VANDENBERG, "proof.json"));
@@ -235,6 +244,35 @@ describe("a paid fact edit: draft, confirm against the draft, promote", () => {
     await saveProspect({ ...record, facts: { ...record.facts, hours: { ...record.facts.hours, sat: "closed" } } }, roots);
     expect(await loadFactsGate(slug, gateDeps())).toEqual({ kind: "unavailable", reason: "site_out_of_date" });
     expect(await promoteFactDraft(slug, promoteDeps())).toEqual({ kind: "refused", reason: "draft_stale" });
+  });
+});
+
+describe("a canceled tenant taken offline stays offline (ADR-0041 decision 7)", () => {
+  it("confirm and promote swap the served version only; the publish status stays off live", async () => {
+    state = "canceled";
+    const slug = "offline-roofing";
+    await paidAndLive(slug);
+    const publish = publishStore();
+    await publish.setState(slug, { status: "live", publishedAt: "2026-10-01T12:00:00.000Z" });
+    expect(await unpublishTenant(slug, "canceled", "billing", { store: publish })).toBe("unpublished");
+    const offline = await publish.state(slug);
+    expect(offline.status).toBe("offboarding");
+
+    const live = (await readServedSite(slug, roots))!;
+    await operatorEdits(slug);
+    expect(await regenerateSite(slug, regenerateDeps())).toMatchObject({ kind: "drafted" });
+    const newVersion = factsDigest(edited());
+    expect(await confirmFacts(slug, { factsVersion: newVersion, attested: true, accountId: ACCOUNT }, gateDeps())).toEqual({
+      ok: true,
+      published: "promoted",
+    });
+
+    // The served version moved to the confirmed draft; the tenant was not republished.
+    const swapped = (await readServedSite(slug, roots))!;
+    expect(swapped.ref).not.toBe(live.ref);
+    expect(swapped.inputs?.factsSha256).toBe(newVersion);
+    expect(await publish.state(slug)).toEqual(offline);
+    expect((await publish.latestEvent(slug, "publish"))).toBeNull();
   });
 });
 
