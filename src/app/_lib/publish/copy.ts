@@ -1,3 +1,5 @@
+import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
+
 /**
  * The owner's publish lines on /account (ADR-0034). Plain and short, one fact
  * each, and none says more than the code did: a refusal says nothing went
@@ -32,6 +34,8 @@ export const PUBLISH_LINES = Object.freeze({
   test_mode: "A test plan can't publish. Your site stays at the private link.",
   plan_paused: "Your plan is paused, so your site can't go public yet. It stays at the private link.",
   facts_unconfirmed: "Confirm the facts on your site first.",
+  // Issue #54: the same line checkout uses.
+  no_phone: NO_PHONE_LINE,
   no_site: "Your site can't publish right now. Nothing went public.",
   facts_changed: "Your business facts changed since this site was built, so it can't publish yet. Nothing went public.",
   qa_blocked: "A check found something to fix before your site can go public. Nothing went public.",

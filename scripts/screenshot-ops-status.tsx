@@ -91,6 +91,7 @@ function prospect(seed: Seed): ProspectRow {
     previewLink: { status: "ready", url: `https://${seed.slug}.customerready.app/?k=example` },
     subscriptionState: seed.sub.state,
     record: "record",
+    phoneOnFile: true,
     error: null,
   };
 }

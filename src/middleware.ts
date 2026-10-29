@@ -232,44 +232,75 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return isIconFilePath(url.pathname) ? NextResponse.next() : refuse(false);
   }
 
-  if (isControlHost(host)) {
-    // Stock bytes serve on a tenant host only, behind that tenant's gate.
-    // Refused here by construction, not by the absence of a control route.
-    if (isMediaPath(url.pathname)) return refuse(false);
-    // The quote form posts to its own tenant host only (ADR-0028, LF6).
-    if (isLeadPath(url.pathname)) return refuse(false);
-    if (isControlPublicAsset(url.pathname) || url.pathname === PRODUCT_OG_IMAGE_PATH) {
-      // A `public/` file (the logo, the marketing shots, icons), or the share
-      // image: served as it is. Control host only; a tenant host never reaches
-      // this branch, so its pages and its `/_media` stay behind the preview gate.
-      const res = NextResponse.next();
-      if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
-      return res;
-    }
-    const ops = isOpsPath(url.pathname);
-    const samplePage = isSamplePagePath(url.pathname);
-    url.pathname = `/control${url.pathname}`;
-    const res = NextResponse.rewrite(url);
-    // The deployment address is a viewing convenience, never the canonical
-    // home. Once a product domain exists this address would duplicate it in
-    // search, and nothing served on a vercel.app host is ever meant to be
-    // indexed. CONTROL_DOMAIN and localhost carry no such header.
+  if (isControlHost(host)) return withControlSecurityHeaders(controlHost(url, host));
+
+  return tenantOrDomain(req, url, host);
+}
+
+/**
+ * Issue #57: every control-host response this middleware answers carries
+ * `X-Content-Type-Options: nosniff` and a `strict-origin-when-cross-origin`
+ * referrer policy, and none may be framed: `frame-ancestors 'none'` and
+ * `X-Frame-Options: DENY`, so a sign-in, checkout or ops page can never sit
+ * in another site's frame. The issue names /account, /checkout, /claim,
+ * /confirm and /ops at least; no control page has a reason to be framed, so
+ * the rule covers them all. Set here because `next.config.ts` headers match
+ * before the `/control` rewrite (see its comment). No script CSP yet: Vercel
+ * Analytics and the Stripe redirects need checking first. Tenant hosts are
+ * out of scope. `/api`, `/_next/static` and `/_vercel` sit outside this
+ * middleware's matcher, so Vercel Analytics' script is untouched.
+ */
+export const CONTROL_SECURITY_HEADERS: Readonly<Record<string, string>> = Object.freeze({
+  "Content-Security-Policy": "frame-ancestors 'none'",
+  "X-Frame-Options": "DENY",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+});
+
+export function withControlSecurityHeaders(res: NextResponse): NextResponse {
+  for (const [name, value] of Object.entries(CONTROL_SECURITY_HEADERS)) res.headers.set(name, value);
+  return res;
+}
+
+function controlHost(url: URL, host: string): NextResponse {
+  // Stock bytes serve on a tenant host only, behind that tenant's gate.
+  // Refused here by construction, not by the absence of a control route.
+  if (isMediaPath(url.pathname)) return refuse(false);
+  // The quote form posts to its own tenant host only (ADR-0028, LF6).
+  if (isLeadPath(url.pathname)) return refuse(false);
+  if (isControlPublicAsset(url.pathname) || url.pathname === PRODUCT_OG_IMAGE_PATH) {
+    // A `public/` file (the logo, the marketing shots, icons), or the share
+    // image: served as it is. Control host only; a tenant host never reaches
+    // this branch, so its pages and its `/_media` stay behind the preview gate.
+    const res = NextResponse.next();
     if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
-    // ADR-0008 decision 4 parity for the operator console (compliance F4,
-    // 2026-09-22): noindex and no-store ride every /ops response, admitted or
-    // refused. Set here, on the browser path and the control host only,
-    // because `next.config.ts` headers match the path before this rewrite and
-    // on every host, so the `/control/ops` rule that used to live there never
-    // matched anything (security review 2026-09-28, L2). Each ops route
-    // handler still sets both itself; this is the floor under the pages.
-    if (ops) {
-      res.headers.set("X-Robots-Tag", "noindex, nofollow");
-      res.headers.set("Cache-Control", "no-store, private");
-    }
-    if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
+  const ops = isOpsPath(url.pathname);
+  const samplePage = isSamplePagePath(url.pathname);
+  url.pathname = `/control${url.pathname}`;
+  const res = NextResponse.rewrite(url);
+  // The deployment address is a viewing convenience, never the canonical
+  // home. Once a product domain exists this address would duplicate it in
+  // search, and nothing served on a vercel.app host is ever meant to be
+  // indexed. CONTROL_DOMAIN and localhost carry no such header.
+  if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  // ADR-0008 decision 4 parity for the operator console (compliance F4,
+  // 2026-09-22): noindex and no-store ride every /ops response, admitted or
+  // refused. Set here, on the browser path and the control host only,
+  // because `next.config.ts` headers match the path before this rewrite and
+  // on every host, so the `/control/ops` rule that used to live there never
+  // matched anything (security review 2026-09-28, L2). Each ops route
+  // handler still sets both itself; this is the floor under the pages.
+  if (ops) {
+    res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    res.headers.set("Cache-Control", "no-store, private");
+  }
+  if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  return res;
+}
 
+async function tenantOrDomain(req: NextRequest, url: URL, host: string): Promise<NextResponse> {
   // Not the control host: the product's icon is not this site's icon. A
   // tenant page names its own in a <link rel="icon">, which browsers use in
   // preference to /favicon.ico; a browser that asks here anyway gets the plain

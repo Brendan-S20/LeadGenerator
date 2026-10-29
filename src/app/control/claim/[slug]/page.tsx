@@ -18,6 +18,7 @@ import {
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
+import { callablePhone, NO_PHONE_CLAIM_LINE } from "@/app/_lib/accounts/phone-gate";
 
 /**
  * /claim/<slug>. Reachable from the preview's owner block (the injection
@@ -86,6 +87,8 @@ export default async function ClaimPage({
   const subscription = await loadSubscription(slug);
   const facts = prospect.facts;
   const boundAction = requestMagicLinkAction.bind(null, slug, token);
+  // Issue #54: a call-only site needs a phone. Without one, no form renders and the page says why.
+  const phoneMissing = callablePhone(facts) === null;
 
   return (
     <main className="claim np-container-narrow">
@@ -161,9 +164,31 @@ export default async function ClaimPage({
         </p>
       ) : null}
 
-      {errorMessage(q.error, q.retry)}
+      {phoneMissing ? (
+        <p className="np-body np-card no-phone" role="status">
+          {NO_PHONE_CLAIM_LINE}
+        </p>
+      ) : (
+        <ClaimForm action={boundAction} error={q.error} retry={q.retry} />
+      )}
+    </main>
+  );
+}
 
-      <form className="claim-form np-card" action={boundAction}>
+function ClaimForm({
+  action,
+  error,
+  retry,
+}: {
+  action: (formData: FormData) => void | Promise<void>;
+  error: string | undefined;
+  retry: string | undefined;
+}) {
+  return (
+    <>
+      {errorMessage(error, retry)}
+
+      <form className="claim-form np-card" action={action}>
         <div className="np-field">
           <label htmlFor="email">{EMAIL_ASK_LABEL}</label>
           <input
@@ -180,7 +205,7 @@ export default async function ClaimPage({
           {SEND_LINK_BUTTON}
         </button>
       </form>
-    </main>
+    </>
   );
 }
 
@@ -195,7 +220,9 @@ function errorMessage(error: string | undefined, retry?: string) {
         ? "This site is already claimed under a different email. If that's a mistake, contact us."
         : error === "unknown_slug"
           ? "There is no site to claim at this link."
-          : "Something went wrong. Try again.";
+          : error === "no_phone"
+            ? NO_PHONE_CLAIM_LINE
+            : "Something went wrong. Try again.";
   return (
     <p className="np-error" role="alert">
       {text}
@@ -232,4 +259,5 @@ const CSS = `
 .sent h2{margin:0 0 6px}
 .already{margin-top:16px}
 .claim-form{margin-top:24px}
+.no-phone{margin-top:24px;padding:16px 18px;font-weight:700}
 `;

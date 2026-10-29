@@ -40,6 +40,8 @@ const REFUSED: Readonly<Record<RegenerateRefusal, string>> = {
     "Refused before any model call. This tenant has paid, and the owner has not confirmed the facts on record now. Ask the owner to confirm them on the account page, then regenerate (KK6-F5).",
   facts_confirm_unavailable:
     "Refused before any model call. This tenant has paid, and its subscription or fact confirmations could not be read, so the facts cannot be shown to be confirmed (KK6-F5). Try again when the store answers.",
+  fixture_replay_unchanged:
+    "Refused: this regenerate ran on the fixture replay channel, which serves the recorded demo fixture's copy for every tenant, and it came out identical to the live site. Replay cannot change copy or brand, so regenerating again here will not fix wrong names or text on the live site. Set ANTHROPIC_API_KEY, MODEL_PLAN and MODEL_WRITE so regenerate uses the live model, then regenerate. The live site was not changed and no one was told. The discarded attempt is recorded below.",
 };
 
 const FIXED: Readonly<Record<string, string>> = {
@@ -145,6 +147,8 @@ export function generationBanner(q: GenerationQuery): string | null {
   if (gen.startsWith("refused_")) {
     const reason = gen.slice("refused_".length);
     if (!(REGENERATE_REFUSALS as readonly string[]).includes(reason)) return null;
+    // Built, then refused (#114): its own line says what was recorded.
+    if (reason === "fixture_replay_unchanged") return REFUSED[reason];
     return `${REFUSED[reason as RegenerateRefusal]} Nothing was changed and nothing was spent.`;
   }
   return FIXED[gen] ?? null;

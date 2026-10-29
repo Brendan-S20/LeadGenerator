@@ -293,7 +293,7 @@ describe("something served: build beside it, swap only on a clean gate (decision
     expect(await readFailure(slug, roots)).toBeNull();
   });
 
-  it("byte-equal to what is served: discarded as unchanged, nothing swapped", async () => {
+  it("byte-equal on fixture replay: refused with its own reason, recorded as unchanged, nothing swapped (#114)", async () => {
     const slug = "same-roofing";
     await seed(slug);
     expect((await requestSite(slug, { roots })).status).toBe("ready");
@@ -301,11 +301,53 @@ describe("something served: build beside it, swap only on a clean gate (decision
     modelCalls = 0;
     const spy = newSpy();
     const outcome = await regenerateSite(slug, deps(spy));
-    expect(outcome).toMatchObject({ kind: "discarded", reason: "unchanged", blockers: 0 });
+    expect(outcome).toMatchObject({ kind: "refused", reason: "fixture_replay_unchanged", recorded: { ms: expect.any(Number) } });
+    // The recorded spend rides on the refusal so the caller can audit it (ADR-0024 condition 2).
+    expect(outcome.kind === "refused" ? outcome.recorded?.costUsd : undefined).toBeCloseTo(modelCalls * CALL_COST, 6);
     expect(modelCalls).toBeGreaterThan(0);
     expect(spy.promotes).toHaveLength(0);
     expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
-    expect((await readRegenerateDiscard(slug, roots))?.reason).toBe("unchanged");
+    const discard = await readRegenerateDiscard(slug, roots);
+    expect(discard?.reason).toBe("unchanged");
+    expect(discard?.detail).toContain("fixture-replay");
+    expect(discard?.detail).toContain("ANTHROPIC_API_KEY");
+  });
+
+  // The live model is stood in for by the replay's bytes under the "api" label:
+  // the decision under test is keyed on the channel, not on what wrote the copy.
+  const asLiveChannel = (spy: Spy, build?: RegenerateDeps["build"]): RegenerateDeps =>
+    deps(spy, {
+      channel: () => "api",
+      build: async (req) => {
+        spy.builds += 1;
+        return (build ?? buildCandidate)({ ...req, channel: "fixture-replay" });
+      },
+    });
+
+  it("byte-equal on the live channel: still discarded as unchanged, not refused", async () => {
+    const slug = "same-live-roofing";
+    await seed(slug);
+    expect((await requestSite(slug, { roots })).status).toBe("ready");
+    const before = await readServedSite(slug, roots);
+    const spy = newSpy();
+    const outcome = await regenerateSite(slug, asLiveChannel(spy));
+    expect(outcome).toMatchObject({ kind: "discarded", reason: "unchanged", blockers: 0 });
+    expect(spy.builds).toBe(1);
+    expect(spy.promotes).toHaveLength(0);
+    expect((await readServedSite(slug, roots))?.ref).toBe(before?.ref);
+    expect((await readRegenerateDiscard(slug, roots))?.detail).toBe("the candidate's pages are byte-equal to the served pages");
+  });
+
+  it("a candidate that differs on the live channel is swapped in as before", async () => {
+    const slug = "differs-live-roofing";
+    await seed(slug);
+    await serve(slug, notDerived("heritage", slug));
+    const before = await readServedSite(slug, roots);
+    const spy = newSpy();
+    const outcome = await regenerateSite(slug, asLiveChannel(spy));
+    expect(outcome).toMatchObject({ kind: "promoted", claimed: false });
+    expect(spy.promotes).toHaveLength(1);
+    expect((await readServedSite(slug, roots))?.ref).not.toBe(before?.ref);
   });
 
   it("stale: another version swapped in first, so the candidate is discarded and never retried", async () => {
@@ -562,7 +604,8 @@ describe("(d) the notice sends only on promoted (decision 5)", () => {
     const same = "claimed-same-roofing";
     await seed(same);
     await serve(same, notDerived("heritage", same));
-    expect(await regenerateSite(same, deps(newSpy(), claimed))).toMatchObject({ kind: "discarded", reason: "unchanged" });
+    // On fixture replay that is refused (#114), and still tells no one.
+    expect(await regenerateSite(same, deps(newSpy(), claimed))).toMatchObject({ kind: "refused", reason: "fixture_replay_unchanged", recorded: { ms: expect.any(Number) } });
 
     // qa_failed: the served-bytes gate refuses.
     const failing = "claimed-gate-roofing";

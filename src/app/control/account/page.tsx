@@ -2,6 +2,7 @@ import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
+import { callablePhone } from "@/app/_lib/accounts/phone-gate";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
 import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
@@ -130,6 +131,8 @@ export default async function AccountPage({
   const saleHold: SaleHold | null = choosable ? await saleHoldOf(session.slug) : null;
   const heldLine = saleHold?.held ? heldLineOf(saleHold) : null;
   const factsGate: FactsGate = choosable && heldLine === null ? await loadFactsGate(session.slug) : { kind: "off" };
+  // Issue #54: where a plan could be chosen, or the site could publish, the phone first.
+  const phoneMissing = callablePhone(prospect?.facts) === null;
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
   // Issue #52: a cancel the owner scheduled, read from the same provider read.
   const cancelScheduledLine = scheduledCancelLine(read, new Date(), timeZone);
@@ -211,6 +214,7 @@ export default async function AccountPage({
       signOutAction={signOutAction}
       factsGate={factsGate}
       heldLine={heldLine}
+      phoneMissing={choosable && phoneMissing}
       paymentConfirming={confirming}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}

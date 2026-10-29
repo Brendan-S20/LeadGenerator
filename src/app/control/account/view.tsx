@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
+import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
 import {
   ACCOUNT_PRIVATE_LINK_LINE,
   CANCEL_BUTTON_FINE_PRINT,
@@ -89,6 +90,12 @@ export interface AccountViewProps {
    */
   readonly heldLine?: string | null;
   /**
+   * Issue #54: the tenant's confirmed facts have no phone a customer could
+   * call. Set, the plans render without buttons under `NO_PHONE_LINE`, as
+   * checkout and publish both refuse.
+   */
+  readonly phoneMissing?: boolean;
+  /**
    * Back from Stripe's success page before the webhook landed (`paymentConfirming`
    * in `./confirming.ts`): `page.tsx` puts the confirming line in the status
    * card, and no confirm step and no plan render, so nothing can start a
@@ -136,6 +143,7 @@ export function AccountView({
   confirmFactsAction,
   reportFactsAction,
   heldLine,
+  phoneMissing,
   paymentConfirming,
   leadCounts,
   changeRequests,
@@ -230,7 +238,12 @@ export function AccountView({
       {choosable && !held && (
         <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
-          {plansOpen ? (
+          {phoneMissing ? (
+            <>
+              <p className="np-body plans-wait no-phone">{NO_PHONE_LINE}</p>
+              <TierLadder />
+            </>
+          ) : plansOpen ? (
             <TierLadder onAction={chooseTierAction} sale={tierSale} />
           ) : (
             <>
@@ -369,6 +382,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   checkout_not_open: checkoutNotOpenLine(),
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
+  // Issue #54: checkout refused a tenant with no phone.
+  no_phone: NO_PHONE_LINE,
   // Issue #52: Stripe refuses a cancel at period end while invoice items wait to be billed (L6).
   cancel_pending_charges: CANCEL_PENDING_CHARGES_LINE,
   // docs/03 INV-28, sprint hh ruling, portal failure A: every refusal and error, the live gate included.

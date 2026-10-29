@@ -113,6 +113,12 @@ export interface NeedsAttentionView {
    * compiles without it.
    */
   readonly factCorrections?: AttentionGroup;
+  /**
+   * Issue #54: tenants whose confirmed facts have no phone a customer could
+   * call. Claim, checkout and publish refuse each one. Optional only so a
+   * hand-built view still compiles without it.
+   */
+  readonly noPhone?: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /**
    * Open owner change requests one business day or less from due, or past it
@@ -342,6 +348,24 @@ export function openForLabel(reportedAt: string, now: Date): string {
   if (hours < 1) return "open under an hour";
   if (hours < 48) return `open ${hours} hour${hours === 1 ? "" : "s"}`;
   return `open ${Math.floor(hours / 24)} days`;
+}
+
+/**
+ * Issue #54: every readable record with no phone a customer could call. A
+ * surface, not an actuator: it says what refuses and what clears it.
+ */
+export function noPhoneGroup(prospects: readonly ProspectRow[]): AttentionGroup {
+  const rows: AttentionRow[] = prospects
+    .filter((p) => p.record === "record" && p.phoneOnFile === false)
+    .map((p) => ({
+      slug: p.slug,
+      primary: p.businessName ? `${p.businessName}, ${p.slug}` : p.slug,
+      secondary: `No phone a customer could call in the confirmed facts (plan: ${p.subscriptionState}). Claim, checkout and publish refuse this tenant until one is added.`,
+      at: null,
+      href: `/ops/prospects/${p.slug}`,
+      cli: "add the owner's business phone to the facts, have it confirmed (ADR-0003), then regenerate",
+    }));
+  return { modeled: true, rows };
 }
 
 async function factCorrectionsGroup(
@@ -636,6 +660,8 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
         })();
   const factCorrections = await factCorrectionsGroup(prospects, correctionsRead, now);
 
+  const noPhone = noPhoneGroup(prospects);
+
   const changeRequestsDue = await changeRequestsDueGroup(now, deps.changeRequestsOpen ?? ((at) => listOpenChangeRequests({ now: at })));
 
   const groups = [
@@ -647,6 +673,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     ownerLedger,
     stockTakedown,
     factCorrections,
+    noPhone,
     changeRequestsDue,
     unnotified,
   ];
@@ -659,6 +686,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     ownerLedger,
     stockTakedown,
     factCorrections,
+    noPhone,
     changeRequestsDue,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),

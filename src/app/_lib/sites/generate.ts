@@ -24,6 +24,7 @@ import {
   type ServedSite,
   type StoreRoots,
 } from "./store";
+import { alertProductionError } from "@/app/_lib/ops/error-alert";
 
 /**
  * Generate-on-request: the orchestration behind the sprint contract in
@@ -248,6 +249,8 @@ async function runGeneration(
       // Nothing is written to `pages.json`: a failed gate is a failed
       // generation, recorded as such.
       await writeFailure(slug, candidate.failure, roots);
+      // Issue #57: a failed generation reaches ops, at most once an hour.
+      await alertProductionError({ failure: "generation", route: "/sites/generate", slug, error: "qa_failed" });
       return { status: "failed", failure: candidate.failure };
     }
 
@@ -263,6 +266,7 @@ async function runGeneration(
       at: new Date().toISOString(),
     };
     await writeFailure(slug, failure, roots);
+    await alertProductionError({ failure: "generation", route: "/sites/generate", slug, error: err });
     return { status: "failed", failure };
   }
 

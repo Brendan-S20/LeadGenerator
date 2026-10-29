@@ -2,12 +2,14 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { PAUSE_UNKNOWN, pauseOf, type PauseRead } from "@/app/_lib/accounts/tenant-state";
+import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
 import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { PUBLISH_LIVE, PUBLISH_TEST_MODE_ALLOWED } from "@/app/control/_components/launch-flags";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
 import { publishStore, type PublishStore } from "./store";
+import { alertProductionError } from "@/app/_lib/ops/error-alert";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -53,6 +55,7 @@ export type PublishRefusal =
   | "test_mode"
   | "plan_paused"
   | "facts_unconfirmed"
+  | "no_phone"
   | "no_site"
   | "facts_changed"
   | "review_needed"
@@ -75,6 +78,8 @@ export interface PublishDeps {
   readonly factsGate?: (slug: string) => Promise<FactsGate>;
   /** Omitted, `pauseOf`: the provider's own read. */
   readonly pause?: (slug: string) => Promise<PauseRead>;
+  /** Omitted, `tenantHasPhone` over the confirmed facts (issue #54). */
+  readonly hasPhone?: (slug: string) => Promise<boolean>;
   readonly now?: () => Date;
 }
 
@@ -124,6 +129,8 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
 
     const gate = await (deps.factsGate ?? ((s: string) => loadFactsGate(s)))(slug);
     if (!checkoutAllowed(gate)) return refuse("facts_unconfirmed");
+    // Issue #54: a call-only site with no phone a customer could call never goes public.
+    if (!(await (deps.hasPhone ?? ((s: string) => tenantHasPhone(s)))(slug))) return refuse("no_phone");
 
     const source = deps.source ?? defaultPublishSource();
     const read = await readPublishable(slug, source);
@@ -143,7 +150,9 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     await store.setState(slug, { status: "live", publishedAt });
     await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
     return { ok: true, publishedAt, ref: site.ref };
-  } catch {
+  } catch (err) {
+    // Issue #57: a publish that threw (never a refusal) reaches ops, at most once an hour.
+    await alertProductionError({ failure: "publish", route: "/publish", slug, error: err });
     return refuse("unavailable");
   }
 }
@@ -187,7 +196,8 @@ export async function unpublishTenant(
     await store.setState(slug, { status: STATUS_FOR[cause] });
     await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
     return "unpublished";
-  } catch {
+  } catch (err) {
+    await alertProductionError({ failure: "unpublish", route: "/publish/unpublish", slug, error: err });
     return "failed";
   }
 }

@@ -277,6 +277,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           note="An owner said a fact on their site is wrong (L10-kk2). That tenant cannot pick a plan until the report is resolved. The note is the owner's own words, for you only; it never goes on a site. Correct the record and regenerate if it is right, then resolve with npm run facts:corrections, naming yourself. Either outcome asks the owner to confirm the facts again. Each row says how long the report has held checkout. Not modeled where the backend cannot read the fact tables."
         />
       ) : null}
+      {needsAttention.noPhone ? (
+        <AttentionTable
+          id="attn-no-phone"
+          title="No phone on file"
+          group={needsAttention.noPhone}
+          note="Launch is call-only (issue #54), so the phone is the only way a customer reaches the owner. Each tenant here has no valid US phone in its confirmed facts, and claim, checkout and publish all refuse it until one is added. Add the number the owner gives you, have it confirmed, then regenerate."
+          />
+        ) : null}
       {needsAttention.changeRequestsDue ? (
         <AttentionTable
           id="attn-change-requests"

@@ -41,6 +41,8 @@ function setup(opts: { record?: ProspectRecord; served?: ServedSite | null } = {
     source,
     subscription: async (s) => activePlan(s),
     factsGate: async () => ({ kind: "off" }),
+    // Issue #54: these tenants have a phone; no-phone-refusal.test.ts covers the refusal.
+    hasPhone: async () => true,
     pause: async () => null,
     now: () => AT,
     ...patch,
