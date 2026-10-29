@@ -117,8 +117,14 @@ export const LEAD_COUNT_LIVE = false as boolean;
  * `PUBLISH_HOLD_LINE`. The owner can still review the pages and confirm
  * them; the confirmation is recorded and counts once this turns on.
  * Turning it on is a reviewed commit that cites Brendan's go in the journal.
+ *
+ * On: Brendan's go in Leadership, 2026-10-28: "If it's safe and makes sense,
+ * let's do the PUBLISH_LIVE." At the flip, no tenant was published (three
+ * tenants, all `preview`, `published_at` null). Turning this on publishes
+ * nothing by itself: each site still goes public only through the ops
+ * Publish, one tenant at a time.
  */
-export const PUBLISH_LIVE = false as boolean;
+export const PUBLISH_LIVE = true as boolean;
 
 /**
  * ADR-0034. While false, a published site (on its customerready.app address
