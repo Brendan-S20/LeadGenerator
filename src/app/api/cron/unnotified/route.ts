@@ -8,6 +8,7 @@ import {
   statusOf,
 } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { withCronAlert } from "@/app/_lib/ops/error-alert";
 
 /**
  * `GET /api/cron/unnotified`, the scheduled B3 check (INV-14 B3, INV-2; INV-8
@@ -44,6 +45,11 @@ function refused(): Response {
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
+  // Issue #57: anything but a 200 (its 404 refusal aside) reaches ops, at most once an hour.
+  return withCronAlert("/api/cron/unnotified", () => run(req));
+}
+
+async function run(req: NextRequest): Promise<Response> {
   const deps = defaultUnnotifiedAlertDeps();
   if (!cronAuthorized(req.headers.get("authorization"), deps.env)) return refused();
   const outcome = await runUnnotifiedAlert(deps);
