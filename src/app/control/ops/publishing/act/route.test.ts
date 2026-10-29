@@ -199,8 +199,20 @@ describe("Publish", () => {
     shared.cookie = writeCookie;
   });
 
-  it("is refused while PUBLISH_LIVE is false (the real flag, through the real route), with one refused row and one audit row", async () => {
-    const res = await POST(actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }));
+  it("is refused while the launch hold is on (live: false injected), with one refused row and one audit row", async () => {
+    // PUBLISH_LIVE is true in this commit; inject live: false so the hold path
+    // stays covered. The real-flag-true path is the next test (hold lifted).
+    const deps: PublishWriteDeps = {
+      ...defaultPublishWriteDeps,
+      outreach: (slug, actor) =>
+        publishOutreach(slug, actor, {
+          live: false,
+          store,
+          source: stubSource({ record: clean, served: cleanServed }),
+          subscription: async (s) => emptySubscription(s),
+        }),
+    };
+    const res = await applyPublishWrite(actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }), gateFor(), deps);
     expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=refused_launch_hold`);
     expect(await store.state(SLUG)).toEqual({ status: "preview", publishedAt: null });
     expect(await store.latestEvent(SLUG)).toMatchObject({ action: "refused", result: "launch_hold", actor: `operator:${operatorId}` });
