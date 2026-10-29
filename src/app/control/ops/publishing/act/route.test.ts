@@ -249,7 +249,7 @@ describe("Publish", () => {
         return await publishOutreach(slug, actor, { live: true, store, source });
       },
       owner: (slug, actor) =>
-        publishSite(slug, actor, { live: true, store, source, subscription: async (s) => activePlan(s), factsGate: async () => ({ kind: "off" }), pause: async () => null }),
+        publishSite(slug, actor, { live: true, store, source, subscription: async (s) => activePlan(s), factsGate: async () => ({ kind: "off" }), hasPhone: async () => true, pause: async () => null }),
       ownerPhone: async () => true,
     };
     const res = await applyPublishWrite(actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }), gateFor(), deps);

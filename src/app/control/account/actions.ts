@@ -27,6 +27,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
+import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
 
 /**
@@ -64,6 +65,9 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   // false) reads nothing and refuses nothing.
   const factsRefusal = checkoutRefusal(await loadFactsGate(session.slug));
   if (factsRefusal) redirect(publicPath(`/account?error=${factsRefusal}`));
+
+  // Issue #54: launch is call-only, so a site with no phone a customer could call is not sold.
+  if (!(await tenantHasPhone(session.slug))) redirect(publicPath("/account?error=no_phone"));
 
   const subscription = await loadSubscription(session.slug);
   // past_due to active is a legal edge, but only for a paid invoice: a plan

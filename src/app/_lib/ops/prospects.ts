@@ -14,6 +14,7 @@ import { mintPreviewToken, previewSecret } from "@/app/_lib/preview-token";
 import { candidatesPath, InvalidSlugError } from "@/lib/pipeline/discover/store";
 import { subdirectoryNames } from "./dirs";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
+import { callablePhone } from "@/app/_lib/accounts/phone-gate";
 
 /**
  * One row per prospect record, assembled from the prospect store, the site
@@ -71,6 +72,12 @@ export interface ProspectRow {
   failure: { error: string; at: string } | null;
   previewLink: PreviewLink;
   subscriptionState: SubscriptionState;
+  /**
+   * Issue #54: whether the confirmed facts carry a phone a customer could
+   * call. Null when there is no readable record. False refuses claim,
+   * checkout and publish, and puts the tenant in the ops "No phone" group.
+   */
+  phoneOnFile: boolean | null;
   record: RecordState;
   /** Set when `facts.json` is unparseable, or when a slug has no record and no
    * candidates either. The row still renders, because one
@@ -126,6 +133,7 @@ async function row(slug: string, roots: OpsRoots, hasSecret: boolean): Promise<P
     vertical: await loadProspectVertical(slug, storeRoots),
     previewLink: await previewLink(slug, hasSecret),
     subscriptionState: subscription.state,
+    phoneOnFile: null as boolean | null,
     error: null as string | null,
   };
 
@@ -156,6 +164,7 @@ async function row(slug: string, roots: OpsRoots, hasSecret: boolean): Promise<P
     record: "record",
     businessName: record.facts.displayName,
     city: record.facts.city ?? null,
+    phoneOnFile: callablePhone(record.facts) !== null,
     ...(await generationFor(slug, storeRoots)),
   };
 }

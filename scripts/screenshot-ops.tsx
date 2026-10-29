@@ -209,6 +209,7 @@ const prospect: ProspectRow = {
   failure: null,
   previewLink: { status: "ready", url: "https://vandenberg-roofing.customerready.app/?k=token" },
   subscriptionState: "active",
+  phoneOnFile: true,
   record: "record",
   error: null,
 };

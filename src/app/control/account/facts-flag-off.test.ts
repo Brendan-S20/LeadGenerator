@@ -2,6 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // The off path, pinned by overriding the constant (it ships on since sprint
 // kk25): this file never relies on the module default.
+// Issue #54's phone gate passes here; no-phone-refusal.test.ts covers the refusal.
+vi.mock("@/app/_lib/accounts/phone-gate", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/accounts/phone-gate")>()),
+  tenantHasPhone: async () => true,
+}));
 vi.mock("@/app/_lib/accounts/fact-confirm-flag", () => ({ FACT_CONFIRM_STEP_ENABLED: false }));
 
 /**
