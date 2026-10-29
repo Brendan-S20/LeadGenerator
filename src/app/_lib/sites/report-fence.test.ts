@@ -69,6 +69,15 @@ const READERS: ReadonlySet<string> = new Set([
   // The ops read helpers.
   "src/app/_lib/ops/dashboard.ts",
   "src/app/control/ops/_components/dashboard-sections.tsx",
+  // Issue #99, ADR-0039: the operator resolves a report in the browser, and a
+  // fact edit may answer one. The edit rules, the write handler, the page's
+  // loader and its section; none plans, renders or serves a page.
+  "src/app/_lib/ops/fact-edit.ts",
+  "src/app/_lib/ops/fact-edit-write.ts",
+  "src/app/_lib/ops/fact-edit-view.ts",
+  "src/app/control/ops/prospects/[slug]/fact-edit-section.tsx",
+  // Its screenshot script seeds and resolves one report in a temp files store.
+  "scripts/screenshot-fact-edits.tsx",
 ]);
 
 /** Modules that read the report as behavior; a forbidden path may not import one. */
@@ -78,6 +87,9 @@ const BEHAVIOR_READERS: ReadonlySet<string> = new Set([
   "src/app/_lib/ops/dashboard.ts",
   "src/app/control/ops/_components/dashboard-sections.tsx",
   "src/app/control/account/actions.ts",
+  "src/app/_lib/ops/fact-edit.ts",
+  "src/app/_lib/ops/fact-edit-write.ts",
+  "src/app/_lib/ops/fact-edit-view.ts",
 ]);
 
 /** Where the report may never be read: planning, writing, gating, rendering, serving, generating, promoting. */

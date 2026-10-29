@@ -358,6 +358,14 @@ describe("no page is built from this store", () => {
     // The pricing lineup reads the same flag constant as its `fact_confirm`
     // condition, to tag "Written only from facts you confirm"; no store, no row.
     "app/_lib/billing/copy.ts",
+    // Issue #99, ADR-0039: the ops fact edit. The rules and the write handler
+    // resolve an owner's report (the browser replacement for the CLI); the
+    // page's loader reads the step's gate to say whether the owner's review
+    // holds; the edit ledger shares the facts root. None builds a page.
+    "app/_lib/ops/fact-edit.ts",
+    "app/_lib/ops/fact-edit-write.ts",
+    "app/_lib/ops/fact-edit-view.ts",
+    "app/_lib/ops/fact-edit-store.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {

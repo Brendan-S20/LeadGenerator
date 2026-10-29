@@ -7,6 +7,7 @@ import {
   validChangeRequestId,
   validChangeRequestInsert,
   validChangeRequestStatus,
+  validRecentLimit,
 } from "./change-requests";
 import type { ChangeRequestRow, ChangeRequestsTable } from "./types";
 
@@ -16,7 +17,7 @@ const isoOrNull = (s: string | null) => (s === null ? null : iso(s));
 const IdRow = z.object({ id: z.string() });
 
 const CHANGE_REQUEST_COLS =
-  "id, requested_by, summary, page_path, detail, status, requested_at, status_changed_at, created_at, tenants!inner(slug)";
+  "id, requested_by, summary, page_path, detail, status, requested_at, status_changed_at, created_at, closed_by_edit_id, tenants!inner(slug)";
 
 const ChangeRequestRaw = z.object({
   id: z.string(),
@@ -28,6 +29,7 @@ const ChangeRequestRaw = z.object({
   requested_at: Timestamp,
   status_changed_at: Timestamp.nullable(),
   created_at: Timestamp,
+  closed_by_edit_id: z.string().nullable(),
   tenants: z.object({ slug: z.string() }),
 });
 
@@ -45,6 +47,7 @@ function toRow(raw: z.infer<typeof ChangeRequestRaw>): ChangeRequestRow {
     requestedAt: iso(raw.requested_at),
     statusChangedAt: isoOrNull(raw.status_changed_at),
     createdAt: iso(raw.created_at),
+    closedByEditId: raw.closed_by_edit_id,
   };
 }
 
@@ -142,11 +145,32 @@ export function postgresChangeRequests(h: PgHelpers): ChangeRequestsTable {
         return raws.map(toRow);
       }),
 
-    updateStatus: (slug, id, statusInput, at) =>
+    listForOpsRecentDone: (limit) =>
+      run("changeRequests.listForOpsRecentDone", async () => {
+        const op = "changeRequests.listForOpsRecentDone";
+        const n = validRecentLimit(op, limit);
+        const raws = await rows(
+          op,
+          ChangeRequestRaw,
+          client
+            .from(CHANGE_REQUESTS_TABLE)
+            .select(CHANGE_REQUEST_COLS)
+            .eq("status", "done")
+            .order("status_changed_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(n),
+        );
+        return raws.map(toRow);
+      }),
+
+    updateStatus: (slug, id, statusInput, at, closedByEditId = null) =>
       run("changeRequests.updateStatus", async () => {
         const op = "changeRequests.updateStatus";
         const status = validChangeRequestStatus(op, statusInput);
         if (!validChangeRequestId(id)) return false;
+        if (closedByEditId !== null && !validChangeRequestId(closedByEditId)) {
+          throw new DbError("invalid_request", op, {}, "closedByEditId is not a uuid.");
+        }
         const tenantId = await tenantIdOrNull(op, slug);
         if (tenantId === null) return false;
         const changedAt = at.toISOString();
@@ -155,7 +179,8 @@ export function postgresChangeRequests(h: PgHelpers): ChangeRequestsTable {
           IdRow,
           client
             .from(CHANGE_REQUESTS_TABLE)
-            .update({ status, status_changed_at: changedAt })
+            // 0040's trigger holds the link rules; the column is sent only when set, so a status move never clears it.
+            .update(closedByEditId === null ? { status, status_changed_at: changedAt } : { status, status_changed_at: changedAt, closed_by_edit_id: closedByEditId })
             .eq("id", id)
             .eq("tenant_id", tenantId)
             .select("id"),

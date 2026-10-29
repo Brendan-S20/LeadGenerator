@@ -224,6 +224,13 @@ Sources by name: "own website", "State bar directory", "State insurance regulato
   (0023's `verified_source`). In postgres mode nothing resolves until 0023 is applied, and a
   state-neutral name is refused until 0031 is applied. Reports that do not name the area resolve as
   before and take no source.
+- **Fact edits and owner reports in the browser (issue #99, ADR-0039).** A write-capable operator
+  edits facts in the Facts section of `/ops/prospects/<slug>`: type the slug, pick where the facts
+  came from, save, then Regenerate. Before a claim only public facts are editable; after a claim
+  the edit names the owner's report, change request or contact, and the owner confirms the new facts
+  on their account page. Open owner reports resolve there too, with the source picker on a report
+  naming the practice area. `npm run facts:corrections` remains the fallback. In postgres mode edits
+  refuse until 0040 is applied.
 - **Old names.** Before 0031 the sources were "State Bar of Michigan directory", "DIFS licence
   lookup" and "LARA". Rows that carry them stay as stored and read as the new names. An old name
   given to `--verified-source` is taken as its new name, and only the new name is written.

@@ -42,6 +42,7 @@ import { fakePhotoTables, type FakeActionLogSeed } from "./photos-fake";
 import { fakeFactConfirmTables } from "./fact-confirm-fake";
 import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
+import { fakeFactEdits } from "./fact-edits-fake";
 import { fakeSiteOffers } from "./site-offers-fake";
 import { fakeTakedownRequests } from "./takedown-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
@@ -206,6 +207,7 @@ export interface FakeDb extends Db {
     | "factCorrections"
     | "siteLeads"
     | "changeRequests"
+    | "factEdits"
     | "tenantDomains"
     | "publishing"
     | "siteOffers"
@@ -991,7 +993,25 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
 
   const facts = fakeFactConfirmTables({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const leads = fakeSiteLeads({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) }, now);
-  const changeRequests = fakeChangeRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf }, now);
+  // 0040: the request link reads the edits, and the edits read the requests, each through a lookup.
+  let editLink: (id: string) => { tenantId: string; changeRequestId: string | null } | null = () => null;
+  const changeRequests = fakeChangeRequests(
+    { tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf, editLink: (id) => editLink(id) },
+    now,
+  );
+  const edits = fakeFactEdits({
+    tenantOrThrow,
+    tenantBySlug: (slug) => tenants.get(slug),
+    slugOf,
+    correctionTenant: async (id) => {
+      for (const tenant of tenants.values()) {
+        if ((await facts.factCorrections.listBySlug(tenant.slug)).some((c) => c.id === id)) return tenant.id;
+      }
+      return null;
+    },
+    changeRequestTenant: (id) => changeRequests.tenantOf(id),
+  });
+  editLink = edits.link;
   const domains = fakeTenantDomains({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const terms = fakeTermsAcceptances({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
@@ -1094,6 +1114,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       ...facts.counts(),
       siteLeads: leads.count(),
       changeRequests: changeRequests.count(),
+      factEdits: edits.count(),
       tenantDomains: domains.count(),
       publishing: publishing.count(),
       termsAcceptances: terms.count(),
@@ -1533,6 +1554,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     factCorrections: facts.factCorrections,
     siteLeads: leads.siteLeads,
     changeRequests: changeRequests.changeRequests,
+    factEdits: edits.factEdits,
     tenantDomains: domains.tenantDomains,
     publishing: publishing.publishing,
     termsAcceptances: terms.termsAcceptances,

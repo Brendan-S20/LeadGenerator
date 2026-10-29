@@ -13,6 +13,7 @@ export type * from "./types";
 export { TENANT_STATUSES, STOCK_PHOTO_STATUSES, STOCK_MEDIA_SLOT, SITE_PHOTOS_CLASS, PHOTO_LINK_METHOD, ACTION_LOG_CLASSES, PREVIEW_PURGE_LIMIT_DEFAULT, PREVIEW_PURGE_LIMIT_MAX, FACT_CONFIRM_FIELDS, FACT_CORRECTION_NOTE_MAX, FACT_CORRECTION_RESOLUTIONS } from "./types";
 export { FACT_ATTESTATIONS_TABLE, FACT_CORRECTIONS_TABLE } from "./fact-confirm";
 export { CHANGE_REQUESTS_TABLE, CHANGE_REQUEST_STATUSES } from "./change-requests";
+export { FACT_EDITS_TABLE, FACT_EDIT_FIELDS, PUBLIC_EDIT_FIELDS, OWNER_ONLY_EDIT_FIELDS, FACT_EDIT_SOURCES, PRE_CLAIM_SOURCES, POST_CLAIM_SOURCES } from "./fact-edits";
 
 export { DbError, isDbError, type DbErrorKind, type DbErrorOptions } from "./errors";
 export { defaultDbLogger, silentDbLogger, type DbLogger, type DbLogEvent, type DbLogRecord } from "./log";
