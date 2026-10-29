@@ -6441,6 +6441,41 @@ unless the only `OpsAccounts` call reachable from sign-out is `revokeSession`, t
 `appendAudit`, a second import, a namespace import, a direct backing call and a raw
 `postgresOpsAccounts()` call, and each is refused. Run here: `inv28.test.ts` 35/35.
 
+**Operator Publish and Take offline, `/ops/publishing/act` (clause 5 allowlist addition, issue #98, the ADR-0034 amendment): Ruled 2026-10-28, CustomerReady Product.** Approved as a clause 5 allowlist addition, on these conditions:
+- (a) the route's first statement stays `requireWriteOperator()`, and the scan keeps enforcing it;
+- (b) same-origin plus the session CSRF token run before any field is read;
+- (c) both actions keep the typed-slug confirm;
+- (d) one `ops_audit` row per publish attempt and per site taken offline, never including requester contact details;
+- (e) only the actions `publish` and `take_offline`, and only the causes `operator_hold` and `owner_takedown_request`. Anything new on this route needs a new entry here.
+
+This ruling covers only the write gate. It does **not** settle the legal questions at the end of this entry (publishing before the business agreed, from preview facts the owner has not confirmed; the notice and take-down wording; the SLA; retention). Those stay with Brendan and block turning `PUBLISH_LIVE` on. Added to the scan's named write routes and form targets with the commit that builds it. The handler (`src/app/_lib/ops/publish-write.ts`) runs `requireWriteOperator`
+as the route's first statement, then a same-origin check and the session CSRF token, before it reads
+a field. Both verbs change what the public sees, so both take the typed-slug confirm (condition 5); a
+mismatch writes nothing.
+- `publish`, unclaimed (subscription `none`): the outreach publish, `publishOutreach`. No plan and no
+  owner review, because there is no owner yet. Still refused by `PUBLISH_LIVE` before any read, and
+  still the QA gate on the publish surface (INV-9, INV-11, the 16 CFR Part 465 review rule), a
+  dialable phone (#54), never over a honored take-down (`takedown_requested`), and the outreach content rule: no reviews, no rating, no owner photos. Writes
+  `publishing`, `live` and one `publish_events` row, result `outreach`, actor `operator:<id>`.
+- `publish`, claimed: the owner's path, `publishSite`, actor `operator:<id>`. Refused unless the
+  owner's latest review names this version and these bytes, so ops can republish after a fix and
+  never over a stale review.
+- `take_offline`: `unpublishTenant` with `operator_hold` or `owner_takedown_request`, to `paused`.
+  Billing is not read or written. A request honored this way closes the slug's open
+  `takedown_requests` rows.
+
+One `ops_audit` row (`site.publish`, `site.take_offline`) per publish attempt that reached the publish
+step and per site taken offline, naming the operator, slug, path and outcome, never a requester's name
+or address. No action on a customer's Google, email or SMS, so INV-1 needs no grant (condition 3). The
+mutation proof is `publishing/act/route.test.ts`: with the route's gate weakened to `requireOperator`,
+five tests go red.
+
+Questions for this office before `PUBLISH_LIVE` turns on, from the amendment: publishing a business's
+site before it agreed (use of its name, address and phone, all from preview facts the owner has not
+confirmed, ADR-0003); the disclosure and take-down words in `outreach-notice.ts` and
+`src/app/control/takedown/[slug]/copy.ts`, both drafts pending legal; the take-down SLA; and a
+retention window for `takedown_requests`, which holds a requester's name and email.
+
 **Ruling 2026-09-29 (sprint kk), three prices while two tiers add nothing.** Brendan decided in writing
 on 2026-09-29 to keep three prices. Item 9 of the sprint gg ruling already answers whether that is
 lawful. With PS4 on the higher cards and at checkout, PS5 keeping any recommendation off them, and PS7,

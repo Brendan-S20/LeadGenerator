@@ -79,7 +79,7 @@ export interface PublishDeps {
 }
 
 /** Statuses a publish may start from. `live` is already there; `closed` is final. */
-const PUBLISHABLE_FROM: ReadonlySet<TenantStatus> = new Set(["preview", "publishing", "paused", "offboarding"]);
+export const PUBLISHABLE_FROM: ReadonlySet<TenantStatus> = new Set(["preview", "publishing", "paused", "offboarding"]);
 
 /** Why this plan cannot publish, or null when it can. */
 export function planRefusal(sub: Pick<SubscriptionRecord, "state" | "live">, allowTestMode: boolean = PUBLISH_TEST_MODE_ALLOWED): "plan_not_active" | "test_mode" | null {
@@ -148,11 +148,29 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
   }
 }
 
-export type UnpublishCause = "paused" | "canceled" | "offboarding";
+/**
+ * Why a site left live. The first three come from billing (pause, cancel,
+ * offboarding). The last two are the operator's Take offline (issue #98),
+ * which never touches billing: `operator_hold` is our own decision, and
+ * `owner_takedown_request` honors a removal request from the business. Both
+ * move the tenant to `paused`, which the publish step accepts again later.
+ * Each cause is the `publish_events.result` code, which 0032's CHECK holds to
+ * a pattern, not a list, so a new cause needs no migration.
+ */
+export type UnpublishCause = "paused" | "canceled" | "offboarding" | "operator_hold" | "owner_takedown_request";
+
+export const OPERATOR_UNPUBLISH_CAUSES = ["operator_hold", "owner_takedown_request"] as const satisfies readonly UnpublishCause[];
+export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
 
 export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
 
-const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = { paused: "paused", canceled: "offboarding", offboarding: "offboarding" };
+const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = {
+  paused: "paused",
+  canceled: "offboarding",
+  offboarding: "offboarding",
+  operator_hold: "paused",
+  owner_takedown_request: "paused",
+};
 
 export async function unpublishTenant(
   slug: string,

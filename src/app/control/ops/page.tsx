@@ -47,6 +47,8 @@ export default async function OpsOverviewPage() {
         <a href="/ops/intake">Start requests</a>
         {" · "}
         <a href="/ops/offers">Offer banners</a>
+        {" · "}
+        <a href="/ops/takedowns">Take-down requests</a>
       </p>
 
       <KpiTiles view={view} />

@@ -106,6 +106,12 @@ const INTAKE_ACT_ROUTE = join(OPS_ROUTES, "intake/act/route.ts");
  * held for this office's review.
  */
 const DOMAINS_ACT_ROUTE = join(OPS_ROUTES, "domains/act/route.ts");
+/**
+ * Issue #98: the operator's Publish (outreach, or the owner's reviewed pages)
+ * and Take offline, one route (`publishing/act/route.ts`). A clause 5
+ * allowlist addition, approved by Product's ruling of 2026-10-28 (docs/03).
+ */
+const PUBLISHING_ACT_ROUTE = join(OPS_ROUTES, "publishing/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -115,6 +121,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   CHANGE_REQUESTS_ACT_ROUTE,
   INTAKE_ACT_ROUTE,
   DOMAINS_ACT_ROUTE,
+  PUBLISHING_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -152,6 +159,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/change-requests/act",
   "/ops/intake/act",
   "/ops/domains/act",
+  "/ops/publishing/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
@@ -1027,6 +1035,7 @@ describe("INV-28 over the real tree", () => {
         "src/app/_lib/ops/generation-write.ts",
         "src/app/_lib/ops/customer-write.ts",
         "src/app/_lib/ops/password-change.ts",
+        "src/app/_lib/ops/publish-write.ts",
       ]),
     );
   });

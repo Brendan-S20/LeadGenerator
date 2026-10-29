@@ -1,0 +1,105 @@
+"use client";
+
+/**
+ * Why this is a Client Component: `useActionState` hands the action's result
+ * (field errors) back to the page, as /start's form does. With JavaScript off
+ * the form still posts and the server renders the returned state. The action
+ * arrives as a prop, so this module imports no server code.
+ */
+
+import { useActionState } from "react";
+import type { TakedownState } from "./actions";
+import { TAKEDOWN_COPY } from "./copy";
+
+const IDLE: TakedownState = { status: "idle" };
+
+export function TakedownForm({ action, honeypot }: { action: (prev: TakedownState, form: FormData) => Promise<TakedownState>; honeypot: string }) {
+  const [state, formAction] = useActionState(action, IDLE);
+  const errors = state.status === "invalid" ? state.errors : [];
+  const has = (f: (typeof errors)[number]) => errors.includes(f);
+  const c = TAKEDOWN_COPY;
+  return (
+    <>
+      {state.status === "limited" ? (
+        <p className="st-summary st-banner" role="alert">
+          {c.limited}
+        </p>
+      ) : null}
+      {state.status === "failed" ? (
+        <p className="st-summary st-banner" role="alert">
+          {c.failed}
+        </p>
+      ) : null}
+      {errors.length > 0 ? (
+        <div className="st-summary" role="alert">
+          <ul>
+            {errors.map((e) => (
+              <li key={e}>
+                <a href={`#td-${e}`}>{c.errors[e]}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <form className="st-form" action={formAction}>
+        <div className="st-hp" aria-hidden="true">
+          <label htmlFor="td-hp">Leave this empty</label>
+          <input id="td-hp" name={honeypot} type="text" tabIndex={-1} autoComplete="off" defaultValue="" />
+        </div>
+        <fieldset className="st-group">
+          <legend>{c.legend}</legend>
+          <div className="st-grid">
+            <div className={`np-field st-field${has("name") ? " st-has-error" : ""}`}>
+              <label htmlFor="td-name">
+                {c.name}
+              </label>
+              <input id="td-name" name="name" className="np-input" autoComplete="name" maxLength={120} required aria-invalid={has("name") || undefined} />
+            </div>
+            <div className={`np-field st-field${has("email") ? " st-has-error" : ""}`}>
+              <label htmlFor="td-email">
+                {c.email}
+              </label>
+              <p className="np-help st-help" id="td-email-help">
+                {c.emailHelp}
+              </p>
+              <input
+                id="td-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                className="np-input"
+                autoComplete="email"
+                maxLength={320}
+                required
+                aria-describedby="td-email-help"
+                aria-invalid={has("email") || undefined}
+              />
+            </div>
+            <fieldset className={`st-radios st-wide${has("relationship") ? " st-has-error" : ""}`} id="td-relationship">
+              <legend>{c.relationship}</legend>
+              <div className="st-radio-row">
+                {(Object.keys(c.relationships) as Array<keyof typeof c.relationships>).map((k) => (
+                  <label key={k} className="st-radio">
+                    <input type="radio" name="relationship" value={k} required />
+                    {c.relationships[k]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className={`np-field st-field st-wide${has("message") ? " st-has-error" : ""}`}>
+              <label htmlFor="td-message">
+                {c.message}
+              </label>
+              <textarea id="td-message" name="message" className="np-input st-area" maxLength={1000} aria-invalid={has("message") || undefined} />
+            </div>
+          </div>
+        </fieldset>
+        <div className="st-send">
+          <button type="submit" className="np-btn np-btn-primary np-btn-l st-submit">
+            {c.submit}
+          </button>
+        </div>
+      </form>
+    </>
+  );
+}

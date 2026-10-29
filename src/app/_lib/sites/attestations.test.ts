@@ -346,6 +346,8 @@ describe("no page is built from this store", () => {
     // ADR-0034: the publish step reads the same gate (`checkoutAllowed(loadFactsGate)`)
     // as a precondition and refuses on it; it reads no row and builds no page from this store.
     "app/_lib/publish/publish.ts",
+    // Issue #98: the readiness dry run reports the owner path's facts gate, read only.
+    "app/_lib/publish/outreach.ts",
     // kk31: the ops tenant detail reads one copy constant (PRACTICE_AREA_LABELS)
     // to show the practice area by its approved label; no store, no page built.
     "app/_lib/ops/tenant-detail.ts",

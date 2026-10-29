@@ -12,6 +12,8 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
 import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/review";
 import { publishStore } from "@/app/_lib/publish/store";
+import { servesAsOutreach } from "@/app/_lib/publish/outreach";
+import { withOutreachNotice } from "@/app/_lib/publish/outreach-notice";
 import { customDomainStillServes } from "@/app/_lib/domains/serving";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
@@ -197,7 +199,10 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = PUBLIC_SITES_INDEXABLE;
-  const html = await serveWithOfferBanner(withTermsLink(served.html, slug), slug);
+  // Issue #98: an outreach site (published before the business bought it)
+  // carries the take-down notice on every page, added here and never stored.
+  const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
+  const html = await serveWithOfferBanner(withTermsLink(noticed, slug), slug);
   return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 

@@ -10,6 +10,9 @@ import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { publishOutreach } from "@/app/_lib/publish/outreach";
+import { OUTREACH_NOTICE_COPY } from "@/app/_lib/publish/outreach-notice";
+import type { ProofFeed } from "@/lib/schemas/site";
 import { GET } from "./route";
 
 /**
@@ -123,5 +126,25 @@ describe("/site?view=publish, the owner's review", () => {
     await GET(request("/"), params([]));
     const html = await (await GET(request("/?view=publish"), params([]))).text();
     expect(html).toContain("CustomerReady Preview");
+  });
+});
+
+describe("/site on an outreach host (issue #98)", () => {
+  it("an outreach site carries the take-down notice on every page; once the owner pays it does not", async () => {
+    await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: { reviews: [] } as ProofFeed });
+    await GET(request("/"), params([]));
+    expect(await publishOutreach(SLUG, "operator:op1", { live: true, now: () => AT })).toMatchObject({ ok: true });
+    for (const path of ["/", "/roof-repair"]) {
+      const res = await GET(request(path, { [INDEXABLE_HEADER]: "1" }), params(path === "/" ? [] : [path.slice(1)]));
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      expect(html).toContain('<aside class="outreach-note"');
+      expect(html).toContain(`/takedown/${SLUG}"`);
+      expect(html).toContain(OUTREACH_NOTICE_COPY.ask);
+      expect(html).not.toContain("CustomerReady Preview");
+    }
+    await saveSubscription(activePlan(SLUG));
+    const paid = await (await GET(request("/", { [INDEXABLE_HEADER]: "1" }), params([]))).text();
+    expect(paid).not.toContain('<aside class="outreach-note"');
   });
 });

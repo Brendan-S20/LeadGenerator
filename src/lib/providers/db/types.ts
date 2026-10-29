@@ -1966,6 +1966,53 @@ export interface SiteOffersTable {
   listForOps(): Promise<SiteOfferRow[]>;
 }
 
+// ------------------------------------------------------------ take-down requests (0039)
+
+/** Who is asking, as the requester says. Kept to a closed list so no free text lands in a column ops sorts by. */
+export type TakedownRelationship = "owner" | "staff" | "other";
+
+/** How ops closed a request: the site came down, or ops decided not to act and recorded why elsewhere. */
+export type TakedownResolution = "taken_offline" | "declined";
+
+/** A business asking us to take its outreach site down (issue #98, item 5). */
+export interface TakedownRequestInput {
+  readonly requesterName: string;
+  readonly requesterEmail: string;
+  readonly relationship: TakedownRelationship;
+  /** Optional, up to 1000 characters. */
+  readonly message: string | null;
+  readonly at: Date;
+}
+
+export interface TakedownRequestRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly requesterName: string;
+  readonly requesterEmail: string;
+  readonly relationship: TakedownRelationship;
+  readonly message: string | null;
+  readonly receivedAt: string;
+  readonly resolvedAt: string | null;
+  readonly resolvedBy: string | null;
+  readonly resolution: TakedownResolution | null;
+}
+
+export interface TakedownResolveInput {
+  readonly resolution: TakedownResolution;
+  /** `operator:<id>`. */
+  readonly resolvedBy: string;
+  readonly at: Date;
+}
+
+export interface TakedownRequestsTable {
+  /** Appends a request for this tenant. `not_found` for an unknown slug. */
+  insert(slug: string, input: TakedownRequestInput): Promise<TakedownRequestRow>;
+  /** Closes every open request for this tenant. Returns rows closed; an unknown slug closes none. */
+  resolveOpenForTenant(slug: string, input: TakedownResolveInput): Promise<number>;
+  /** The ops queue: every request, open first, oldest first within each. Requester contact included; ops only. */
+  listForOps(): Promise<TakedownRequestRow[]>;
+}
+
 // ------------------------------------------------------------------- the db
 
 export interface Db {
@@ -2023,6 +2070,8 @@ export interface Db {
   readonly termsAcceptances: TermsAcceptancesTable;
   /** `site_offers` (0037, issue #67): the owner's one seasonal offer banner. Tenant-keyed; listForOps is the ops view. */
   readonly siteOffers: SiteOffersTable;
+  /** `takedown_requests` (0039, issue #98): removal requests for outreach sites. Tenant-keyed; listForOps is the ops queue. */
+  readonly takedownRequests: TakedownRequestsTable;
 }
 
 // ------------------------------------------------------------ terms acceptances (0036)

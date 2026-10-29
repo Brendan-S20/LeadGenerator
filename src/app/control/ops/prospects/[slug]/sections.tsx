@@ -308,12 +308,13 @@ function CrawlLogSection({ crawl }: { crawl: CrawlSummary }) {
  * to the operator-gated media route, and the action log is a table, not a
  * control (INV-28 clause 5).
  */
-export function TenantExtrasSection({ slug, extras }: { slug: string; extras: TenantExtras }) {
+export function TenantExtrasSection({ slug, extras, publishing = null }: { slug: string; extras: TenantExtras; publishing?: ReactNode }) {
   return (
     <>
       {extras.practiceArea ? <PracticeAreaBlock view={extras.practiceArea} /> : null}
       <SubscriptionBlock extras={extras} />
       <PublishingBlock extras={extras} />
+      {publishing}
       <PhotosBlock slug={slug} extras={extras} />
       <ActionLogBlock extras={extras} />
     </>
@@ -374,7 +375,7 @@ function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
 }
 
 /** ADR-0034: status, the owner's last review, and the last publish row with a refusal's code and rule ids. */
-function PublishingBlock({ extras }: { extras: TenantExtras }) {
+export function PublishingBlock({ extras }: { extras: TenantExtras }) {
   const p = extras.publishing;
   if (!p) return null;
   return (
