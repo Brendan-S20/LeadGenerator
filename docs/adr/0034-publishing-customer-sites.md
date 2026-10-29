@@ -81,3 +81,70 @@ stands: nothing goes public for a real business until Brendan says so.
   rules accept `past_due` or the line changes; Brendan decides before `PUBLISH_LIVE` turns on.
 - A promote or regenerate after publish takes the public site to the retry page until the owner
   reviews again. An automatic republish through the same gate is the follow-up.
+
+## Amendment 2026-10-28: outreach publishing, Take offline, and take-down requests (issue #98)
+
+- Status: **Proposed** on the #98 draft PR. Migration 0039 is NOT APPLIED. PUBLISH_LIVE stays false.
+  Needs: Brendan's approval of 0039 (`approval: migration`), the screenshots (`approval: visual`), a
+  legal read of the outreach notice and the take-down words (`approval: legal`), and this
+  amendment's INV-28 clause 5 entry reviewed by the compliance officer.
+
+### Context
+Brendan changed the model on 2026-10-28: we publish a prospect's site first, the way a directory lists
+a business, and the owner buys to take it over or asks us to take it down. Decision 2 required an
+active plan and the owner's review, so no unsold prospect could ever publish, ops had no publish
+control, and ops could take a site down only by pausing or canceling billing.
+
+### Decision
+11. **Outreach publish.** `publishOutreach` (`src/app/_lib/publish/outreach.ts`) publishes an
+    UNCLAIMED tenant (subscription state `none`) for the operator, with no plan and no owner review.
+    It keeps every other check of decision 2, in order: not a sample; `PUBLISH_LIVE`; not live, not
+    closed; unclaimed; not taken down at the business's request (16); the publish render exists for the current facts; a dialable 10 digit US phone
+    (#54); the outreach content rule (12); the served-bytes gate on the publish surface. It writes
+    `publishing`, then `live` with `published_at`, then one `publish` row with result `outreach` and
+    actor `operator:<id>`. Billing flags play no part: outreach needs no plan, and `BILLING_LIVE_ENABLED`
+    gates purchase only.
+12. **What an outreach site may show.** The publish render of the stored version, from the preview
+    facts that passed the QA gate (INV-9 holds: no claim beyond the record), with no reviews and no
+    rating (the business gave us none) and no owner photos. At serve time, every page gets the
+    take-down notice (13). The quote form stays inert (decision 7).
+13. **The take-down notice and request.** Each page of an outreach site carries, at the bottom, who
+    made it, that the business has not reviewed it, and a link to `/takedown/<slug>` on the control
+    host (`outreach-notice.ts`). It is added as the page is served and never stored, so the owner's
+    review never sees it and it comes off the moment the owner pays. The form stores one row in
+    `takedown_requests` (0039), throttled, with a honeypot, and answers the same for a slug we do
+    not hold. Ops reads the queue at `/ops/takedowns`.
+14. **Serving.** 0039 gives `resolve_published_tenant` a second branch: a live, published tenant
+    whose newest publish row has result `outreach` and that nobody has bought (no subscription, or
+    `none` or `claimed`) answers `live`. 0035's paid branch is unchanged and is read first. A
+    canceled plan answers nothing. Custom domains are untouched.
+15. **The owner's path is unchanged after purchase.** Once claimed, a publish goes through decision 2
+    and the owner's review. Ops may press Publish on a claimed tenant; it calls `publishSite` with
+    actor `operator:<id>`, which refuses unless the owner's latest review matches this version and
+    these bytes, so ops can republish after a fix the owner has reviewed and never over a stale
+    review. Ops checks the phone first on this path too, until #78 adds it to `publishSite`.
+16. **Take offline.** A write operator, with the typed slug, calls `unpublishTenant` with
+    `operator_hold` (our decision) or `owner_takedown_request` (the business asked). Both move the
+    tenant to `paused`, which the publish step accepts again later. Billing is not read or written:
+    a paying owner's plan carries on. The second cause closes the slug's open take-down requests,
+    and from then on outreach refuses the tenant (`takedown_requested`): a site the business asked
+    us to remove goes back up only if the owner buys it and publishes through decision 2.
+    The causes are `publish_events.result` codes, which 0032 holds to a pattern, so no enum changes.
+17. **The dry run.** `/ops/prospects/<slug>` shows `publishReadiness`: every check of both paths, no
+    writes, each blocker by code with whether it blocks outreach, the owner's path, or both.
+18. **Ops writes.** `POST /ops/publishing/act` is an INV-28 clause 5 allowlist addition:
+    `requireWriteOperator` first, CSRF, the typed slug, one `ops_audit` row per attempt.
+
+### Consequences
+- A site can be public for a business that never agreed to it. That is the model Brendan chose. The
+  facts are preview facts the owner has not confirmed (ADR-0003 reads confirmed facts for rendering a
+  paid site); the QA gate and the content rule are what stand between a prospect record and the
+  public. Legal reads the notice words and this exposure before PUBLISH_LIVE turns on.
+- The take-down SLA is not set here. The request page promises no time. Brendan sets one, and the
+  words change with it.
+- `takedown_requests` holds a requester's name and email with no retention window yet. A purge like
+  0034's for /start requests is the follow-up.
+- An owner part way through checkout (`claimed`) keeps the outreach site up, with the notice.
+  An owner who cancels after buying goes through decision 9 as before: the site comes down.
+- A regenerate after an outreach publish takes the public site to the retry page until ops
+  publishes again, the same as decision 5 for an owner's site.

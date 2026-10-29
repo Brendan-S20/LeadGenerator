@@ -49,7 +49,9 @@ describe.skipIf(!config)("0032 publishing on scratch Postgres", () => {
     expect(await mode(s, "alpha-roofing")).toBe("live");
     expect(await mode(s, "ALPHA-roofing")).toBe("live");
     expect(await mode(s, "test-roofing")).toBe("test");
-    for (const slug of ["unpub-roofing", "paused-roofing", "due-roofing", "prev-roofing", "nobody-roofing"]) expect(await mode(s, slug)).toBeNull();
+    // 0035 (issue #52): a past due plan keeps serving while Stripe retries.
+    expect(await mode(s, "due-roofing")).toBe("live");
+    for (const slug of ["unpub-roofing", "paused-roofing", "prev-roofing", "nobody-roofing"]) expect(await mode(s, slug)).toBeNull();
   });
 
   it("the adapter publishes and unpublishes through tenants, and both SQL rules follow on the next call", async () => {

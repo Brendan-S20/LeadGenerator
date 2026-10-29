@@ -630,6 +630,8 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
       "stockPhotos.listAll",
       "stockPhotos.listApproved",
       "subscriptions.listForOps",
+      // The take-down request queue (0039, issue #98): requester contact for ops only, fenced (ADR-0017).
+      "takedownRequests.listForOps",
       "tenantDomains.listForOps",
       "tenants.listForOps",
       // /start requests (0028): no tenant exists yet, the operator's read, fenced (ADR-0017).

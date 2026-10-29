@@ -13,6 +13,9 @@ import { generationBanner } from "./generation-banners";
 import { PreviewLinkControls, previewLinkResult } from "./preview-link-controls";
 import { tenantDomainForOps } from "@/app/_lib/ops/domains";
 import { DOMAIN_BLOCK_CSS, DomainBlock, domainResult } from "../../domains/domain-block";
+import { publishReadiness } from "@/app/_lib/publish/outreach";
+import { PublishingControls } from "./publishing-controls";
+import { publishingBanner } from "./publishing-copy";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -29,11 +32,13 @@ import { DOMAIN_BLOCK_CSS, DomainBlock, domainResult } from "../../domains/domai
  *
  * Issue #100: the tenant's own domain, when it has one, with the same facts,
  * records and operator controls as /ops/domains.
+ * Issue #98: under the Publishing block, the readiness dry run for every
+ * session, and Publish and Take offline for a write-capable one
+ * (`./publishing-controls.tsx`).
  *
- * No form, no action, no button that changes anything. The raw-token cookie
- * is acceptable only while `/ops` stays read only (STATE.md, and the ruling
- * recorded in `../../layout.tsx`); a write control here would require the
- * derived, expiring operator session first.
+ * Every form here posts to an INV-28 clause 5 allowlisted act route and is
+ * drawn only for a write-capable named session, with its per-session CSRF
+ * token; a read-only session sees the same page with no form.
  *
  * The stored site view (`./site/[[...path]]/route.ts`) is linked from here
  * when the site store holds a ready site for the slug. It is a plain GET
@@ -62,6 +67,8 @@ export default async function OpsProspectDetailPage({
     link?: string | string[];
     preview_email?: string | string[];
     domain?: string | string[];
+    pub?: string | string[];
+    requests?: string | string[];
   }>;
 }) {
   await requireOperator();
@@ -85,6 +92,9 @@ export default async function OpsProspectDetailPage({
   const discard = await readRegenerateDiscard(detail.slug);
   const domainRow = await tenantDomainForOps(detail.slug);
   const domainLine = domainResult(q.domain);
+  // Issue #98: the readiness dry run reads and never writes.
+  const readiness = await publishReadiness(detail.slug).catch(() => null);
+  const pubBanner = publishingBanner(q.pub, q.requests);
 
   return (
     <main>
@@ -126,7 +136,19 @@ export default async function OpsProspectDetailPage({
         </div>
       ) : null}
       <ProspectSummary row={detail.prospect} />
-      <TenantExtrasSection slug={detail.slug} extras={extras} />
+      <TenantExtrasSection
+        slug={detail.slug}
+        extras={extras}
+        publishing={
+          <PublishingControls
+            slug={detail.slug}
+            readiness={readiness}
+            write={csrf ? { csrf } : null}
+            banner={pubBanner}
+            auditNote={pubBanner ? auditNote : null}
+          />
+        }
+      />
       <CandidatesSection view={detail.candidates} />
     </main>
   );
