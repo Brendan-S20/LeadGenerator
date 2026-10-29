@@ -65,6 +65,7 @@ export function KpiTiles({ view }: { view: DashboardView }) {
         value={overview.generatedSites}
         sub={`${overview.generationByState.failed} failed, ${overview.generationByState.generating} in progress`}
       />
+      <SiteStatusTiles view={view} />
       <Kpi
         label="Active subscriptions"
         value={view.activeSubscriptions}
@@ -92,6 +93,51 @@ export function KpiTiles({ view }: { view: DashboardView }) {
         }
       />
     </dl>
+  );
+}
+
+/**
+ * Published / live, taken offline, and domains (issue #97). Each count links
+ * to the prospect list filtered to it. A view without `siteStatus` (a
+ * hand-built one) renders the tiles as not read rather than as zeros.
+ */
+function SiteStatusTiles({ view }: { view: DashboardView }) {
+  const s = view.siteStatus;
+  const notRead = <span className="ops-na">not read</span>;
+  const unreadNote = s && s.unread > 0 ? `; ${s.unread} could not be read` : "";
+  return (
+    <>
+      <Kpi
+        label="Published / live"
+        value={s ? s.live : notRead}
+        sub={
+          <>
+            {s ? `${s.preview} still in preview${unreadNote}. ` : null}
+            <a href="/ops/prospects?status=live">List live sites</a>
+          </>
+        }
+      />
+      <Kpi
+        label="Taken offline"
+        value={s ? s.offline : notRead}
+        sub={
+          <>
+            {"Paused, canceled, closed, or a publish that did not finish. "}
+            <a href="/ops/prospects?status=offline">List offline sites</a>
+          </>
+        }
+      />
+      <Kpi
+        label="Owner domains"
+        value={!s || s.domainsUnread ? notRead : s.domains === null ? <span className="ops-na">not modeled here</span> : s.domains.total}
+        sub={
+          <>
+            {s?.domains ? `${s.domains.verified} verified. ` : s?.domainsUnread ? "The domain read failed. " : "Domains need the postgres backend. "}
+            <a href="/ops/domains">Open domains</a>
+          </>
+        }
+      />
+    </>
   );
 }
 

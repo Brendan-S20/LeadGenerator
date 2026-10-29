@@ -19,6 +19,7 @@ import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/pro
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
 import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
 import { redactLiveLinks } from "./outbox";
+import { loadSiteStatuses, type SiteStatusDeps, type SiteStatusSummary } from "./site-status";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -143,10 +144,17 @@ export interface DashboardView {
   readonly ownerPending: number | null;
   readonly needsAttention: NeedsAttentionView;
   readonly activity: readonly ActivityItem[];
+  /**
+   * Live, offline and preview counts and the domain count (issue #97). Always
+   * set by `collectDashboard`; optional only so a hand-built view still compiles.
+   */
+  readonly siteStatus?: SiteStatusSummary;
 }
 
 export interface DashboardDeps {
   readonly backend?: DataBackend;
+  /** The publish, plan and domain reads behind the site status tiles. Defaults to the stores. */
+  readonly siteStatus?: SiteStatusDeps;
   /** Cross-slug action_log read, composed from the per-slug tenant read. */
   readonly siteActionsFor?: (slug: string) => Promise<SitePhotoActionRow[]>;
   readonly stockLibrary?: () => Promise<StockLibraryView>;
@@ -656,9 +664,12 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };
 
+  const siteStatus = (await loadSiteStatuses(prospects.map((p) => p.slug), roots, deps.siteStatus ?? {})).summary;
+
   return {
     backend,
     overview,
+    siteStatus,
     activeSubscriptions: overview.subscriptionsByState.active,
     revenue: revenueFrom(subscriptions),
     outbound,
