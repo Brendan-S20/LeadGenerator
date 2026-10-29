@@ -204,6 +204,10 @@ describe("transactional_email", () => {
       // tenant: a /start request arrives before any tenant, sample or real, exists.
       "src/app/api/cron/intake-purge/handler.ts",
       "src/app/_lib/ops/intake-alert.ts",
+      // Issue #57: the production error alert goes to OPS_ALERT_TO only and
+      // carries identifiers (a failure kind, a route, an error class, at most
+      // a tenant slug), never to a tenant, sample or real.
+      "src/app/_lib/ops/error-alert.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
