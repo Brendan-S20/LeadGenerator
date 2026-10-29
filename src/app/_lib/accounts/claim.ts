@@ -8,6 +8,7 @@ import type { MagicLinkUseStore } from "./magic-link-use";
 import { normalizeEmail } from "./store";
 import { takeSlots, type ThrottleRule } from "./throttle";
 import { claimHeadline } from "./copy";
+import { callablePhone } from "./phone-gate";
 
 /**
  * Claim step 1: mail a magic link for a tenant, and nothing else. Security
@@ -30,7 +31,7 @@ import { claimHeadline } from "./copy";
 
 export type RequestMagicLinkResult =
   | { ok: true; email: string }
-  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "email_unavailable" }
+  | { ok: false; reason: "unknown_slug" | "invalid_email" | "email_mismatch" | "email_unavailable" | "no_phone" }
   /** When the spent window turns over, so the form can say when to try again (issue #103). */
   | { ok: false; reason: "rate_limited"; retryAfterSeconds?: number };
 
@@ -81,6 +82,9 @@ export async function requestMagicLink(
   // PB1: a held tenant (every professional_b2b tenant, or one whose pack
   // cannot be shown) gets the gate's one refusal, the same 404, and no link.
   if ((await (opts.saleHold ?? saleHoldOf)(slug)).held) return { ok: false, reason: "unknown_slug" };
+  // Issue #54: a call-only site with no phone cannot be claimed. After the
+  // gate, so only a holder of the link learns why, and before any email.
+  if (callablePhone(access.prospect.facts) === null) return { ok: false, reason: "no_phone" };
 
   const email = normalizeEmail(rawEmail);
   if (email.length > EMAIL_MAX || !EMAIL_RE.test(email)) return { ok: false, reason: "invalid_email" };

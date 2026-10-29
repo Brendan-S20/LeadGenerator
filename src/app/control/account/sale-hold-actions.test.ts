@@ -13,6 +13,11 @@ const loadSubscription = vi.hoisted(() => vi.fn(async () => ({ state: "claimed" 
 const ensureBillingProvider = vi.hoisted(() => vi.fn());
 const loadFactsGate = vi.hoisted(() => vi.fn(async () => ({ kind: "off" })));
 
+// Issue #54's phone gate passes here; no-phone-refusal.test.ts covers the refusal.
+vi.mock("@/app/_lib/accounts/phone-gate", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/accounts/phone-gate")>()),
+  tenantHasPhone: async () => true,
+}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }));
 vi.mock("next/navigation", () => ({
   redirect: (to: string) => {

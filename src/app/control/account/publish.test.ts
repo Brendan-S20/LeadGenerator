@@ -196,7 +196,7 @@ describe("ownerPublishView and ownerPublish", () => {
 
   it("under the launch hold, Confirm and publish records who and when, and answers launch_hold", async () => {
     const store = tempPublishStore();
-    const deps = { store, source: stubSource({ record, served }), subscription: async () => activePlan(SLUG), now: () => AT };
+    const deps = { store, source: stubSource({ record, served }), subscription: async () => activePlan(SLUG), now: () => AT, hasPhone: async () => true };
     expect(await ownerPublish(SLUG, OWNER, true, deps)).toBe("launch_hold");
     expect(await store.latestReview(SLUG)).toMatchObject({ accountId: OWNER.accountId, ownerEmail: OWNER.email, siteRef: "v1", confirmedAt: AT.toISOString() });
     expect((await store.state(SLUG)).status).toBe("preview");
@@ -222,6 +222,7 @@ describe("ownerPublishView and ownerPublish", () => {
       source: stubSource({ record, served }),
       subscription: async () => activePlan(SLUG),
       factsGate: async () => ({ kind: "off" as const }),
+      hasPhone: async () => true,
       pause: async () => null,
       now: () => AT,
     };

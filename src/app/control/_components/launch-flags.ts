@@ -97,7 +97,7 @@ export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null 
  * Foundation lineup's tap-to-call line waits on it too: a tenant with no phone
  * gets no call bar.
  */
-export const PHONE_EVERY_PAGE_CONFIRMED = false as boolean;
+export const PHONE_EVERY_PAGE_CONFIRMED = true as boolean;
 
 /**
  * docs/copy-funnel-spec.md 14.0 and docs/03 "Ruling 2026-10-01 (sprint ll1)",

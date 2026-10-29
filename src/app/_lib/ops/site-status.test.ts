@@ -170,6 +170,7 @@ describe("the list and the tiles", () => {
     previewLink: { status: "no_secret" },
     subscriptionState: "active",
     record: "record",
+    phoneOnFile: true,
     error: null,
   };
 
