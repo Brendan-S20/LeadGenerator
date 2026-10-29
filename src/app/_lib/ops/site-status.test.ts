@@ -38,7 +38,16 @@ describe("publishStatusOf", () => {
     expect(publishStatusOf(state("live", null), "active", null)).toMatchObject({ bucket: "offline", cause: "no publish date" });
   });
 
+  it("reads an unbought outreach publish as live, and a bought-then-canceled one as offline", () => {
+    expect(publishStatusOf(state("live", AT), "none", null, { result: "outreach" })).toEqual({ bucket: "live", cause: "outreach, not bought", publishedAt: AT });
+    expect(publishStatusOf(state("live", AT), "claimed", null, { result: "outreach" }).bucket).toBe("live");
+    expect(publishStatusOf(state("live", AT), "canceled", null, { result: "outreach" }).bucket).toBe("offline");
+    expect(publishStatusOf(state("live", AT), "none", null, null).cause).toBe("not served: plan none");
+  });
+
   it("names the cause of every offline status", () => {
+    expect(publishStatusOf(state("paused", AT), "none", { result: "operator_hold" }).cause).toBe("operator hold");
+    expect(publishStatusOf(state("paused", AT), "none", { result: "owner_takedown_request" }).cause).toBe("take-down request");
     expect(publishStatusOf(state("paused", AT), "active", null).cause).toBe("paused");
     expect(publishStatusOf(state("publishing"), "active", null).cause).toBe("publish did not finish");
     expect(publishStatusOf(state("closed", AT), "canceled", null).cause).toBe("closed");
@@ -57,6 +66,7 @@ describe("planStatusOf", () => {
 
   it("reads a paused tenant on an active plan as paused", () => {
     expect(planStatusOf({ state: "active", live: false }, "paused")).toEqual({ label: "paused", mode: "TEST" });
+    expect(planStatusOf({ state: "active", live: false }, "paused", { result: "operator_hold" }).label).toBe("active");
     expect(planStatusOf({ state: "past_due", live: true }, "live").label).toBe("past due");
   });
 });

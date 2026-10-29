@@ -1,6 +1,7 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { servesPlanState } from "@/app/_lib/publish/publish";
+import { OUTREACH_RESULT } from "@/app/_lib/publish/outreach";
 import { publishStore, type PublishState, type PublishStore } from "@/app/_lib/publish/store";
 import type { PublishEventRow, TenantDomainRow } from "@/lib/providers/db/types";
 import { listTenantDomains } from "./domains";
@@ -15,7 +16,8 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  *
  * "live" means the stored record says the public host serves the site: status
  * `live`, `published_at` set, and a plan state the serving functions accept
- * (`servesPlanState`, migration 0035). A `live` status whose plan no longer
+ * (`servesPlanState`, migration 0035), or an outreach publish nobody has
+ * bought yet (0039's outreach branch). A `live` status whose plan no longer
  * serves reads offline, with the plan as the cause, because that is what a
  * visitor gets.
  */
@@ -66,6 +68,8 @@ const OFFLINE_CAUSE: Readonly<Record<string, string>> = {
   paused: "paused",
   canceled: "plan canceled",
   offboarding: "offboarding",
+  operator_hold: "operator hold",
+  owner_takedown_request: "take-down request",
 };
 
 /** The publish bucket and cause from the stored records. Pure. */
@@ -73,6 +77,7 @@ export function publishStatusOf(
   state: PublishState,
   planState: SubscriptionState,
   lastUnpublish: Pick<PublishEventRow, "result"> | null,
+  lastPublish: Pick<PublishEventRow, "result"> | null = null,
 ): PublishStatus {
   const publishedAt = state.publishedAt;
   switch (state.status) {
@@ -80,12 +85,15 @@ export function publishStatusOf(
       return { bucket: "preview", cause: null, publishedAt };
     case "live":
       if (!publishedAt) return { bucket: "offline", cause: "no publish date", publishedAt };
+      if ((planState === "none" || planState === "claimed") && lastPublish?.result === OUTREACH_RESULT) {
+        return { bucket: "live", cause: "outreach, not bought", publishedAt };
+      }
       if (!servesPlanState(planState)) return { bucket: "offline", cause: `not served: plan ${planState.replace("_", " ")}`, publishedAt };
       return { bucket: "live", cause: null, publishedAt };
     case "publishing":
       return { bucket: "offline", cause: "publish did not finish", publishedAt };
     case "paused":
-      return { bucket: "offline", cause: "paused", publishedAt };
+      return { bucket: "offline", cause: (lastUnpublish && OFFLINE_CAUSE[lastUnpublish.result]) ?? "paused", publishedAt };
     case "offboarding":
       return { bucket: "offline", cause: (lastUnpublish && OFFLINE_CAUSE[lastUnpublish.result]) ?? "offboarding", publishedAt };
     case "closed":
@@ -94,9 +102,15 @@ export function publishStatusOf(
 }
 
 /** The plan column. A `paused` tenant status wins over an active record. Pure. */
-export function planStatusOf(sub: Pick<SubscriptionRecord, "state" | "live">, tenantStatus: PublishState["status"] | null): PlanStatus {
+export function planStatusOf(
+  sub: Pick<SubscriptionRecord, "state" | "live">,
+  tenantStatus: PublishState["status"] | null,
+  lastUnpublish: Pick<PublishEventRow, "result"> | null = null,
+): PlanStatus {
   const mode = sub.state === "none" || sub.live === null ? null : sub.live ? "live" : "TEST";
-  if (tenantStatus === "paused" && sub.state === "active") return { label: "paused", mode };
+  // An operator hold or a take-down request also sets `paused`; that is the site, not the plan.
+  const planPaused = lastUnpublish === null || lastUnpublish.result === "paused";
+  if (tenantStatus === "paused" && sub.state === "active" && planPaused) return { label: "paused", mode };
   const label: PlanLabel = sub.state === "past_due" ? "past due" : sub.state;
   return { label, mode };
 }
@@ -161,10 +175,12 @@ export async function loadSiteStatuses(
     const domain = domainStatusOf(domains, slug);
     try {
       const [state, sub] = await Promise.all([store.state(slug), subscription(slug)]);
-      const lastUnpublish = state.status === "offboarding" ? await store.latestEvent(slug, "unpublish") : null;
+      const offline = state.status === "offboarding" || state.status === "paused";
+      const lastUnpublish = offline ? await store.latestEvent(slug, "unpublish") : null;
+      const lastPublish = state.status === "live" ? await store.latestEvent(slug, "publish") : null;
       bySlug.set(slug, {
-        publish: publishStatusOf(state, sub.state, lastUnpublish),
-        plan: planStatusOf(sub, state.status),
+        publish: publishStatusOf(state, sub.state, lastUnpublish, lastPublish),
+        plan: planStatusOf(sub, state.status, lastUnpublish),
         domain,
       });
     } catch {

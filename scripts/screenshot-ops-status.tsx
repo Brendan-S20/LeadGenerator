@@ -39,15 +39,15 @@ const AT = "2026-10-21T15:00:00.000Z";
 mkdirSync(OUT, { recursive: true });
 mkdirSync(SHOTS, { recursive: true });
 
-type Seed = { slug: string; name: string; city: string; state: PublishState; sub: Pick<SubscriptionRecord, "state" | "live">; unpublish?: string };
+type Seed = { slug: string; name: string; city: string; state: PublishState; sub: Pick<SubscriptionRecord, "state" | "live">; unpublish?: string; publish?: string };
 
 const SEEDS: Seed[] = [
-  { slug: "brackwell-plumbing", name: "Brackwell Plumbing", city: "Holland", state: { status: "live", publishedAt: AT }, sub: { state: "none", live: null } },
+  { slug: "brackwell-plumbing", name: "Brackwell Plumbing", city: "Holland", state: { status: "live", publishedAt: AT }, sub: { state: "none", live: null }, publish: "outreach" },
   { slug: "dunmore-roofing", name: "Dunmore Roofing", city: "Zeeland", state: { status: "live", publishedAt: AT }, sub: { state: "active", live: false } },
   { slug: "elsing-electric", name: "Elsing Electric", city: "Grand Haven", state: { status: "paused", publishedAt: AT }, sub: { state: "active", live: false } },
   { slug: "fennick-hvac", name: "Fennick Heating and Cooling", city: "Wyoming", state: { status: "offboarding", publishedAt: AT }, sub: { state: "canceled", live: false }, unpublish: "canceled" },
   { slug: "galloway-lawn", name: "Galloway Lawn Care", city: "Hudsonville", state: { status: "preview", publishedAt: null }, sub: { state: "claimed", live: null } },
-  { slug: "harrowgate-pest", name: "Harrowgate Pest Control", city: "Jenison", state: { status: "preview", publishedAt: null }, sub: { state: "none", live: null } },
+  { slug: "harrowgate-pest", name: "Harrowgate Pest Control", city: "Jenison", state: { status: "paused", publishedAt: AT }, sub: { state: "none", live: null }, unpublish: "owner_takedown_request" },
   { slug: "ivelle-painting", name: "Ivelle Painting", city: "Allendale", state: { status: "publishing", publishedAt: null }, sub: { state: "active", live: false } },
 ];
 
@@ -66,9 +66,10 @@ function store(): PublishStore {
     recordReview: no,
     latestReview: async () => null,
     logEvent: no,
-    latestEvent: async (slug): Promise<PublishEventRow | null> => {
+    latestEvent: async (slug, action): Promise<PublishEventRow | null> => {
       const seed = SEEDS.find((s) => s.slug === slug);
-      return seed?.unpublish ? { slug, action: "unpublish", result: seed.unpublish, actor: "webhook", siteRef: null, rules: [], at: AT } : null;
+      const result = action === "publish" ? seed?.publish : seed?.unpublish;
+      return result && action ? { slug, action, result, actor: "ops", siteRef: null, rules: [], at: AT } : null;
     },
   };
 }
