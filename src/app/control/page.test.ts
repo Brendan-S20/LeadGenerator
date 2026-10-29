@@ -243,6 +243,10 @@ async function checkout(): Promise<string> {
   );
 }
 
+
+/** Issue #66: the one Growth item built behind a condition (`photo_links`, U2 and U7, #58). */
+const GROWTH_GALLERY_ITEM = "Before and after gallery from your real jobs";
+
 describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
   it("answers with the approved sentence and the offer site sentence while profile management is off", async () => {
     approved("Cancel from your account. No fee, no notice period.");
@@ -706,14 +710,24 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(TIER_SUMMARIES.foundation.coming).toBeNull();
   });
 
-  it("Growth and Command are unchanged by the conditions", () => {
+  it("Growth and Command change with no condition but photo_links, and only on the gallery item (issue #66)", () => {
     for (const id of ["growth", "command"] as const) {
-      expect(tierLineup(id, ALL_CONDITIONS_MET), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
+      expect(tierLineup(id, { ...ALL_CONDITIONS_MET, photo_links: false }), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
       expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
       // Issue #26: only the unbuilt items read Coming soon, whatever the conditions.
+      // Issue #66: the gallery is built, and reads Coming soon while the photo link cannot reach a real owner.
       TIER_LINEUPS[id].features.forEach((source, i) => {
+        const tag = tierLineup(id).features[i]!.tag;
+        if (source.text === GROWTH_GALLERY_ITEM) {
+          expect(source.liveWhen, source.text).toBe("photo_links");
+          expect(source.notBuilt, source.text).toBeUndefined();
+          expect(tag === "coming_soon", source.text).toBe(!realOwnerConditionsMet());
+          expect(tierLineup(id, NO_CONDITIONS_MET).features[i]!.tag, source.text).toBe("coming_soon");
+          expect(tierLineup(id, ALL_CONDITIONS_MET).features[i]!.tag, source.text).toBeNull();
+          return;
+        }
         expect(source.liveWhen, source.text).toBeUndefined();
-        expect(tierLineup(id).features[i]!.tag === "coming_soon", source.text).toBe(source.notBuilt === true);
+        expect(tag === "coming_soon", source.text).toBe(source.notBuilt === true);
       });
     }
   });
@@ -757,6 +771,11 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
             expect(item.tag, `${id}: ${item.text}`).toBeNull();
             continue;
           }
+          // Issue #66 built the gallery; it reads included only once the photo link reaches a real owner.
+          if (item.text === GROWTH_GALLERY_ITEM) {
+            expect(item.tag, `${id}: ${item.text}`).toBe(conditions.photo_links ? null : "coming_soon");
+            continue;
+          }
           expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
         }
       }
@@ -771,6 +790,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
         if (row.label === "Changes done by us" || row.label === "Turnaround") continue;
         if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
         for (const id of ["growth", "command"] as const) {
+          if (row.label === GROWTH_GALLERY_ITEM) {
+            expect(row.cells[id], `${row.label}: ${id}`).toBe(conditions.photo_links ? true : "coming_soon");
+            continue;
+          }
           expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);
         }
       }

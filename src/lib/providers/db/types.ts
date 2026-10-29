@@ -2016,6 +2016,64 @@ export interface SiteOffersTable {
   listForOps(): Promise<SiteOfferRow[]>;
 }
 
+// ------------------------------------------------------- owner gallery pairs (0041)
+//
+// Issue #66: the owner's before and after gallery. Each row pairs one approved
+// before photo with one approved after photo of the same tenant, with a caption
+// the owner typed, at a position the owner set. A photo sits in one pair at
+// most. The owner adds, captions, orders and removes pairs from /account; the
+// gallery is drawn on each page as it is served, never stored.
+
+export interface OwnerGalleryPairInput {
+  /** An owner media id of this tenant, sent for a before slot. */
+  readonly beforeMediaId: string;
+  /** An owner media id of this tenant, sent for an after slot. */
+  readonly afterMediaId: string;
+  /** The owner's own words, one line. */
+  readonly caption: string;
+  /** The signed-in account id. */
+  readonly setBy: string;
+  readonly at: Date;
+}
+
+export interface OwnerGalleryPairRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly beforeMediaId: string;
+  readonly afterMediaId: string;
+  readonly caption: string;
+  /** Lower shows first. Not unique; ties fall back to creation order. */
+  readonly position: number;
+  readonly setBy: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface OwnerGalleryAct {
+  readonly setBy: string;
+  readonly at: Date;
+}
+
+export interface OwnerGalleryTable {
+  /** This tenant's pairs in display order. An unknown slug is an empty list. */
+  list(slug: string): Promise<OwnerGalleryPairRow[]>;
+  /**
+   * Appends a pair after the last one. `not_found` for an unknown slug;
+   * `conflict` when either photo is already in a pair or the tenant is at the
+   * pair cap. The caller checks the photos are this tenant's and approved.
+   */
+  add(slug: string, input: OwnerGalleryPairInput): Promise<OwnerGalleryPairRow>;
+  /** Replaces one pair's caption. Null when the pair is not this tenant's. */
+  setCaption(slug: string, id: string, caption: string, act: OwnerGalleryAct): Promise<OwnerGalleryPairRow | null>;
+  /**
+   * Sets the display order to `ids`, which must name exactly this tenant's
+   * pairs. False, with nothing written, when it does not.
+   */
+  setOrder(slug: string, ids: readonly string[], act: OwnerGalleryAct): Promise<boolean>;
+  /** Takes one pair off. The photos stay approved and kept. False when the pair is not this tenant's. */
+  remove(slug: string, id: string): Promise<boolean>;
+}
+
 // ------------------------------------------------------------ take-down requests (0039)
 
 /** Who is asking, as the requester says. Kept to a closed list so no free text lands in a column ops sorts by. */
@@ -2124,6 +2182,8 @@ export interface Db {
   readonly siteOffers: SiteOffersTable;
   /** `takedown_requests` (0039, issue #98): removal requests for outreach sites. Tenant-keyed; listForOps is the ops queue. */
   readonly takedownRequests: TakedownRequestsTable;
+  /** `owner_gallery_pairs` (0041, issue #66): the owner's before and after pairs. Tenant-keyed. */
+  readonly ownerGallery: OwnerGalleryTable;
 }
 
 // ------------------------------------------------------------ terms acceptances (0036)

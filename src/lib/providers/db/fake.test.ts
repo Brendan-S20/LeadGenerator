@@ -562,8 +562,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly nine deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions, one tenant-keyed domain removal and one tenant-keyed offer removal", () => {
-  it("no namespace has a delete-shaped method other than the eleven named", () => {
+describe("the interface exposes exactly ten deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions, one tenant-keyed domain removal, one tenant-keyed offer removal and one tenant-keyed gallery pair removal", () => {
+  it("no namespace has a delete-shaped method other than the twelve named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -578,6 +578,9 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
       "interest.canDelete",
       "interest.purgeSubmittedBefore",
       "opsSigninFailures.deleteExpired",
+      // The owner takes one of their own before and after pairs off the gallery (0041, issue #66),
+      // tenant-keyed. The photos stay approved and kept.
+      "ownerGallery.remove",
       "sessions.deleteExpired",
       // 0025's retention: requests at or past purge_after (ADR-0028 decision 5).
       "siteLeads.deleteExpired",
@@ -613,6 +616,8 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
       // One tenant's operator fact edits, slug first (0040).
       "factEdits.listBySlug",
       "interest.listForOps",
+      // One tenant's before and after pairs, slug first (0041).
+      "ownerGallery.list",
       // One link's photos, slug first (0012).
       "ownerMedia.listByRequest",
       // One tenant's photos in one review status, slug first (slice B).
@@ -646,6 +651,7 @@ describe("the interface exposes exactly nine deletes and two delete probes: thre
     expect(db.factAttestations.listBySlug.length).toBe(1);
     expect(db.factCorrections.listBySlug.length).toBe(1);
     expect(db.ownerMedia.listByRequest.length).toBe(2);
+    expect(db.ownerGallery.list.length).toBe(1);
     expect(db.ownerMedia.listByStatus.length).toBe(2);
     expect(db.sitePhotoActions.listBySlug.length).toBe(1);
     expect(db.siteLeads.listUndelivered.length).toBe(2);

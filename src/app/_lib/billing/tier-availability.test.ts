@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { TIERS, type TierId } from "@/lib/providers/billing";
-import { TIER_LINEUPS } from "./copy";
+import { FEATURE_CONDITIONS, TIER_LINEUPS } from "./copy";
 
 /**
  * Issue #62: `available` flips per tier only in the commit that also flips
  * the last feature on that tier's card. This fails when a tier is available
- * (sold live) while any of its lineup items is still `notBuilt` or `planned`.
+ * (sold live) while any of its lineup items is still `notBuilt` or `planned`,
+ * or waits on a condition that is false today (issue #66: the gallery is built
+ * and waits on `photo_links`, so it still holds Growth back).
  *
  * Foundation predates the rule with one such item, named here by its text so
  * that any new unbuilt Foundation item still fails. It comes off this list in
@@ -19,9 +21,9 @@ const KNOWN_BEFORE_THE_RULE: Readonly<Record<TierId, readonly string[]>> = {
 
 describe("tier availability follows the card (issue #62)", () => {
   for (const tier of TIERS) {
-    it(`${tier.id}: available only once no lineup item is notBuilt or planned`, () => {
+    it(`${tier.id}: available only once no lineup item is notBuilt, planned or waiting on its condition`, () => {
       const waiting = TIER_LINEUPS[tier.id].features
-        .filter((feature) => feature.notBuilt === true || feature.planned === true)
+        .filter((feature) => feature.notBuilt === true || feature.planned === true || (feature.liveWhen !== undefined && !FEATURE_CONDITIONS[feature.liveWhen]))
         .map((feature) => feature.text)
         .filter((text) => !KNOWN_BEFORE_THE_RULE[tier.id].includes(text));
       if (tier.available) expect(waiting).toEqual([]);

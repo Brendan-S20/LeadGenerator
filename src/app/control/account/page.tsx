@@ -1,4 +1,4 @@
-import { loadProspect } from "@/app/_lib/sites/store";
+import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
@@ -48,6 +48,11 @@ import { publishAction } from "./publish-actions";
 import { dayIn, ownerOfferView } from "@/app/_lib/site-offers/store";
 import { OFFER_CSS, OfferBannerSection, offerDraft, offerMessage } from "./offer-banner";
 import { removeOfferAction, saveOfferAction } from "./offer-actions";
+import { ownerGalleryView } from "@/app/_lib/owner-gallery/store";
+import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
+import { PACK_IDS, type PackId } from "@/lib/industry/packs";
+import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
+import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -64,7 +69,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -150,6 +155,12 @@ export default async function AccountPage({
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
   const offerView = await ownerOfferView(session.slug, subscription, dayIn(timeZone, new Date())).catch(() => null);
+  // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs.
+  const galleryView = await loadProspectVertical(session.slug)
+    .then((vertical) =>
+      ownerGalleryView(session.slug, subscription, isPackId(vertical) ? vertical : null, galleryPhotoTables(), undefined, prospect?.facts),
+    )
+    .catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -239,11 +250,23 @@ export default async function AccountPage({
             message={offerMessage(q.offer, q.offer_why)}
             draft={offerDraft(q)}
           />
+          <style>{GALLERY_CSS}</style>
+          <OwnerGallerySection
+            view={galleryView}
+            addAction={addPairAction}
+            captionAction={captionPairAction}
+            moveAction={movePairAction}
+            removeAction={removePairAction}
+            message={galleryMessage(q.gallery, q.gallery_why)}
+            draft={galleryDraft(q)}
+          />
         </>
       }
     />
   );
 }
+
+const isPackId = (v: string | null): v is PackId => v !== null && (PACK_IDS as readonly string[]).includes(v);
 
 function changeRequestMessage(value: string | undefined): string | undefined {
   if (value === "limit") return CHANGE_REQUEST_LIMIT_MESSAGE;

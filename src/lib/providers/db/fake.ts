@@ -44,6 +44,7 @@ import { fakeSiteLeads } from "./site-leads-fake";
 import { fakeChangeRequests } from "./change-requests-fake";
 import { fakeFactEdits } from "./fact-edits-fake";
 import { fakeSiteOffers } from "./site-offers-fake";
+import { fakeOwnerGallery } from "./owner-gallery-fake";
 import { fakeTakedownRequests } from "./takedown-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
@@ -211,6 +212,7 @@ export interface FakeDb extends Db {
     | "tenantDomains"
     | "publishing"
     | "siteOffers"
+    | "ownerGallery"
     | "takedownRequests",
     number
   >;
@@ -1016,6 +1018,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const publishing = fakePublishing({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const terms = fakeTermsAcceptances({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const offers = fakeSiteOffers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const gallery = fakeOwnerGallery({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const takedowns = fakeTakedownRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
 
   // ------------------------------------------------------------- seeding
@@ -1119,6 +1122,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       publishing: publishing.count(),
       termsAcceptances: terms.count(),
       siteOffers: offers.count(),
+      ownerGallery: gallery.count(),
       takedownRequests: takedowns.count(),
     }),
 
@@ -1559,6 +1563,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     publishing: publishing.publishing,
     termsAcceptances: terms.termsAcceptances,
     siteOffers: offers.siteOffers,
+    ownerGallery: gallery.ownerGallery,
     takedownRequests: takedowns.takedownRequests,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
   };

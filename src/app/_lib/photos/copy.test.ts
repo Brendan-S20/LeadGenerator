@@ -123,7 +123,7 @@ describe("the rest of section 9", () => {
   });
 
   it("U2 and U7 stay unmet until the link email ships, so real-owner minting is gated", () => {
-    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false });
+    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: false });
     expect(copy.realOwnerConditionsMet()).toBe(false);
   });
 
