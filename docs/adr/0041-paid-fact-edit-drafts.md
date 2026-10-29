@@ -1,8 +1,8 @@
 # ADR-0041: A paid tenant's fact edit builds an unpublished draft, promoted only on the owner's confirmation
 
-- Status: **Proposed** 2026-10-29, pending Brendan on the PR and the compliance officer's review of the
-  owner-facing strings (`FACT_DRAFT_COPY_STATUS`). The order itself is ruled (docs/03 INV-9, 2026-10-29,
-  Option 1).
+- Status: **Accepted** 2026-10-29 (Brendan, on PR #119). The compliance office approved the owner-facing
+  strings as written (`FACT_DRAFT_COPY_STATUS = "approved"`) and cleared hive rule 6. The order itself is
+  ruled (docs/03 INV-9, 2026-10-29, Option 1).
 - Date: 2026-10-29
 - Related: issues #112 and #118, ADR-0023, ADR-0039, INV-9, KK6-F5, migration 0013 (`promote_site`),
   migration 0040 (`fact_edits`). No new migration.

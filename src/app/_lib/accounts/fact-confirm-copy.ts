@@ -190,11 +190,12 @@ export const DAY_NAMES: Readonly<Record<string, string>> = {
  * ADR-0041 (docs/03 INV-9, ruled 2026-10-29, Option 1): the step when an
  * operator updated a paid owner's facts and an unpublished draft of the site
  * was built from them. The owner confirms against the draft; the live site
- * keeps the facts they confirmed before until then. PENDING the compliance
- * office's string review: the ruling approved the order, not these words.
- * The attestation stays `FACTS_ATTEST_LABEL`, word for word.
+ * keeps the facts they confirmed before until then. APPROVED as written by
+ * the compliance office (Brendan via Leadership, 2026-10-29, on PR #119). A
+ * change to any of them goes back to the office first. The attestation stays
+ * `FACTS_ATTEST_LABEL`, word for word.
  */
-export const FACT_DRAFT_COPY_STATUS = "pending_compliance_review" as "pending_compliance_review" | "approved";
+export const FACT_DRAFT_COPY_STATUS = "approved" as "pending_compliance_review" | "approved";
 
 /** The step's heading while a draft waits. */
 export const FACTS_DRAFT_HEADING = "Check your updated facts";
