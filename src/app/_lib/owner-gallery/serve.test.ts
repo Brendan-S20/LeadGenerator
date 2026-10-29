@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import { renderSite } from "@/lib/render/html";
+import { THEME_IDS } from "@/lib/design/themes";
 import { ownerRenderOf } from "@/app/_lib/photos/promote";
 import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import { addOwnerPair } from "./store";
@@ -152,6 +153,20 @@ describe("the owner gallery on a served page (issue #66)", () => {
     expect(html).not.toContain('<figure class="job filled">');
     expect(html).not.toContain(`/_media/${spare}/`);
     expect(figures(html)[0]).toContain(`/_media/${ids.b1}/`);
+  });
+
+  it("fails loudly if the renderer's gallery band markup drifts: the splice draws in every theme", async () => {
+    // The splice keys on `<section id="gallery" ` and `<div class="band-head">` and fails safe
+    // (serves the stored page) when they move. This pins them, so the gallery cannot vanish silently.
+    const { serve } = await setup();
+    for (const theme of THEME_IDS) {
+      const stored = renderSite({ facts: FACTS, plan: { ...PLAN, theme }, pages: PAGES, activePath: "/", siteUrl: "https://test-roofing.customerready.app", previewBanner: true });
+      expect(stored, theme).toContain('<section id="gallery" ');
+      expect(stored, theme).toContain('<div class="band-head">');
+      const html = await serve(stored);
+      expect(figures(html), theme).toHaveLength(3);
+      expect(balanced(html), theme).toBe(true);
+    }
   });
 
   it("Foundation keeps today's page byte for byte", async () => {
