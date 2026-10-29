@@ -100,6 +100,12 @@ const CHANGE_REQUESTS_ACT_ROUTE = join(OPS_ROUTES, "change-requests/act/route.ts
  * allowlist addition, held for this office's review with the email's words.
  */
 const INTAKE_ACT_ROUTE = join(OPS_ROUTES, "intake/act/route.ts");
+/**
+ * Issue #100: an operator's Check again and Remove on a tenant's own domain,
+ * one route (`domains/act/route.ts`). The clause 5 amendment of 2026-10-28,
+ * held for this office's review.
+ */
+const DOMAINS_ACT_ROUTE = join(OPS_ROUTES, "domains/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -108,6 +114,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   ACCOUNT_ACT_ROUTE,
   CHANGE_REQUESTS_ACT_ROUTE,
   INTAKE_ACT_ROUTE,
+  DOMAINS_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -144,6 +151,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/account/act",
   "/ops/change-requests/act",
   "/ops/intake/act",
+  "/ops/domains/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);

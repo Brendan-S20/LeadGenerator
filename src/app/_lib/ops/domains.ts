@@ -6,3 +6,9 @@ export async function listTenantDomains(): Promise<TenantDomainRow[] | null> {
   if (selectDataBackend() !== "postgres") return null;
   return storeDb().tenantDomains.listForOps();
 }
+
+/** One tenant's domain for its /ops page and the Remove confirm, or null without the postgres backend or a row. */
+export async function tenantDomainForOps(slug: string): Promise<TenantDomainRow | null> {
+  if (selectDataBackend() !== "postgres") return null;
+  return storeDb().tenantDomains.getForTenant(slug);
+}

@@ -1,54 +1,30 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { listTenantDomains } from "@/app/_lib/ops/domains";
-import { TableRegion } from "../_components/table-region";
+import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
+import { opsCsrfToken } from "@/app/_lib/ops/csrf";
+import { auditFailedBanner } from "../uploads/banners";
+import { DomainsView, domainResult } from "./domain-block";
 
-const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/Detroit" });
+/**
+ * /ops/domains. Every tenant's own domain with what Vercel last reported and
+ * the DNS records it asked for (issue #100). A write-capable named session
+ * also gets Check again and Remove (`/ops/domains/act`, ADR-0030 as amended);
+ * a read-only session sees the same facts and no control.
+ */
 
-export default async function OpsDomainsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function OpsDomainsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ domain?: string | string[]; audit?: string | string[] }>;
+}) {
   await requireOperator();
   const rows = await listTenantDomains();
+  const write = await currentWriteSession();
+  const cookieValue = write ? await opsSessionCookieValue() : null;
+  const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
+  const q = await searchParams;
 
-  return (
-    <main>
-      <div className="ops-head">
-        <h1>Domains</h1>
-        {rows ? (
-          <span className="ops-note" style={{ margin: 0 }}>
-            {rows.length} connected or pending
-          </span>
-        ) : null}
-      </div>
-      <p className="ops-note">Owner domains and what Vercel last reported. A domain serves only when it is verified and the site is live, published and paid in live mode.</p>
-      {rows === null ? (
-        <p className="ops-empty">Domains need the postgres backend.</p>
-      ) : rows.length === 0 ? (
-        <p className="ops-empty">No domains yet.</p>
-      ) : (
-        <TableRegion id="domains" note="Read only. An operator remove action needs an INV-28 amendment first (ADR-0030).">
-          <table className="ops-table">
-            <thead>
-              <tr>
-                <th scope="col">Tenant</th>
-                <th scope="col">Domain</th>
-                <th scope="col">Status</th>
-                <th scope="col">Last checked</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.slug}>
-                  <td className="ops-wrap">
-                    <a href={`/ops/prospects/${row.slug}`}>{row.slug}</a>
-                  </td>
-                  <td className="ops-wrap">{row.domain}</td>
-                  <td>{row.status}</td>
-                  <td className="ops-num">{row.lastCheckedAt ? FMT.format(new Date(row.lastCheckedAt)) : "never"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableRegion>
-      )}
-    </main>
-  );
+  return <DomainsView rows={rows} write={csrf ? { csrf } : null} result={domainResult(q.domain)} auditNote={auditFailedBanner(q.audit)} />;
 }

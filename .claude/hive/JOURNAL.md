@@ -3667,3 +3667,9 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - `purge-previews --execute` against any hosted Supabase URL is refused (exit 4, `src/app/_lib/sites/prod-guard.ts`). `scripts/purge-fixtures.ts` is the operator path; runbook in docs/11.
 - Verified: tsc, style scan, full vitest with scratch Postgres 16 and PostgREST 12 required; 0038's suite proves keep and unknown refusals, the clean no-op on purged slugs, the settle path and the trigger re-enabled, and the bulk guard.
 - Next: Helm practice-applies 0038, then applies it live and runs the settle dry run, then the execute.
+### 2026-10-28, ops domains re-check and remove, issue #100 (branch claude/ops-domains-recheck-remove-8aehq6)
+- `/ops/domains` and a domain block on `/ops/prospects/<slug>` show status, `ssl_status`, `verified_at`, last checked and the DNS records table. A write operator gets Check again and Remove at `/ops/domains/act` (`src/app/_lib/ops/domain-write.ts`); Remove needs the stored domain typed on `/ops/domains/confirm`.
+- Check again reuses the owner path (`recheckTenantDomain`, split out of `checkOwnerDomain`) and shares the owner's 30 an hour bucket; Remove is `removeTenantDomain(..., "operator_remove")`. Each Vercel-reaching write logs `tenant_domain_events` (actor `operator:<id>`) and one `ops_audit` row. No migration.
+- ADR-0030 amended; INV-28 clause 5 allowlist entry in docs/03 is PENDING compliance review. Scan updated (named write route, form target).
+- Verified: tsc, style scan, next build, full vitest (427 files pass); route.test.ts mutation proof bites when `requireWriteOperator` is swapped out. Screenshots of 11 states at 390/820/1024/1440 in `.helm/screenshots/issue-100/`, no horizontal overflow.
+- Not done: a real Vercel attach and remove on the rehearsal tenant. It needs the HOSTING_VERCEL_* env and a live write operator in a deployment, so it waits on Brendan or Helm. PUBLISH_LIVE untouched.
