@@ -22,6 +22,7 @@ import { unsubscribeComposeDeps } from "@/app/api/unsubscribe/token";
 import { suppressionGate } from "@/app/_lib/suppression/store";
 import { fakeDb, NORTH_ORG_NAME, type FakeDb } from "@/lib/providers/db";
 import { composeOutbound, fakeOutboundEmailProvider, silentOutboundLogger, type OutboundOutboxRecord } from "@/lib/providers/outbound";
+import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { addReviewCustomers } from "./store";
 import { businessAddressOf, reviewFromAddress, runReviewRequests, type ReviewRunDeps, type ReviewTenantContext } from "./run";
 
@@ -231,6 +232,17 @@ describe("review requests: the issue #65 acceptance", () => {
     const sample = deps({ tenant: async () => ({ ...contexts["alpha-roofing"]!, prospect: { sample: true }, reviewUrl: `https://search.google.com/local/writereview?placeid=${PLACE_A}` }) });
     expect(await runReviewRequests(sample)).toMatchObject({ status: "ran", sent: 0, skipped: 1 });
     expect(await runReviewRequests(deps({ enabled: false }))).toEqual({ status: "disabled" });
+    expect(mail()).toEqual([]);
+  });
+
+  it("skips a sample slug before any claim, whatever its context says (issue #43, SG1)", async () => {
+    const orgId = await db.organizations.getIdByName(NORTH_ORG_NAME);
+    const slug = SAMPLE_FIXTURES[0]!.slug;
+    await db.tenants.insert({ orgId: orgId!, slug });
+    await add(slug, [["Ann Lee", "ann@example.com"]]);
+    const liar = deps({ tenant: async () => ({ ...contexts["alpha-roofing"]!, reviewUrl: `https://search.google.com/local/writereview?placeid=${PLACE_A}` }) });
+    expect(await runReviewRequests(liar)).toMatchObject({ status: "ran", sent: 0, skipped: 1 });
+    expect((await db.reviewCustomers.list(slug))[0]!.requestAt).toBeNull();
     expect(mail()).toEqual([]);
   });
 

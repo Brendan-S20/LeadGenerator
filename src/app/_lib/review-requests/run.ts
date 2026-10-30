@@ -4,6 +4,8 @@ import { selectDataBackend } from "@/app/_lib/data-backend";
 import { suppressionGate } from "@/app/_lib/suppression/store";
 import { unsubscribeComposeDeps } from "@/app/api/unsubscribe/token";
 import { isSampleRecord } from "@/lib/schemas/sample";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
+import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import {
   composeOutbound,
   fakeOutboundEmailProvider,
@@ -160,7 +162,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
   const counts = { sent: 0, suppressed: 0, failed: 0, skipped: 0 };
   for (const item of due) {
     const ctx = await contextFor(item.slug);
-    if (!ctx || !ctx.available || ctx.prospect.sample !== false || !ctx.businessName || !ctx.businessAddress || !ctx.replyTo || !ctx.reviewUrl) {
+    if (!ctx || !ctx.available || ctx.prospect.sample !== false || isSampleSlug(item.slug) || !ctx.businessName || !ctx.businessAddress || !ctx.replyTo || !ctx.reviewUrl) {
       counts.skipped++;
       continue;
     }
@@ -191,6 +193,8 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
     }
     let outcome: ReviewSendOutcome;
     try {
+      // The belt (issue #43): a sample slug or record never reaches the sender, whatever the context said.
+      refuseSampleTenant(item.slug, "outbound", ctx.prospect);
       const result = await deps.provider.send({ message, recipientSource: "owner_customer", prospect: ctx.prospect });
       outcome = result.sent ? "sent" : "suppressed";
     } catch {
