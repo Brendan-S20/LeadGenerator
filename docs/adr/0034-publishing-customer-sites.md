@@ -114,6 +114,8 @@ control, and ops could take a site down only by pausing or canceling billing.
     review never sees it and it comes off the moment the owner pays. The form stores one row in
     `takedown_requests` (0039), throttled, with a honeypot, and answers the same for a slug we do
     not hold. Ops reads the queue at `/ops/takedowns`.
+    Take-down SLA (Brendan Leadership Oct 30 2026): 5 business days from confirming the request is
+    from the business to the site coming down (16).
 14. **Serving.** 0039 gives `resolve_published_tenant` a second branch: a live, published tenant
     whose newest publish row has result `outreach` and that nobody has bought (no subscription, or
     `none` or `claimed`) answers `live`. 0035's paid branch is unchanged and is read first. A
@@ -140,8 +142,9 @@ control, and ops could take a site down only by pausing or canceling billing.
   facts are preview facts the owner has not confirmed (ADR-0003 reads confirmed facts for rendering a
   paid site); the QA gate and the content rule are what stand between a prospect record and the
   public. Legal reads the notice words and this exposure before PUBLISH_LIVE turns on.
-- The take-down SLA is not set here. The request page promises no time. Brendan sets one, and the
-  words change with it.
+- The take-down SLA is 5 business days (Brendan Leadership Oct 30 2026): once we confirm a request
+  is from the business, we aim to take the site down within 5 business days. The request page's
+  confirmation says so (`src/app/control/takedown/[slug]/copy.ts`), and the words change with it.
 - `takedown_requests` holds a requester's name and email with no retention window yet. A purge like
   0034's for /start requests is the follow-up.
 - An owner part way through checkout (`claimed`) keeps the outreach site up, with the notice.

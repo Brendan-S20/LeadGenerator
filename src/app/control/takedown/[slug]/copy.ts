@@ -2,8 +2,8 @@
  * The removal request form's words (issue #98, item 5). Legal APPROVED Oct 30
  * 2026 (Leadership), with the notice on the outreach site
  * (`src/app/_lib/publish/outreach-notice.ts`).
- * No promise of a time to act: the take-down SLA is Brendan's to set in the
- * ADR-0034 amendment, and these words change with it.
+ * The take-down SLA is locked at 5 business days (ADR-0034 amendment, Brendan
+ * Leadership Oct 30 2026). `sentBody` states it; change both together.
  */
 export const TAKEDOWN_COPY = {
   title: "Ask us to take a site down",
@@ -18,7 +18,7 @@ export const TAKEDOWN_COPY = {
   message: "Anything we should know (optional)",
   submit: "Send request",
   sentHeading: "Request received",
-  sentBody: "Thank you. We will check that the request is from the business, take the site down, and email you when it is done.",
+  sentBody: "Thank you. We will check that the request is from the business. Once we confirm it, we aim to take the site down within 5 business days and will email you when it is done.",
   limited: "Too many requests from here in the last hour. Please try again later.",
   failed: "We could not save your request. Please try again in a few minutes.",
   errors: {
