@@ -88,6 +88,8 @@ stands: nothing goes public for a real business until Brendan says so.
   Needs: Brendan's approval of 0039 (`approval: migration`), the screenshots (`approval: visual`), a
   legal read of the outreach notice and the take-down words (`approval: legal`), and this
   amendment's INV-28 clause 5 entry reviewed by the compliance officer.
+- Take-down SLA: **5 business days** (Brendan, Leadership, 2026-10-30), counted from when we confirm
+  the request is from the business.
 
 ### Context
 Brendan changed the model on 2026-10-28: we publish a prospect's site first, the way a directory lists
@@ -140,8 +142,9 @@ control, and ops could take a site down only by pausing or canceling billing.
   facts are preview facts the owner has not confirmed (ADR-0003 reads confirmed facts for rendering a
   paid site); the QA gate and the content rule are what stand between a prospect record and the
   public. Legal reads the notice words and this exposure before PUBLISH_LIVE turns on.
-- The take-down SLA is not set here. The request page promises no time. Brendan sets one, and the
-  words change with it.
+- The take-down SLA is 5 business days from when we confirm the request is from the business
+  (Brendan, Leadership, 2026-10-30). The request page's confirmation says so; the words change if
+  the SLA does.
 - `takedown_requests` holds a requester's name and email with no retention window yet. A purge like
   0034's for /start requests is the follow-up.
 - An owner part way through checkout (`claimed`) keeps the outreach site up, with the notice.
