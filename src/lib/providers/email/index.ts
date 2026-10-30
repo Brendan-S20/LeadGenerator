@@ -66,6 +66,9 @@ export {
   type IntakePurgeAlertData,
   buildIntakePurgeAlert,
   type LeadReceivedEmailData,
+  type CalendarAttachment,
+  type QuarterlyCallEmailData,
+  type QuarterlyRefreshEmailData,
 } from "./templates";
 
 export {

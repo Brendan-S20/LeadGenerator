@@ -1,4 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -451,13 +452,15 @@ describe("item 7: the tier ladder", () => {
  * is tagged Coming soon until it holds, so the card completes itself when the
  * flag flips.
  */
-const CONDITION_NAMES = ["leads_reach_owner", "domain_flow", "photo_links", "fact_confirm", "phone_every_page"] as const;
-/** Every combination of the five conditions. */
+const CONDITION_NAMES = ["leads_reach_owner", "domain_flow", "photo_links", "fact_confirm", "phone_every_page", "command_service"] as const;
+/** Every combination of the six conditions. */
 const CONDITION_SETS: FeatureConditions[] = Array.from({ length: 1 << CONDITION_NAMES.length }, (_, mask) =>
   Object.fromEntries(CONDITION_NAMES.map((name, bit) => [name, (mask & (1 << bit)) !== 0])) as unknown as FeatureConditions,
 );
 const ALL_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, true])) as unknown as FeatureConditions;
 const NO_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, false])) as unknown as FeatureConditions;
+/** Issue #70: Command's three service lines, each waiting on COMMAND_SERVICE_ENABLED. */
+const COMMAND_SERVICE_ITEMS = ["Seasonal refresh of your pages each quarter", "Landing pages for your ad campaigns", "A quarterly call with your named contact"];
 /** Each Foundation line that waits on a switch, and the switch. */
 const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [["Written only from facts you confirm", "fact_confirm"]];
 /** Foundation lines that are not built and have no switch yet. */
@@ -500,6 +503,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       photo_links: realOwnerConditionsMet(),
       fact_confirm: FACT_CONFIRM_STEP_ENABLED,
       phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
+      command_service: COMMAND_SERVICE_ENABLED,
     });
     expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true });
   });
@@ -710,9 +714,9 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(TIER_SUMMARIES.foundation.coming).toBeNull();
   });
 
-  it("Growth and Command change with no condition but photo_links, and only on the gallery item (issue #66)", () => {
+  it("Growth and Command change with no condition but photo_links and command_service, and only on their items (issues #66 and #70)", () => {
     for (const id of ["growth", "command"] as const) {
-      expect(tierLineup(id, { ...ALL_CONDITIONS_MET, photo_links: false }), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
+      expect(tierLineup(id, { ...ALL_CONDITIONS_MET, photo_links: false, command_service: false }), id).toEqual(tierLineup(id, NO_CONDITIONS_MET));
       expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
       // Issue #26: only the unbuilt items read Coming soon, whatever the conditions.
       // Issue #66: the gallery is built, and reads Coming soon while the photo link cannot reach a real owner.
@@ -722,6 +726,16 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
           expect(source.liveWhen, source.text).toBe("photo_links");
           expect(source.notBuilt, source.text).toBeUndefined();
           expect(tag === "coming_soon", source.text).toBe(!realOwnerConditionsMet());
+          expect(tierLineup(id, NO_CONDITIONS_MET).features[i]!.tag, source.text).toBe("coming_soon");
+          expect(tierLineup(id, ALL_CONDITIONS_MET).features[i]!.tag, source.text).toBeNull();
+          return;
+        }
+        // Issue #70: Command's refresh, landing pages and quarterly call are built behind COMMAND_SERVICE_ENABLED.
+        if (COMMAND_SERVICE_ITEMS.includes(source.text)) {
+          expect(id, source.text).toBe("command");
+          expect(source.liveWhen, source.text).toBe("command_service");
+          expect(source.notBuilt, source.text).toBeUndefined();
+          expect(tag === "coming_soon", source.text).toBe(!COMMAND_SERVICE_ENABLED);
           expect(tierLineup(id, NO_CONDITIONS_MET).features[i]!.tag, source.text).toBe("coming_soon");
           expect(tierLineup(id, ALL_CONDITIONS_MET).features[i]!.tag, source.text).toBeNull();
           return;
@@ -776,6 +790,11 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
             expect(item.tag, `${id}: ${item.text}`).toBe(conditions.photo_links ? null : "coming_soon");
             continue;
           }
+          // Issue #70 built Command's three service lines; each reads included only once COMMAND_SERVICE_ENABLED is on.
+          if (COMMAND_SERVICE_ITEMS.includes(item.text)) {
+            expect(item.tag, `${id}: ${item.text}`).toBe(conditions.command_service ? null : "coming_soon");
+            continue;
+          }
           expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
         }
       }
@@ -792,6 +811,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
         for (const id of ["growth", "command"] as const) {
           if (row.label === GROWTH_GALLERY_ITEM) {
             expect(row.cells[id], `${row.label}: ${id}`).toBe(conditions.photo_links ? true : "coming_soon");
+            continue;
+          }
+          if (COMMAND_SERVICE_ITEMS.includes(row.label)) {
+            expect(row.cells[id], `${row.label}: ${id}`).toBe(id === "growth" ? false : conditions.command_service ? true : "coming_soon");
             continue;
           }
           expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);

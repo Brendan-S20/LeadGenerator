@@ -57,6 +57,9 @@ import { addPairAction, captionPairAction, movePairAction, removePairAction } fr
 import { ownerReviewView } from "@/app/_lib/review-requests/store";
 import { REVIEW_CSS, ReviewRequestsSection, reviewMessage } from "./review-requests";
 import { addReviewCustomerAction, cancelReviewReminderAction, removeReviewCustomerAction, uploadReviewCustomersAction } from "./review-request-actions";
+import { ownerCommandView } from "@/app/_lib/command-service/calls";
+import { CommandServiceSection, callMessage } from "./command-service";
+import { bookCallAction, cancelCallAction, moveCallAction } from "./command-service-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -73,7 +76,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -174,6 +177,8 @@ export default async function AccountPage({
     .catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
+  // Issue #70: the named contact and the quarterly call, Command only, behind COMMAND_SERVICE_ENABLED (false: nothing renders).
+  const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -283,6 +288,14 @@ export default async function AccountPage({
             cancelReminderAction={cancelReviewReminderAction}
             message={reviewMessage(q)}
             timeZone={timeZone}
+          />
+          <CommandServiceSection
+            view={commandView}
+            timeZone={timeZone}
+            bookAction={bookCallAction}
+            moveAction={moveCallAction}
+            cancelAction={cancelCallAction}
+            message={callMessage(q.call)}
           />
         </>
       }

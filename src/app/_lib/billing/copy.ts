@@ -1,4 +1,5 @@
 import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
@@ -78,8 +79,11 @@ export interface TierSummary {
  *   - `phone_every_page`: `PHONE_EVERY_PAGE_CONFIRMED` in launch-flags.ts.
  *     The renderer draws the call bar only for a tenant with a phone, and
  *     nothing yet refuses a tenant without one.
+ *   - `command_service`: `COMMAND_SERVICE_ENABLED` (issue #70). The quarterly
+ *     refresh, ad landing pages and the quarterly call are built; owners see
+ *     them, and the emails send, only once it is on.
  */
-export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page";
+export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page" | "command_service";
 export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
 
 /** Today's values. Tests pass their own to `tierLineup` and `compareGroups`. */
@@ -89,6 +93,7 @@ export const FEATURE_CONDITIONS: FeatureConditions = {
   photo_links: realOwnerConditionsMet(),
   fact_confirm: FACT_CONFIRM_STEP_ENABLED,
   phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
+  command_service: COMMAND_SERVICE_ENABLED,
 };
 
 /** The tag beside an item that is not included today. Same place, same visibly secondary style. */
@@ -215,9 +220,10 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "A text back to callers you miss", key: true, planned: true },
       { text: "Two-way texting from your business number", key: true, planned: true },
       { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
-      { text: "Seasonal refresh of your pages each quarter", notBuilt: true },
-      { text: "Landing pages for your ad campaigns", notBuilt: true },
-      { text: "A quarterly call with your named contact", notBuilt: true },
+      // Issue #70: built behind COMMAND_SERVICE_ENABLED (false), so each stays Coming soon until it is on.
+      { text: "Seasonal refresh of your pages each quarter", liveWhen: "command_service" },
+      { text: "Landing pages for your ad campaigns", liveWhen: "command_service" },
+      { text: "A quarterly call with your named contact", liveWhen: "command_service" },
     ],
   },
 };
@@ -452,8 +458,9 @@ export const PRICING_PAGE = {
         // Issue #66: built; waits on the photo link reaching a real owner (U2, U7, #58), as the card item.
         { label: "Before and after gallery from your real jobs", cells: fromGrowth, liveWhen: "photo_links" },
         { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
-        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, notBuilt: true },
-        { label: "Landing pages for your ad campaigns", cells: commandOnly, notBuilt: true },
+        // Issue #70: as the card items, waiting on COMMAND_SERVICE_ENABLED.
+        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, liveWhen: "command_service" },
+        { label: "Landing pages for your ad campaigns", cells: commandOnly, liveWhen: "command_service" },
       ],
     },
     {
@@ -480,7 +487,7 @@ export const PRICING_PAGE = {
         // Issue #63: the counts and turnaround match CHANGE_REQUEST_ALLOWANCE (allowance.ts); allowance.test.ts holds them together.
         { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
         { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
-        { label: "A quarterly call with your named contact", cells: commandOnly, notBuilt: true },
+        { label: "A quarterly call with your named contact", cells: commandOnly, liveWhen: "command_service" },
       ],
     },
     {

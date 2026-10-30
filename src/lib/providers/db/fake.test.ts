@@ -613,6 +613,16 @@ describe("the interface exposes exactly eleven deletes and two delete probes: th
       // The ops view of done requests and the edit that closed each (0040): request text, no customer contact.
       "changeRequests.listForOpsRecentDone",
       "changeRequests.listForTenant",
+      // Issue #70 (0043): Command's service lines. The open call times are the
+      // library-like calendar and name no tenant; every cross-tenant read is listForOps.
+      "commandService.listForOpsBookings",
+      "commandService.listForOpsContacts",
+      "commandService.listForOpsLandingPages",
+      "commandService.listForOpsRefreshes",
+      "commandService.listForOpsSlots",
+      "commandService.listLandingPages",
+      "commandService.listOpenSlots",
+      "commandService.listRefreshes",
       // One tenant's confirmations and reports, slug first (0021).
       "factAttestations.listBySlug",
       "factCorrections.listBySlug",

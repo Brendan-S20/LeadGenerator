@@ -1,7 +1,7 @@
 /**
  * The back house nav, one list for the layout and the screenshot script.
  * Domains, Change requests, Intake, Offers and Take-downs joined it in issue #97; before
- * that they were linked only from the overview.
+ * that they were linked only from the overview. Command joined it in issue #70.
  */
 export const OPS_NAV: ReadonlyArray<{ href: string; label: string }> = [
   { href: "/ops", label: "Overview" },
@@ -9,6 +9,7 @@ export const OPS_NAV: ReadonlyArray<{ href: string; label: string }> = [
   { href: "/ops/subscriptions", label: "Subscriptions" },
   { href: "/ops/domains", label: "Domains" },
   { href: "/ops/change-requests", label: "Change requests" },
+  { href: "/ops/command", label: "Command" },
   { href: "/ops/intake", label: "Intake" },
   { href: "/ops/offers", label: "Offers" },
   { href: "/ops/takedowns", label: "Take-downs" },

@@ -46,6 +46,7 @@ import { fakeFactEdits } from "./fact-edits-fake";
 import { fakeSiteOffers } from "./site-offers-fake";
 import { fakeOwnerGallery } from "./owner-gallery-fake";
 import { fakeReviewCustomers } from "./review-customers-fake";
+import { fakeCommandService } from "./command-service-fake";
 import { fakeTakedownRequests } from "./takedown-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
@@ -216,6 +217,7 @@ export interface FakeDb extends Db {
     | "siteOffers"
     | "ownerGallery"
     | "reviewCustomers"
+    | "commandService"
     | "takedownRequests",
     number
   >;
@@ -1057,6 +1059,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const offers = fakeSiteOffers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const gallery = fakeOwnerGallery({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const reviewList = fakeReviewCustomers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const command = fakeCommandService({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const takedowns = fakeTakedownRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
 
   // ------------------------------------------------------------- seeding
@@ -1162,6 +1165,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       siteOffers: offers.count(),
       ownerGallery: gallery.count(),
       reviewCustomers: reviewList.count(),
+      commandService: command.count(),
       takedownRequests: takedowns.count(),
     }),
 
@@ -1616,6 +1620,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     siteOffers: offers.siteOffers,
     ownerGallery: gallery.ownerGallery,
     reviewCustomers: reviewList.reviewCustomers,
+    commandService: command.commandService,
     takedownRequests: takedowns.takedownRequests,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
     setTenantPlaceId: (slug, placeId) => reviewList.setPlaceId(slug, placeId),
