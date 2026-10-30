@@ -2096,6 +2096,93 @@ export interface OwnerGalleryTable {
   remove(slug: string, id: string): Promise<boolean>;
 }
 
+// ------------------------------------------------------ review request customers (0042)
+//
+// Issue #65: past customers an owner added in /account. Each row is sent one
+// review request and at most one reminder 7 days later, through the outbound
+// provider, whose send call checks the suppression list. Each send is claimed
+// (its time written) before it is handed off, so two cron runs cannot both
+// send it, and its outcome is written once after.
+
+export type ReviewCustomerSource = "owner_single" | "owner_csv";
+export type ReviewSendStep = "request" | "reminder";
+export type ReviewSendOutcome = "sent" | "suppressed" | "failed";
+
+export interface ReviewCustomerInput {
+  /** The name the owner gave, one line. */
+  readonly name: string;
+  /** Normalized by the table (trimmed, lowercased). */
+  readonly email: string;
+  readonly source: ReviewCustomerSource;
+  /** The exact words of the statement the owner checked, that each person was a real customer. */
+  readonly statement: string;
+  /** The signed-in account id. */
+  readonly statedBy: string;
+  readonly at: Date;
+}
+
+export interface ReviewCustomerRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly name: string;
+  readonly email: string;
+  readonly source: ReviewCustomerSource;
+  readonly statement: string;
+  readonly statedBy: string;
+  readonly addedAt: string;
+  readonly requestAt: string | null;
+  readonly requestOutcome: ReviewSendOutcome | null;
+  readonly reminderAt: string | null;
+  readonly reminderOutcome: ReviewSendOutcome | null;
+  /** When the owner canceled the reminder, or null. A canceled reminder is never sent. */
+  readonly reminderCanceledAt: string | null;
+}
+
+/** One send the cron owes: the row and which step. Name and address only, for composing. */
+export interface ReviewSendDue {
+  readonly id: string;
+  readonly slug: string;
+  readonly step: ReviewSendStep;
+  readonly name: string;
+  readonly email: string;
+}
+
+export interface ReviewCustomersTable {
+  /** This tenant's customers, oldest added first. An unknown slug is an empty list. */
+  list(slug: string): Promise<ReviewCustomerRow[]>;
+  /**
+   * Adds customers. An address already on this tenant's list is skipped and
+   * counted, never sent twice. All or nothing against the cap: `conflict`
+   * when the new rows would take the tenant past `REVIEW_CUSTOMERS_MAX`.
+   * `not_found` for an unknown slug.
+   */
+  add(slug: string, inputs: readonly ReviewCustomerInput[]): Promise<{ added: ReviewCustomerRow[]; duplicates: number }>;
+  /** Takes a customer off before their request was claimed. False when not this tenant's or already claimed. */
+  remove(slug: string, id: string): Promise<boolean>;
+  /** The Google Place ID on record for this tenant (`tenants.place_id`), or null. Identity only (INV-21). */
+  placeIdOf(slug: string): Promise<string | null>;
+  /**
+   * The cron's read, across tenants: requests never claimed for rows added
+   * since `addedSince`, and reminders whose request was sent between
+   * `sentSince` and 7 days before `now`, never claimed. At most `limit`.
+   * Name and address only.
+   */
+  listForOpsDue(window: { readonly now: Date; readonly addedSince: Date; readonly sentSince: Date }, limit: number): Promise<ReviewSendDue[]>;
+  /**
+   * Writes the step's time if it is still unclaimed (and, for a reminder,
+   * the request was sent at least 7 days before `at`). True for the one
+   * caller that wins; every other caller gets false and must not send.
+   */
+  claim(slug: string, id: string, step: ReviewSendStep, at: Date): Promise<boolean>;
+  /**
+   * The owner withdraws the reminder: only after the request was claimed and
+   * before the reminder was. False otherwise, or when not this tenant's.
+   */
+  cancelReminder(slug: string, id: string, at: Date): Promise<boolean>;
+  /** Writes a claimed step's outcome, once. False when unclaimed, already recorded or not this tenant's. */
+  record(slug: string, id: string, step: ReviewSendStep, outcome: ReviewSendOutcome): Promise<boolean>;
+}
+
 // ------------------------------------------------------------ take-down requests (0039)
 
 /** Who is asking, as the requester says. Kept to a closed list so no free text lands in a column ops sorts by. */
@@ -2206,6 +2293,8 @@ export interface Db {
   readonly takedownRequests: TakedownRequestsTable;
   /** `owner_gallery_pairs` (0041, issue #66): the owner's before and after pairs. Tenant-keyed. */
   readonly ownerGallery: OwnerGalleryTable;
+  /** `review_request_customers` (0042, issue #65): past customers for review requests. Tenant-keyed; listForOpsDue is the cron's read. */
+  readonly reviewCustomers: ReviewCustomersTable;
 }
 
 // ------------------------------------------------------------ terms acceptances (0036)

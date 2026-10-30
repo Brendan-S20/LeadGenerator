@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { composeOutbound, isComposed, readPostalAddress, type ComposeDeps } from "./compose";
 import { isOutboundError, type OutboundErrorKind } from "./errors";
-import { AD_DISCLOSURE, OUTBOUND_TEMPLATE_NAMES, OUTBOUND_TEMPLATES, type OutboundTemplateInput } from "./templates";
+import { AD_DISCLOSURE, OUTBOUND_TEMPLATE_NAMES, OUTBOUND_TEMPLATES, type OutboundTemplateInput, type ReviewRequestData } from "./templates";
 import type { OutboundMessage } from "./types";
 import { readUnsubscribeParams } from "./unsubscribe";
 
@@ -20,14 +20,27 @@ function deps(overrides: Partial<ComposeDeps> = {}): ComposeDeps {
 
 const sender = { fromName: "Brendan at CustomerReady", fromAddress: "brendan@try-customerready.test", replyTo: "brendan@try-customerready.test" };
 
-function invite(to = "owner@woodwardplumbing.test"): OutboundTemplateInput {
+function invite(to = "owner@woodwardplumbing.test"): Extract<OutboundTemplateInput, { template: "preview_invite" }> {
   return { template: "preview_invite", to, data: { previewUrl: "https://woodward.customerready.app/?t=abc123", sender } };
 }
 
 /** One valid input per template in the closed union. A new template without a fixture fails here. */
 const FIXTURES: { readonly [N in OutboundTemplateInput["template"]]: OutboundTemplateInput } = {
   preview_invite: invite(),
+  review_request: { template: "review_request", to: "pat@example.test", data: reviewData() },
+  review_reminder: { template: "review_reminder", to: "pat@example.test", data: reviewData() },
 };
+
+function reviewData(over: Partial<ReviewRequestData> = {}): ReviewRequestData {
+  return {
+    customerName: "Pat Lee",
+    businessName: "Woodward Plumbing",
+    reviewUrl: "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4",
+    businessAddress: "1200 Woodward Ave, Detroit, MI 48226",
+    sender: { fromName: "Woodward Plumbing via CustomerReady", fromAddress: "reviews@send.customerready.test", replyTo: "owner@woodwardplumbing.test" },
+    ...over,
+  };
+}
 
 function rejectsWith(kind: OutboundErrorKind) {
   return (err: unknown) => isOutboundError(err) && err.kind === kind;
@@ -65,7 +78,9 @@ describe("composeOutbound: every message carries all three required elements", (
   it.each(OUTBOUND_TEMPLATE_NAMES.map((n) => [n]))("%s has the ad disclosure, the postal address, and the unsubscribe URL", async (name) => {
     const message = await composeOutbound(FIXTURES[name], deps());
 
-    expect(message.footer.adDisclosure).toBe(AD_DISCLOSURE);
+    expect(message.footer.adDisclosure).toBe(
+      name === "preview_invite" ? AD_DISCLOSURE : "This email is an advertisement from Woodward Plumbing, sent for them by CustomerReady, a product of The North.",
+    );
     expect(message.footer.adDisclosure.toLowerCase()).toContain("advertisement");
     expect(message.footer.postalAddress).toBe(ADDRESS);
     expect(message.footer.unsubscribeUrl).toMatch(/^https:\/\/app\.customerready\.test\/api\/unsubscribe\?a=[A-Za-z0-9_-]+&t=[A-Za-z0-9_-]+$/);
@@ -73,7 +88,7 @@ describe("composeOutbound: every message carries all three required elements", (
     for (const element of [message.footer.adDisclosure, message.footer.postalAddress, message.footer.unsubscribeUrl]) {
       expect(message.text).toContain(element);
     }
-    expect(message.html).toContain(AD_DISCLOSURE);
+    expect(message.html).toContain(message.footer.adDisclosure);
     expect(message.html).toContain(ADDRESS);
     expect(message.html).toContain(`href="${message.footer.unsubscribeUrl.replace(/&/g, "&amp;")}"`);
     expect(message.headers["List-Unsubscribe"]).toBe(`<${message.footer.unsubscribeUrl}>`);
@@ -165,6 +180,73 @@ describe("composeOutbound: inputs", () => {
       deps(),
     );
     expect(message.html).not.toContain("<script>");
+  });
+});
+
+describe("composeOutbound: review request and reminder (issue #65)", () => {
+  const input = (template: "review_request" | "review_reminder", over: Partial<ReviewRequestData> = {}): OutboundTemplateInput => ({
+    template,
+    to: "Pat@Example.test ",
+    data: reviewData(over),
+  });
+
+  it("sends the same words to every customer, with the link straight to Google's form", async () => {
+    const a = await composeOutbound(input("review_request"), deps());
+    const b = await composeOutbound(input("review_request", { customerName: "Sam Ortiz" }), deps());
+    expect(a.to).toBe("pat@example.test");
+    expect(a.subject).toBe("Would you review Woodward Plumbing on Google?");
+    expect(a.text.replace("Pat Lee", "NAME")).toBe(b.text.replace("Sam Ortiz", "NAME").replace(b.footer.unsubscribeUrl, a.footer.unsubscribeUrl));
+    expect(a.text).toContain("Write a review on Google: https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4");
+    expect(a.text).toContain("Woodward Plumbing gave us your email address as one of their customers");
+    expect(a.sender.fromName).toBe("Woodward Plumbing via CustomerReady");
+    expect(a.sender.replyTo).toBe("owner@woodwardplumbing.test");
+  });
+
+  it("the reminder says it is the last one", async () => {
+    const m = await composeOutbound(input("review_reminder"), deps());
+    expect(m.subject).toBe("Reminder: would you review Woodward Plumbing on Google?");
+    expect(m.text).toContain("This is the last email we will send you about it.");
+  });
+
+  it("holds no incentive, no rating screen and no drafted review in either template (INV-4)", async () => {
+    for (const t of ["review_request", "review_reminder"] as const) {
+      const m = await composeOutbound(input(t), deps());
+      expect(m.text).not.toMatch(/discount|coupon|gift|free|reward|prize|entry|\$|star|happy|satisf|5-star|feedback form|suggested/i);
+      expect(m.text).not.toContain("\u2014");
+    }
+  });
+
+  it.each([
+    ["a private form", "https://woodwardplumbing.test/feedback"],
+    ["http", "http://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4"],
+    ["an extra parameter", "https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4&rating=5"],
+    ["a lookalike host", "https://search.google.com.evil.test/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4"],
+    ["no place id", "https://search.google.com/local/writereview"],
+  ])("refuses a review link that is %s", async (_label, reviewUrl) => {
+    await expect(composeOutbound(input("review_request", { reviewUrl }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+  });
+
+  it("puts the business's postal address in the footer beside ours, and refuses a missing or placeholder one", async () => {
+    const m = await composeOutbound(input("review_request"), deps());
+    expect(m.footer.businessAddress).toBe("1200 Woodward Ave, Detroit, MI 48226");
+    expect(m.text).toContain("1200 Woodward Ave, Detroit, MI 48226");
+    expect(m.html).toContain("1200 Woodward Ave, Detroit, MI 48226");
+    for (const businessAddress of ["", "Detroit, MI", "123 Main St, Anytown, MI 49501", "TBD, MI 48226"]) {
+      await expect(composeOutbound(input("review_request", { businessAddress }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+    }
+  });
+
+  it("accepts a connected profile's short link (#64)", async () => {
+    const m = await composeOutbound(input("review_request", { reviewUrl: "https://g.page/r/CabcDEF123456/review" }), deps());
+    expect(m.text).toContain("https://g.page/r/CabcDEF123456/review");
+  });
+
+  it("refuses a name or business name with a line break or markup, and a sender that does not name us", async () => {
+    await expect(composeOutbound(input("review_request", { customerName: "Pat\r\nBcc: x@y.test" }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+    await expect(composeOutbound(input("review_request", { businessName: "<b>Woodward</b>" }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+    await expect(composeOutbound(input("review_request", { businessName: "x".repeat(81) }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
+    const sender = { ...reviewData().sender, fromName: "Woodward Plumbing" };
+    await expect(composeOutbound(input("review_request", { sender }), deps())).rejects.toSatisfy(rejectsWith("invalid_request"));
   });
 });
 

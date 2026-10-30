@@ -1,0 +1,184 @@
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import { isDbError } from "@/lib/providers/db/errors";
+import {
+  isReviewCustomerId,
+  normalizeReviewEmail,
+  REVIEW_CUSTOMER_NAME_MAX,
+  REVIEW_CUSTOMERS_MAX,
+  REVIEW_REMINDER_AFTER_MS,
+  reviewEmailOk,
+} from "@/lib/providers/db/review-customers";
+import type { ReviewCustomerRow, ReviewCustomerSource, ReviewCustomersTable } from "@/lib/providers/db/types";
+import { REVIEW_REQUESTS_ENABLED } from "./flag";
+import { OWNER_STATEMENT } from "./copy";
+import { reviewLinkFor } from "./link";
+import { memoryReviewCustomers } from "./memory";
+
+/**
+ * Issue #65: the owner's list of past customers for review requests. Growth
+ * and Command only, on an active or past-due plan (as the gallery and the
+ * offer banner), and only while REVIEW_REQUESTS_ENABLED is true. Foundation
+ * never reaches it: the section does not render a form for it, and every
+ * action here refuses it again on the server.
+ *
+ * WHAT AN ADD HOLDS. A name and an address the owner typed or uploaded, the
+ * source, the account that added it, and the exact owner statement they
+ * checked (`OWNER_STATEMENT`), stored on each row. No statement checked, no
+ * row. Sending is not here: the cron (`./run.ts`) sends what is due, through
+ * the outbound provider, whose send call checks the suppression list.
+ */
+
+const BACKEND = selectDataBackend();
+
+export function reviewCustomersStore(): ReviewCustomersTable {
+  return BACKEND === "postgres" ? storeDb().reviewCustomers : memoryReviewCustomers();
+}
+
+/** The plan half of the gate: Growth or Command, active or past due. */
+export function reviewPlanAllows(subscription: Pick<SubscriptionRecord, "state" | "tier">): boolean {
+  return (
+    (subscription.state === "active" || subscription.state === "past_due") &&
+    (subscription.tier === "growth" || subscription.tier === "command")
+  );
+}
+
+export function reviewRequestsAvailable(subscription: Pick<SubscriptionRecord, "state" | "tier">, enabled = REVIEW_REQUESTS_ENABLED): boolean {
+  return enabled && reviewPlanAllows(subscription);
+}
+
+export type ReviewAddRefusal = "unavailable" | "statement" | "invalid" | "empty" | "full" | "failed";
+
+export type ReviewResult =
+  | { readonly ok: true; readonly added: number; readonly duplicates: number }
+  | { readonly ok: false; readonly reason: ReviewAddRefusal };
+
+export interface ReviewStoreDeps {
+  readonly table?: ReviewCustomersTable;
+  readonly enabled?: boolean;
+  readonly now?: Date;
+}
+
+/**
+ * Adds customers for this tenant. `statementChecked` is the owner's box; the
+ * stored statement is always `OWNER_STATEMENT`, never text from the request.
+ */
+export async function addReviewCustomers(
+  slug: string,
+  subscription: Pick<SubscriptionRecord, "state" | "tier">,
+  input: {
+    readonly customers: readonly { readonly name: string; readonly email: string }[];
+    readonly source: ReviewCustomerSource;
+    readonly statementChecked: boolean;
+    readonly statedBy: string;
+  },
+  deps: ReviewStoreDeps = {},
+): Promise<ReviewResult> {
+  if (!reviewRequestsAvailable(subscription, deps.enabled)) return { ok: false, reason: "unavailable" };
+  if (!input.statementChecked) return { ok: false, reason: "statement" };
+  if (input.customers.length === 0) return { ok: false, reason: "empty" };
+  const at = deps.now ?? new Date();
+  const rows = [];
+  for (const c of input.customers) {
+    const name = c.name.trim();
+    const email = normalizeReviewEmail(c.email);
+    if (name.length < 1 || name.length > REVIEW_CUSTOMER_NAME_MAX || /[\r\n<>]/.test(name) || !reviewEmailOk(email)) return { ok: false, reason: "invalid" };
+    rows.push({ name, email, source: input.source, statement: OWNER_STATEMENT, statedBy: input.statedBy, at });
+  }
+  const table = deps.table ?? reviewCustomersStore();
+  try {
+    const { added, duplicates } = await table.add(slug, rows);
+    return { ok: true, added: added.length, duplicates };
+  } catch (error) {
+    if (isDbError(error) && error.kind === "conflict") return { ok: false, reason: "full" };
+    if (isDbError(error) && error.kind === "invalid_request") return { ok: false, reason: "invalid" };
+    return { ok: false, reason: "failed" };
+  }
+}
+
+/** Takes a customer off before their request went out. Allowed on any plan, so an owner can always take a name back. */
+export async function removeReviewCustomer(slug: string, id: string, deps: ReviewStoreDeps = {}): Promise<boolean> {
+  if (!isReviewCustomerId(id)) return false;
+  return (deps.table ?? reviewCustomersStore()).remove(slug, id);
+}
+
+/**
+ * The owner withdraws the reminder (compliance ruling on #65, item 5: consent
+ * is withdrawable). Allowed on any plan, like taking a name off.
+ */
+export async function cancelReviewReminder(slug: string, id: string, deps: ReviewStoreDeps = {}): Promise<boolean> {
+  if (!isReviewCustomerId(id)) return false;
+  return (deps.table ?? reviewCustomersStore()).cancelReminder(slug, id, deps.now ?? new Date());
+}
+
+/** What /account shows for one customer, from fixed words only. */
+export type ReviewCustomerStatus =
+  | { readonly kind: "waiting" }
+  | { readonly kind: "expired" }
+  | { readonly kind: "sending" }
+  | { readonly kind: "sent"; readonly sentAt: string; readonly reminderDue: string }
+  | { readonly kind: "reminder_canceled"; readonly sentAt: string }
+  | { readonly kind: "reminded"; readonly sentAt: string; readonly remindedAt: string }
+  | { readonly kind: "reminder_not_sent"; readonly sentAt: string }
+  | { readonly kind: "unsubscribed" }
+  | { readonly kind: "failed" };
+
+/** The runner sends a request only within this long of the add (`./run.ts`). */
+export const REVIEW_SEND_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function statusOf(row: ReviewCustomerRow, now: Date = new Date()): ReviewCustomerStatus {
+  if (row.requestAt === null) return now.getTime() - new Date(row.addedAt).getTime() > REVIEW_SEND_WINDOW_MS ? { kind: "expired" } : { kind: "waiting" };
+  if (row.requestOutcome === null) return { kind: "sending" };
+  if (row.requestOutcome === "suppressed") return { kind: "unsubscribed" };
+  if (row.requestOutcome === "failed") return { kind: "failed" };
+  if (row.reminderCanceledAt !== null) return { kind: "reminder_canceled", sentAt: row.requestAt };
+  if (row.reminderAt === null || row.reminderOutcome === null) {
+    return { kind: "sent", sentAt: row.requestAt, reminderDue: new Date(new Date(row.requestAt).getTime() + REVIEW_REMINDER_AFTER_MS).toISOString() };
+  }
+  if (row.reminderOutcome === "sent") return { kind: "reminded", sentAt: row.requestAt, remindedAt: row.reminderAt };
+  if (row.reminderOutcome === "suppressed") return { kind: "unsubscribed" };
+  return { kind: "reminder_not_sent", sentAt: row.requestAt };
+}
+
+export interface ReviewCustomerView {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+  readonly addedAt: string;
+  readonly status: ReviewCustomerStatus;
+  /** True while the request is not yet claimed: the owner may still take the name off. */
+  readonly removable: boolean;
+  /** True after the request was claimed and before the reminder was: the owner may still stop the reminder. */
+  readonly reminderCancelable: boolean;
+}
+
+export type OwnerReviewView =
+  | { readonly kind: "hidden" }
+  | { readonly kind: "unavailable" }
+  | { readonly kind: "error" }
+  | { readonly kind: "ready"; readonly reviewUrl: string | null; readonly customers: readonly ReviewCustomerView[]; readonly max: number };
+
+export async function ownerReviewView(
+  slug: string,
+  subscription: Pick<SubscriptionRecord, "state" | "tier">,
+  deps: ReviewStoreDeps = {},
+): Promise<OwnerReviewView> {
+  const enabled = deps.enabled ?? REVIEW_REQUESTS_ENABLED;
+  if (!enabled) return { kind: "hidden" };
+  if (!reviewPlanAllows(subscription)) return { kind: "unavailable" };
+  const table = deps.table ?? reviewCustomersStore();
+  try {
+    const [rows, placeId] = await Promise.all([table.list(slug), table.placeIdOf(slug)]);
+    return {
+      kind: "ready",
+      reviewUrl: reviewLinkFor(placeId),
+      max: REVIEW_CUSTOMERS_MAX,
+      customers: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, addedAt: r.addedAt, status: statusOf(r, deps.now),
+        removable: r.requestAt === null,
+        reminderCancelable: r.requestAt !== null && r.requestOutcome !== "suppressed" && r.requestOutcome !== "failed" && r.reminderAt === null && r.reminderCanceledAt === null,
+      })),
+    };
+  } catch {
+    return { kind: "error" };
+  }
+}

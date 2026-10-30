@@ -75,7 +75,7 @@ Everything after publish is scheduled work the customer does not see.
 | Weekly | Check NAP consistency across synced directories | listings |
 | Monthly | Refresh one site section and generate one article on the tier that includes it | content |
 | Monthly | Send the owner report: calls, direction requests, profile views, new reviews, what we did | none |
-| Monthly | Send review requests to new customers, identical wording to all | reviews |
+| Monthly | Send review requests to new customers, identical wording to all | none: the owner's per-customer statement, never the `reviews` class (ADR-0042) |
 | Quarterly | Competitive geo-grid and AI search visibility check on the tiers that include it | none |
 | Always | Notify the client within 48 hours of any change made on their behalf | mandatory |
 

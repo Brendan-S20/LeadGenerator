@@ -42,8 +42,12 @@ export interface SuppressionGate {
  *   INV-23 crawler. Never a directory, never Maps (INV-22).
  * - `operator_verified`: an operator confirmed it by hand against a source
  *   with read, recorded terms (the fresh-prospecting conditions in docs/03).
+ * - `owner_customer`: a past customer of a business we serve, added by that
+ *   business's owner in /account with the owner's statement that the person
+ *   was a real customer (issue #65, review requests only). Never a purchased
+ *   or scraped list: the owner types or uploads each address.
  */
-export const RECIPIENT_SOURCES = ["owner_provided", "own_site_crawl", "operator_verified"] as const;
+export const RECIPIENT_SOURCES = ["owner_provided", "own_site_crawl", "operator_verified", "owner_customer"] as const;
 
 export type RecipientSource = (typeof RECIPIENT_SOURCES)[number];
 
@@ -71,10 +75,19 @@ export interface SenderIdentity {
  * cannot be constructed.
  */
 export interface RequiredFooter {
-  /** 7704(a)(5)(A)(i): clear and conspicuous identification as an advertisement. */
+  /**
+   * 7704(a)(5)(A)(i): clear and conspicuous identification as an
+   * advertisement. Per template, from the template's own `disclosure`; the
+   * composer refuses one that does not say "advertisement" and name us.
+   */
   readonly adDisclosure: string;
   /** 7704(a)(5)(A)(iii): a valid physical postal address, from OUTBOUND_POSTAL_ADDRESS. */
   readonly postalAddress: string;
+  /**
+   * The business's own postal address, on a message sent for a business
+   * (issue #65): it is the CAN-SPAM sender. Absent on our own messages.
+   */
+  readonly businessAddress?: string;
   /** 7704(a)(3)(A): the opt-out mechanism, HMAC-tokened, never expiring. */
   readonly unsubscribeUrl: string;
 }

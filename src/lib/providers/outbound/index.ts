@@ -37,7 +37,7 @@ export {
 
 export { normalizeEmail } from "./normalize";
 
-export { composeOutbound, readPostalAddress, POSTAL_ADDRESS_ENV, type ComposeDeps } from "./compose";
+export { checkReviewLink, composeOutbound, readPostalAddress, POSTAL_ADDRESS_ENV, type ComposeDeps } from "./compose";
 
 export {
   AD_DISCLOSURE,
@@ -46,6 +46,7 @@ export {
   type OutboundTemplateInput,
   type OutboundTemplateName,
   type PreviewInviteData,
+  type ReviewRequestData,
 } from "./templates";
 
 export {

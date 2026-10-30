@@ -13,6 +13,8 @@
  *      pure derivations for the log line run ahead of it;
  *   1. the message was produced by `composeOutbound` (footer guaranteed);
  *   2. the recipient source is a member of the closed enum;
+ *   2b. `owner_customer` pairs with the review templates and nothing else
+ *      (compliance ruling on #65): a customer list never feeds a pitch;
  *   3. the recipient is normalized and has an address shape;
  *   4. a live transport only carries a send that names its prospect with a
  *      boolean sample flag (the type requires one; this is the runtime belt
@@ -117,7 +119,11 @@ export function createOutboundEmailProvider(options: OutboundProviderOptions): O
         return fail("not_composed", "outbound messages must be built by composeOutbound; this one was not");
       }
       if (source === "invalid") {
-        return fail("invalid_request", "recipientSource must be owner_provided, own_site_crawl, or operator_verified");
+        return fail("invalid_request", "recipientSource must be owner_provided, own_site_crawl, operator_verified, or owner_customer");
+      }
+      // Compliance ruling on #65: an owner's customer list feeds the review templates and nothing else.
+      if ((source === "owner_customer") !== (message.template === "review_request" || message.template === "review_reminder")) {
+        return fail("invalid_request", "owner_customer addresses take the review request templates only, and those templates take only owner_customer addresses");
       }
       if (!ADDRESS_SHAPE.test(to)) {
         return fail("invalid_request", "the recipient needs a usable email address");

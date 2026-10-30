@@ -45,6 +45,7 @@ import { fakeChangeRequests } from "./change-requests-fake";
 import { fakeFactEdits } from "./fact-edits-fake";
 import { fakeSiteOffers } from "./site-offers-fake";
 import { fakeOwnerGallery } from "./owner-gallery-fake";
+import { fakeReviewCustomers } from "./review-customers-fake";
 import { fakeTakedownRequests } from "./takedown-requests-fake";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
@@ -214,6 +215,7 @@ export interface FakeDb extends Db {
     | "publishing"
     | "siteOffers"
     | "ownerGallery"
+    | "reviewCustomers"
     | "takedownRequests",
     number
   >;
@@ -223,6 +225,8 @@ export interface FakeDb extends Db {
    * request, or notified. Returns rows changed.
    */
   siteLeadState(slug: string, receivedAt: Date, state: { notRequest?: boolean; notified?: boolean }): number;
+  /** Test hook for `tenants.place_id`, which no method writes: the Place ID `reviewCustomers.placeIdOf` reads (0042). */
+  setTenantPlaceId(slug: string, placeId: string | null): void;
 }
 
 interface SiteRecord {
@@ -1052,6 +1056,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const terms = fakeTermsAcceptances({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug) });
   const offers = fakeSiteOffers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const gallery = fakeOwnerGallery({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const reviewList = fakeReviewCustomers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const takedowns = fakeTakedownRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
 
   // ------------------------------------------------------------- seeding
@@ -1156,6 +1161,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       termsAcceptances: terms.count(),
       siteOffers: offers.count(),
       ownerGallery: gallery.count(),
+      reviewCustomers: reviewList.count(),
       takedownRequests: takedowns.count(),
     }),
 
@@ -1609,7 +1615,9 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     termsAcceptances: terms.termsAcceptances,
     siteOffers: offers.siteOffers,
     ownerGallery: gallery.ownerGallery,
+    reviewCustomers: reviewList.reviewCustomers,
     takedownRequests: takedowns.takedownRequests,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
+    setTenantPlaceId: (slug, placeId) => reviewList.setPlaceId(slug, placeId),
   };
 }
