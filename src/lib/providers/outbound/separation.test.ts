@@ -155,7 +155,7 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the twelve INV-8 names, eleven customer-facing and one internal", () => {
+  it("the transactional union is exactly the fourteen INV-8 names, thirteen customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
       "lead_received",
       "magic_link",
@@ -164,6 +164,9 @@ describe("INV-8: no template crosses", () => {
       "photos_up",
       // Issue #56: the preview link a /start requester asked for, sent on an operator's click. Pending this office's F1 ruling.
       "preview_link",
+      // Issue #70: the Command owner's quarterly call and refresh emails, covered both ways below.
+      "quarterly_call",
+      "quarterly_refresh",
       "receipt",
       "site_rebuilt",
       "stock_photo_removed",
@@ -193,6 +196,14 @@ describe("INV-8: no template crosses", () => {
     expect(composer).not.toMatch(/from\s+["'][^"']*outbound/);
     expect(composer).toContain("sender: TransactionalEmail");
   });
+
+  for (const name of ["quarterly_call", "quarterly_refresh"]) {
+    it(`${name} both ways: not an outbound name, and never a literal in providers/outbound (issue #70)`, () => {
+      expect(outbound).not.toContain(name);
+      const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes(name));
+      expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+    });
+  }
 
   it("the two unions share no name", () => {
     expect(transactional.filter((n) => outbound.includes(n))).toEqual([]);

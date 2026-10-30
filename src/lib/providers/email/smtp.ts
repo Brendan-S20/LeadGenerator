@@ -160,6 +160,8 @@ export interface SmtpMail {
   readonly subject: string;
   readonly text: string;
   readonly replyTo?: string;
+  /** Issue #70: the quarterly call's calendar file. nodemailer takes this shape as is. */
+  readonly attachments?: Array<{ readonly filename: string; readonly content: string; readonly contentType: string }>;
 }
 
 /** The structural surface the adapter uses. nodemailer's `Transporter` satisfies it; a test recorder can too. */
@@ -213,6 +215,8 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "preview_link":
     case "stock_photo_removed":
     case "lead_received":
+    case "quarterly_call":
+    case "quarterly_refresh":
       return { subject: message.data.subject, text: message.data.text };
     case "receipt":
     case "subscription_canceled":
@@ -486,7 +490,14 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
 
       const { subject, text } = renderMail(message);
       const replyTo = "replyTo" in message ? message.replyTo : undefined;
-      const mail: SmtpMail = { from: config.from, to, subject, text, ...(replyTo ? { replyTo } : {}) };
+      // Issue #70: the Command service email names its own sender, which `sendProblemOf` held to
+      // COMMAND_SUPPORT_ADDRESS above; every other template goes from the configured address.
+      const from = "from" in message ? message.from : config.from;
+      const attachments =
+        message.template === "quarterly_call"
+          ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
+          : undefined;
+      const mail: SmtpMail = { from, to, subject, text, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
 
       for (let attempt = 1; ; attempt += 1) {
         try {

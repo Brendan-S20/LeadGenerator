@@ -22,6 +22,7 @@ import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGallery } from "@/app/_lib/owner-gallery/serve";
+import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-service/landing";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -139,7 +140,8 @@ export async function GET(
 
   const legal = await legalPage(req, slug, activePath, outcome.pages["/"]);
   if (legal !== undefined) return legal;
-  const html = outcome.pages[activePath];
+  // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
+  const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   // Security review H1: the claim page requires the preview share token, and
   // a stored page cannot carry it, so the visitor's own cookie (verified by
@@ -200,10 +202,12 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   const legal = await legalPage(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
   if (legal !== undefined) return legal;
-  const page = read.site.pages[activePath];
+  // Issue #70: a landing page is noindex whatever PUBLIC_SITES_INDEXABLE says, while LANDING_PAGES_INDEXABLE is false.
+  const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
+  const page = read.site.pages[activePath] ?? landing ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const indexable = PUBLIC_SITES_INDEXABLE;
+  const indexable = PUBLIC_SITES_INDEXABLE && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
   const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
@@ -217,7 +221,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
   const legal = await legalPage(req, slug, activePath, read.site.pages["/"], false);
   if (legal !== undefined) return legal;
-  const page = read.site.pages[activePath];
+  const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(served.html, slug), slug), slug);

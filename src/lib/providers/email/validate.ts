@@ -12,6 +12,7 @@
  */
 
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import type { EmailErrorKind } from "./errors";
 import { isAccountLinkOnly, LEAD_RECEIVED_APPROVED, leadReceivedCopy, leadReceivedFactsProblem, requesterReplyTo } from "./lead-received";
 import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
@@ -66,6 +67,11 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
   if (replyToProblem) return { kind: "invalid_request", message: replyToProblem };
 
   if (message.template === "ops_alert") return opsAlertProblemOf(message, env);
+
+  if (message.template === "quarterly_call" || message.template === "quarterly_refresh") {
+    const problem = commandServiceProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+  }
 
   if (message.template === "lead_received") {
     // The payload first, so a malformed email is named as malformed even while
@@ -383,6 +389,31 @@ function ownerLedgerVersionsProblemOf(versions: readonly unknown[], invalid: (wh
     if (typeof v.siteRef !== "string" || !SITE_REF.test(v.siteRef)) return invalid("version refs are site version refs");
     if (v.finishedAt !== null && !isDate(v.finishedAt)) return invalid("version finish times are valid times or null");
     if (!isCount(v.unlogged) || v.unlogged === 0) return invalid("version counts are whole and positive");
+  }
+  return null;
+}
+
+/**
+ * Issue #70: the Command service email goes from and replies to the support
+ * address, CONTACT_INBOX, exactly (Brendan, Oct 24, 2026: the SMTP account
+ * must be allowed to send as it); the call email carries one calendar file
+ * whose method matches its body; the refresh email carries its site link.
+ */
+function commandServiceProblemOf(message: Extract<EmailMessage, { template: "quarterly_call" | "quarterly_refresh" }>): string | null {
+  const m = message as { from?: unknown; replyTo?: unknown };
+  if (m.from !== CONTACT_INBOX || m.replyTo !== CONTACT_INBOX) {
+    return `The ${message.template} template goes from and replies to the support address.`;
+  }
+  if (message.template === "quarterly_refresh") {
+    const data = message.data as { siteUrl?: unknown; text: string };
+    return isWebUrl(data.siteUrl) && data.text.includes(data.siteUrl as string) ? null : "The quarterly_refresh template needs its site link, in the text.";
+  }
+  const ics = (message.data as { ics?: { filename?: unknown; method?: unknown; content?: unknown } }).ics;
+  if (!ics || typeof ics.filename !== "string" || !/^[a-z0-9-]+\.ics$/.test(ics.filename) || (ics.method !== "REQUEST" && ics.method !== "CANCEL")) {
+    return "The quarterly_call template needs one calendar file.";
+  }
+  if (typeof ics.content !== "string" || !ics.content.startsWith("BEGIN:VCALENDAR\r\n") || !ics.content.includes(`\r\nMETHOD:${ics.method}\r\n`)) {
+    return "The quarterly_call calendar file is not a calendar of its method.";
   }
   return null;
 }

@@ -663,6 +663,39 @@ function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string |
  * same way to answer. The fake records it in the outbox file; a live adapter
  * sends it as the Reply-To header.
  */
+/** A calendar file, as text/calendar. REQUEST books or moves the call; CANCEL takes it off the calendar. */
+export interface CalendarAttachment {
+  readonly filename: string;
+  readonly method: "REQUEST" | "CANCEL";
+  /** The whole VCALENDAR, CRLF line ends. Built by the app's `ics.ts`. */
+  readonly content: string;
+}
+
+/**
+ * Issue #70: a quarterly call booked, moved or canceled. One copy to the
+ * owner's account address and one to the tenant's named contact, each with
+ * the same calendar file. Payload copy: `subject` and `text` are the app's
+ * (`src/app/_lib/command-service/copy.ts`) and ride through verbatim.
+ */
+export interface QuarterlyCallEmailData {
+  readonly businessName: string;
+  readonly tenantSlug: string;
+  readonly startsAt: Date;
+  readonly minutes: number;
+  readonly subject: string;
+  readonly text: string;
+  readonly ics: CalendarAttachment;
+}
+
+/** Issue #70: what changed in the quarterly refresh, to the owner's account address, after it published. */
+export interface QuarterlyRefreshEmailData {
+  readonly businessName: string;
+  readonly tenantSlug: string;
+  readonly siteUrl: string;
+  readonly subject: string;
+  readonly text: string;
+}
+
 export type EmailMessage =
   | { readonly to: string; readonly template: "magic_link"; readonly data: MagicLinkData }
   | { readonly to: string; readonly template: "receipt"; readonly data: ReceiptData }
@@ -687,6 +720,10 @@ export type EmailMessage =
   | { readonly to: string; readonly replyTo: string; readonly template: "stock_photo_removed"; readonly data: StockPhotoRemovedEmailData }
   /** LF3: to the owner's account address only; Reply-To the requester's email only when given and valid, and absent otherwise. */
   | { readonly to: string; readonly replyTo?: string; readonly template: "lead_received"; readonly data: LeadReceivedEmailData }
+  /** Issue #70: from and reply-to `CONTACT_INBOX` exactly (`./validate.ts`), with its calendar file. */
+  | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_call"; readonly data: QuarterlyCallEmailData }
+  /** Issue #70: from and reply-to `CONTACT_INBOX` exactly (`./validate.ts`). */
+  | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_refresh"; readonly data: QuarterlyRefreshEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -707,6 +744,8 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "subscription_canceled_by_operator",
   "stock_photo_removed",
   "lead_received",
+  "quarterly_call",
+  "quarterly_refresh",
   "ops_alert",
 ]);
 
@@ -719,6 +758,8 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "subscription_paused_by_operator",
   "subscription_canceled_by_operator",
   "stock_photo_removed",
+  "quarterly_call",
+  "quarterly_refresh",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

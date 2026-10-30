@@ -2183,6 +2183,132 @@ export interface ReviewCustomersTable {
   record(slug: string, id: string, step: ReviewSendStep, outcome: ReviewSendOutcome): Promise<boolean>;
 }
 
+// ------------------------------------------------------------ Command service (0043)
+
+/** Who canceled a quarterly call: the owner in /account, or an operator in /ops. */
+export type CallActor = "owner" | "ops";
+
+/** One open call time an operator set. Not tenant-keyed: the times are The North's calendar. */
+export interface CallSlotRow {
+  readonly id: string;
+  readonly startsAt: string;
+  readonly minutes: number;
+  readonly createdBy: string;
+  readonly createdAt: string;
+  /** The tenant holding the slot with a booking that is not canceled, or null when open. */
+  readonly bookedSlug: string | null;
+}
+
+export interface CallSlotInput {
+  readonly startsAt: Date;
+  readonly minutes: number;
+  readonly by: string;
+  readonly at: Date;
+}
+
+export interface CallBookingRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly slotId: string;
+  readonly startsAt: string;
+  readonly minutes: number;
+  /** `owner:<account id>` or `ops:<operator id>`. */
+  readonly bookedBy: string;
+  readonly bookedAt: string;
+  readonly canceledAt: string | null;
+  readonly canceledBy: CallActor | null;
+}
+
+export interface RefreshRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly seasonNote: string;
+  readonly startedBy: string;
+  readonly startedAt: string;
+  /** What changed, one line per change, written by the operator who closed it. Null while open. */
+  readonly changes: string | null;
+  readonly closedAt: string | null;
+  readonly emailedAt: string | null;
+}
+
+export interface LandingPageRow {
+  readonly id: string;
+  readonly slug: string;
+  /** `/go/<slug>`, its own path on the tenant's site. */
+  readonly path: string;
+  readonly serviceName: string;
+  readonly areaName: string;
+  /** What the owner asked for, in the operator's words. */
+  readonly requestNote: string;
+  readonly createdBy: string;
+  readonly createdAt: string;
+}
+
+export interface LandingPageInput {
+  readonly path: string;
+  readonly serviceName: string;
+  readonly areaName: string;
+  readonly requestNote: string;
+  readonly by: string;
+  readonly at: Date;
+}
+
+export interface CommandServiceTable {
+  /** The tenant's named contact override, or null for the default. */
+  contactOf(slug: string): Promise<string | null>;
+  /** Sets the override; null removes it, so the default applies. `not_found` for an unknown slug. */
+  setContact(slug: string, input: { readonly email: string | null; readonly by: string; readonly at: Date }): Promise<void>;
+  /** Every override, across tenants, for /ops. */
+  listForOpsContacts(): Promise<Array<{ readonly slug: string; readonly email: string }>>;
+
+  /** Open call times (not withdrawn, not booked) that start at or after `from`, soonest first. Names no tenant. */
+  listOpenSlots(from: Date): Promise<CallSlotRow[]>;
+  /** Every call time not withdrawn that starts at or after `from`, soonest first, each with the tenant holding it. For /ops. */
+  listForOpsSlots(from: Date): Promise<CallSlotRow[]>;
+  addSlot(input: CallSlotInput): Promise<CallSlotRow>;
+  /** Withdraws an open time. False when booked, already withdrawn or unknown. */
+  withdrawSlot(id: string, at: Date): Promise<boolean>;
+
+  /** This tenant's booking that is not canceled, or null. */
+  bookingOf(slug: string): Promise<CallBookingRow | null>;
+  /** Every booking, canceled or not, across tenants, whose time starts at or after `from`, soonest first. For /ops. */
+  listForOpsBookings(from: Date): Promise<CallBookingRow[]>;
+  /**
+   * Books an open time that starts after `at`. `conflict` when the time is
+   * taken or withdrawn, or the tenant already holds a booking.
+   */
+  book(slug: string, slotId: string, by: string, at: Date): Promise<CallBookingRow>;
+  /** Cancels this tenant's booking, once. False when not this tenant's or already canceled. */
+  cancelBooking(slug: string, id: string, by: CallActor, at: Date): Promise<boolean>;
+  /**
+   * Moves this tenant's booking to another open time in one step: the old
+   * row is canceled by `by` and a new row books the new time. `conflict`
+   * when the new time is taken, withdrawn or past; `not_found` when the
+   * booking is not this tenant's or is already canceled.
+   */
+  reschedule(slug: string, id: string, slotId: string, by: CallActor, bookedBy: string, at: Date): Promise<CallBookingRow>;
+
+  /** This tenant's refreshes, newest first. */
+  listRefreshes(slug: string): Promise<RefreshRow[]>;
+  /** Every tenant's refreshes, newest first. For /ops. */
+  listForOpsRefreshes(): Promise<RefreshRow[]>;
+  /** Opens a refresh. `conflict` when this tenant already has one open. */
+  startRefresh(slug: string, input: { readonly seasonNote: string; readonly by: string; readonly at: Date }): Promise<RefreshRow>;
+  /** Closes an open refresh with what changed, once. */
+  closeRefresh(slug: string, id: string, input: { readonly changes: string; readonly at: Date }): Promise<boolean>;
+  /** Records the owner's what-changed email, once, on a closed refresh. */
+  markRefreshEmailed(slug: string, id: string, at: Date): Promise<boolean>;
+
+  /** This tenant's landing pages not retired, oldest first. */
+  listLandingPages(slug: string): Promise<LandingPageRow[]>;
+  /** Every tenant's landing pages not retired, oldest first. For /ops. */
+  listForOpsLandingPages(): Promise<LandingPageRow[]>;
+  /** `conflict` when the path is taken on this tenant or the tenant is at `LANDING_PAGES_MAX`. */
+  addLandingPage(slug: string, input: LandingPageInput): Promise<LandingPageRow>;
+  /** Takes a landing page down: the row stays with its `removed_at`, and the path stops serving. */
+  retireLandingPage(slug: string, id: string, at: Date): Promise<boolean>;
+}
+
 // ------------------------------------------------------------ take-down requests (0039)
 
 /** Who is asking, as the requester says. Kept to a closed list so no free text lands in a column ops sorts by. */
@@ -2295,6 +2421,8 @@ export interface Db {
   readonly ownerGallery: OwnerGalleryTable;
   /** `review_request_customers` (0042, issue #65): past customers for review requests. Tenant-keyed; listForOpsDue is the cron's read. */
   readonly reviewCustomers: ReviewCustomersTable;
+  /** 0043 (issue #70): Command's named contact, quarterly call times and bookings, quarterly refreshes and ad landing pages. */
+  readonly commandService: CommandServiceTable;
 }
 
 // ------------------------------------------------------------ terms acceptances (0036)
