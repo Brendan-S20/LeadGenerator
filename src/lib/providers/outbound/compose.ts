@@ -22,11 +22,11 @@
 import { OutboundError } from "./errors";
 import { normalizeEmail } from "./normalize";
 import {
-  AD_DISCLOSURE,
   OUTBOUND_TEMPLATES,
   isOutboundTemplateName,
   type BodyBlock,
   type OutboundTemplateInput,
+  type ReviewRequestData,
 } from "./templates";
 import type { CopyStatus, OutboundMessage, RequiredFooter, SenderIdentity } from "./types";
 import { assertLinkOrigin, buildUnsubscribeUrl } from "./unsubscribe";
@@ -107,11 +107,67 @@ function checkLink(href: string, what: string): string {
   }
 }
 
+/**
+ * Issue #65: a review link goes to Google's own public review form and
+ * nowhere else, so no request can route a customer to a private form first
+ * (INV-4). Two shapes: the Place ID link, and the short link a connected
+ * Business Profile hands out (#64).
+ */
+export function checkReviewLink(href: string): string {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    throw new OutboundError("invalid_request", "reviewUrl must be Google's review form");
+  }
+  const placeId = url.searchParams.get("placeid") ?? "";
+  const placeLink =
+    url.protocol === "https:" &&
+    url.hostname === "search.google.com" &&
+    url.pathname === "/local/writereview" &&
+    /^[A-Za-z0-9_-]{10,255}$/.test(placeId) &&
+    [...url.searchParams.keys()].every((k) => k === "placeid");
+  const profileLink = url.protocol === "https:" && url.hostname === "g.page" && /^\/r\/[A-Za-z0-9_-]{6,128}\/review$/.test(url.pathname) && url.search === "";
+  if (!placeLink && !profileLink) throw new OutboundError("invalid_request", "reviewUrl must be Google's review form");
+  return url.toString();
+}
+
+const TEXT_MAX = 80;
+
+function checkLine(value: unknown, what: string): string {
+  const text = String(value ?? "").trim();
+  if (text.length < 1 || text.length > TEXT_MAX || LINE_BREAK.test(text) || /[<>]/.test(text)) {
+    throw new OutboundError("invalid_request", `${what} must be one plain line of at most ${TEXT_MAX} characters`);
+  }
+  return text;
+}
+
+/** The business's postal address: the same placeholder and ZIP checks as OUTBOUND_POSTAL_ADDRESS. */
+function checkBusinessAddress(value: unknown): string {
+  const text = String(value ?? "").trim().replace(/\s+/g, " ");
+  if (text.length < 1 || text.length > 200 || LINE_BREAK.test(text) || PLACEHOLDER_ADDRESS.test(text) || !ZIP.test(text)) {
+    throw new OutboundError("invalid_request", "businessAddress must be the business's postal address with a ZIP code (INV-25)");
+  }
+  return text;
+}
+
+function reviewData(data: ReviewRequestData | undefined): ReviewRequestData {
+  return {
+    customerName: checkLine(data?.customerName, "customerName"),
+    businessName: checkLine(data?.businessName, "businessName"),
+    reviewUrl: checkReviewLink(String(data?.reviewUrl ?? "")),
+    businessAddress: checkBusinessAddress(data?.businessAddress),
+    sender: checkSender(data?.sender),
+  };
+}
+
 interface Rendered {
   readonly subject: string;
   readonly blocks: readonly BodyBlock[];
   readonly copyStatus: CopyStatus;
   readonly sender: SenderIdentity;
+  readonly disclosure: string;
+  readonly businessAddress?: string;
 }
 
 function renderTemplate(input: OutboundTemplateInput): Rendered {
@@ -121,11 +177,24 @@ function renderTemplate(input: OutboundTemplateInput): Rendered {
       const previewUrl = checkLink(String(input.data?.previewUrl ?? ""), "previewUrl");
       const data = { previewUrl, sender };
       const def = OUTBOUND_TEMPLATES.preview_invite;
-      return { subject: def.subject(data), blocks: def.body(data), copyStatus: def.copyStatus, sender };
+      return { subject: def.subject(data), blocks: def.body(data), copyStatus: def.copyStatus, sender, disclosure: def.disclosure(data) };
+    }
+    case "review_request":
+    case "review_reminder": {
+      const data = reviewData(input.data);
+      const def = OUTBOUND_TEMPLATES[input.template];
+      return {
+        subject: def.subject(data),
+        blocks: def.body(data),
+        copyStatus: def.copyStatus,
+        sender: data.sender,
+        disclosure: def.disclosure(data),
+        businessAddress: data.businessAddress,
+      };
     }
     default: {
-      const unreachable: never = input.template;
-      throw new OutboundError("unknown_template", `Unknown outbound template: ${String(unreachable)}`);
+      const unreachable: never = input;
+      throw new OutboundError("unknown_template", `Unknown outbound template: ${String((unreachable as { template?: unknown }).template)}`);
     }
   }
 }
@@ -141,7 +210,7 @@ function escapeHtml(value: string): string {
 
 function renderText(blocks: readonly BodyBlock[], footer: RequiredFooter): string {
   const body = blocks.map((b) => (b.kind === "paragraph" ? b.text : `${b.label}: ${b.href}`));
-  const foot = [footer.adDisclosure, footer.postalAddress, `Unsubscribe: ${footer.unsubscribeUrl}`];
+  const foot = [footer.adDisclosure, ...(footer.businessAddress ? [footer.businessAddress] : []), footer.postalAddress, `Unsubscribe: ${footer.unsubscribeUrl}`];
   return [...body, "--", ...foot].join("\n\n") + "\n";
 }
 
@@ -153,6 +222,7 @@ function renderHtml(blocks: readonly BodyBlock[], footer: RequiredFooter): strin
   );
   const foot = [
     `<p>${escapeHtml(footer.adDisclosure)}</p>`,
+    ...(footer.businessAddress ? [`<p>${escapeHtml(footer.businessAddress)}</p>`] : []),
     `<p>${escapeHtml(footer.postalAddress)}</p>`,
     `<p><a href="${escapeHtml(footer.unsubscribeUrl)}">Unsubscribe</a> ${escapeHtml(footer.unsubscribeUrl)}</p>`,
   ];
@@ -205,11 +275,19 @@ export async function composeOutbound(input: OutboundTemplateInput, deps: Compos
     throw new OutboundError("not_configured", "unsubscribeOrigin must be an https origin", { cause });
   }
 
-  const footer: RequiredFooter = Object.freeze({ adDisclosure: AD_DISCLOSURE, postalAddress, unsubscribeUrl });
+  if (!/\badvertisement\b/i.test(rendered.disclosure) || !NAMES_US.test(rendered.disclosure) || LINE_BREAK.test(rendered.disclosure)) {
+    throw new OutboundError("invalid_request", "the advertisement line must say it is an advertisement and name us (INV-25)");
+  }
+  const footer: RequiredFooter = Object.freeze({
+    adDisclosure: rendered.disclosure,
+    ...(rendered.businessAddress ? { businessAddress: rendered.businessAddress } : {}),
+    postalAddress,
+    unsubscribeUrl,
+  });
   const text = renderText(rendered.blocks, footer);
   const html = renderHtml(rendered.blocks, footer);
 
-  for (const element of [footer.adDisclosure, footer.postalAddress, footer.unsubscribeUrl]) {
+  for (const element of [footer.adDisclosure, footer.postalAddress, footer.unsubscribeUrl, ...(footer.businessAddress ? [footer.businessAddress] : [])]) {
     if (!element || !text.includes(element) || !html.includes(escapeHtml(element))) {
       throw new OutboundError("invalid_request", "a required footer element did not render; refusing to construct the message");
     }

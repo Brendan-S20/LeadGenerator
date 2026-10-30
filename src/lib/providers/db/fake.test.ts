@@ -562,8 +562,8 @@ describe("fakeDb: opsSigninFailures (INV-28 clauses 4 and 5)", () => {
   });
 });
 
-describe("the interface exposes exactly ten deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions, one tenant-keyed domain removal, one tenant-keyed offer removal and one tenant-keyed gallery pair removal", () => {
-  it("no namespace has a delete-shaped method other than the twelve named", () => {
+describe("the interface exposes exactly eleven deletes and two delete probes: three expired-row sweeps, two request retention purges, two tenant-keyed quote request deletions, one tenant-keyed domain removal, one tenant-keyed offer removal, one tenant-keyed gallery pair removal and one tenant-keyed review customer removal", () => {
+  it("no namespace has a delete-shaped method other than the thirteen named", () => {
     const db = fakeDb();
     const deleteShaped: string[] = [];
     for (const [namespace, table] of Object.entries(db)) {
@@ -581,6 +581,9 @@ describe("the interface exposes exactly ten deletes and two delete probes: three
       // The owner takes one of their own before and after pairs off the gallery (0041, issue #66),
       // tenant-keyed. The photos stay approved and kept.
       "ownerGallery.remove",
+      // The owner takes a past customer off the review request list before their request was claimed
+      // (0042, issue #65), tenant-keyed. A row whose request was claimed is kept.
+      "reviewCustomers.remove",
       "sessions.deleteExpired",
       // 0025's retention: requests at or past purge_after (ADR-0028 decision 5).
       "siteLeads.deleteExpired",
@@ -624,6 +627,10 @@ describe("the interface exposes exactly ten deletes and two delete probes: three
       "ownerMedia.listByStatus",
       // The operator's uploads view: the one cross-tenant owner photo read, fenced (ADR-0017).
       "ownerMedia.listForOps",
+      // One tenant's past customers for review requests, slug first (0042).
+      "reviewCustomers.list",
+      // The review request cron's read (0042, issue #65): sends owed across tenants, name and address only.
+      "reviewCustomers.listForOpsDue",
       // One tenant's quote requests for its owner (INV-27), and its undelivered ids (LF3); slug first, LF7 fenced.
       "siteLeads.listForTenant",
       "siteLeads.listUndelivered",
@@ -652,6 +659,7 @@ describe("the interface exposes exactly ten deletes and two delete probes: three
     expect(db.factCorrections.listBySlug.length).toBe(1);
     expect(db.ownerMedia.listByRequest.length).toBe(2);
     expect(db.ownerGallery.list.length).toBe(1);
+    expect(db.reviewCustomers.list.length).toBe(1);
     expect(db.ownerMedia.listByStatus.length).toBe(2);
     expect(db.sitePhotoActions.listBySlug.length).toBe(1);
     expect(db.siteLeads.listUndelivered.length).toBe(2);

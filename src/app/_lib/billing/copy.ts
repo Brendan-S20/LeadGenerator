@@ -196,6 +196,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "A text to you for each new request", key: true, planned: true },
       // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
       { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
+      // Issue #65: built behind REVIEW_REQUESTS_ENABLED (false) with no live outbound sender yet, so it stays Coming soon.
       { text: "Review request emails to your past customers", key: true, notBuilt: true },
       { text: "Seasonal offer or coupon banner", notBuilt: true },
       { text: "Google Business Profile kept current, once Google grants API access", notBuilt: true },

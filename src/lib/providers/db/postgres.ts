@@ -40,6 +40,7 @@ import { postgresChangeRequests } from "./change-requests-postgres";
 import { postgresFactEdits } from "./fact-edits-postgres";
 import { postgresSiteOffers } from "./site-offers-postgres";
 import { postgresOwnerGallery } from "./owner-gallery-postgres";
+import { postgresReviewCustomers } from "./review-customers-postgres";
 import { postgresTakedownRequests } from "./takedown-requests-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
 import { postgresPublishing } from "./publishing-postgres";
@@ -1351,6 +1352,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   const termsAcceptances = postgresTermsAcceptances({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const siteOffers = postgresSiteOffers({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const ownerGallery = postgresOwnerGallery({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const reviewCustomers = postgresReviewCustomers({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const takedownRequests = postgresTakedownRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
@@ -2241,6 +2243,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     termsAcceptances,
     siteOffers,
     ownerGallery,
+    reviewCustomers,
     takedownRequests,
   };
 }

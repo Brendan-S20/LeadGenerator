@@ -54,6 +54,9 @@ import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
 import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
+import { ownerReviewView } from "@/app/_lib/review-requests/store";
+import { REVIEW_CSS, ReviewRequestsSection, reviewMessage } from "./review-requests";
+import { addReviewCustomerAction, cancelReviewReminderAction, removeReviewCustomerAction, uploadReviewCustomersAction } from "./review-request-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -70,7 +73,7 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -169,6 +172,8 @@ export default async function AccountPage({
       ownerGalleryView(session.slug, subscription, isPackId(vertical) ? vertical : null, galleryPhotoTables(), undefined, prospect?.facts),
     )
     .catch(() => null);
+  // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
+  const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -268,6 +273,16 @@ export default async function AccountPage({
             removeAction={removePairAction}
             message={galleryMessage(q.gallery, q.gallery_why)}
             draft={galleryDraft(q)}
+          />
+          {reviewView && reviewView.kind !== "hidden" ? <style>{REVIEW_CSS}</style> : null}
+          <ReviewRequestsSection
+            view={reviewView}
+            addAction={addReviewCustomerAction}
+            uploadAction={uploadReviewCustomersAction}
+            removeAction={removeReviewCustomerAction}
+            cancelReminderAction={cancelReviewReminderAction}
+            message={reviewMessage(q)}
+            timeZone={timeZone}
           />
         </>
       }
