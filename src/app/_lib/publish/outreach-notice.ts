@@ -7,12 +7,10 @@ import { controlDomainOf, type OriginEnv } from "@/app/_lib/origin";
  * moment the owner buys (the site route stops adding it) and never reaches
  * the bytes the owner reviews.
  *
- * DRAFT WORDS, PENDING LEGAL (issue #98 `approval: legal`). Brendan Ready
- * (Leadership, Oct 29 2026 ~12:02 AM ET) waived that gate for the Red's
- * Roofing sample only: draft notice may ship live until legal clears;
- * PUBLIC_SITES_INDEXABLE stays false; any other tenant publish needs a
- * new Brendan go. The lines are plain on purpose: who made the site, that
- * the business has not reviewed it, and one link to ask for removal. No
+ * Legal APPROVED Oct 30 2026 (Leadership, issue #98): these words are
+ * cleared for general use on every tenant's outreach site. The lines are
+ * plain on purpose: who made the site, that the business has not reviewed
+ * it, and one link to ask for removal. No
  * claim about the business, so INV-9 is not engaged.
  */
 

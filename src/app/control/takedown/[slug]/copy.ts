@@ -1,6 +1,7 @@
 /**
- * The removal request form's words (issue #98, item 5). DRAFT, PENDING LEGAL
- * with the notice on the outreach site (`src/app/_lib/publish/outreach-notice.ts`).
+ * The removal request form's words (issue #98, item 5). Legal APPROVED Oct 30
+ * 2026 (Leadership), with the notice on the outreach site
+ * (`src/app/_lib/publish/outreach-notice.ts`).
  * No promise of a time to act: the take-down SLA is Brendan's to set in the
  * ADR-0034 amendment, and these words change with it.
  */
