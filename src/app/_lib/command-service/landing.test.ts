@@ -118,6 +118,29 @@ describe("serving", () => {
     expect(await landingDocument(SLUG, PATH, "publish", deps(t))).toBeNull();
   });
 
+  it("serves nothing with the default switch, which also waits on the support inbox being live", async () => {
+    const t = table();
+    await t.addLandingPage(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores", requestNote: "x", by: "ops:1", at: AT });
+    const { enabled: _on, ...withDefault } = deps(t);
+    expect(await landingDocument(SLUG, PATH, "publish", withDefault)).toBeNull();
+  });
+
+  it("counts every live landing page against the cap when serving, not just the one asked for", async () => {
+    const t = table();
+    // Rows written straight to the table: 15 landing pages plus the site's own service pages is past Command's 15.
+    for (const area of record.facts.serviceArea) {
+      await t.addLandingPage(SLUG, { path: landingPathFor("Roof repair", area)!, serviceName: "Roof repair", areaName: area, requestNote: "x", by: "ops:1", at: AT });
+    }
+    const commandPlan = { ...deps(t), subscription: async (s: string) => activePlan(s, { tier: "command" }) };
+    expect(await landingDocument(SLUG, PATH, "publish", commandPlan)).not.toBeNull();
+    for (let i = 0; i < 9; i++) {
+      await t.addLandingPage(SLUG, { path: `/go/roof-repair-roseville-${i}`, serviceName: "Roof repair", areaName: "Roseville", requestNote: "x", by: "ops:1", at: AT });
+    }
+    expect(await landingDocument(SLUG, PATH, "publish", commandPlan)).toBeNull();
+    const rendered = await renderLanding(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores" }, "publish", stubSource({ record, served }), "command", await t.listLandingPages(SLUG));
+    expect(rendered).toEqual({ ok: false, reason: "qa_blocked", rules: ["page-cap"] });
+  });
+
   it("is Command only: a Growth plan cannot have one made or served", async () => {
     const t = table();
     const growth = { ...deps(t), subscription: async (s: string) => activePlan(s, { tier: "growth" }) };

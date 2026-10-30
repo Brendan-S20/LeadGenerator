@@ -24,7 +24,7 @@ const stampOf = (d: Date) => d.toISOString().replace(/[-:]/g, "").replace(/\.\d{
 
 /** RFC 5545 text escaping. */
 function text(value: string): string {
-  return value.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return value.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** Folds a content line at 75 octets, as the RFC asks. */

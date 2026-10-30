@@ -24,6 +24,7 @@ vi.mock("@/app/_lib/command-service/flag", () => ({ COMMAND_SERVICE_ENABLED: tru
 vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
   PUBLIC_SITES_INDEXABLE: true,
+  CONTACT_INBOX_LIVE: true,
   PUBLISH_LIVE: true,
 }));
 

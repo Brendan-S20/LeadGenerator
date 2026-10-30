@@ -23,7 +23,7 @@ describe("the quarterly call calendar file", () => {
     expect(ics).toContain("\r\nMETHOD:REQUEST\r\n");
     expect(ics).toContain("UID:quarterly-call-alpha-roofing-2026q4@customerready.app");
     expect(ics).toContain("DTSTART:20261104T150000Z\r\nDTEND:20261104T154500Z");
-    expect(ics).toContain("SUMMARY:CustomerReady quarterly call: Alpha Roofing\\, Inc.\; Grosse Pointe");
+    expect(ics).toContain("SUMMARY:CustomerReady quarterly call: Alpha Roofing\\, Inc.\\; Grosse Pointe");
     expect(ics).toContain("DESCRIPTION:Line one\\nLine two");
     expect(ics.split("\r\n").every((line) => Buffer.byteLength(line, "utf8") <= 75)).toBe(true);
     expect(buildCallIcs({ ...base, method: "CANCEL" })).toContain("STATUS:CANCELLED");

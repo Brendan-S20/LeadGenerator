@@ -8,8 +8,7 @@ import { isDbError } from "@/lib/providers/db/errors";
 import { LANDING_PATH, LANDING_PATH_MAX } from "@/lib/providers/db/command-service";
 import { pageCapViolations, type PageIdentity } from "@/lib/seo";
 import { SitePage, type BusinessFacts } from "@/lib/schemas/site";
-import { COMMAND_SERVICE_ENABLED } from "./flag";
-import { commandPlanAllows, commandServiceStore } from "./store";
+import { commandPlanAllows, commandServiceOn, commandServiceStore } from "./store";
 
 /**
  * Issue #70: an ad landing page, one service and one area, at its own
@@ -35,7 +34,8 @@ import { commandPlanAllows, commandServiceStore } from "./store";
  *     until Brendan says otherwise on the PR.
  *
  * Command only, on an active or past-due plan. Nothing serves while
- * COMMAND_SERVICE_ENABLED is false.
+ * COMMAND_SERVICE_ENABLED or CONTACT_INBOX_LIVE is false (`commandServiceOn`),
+ * so a page never serves that /account does not list to the owner.
  */
 
 export const LANDING_PAGES_INDEXABLE = false as boolean;
@@ -119,6 +119,8 @@ export async function renderLanding(
   surface: "preview" | "publish",
   source: ServedGateAuditSource = defaultPublishSource(),
   tier: "foundation" | "growth" | "command" = "command",
+  /** Every live landing page of the tenant, for the page cap. Omitted, only this one counts. */
+  all: readonly Pick<LandingPageRow, "path" | "serviceName" | "areaName">[] = [landing],
 ): Promise<LandingRenderResult> {
   const record = await source.prospect(slug);
   const served = record ? await source.served(slug) : null;
@@ -127,6 +129,7 @@ export async function renderLanding(
   const inputs = surface === "publish" ? publishInputsOf(served.inputs) : served.inputs;
   const built = buildLandingPage(inputs, record.facts, landing);
   if (!built.ok) return built;
+  if (landingCapViolations(served.inputs, record.facts, all, tier).length > 0) return { ok: false, reason: "qa_blocked", rules: ["page-cap"] };
   const extended = withLandingPage(inputs, built.page, tier);
   const pages = renderFromInputs(extended, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
   const site: PublishableSite = {
@@ -155,13 +158,16 @@ export interface LandingServeDeps {
  * page here" (the caller answers its 404). Only `/go/` paths are looked up.
  */
 export async function landingDocument(slug: string, path: string, surface: "preview" | "publish", deps: LandingServeDeps = {}): Promise<string | null> {
-  if (!(deps.enabled ?? COMMAND_SERVICE_ENABLED) || !path.startsWith("/go/") || !LANDING_PATH.test(path)) return null;
+  // Served only while the owner can also see it listed in /account, which needs the inbox live too (Product follow-up on #121).
+  if (!(deps.enabled ?? commandServiceOn()) || !path.startsWith("/go/") || !LANDING_PATH.test(path)) return null;
   try {
     const subscription = await (deps.subscription ?? loadSubscription)(slug);
     if (!commandPlanAllows(subscription)) return null;
-    const landing = (await (deps.table ?? commandServiceStore()).listLandingPages(slug)).find((l) => l.path === path);
+    const all = await (deps.table ?? commandServiceStore()).listLandingPages(slug);
+    const landing = all.find((l) => l.path === path);
     if (!landing) return null;
-    const rendered = await renderLanding(slug, landing, surface, deps.source, subscription.tier ?? "command");
+    // The cap counts every live landing page at serve time too, as at make time.
+    const rendered = await renderLanding(slug, landing, surface, deps.source, subscription.tier ?? "command", all);
     return rendered.ok ? rendered.html : null;
   } catch {
     return null;
