@@ -40,7 +40,10 @@ describe("START_FORM_LIVE", () => {
     expect(landing).not.toContain('href="#get-started"');
     // Issue #39: the flag's one other use on the landing retires the waitlist form in band 18.
     expect(landing.match(/START_FORM_LIVE/g)).toHaveLength(3);
-    expect(landing).toContain("{START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}");
+    // Issue #131: the form and its sent state also read live billing, for their words only, never their href.
+    expect(landing).toContain(
+      "{START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent billingLive={billingLive} /> : <InterestForm privacyLink={state.privacyPage} billingLive={billingLive} />}",
+    );
   });
 });
 

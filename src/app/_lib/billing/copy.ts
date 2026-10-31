@@ -327,6 +327,23 @@ export function tierButtonLabel(tierName: string): string {
 export const WAITLIST_BUTTON_WAITLIST = "Join the waitlist";
 export const WAITLIST_BUTTON_START = "Get your site started";
 export const WAITLIST_BUTTON_LABEL = START_FORM_LIVE ? WAITLIST_BUTTON_START : WAITLIST_BUTTON_WAITLIST;
+/**
+ * Issue #131, Path A: with live billing on, the open pill reads "For sale now",
+ * so the anchor beside it may not say waitlist. It still lands on the
+ * `#get-started` request form until /start opens, so it asks for a request.
+ */
+export const WAITLIST_BUTTON_SALE = "Request your site";
+
+/**
+ * The anonymous anchor's label, read from the same two inputs as
+ * `openStatusLabel`, so the pill and the button cannot disagree: the start
+ * form once it is live, the request form while billing is live, and the
+ * waitlist otherwise.
+ */
+export function anchorButtonLabel(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  if (startFormLive) return WAITLIST_BUTTON_START;
+  return billingLive ? WAITLIST_BUTTON_SALE : WAITLIST_BUTTON_WAITLIST;
+}
 
 /** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
 export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";

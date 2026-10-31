@@ -82,6 +82,27 @@ export const INTEREST_BEFORE_SUBMIT =
 export const INTEREST_AFTER_SUBMIT =
   "Thanks, we saved your request. Nothing is on its way yet. When we can build your site, we'll email you once.";
 
+/**
+ * Issue #131, Path A: the same form while live billing has the pricing pill
+ * at "For sale now". It no longer says we are not building sites; it takes a
+ * request and promises the same one email. Exact wording waits on Brendan's
+ * visual pass.
+ */
+export const INTEREST_BEFORE_SUBMIT_SALE =
+  "Leave your business and your email, and we'll email you once about starting your site.";
+
+export const INTEREST_AFTER_SUBMIT_SALE = "Thanks, we saved your request. Nothing is charged. We'll email you once about starting your site.";
+
+/** The band's lead before submit: the sale line while live billing is on, the shipped line otherwise. */
+export function interestBeforeSubmit(billingLive: boolean): string {
+  return billingLive ? INTEREST_BEFORE_SUBMIT_SALE : INTEREST_BEFORE_SUBMIT;
+}
+
+/** The band's lead after submit, keyed the same way. */
+export function interestAfterSubmit(billingLive: boolean): string {
+  return billingLive ? INTEREST_AFTER_SUBMIT_SALE : INTEREST_AFTER_SUBMIT;
+}
+
 // ---------------------------------------------------------------------------
 // Landing v2, docs/03-compliance.md "Ruling 2026-09-29 (sprint kk3): landing
 // v2 copy, docs/copy-funnel-spec.md section 12". Every string below is quoted
@@ -132,6 +153,14 @@ export function heroPriceLine(foundationPriceUsd: number): string {
 export const HERO_BUTTON_WAITLIST = "Join the waitlist";
 export const HERO_BUTTON_START = "Get your site started";
 export const HERO_BUTTON = START_FORM_LIVE ? HERO_BUTTON_START : HERO_BUTTON_WAITLIST;
+/** Issue #131: live billing with the start form off. The hero lands on the same request band as the cards. */
+export const HERO_BUTTON_SALE = "Request your site";
+
+/** The hero button for a render: start form first, then live billing, then the waitlist. */
+export function heroButton(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  if (startFormLive) return HERO_BUTTON_START;
+  return billingLive ? HERO_BUTTON_SALE : HERO_BUTTON_WAITLIST;
+}
 
 /** 12.5, heading approved as drafted. */
 export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
@@ -252,6 +281,14 @@ export const FORM_WAITLIST = "Join the waitlist";
 export const FORM_START = "Tell us about your business";
 export const FORM_HEADING = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
 export const FORM_BUTTON = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
+/** Issue #131: the band's heading and button while live billing is on and the start form is not. */
+export const FORM_SALE = "Request your site";
+
+/** The band's heading and button for a render, keyed like `heroButton`. */
+export function formHeading(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  if (startFormLive) return FORM_START;
+  return billingLive ? FORM_SALE : FORM_WAITLIST;
+}
 export const FORM_FINE_PRINT = "Nobody will call you. No card, no contract.";
 export const FORM_SENT_HEADING = "Got it.";
 
