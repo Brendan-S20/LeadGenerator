@@ -132,17 +132,15 @@ describe("checkout: Growth and Command in test mode (issue #62)", () => {
     });
   }
 
-  it("without BILLING_TEST_TIERS_OPEN, Growth is refused before any request", async () => {
+  it("without BILLING_TEST_TIERS_OPEN, Growth opens a session too: it is available (issue #129)", async () => {
     const { billing, requests } = stripe({}, { env: { ...BASE_ENV, BILLING_TEST_TIERS_OPEN: undefined } });
-    await expect(billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" })).rejects.toSatisfy(
-      (err: unknown) => isBillingError(err) && err.kind === "invalid_request" && err.code === "tier_not_for_sale",
-    );
-    expect(requests).toEqual([]);
+    await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" });
+    expect(requests.find((r) => r.method === "POST")!.body.get("line_items[0][price]")).toBe(PRICES.growth);
   });
 
-  it("a live key refuses Command whatever BILLING_TEST_TIERS_OPEN says, before any request", async () => {
+  it("a live key sells only an available tier whatever BILLING_TEST_TIERS_OPEN says: a tier off the ladder is refused before any request", async () => {
     const { billing, requests } = stripe({}, { env: { ...BASE_ENV, STRIPE_SECRET_KEY: LIVE_KEY, BILLING_LIVE_ENABLED: "true" } });
-    await expect(billing.createCheckoutSession({ tenantSlug: SLUG, tier: "command" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "tier_not_for_sale");
+    await expect(billing.createCheckoutSession({ tenantSlug: SLUG, tier: "enterprise" as "command" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "tier_not_for_sale");
     expect(requests).toEqual([]);
   });
 });
@@ -179,11 +177,11 @@ describe("webhook: a completed Growth or Command checkout activates that tier (i
     expect(delivered).toEqual([]);
   });
 
-  it("without BILLING_TEST_TIERS_OPEN a Growth checkout is ignored as not for sale", async () => {
-    const { billing, delivered } = stripe({}, { env: { ...BASE_ENV, BILLING_TEST_TIERS_OPEN: undefined } });
+  it("without BILLING_TEST_TIERS_OPEN a Growth checkout is delivered too: it is available (issue #129)", async () => {
+    const { billing, delivered } = stripe({ lineItemPrice: PRICES.growth }, { env: { ...BASE_ENV, BILLING_TEST_TIERS_OPEN: undefined } });
     const outcome = await billing.receiveWebhook(signedEvent("checkout.session.completed", completed("growth")));
-    expect(outcome).toMatchObject({ outcome: "ignored", reason: "tier_not_for_sale" });
-    expect(delivered).toEqual([]);
+    expect(outcome.outcome).toBe("delivered");
+    expect(delivered).toMatchObject([{ type: "checkout.completed", tier: "growth" }]);
   });
 });
 
@@ -280,9 +278,10 @@ describe("plan switching: preview (issue #62)", () => {
     await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "foundation" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "same_tier");
   });
 
-  it("refuses Growth without BILLING_TEST_TIERS_OPEN (tier_not_for_sale)", async () => {
+  it("previews Growth without BILLING_TEST_TIERS_OPEN: it is available (issue #129); a tier off the ladder is refused (tier_not_for_sale)", async () => {
     const { billing } = stripe({}, { env: { ...BASE_ENV, BILLING_TEST_TIERS_OPEN: undefined } });
-    await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "growth" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "tier_not_for_sale");
+    await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "growth" })).resolves.toMatchObject({ toTier: "growth" });
+    await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "enterprise" as "growth" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "tier_not_for_sale");
   });
 });
 

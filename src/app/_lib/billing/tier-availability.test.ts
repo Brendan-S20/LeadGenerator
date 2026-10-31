@@ -30,10 +30,10 @@ describe("tier availability follows the card (issue #62)", () => {
     });
   }
 
-  it("Growth and Command are not available today: their cards still list unbuilt items", () => {
+  it("Growth and Command are available (issue #129): their cards list only items included today", () => {
     expect(TIERS.filter((t) => t.id !== "foundation").map((t) => [t.id, t.available])).toEqual([
-      ["growth", false],
-      ["command", false],
+      ["growth", true],
+      ["command", true],
     ]);
   });
 

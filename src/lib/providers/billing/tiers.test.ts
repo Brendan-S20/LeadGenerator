@@ -31,15 +31,16 @@ describe("TIERS", () => {
     expect(isTierId("")).toBe(false);
   });
 
-  it("marks only Foundation as available for checkout", () => {
+  it("marks every tier as available for checkout (issue #129)", () => {
     expect(TIERS.map((t) => [t.id, t.available])).toEqual([
       ["foundation", true],
-      ["growth", false],
-      ["command", false],
+      ["growth", true],
+      ["command", true],
     ]);
     expect(isAvailableTierId("foundation")).toBe(true);
-    expect(isAvailableTierId("growth")).toBe(false);
-    expect(isAvailableTierId("command")).toBe(false);
+    expect(isAvailableTierId("growth")).toBe(true);
+    expect(isAvailableTierId("command")).toBe(true);
+    expect(isAvailableTierId("enterprise")).toBe(false);
   });
 
   it("tierById returns the matching row", () => {
@@ -60,7 +61,9 @@ describe("TIERS", () => {
   });
 
   it("issue #62: live sells only an available tier; every_tier sells all three; tierRank orders the ladder", () => {
-    expect(TIERS.filter((t) => tierSellable(t.id, "available_only")).map((t) => t.id)).toEqual(["foundation"]);
+    expect(TIERS.filter((t) => tierSellable(t.id, "available_only")).map((t) => t.id)).toEqual(["foundation", "growth", "command"]);
+    expect(tierSellable("enterprise", "available_only")).toBe(false);
+    expect(tierSellable("enterprise", "every_tier")).toBe(false);
     expect(TIERS.filter((t) => tierSellable(t.id, "every_tier")).map((t) => t.id)).toEqual(["foundation", "growth", "command"]);
     expect(tierSellable("enterprise", "every_tier")).toBe(false);
     expect(["foundation", "growth", "command"].map((id) => tierRank(id as "foundation"))).toEqual([0, 1, 2]);

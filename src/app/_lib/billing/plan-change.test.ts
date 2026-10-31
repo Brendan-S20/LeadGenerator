@@ -177,13 +177,13 @@ describe("planChangeTargets", () => {
     expect(planChangeTargets({ state: "active", tier: "growth", activeSessionId: "cs_test_fake_1" }).map((t) => t.id)).toEqual(["foundation", "command"]);
   });
 
-  it("a live plan may move only to an available tier, so a live Foundation plan has nowhere to go today", () => {
-    expect(planChangeTargets({ state: "active", tier: "foundation", activeSessionId: "cs_live_1" })).toEqual([]);
-    expect(planChangeTargets({ state: "active", tier: "command", activeSessionId: "cs_live_1" }).map((t) => t.id)).toEqual(["foundation"]);
+  it("a live plan may move only to an available tier, which is every other tier since issue #129", () => {
+    expect(planChangeTargets({ state: "active", tier: "foundation", activeSessionId: "cs_live_1" }).map((t) => t.id)).toEqual(["growth", "command"]);
+    expect(planChangeTargets({ state: "active", tier: "command", activeSessionId: "cs_live_1" }).map((t) => t.id)).toEqual(["foundation", "growth"]);
   });
 
-  it("a Stripe test plan moves to Growth or Command only with BILLING_TEST_TIERS_OPEN", () => {
-    expect(planChangeTargets({ state: "active", tier: "foundation", activeSessionId: "cs_test_a1" })).toEqual([]);
+  it("a Stripe test plan moves to Growth or Command without BILLING_TEST_TIERS_OPEN: both are available (issue #129)", () => {
+    expect(planChangeTargets({ state: "active", tier: "foundation", activeSessionId: "cs_test_a1" }).map((t) => t.id)).toEqual(["growth", "command"]);
   });
 
   it("nothing for a plan that is not active", () => {
