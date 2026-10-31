@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
+import { commandServiceOn } from "@/app/_lib/command-service/store";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -508,10 +509,12 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       photo_links: realOwnerConditionsMet(),
       fact_confirm: FACT_CONFIRM_STEP_ENABLED,
       phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
-      command_service: COMMAND_SERVICE_ENABLED,
+      command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
     });
-    // PHONE_EVERY_PAGE_CONFIRMED (after #78) and COMMAND_SERVICE_ENABLED (#127) are on too.
-    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true, command_service: true });
+    // Issue #129: the card reads the owner side's own switch, so it cannot claim what owners cannot get.
+    expect(FEATURE_CONDITIONS.command_service).toBe(commandServiceOn());
+    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service waits on CONTACT_INBOX_LIVE.
+    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true });
   });
 
   it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {
@@ -765,6 +768,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       "Two-way texting from your business number",
       "Seasonal offer or coupon banner",
       GROWTH_GALLERY_ITEM,
+      // Built (#70), but owners get them only once `command_service` holds, which waits on CONTACT_INBOX_LIVE.
+      ...COMMAND_SERVICE_ITEMS,
     ];
     const items = (["growth", "command"] as const).flatMap((id) => TIER_LINEUPS[id].features.map((f) => f.text));
     const rows = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
@@ -786,10 +791,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
         expect(item.notBuilt, `${id}: ${item.text}`).not.toBe(true);
       }
       for (const item of tierLineup(id).features) expect(item.tag, `${id}: ${item.text}`).toBeNull();
-      // Command's three service lines ride COMMAND_SERVICE_ENABLED; none names the inbox-gated owner booking.
+      // No paid item waits on a condition, so none can turn Coming soon; none names an inbox-gated owner surface.
       for (const item of TIER_LINEUPS[id].features) {
-        if (item.liveWhen) expect([COMMAND_SERVICE_ITEMS.includes(item.text), item.liveWhen], item.text).toEqual([true, "command_service"]);
-        expect(item.text, item.text).not.toMatch(/book|inbox|message us/i);
+        expect(item.liveWhen, item.text).toBeUndefined();
+        expect(item.text, item.text).not.toMatch(/book|inbox|message us|named contact|landing page|refresh/i);
       }
       expect(TIER_SUMMARIES[id].coming, id).toBeNull();
     }

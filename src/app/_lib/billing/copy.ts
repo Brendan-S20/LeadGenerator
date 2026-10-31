@@ -2,7 +2,7 @@ import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/provide
 import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
-import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
+import { CONTACT_INBOX_LIVE, LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
@@ -79,9 +79,11 @@ export interface TierSummary {
  *   - `phone_every_page`: `PHONE_EVERY_PAGE_CONFIRMED` in launch-flags.ts.
  *     The renderer draws the call bar only for a tenant with a phone, and
  *     nothing yet refuses a tenant without one.
- *   - `command_service`: `COMMAND_SERVICE_ENABLED` (issue #70). The quarterly
- *     refresh, ad landing pages and the quarterly call are built; owners see
- *     them, and the emails send, only once it is on.
+ *   - `command_service`: `commandServiceOn()` in command-service/store.ts,
+ *     `COMMAND_SERVICE_ENABLED` and `CONTACT_INBOX_LIVE` (issues #70, #129).
+ *     The quarterly refresh, ad landing pages and the quarterly call are
+ *     built; owners see them, and the emails send, only once both are on.
+ *     Read from the two flags here because store.ts loads the database layer.
  */
 export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page" | "command_service";
 export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
@@ -93,7 +95,7 @@ export const FEATURE_CONDITIONS: FeatureConditions = {
   photo_links: realOwnerConditionsMet(),
   fact_confirm: FACT_CONFIRM_STEP_ENABLED,
   phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
-  command_service: COMMAND_SERVICE_ENABLED,
+  command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
 };
 
 /** The tag beside an item that is not included today. Same place, same visibly secondary style. */
@@ -208,13 +210,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     features: [
       // Issue #129: Command is for sale, so the card lists only what is included today. Call tracking (#11),
       // missed-call and two-way texting (#12) and drafted review replies came off the card and the table until each ships.
+      // The quarterly refresh, ad landing pages and quarterly call (#70) came off too: owners get them only once
+      // `command_service` holds, which waits on CONTACT_INBOX_LIVE. Each returns with `liveWhen: "command_service"`
+      // in the commit that flips that flag.
       { text: pageCapFeature("command"), key: true },
       { text: "Four changes a month within 2 business days", key: true },
-      // Issue #70: built behind COMMAND_SERVICE_ENABLED, so each reads included while it is on. Keyed so the
-      // card shows what the plan adds over Growth. No line promises the inbox-gated owner booking (CONTACT_INBOX_LIVE).
-      { text: "Seasonal refresh of your pages each quarter", key: true, liveWhen: "command_service" },
-      { text: "Landing pages for your ad campaigns", key: true, liveWhen: "command_service" },
-      { text: "A quarterly call with your named contact", key: true, liveWhen: "command_service" },
     ],
   },
 };
@@ -390,7 +390,6 @@ export interface CompareGroup {
 }
 
 const all = { foundation: true, growth: true, command: true } as const;
-const commandOnly = { foundation: false, growth: false, command: true } as const;
 
 /**
  * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
@@ -419,11 +418,11 @@ export const PRICING_PAGE = {
   faq: [
     {
       q: "What does Coming soon mean?",
-      a: "An item tagged Coming soon is not included in your plan today. Every item on a plan you can buy is included now.",
+      a: "An item tagged Coming soon is not included in your plan today. We add it only once it works.",
     },
     {
       q: "What are you still building?",
-      a: "Google Business Profile updates, review request emails, a before and after gallery, texts for new requests, call tracking, drafted review replies and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
+      a: "Google Business Profile updates, review request emails, a before and after gallery, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies, a quarterly page refresh, landing pages for ad campaigns, a quarterly call with a named contact and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
     },
     {
       q: "Do I see the site before I pay?",
@@ -453,9 +452,7 @@ export const PRICING_PAGE = {
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
         // Issue #129: the gallery (#66, waits on `photo_links`) and the offer banner came off with their card lines.
-        // Issue #70: as the card items, included while COMMAND_SERVICE_ENABLED is on.
-        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, liveWhen: "command_service" },
-        { label: "Landing pages for your ad campaigns", cells: commandOnly, liveWhen: "command_service" },
+        // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
       ],
     },
     // Issue #129: "Requests and calls" and "Reviews and Google" held only unbuilt or planned rows, so both groups came off.
@@ -465,7 +462,6 @@ export const PRICING_PAGE = {
         // Issue #63: the counts and turnaround match CHANGE_REQUEST_ALLOWANCE (allowance.ts); allowance.test.ts holds them together.
         { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
         { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
-        { label: "A quarterly call with your named contact", cells: commandOnly, liveWhen: "command_service" },
       ],
     },
     {
