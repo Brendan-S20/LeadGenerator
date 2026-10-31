@@ -583,14 +583,10 @@ describe("POST /api/billing/stripe: the live checkout receipt", () => {
 
 /** Product review on PR #28, item 8: the webhook side refuses what checkout never sells. */
 describe("POST /api/billing/stripe: the webhook side tier and price check", () => {
-  it("a completed checkout for Growth or Command is refused: 200, logged tier_not_for_sale, the record still claimed", async () => {
-    const before = await loadSubscription(SLUG);
-    for (const tier of ["growth", "command"]) {
-      expect(await deliver(checkoutCompleted(`evt_test_checkout_${tier}`, SESSION, SUB, tier))).toBe(200);
-    }
-    expect(await loadSubscription(SLUG)).toEqual(before);
-    expect(logged().filter((l) => l.reason === "tier_not_for_sale")).toHaveLength(2);
-    expect(calls).toEqual([]);
+  it("a completed checkout for Growth passes the tier check now that it is available (issue #129): 200, nothing logged tier_not_for_sale, the plan is Growth", async () => {
+    expect(await deliver(checkoutCompleted("evt_test_checkout_growth", SESSION, SUB, "growth"))).toBe(200);
+    expect(logged().filter((l) => l.reason === "tier_not_for_sale")).toEqual([]);
+    expect((await loadSubscription(SLUG))?.tier).toBe("growth");
   });
 
   it("a completed checkout whose line price is not STRIPE_PRICE_FOUNDATION is refused: 200, logged price_mismatch, the record still claimed", async () => {

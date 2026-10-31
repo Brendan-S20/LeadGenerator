@@ -48,7 +48,7 @@ export const TIERS: readonly Tier[] = Object.freeze([
     id: "growth",
     name: "Growth",
     priceUsd: 299,
-    available: false,
+    available: true,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: true,
@@ -57,7 +57,7 @@ export const TIERS: readonly Tier[] = Object.freeze([
     id: "command",
     name: "Command",
     priceUsd: 549,
-    available: false,
+    available: true,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: false,
@@ -79,8 +79,8 @@ export function isAvailableTierId(value: string): value is TierId {
 /**
  * Which tiers a deployment may sell, or switch a plan to (issue #62,
  * ADR-0037). `available_only` is the default everywhere and the only answer
- * in live mode: Growth and Command stay off the live price list until the
- * commit that ships the last feature on their card flips `available`.
+ * in live mode: a tier is on the live price list only while `available`,
+ * which flips in the commit that leaves its card with no unbuilt item.
  * `every_tier` is test mode with BILLING_TEST_TIERS_OPEN=true, or the fake in
  * local development and tests, so checkout, the webhook and plan switching
  * can be proven end to end while no real money moves. `tierSaleOf`

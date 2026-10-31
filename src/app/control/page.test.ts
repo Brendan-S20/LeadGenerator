@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
+import { commandServiceOn } from "@/app/_lib/command-service/store";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
@@ -367,7 +368,8 @@ describe("item 7: the tier ladder", () => {
       expect(html).toContain(`<p class="np-small promise">${lineup.promise}</p>`);
       if (lineup.leadIn) expect(html).toContain(`<p class="np-small lead-in">${lineup.leadIn}</p>`);
       const keys = lineup.features.filter((feature) => feature.key);
-      expect(keys.length, tier.id).toBeGreaterThanOrEqual(5);
+      // Issue #129: a sold card lists only what is included today, so Growth and Command carry fewer key items.
+      expect(keys.length, tier.id).toBeGreaterThanOrEqual(tier.id === "foundation" ? 5 : 2);
       expect(keys.length, tier.id).toBeLessThanOrEqual(6);
       for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${tagMarkup(feature.tag)}</span>`);
     }
@@ -406,14 +408,18 @@ describe("item 7: the tier ladder", () => {
     expect(html.match(/<li class="tier tier-(open|soon)" data-tier="/g)).toHaveLength(3);
   });
 
-  it("Growth and Command are shown as coming soon with no checkout link", async () => {
+  it("issue #129: Growth and Command are open like Foundation, with no Coming soon on the plan or its items", async () => {
     const html = await landing();
+    const foundation = html.slice(html.indexOf(`data-tier="foundation"`), html.indexOf("</li>", html.indexOf(`data-tier="foundation"`)));
+    const anchor = foundation.match(/<a [^>]*>[^<]*<\/a>/)?.[0];
     for (const id of ["growth", "command"]) {
-      const card = html.slice(html.indexOf(`data-tier="${id}"`), html.indexOf("</li>", html.indexOf(`data-tier="${id}"`)));
-      expect(card).toContain("Coming soon");
-      expect(card).not.toContain("Choose ");
-      expect(card).not.toContain("<a ");
+      const start = html.indexOf(`data-tier="${id}"`);
+      const card = html.slice(start, html.indexOf("</ul></div></li>", start));
+      expect(html).toContain(`<li class="tier tier-open" data-tier="${id}"`);
+      expect(card).not.toContain("Coming soon");
+      expect(card).not.toContain("Planned");
       expect(card).not.toContain("<form");
+      if (anchor) expect(card).toContain(anchor);
     }
   });
 
@@ -503,9 +509,12 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       photo_links: realOwnerConditionsMet(),
       fact_confirm: FACT_CONFIRM_STEP_ENABLED,
       phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
-      command_service: COMMAND_SERVICE_ENABLED,
+      command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
     });
-    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true });
+    // Issue #129: the card reads the owner side's own switch, so it cannot claim what owners cannot get.
+    expect(FEATURE_CONDITIONS.command_service).toBe(commandServiceOn());
+    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service waits on CONTACT_INBOX_LIVE.
+    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true });
   });
 
   it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {
@@ -658,7 +667,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(card.match(/coming-tag/g)).toHaveLength(NOT_BUILT_ITEMS.length);
     for (const [label] of CONDITIONAL_ITEMS) expect(card).toContain(`<span class="feature-text">${label}</span>`);
     const table = compareHtml(ALL_CONDITIONS_MET);
-    expect(table.split(FOUNDATION_COMING_CELL)).toHaveLength(NOT_BUILT_ITEMS.length + 1);
+    // Issue #129: every column is open, and the preview row is on all three plans.
+    expect(table.split(FOUNDATION_COMING_CELL)).toHaveLength(NOT_BUILT_ITEMS.length * TIERS.length + 1);
     for (const [label] of CONDITIONAL_ITEMS) expect(compareRow(table, label), label).toContain(FOUNDATION_INCLUDED_CELL);
   });
 
@@ -746,80 +756,71 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
   });
 
-  it("issue #26: unbuilt review, profile, lead and call items read Coming soon on the cards and in the table", () => {
+  it("issue #129, Brendan: the seasonal refresh, ad landing pages and quarterly call are off the Command card and the table under every condition", () => {
+    const rows = PRICING_PAGE.groups.flatMap((g) => g.rows);
+    for (const label of COMMAND_SERVICE_ITEMS) {
+      for (const id of ["foundation", "growth", "command"] as const) {
+        for (const conditions of CONDITION_SETS) {
+          expect(tierLineup(id, conditions).features.map((f) => f.text), `${id}: ${label}`).not.toContain(label);
+        }
+      }
+      for (const conditions of CONDITION_SETS) {
+        expect(compareGroups(conditions).flatMap((g) => g.rows.map((r) => r.label)), label).not.toContain(label);
+      }
+    }
+    for (const row of rows) expect(row.liveWhen, row.label).not.toBe("command_service");
+    expect(tierById("command").priceUsd).toBe(549);
+  });
+
+  it("issue #129: unbuilt review, profile, lead, call and gallery items are off the Growth and Command cards and the table", () => {
     const unbuilt = [
       "An instant reply to each customer who asks for a quote",
       "Review request emails to your past customers",
       "Google Business Profile kept current, once Google grants API access",
       "Local tracking number with a log of every call",
       "Drafted replies to your Google reviews",
+      "A text to you for each new request",
+      "A text back to callers you miss",
+      "Two-way texting from your business number",
+      "Seasonal offer or coupon banner",
+      GROWTH_GALLERY_ITEM,
+      // Built (#70), but owners get them only once `command_service` holds, which waits on CONTACT_INBOX_LIVE.
+      ...COMMAND_SERVICE_ITEMS,
     ];
-    const items = (["growth", "command"] as const).flatMap((id) => tierLineup(id).features);
-    for (const label of unbuilt) expect(items.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
-    const rows = compareGroups().flatMap((g) => g.rows);
+    const items = (["growth", "command"] as const).flatMap((id) => TIER_LINEUPS[id].features.map((f) => f.text));
+    const rows = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
     for (const label of unbuilt) {
-      const row = rows.find((r) => r.label === label)!;
-      expect(Object.values(row.cells), label).not.toContain(true);
-      expect(Object.values(row.cells), label).toContain("coming_soon");
+      expect(items, label).not.toContain(label);
+      expect(rows, label).not.toContain(label);
     }
   });
 
-  it("Keeper on PR #27: neither unsold plan promises results or calls, and no Growth or Command item reads as included", () => {
-    const BUILT_CHANGE_LINES: Record<"growth" | "command", string> = {
-      growth: "Two changes a month within 3 business days",
-      command: "Four changes a month within 2 business days",
-    };
+  it("Keeper on PR #27 and issue #129: neither paid plan promises results or calls, and every Growth or Command item is included today", () => {
     expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
     expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
     for (const id of ["growth", "command"] as const) {
-      expect(tierById(id).available, id).toBe(false);
+      expect(tierById(id).available, id).toBe(true);
       const promise = tierLineup(id, ALL_CONDITIONS_MET).promise;
       expect(promise, id).not.toMatch(/jobs|customers|calls?\b|caught|counted|leads?\b|rank/i);
-      // The page cap is a limit, not a feature; every other item is Planned or Coming soon under every condition.
-      const cap = `Up to ${TIER_PAGE_CAPS[id].servicePages} service pages and ${TIER_PAGE_CAPS[id].townPages} town pages`;
-      for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
-        for (const item of tierLineup(id, conditions).features) {
-          if (item.text === cap) continue;
-          // Issue #63 built the change turnaround; allowance.test.ts holds this line to CHANGE_REQUEST_ALLOWANCE.
-          if (item.text === BUILT_CHANGE_LINES[id]) {
-            expect(item.tag, `${id}: ${item.text}`).toBeNull();
-            continue;
-          }
-          // Issue #66 built the gallery; it reads included only once the photo link reaches a real owner.
-          if (item.text === GROWTH_GALLERY_ITEM) {
-            expect(item.tag, `${id}: ${item.text}`).toBe(conditions.photo_links ? null : "coming_soon");
-            continue;
-          }
-          // Issue #70 built Command's three service lines; each reads included only once COMMAND_SERVICE_ENABLED is on.
-          if (COMMAND_SERVICE_ITEMS.includes(item.text)) {
-            expect(item.tag, `${id}: ${item.text}`).toBe(conditions.command_service ? null : "coming_soon");
-            continue;
-          }
-          expect(item.tag, `${id}: ${item.text}`).not.toBeNull();
-        }
+      for (const item of TIER_LINEUPS[id].features) {
+        expect(item.planned, `${id}: ${item.text}`).not.toBe(true);
+        expect(item.notBuilt, `${id}: ${item.text}`).not.toBe(true);
       }
+      for (const item of tierLineup(id).features) expect(item.tag, `${id}: ${item.text}`).toBeNull();
+      // No paid item waits on a condition, so none can turn Coming soon; none names an inbox-gated owner surface.
+      for (const item of TIER_LINEUPS[id].features) {
+        expect(item.liveWhen, item.text).toBeUndefined();
+        expect(item.text, item.text).not.toMatch(/book|inbox|message us|named contact|landing page|refresh/i);
+      }
+      expect(TIER_SUMMARIES[id].coming, id).toBeNull();
     }
-    // The table agrees: beyond the page caps and the Foundation items both plans
-    // inherit (which follow Foundation's own tag), no Growth or Command cell
-    // reads included or states a value.
-    for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
-      const source = PRICING_PAGE.groups.flatMap((g) => g.rows);
-      for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
-        if (row.label === "Service pages" || row.label === "Town pages") continue;
-        if (row.label === "Changes done by us" || row.label === "Turnaround") continue;
-        if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
-        for (const id of ["growth", "command"] as const) {
-          if (row.label === GROWTH_GALLERY_ITEM) {
-            expect(row.cells[id], `${row.label}: ${id}`).toBe(conditions.photo_links ? true : "coming_soon");
-            continue;
-          }
-          if (COMMAND_SERVICE_ITEMS.includes(row.label)) {
-            expect(row.cells[id], `${row.label}: ${id}`).toBe(id === "growth" ? false : conditions.command_service ? true : "coming_soon");
-            continue;
-          }
-          expect([false, "planned", "coming_soon"], `${row.label}: ${id}`).toContain(row.cells[id]);
-        }
-      }
+    // The table agrees: beyond the Foundation items both plans inherit (which
+    // follow Foundation's own tag), no Growth or Command cell reads Planned or
+    // Coming soon under today's conditions.
+    const source = PRICING_PAGE.groups.flatMap((g) => g.rows);
+    for (const row of compareGroups().flatMap((g) => g.rows)) {
+      if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
+      for (const id of ["growth", "command"] as const) expect(["planned", "coming_soon"], `${row.label}: ${id}`).not.toContain(row.cells[id]);
     }
     const preview = "Preview of your finished site before you pay";
     expect(tierLineup("foundation", ALL_CONDITIONS_MET).features.find((f) => f.text === preview)?.tag).toBe("coming_soon");
@@ -832,10 +833,18 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
   it("the pricing questions explain every tag the page renders", async () => {
     const html = await landing();
     const tags = [...html.matchAll(/<span class="planned-tag[^"]*">([^<]+)<\/span>/g)].map((m) => m[1] as string);
-    expect(new Set(tags)).toEqual(new Set(["Planned", "Coming soon"]));
+    // Issue #129: no paid card carries a Planned item now; Foundation's preview line still reads Coming soon.
+    expect(new Set(tags)).toEqual(new Set(["Coming soon"]));
     for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
     const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
-    expect(comingSoon.a).toContain("An item tagged Coming soon is not included in your plan today.");
+    // Issue #129: Foundation's preview line is Coming soon and both paid plans inherit it, so the answer
+    // must not say every item on a buyable plan is included now.
+    expect(comingSoon.a).toBe("An item tagged Coming soon is not included in your plan today. We add it only once it works.");
+    expect(comingSoon.a).not.toMatch(/every item|included now/i);
+    const building = PRICING_PAGE.faq.find((f) => f.q === "What are you still building?")!.a;
+    for (const item of ["an instant reply to quote requests", "a seasonal offer banner", "a text back to missed callers", "two-way texting"]) {
+      expect(building, item).toContain(item);
+    }
   });
 });
 
@@ -1753,11 +1762,14 @@ describe("kk3: the page, section by section", () => {
       expect(html, line).toContain(`<p class="get-lead">${lead}</p>`);
       if (cut >= 0) expect(html, line).toContain(`<p class="get-rest">${line.slice(cut + 2)}</p>`);
     }
-    for (const off of [GET_PAGES, GET_PHONE_EVERY_PAGE, GET_CHECKED.split(". ")[0] as string]) expect(html, off).not.toContain(off);
+    // K3-D3 is on since #78's visual approval, so today's phone line is the full one; the fallback is off.
+    const phoneLine = PHONE_EVERY_PAGE_CONFIRMED ? GET_PHONE_EVERY_PAGE : GET_PHONE_IF_ANY;
+    const phoneOff = PHONE_EVERY_PAGE_CONFIRMED ? GET_PHONE_IF_ANY : GET_PHONE_EVERY_PAGE;
+    for (const off of [GET_PAGES, phoneOff, GET_CHECKED.split(". ")[0] as string]) expect(html, off).not.toContain(off);
     // 14.7: the phone line moved to 14.4 and is printed once, there.
-    expect(html.split(GET_PHONE_IF_ANY)).toHaveLength(2);
-    expect(html).toContain(`<p>${GET_PHONE_IF_ANY}</p>`);
-    expect(html.indexOf(GET_PHONE_IF_ANY)).toBeLessThan(html.indexOf('id="what-you-get"'));
+    expect(html.split(phoneLine)).toHaveLength(2);
+    expect(html).toContain(`<p>${phoneLine}</p>`);
+    expect(html.indexOf(phoneLine)).toBeLessThan(html.indexOf('id="what-you-get"'));
     const on = text(view({ pageSetConfirmed: true, qaEveryPageConfirmed: true }));
     expect(on).toContain(GET_PAGES);
     expect(on).toContain(GET_CHECKED.split(". ")[1]);
@@ -1770,8 +1782,8 @@ describe("kk3: the page, section by section", () => {
     expect(text(view({ phoneEveryPageConfirmed: true }))).not.toContain("if you have one");
     // The flag cannot turn on without the refusal test on disk.
     if (PHONE_EVERY_PAGE_CONFIRMED) expect(existsSync(join(process.cwd(), NO_PHONE_REFUSAL_TEST))).toBe(true);
-    expect(PHONE_EVERY_PAGE_CONFIRMED).toBe(false);
-    expect(text(view(BASE))).toContain(GET_PHONE_IF_ANY);
+    // On since #78's visual approval: today's page carries the full line.
+    expect(text(view(BASE))).toContain(PHONE_EVERY_PAGE_CONFIRMED ? GET_PHONE_EVERY_PAGE.slice(0, -1) : GET_PHONE_IF_ANY);
   });
 
   it("12.6 and 14.6: 8.5 steps 1 and 2, V5-W1 to W4 while the confirm step gates checkout, the pay step, then after you pay; no step on corrections", async () => {
@@ -2481,13 +2493,15 @@ describe("ll1 ruling: landing v5", () => {
   });
 
   it("today: the v5 lines that may render do, and no gated line renders, in either form state", async () => {
+    // V5-P3 follows K3-D3, which is on since #78's visual approval.
+    const follows = PHONE_EVERY_PAGE_CONFIRMED ? COPY.PHONE_CALL_FOLLOWS : COPY.PHONE_CALL_FOLLOWS_IF_ANY;
     for (const html of [text(await landing()), text(await landing("1"))]) {
-      for (const line of V5_NOW) expect(html, line).toContain(line);
+      for (const line of V5_NOW.map((l) => (l === COPY.PHONE_CALL_FOLLOWS_IF_ANY ? follows : l))) expect(html, line).toContain(line);
       // V5-Q8, re-cut in future tense (issue #26), renders today in its place.
       expect(html).toContain(COPY.FAQ_TIME.checkFacts);
       // MM1-F2 flipped (issue #82): band 4 renders today, and V5-S1 with it.
       expect(html).toContain(COPY.SAMPLES_INTRO_V5);
-      for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5), ...V5_LEADS]) expect(html, line).not.toContain(line);
+      for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5 && l !== follows), ...V5_LEADS]) expect(html, line).not.toContain(line);
       expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
     }
   });
@@ -2682,7 +2696,7 @@ describe("mm1 ruling: landing v6", () => {
 
   it("V6-C1 renders with K3-D3 or its fallback, V5-P3 or P3b, and V5-P4 directly under it, once", () => {
     for (const [state, d3, p3] of [
-      [{}, GET_PHONE_IF_ANY, COPY.PHONE_CALL_FOLLOWS_IF_ANY],
+      [{ phoneEveryPageConfirmed: false }, GET_PHONE_IF_ANY, COPY.PHONE_CALL_FOLLOWS_IF_ANY],
       [{ phoneEveryPageConfirmed: true }, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
       [ALL_ON, GET_PHONE_EVERY_PAGE, COPY.PHONE_CALL_FOLLOWS],
     ] as [Partial<LandingState>, string, string][]) {

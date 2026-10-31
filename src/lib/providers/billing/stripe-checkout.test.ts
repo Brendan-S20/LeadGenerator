@@ -163,11 +163,11 @@ describe("createCheckoutSession", () => {
     expect(flagWrong.requests).toEqual([]);
   });
 
-  it("only an available tier: Growth and Command are refused with no request, whatever price is set", async () => {
+  it("only a tier on the ladder: an unknown tier is refused with no request, whatever price is set (issue #129: Growth and Command are available)", async () => {
     const { billing, requests } = harness(() => json(created()), {
       env: { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_PRICE_FOUNDATION: PRICE, STRIPE_PRICE_GROWTH: "price_growth", STRIPE_PRICE_COMMAND: "price_command" },
     });
-    for (const tier of ["growth", "command", "enterprise"] as const) {
+    for (const tier of ["enterprise", ""] as const) {
       expect((await refusal(() => billing.createCheckoutSession({ tenantSlug: SLUG, tier: tier as "growth", returnUrl: RETURN }))).kind, tier).toBe("invalid_request");
     }
     expect(requests).toEqual([]);

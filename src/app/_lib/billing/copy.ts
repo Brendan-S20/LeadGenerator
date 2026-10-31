@@ -2,7 +2,7 @@ import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/provide
 import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
-import { LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
+import { CONTACT_INBOX_LIVE, LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } from "@/app/control/_components/launch-flags";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
@@ -79,9 +79,11 @@ export interface TierSummary {
  *   - `phone_every_page`: `PHONE_EVERY_PAGE_CONFIRMED` in launch-flags.ts.
  *     The renderer draws the call bar only for a tenant with a phone, and
  *     nothing yet refuses a tenant without one.
- *   - `command_service`: `COMMAND_SERVICE_ENABLED` (issue #70). The quarterly
- *     refresh, ad landing pages and the quarterly call are built; owners see
- *     them, and the emails send, only once it is on.
+ *   - `command_service`: `commandServiceOn()` in command-service/store.ts,
+ *     `COMMAND_SERVICE_ENABLED` and `CONTACT_INBOX_LIVE` (issues #70, #129).
+ *     The quarterly refresh, ad landing pages and the quarterly call are
+ *     built; owners see them, and the emails send, only once both are on.
+ *     Read from the two flags here because store.ts loads the database layer.
  */
 export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page" | "command_service";
 export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
@@ -93,7 +95,7 @@ export const FEATURE_CONDITIONS: FeatureConditions = {
   photo_links: realOwnerConditionsMet(),
   fact_confirm: FACT_CONFIRM_STEP_ENABLED,
   phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
-  command_service: COMMAND_SERVICE_ENABLED,
+  command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
 };
 
 /** The tag beside an item that is not included today. Same place, same visibly secondary style. */
@@ -156,13 +158,15 @@ export const TIER_SUMMARIES: Readonly<Record<TierId, TierSummary>> = {
     // Issue #53: Foundation is the only plan for sale, so its card lists no upcoming items. Brendan confirms on the PR.
     coming: null,
   },
+  // Issue #129: Growth and Command are for sale, so their cards name only what a buyer has today.
+  // Profile management and multi-location sites moved to the pricing FAQ.
   growth: {
     ship: "Everything in Foundation.",
-    coming: `${COMING_PREFIX} Google Business Profile management.`,
+    coming: null,
   },
   command: {
     ship: "Everything in Growth.",
-    coming: `${COMING_PREFIX} sites for more than one location.`,
+    coming: null,
   },
 };
 
@@ -192,19 +196,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "More pages and more changes each month.",
     leadIn: "Everything in Foundation, plus",
     features: [
+      // Issue #129: Growth is for sale, so the card lists only what is included today. The before and after
+      // gallery (#66, waits on `photo_links`), request texts, instant quote replies, review request emails (#65),
+      // the offer banner and Google Business Profile work came off the card and the table until each ships.
       { text: pageCapFeature("growth"), key: true },
-      // Issue #26: Growth is not for sale, so each item past the page cap reads Coming soon.
-      // Issue #66: the gallery is built (pairs in /account, drawn as the site is served). It reaches a real
-      // owner only once the photo link may be minted for one (U2, U7, #58), so it waits on `photo_links`.
-      { text: "Before and after gallery from your real jobs", key: true, liveWhen: "photo_links" },
       { text: "Two changes a month within 3 business days", key: true },
-      { text: "A text to you for each new request", key: true, planned: true },
-      // Issue #26: lead capture, review requests and profile work are not built, so each reads Coming soon.
-      { text: "An instant reply to each customer who asks for a quote", key: true, notBuilt: true },
-      // Issue #65: built behind REVIEW_REQUESTS_ENABLED (false) with no live outbound sender yet, so it stays Coming soon.
-      { text: "Review request emails to your past customers", key: true, notBuilt: true },
-      { text: "Seasonal offer or coupon banner", notBuilt: true },
-      { text: "Google Business Profile kept current, once Google grants API access", notBuilt: true },
     ],
   },
   command: {
@@ -212,18 +208,13 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "Our largest plan.",
     leadIn: "Everything in Growth, plus",
     features: [
+      // Issue #129: Command is for sale, so the card lists only what is included today. Call tracking (#11),
+      // missed-call and two-way texting (#12) and drafted review replies came off the card and the table until each ships.
+      // The quarterly refresh, ad landing pages and quarterly call (#70) came off too: owners get them only once
+      // `command_service` holds, which waits on CONTACT_INBOX_LIVE. Each returns with `liveWhen: "command_service"`
+      // in the commit that flips that flag.
       { text: pageCapFeature("command"), key: true },
-      // Issue #26: Command is not for sale, so each item past the page cap reads Coming soon.
       { text: "Four changes a month within 2 business days", key: true },
-      // Issue #26: call tracking and review replies are not built, so each reads Coming soon.
-      { text: "Local tracking number with a log of every call", key: true, notBuilt: true },
-      { text: "A text back to callers you miss", key: true, planned: true },
-      { text: "Two-way texting from your business number", key: true, planned: true },
-      { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
-      // Issue #70: built behind COMMAND_SERVICE_ENABLED, so each reads included while it is on.
-      { text: "Seasonal refresh of your pages each quarter", liveWhen: "command_service" },
-      { text: "Landing pages for your ad campaigns", liveWhen: "command_service" },
-      { text: "A quarterly call with your named contact", liveWhen: "command_service" },
     ],
   },
 };
@@ -272,8 +263,15 @@ export function tierSummary(id: TierId, conditions: FeatureConditions = FEATURE_
  * this decides whether any surface may act on it.
  */
 export function mayRecommend(tier: Pick<Tier, "id" | "highlighted">): boolean {
-  return tier.highlighted && tierById(tier.id).available;
+  return RECOMMENDATION_APPROVED && tier.highlighted && tierById(tier.id).available;
 }
+
+/**
+ * Issue #129 opened Growth for sale with a rescoped card. Whether that card
+ * still earns "Our recommendation" is Brendan's call, not a side effect of
+ * `available`, so the badge stays off until he approves it on the rescoped card.
+ */
+export const RECOMMENDATION_APPROVED = false as boolean;
 
 /** A Stripe test session's button (Keeper's copy QA on PR #28): it opens Stripe's test checkout page, so it starts nothing. */
 export const CHECKOUT_BUTTON_LABEL = "Continue to Payment, Test Mode";
@@ -392,8 +390,6 @@ export interface CompareGroup {
 }
 
 const all = { foundation: true, growth: true, command: true } as const;
-const fromGrowth = { foundation: false, growth: true, command: true } as const;
-const commandOnly = { foundation: false, growth: false, command: true } as const;
 
 /**
  * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
@@ -422,11 +418,11 @@ export const PRICING_PAGE = {
   faq: [
     {
       q: "What does Coming soon mean?",
-      a: "Growth and Command are not for sale yet. Each plan opens for sale when its items work. An item tagged Coming soon is not included in your plan today.",
+      a: "An item tagged Coming soon is not included in your plan today. We add it only once it works.",
     },
     {
-      q: "What does Planned mean?",
-      a: "A Planned item is one we are still building. It is not included until it works.",
+      q: "What are you still building?",
+      a: "Google Business Profile updates, review request emails, a before and after gallery, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies, a quarterly page refresh, landing pages for ad campaigns, a quarterly call with a named contact and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
     },
     {
       q: "Do I see the site before I pay?",
@@ -455,39 +451,17 @@ export const PRICING_PAGE = {
         { label: "Hosting and SSL", cells: all },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        // Issue #66: built; waits on the photo link reaching a real owner (U2, U7, #58), as the card item.
-        { label: "Before and after gallery from your real jobs", cells: fromGrowth, liveWhen: "photo_links" },
-        { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
-        // Issue #70: as the card items, included while COMMAND_SERVICE_ENABLED is on.
-        { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, liveWhen: "command_service" },
-        { label: "Landing pages for your ad campaigns", cells: commandOnly, liveWhen: "command_service" },
+        // Issue #129: the gallery (#66, waits on `photo_links`) and the offer banner came off with their card lines.
+        // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
       ],
     },
-    {
-      title: "Requests and calls",
-      rows: [
-        { label: "An instant reply to each customer who asks for a quote", cells: fromGrowth, notBuilt: true },
-        { label: "A text to you for each new request", cells: { foundation: false, growth: "planned", command: "planned" } },
-        { label: "Local tracking number with a log of every call", cells: commandOnly, notBuilt: true },
-        { label: "A text back to callers you miss", cells: { foundation: false, growth: false, command: "planned" } },
-        { label: "Two-way texting from your business number", cells: { foundation: false, growth: false, command: "planned" } },
-      ],
-    },
-    {
-      title: "Reviews and Google",
-      rows: [
-        { label: "Review request emails to your past customers", cells: fromGrowth, notBuilt: true },
-        { label: "Google Business Profile kept current, once Google grants API access", cells: fromGrowth, notBuilt: true },
-        { label: "Drafted replies to your Google reviews", cells: commandOnly, notBuilt: true },
-      ],
-    },
+    // Issue #129: "Requests and calls" and "Reviews and Google" held only unbuilt or planned rows, so both groups came off.
     {
       title: "Changes and support",
       rows: [
         // Issue #63: the counts and turnaround match CHANGE_REQUEST_ALLOWANCE (allowance.ts); allowance.test.ts holds them together.
         { label: "Changes done by us", cells: { foundation: "1 a quarter", growth: "2 a month", command: "4 a month" } },
         { label: "Turnaround", cells: { foundation: "5 business days", growth: "3 business days", command: "2 business days" } },
-        { label: "A quarterly call with your named contact", cells: commandOnly, liveWhen: "command_service" },
       ],
     },
     {

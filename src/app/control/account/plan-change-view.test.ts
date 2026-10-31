@@ -41,17 +41,18 @@ function preview(over: Partial<PlanChangePreview> = {}): PlanChangePreview {
 }
 
 describe("the ladder's buttons follow the sale gate", () => {
-  it("available_only (live, or a test key without the flag): Growth and Command read Coming soon with no form", () => {
+  it("available_only (live, or a test key without the flag): every available tier has a form, and no plan reads Coming soon (issue #129)", () => {
     const html = renderToStaticMarkup(createElement(TierLadder, { onAction: noop, sale: "available_only" }));
-    expect(html.match(/name="tier"/g)).toHaveLength(1);
-    expect(html).toContain('value="foundation"');
-    expect(html).not.toContain('value="growth"');
+    expect(html.match(/name="tier"/g)).toHaveLength(TIERS.filter((t) => t.available).length);
+    for (const tier of TIERS.filter((t) => t.available)) expect(html).toContain(`value="${tier.id}"`);
+    expect(html).not.toContain(`class="status-pill soon-pill"`);
+    expect(html).not.toMatch(/class="[^"]*tier-unavailable/);
   });
 
-  it("every_tier on /account: all three can be chosen, and Growth and Command say Test mode", () => {
+  it("every_tier on /account: all three can be chosen, and an available tier never says Test mode", () => {
     const html = renderToStaticMarkup(createElement(TierLadder, { onAction: noop, sale: "every_tier" }));
     for (const tier of TIERS) expect(html).toContain(`value="${tier.id}"`);
-    expect(html.match(/>Test mode</g)).toHaveLength(2);
+    expect(html.match(/>Test mode</g) ?? []).toHaveLength(TIERS.filter((t) => !t.available).length);
   });
 
   it("the landing (no action) never changes, whatever the sale", () => {
