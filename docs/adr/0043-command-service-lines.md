@@ -1,7 +1,8 @@
 # ADR-0043: Command's refresh, landing pages and quarterly call, built in-house behind one flag
 
 - Status: **Proposed** 2026-10-30, pending Brendan on the PR (labels approval: migration, approval: visual).
-  Migration 0043 is NOT APPLIED. `COMMAND_SERVICE_ENABLED` is false.
+  Migration 0043 is APPLIED on north-leads (ledger 20261030205818). `COMMAND_SERVICE_ENABLED` is true
+  (Brendan, 2026-10-30). The owner side still waits on `CONTACT_INBOX_LIVE`, which stays false.
 - Date: 2026-10-30
 - Related: issue #70, ADR-0017, ADR-0023, ADR-0034, ADR-0037, ADR-0039, ADR-0040, ADR-0041, INV-1, INV-8,
   INV-9, INV-15, INV-28. Runbook: docs/runbooks/command-service.md.

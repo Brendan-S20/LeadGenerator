@@ -8,6 +8,7 @@ import { bookCall, cancelCall, moveCall, ownerCommandView, type CallParty } from
 import { COMMAND_SUPPORT_ADDRESS, DEFAULT_NAMED_CONTACT } from "./contact";
 import { COMMAND_SERVICE_ENABLED } from "./flag";
 import { callUid } from "./ics";
+import { CONTACT_INBOX_LIVE } from "@/app/control/_components/launch-flags";
 import { commandServiceOn } from "./store";
 
 /**
@@ -41,8 +42,9 @@ const slot = (table: ReturnType<typeof setup>["table"], hours: number, minutes =
   table.addSlot({ startsAt: new Date(T0.getTime() + hours * HOUR), minutes, by: "ops:1", at: T0 });
 
 describe("the flag and the plan", () => {
-  it("the committed flag is off, and the owner side also waits on the support inbox being proven live", () => {
-    expect(COMMAND_SERVICE_ENABLED).toBe(false);
+  it("the committed flag is on, and the owner side still waits on the support inbox being proven live", () => {
+    expect(COMMAND_SERVICE_ENABLED).toBe(true);
+    expect(CONTACT_INBOX_LIVE).toBe(false);
     expect(commandServiceOn()).toBe(false);
     expect(commandServiceOn(true, false)).toBe(false);
     expect(commandServiceOn(false, true)).toBe(false);

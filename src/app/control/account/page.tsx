@@ -177,7 +177,7 @@ export default async function AccountPage({
     .catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
-  // Issue #70: the named contact and the quarterly call, Command only, behind COMMAND_SERVICE_ENABLED (false: nothing renders).
+  // Issue #70: the named contact and the quarterly call, Command only, behind commandServiceOn (COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE; nothing renders until both are on).
   const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
