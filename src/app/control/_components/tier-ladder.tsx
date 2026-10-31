@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import { billingGateOf, tierSellable, TIERS, type BillingGate, type Tier, type TierSale } from "@/lib/providers/billing";
 import {
+  anchorButtonLabel,
   DISCLOSURE_GBP,
   FEATURE_CONDITIONS,
   FEATURE_TAG_LABELS,
@@ -11,7 +12,6 @@ import {
   tierButtonLabel,
   tierLineup,
   trustItems,
-  WAITLIST_BUTTON_LABEL,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
@@ -37,8 +37,10 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  *     submit button posting a hidden `tier` field. The interactive picker,
  *     `/account` in state "claimed" or "canceled".
  *   - `anchorTo`: an anonymous visitor has nothing to submit yet. Renders
- *     `WAITLIST_BUTTON_LABEL` (issue #26: it lands on the waitlist form, not a
- *     purchase; issue #53: /start once that is live) as a plain anchor styled like the same button, per the
+ *     `anchorButtonLabel` (issue #26: it lands on the waitlist form, not a
+ *     purchase; issue #53: /start once that is live; issue #131: a request,
+ *     not the waitlist, while live billing has the pill at "For sale now")
+ *     as a plain anchor styled like the same button, per the
  *     queen's routing decision (docs/copy-funnel-spec.md section 8.4): the
  *     front-house landing page's ladder scrolls to `#get-started` rather
  *     than posting anywhere.
@@ -81,7 +83,10 @@ export function TierLadder({
 }) {
   const anyRecommended = TIERS.some(mayRecommend);
   // Issue #53: the open pill reads "For sale now" only while live billing is on; #75: "Taking requests" once the start form is live.
-  const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live", START_FORM_LIVE);
+  const billingLive = (gate ?? billingGateOf()) === "live";
+  const openLabel = openStatusLabel(billingLive, START_FORM_LIVE);
+  // Issue #131: the anchor's label reads the same two inputs as the pill.
+  const anchorLabel = anchorButtonLabel(billingLive, START_FORM_LIVE);
   // Badge row (when any), heading, price, pitch, action, items: every card
   // spans the same subgrid rows so prices, buttons and lists line up across
   // cards even when one pitch runs longer than the others.
@@ -130,7 +135,7 @@ export function TierLadder({
                 </button>
               ) : anchorTo ? (
                 <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
-                  {WAITLIST_BUTTON_LABEL}
+                  {anchorLabel}
                 </a>
               ) : onAction ? (
                 <TierChooseForm tier={tier} onAction={onAction} />

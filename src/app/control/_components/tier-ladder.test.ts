@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { openStatusLabel, PRICING_PAGE } from "@/app/_lib/billing/copy";
+import { anchorButtonLabel, openStatusLabel, PRICING_PAGE, WAITLIST_BUTTON_SALE } from "@/app/_lib/billing/copy";
 import { TierLadder } from "./tier-ladder";
 
 /** Product review on PR #28, item 10: Foundation's pill matches the button beside it. */
@@ -73,5 +73,65 @@ describe("the open pill with START_FORM_LIVE on", () => {
     const table = renderToStaticMarkup(createElement(PricingCompare, { gate: "live" }));
     expect(table).toContain("For sale now");
     expect(table).not.toContain("Taking requests");
+  });
+});
+
+/**
+ * Issue #131, Path A: the anonymous anchor's button reads the same two inputs
+ * as its pill, so "For sale now" never sits beside "Join the waitlist". The
+ * anchor still goes to #get-started while the start form is off.
+ */
+describe("issue #131: pill and anchor button pair on every billingLive x startFormLive", () => {
+  afterEach(() => {
+    vi.doUnmock("@/app/_lib/intake/flag");
+    vi.resetModules();
+  });
+
+  async function ladderWith(startFormLive: boolean) {
+    vi.resetModules();
+    vi.doMock("@/app/_lib/intake/flag", async (orig) => {
+      const real = await orig<typeof import("@/app/_lib/intake/flag")>();
+      return { ...real, START_FORM_LIVE: startFormLive, WAITLIST_HREF: real.waitlistHref(startFormLive) };
+    });
+    return (await import("./tier-ladder")).TierLadder;
+  }
+
+  const anchors = (html: string) =>
+    [...html.matchAll(/<a class="np-btn np-btn-primary np-btn-block" href="([^"]*)">([^<]*)<\/a>/g)].map((m) => ({ href: m[1], label: m[2] }));
+
+  it("anchorButtonLabel covers the four states", () => {
+    expect(anchorButtonLabel(true, false)).toBe(WAITLIST_BUTTON_SALE);
+    expect(WAITLIST_BUTTON_SALE).toBe("Request your site");
+    expect(anchorButtonLabel(false, false)).toBe("Join the waitlist");
+    expect(anchorButtonLabel(true, true)).toBe("Get your site started");
+    expect(anchorButtonLabel(false, true)).toBe("Get your site started");
+  });
+
+  it.each([
+    [true, false, "For sale now", "Request your site", "#get-started"],
+    [false, false, "Waitlist open", "Join the waitlist", "#get-started"],
+    [true, true, "For sale now", "Get your site started", "/start"],
+    [false, true, "Taking requests", "Get your site started", "/start"],
+  ] as const)("billingLive %s, startFormLive %s: pill %s, button %s to %s", async (billingLive, startFormLive, pillText, label, href) => {
+    const Ladder = await ladderWith(startFormLive);
+    const gates = billingLive ? (["live"] as const) : (["unconfigured", "test", "live_disabled"] as const);
+    for (const gate of gates) {
+      const html = renderToStaticMarkup(createElement(Ladder, { anchorTo: href, compact: true, gate }));
+      expect(pill(html), gate).toBe(pillText);
+      const found = anchors(html);
+      expect(found.length, gate).toBeGreaterThan(0);
+      for (const a of found) expect(a, gate).toEqual({ href, label });
+    }
+  });
+
+  it("For sale now never sits beside a waitlist button, in any state", async () => {
+    for (const startFormLive of [false, true]) {
+      const Ladder = await ladderWith(startFormLive);
+      for (const gate of ["unconfigured", "test", "live_disabled", "live"] as const) {
+        const html = renderToStaticMarkup(createElement(Ladder, { anchorTo: "#get-started", compact: true, gate }));
+        if (pill(html) !== "For sale now") continue;
+        for (const a of anchors(html)) expect(a.label, `${gate} ${startFormLive}`).not.toMatch(/waitlist/i);
+      }
+    }
   });
 });

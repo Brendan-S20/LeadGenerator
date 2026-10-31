@@ -22,9 +22,8 @@ import {
   FAQ_RANKINGS,
   FAQ_TERMS,
   FAQ_TIME,
-  FORM_BUTTON,
+  formHeading,
   FORM_FINE_PRINT,
-  FORM_HEADING,
   FORM_SENT_HEADING,
   GET_CHECKED,
   GET_HOSTING,
@@ -33,13 +32,13 @@ import {
   GET_PHONE_IF_ANY,
   GET_PHOTO_LINK,
   GET_WEBSITE,
-  HERO_BUTTON,
+  heroButton,
   HERO_EYEBROW,
   HERO_HEADLINE,
   HERO_SUBHEAD,
   heroPriceLine,
-  INTEREST_AFTER_SUBMIT,
-  INTEREST_BEFORE_SUBMIT,
+  interestAfterSubmit,
+  interestBeforeSubmit,
   OWN_PANEL_TITLE,
   PANEL_PROFILE_ROW,
   PANEL_SITE_ROW,
@@ -142,6 +141,10 @@ export function Landing({ state }: { state: LandingState }) {
   const photo = photoLinkShips(state.photoLinks);
   const pay = liveCheckoutWouldOpen(state.gate, state.stripeCheckoutBuilt) ? STEP_PAY_LIVE : STEP_PAY_TEST;
   const [priceLead, priceRest] = splitFirst(heroPriceLine(foundation.priceUsd));
+  // Issue #131, Path A: live billing has the pricing pill at "For sale now", so
+  // the hero, the cards and the request band leave the waitlist words behind.
+  // The buttons still land on #get-started (WAITLIST_HREF) until /start opens.
+  const billingLive = state.gate === "live";
 
   // MM1-F2: shots exist only from the gallery flip on. FX2: the hero shows
   // one named sample; the row shows every shot, each with its own label.
@@ -257,7 +260,7 @@ export function Landing({ state }: { state: LandingState }) {
               <p className="np-lead hero-sub">{firstSentence(HERO_SUBHEAD)}</p>
               <div className="hero-ask">
                 <a className="np-btn np-btn-primary hero-cta" href={WAITLIST_HREF}>
-                  {HERO_BUTTON}
+                  {heroButton(billingLive)}
                 </a>
                 <p className="hero-price">
                   <span className="hero-price-lead">{priceLead}</span> <span>{priceRest}</span>
@@ -416,7 +419,7 @@ export function Landing({ state }: { state: LandingState }) {
             this band links to /start (and /api/interest answers 410). */}
         <section className="np-section on-ink" id="get-started">
           <div className="np-container ask-grid">
-            {START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent /> : <InterestForm privacyLink={state.privacyPage} />}
+            {START_FORM_LIVE ? <StartLink /> : state.sent ? <InterestSent billingLive={billingLive} /> : <InterestForm privacyLink={state.privacyPage} billingLive={billingLive} />}
           </div>
         </section>
       </main>
@@ -432,13 +435,14 @@ export function Landing({ state }: { state: LandingState }) {
 
 type Step = { title: string; draw: StepDrawingKind; body: string[] };
 
-function InterestForm({ privacyLink }: { privacyLink: boolean }) {
+function InterestForm({ privacyLink, billingLive }: { privacyLink: boolean; billingLive: boolean }) {
+  const heading = formHeading(billingLive);
   return (
     <>
       <div className="ask">
         <p className="np-eyebrow">Get started</p>
-        <h2 className="np-h1">{FORM_HEADING}</h2>
-        <p className="np-lead">{INTEREST_BEFORE_SUBMIT}</p>
+        <h2 className="np-h1">{heading}</h2>
+        <p className="np-lead">{interestBeforeSubmit(billingLive)}</p>
       </div>
 
       {/* No placeholder (12.11, approved): the label says what goes in. */}
@@ -469,7 +473,7 @@ function InterestForm({ privacyLink }: { privacyLink: boolean }) {
           </select>
         </div>
         <button type="submit" className="np-btn np-btn-on-ink np-btn-block">
-          {FORM_BUTTON}
+          {heading}
         </button>
         <p className="np-small fine">{FORM_FINE_PRINT}</p>
         {/* R1's privacy link, beside the button, once the page may serve. */}
@@ -489,13 +493,14 @@ function InterestForm({ privacyLink }: { privacyLink: boolean }) {
  * form's heading as the lead, so nothing here needs a fresh copy review.
  */
 function StartLink() {
+  const heading = formHeading(false, true);
   return (
     <div className="ask">
       <p className="np-eyebrow">Get started</p>
-      <h2 className="np-h1">{FORM_HEADING}</h2>
+      <h2 className="np-h1">{heading}</h2>
       <p>
         <a className="np-btn np-btn-on-ink" href={WAITLIST_HREF}>
-          {FORM_BUTTON}
+          {heading}
         </a>
       </p>
       <p className="np-small fine">{FORM_FINE_PRINT}</p>
@@ -504,12 +509,12 @@ function StartLink() {
 }
 
 /** `?sent=1`: K3-F4 over the office's after-submit line. The "Questions?" line waits on Brendan's address. */
-function InterestSent() {
+function InterestSent({ billingLive }: { billingLive: boolean }) {
   return (
     <div className="interest-sent" role="status">
       <p className="np-eyebrow">Sent</p>
       <h2 className="np-h1">{FORM_SENT_HEADING}</h2>
-      <p className="np-lead">{INTEREST_AFTER_SUBMIT}</p>
+      <p className="np-lead">{interestAfterSubmit(billingLive)}</p>
     </div>
   );
 }

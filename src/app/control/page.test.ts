@@ -1505,9 +1505,23 @@ const ISSUE_26_PINNED: string[] = [
 const ISSUE_53_LINES: string[] = [COPY.HERO_BUTTON_WAITLIST, COPY.HERO_BUTTON_START, COPY.FORM_WAITLIST, COPY.FORM_START];
 const ISSUE_53_PINNED: string[] = ["Join the waitlist", "Get your site started", "Join the waitlist", "Tell us about your business"];
 
+/**
+ * Issue #131, Path A: the lines that replace the waitlist words while live
+ * billing has the pill at "For sale now" and the start form is still off.
+ * Pinned word for word; Brendan's visual pass may re-cut them.
+ */
+const ISSUE_131_LINES: string[] = [COPY.HERO_BUTTON_SALE, COPY.FORM_SALE, COPY.INTEREST_BEFORE_SUBMIT_SALE, COPY.INTEREST_AFTER_SUBMIT_SALE];
+const ISSUE_131_PINNED: string[] = [
+  "Request your site",
+  "Request your site",
+  "Leave your business and your email, and we'll email you once about starting your site.",
+  "Thanks, we saved your request. Nothing is charged. We'll email you once about starting your site.",
+];
+
 const CORPUS = [
   ...ISSUE_26_LINES,
   ...ISSUE_53_LINES,
+  ...ISSUE_131_LINES,
   ...V6_LINES,
   ...SAMPLE_LINES,
   ...V5_LINES,
@@ -1638,6 +1652,24 @@ describe("kk3: the approved list itself", () => {
     expect(COPY.HERO_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.HERO_BUTTON_WAITLIST);
     expect(COPY.FORM_HEADING).toBe(START_FORM_LIVE ? COPY.FORM_START : COPY.FORM_WAITLIST);
     expect(COPY.FORM_BUTTON).toBe(COPY.FORM_HEADING);
+  });
+
+  it("issue #131: the sale lines are pinned, never say waitlist or not building, and render only with live billing", () => {
+    expect(ISSUE_131_LINES).toEqual(ISSUE_131_PINNED);
+    for (const line of ISSUE_131_LINES) {
+      expect(line, line).not.toMatch(/waitlist|not building|when we open/i);
+      expect(line, line).not.toMatch(/\blink\b/i);
+    }
+    expect(COPY.heroButton(true, false)).toBe(COPY.HERO_BUTTON_SALE);
+    expect(COPY.heroButton(false, false)).toBe(COPY.HERO_BUTTON_WAITLIST);
+    expect(COPY.heroButton(true, true)).toBe(COPY.HERO_BUTTON_START);
+    expect(COPY.formHeading(true, false)).toBe(COPY.FORM_SALE);
+    expect(COPY.formHeading(false, false)).toBe(COPY.FORM_WAITLIST);
+    expect(COPY.formHeading(true, true)).toBe(COPY.FORM_START);
+    expect(COPY.interestBeforeSubmit(true)).toBe(COPY.INTEREST_BEFORE_SUBMIT_SALE);
+    expect(COPY.interestBeforeSubmit(false)).toBe(INTEREST_BEFORE_SUBMIT);
+    expect(COPY.interestAfterSubmit(true)).toBe(COPY.INTEREST_AFTER_SUBMIT_SALE);
+    expect(COPY.interestAfterSubmit(false)).toBe(INTEREST_AFTER_SUBMIT);
   });
 
   it("the hero price line is pinned at today's Foundation price, so a price change fails until it is ruled", () => {
