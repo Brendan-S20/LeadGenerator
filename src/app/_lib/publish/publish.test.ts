@@ -125,11 +125,10 @@ describe("publishSite: preview -> publishing -> live", () => {
     expect(await lastEvent(store)).toMatchObject({ action: "refused", result: "launch_hold" });
   });
 
-  it("with the committed constant, every tenant is held", async () => {
+  it("under the launch hold, every tenant is held (PUBLISH_LIVE has been on since #113, so the hold is passed explicitly)", async () => {
     const { store, deps } = setup();
     await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
-    const { live: _ignored, ...rest } = deps();
-    expect(await publishSite(SLUG, "owner:acct_alpha", rest)).toMatchObject({ ok: false, reason: "launch_hold" });
+    expect(await publishSite(SLUG, "owner:acct_alpha", { ...deps(), live: false })).toMatchObject({ ok: false, reason: "launch_hold" });
   });
 
   it.each([
