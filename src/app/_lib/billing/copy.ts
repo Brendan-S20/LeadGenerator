@@ -220,7 +220,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "A text back to callers you miss", key: true, planned: true },
       { text: "Two-way texting from your business number", key: true, planned: true },
       { text: "Drafted replies to your Google reviews", key: true, notBuilt: true },
-      // Issue #70: built behind COMMAND_SERVICE_ENABLED (false), so each stays Coming soon until it is on.
+      // Issue #70: built behind COMMAND_SERVICE_ENABLED, so each reads included while it is on.
       { text: "Seasonal refresh of your pages each quarter", liveWhen: "command_service" },
       { text: "Landing pages for your ad campaigns", liveWhen: "command_service" },
       { text: "A quarterly call with your named contact", liveWhen: "command_service" },
@@ -458,7 +458,7 @@ export const PRICING_PAGE = {
         // Issue #66: built; waits on the photo link reaching a real owner (U2, U7, #58), as the card item.
         { label: "Before and after gallery from your real jobs", cells: fromGrowth, liveWhen: "photo_links" },
         { label: "Seasonal offer or coupon banner", cells: fromGrowth, notBuilt: true },
-        // Issue #70: as the card items, waiting on COMMAND_SERVICE_ENABLED.
+        // Issue #70: as the card items, included while COMMAND_SERVICE_ENABLED is on.
         { label: "Seasonal refresh of your pages each quarter", cells: commandOnly, liveWhen: "command_service" },
         { label: "Landing pages for your ad campaigns", cells: commandOnly, liveWhen: "command_service" },
       ],
