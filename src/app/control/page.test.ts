@@ -756,6 +756,22 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
   });
 
+  it("issue #129, Brendan: the seasonal refresh, ad landing pages and quarterly call are off the Command card and the table under every condition", () => {
+    const rows = PRICING_PAGE.groups.flatMap((g) => g.rows);
+    for (const label of COMMAND_SERVICE_ITEMS) {
+      for (const id of ["foundation", "growth", "command"] as const) {
+        for (const conditions of CONDITION_SETS) {
+          expect(tierLineup(id, conditions).features.map((f) => f.text), `${id}: ${label}`).not.toContain(label);
+        }
+      }
+      for (const conditions of CONDITION_SETS) {
+        expect(compareGroups(conditions).flatMap((g) => g.rows.map((r) => r.label)), label).not.toContain(label);
+      }
+    }
+    for (const row of rows) expect(row.liveWhen, row.label).not.toBe("command_service");
+    expect(tierById("command").priceUsd).toBe(549);
+  });
+
   it("issue #129: unbuilt review, profile, lead, call and gallery items are off the Growth and Command cards and the table", () => {
     const unbuilt = [
       "An instant reply to each customer who asks for a quote",
@@ -821,7 +837,14 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(new Set(tags)).toEqual(new Set(["Coming soon"]));
     for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
     const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
-    expect(comingSoon.a).toContain("An item tagged Coming soon is not included in your plan today.");
+    // Issue #129: Foundation's preview line is Coming soon and both paid plans inherit it, so the answer
+    // must not say every item on a buyable plan is included now.
+    expect(comingSoon.a).toBe("An item tagged Coming soon is not included in your plan today. We add it only once it works.");
+    expect(comingSoon.a).not.toMatch(/every item|included now/i);
+    const building = PRICING_PAGE.faq.find((f) => f.q === "What are you still building?")!.a;
+    for (const item of ["an instant reply to quote requests", "a seasonal offer banner", "a text back to missed callers", "two-way texting"]) {
+      expect(building, item).toContain(item);
+    }
   });
 });
 
