@@ -140,6 +140,7 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
 import { REFUSAL_LINES } from "@/app/_lib/photos/copy";
 import { LIVE_OWNER_PHOTOS_PER_TENANT } from "@/app/_lib/photos/token";
+import { TAKEDOWN_COPY } from "@/app/control/takedown/[slug]/copy";
 
 /** Text left between the two export sentences once every tag is stripped (KK8-P1). */
 function betweenPairText(slice: string): string {
@@ -951,10 +952,10 @@ describe("8.2 and 8.3, approved verbatim, option A each, in one change", () => {
 
 describe("8.6 rankings answer, growth's proposal A approved verbatim", () => {
   it("renders the approved sentences between the unchanged ones", async () => {
+    // Issue #128 re-cut the last clause; the line is pinned in ISSUE_128_PINNED.
     expect(RANKINGS_NOTHING_MOVES).toBe(
-      "Today, signing up moves nothing. We don't change anything on your current site, and the site we build for you stays at a private link.",
+      "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
     );
-    expect(GG_STATUS).toContain(`becomes: "${RANKINGS_NOTHING_MOVES}"`);
     const html = await landing();
     // Issue #26 dropped the orphaned opener "A website is different: ".
     expect(html).toContain(
@@ -1185,7 +1186,7 @@ describe("sprint kk: header nav, footer, anchors", () => {
       "We build the site and host it",
       // The pricing panel now lists the TIER_LINEUPS items, so the card no
       // longer repeats the photo sentence.
-      "We don't change anything on your current site, and the site we build for you stays at a private link",
+      "We don't change anything on your current site, and search engines are told not to list the site we build for you",
     ]);
   });
 });
@@ -1221,7 +1222,6 @@ const K3_LINES: string[] = [
   STEP_PAY_TEST.title,
   STEP_PAY_TEST.body,
   STEP_AFTER.title,
-  STEP_AFTER.stays,
   STEP_AFTER.cancel,
   PRICING_LINE,
   WILL_NOT_HEADING,
@@ -1266,7 +1266,7 @@ const IMPORTED: [string, string[]][] = [
 ];
 
 /** Sprint gg re-cuts, quoted in docs/03's gg status, asserted there in the tests above and again here. */
-const GG_LINES = [OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL.figure, PROOF_OWNERSHIP_CELL.caption, RANKINGS_NOTHING_MOVES];
+const GG_LINES = [OWN_PANEL_TITLE, PROOF_OWNERSHIP_CELL.figure, PROOF_OWNERSHIP_CELL.caption];
 
 /** Kept by reference: each is checked against the spec's text, and each group's reference sentence against the ruling. */
 const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
@@ -1478,8 +1478,6 @@ const ISSUE_26_LINES: string[] = [
   HERO_HEADLINE,
   GET_WEBSITE,
   STEP_BUILD.title,
-  STEP_BUILD.body,
-  STEP_LOOK.body,
   FAQ_TIME.withAddress,
   FAQ_TIME.checkFacts,
   FORM_HEADING,
@@ -1492,8 +1490,6 @@ const ISSUE_26_PINNED: string[] = [
   "Websites for local trade businesses.",
   "A website written from what is public about your business. No made-up reviews, awards or licenses.",
   "When we open, we build your site first.",
-  "We will put together a real site for your business, before anyone talks to you.",
-  "You will get a private link to look at it before you pay. Nothing about it is public, nothing is charged.",
   "When we open, you will look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
   "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
   "Join the waitlist",
@@ -1518,8 +1514,23 @@ const ISSUE_131_PINNED: string[] = [
   "Thanks, we saved your request. Nothing is charged. We'll email you once about starting your site.",
 ];
 
+/**
+ * Issue #128: since PUBLISH_LIVE, outreach sites are public before the owner
+ * sees them (ADR-0034 amendment), so the lines that called the site private
+ * were re-cut to the approved outreach notice's facts. Pinned word for word;
+ * Legal and Brendan's visual pass may re-cut them.
+ */
+const ISSUE_128_LINES: string[] = [STEP_BUILD.body, STEP_LOOK.body, STEP_AFTER.stays, RANKINGS_NOTHING_MOVES];
+const ISSUE_128_PINNED: string[] = [
+  "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
+  "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.",
+  "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.",
+  "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
+];
+
 const CORPUS = [
   ...ISSUE_26_LINES,
+  ...ISSUE_128_LINES,
   ...ISSUE_53_LINES,
   ...ISSUE_131_LINES,
   ...V6_LINES,
@@ -1644,6 +1655,16 @@ describe("kk3: the approved list itself", () => {
       if (/before you pay/i.test(line)) expect(line, line).toMatch(/^(When we open|You will)/);
       expect(line, line).not.toMatch(/finished (site|website)|not a proposal|you can see all of it/i);
     }
+  });
+
+  it("issue #128: the re-cut lines are pinned, and none calls the site private", () => {
+    expect(ISSUE_128_LINES).toEqual(ISSUE_128_PINNED);
+    for (const line of ISSUE_128_LINES) expect(line, line).not.toMatch(/private|nothing about it is public/i);
+  });
+
+  it("issue #128: the take-down time matches the take-down page's approved words", () => {
+    expect(TAKEDOWN_COPY.sentBody).toContain("within 5 business days");
+    expect(STEP_LOOK.body).toContain("within 5 business days of confirming the request is from your business");
   });
 
   it("issue #53: both sides of the START_FORM_LIVE lines are pinned and quoted in the ruling as Approved", () => {
