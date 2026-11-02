@@ -10,6 +10,9 @@ import {
   recordPromoteFailure,
   type StoreRoots,
 } from "@/app/_lib/sites/store";
+import { ownerGalleryStore } from "@/app/_lib/owner-gallery/store";
+import { galleryShowingIds, galleryTakedowns, type GalleryLedgerReads } from "@/app/_lib/owner-gallery/takedown";
+import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { transactionalPhotoEmailSender, watchedReplyTo } from "./email";
 import { filesPhotoTables, filesReviewTables } from "./files";
 import type { TenantFacts } from "./link";
@@ -139,6 +142,30 @@ export async function siteLinkFor(slug: string): Promise<string> {
  * store's own): a first generation passes the roots it wrote to, so its
  * promote reads the version it just stored (GP4).
  */
+const isPackId = (v: string | null): v is PackId => v !== null && (PACK_IDS as readonly string[]).includes(v);
+
+/**
+ * The owner gallery reads the promote's step 1c and its email count use (G1,
+ * issue #133), over the same tables, plan and record the gallery serve path
+ * reads (`src/app/_lib/owner-gallery/serve.ts`).
+ */
+function galleryReadsFor(backend: DataBackend, roots?: StoreRoots): PromoteDeps["gallery"] {
+  const reads = (): GalleryLedgerReads => ({
+    store: ownerGalleryStore(),
+    tables: photoTablesFor(backend),
+    subscription: loadSubscription,
+    record: async (slug) => {
+      const [prospect, vertical] = await Promise.all([loadProspect(slug, roots), loadProspectVertical(slug, roots)]);
+      if (!prospect) return null;
+      return { facts: prospect.facts, ...(isPackId(vertical) ? { packId: vertical } : {}) };
+    },
+  });
+  return {
+    takedowns: (slug, served, logged) => galleryTakedowns(slug, served, logged, reads()),
+    showing: (slug) => galleryShowingIds(slug, reads()),
+  };
+}
+
 export function promoteDepsFor(
   backend: DataBackend = selectDataBackend(),
   env: Readonly<Record<string, string | undefined>> = process.env,
@@ -158,6 +185,7 @@ export function promoteDepsFor(
     siteLink: siteLinkFor,
     email: transactionalPhotoEmailSender(),
     replyTo: watchedReplyTo(env),
+    gallery: galleryReadsFor(backend, roots),
     ...(backend === "postgres"
       ? {
           stockMedia: async (slug: string) =>

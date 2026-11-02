@@ -62,6 +62,15 @@ import type { OwnerMediaRow, PhotoTables } from "./tables";
  *      `owner_ledger_pending` before any render or swap, because swapping in
  *      another version would leave those rows naming a version that is no
  *      longer the one CF2 reads.
+ *   1c. (Run with step 1, before the preflight.) The owner gallery's
+ *      takedowns (G1, issue #133; `PromoteDeps.gallery`): a gallery photo
+ *      the owner asked down (withdrawn, or its grant revoked) is off the site
+ *      from the next request, since the gallery is drawn per request, so its
+ *      row and its partner's are written here on the same terms as a served
+ *      removal, on the served ref, and a read or write that throws refuses
+ *      `owner_ledger_pending`. A refusal after the preflight still sends the
+ *      email for rows this step wrote, and every email counts the gallery's
+ *      drawn photos as on the site.
  *   1b. Preflight, nothing else written: an email can be sent
  *      (`photoEmailPreflight`: sender wired, a watched reply-to, an account
  *      address, a site link), a site is served, it has stored inputs, and
@@ -125,10 +134,31 @@ export interface PromoteDeps {
   readonly email: PhotoEmailSender | null;
   /** The watched inbox (U2), or null when none is configured. */
   readonly replyTo: string | null;
+  /**
+   * The owner gallery's takedown reads (G1, issue #133;
+   * `src/app/_lib/owner-gallery/takedown.ts`): the gallery photos an ask took
+   * off the site that no action_log row carries yet, and the ids the gallery
+   * draws now. Wired in production by `promoteDepsFor`. Omitted (a test of the
+   * served path alone), the promote reads no gallery. Functions, never an
+   * import, so this module's closure stays as `closure.test.ts` pins it.
+   */
+  readonly gallery?: PromoteGalleryReads;
   /** The tenant's stock media rows, for the rendered gate's credit check. Omitted, credits are checked against the placement alone. */
   readonly stockMedia?: (slug: string) => Promise<RenderedGateContext["media"]>;
   readonly now?: () => Date;
   readonly newId?: () => string;
+}
+
+/** What the promote reads of the owner gallery. See `PromoteDeps.gallery`. */
+export interface PromoteGalleryReads {
+  /** The gallery photos taken down by an ask and not yet logged; `served` is every owner photo id the served version carries. */
+  takedowns(
+    slug: string,
+    served: ReadonlySet<string>,
+    logged: readonly SitePhotoActionRow[],
+  ): Promise<{ readonly removed: readonly string[]; readonly pairPartners: readonly PairPartnerRemoval[] }>;
+  /** The owner photo ids the gallery draws on this tenant's pages now. */
+  showing(slug: string): Promise<ReadonlySet<string>>;
 }
 
 export type PromoteRefusal =
@@ -165,7 +195,13 @@ export interface NotifyResult {
 }
 
 export type PromoteOutcome =
-  | { readonly kind: "refused"; readonly reason: PromoteRefusal; readonly detail: string }
+  | {
+      readonly kind: "refused";
+      readonly reason: PromoteRefusal;
+      readonly detail: string;
+      /** Set only when this run wrote gallery takedown rows (step 1c) and then refused: their email was still sent. */
+      readonly notify?: NotifyResult;
+    }
   | {
       readonly kind: "promoted";
       readonly ref: string;
@@ -175,7 +211,7 @@ export type PromoteOutcome =
       readonly notify: NotifyResult;
     }
   | { readonly kind: "unchanged"; readonly placed: readonly string[]; readonly skipped: readonly SkippedPhoto[]; readonly notify: NotifyResult }
-  | { readonly kind: "qa_failed"; readonly findings: readonly Finding[]; readonly mediaIds: readonly string[] }
+  | { readonly kind: "qa_failed"; readonly findings: readonly Finding[]; readonly mediaIds: readonly string[]; readonly notify?: NotifyResult }
   | { readonly kind: "stale" };
 
 export interface SkippedPhoto {
@@ -686,7 +722,11 @@ async function notify(
   // What the owner sees when he opens the link: the served version now. The
   // map this run knows it served stands in only if the read finds none.
   const current = await deps.sites.readServed(slug);
-  const servedNow = current?.inputs ? idsOf(ownerMapOf(current.inputs)) : servedIds;
+  const servedMapNow = current?.inputs ? idsOf(ownerMapOf(current.inputs)) : servedIds;
+  // G1: a photo the owner's gallery draws is on the site too, so it is never
+  // told as off. A failed gallery read counts the served map alone: the
+  // gallery serve path also draws nothing when its reads fail.
+  const servedNow = new Set([...servedMapNow, ...(await galleryShowing(slug, deps))]);
   const { added, removed } = pendingChange(pending, servedNow);
   if (added === 0 && removed === 0) {
     // Not reachable by the promote's own writes: every pending row put a photo
@@ -709,6 +749,32 @@ async function notify(
   const at = (deps.now ?? (() => new Date()))().toISOString();
   for (const row of pending) await deps.review.siteActions.markNotified(slug, row.id, at);
   return { rows: pending.length, notified: true };
+}
+
+async function galleryShowing(slug: string, deps: PromoteDeps): Promise<ReadonlySet<string>> {
+  if (!deps.gallery) return new Set();
+  try {
+    return await deps.gallery.showing(slug);
+  } catch {
+    return new Set();
+  }
+}
+
+/**
+ * Step 1c (G1, issue #133): the owner gallery photos an ask took off the
+ * site that no action_log row carries yet, written with the same
+ * `writeActions` a served removal uses, on the served version's ref, at now
+ * (the gallery stopped drawing them on the request after the ask, and this is
+ * the first run that can see it). Returns how many rows it wrote. Throws when
+ * a read or a write throws; the caller refuses `owner_ledger_pending`.
+ */
+async function finishGalleryLedger(slug: string, served: ServedSite, deps: PromoteDeps, now: () => Date): Promise<number> {
+  if (!deps.gallery) return 0;
+  const servedIds = new Set([...mediaIdsIn(served.pages), ...(served.inputs ? idsOf(ownerMapOf(served.inputs)) : [])]);
+  const found = await deps.gallery.takedowns(slug, servedIds, await deps.review.siteActions.listBySlug(slug));
+  if (found.removed.length === 0) return 0;
+  const rows = await writeActions(slug, served.ref, { added: [], removed: found.removed, pairPartners: found.pairPartners }, deps, now().toISOString());
+  return rows.length;
 }
 
 /** What `finishOwnerChange` did. `ledger` is "failed" when a row write threw; the version's `ownerChange` lets a promote re-run write them. */
@@ -859,6 +925,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   // 1. The served site, and its own missing ledger rows before any refusal
   // (CF4): a row needs neither facts nor a sender.
   const served = await deps.sites.readServed(slug);
+  let galleryRows = 0;
   if (served) {
     try {
       await finishServedLedger(slug, served, deps, now);
@@ -868,6 +935,17 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
         `The live version (${served.ref}) changed owner photos and its action_log rows could not be written (${err instanceof Error ? err.name : "write failed"}); nothing was rendered or swapped. Re-run the same command when the ledger answers.`,
       );
     }
+    // 1c. The owner gallery's takedowns (G1): a gallery photo is off the site
+    // from the request after the ask, so its row is owed whatever the rest of
+    // this run does.
+    try {
+      galleryRows = await finishGalleryLedger(slug, served, deps, now);
+    } catch (err) {
+      return refuse(
+        "owner_ledger_pending",
+        `A photo the owner's gallery showed was taken down and its action_log row could not be read or written (${err instanceof Error ? err.name : "write failed"}); nothing was rendered or swapped. Re-run the same command when the ledger answers.`,
+      );
+    }
   }
 
   // 1b. Preflight. Nothing else is written above the swap except a failure record.
@@ -875,12 +953,30 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   if (!email.ok) return refuse(email.reason, email.detail);
   const { to, siteUrl } = email.ready;
 
+  // G1: a refusal past the preflight still tells the owner about a gallery
+  // takedown this run logged. The photo is already off the site (the gallery
+  // is drawn per request), so the email is true whether or not the served
+  // version can be rebuilt; without this it would wait for INV-2's alert.
+  let knownRecord: ProspectRecord | null | undefined;
+  const tellGallery = async (): Promise<NotifyResult | undefined> => {
+    if (galleryRows === 0 || !served) return undefined;
+    const rec = knownRecord === undefined ? await deps.prospect(slug) : knownRecord;
+    if (!rec) return { rows: 0, notified: false, error: "no_business_name" };
+    const servedIds = served.inputs ? idsOf(ownerMapOf(served.inputs)) : new Set<string>();
+    return notify(slug, await deps.review.siteActions.listBySlug(slug), { ...email.ready, businessName: rec.facts.displayName }, deps, servedIds);
+  };
+  const refuseTold = async (reason: PromoteRefusal, detail: string): Promise<PromoteOutcome> => {
+    const told = await tellGallery();
+    return told ? { kind: "refused", reason, detail, notify: told } : refuse(reason, detail);
+  };
+
   if (!served) return refuse("no_served_site", "Nothing is served yet. The approval stands; the next generation starts from it.");
   const inputs = served.inputs;
-  if (!inputs) return refuse("no_inputs", "The served site was stored before its inputs were, so it cannot be rebuilt without a model. Regenerate it first.");
+  if (!inputs) return refuseTold("no_inputs", "The served site was stored before its inputs were, so it cannot be rebuilt without a model. Regenerate it first.");
   const record = await deps.prospect(slug);
+  knownRecord = record;
   if (!record || factsDigest(record.facts) !== inputs.factsSha256 || proofDigest(record.proof) !== inputs.proofSha256 || (record.seed ?? slug) !== inputs.seed) {
-    return refuse("inputs_changed", "The facts, proof or seed on record changed since the served site was generated; a rebuild would change more than photos.");
+    return refuseTold("inputs_changed", "The facts, proof or seed on record changed since the served site was generated; a rebuild would change more than photos.");
   }
   const businessName = record.facts.displayName;
   const ready = { ...email.ready, businessName };
@@ -890,7 +986,7 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const servedIds = idsOf(servedMap);
   const live = await liveOwnerRows(slug, deps, { pack: inputs.plan.pack, served: servedMap });
   if (live.kind === "served_unreadable") {
-    return refuse(
+    return refuseTold(
       "variants_unreadable",
       `A photo on the served site (${live.mediaId}) cannot be read from storage now; the served site was not changed. Re-run the same command when storage answers.`,
     );
@@ -920,12 +1016,12 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     else {
       const floor = servedFloorProblem(inputs.plan.pack, servedMap, id, rowsById);
       if (floor) {
-        return refuse(
+        return refuseTold(
           "owner_photo_below_floor",
           `A photo on the served site (${id}) is under the size floor of its position (${floor}), so a rebuild would drop it; the served site was not changed.`,
         );
       }
-      return refuse("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; the served site was not changed.`);
+      return refuseTold("unrequested_removal", `A photo on the served site (${id}) would come down without the owner asking; the served site was not changed.`);
     }
   }
 
@@ -962,7 +1058,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
       findings,
       mediaIds,
     });
-    return { kind: "qa_failed", findings: blockers, mediaIds };
+    const told = await tellGallery();
+    return { kind: "qa_failed", findings: blockers, mediaIds, ...(told ? { notify: told } : {}) };
   }
 
   // 5. The swap.

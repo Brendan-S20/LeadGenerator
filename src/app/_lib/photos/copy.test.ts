@@ -122,8 +122,8 @@ describe("the rest of section 9", () => {
     expect(done).toContain("We look at every photo before it goes on your site");
   });
 
-  it("U2 and U7 stay unmet until the link email ships, so real-owner minting is gated", () => {
-    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: false });
+  it("U2 and U7 stay unmet until the link email ships, so real-owner minting is gated; G1 is met (#133)", () => {
+    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: true });
     expect(copy.realOwnerConditionsMet()).toBe(false);
   });
 
