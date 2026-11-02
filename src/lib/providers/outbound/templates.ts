@@ -113,8 +113,12 @@ const previewInvite: TemplateDefinition<PreviewInviteData> = {
       text: "CustomerReady builds and runs websites for local businesses. We made a preview of a new site for yours.",
     },
     {
+      // Issue #128 follow-up: since PUBLISH_LIVE we may publish an unclaimed
+      // site before contact (ADR-0034 decision 11), so "private" and "nothing
+      // goes live unless you ask" are no longer true. Same facts as the landing
+      // page's STEP_BUILD and STEP_LOOK.
       kind: "paragraph",
-      text: "The preview is private. Search engines cannot see it, and nothing goes live unless you ask.",
+      text: "We may also publish it on a customerready.app address. If we do, it says you have not reviewed it, and search engines are told not to list it.",
     },
     { kind: "link", label: "See the preview", href: data.previewUrl },
     { kind: "paragraph", text: "If this is not for you, the unsubscribe link below stops all mail from us." },
