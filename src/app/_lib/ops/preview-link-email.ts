@@ -11,6 +11,12 @@ import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
  * approves it, before this turns on. While it is false the send action
  * refuses and the console says why. The words below are the draft for that
  * review; the link is the only thing filled in besides the two names.
+ *
+ * Issue #128 follow-up: the draft said the preview was private and that
+ * nothing about it was public. Since PUBLISH_LIVE, an unclaimed tenant may be
+ * published on customerready.app (ADR-0034 decision 11), so the email now says
+ * only what is true of every such site: each page sends noindex
+ * (PUBLIC_SITES_INDEXABLE is false, and the share-token preview is noindex too).
  */
 export const PREVIEW_LINK_EMAIL_APPROVED = false as boolean;
 
@@ -33,11 +39,11 @@ export function previewLinkEmail(input: PreviewLinkEmailInput): { subject: strin
     text: [
       `Hi ${owner},`,
       "",
-      `You asked us to build a website for ${business}. Here is a private preview of it:`,
+      `You asked us to build a website for ${business}. Here is a preview of it:`,
       "",
       input.link,
       "",
-      "Only people with this link can see it, and it works for 30 days. Nothing about it is public, and nothing is charged.",
+      "This link works for 30 days, and nothing is charged. Search engines are told not to list the site we build for you.",
       "",
       "If a fact on it is wrong, reply to this email and tell us.",
       "",
