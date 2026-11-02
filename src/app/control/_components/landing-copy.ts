@@ -54,12 +54,14 @@ export const PROOF_OWNERSHIP_CELL = {
  * feature writes to a customer's current site (DISCOVER only reads, INV-23),
  * and the private link is the ladder line's claim.
  *
- * Coupling: this comes off in the commit that makes a paid site public, with
- * the ladder line. The retired sentence returns then only if carrying old
- * addresses and writing redirects are built, reviewed by compliance.
+ * Issue #128: the last clause said the site we build stays at a private link.
+ * Since PUBLISH_LIVE, outreach sites (ADR-0034 amendment) and published paid
+ * sites are public on customerready.app, so the clause now says only what is
+ * true of every one of them: PUBLIC_SITES_INDEXABLE is false, so each page
+ * sends noindex. It changes again if that flag turns on.
  */
 export const RANKINGS_NOTHING_MOVES =
-  "Today, signing up moves nothing. We don't change anything on your current site, and the site we build for you stays at a private link.";
+  "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.";
 
 /**
  * The interest form's interim pair, approved verbatim by the compliance office
@@ -194,13 +196,17 @@ export const STEP_PAY_TEST = {
   body: "Billing is in test mode today. No card is charged.",
 } as const;
 /**
- * K3-W3. Title, then the private link sentence, then
+ * K3-W3. Title, then the after-you-pay sentence, then
  * `FOUNDATION_PHOTO_SENTENCE` imported (not here), then the cancel sentence,
  * which rests on L10-gg6. The timing sentence waits on Brendan.
+ * Issue #128: `stays` no longer says private link. The outreach notice comes
+ * off once the owner pays (ADR-0034 decision 13), and after purchase a publish
+ * needs the owner's review (decisions 2, 5 and 15).
  */
 export const STEP_AFTER = {
   title: "After you pay.",
-  stays: "Today, your site stays at the private link.",
+  stays:
+    "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.",
   cancel: "You can cancel from your account any time, with no fee and no notice period.",
 } as const;
 
@@ -318,14 +324,18 @@ export const STRIP_CELLS = {
 /**
  * 8.5 steps 1 and 2, re-cut in future tense (issue #26): nothing is built from
  * the waitlist form yet. The 8.5 text returns only with version L of the form.
+ * Issue #128: the bodies say we may publish the site before contact, as the
+ * ADR-0034 outreach amendment does, with the approved notice's facts (not
+ * reviewed by the business, noindex, take-down in 5 business days from when we
+ * confirm the request, as the take-down page says).
  */
 export const STEP_BUILD = {
   title: "When we open, we build your site first.",
-  body: "We will put together a real site for your business, before anyone talks to you.",
+  body: "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
 } as const;
 export const STEP_LOOK = {
   title: "You look at the work.",
-  body: "You will get a private link to look at it before you pay. Nothing about it is public, nothing is charged.",
+  body: "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.",
 } as const;
 
 /** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */
