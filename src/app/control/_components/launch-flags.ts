@@ -81,7 +81,7 @@ export const CONTACT_INBOX = "support@customerready.app";
  * message sent from an outside account reached the inbox and Brendan read it,
  * with the date. docs/03 kk10, KK10-C1.
  */
-export const CONTACT_INBOX_LIVE = false as boolean;
+export const CONTACT_INBOX_LIVE = true as boolean;
 
 /** The address to render, or null while the inbox is not proven live. No fallback. */
 export function contactInbox(live: boolean = CONTACT_INBOX_LIVE): string | null {
