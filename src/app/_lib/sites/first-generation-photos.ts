@@ -156,7 +156,7 @@ export async function finishFirstGenerationPhotos(
   try {
     const outcome = await promoteOwnerPhotos(slug, promote);
     const detail = outcome.kind === "refused" ? ` ${outcome.reason}` : "";
-    const notified = "notify" in outcome ? `, owner ${outcome.notify.notified ? "notified" : "not notified"}` : "";
+    const notified = "notify" in outcome && outcome.notify ? `, owner ${outcome.notify.notified ? "notified" : "not notified"}` : "";
     log(`[generate] ${slug}: owner photo promote after the write: ${outcome.kind}${detail}${notified}`);
     return { kind: "promote", outcome };
   } catch (err) {

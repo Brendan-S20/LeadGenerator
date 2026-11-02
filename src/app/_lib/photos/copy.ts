@@ -63,9 +63,11 @@ export const REAL_OWNER_LINK_CONDITIONS = {
    * then withdrawn or loses its grant writes its `site_photos` action_log row
    * and sends the B5 removal email, with the pair line for its partner, as a
    * served photo does. Until the withdraw path treats a gallery photo as
-   * served, no real owner may have one. Flipped in the commit that does that.
+   * served, no real owner may have one. Flipped in the commit that does that:
+   * issue #133, `src/app/_lib/owner-gallery/takedown.ts` read by the promote's
+   * step 1c (`PromoteDeps.gallery`), proven by `owner-gallery/takedown.test.ts`.
    */
-  g1GalleryTakedownLedger: false,
+  g1GalleryTakedownLedger: true,
 } as const;
 
 export function realOwnerConditionsMet(): boolean {
