@@ -1,3 +1,5 @@
+import type { Metadata, ResolvingMetadata } from "next";
+import { canonicalUrl } from "@/app/_lib/page-meta";
 import { Landing } from "./_components/landing";
 import { landingStateFromEnv } from "./_components/landing-conditions";
 
@@ -14,6 +16,25 @@ import { landingStateFromEnv } from "./_components/landing-conditions";
  * `?sent=1` renders the confirmation in place of the form; see
  * `src/app/api/interest/route.ts`, the narrow route that sets it.
  */
+/**
+ * Issue #60: the home page's canonical URL and `og:url`. Only this page sets
+ * them, so no other control page claims to be the home page. `openGraph` is
+ * replaced, not merged, by a child segment, so the parent's resolved share
+ * image (`src/app/opengraph-image.tsx`) is carried over by hand.
+ */
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const og = (await parent).openGraph;
+  return {
+    alternates: { canonical: canonicalUrl("/") },
+    openGraph: {
+      title: og?.title?.absolute,
+      description: og?.description,
+      images: og?.images,
+      url: canonicalUrl("/"),
+    },
+  };
+}
+
 export default async function ControlHome({
   searchParams,
 }: {

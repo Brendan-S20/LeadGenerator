@@ -49,10 +49,14 @@ describe("the root layout's share tags", () => {
     const { metadata } = await import("./layout");
     const description =
       "CustomerReady is building websites for local trade businesses anywhere in the US. Join the waitlist.";
-    expect(metadata.title).toBe("CustomerReady");
+    // Issue #60: the title says what CustomerReady is, not only the brand.
+    const title = "CustomerReady | Websites for local trade businesses";
+    expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
-    expect(metadata.openGraph).toEqual({ title: "CustomerReady", description });
-    expect(metadata.twitter).toEqual({ card: "summary_large_image", title: "CustomerReady", description });
+    expect(metadata.openGraph).toEqual({ title, description });
+    expect(metadata.twitter).toEqual({ card: "summary_large_image", title, description });
+    // No canonical here: a child page that set none would inherit the home page's.
+    expect(metadata.alternates).toBeUndefined();
   });
 
   it("builds the image URL on the product domain in production, and on the deployment's own address elsewhere", async () => {

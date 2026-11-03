@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { PRIVACY_DESCRIPTION, canonicalUrl } from "@/app/_lib/page-meta";
 import { PRIVACY_PAGE_APPROVED } from "../_components/launch-flags";
 import { LegalPage } from "../_components/legal-page";
 
@@ -9,7 +10,11 @@ import { LegalPage } from "../_components/legal-page";
  */
 export const dynamic = "force-static";
 
-export const metadata: Metadata = { title: "Privacy | CustomerReady" };
+export const metadata: Metadata = {
+  title: "Privacy | CustomerReady",
+  description: PRIVACY_DESCRIPTION,
+  alternates: { canonical: canonicalUrl("/privacy") },
+};
 
 export default function PrivacyPage() {
   return <LegalPage name="privacy" approved={PRIVACY_PAGE_APPROVED} />;

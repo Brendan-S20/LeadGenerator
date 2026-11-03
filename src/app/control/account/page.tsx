@@ -1,3 +1,5 @@
+import type { Metadata } from "next";
+import { ACCOUNT_TITLE } from "@/app/_lib/page-meta";
 import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
@@ -62,6 +64,9 @@ import { CommandServiceSection, callMessage } from "./command-service";
 import { bookCallAction, cancelCallAction, moveCallAction } from "./command-service-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
+
+/** Issue #60: a page-specific title; robots.txt already keeps /account out of search. */
+export const metadata: Metadata = { title: ACCOUNT_TITLE };
 
 /**
  * /account. The owner's site, subscription state, tier, next renewal
