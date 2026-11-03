@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SAMPLES_DESCRIPTION, canonicalUrl } from "@/app/_lib/page-meta";
 import { notFound } from "next/navigation";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
@@ -24,7 +25,11 @@ import { SAMPLES_HEADING, SAMPLES_PHOTO_NOTE, SAMPLE_CARD_LINK } from "./_lib/co
 // Static: built once at deploy from the fixtures, never read at request time.
 export const dynamic = "force-static";
 
-export const metadata: Metadata = { title: "Sample sites | CustomerReady" };
+export const metadata: Metadata = {
+  title: "Sample sites | CustomerReady",
+  description: SAMPLES_DESCRIPTION,
+  alternates: { canonical: canonicalUrl("/samples") },
+};
 
 /**
  * A card's thumbnail, when `SAMPLE_SHOTS` lists one for the slug (MM1-F2,

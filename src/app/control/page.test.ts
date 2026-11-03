@@ -514,8 +514,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     });
     // Issue #129: the card reads the owner side's own switch, so it cannot claim what owners cannot get.
     expect(FEATURE_CONDITIONS.command_service).toBe(commandServiceOn());
-    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service waits on CONTACT_INBOX_LIVE.
-    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true });
+    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service holds since CONTACT_INBOX_LIVE flipped (#134).
+    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true, command_service: true });
   });
 
   it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {
@@ -845,6 +845,11 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     const building = PRICING_PAGE.faq.find((f) => f.q === "What are you still building?")!.a;
     for (const item of ["an instant reply to quote requests", "a seasonal offer banner", "a text back to missed callers", "two-way texting"]) {
       expect(building, item).toContain(item);
+    }
+    // Issue #72: the #70 lines reach Command owners while command_service holds, so the answer must not call them unbuilt.
+    expect(FEATURE_CONDITIONS.command_service).toBe(true);
+    for (const item of ["quarterly page refresh", "landing pages for ad campaigns", "quarterly call", "named contact"]) {
+      expect(building, item).not.toContain(item);
     }
   });
 });

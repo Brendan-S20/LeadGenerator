@@ -1,0 +1,68 @@
+import { describe, expect, it } from "vitest";
+import type { Metadata, ResolvedMetadata, ResolvingMetadata } from "next";
+import {
+  ACCOUNT_TITLE,
+  HOME_TITLE,
+  PRIVACY_DESCRIPTION,
+  SAMPLES_DESCRIPTION,
+  TERMS_DESCRIPTION,
+  canonicalUrl,
+} from "./page-meta";
+import { generateMetadata as homeMetadata } from "../control/page";
+import { metadata as accountMetadata } from "../control/account/page";
+import { metadata as privacyMetadata } from "../control/privacy/page";
+import { metadata as termsMetadata } from "../control/terms/page";
+import { metadata as samplesMetadata } from "../control/samples/page";
+
+/** Issue #60: each public control page has its own title, description and canonical URL. */
+describe("public page metadata (issue #60)", () => {
+  it("pins the titles and descriptions word for word, with no em or en dash", () => {
+    expect(HOME_TITLE).toBe("CustomerReady | Websites for local trade businesses");
+    expect(ACCOUNT_TITLE).toBe("Your account | CustomerReady");
+    expect(PRIVACY_DESCRIPTION).toBe(
+      "What CustomerReady collects when you use our site, why we keep it, how long we keep it, and what you can ask us to do.",
+    );
+    expect(TERMS_DESCRIPTION).toBe("The terms for a CustomerReady plan: what you get, price and billing, what is yours, and canceling.");
+    expect(SAMPLES_DESCRIPTION).toBe(
+      "Sample sites for made-up trade businesses. Each passed the same checks a site must pass before its owner sees it.",
+    );
+    for (const line of [HOME_TITLE, ACCOUNT_TITLE, PRIVACY_DESCRIPTION, TERMS_DESCRIPTION, SAMPLES_DESCRIPTION]) {
+      for (const code of [0x2013, 0x2014]) expect(line).not.toContain(String.fromCharCode(code));
+      expect(line).not.toMatch(/coming soon/i);
+    }
+  });
+
+  it("builds canonical URLs on the product domain only", () => {
+    expect(canonicalUrl("/")).toBe("https://customerready.app/");
+    expect(canonicalUrl("/terms")).toBe("https://customerready.app/terms");
+    expect(() => canonicalUrl("terms")).toThrow();
+  });
+
+  it("gives privacy, terms and samples their own title, description and canonical", () => {
+    const cases: [Metadata, string, string, string][] = [
+      [privacyMetadata, "Privacy | CustomerReady", PRIVACY_DESCRIPTION, "/privacy"],
+      [termsMetadata, "Terms | CustomerReady", TERMS_DESCRIPTION, "/terms"],
+      [samplesMetadata, "Sample sites | CustomerReady", SAMPLES_DESCRIPTION, "/samples"],
+    ];
+    for (const [meta, title, description, path] of cases) {
+      expect(meta.title, path).toBe(title);
+      expect(meta.description, path).toBe(description);
+      expect(meta.alternates?.canonical, path).toBe(canonicalUrl(path));
+    }
+  });
+
+  it("titles /account by page and sets no canonical there", () => {
+    expect(accountMetadata.title).toBe(ACCOUNT_TITLE);
+    expect(accountMetadata.alternates).toBeUndefined();
+  });
+
+  it("sets the home canonical and og:url, keeping the parent's share image, title and description", async () => {
+    const images = [{ url: new URL("https://customerready.app/opengraph-image?abc"), width: 1200, height: 630 }];
+    const parent = Promise.resolve({
+      openGraph: { title: { absolute: HOME_TITLE, template: null }, description: "the description", images },
+    } as unknown as ResolvedMetadata) as ResolvingMetadata;
+    const meta = await homeMetadata(undefined, parent);
+    expect(meta.alternates?.canonical).toBe("https://customerready.app/");
+    expect(meta.openGraph).toEqual({ title: HOME_TITLE, description: "the description", images, url: "https://customerready.app/" });
+  });
+});

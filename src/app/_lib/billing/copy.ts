@@ -438,8 +438,11 @@ export const PRICING_PAGE = {
       a: "An item tagged Coming soon is not included in your plan today. We add it only once it works.",
     },
     {
+      // Issue #72: the quarterly refresh, ad landing pages and quarterly call (#70) reach Command owners now that
+      // COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE are both on (#134), so they are no longer listed as unbuilt.
+      // Whether they return to the Command card is Brendan's call (the #129 test keeps them off it).
       q: "What are you still building?",
-      a: "Google Business Profile updates, review request emails, a before and after gallery, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies, a quarterly page refresh, landing pages for ad campaigns, a quarterly call with a named contact and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
+      a: "Google Business Profile updates, review request emails, a before and after gallery, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
     },
     {
       q: "Do I see the site before I pay?",
