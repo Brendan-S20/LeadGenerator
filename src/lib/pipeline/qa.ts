@@ -71,7 +71,7 @@ export interface QaReport {
 
 const EM_DASH = "\u2014";
 
-const AI_TELLS = [
+export const AI_TELLS: readonly RegExp[] = [
   /\bdelve\b/i,
   /in today'?s fast-paced/i,
   /unlock the power/i,

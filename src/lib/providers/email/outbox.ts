@@ -15,6 +15,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { renderMailHtml } from "./smtp";
 import type { EmailMessage, LeadReceivedEmailData } from "./templates";
 
 export const DEFAULT_OUTBOX_DIR = join(process.cwd(), "data", "outbox");
@@ -38,6 +39,11 @@ export interface OutboxRecord {
   readonly data: EmailMessage["data"];
   readonly sentAt: string;
   readonly marker: "TEST";
+  /**
+   * Issue #126: the branded HTML part the live sender would attach, so a dev
+   * can open it. Absent on lead_received, whose body is withheld from disk.
+   */
+  readonly html?: string;
 }
 
 function defaultId(): string {
@@ -76,6 +82,7 @@ export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}):
     data: withheld ? leadReceivedOutboxData(message.data) : message.data,
     sentAt: stamp.toISOString(),
     marker: "TEST",
+    ...(withheld ? {} : { html: renderMailHtml(message) }),
   };
 
   const filename = `${stamp.toISOString().replace(/[:.]/g, "-")}-${message.template}-${id}.json`;

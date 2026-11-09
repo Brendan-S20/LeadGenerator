@@ -43,7 +43,7 @@ function toRow(raw: z.infer<typeof PairRaw>): OwnerGalleryPairRow {
  * a race between two saves cannot break them.
  */
 export function postgresOwnerGallery(h: PgHelpers): OwnerGalleryTable {
-  const { client, run, rows, one, tenantIdFor } = h;
+  const { client, run, rows, one, pageAll, tenantIdFor } = h;
 
   async function tenantIdOrNull(op: string, slug: string): Promise<string | null> {
     try {
@@ -165,6 +165,23 @@ export function postgresOwnerGallery(h: PgHelpers): OwnerGalleryTable {
         if (tenantId === null) return false;
         const gone = await rows(op, IdRow, client.from(OWNER_GALLERY_TABLE).delete().eq("tenant_id", tenantId).eq("id", id).select("id"));
         return gone.length === 1;
+      }),
+
+    listForOps: () =>
+      run("ownerGallery.listForOps", async () => {
+        const op = "ownerGallery.listForOps";
+        const raws = await pageAll(op, PairRaw, (from, to) =>
+          client
+            .from(OWNER_GALLERY_TABLE)
+            .select(PAIR_COLS)
+            .order("tenant_id", { ascending: true })
+            .order("position", { ascending: true })
+            .order("created_at", { ascending: true })
+            .order("id", { ascending: true })
+            .range(from, to),
+        );
+        // By slug, then the owner's order: a stable sort over the page order.
+        return raws.map(toRow).sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
       }),
   };
 }

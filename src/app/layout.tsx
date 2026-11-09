@@ -2,18 +2,14 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { Analytics } from "@vercel/analytics/next";
 import { DEFAULT_CONTROL_DOMAIN } from "./_lib/origin";
-import { START_FORM_LIVE } from "./_lib/intake/flag";
-import { HOME_TITLE } from "./_lib/page-meta";
+import { HOME_DESCRIPTION, HOME_TITLE } from "./_lib/page-meta";
 
 /**
- * Issue #53: the waitlist line goes with the waitlist. Once `START_FORM_LIVE`
- * is on, the description states the offer and no longer says we are building.
+ * Issue #139: the description states the offer in every billing and start
+ * form state. The waitlist line that was keyed on `START_FORM_LIVE` (issue #53)
+ * outlived the waitlist once live billing opened (#131), so it is gone.
  */
-const DESCRIPTION_WAITLIST =
-  "CustomerReady is building websites for local trade businesses anywhere in the US. Join the waitlist.";
-const DESCRIPTION_START =
-  "Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.";
-const DESCRIPTION = START_FORM_LIVE ? DESCRIPTION_START : DESCRIPTION_WAITLIST;
+const DESCRIPTION = HOME_DESCRIPTION;
 
 /**
  * `og:image` comes from `./opengraph-image.tsx` (issue #26); Next adds it to

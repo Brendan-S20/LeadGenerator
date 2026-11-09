@@ -58,4 +58,19 @@ describe("fakeDb ownerGallery (0041)", () => {
     expect(await d.ownerGallery.remove("one", a.id)).toBe(true);
     expect((await d.ownerGallery.list("one")).map((p) => p.caption)).toEqual(["B"]);
   });
+
+  it("listForOps reads every tenant's pairs, by slug and then the owner's order", async () => {
+    const d = await db();
+    await d.ownerGallery.add("two", { beforeMediaId: id(1), afterMediaId: id(2), caption: "Their job", ...act });
+    const a = await d.ownerGallery.add("one", { beforeMediaId: id(1), afterMediaId: id(2), caption: "First job", ...act });
+    const b = await d.ownerGallery.add("one", { beforeMediaId: id(3), afterMediaId: id(4), caption: "Second job", ...act });
+    await d.ownerGallery.setOrder("one", [b.id, a.id], act);
+    expect((await d.ownerGallery.listForOps()).map((p) => [p.slug, p.caption])).toEqual([
+      ["one", "Second job"],
+      ["one", "First job"],
+      ["two", "Their job"],
+    ]);
+    await d.ownerGallery.remove("one", a.id);
+    expect((await d.ownerGallery.listForOps()).map((p) => p.caption)).toEqual(["Second job", "Their job"]);
+  });
 });

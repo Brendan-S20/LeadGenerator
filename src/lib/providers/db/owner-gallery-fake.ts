@@ -119,6 +119,16 @@ export function fakeOwnerGallery(ctx: FakeOwnerGalleryContext): { ownerGallery: 
         const r = mine(slug, id);
         return r ? rows.delete(r.id) : false;
       },
+
+      async listForOps() {
+        return [...rows.values()]
+          .sort((a, b) => {
+            const sa = ctx.slugOf(a.tenantId);
+            const sb = ctx.slugOf(b.tenantId);
+            return sa < sb ? -1 : sa > sb ? 1 : a.position - b.position || a.seq - b.seq;
+          })
+          .map(toRow);
+      },
     },
   };
 }
