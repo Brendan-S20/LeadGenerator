@@ -62,6 +62,11 @@ import { addReviewCustomerAction, cancelReviewReminderAction, removeReviewCustom
 import { ownerCommandView } from "@/app/_lib/command-service/calls";
 import { CommandServiceSection, callMessage } from "./command-service";
 import { bookCallAction, cancelCallAction, moveCallAction } from "./command-service-actions";
+import { ownerDirectoryView } from "@/app/_lib/directory/owner";
+import { DIRECTORY_LIVE } from "@/app/control/_components/launch-flags";
+import { directoryStore } from "@/app/_lib/directory/wiring";
+import { DirectorySection, directoryMessage } from "./directory";
+import { directoryOptInAction, directoryWithdrawAction } from "./directory-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -81,7 +86,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -184,6 +189,14 @@ export default async function AccountPage({
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
   // Issue #70: the named contact and the quarterly call, Command only, behind commandServiceOn (COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE; nothing renders until both are on).
   const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
+  // Issue #125: hidden while DIRECTORY_LIVE is false; reads nothing then.
+  const directoryView = DIRECTORY_LIVE
+    ? await ownerDirectoryView(
+        session.slug,
+        { businessName, vertical: await loadProspectVertical(session.slug).catch(() => null) },
+        { store: directoryStore() },
+      ).catch(() => null)
+    : null;
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -301,6 +314,12 @@ export default async function AccountPage({
             moveAction={moveCallAction}
             cancelAction={cancelCallAction}
             message={callMessage(q.call)}
+          />
+          <DirectorySection
+            view={directoryView}
+            optInAction={directoryOptInAction}
+            withdrawAction={directoryWithdrawAction}
+            message={directoryMessage(q.directory)}
           />
         </>
       }

@@ -147,3 +147,22 @@ export { PUBLISH_TEST_MODE_ALLOWED } from "@/lib/domains/published";
  * requests reach him renders only under this.
  */
 export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW;
+
+/**
+ * Issue #125, ADR-0048: the pro directory at `/pros`, `/pros/<trade>`,
+ * `/pros/<trade>/<city>`, `/pros/b/<slug>` and the consumer pages under
+ * `/pros/me`. While false every directory route answers 404, nothing on the
+ * control host links to it, and the owner's opt-in section in /account does
+ * not render. Turning it on is a reviewed commit that cites Brendan's visual
+ * Ready and the legal review of the directory terms and review policy
+ * (`docs/legal/directory-terms.md` still carries placeholders).
+ */
+export const DIRECTORY_LIVE = false as boolean;
+
+/**
+ * Issue #125, ADR-0048. While false, every directory page serves
+ * `noindex, nofollow` and `/pros` stays out of the sitemap. Brendan approves
+ * indexing separately from going live, in its own commit, the way
+ * `PUBLIC_SITES_INDEXABLE` works. Indexing needs both flags.
+ */
+export const DIRECTORY_INDEXABLE = false as boolean;
