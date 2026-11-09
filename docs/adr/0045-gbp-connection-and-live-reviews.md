@@ -1,0 +1,89 @@
+# ADR-0045: Business Profile connection, profile sync and live Google reviews, built dark
+
+- Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration,
+  approval: visual). Migration 0046 is NOT applied. `GBP_ENABLED` is false.
+- Date: 2026-11-09
+- Related: issues #64, #65, #71, ADR-0005, ADR-0011, ADR-0042, INV-1, INV-2, INV-3, INV-4, INV-5, INV-6,
+  INV-8, INV-21, INV-22.
+
+## Context
+Growth promises "Google Business Profile kept current" and Google reviews on the owner's site. Only a
+stub `GbpProvider` interface and the 0001 tables existed. Google Business Profile API access for the
+Cloud project was applied for on Oct 24, 2026 (case 5-3458000042388); at the time of writing nobody has
+recorded an answer in the repo. The OAuth consent screen verification for `business.manage` is a
+separate wait.
+
+## Decision
+1. **One connection per location** (issue #71). 0046 gives `gbp_connections` an id key and at most one
+   live row per Google location across all tenants (`unique (location_id) where revoked_at is null`),
+   so two tenants can never cache the same location's reviews under Google's global review ids. A
+   connect for a location another tenant holds is refused as `location_taken`, before any call to
+   Google. A reconnect after a disconnect is a new row; the old one stays as history with `revoked_at`.
+1a. **A review's tenant is its connection's tenant.** `reviews (connection_id, tenant_id)` references
+   `gbp_connections (id, tenant_id)` through a composite foreign key, backed by
+   `unique (id, tenant_id)` on the connections table.
+2. **Service role only.** 0001's `tenant_scoped` policy let an owner's session read and write
+   `gbp_connections`, refresh token ciphertext included, and `reviews`. 0046 drops it on both. The app
+   reads them on the server. The security-definer `purge_gbp_content` runs with `search_path = ''`, names
+   every table as `public.*`, and only service_role may execute it. 0046's DOWN block restores exactly
+   what was there before (all privileges for anon, authenticated and service_role from Supabase's default
+   privileges, and both `tenant_scoped` policies), proven on scratch Postgres 16 by a down and up cycle.
+   `GBP_ENABLED` and every entry point's `enabled` option are tests-only; `flag-guard.test.ts` fails if a
+   production caller passes `enabled`.
+3. **Refresh tokens are AES-256-GCM** under `GBP_TOKEN_ENCRYPTION_KEY`, versioned so a key rotation can
+   add version 2. No token, code or response body reaches an error message.
+4. **A sync writes three fields only: phone, hours and the website link.** Categories and the service
+   area need Google's own ids (category gcids, a place id per area). The confirmed record does not hold
+   them, and fetching place ids from Places to fill them is a question INV-21 has not ruled on. They are
+   named as skipped (`needs_google_ids`), never guessed.
+5. **Never a field the owner has not confirmed, never a cleared field, never a half-converted one.** The
+   plan reads the fact-confirm attestations; split and overnight hours are skipped (`not_convertible`).
+   The website link is written only for a published site, never a preview link.
+5a. **Never revert Google.** Before a write the sync reads Google's pending updates and skips those
+   fields (`google_update_pending`). It writes a field only when the confirmed value changed since our
+   last write (read back from our own `action_log` rows), and skips a field whose value on Google moved
+   since that write (`changed_on_google`) for a person to decide. A sync runs on a fact confirmation
+   or change, never as a nightly reconciliation.
+6. **One write per sync through `withConsent`, one `action_log` row per sync** on the `profile_info`
+   grant, recording our values only (`{ changes: [{ field, after }] }`). Google's prior value is Content
+   and never enters the append-only log or the owner's email (INV-6). `notified_at` stays null so the
+   36-hour alert watches the row (INV-2). Google refusing the write logs nothing; a write that lands with
+   no row raises `ConsentRecordError` for an ops alert and is never retried.
+7. **Consent per ticked class at connect**, each its own unticked toggle, method `portal_toggle`,
+   evidence the exact words. `profile_info` covers the profile writes. Showing reviews on the owner's site
+   is `site_reviews`, a non-Google class added to `action_class` in 0046, which never satisfies a
+   `reviews` lookup, so display consent can never authorize a reply. A real connect refuses while the
+   wording is a draft (`copy_not_approved`).
+8. **Disconnect writes our side first** (grants and connection revoked), then asks Google to revoke. A
+   Google outage never leaves us able to write. Disconnect is not behind the flag (INV-5).
+9. **Live reviews are Growth and Command only, newest first, whole or not at all.** No rating filter
+   (INV-4, FTC 16 CFR 465). The newest six with text are taken first; one too long for the schema is
+   left off, not cut, and never replaced by an older one. Live reviews render only with the link back
+   to Google. Each card names "Google review". Content is dropped at 29 days by the feed and by
+   `purge_gbp_content`, which refuses a cutoff past 30 days or under 1 day and keys the snapshot on
+   `snapshot_fetched_at`; the nightly schedule is a comment until Brendan turns it on.
+10. **The owner change notice is rendered, not sent.** INV-8 holds the transactional template union
+    closed; adding `gbp_profile_changed` needs the compliance officer's amendment.
+11. **Review requests (#65) prefer the connected profile's own review link** (`metadata.newReviewUri`),
+    then the Place ID form. Both pass the composer's `checkReviewLink`.
+
+## Compliance review, 2026-11-09 (PR #147)
+PASS WITH CONDITIONS. Findings 1, 2, 3, 5, 6, 7, 9 and 11, rulings (b), (c) and (e), and migration
+conditions M1 to M3 are in this PR, each with a test that fails on f68ba2d. **Open: finding 4.** INV-5
+says we take manager access, never owner. This design uses the signing owner's own OAuth refresh token,
+which carries owner powers. Either the manager-invitation model is built (the owner invites The North's
+account as Manager; we accept through the Account Management API; disconnect removes us), or a new ADR,
+an INV-5 amendment from the compliance officer and Brendan's written override go in the journal. The
+migration does not depend on the choice. `GBP_ENABLED` stays false until it is made. Keeper (2026-11-09)
+adds that an owner token covers every location the owner manages. The part of that this PR can close is
+closed: `finishConnect` now reads the named location with the token just issued and refuses
+`location_not_accessible` before writing any grant or row. The token's breadth itself remains finding 4.
+
+## Consequences
+- Nothing runs until Brendan applies 0046, Google grants API access, the consent screen is verified,
+  compliance rules on the consent wording and the notice, and the /account connect screen and /ops view
+  are built and screenshot-proven. Each is listed on the PR.
+- The store has an in-memory implementation only. The postgres adapter lands after 0046 is applied.
+- The live adapter was built from Google's published API reference and tested against a mocked Google.
+  The first real call may show a field shape the mock did not; the adapter refuses an unexpected 2xx
+  body (`bad_response`) rather than returning part of it.

@@ -1,0 +1,24 @@
+To: pat@example.test
+From: Woodward Plumbing via CustomerReady <reviews@send.customerready.test>
+Reply-To: owner@woodwardplumbing.test
+Subject: Reminder: would you review Woodward Plumbing on Google?
+
+Hello Pat Lee,
+
+Last week Woodward Plumbing asked if you would write a review on Google. If you have a minute, here is the link.
+
+Write a review on Google: https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4
+
+This is the last email we will send you about it.
+
+Woodward Plumbing
+
+--
+
+This email is an advertisement from Woodward Plumbing, sent for them by CustomerReady, a product of The North.
+
+1200 Woodward Ave, Detroit, MI 48226
+
+The North, PO Box 4417, Grand Rapids, MI 49501
+
+Unsubscribe: https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4

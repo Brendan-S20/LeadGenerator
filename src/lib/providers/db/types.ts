@@ -1384,7 +1384,7 @@ export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
  * returns that is not here fails the read as `malformed_response`; it is
  * never dropped.
  */
-export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS] as const;
+export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS, "site_reviews"] as const;
 
 /** One `action_class` value. */
 export type ActionLogClass = (typeof ACTION_LOG_CLASSES)[number];
@@ -2094,6 +2094,12 @@ export interface OwnerGalleryTable {
   setOrder(slug: string, ids: readonly string[], act: OwnerGalleryAct): Promise<boolean>;
   /** Takes one pair off. The photos stay approved and kept. False when the pair is not this tenant's. */
   remove(slug: string, id: string): Promise<boolean>;
+  /**
+   * The operator's read (issue #66, /ops/gallery): every tenant's pairs, by
+   * slug, then display order. Captions and media ids only, no customer
+   * contact. Fenced (ADR-0017): only src/app/_lib/ops/owner-gallery.ts calls it.
+   */
+  listForOps(): Promise<OwnerGalleryPairRow[]>;
 }
 
 // ------------------------------------------------------ review request customers (0042)

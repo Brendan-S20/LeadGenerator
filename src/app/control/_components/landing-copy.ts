@@ -262,11 +262,11 @@ export const FAQ_AI = {
  */
 export const FAQ_TIME = {
   q: "How much of my time does it take?",
-  // Issue #26: both answers wait on opening, so each says "When we open".
+  // Issue #139: plans are for sale and checkout waits on the confirm step, so neither answer says "When we open".
   withAddress:
-    "When we open, you will look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
+    "You look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
   checkFacts:
-    "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
+    "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
 } as const;
 /** K3-Q9. */
 export const FAQ_LOCATIONS = {
@@ -322,15 +322,17 @@ export const STRIP_CELLS = {
 } as const;
 
 /**
- * 8.5 steps 1 and 2, re-cut in future tense (issue #26): nothing is built from
- * the waitlist form yet. The 8.5 text returns only with version L of the form.
+ * 8.5 steps 1 and 2, re-cut in future tense (issue #26) while nothing was for
+ * sale. Issue #139: plans are for sale and a plan is chosen only for a site
+ * already built (checkout needs a claimed site and its confirmed facts), so
+ * step 1's title drops "When we open". The 8.5 text returns only with version L of the form.
  * Issue #128: the bodies say we may publish the site before contact, as the
  * ADR-0034 outreach amendment does, with the approved notice's facts (not
  * reviewed by the business, noindex, take-down in 5 business days from when we
  * confirm the request, as the take-down page says).
  */
 export const STEP_BUILD = {
-  title: "When we open, we build your site first.",
+  title: "We build your site first.",
   body: "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
 } as const;
 export const STEP_LOOK = {
@@ -510,7 +512,8 @@ export const SAMPLES_INTRO_V5 =
  */
 export const STEP_CHECK = {
   title: "You check the facts.",
-  before: "When we open, you will check each fact your site is built from before you pay.",
+  // Issue #139: the confirm step gates checkout today, so the line is present tense.
+  before: "Before you pay, you check each fact your site is built from.",
   wrong: "If one is wrong, you tell us.",
 } as const;
 /** V5-W4, its own constant, never sliced from the account page's held line, so a change there cannot reach the landing. */
