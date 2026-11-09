@@ -29,7 +29,8 @@ const DEMOS = [
 
 /**
  * The sample reviews placeholder, from the renderer's own constants so a
- * re-worded plate (issue #144) moves this test with it.
+ * re-worded plate (issue #144) moves this test with it. The post-#144 wording
+ * is pinned in the home page test below.
  */
 const SAMPLE_REVIEWS = `<p><strong>${SAMPLE_REVIEWS_LEAD}</strong> ${SAMPLE_REVIEWS_TEXT}</p>`;
 
@@ -163,6 +164,10 @@ describe.each(DEMOS)("issue #43: $slug through the route", (demo) => {
     expect(text).toContain(demo.phone);
     expect(html).toContain('<div class="review-empty">');
     expect(html).toContain(SAMPLE_REVIEWS);
+    // Issue #72 (#144): the plate promises no Coming feature and no Google review feed.
+    expect(SAMPLE_REVIEWS_LEAD).toBe("Reviews go here.");
+    expect(text).not.toMatch(/coming soon/i);
+    expect(text).not.toMatch(/Google reviews will show/i);
   });
 
   it("an unknown page under the demo is the same noindex 404", async () => {
