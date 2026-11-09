@@ -4,16 +4,22 @@
  *
  * This module owns no words. It wraps text that a template already wrote in
  * a branded shell: a header bar in ink (#122019) carrying the reversed
- * lockup, an accent rule (#12684C) under it, the body, and a footer with the
- * support address. The plain-text part is never produced or changed here;
- * every sender keeps sending its existing text as the text/plain
- * alternative, and the HTML is derived from that same text.
+ * lockup, an accent rule (#12684C) under it, the body, and a footer. The
+ * footer ends in the company signature block (`companyFooterHtml`, Brendan
+ * via Customer Success, 2026-11-09): the color logo, the brand, the tagline,
+ * the support address, the web address and the legal line, laid out like the
+ * Gmail signatures but company level, with no personal name. The plain-text
+ * part of a message is the template's own text; a sender appends
+ * `companyFooterText` to it at the wire (`withCompanyFooterText`), so the
+ * text/plain alternative carries the same block in words.
  *
  * INV-8: this module is shared by the transactional tree
  * (`providers/email/`) and the outbound tree (`providers/outbound/`), so it
  * imports neither and holds no template name. Its one import is the KK10-C1
- * contact inbox constant from the control host's launch flags. `separation.test.ts` scans both
- * trees; `index.test.ts` here proves this file stays clear of them.
+ * contact inbox constant from the control host's launch flags, which the
+ * company block shows on every message. The block replaced the chrome's
+ * separate, flag-gated support line (2026-11-09), so the address appears
+ * once. `separation.test.ts` scans both trees; `index.test.ts` here proves this file stays clear of them.
  *
  * Escaping: every character of caller text goes through `escapeHtml` before
  * it reaches markup, including the href of a link found in the text. A
@@ -21,7 +27,7 @@
  * `http(s)://` runs are linked, and they are escaped like everything else.
  */
 
-import { contactInbox } from "@/app/control/_components/launch-flags";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 
 /** Brand tokens, matching the control host's product palette (`--np-ink`, `--np-accent`, `--np-surface`). */
 export const EMAIL_INK = "#122019";
@@ -30,15 +36,6 @@ export const EMAIL_SURFACE = "#FBFAF5";
 /** Body text and muted text on white: 16.5:1 and 7.6:1, both AA at any size. */
 export const EMAIL_TEXT = "#122019";
 export const EMAIL_MUTED = "#4A5550";
-
-/**
- * The support address, KK10-C1's one constant (`contactInbox()`), never spelled
- * here: it renders only while CONTACT_INBOX_LIVE is on, with no fallback. The
- * same import `providers/email/validate.ts` uses.
- */
-export function emailSupportAddress(): string | null {
-  return contactInbox();
-}
 
 /**
  * The reversed lockup (light word mark on ink), a PNG because many mail
@@ -52,6 +49,29 @@ export const EMAIL_LOCKUP_HEIGHT = 23;
 export const EMAIL_LOCKUP_ALT = "CustomerReady";
 /** Mail is read off-site, so the image needs an absolute URL. The control host serves `/brand/*` as is. */
 export const DEFAULT_EMAIL_ASSET_ORIGIN = "https://customerready.app";
+
+/**
+ * The company footer block, matching the Gmail signature layout (2026-11-09).
+ * Company level: no personal name, no title. The support address is the
+ * KK10-C1 constant, shown ungated here because this block is the company's
+ * signature on system mail, separate from the gated chrome support line.
+ */
+export const COMPANY_BRAND_NAME = "CustomerReady";
+export const COMPANY_TAGLINE = "Websites for local trade businesses";
+export const COMPANY_SUPPORT_ADDRESS = CONTACT_INBOX;
+export const COMPANY_WEB_URL = "https://customerready.app";
+export const COMPANY_WEB_LABEL = "customerready.app";
+export const COMPANY_LEGAL_LEAD = "CustomerReady is a product of";
+export const COMPANY_LEGAL_LINE = "The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864";
+/** Signature accent (teal) and neutrals, from the Gmail signature source. */
+export const COMPANY_FOOTER_ACCENT = "#0f766e";
+/**
+ * The color logo as a PNG (WebP breaks in Outlook), converted from
+ * `customerready-logo.webp` (2000 x 660) to 528 x 174, shown at 176 x 58 for a 3x screen.
+ */
+export const COMPANY_LOGO_PATH = "/brand/customerready-logo.png";
+export const COMPANY_LOGO_WIDTH = 176;
+export const COMPANY_LOGO_HEIGHT = 58;
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
@@ -107,21 +127,92 @@ export interface EmailShellInput {
   /** Body markup. MUST already be escaped by the caller (`textToHtml` does this). */
   readonly bodyHtml: string;
   /**
-   * Extra footer markup placed above the support line, in the order given.
+   * Extra footer markup placed above the company block, in the order given.
    * MUST already be escaped. The outbound composer passes its legal footer
    * here, so its order is its own and this module never touches it.
    */
   readonly footerHtml?: string;
-  /** Test seam: the footer's support address, or null for none. Defaults to `emailSupportAddress()`. */
-  readonly supportAddress?: string | null;
   /** Origin the lockup image is served from. Defaults to `DEFAULT_EMAIL_ASSET_ORIGIN`. */
   readonly assetOrigin?: string;
 }
 
-function lockupUrl(origin: string | undefined): string {
+function assetUrl(origin: string | undefined, path: string): string {
   const base = (origin ?? DEFAULT_EMAIL_ASSET_ORIGIN).replace(/\/+$/, "");
   if (!/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(base)) throw new Error("email asset origin must be an https origin");
-  return `${base}${EMAIL_LOCKUP_PATH}`;
+  return `${base}${path}`;
+}
+
+const SIG_FONT = "Arial,Helvetica,sans-serif";
+
+/**
+ * The company signature block as email-safe HTML: tables and inline styles
+ * only, an absolute PNG logo URL, no flex or grid. The logo and the details
+ * sit in two inline-block cells that share a row at 520px and stack on a
+ * phone, so nothing scrolls sideways at 390px; Outlook (Word engine) gets the
+ * same two cells as a fixed table through its conditional comments.
+ */
+export function companyFooterHtml(input: { readonly assetOrigin?: string } = {}): string {
+  const logo = escapeHtml(assetUrl(input.assetOrigin, COMPANY_LOGO_PATH));
+  const web = escapeHtml(COMPANY_WEB_URL);
+  const mail = escapeHtml(COMPANY_SUPPORT_ADDRESS);
+  const label = `font-family:${SIG_FONT};font-size:12px;line-height:18px;color:${COMPANY_FOOTER_ACCENT};font-weight:bold;padding:0 8px 0 0;width:44px`;
+  const value = `font-family:${SIG_FONT};font-size:12px;line-height:18px;padding:0`;
+  const link = `font-family:${SIG_FONT};color:#1f2937;text-decoration:none`;
+  return [
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="font-family:${SIG_FONT};width:100%;max-width:520px;border-collapse:collapse;mso-table-lspace:0pt;mso-table-rspace:0pt">`,
+    '<tr><td style="padding:0;font-size:0;line-height:0">',
+    '<!--[if mso]><table role="presentation" cellpadding="0" cellspacing="0" border="0" width="520"><tr><td valign="middle" width="194"><![endif]-->',
+    '<div style="display:inline-block;vertical-align:middle;padding:0 18px 8px 0">',
+    `<a href="${web}" style="text-decoration:none"><img src="${logo}" width="${COMPANY_LOGO_WIDTH}" height="${COMPANY_LOGO_HEIGHT}" alt="${escapeHtml(COMPANY_BRAND_NAME)}" style="display:block;width:${COMPANY_LOGO_WIDTH}px;height:${COMPANY_LOGO_HEIGHT}px;border:0;outline:none;text-decoration:none"></a>`,
+    "</div>",
+    '<!--[if mso]></td><td valign="top"><![endif]-->',
+    '<div style="display:inline-block;vertical-align:top">',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">',
+    '<tr><td style="padding:2px 0 2px 18px;border-left:1px solid #d1d5db;vertical-align:top">',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">',
+    `<tr><td style="font-family:${SIG_FONT};font-size:16px;line-height:20px;font-weight:bold;color:#111827;padding:0">${escapeHtml(COMPANY_BRAND_NAME)}</td></tr>`,
+    `<tr><td style="font-family:${SIG_FONT};font-size:12px;line-height:17px;color:#6b7280;padding:2px 0 8px 0">${escapeHtml(COMPANY_TAGLINE)}</td></tr>`,
+    '<tr><td style="padding:0">',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse">',
+    `<tr><td style="${label}" width="44">Email</td><td style="${value}"><a href="mailto:${mail}" style="${link}">${mail}</a></td></tr>`,
+    `<tr><td style="${label}" width="44">Web</td><td style="${value}"><a href="${web}" style="${link}">${escapeHtml(COMPANY_WEB_LABEL)}</a></td></tr>`,
+    "</table>",
+    "</td></tr>",
+    "</table>",
+    "</td></tr>",
+    "</table>",
+    "</div>",
+    "<!--[if mso]></td></tr></table><![endif]-->",
+    "</td></tr>",
+    '<tr><td style="padding:14px 0 0 0">',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse">',
+    `<tr><td style="font-family:${SIG_FONT};font-size:10px;line-height:15px;color:#9ca3af;padding:10px 0 0 0;border-top:1px solid #e5e7eb">${escapeHtml(COMPANY_LEGAL_LEAD)}<br>${escapeHtml(COMPANY_LEGAL_LINE)}</td></tr>`,
+    "</table>",
+    "</td></tr>",
+    "</table>",
+  ].join("\n");
+}
+
+/** The same company block in words, for the text/plain part. */
+export function companyFooterText(): string {
+  return [
+    "-- ",
+    COMPANY_BRAND_NAME,
+    COMPANY_TAGLINE,
+    `Email: ${COMPANY_SUPPORT_ADDRESS}`,
+    `Web: ${COMPANY_WEB_URL}`,
+    "",
+    COMPANY_LEGAL_LEAD,
+    COMPANY_LEGAL_LINE,
+  ].join("\n");
+}
+
+/** A text part with the company block appended, once. Idempotent, so a resend never doubles it. */
+export function withCompanyFooterText(text: string): string {
+  const block = companyFooterText();
+  const body = text.replace(/\s+$/, "");
+  if (body.endsWith(block)) return body + "\n";
+  return `${body}\n\n${block}\n`;
 }
 
 /**
@@ -130,9 +221,7 @@ function lockupUrl(origin: string | undefined): string {
  * reads at a 390px phone width with no horizontal scroll.
  */
 export function emailShell(input: EmailShellInput): string {
-  const src = escapeHtml(lockupUrl(input.assetOrigin));
-  const address = input.supportAddress === undefined ? emailSupportAddress() : input.supportAddress;
-  const support = address === null ? null : escapeHtml(address);
+  const src = escapeHtml(assetUrl(input.assetOrigin, EMAIL_LOCKUP_PATH));
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -155,7 +244,7 @@ export function emailShell(input: EmailShellInput): string {
     "</td></tr>",
     `<tr><td style="padding:16px 24px 24px 24px;border-top:1px solid #E3E1D8;font-family:${FONT};font-size:13px;line-height:1.5;color:${EMAIL_MUTED};word-wrap:break-word;overflow-wrap:anywhere">`,
     ...(input.footerHtml ? [input.footerHtml] : []),
-    ...(support === null ? [] : [`<p style="margin:0"><a href="mailto:${support}" style="color:${EMAIL_ACCENT};text-decoration:underline">${support}</a></p>`]),
+    companyFooterHtml(input.assetOrigin ? { assetOrigin: input.assetOrigin } : {}),
     "</td></tr>",
     "</table>",
     "</td></tr>",

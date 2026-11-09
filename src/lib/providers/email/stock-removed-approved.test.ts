@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withCompanyFooterText } from "@/lib/email-chrome";
 
 vi.mock("./stock-removed", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./stock-removed")>()),
@@ -68,7 +69,7 @@ describe("once approved (gate mocked open)", () => {
     });
     const m = message();
     await provider.send(m);
-    expect(mails).toEqual([{ from: { name: "Team from CustomerReady", address: "hello@customerready.example" }, to: "owner@vandenberg.example", subject: m.data.subject, text: m.data.text, html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO }]);
+    expect(mails).toEqual([{ from: { name: "Team from CustomerReady", address: "hello@customerready.example" }, to: "owner@vandenberg.example", subject: m.data.subject, text: withCompanyFooterText(m.data.text), html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO }]);
   });
 
   it("through the fake: the outbox record holds the reply-to and exactly the approved fields", async () => {

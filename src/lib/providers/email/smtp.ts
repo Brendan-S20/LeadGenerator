@@ -34,7 +34,7 @@
  * put in an error, never echoed.
  */
 
-import { brandedHtmlFromText } from "@/lib/email-chrome";
+import { brandedHtmlFromText, withCompanyFooterText } from "@/lib/email-chrome";
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
@@ -170,7 +170,9 @@ export interface SmtpMail {
   readonly text: string;
   /**
    * Issue #126: the branded HTML alternative, derived from `text` by
-   * `renderMailHtml`. `text` stays the plain-text part, byte for byte.
+   * `renderMailHtml`. `text` is the rendered text with the company footer
+   * block appended (`withCompanyFooterText`, 2026-11-09); the body above it is
+   * the template's text, byte for byte.
    */
   readonly html?: string;
   readonly replyTo?: string;
@@ -522,7 +524,8 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
         message.template === "quarterly_call"
           ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
           : undefined;
-      const mail: SmtpMail = { from, to, subject, text, html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+      // 2026-11-09: the company signature block, in words, closes the text part as it closes the HTML.
+      const mail: SmtpMail = { from, to, subject, text: withCompanyFooterText(text), html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
 
       for (let attempt = 1; ; attempt += 1) {
         try {

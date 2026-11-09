@@ -19,7 +19,7 @@
  * be sent. Queue the template input and compose at send time.
  */
 
-import { emailShell } from "@/lib/email-chrome";
+import { emailShell, withCompanyFooterText } from "@/lib/email-chrome";
 import { OutboundError } from "./errors";
 import { normalizeEmail } from "./normalize";
 import {
@@ -212,14 +212,15 @@ function escapeHtml(value: string): string {
 function renderText(blocks: readonly BodyBlock[], footer: RequiredFooter): string {
   const body = blocks.map((b) => (b.kind === "paragraph" ? b.text : `${b.label}: ${b.href}`));
   const foot = [footer.adDisclosure, ...(footer.businessAddress ? [footer.businessAddress] : []), footer.postalAddress, `Unsubscribe: ${footer.unsubscribeUrl}`];
-  return [...body, "--", ...foot].join("\n\n") + "\n";
+  // 2026-11-09: the company signature block closes the text part, after the legal footer, as it closes the HTML.
+  return withCompanyFooterText([...body, "--", ...foot].join("\n\n") + "\n");
 }
 
 /**
  * Issue #126: the same body and the same footer as before, in the same order,
  * inside the CustomerReady chrome. The legal footer (disclosure, the
  * business's address when there is one, our postal address, unsubscribe) is
- * passed to the shell as one block, above the support line, so its order is
+ * passed to the shell as one block, above the company block, so its order is
  * fixed here and nowhere else. Every value is escaped before it is placed.
  */
 function renderHtml(subject: string, blocks: readonly BodyBlock[], footer: RequiredFooter): string {

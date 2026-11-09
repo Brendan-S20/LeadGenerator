@@ -1,5 +1,6 @@
 import { createTransport } from "nodemailer";
 import { describe, expect, it } from "vitest";
+import { withCompanyFooterText } from "@/lib/email-chrome";
 import { tierById } from "@/lib/providers/billing";
 import { isEmailError } from "./errors";
 import { silentEmailLogger, type EmailLogRecord } from "./log";
@@ -153,7 +154,7 @@ describe("smtpTransactionalEmailProvider send", () => {
     expect(wire.to[0]?.address).toBe("owner@alpha.example");
     expect(wire.replyTo[0]?.address).toBe("photos@northlight.example");
     expect(wire.subject).toBe(PHOTO_SUBJECT);
-    expect(wire.text).toBe(PHOTO_TEXT);
+    expect(wire.text).toBe(withCompanyFooterText(PHOTO_TEXT));
   });
 
   it("sends a magic link with no reply-to header and the link in the body", async () => {
