@@ -77,7 +77,10 @@ export function redactLiveLinks(text: string): string {
 }
 
 function redactLiveCredentials(record: OutboxRecord): unknown {
-  return JSON.parse(JSON.stringify(record, (_key, value) => (typeof value === "string" ? redactLiveLinks(value) : value)));
+  // Issue #126: the branded `html` part is derived from `data.text`, so the
+  // console lists the record without it; the words are already in the body.
+  const { html: _html, ...rest } = record;
+  return JSON.parse(JSON.stringify(rest, (_key, value) => (typeof value === "string" ? redactLiveLinks(value) : value)));
 }
 
 function read(dir: string, file: string): OutboxRow {

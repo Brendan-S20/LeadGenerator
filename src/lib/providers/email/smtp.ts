@@ -34,6 +34,7 @@
  * put in an error, never echoed.
  */
 
+import { brandedHtmlFromText } from "@/lib/email-chrome";
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
@@ -56,6 +57,13 @@ export const SMTP_SECURE_ENV = "NORTHLIGHT_SMTP_SECURE";
 export const SMTP_USER_ENV = "NORTHLIGHT_SMTP_USER";
 export const SMTP_PASS_ENV = "NORTHLIGHT_SMTP_PASS";
 export const SMTP_FROM_ENV = "NORTHLIGHT_SMTP_FROM";
+
+/**
+ * The From display name on every transactional send (Brendan, issue #126,
+ * 2026-11-09). The address stays `NORTHLIGHT_SMTP_FROM` (or the template's own
+ * sender), one plain address, unchanged; only the name is added, in the header.
+ */
+export const SMTP_FROM_DISPLAY_NAME = "Team from CustomerReady";
 
 /** The variables that decide whether SMTP is configured at all. `NORTHLIGHT_SMTP_SECURE` is auxiliary (it has a default). */
 export const SMTP_ENV_NAMES = [SMTP_HOST_ENV, SMTP_PORT_ENV, SMTP_SECURE_ENV, SMTP_USER_ENV, SMTP_PASS_ENV, SMTP_FROM_ENV] as const;
@@ -155,10 +163,16 @@ function smtpNameOf(key: "host" | "port" | "user" | "pass" | "from"): string {
 
 /** The mail one send hands the transport. Deliberately minimal, so a test transport needs no nodemailer type to satisfy it. */
 export interface SmtpMail {
-  readonly from: string;
+  /** nodemailer's address object: the display name and the plain address, quoted and encoded by nodemailer. */
+  readonly from: { readonly name: string; readonly address: string };
   readonly to: string;
   readonly subject: string;
   readonly text: string;
+  /**
+   * Issue #126: the branded HTML alternative, derived from `text` by
+   * `renderMailHtml`. `text` stays the plain-text part, byte for byte.
+   */
+  readonly html?: string;
   readonly replyTo?: string;
   /** Issue #70: the quarterly call's calendar file. nodemailer takes this shape as is. */
   readonly attachments?: Array<{ readonly filename: string; readonly content: string; readonly contentType: string }>;
@@ -226,6 +240,16 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "ops_alert":
       return renderOpsAlert(message.data);
   }
+}
+
+/**
+ * Issue #126: the HTML alternative for any message, every template and every
+ * ops alert alike. Built from `renderMail`'s own subject and text, escaped,
+ * inside the CustomerReady chrome (`@/lib/email-chrome`). It adds no words
+ * to the body and the text part is untouched.
+ */
+export function renderMailHtml(message: EmailMessage): string {
+  return brandedHtmlFromText(renderMail(message));
 }
 
 /**
@@ -489,15 +513,16 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
       }
 
       const { subject, text } = renderMail(message);
+      const html = brandedHtmlFromText({ subject, text });
       const replyTo = "replyTo" in message ? message.replyTo : undefined;
       // Issue #70: the Command service email names its own sender, which `sendProblemOf` held to
       // COMMAND_SUPPORT_ADDRESS above; every other template goes from the configured address.
-      const from = "from" in message ? message.from : config.from;
+      const from = { name: SMTP_FROM_DISPLAY_NAME, address: "from" in message ? message.from : config.from };
       const attachments =
         message.template === "quarterly_call"
           ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
           : undefined;
-      const mail: SmtpMail = { from, to, subject, text, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+      const mail: SmtpMail = { from, to, subject, text, html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
 
       for (let attempt = 1; ; attempt += 1) {
         try {
