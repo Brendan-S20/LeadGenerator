@@ -17,11 +17,22 @@
 --                     is nulled by the purge below at 30 days (INV-6).
 --   reviews           gains connection_id, so a cached review belongs to one
 --                     location, and owner_reply.
+--   action_class      gains 'site_reviews': the owner's consent to show the
+--                     profile's reviews on their own site. Not a Google class
+--                     (the site_photos precedent); it never satisfies a
+--                     'reviews' lookup, so it can never authorize a reply.
 --   purge_gbp_content(p_cutoff)
 --                     deletes cached reviews fetched before the cutoff and
---                     nulls every snapshot synced before it. Returns the count
---                     of reviews removed. The nightly schedule stays a comment
---                     below, as 0019's purge did, until Brendan turns it on.
+--                     nulls every snapshot fetched before it (keyed on
+--                     snapshot_fetched_at, which only a snapshot write sets).
+--                     Refuses a cutoff more than 30 days ago (too late to be
+--                     compliant) or less than 1 day ago. Scheduled with 29
+--                     days. Returns the count of reviews removed. The nightly
+--                     schedule stays a comment below until Brendan turns it on.
+--
+-- COMPLIANCE. Reviewed by the compliance officer on PR #147, 2026-11-09: PASS
+-- WITH CONDITIONS. M1 (the purge window), M2 (snapshot_fetched_at) and M3
+-- (site_reviews; the average stored as returned) are in this file.
 --
 -- ACCESS. 0001 gave both tables the `tenant_scoped` policy, which lets an
 -- owner's session read and write rows, including refresh_token_enc. This drops
@@ -68,14 +79,24 @@ alter table gbp_connections
   add constraint gbp_connections_location_id_check check (location_id ~ '^[0-9]{1,32}$'),
   add column new_review_uri text check (new_review_uri is null or new_review_uri ~ '^https://g\.page/r/[A-Za-z0-9_-]{6,128}/review$'),
   add column maps_uri text check (maps_uri is null or (maps_uri ~ '^https://' and length(maps_uri) <= 512)),
-  add column average_rating numeric(2,1) check (average_rating is null or average_rating between 0 and 5),
+  add column snapshot_fetched_at timestamptz,
+  add column average_rating numeric(3,2) check (average_rating is null or average_rating between 0 and 5),
   add column total_review_count int check (total_review_count is null or total_review_count >= 0);
+
+alter table gbp_connections add constraint gbp_connections_snapshot_dated check (
+  snapshot_fetched_at is not null
+  or (new_review_uri is null and maps_uri is null and average_rating is null and total_review_count is null)
+);
 
 create unique index gbp_connections_live_location on gbp_connections (tenant_id, location_id) where revoked_at is null;
 create index gbp_connections_tenant_idx on gbp_connections (tenant_id);
 
 comment on table gbp_connections is
   'One row per connected Business Profile location (issues #64, #71). The snapshot columns are Business Profile Content, nulled at 30 days by purge_gbp_content.';
+
+-- ------------------------------------------------------------- action_class
+
+alter type action_class add value if not exists 'site_reviews';
 
 -- ------------------------------------------------------------------ reviews
 
@@ -104,15 +125,20 @@ as $$
 declare
   removed integer;
 begin
-  if p_cutoff is null or p_cutoff > now() - interval '30 days' then
-    raise exception 'purge_gbp_content: p_cutoff must be at least 30 days ago';
+  if p_cutoff is null then
+    raise exception 'purge_gbp_content: p_cutoff must not be null';
+  end if;
+  if p_cutoff < now() - interval '30 days' then
+    raise exception 'purge_gbp_content: p_cutoff is more than 30 days ago, which keeps Content past the cap';
+  end if;
+  if p_cutoff > now() - interval '1 day' then
+    raise exception 'purge_gbp_content: p_cutoff must be at least 1 day ago';
   end if;
   delete from reviews where fetched_at < p_cutoff;
   get diagnostics removed = row_count;
   update gbp_connections
-     set new_review_uri = null, maps_uri = null, average_rating = null, total_review_count = null
-   where last_synced_at < p_cutoff
-     and (new_review_uri is not null or maps_uri is not null or average_rating is not null or total_review_count is not null);
+     set snapshot_fetched_at = null, new_review_uri = null, maps_uri = null, average_rating = null, total_review_count = null
+   where snapshot_fetched_at < p_cutoff;
   return removed;
 end $$;
 
@@ -122,14 +148,17 @@ grant execute on function public.purge_gbp_content(timestamptz) to service_role;
 -- Nightly, once Brendan turns it on (INV-6 wants an alert if it fails, which
 -- the ops_alert cron carries; not wired here):
 --   select cron.schedule('purge-gbp-content', '17 7 * * *',
---     $c$ select public.purge_gbp_content(now() - interval '30 days') $c$);
+--     $c$ select public.purge_gbp_content(now() - interval '29 days') $c$);
 
--- DOWN (by hand), only while both tables are still empty:
+-- DOWN (by hand), only while both tables are still empty. Postgres cannot drop
+-- an enum value: 'site_reviews' stays in action_class, unused, unless the type
+-- is rebuilt, which no down here attempts.
 --   drop function if exists public.purge_gbp_content(timestamptz);
 --   drop index if exists reviews_fetched_idx, reviews_connection_idx;
 --   alter table reviews drop column owner_reply, drop column connection_id;
 --   drop index if exists gbp_connections_tenant_idx, gbp_connections_live_location;
---   alter table gbp_connections drop column total_review_count, drop column average_rating,
+--   alter table gbp_connections drop constraint gbp_connections_snapshot_dated;
+--   alter table gbp_connections drop column total_review_count, drop column average_rating, drop column snapshot_fetched_at,
 --     drop column maps_uri, drop column new_review_uri,
 --     drop constraint gbp_connections_location_id_check, drop constraint gbp_connections_account_id_check;
 --   alter table gbp_connections drop constraint gbp_connections_pkey;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ConsentError, withConsent, type ConsentGrant, type ConsentStore } from "./consent";
+import { ConsentError, ConsentRecordError, withConsent, type ConsentGrant, type ConsentStore } from "./consent";
 
 const grant: ConsentGrant = {
   id: "grant-1",
@@ -36,5 +36,21 @@ describe("withConsent", () => {
     ).rejects.toBeInstanceOf(ConsentError);
     expect(act).not.toHaveBeenCalled();
     expect(s.recordAction).not.toHaveBeenCalled();
+  });
+
+  it("records the caller's payload when one is given (issue #64)", async () => {
+    const s = store(grant);
+    await withConsent(s, { tenantId: "t1", class: "posts", action: "createPost", payload: (r: string) => ({ name: r }) }, async () => "posts/1");
+    expect(s.recordAction).toHaveBeenCalledWith(expect.objectContaining({ payload: { name: "posts/1" } }));
+  });
+
+  it("raises ConsentRecordError when the act ran but its row was not written (INV-2)", async () => {
+    const s = store(grant);
+    (s.recordAction as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error("insert failed"));
+    const act = vi.fn(async () => "published");
+    const err = await withConsent(s, { tenantId: "t1", class: "posts", action: "createPost" }, act).catch((e: unknown) => e);
+    expect(act).toHaveBeenCalledOnce();
+    expect(err).toBeInstanceOf(ConsentRecordError);
+    expect(err).toMatchObject({ tenantId: "t1", actionClass: "posts", action: "createPost", consentGrantId: "grant-1" });
   });
 });

@@ -8,7 +8,7 @@ import {
   type GbpOAuthConfig,
 } from "@/lib/providers/gbp";
 import type { GbpLocationRef } from "@/lib/providers/types";
-import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING } from "./consent";
+import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import type { GbpConnection, GbpStore } from "./store";
 
@@ -33,15 +33,25 @@ export type ConnectResult =
 
 /**
  * The callback step: exchange the code, encrypt the refresh token, record one
- * consent grant per class with the exact words shown, then save the
- * connection. Grants are written first so no connection exists without them.
+ * consent grant for each class the owner ticked, with the exact words shown,
+ * then save the connection. Grants are written first. Each class is its own
+ * unticked toggle (INV-1, compliance finding 3 on PR #147): nothing is granted
+ * by connecting alone, and a connect with no class ticked records no grant.
  *
  * `allowDraftCopy` exists for the tests only: while the consent wording is a
  * draft, a real connect refuses, because a grant's evidence must be words the
  * compliance officer approved.
  */
 export async function finishConnect(
-  args: { tenantSlug: string; grantedBy: string; code: string; ref: GbpLocationRef; allowDraftCopy?: boolean },
+  args: {
+    tenantSlug: string;
+    grantedBy: string;
+    code: string;
+    ref: GbpLocationRef;
+    /** The classes the owner ticked on the connect screen. */
+    classes: readonly GbpConnectClass[];
+    allowDraftCopy?: boolean;
+  },
   deps: ConnectDeps,
 ): Promise<ConnectResult> {
   if (!(deps.enabled ?? GBP_ENABLED)) return { ok: false, reason: "disabled" };
@@ -59,14 +69,15 @@ export async function finishConnect(
   }
 
   const grantIds: string[] = [];
-  for (const cls of GBP_CONNECT_CLASSES) {
+  const ticked = GBP_CONNECT_CLASSES.filter((cls) => args.classes.includes(cls));
+  for (const cls of ticked) {
     const g = await deps.store.grant({
       tenantSlug: args.tenantSlug,
       class: cls,
       grantedBy: args.grantedBy,
       grantedAt: now,
       method: "portal_toggle",
-      evidence: GBP_CONSENT_WORDING[cls]!,
+      evidence: GBP_CONSENT_WORDING[cls],
     });
     grantIds.push(g.id);
   }

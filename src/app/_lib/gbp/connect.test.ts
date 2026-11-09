@@ -4,10 +4,11 @@ import { accessTokenFor, disconnect, finishConnect } from "./connect";
 import { GBP_CONSENT_WORDING } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import { memoryGbpStore } from "./store";
-import { syncProfile } from "./sync";
+import { syncProfile, syncReviews } from "./sync";
 import { OAUTH, REF, SLUG, fakeGbp, googleAuth, tokenKey } from "./testing";
 
-const connectArgs = { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, allowDraftCopy: true };
+const BOTH = ["profile_info", "site_reviews"] as const;
+const connectArgs = { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: BOTH, allowDraftCopy: true };
 
 describe("Business Profile connect and disconnect (issue #64)", () => {
   it("the flag is false, and while it is a connect refuses before calling Google", async () => {
@@ -24,32 +25,54 @@ describe("Business Profile connect and disconnect (issue #64)", () => {
     expect(result).toEqual({ ok: false, reason: "copy_not_approved" });
   });
 
-  it("records one grant per class with the exact words, and stores the refresh token encrypted", async () => {
+  it("records a grant per ticked class with the exact words, and stores the refresh token encrypted", async () => {
     const store = memoryGbpStore();
     const key = tokenKey();
     const result = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: googleAuth().fetchImpl });
     if (!result.ok) throw new Error(result.reason);
     expect(result.grantIds).toHaveLength(2);
     expect((await store.activeGrant(SLUG, "profile_info"))?.evidence).toBe(GBP_CONSENT_WORDING.profile_info);
-    expect((await store.activeGrant(SLUG, "reviews"))?.method).toBe("portal_toggle");
+    expect((await store.activeGrant(SLUG, "site_reviews"))?.method).toBe("portal_toggle");
     expect(result.connection.refreshTokenEnc.toString("utf8")).not.toContain("test-refresh");
     expect(decryptToken(result.connection.refreshTokenEnc, key)).toBe("1//test-refresh");
     expect(await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: googleAuth().fetchImpl })).toEqual({ ok: false, reason: "already_connected" });
   });
 
-  it("disconnect revokes the token at Google and stops every write", async () => {
+  it("grants only the classes the owner ticked, and nothing for none (compliance finding 3)", async () => {
+    const only = memoryGbpStore();
+    const a = await finishConnect({ ...connectArgs, classes: ["site_reviews"] }, { enabled: true, store: only, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(a.ok && a.grantIds).toHaveLength(1);
+    expect(await only.activeGrant(SLUG, "profile_info")).toBeNull();
+    const none = memoryGbpStore();
+    const b = await finishConnect({ ...connectArgs, classes: [] }, { enabled: true, store: none, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(b.ok && b.grantIds).toEqual([]);
+    for (const cls of ["profile_info", "site_reviews", "reviews"] as const) expect(await none.activeGrant(SLUG, cls)).toBeNull();
+  });
+
+  it("showing reviews on the site never authorizes a reply on Google (compliance finding 2)", async () => {
+    const store = memoryGbpStore();
+    await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
+    expect(GBP_CONSENT_WORDING.site_reviews).toContain("will not reply to any review for me");
+  });
+
+  it("disconnect revokes the token at Google, stops every write, and drops cached Content at once", async () => {
     const store = memoryGbpStore();
     const key = tokenKey();
     const auth = googleAuth();
     const connected = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: auth.fetchImpl });
     if (!connected.ok) throw new Error(connected.reason);
+    const gbp = fakeGbp();
+    await syncReviews(connected.connection, { enabled: true, store, gbp });
+    expect((await store.reviews(connected.connection.id)).length).toBeGreaterThan(0);
 
     expect(await disconnect(SLUG, { store, tokenKey: key, fetchImpl: auth.fetchImpl })).toEqual({ ok: true, revoked: 1, googleAnswered: true });
     expect(auth.calls.at(-1)).toBe("https://oauth2.googleapis.com/revoke");
     expect(await store.activeGrant(SLUG, "profile_info")).toBeNull();
+    expect(await store.reviews(connected.connection.id)).toEqual([]);
 
     const [revoked] = await store.connections(SLUG);
-    const gbp = fakeGbp();
+    expect(revoked).toMatchObject({ snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null });
     const sync = await syncProfile(
       { connection: revoked!, facts: { phone: "313-555-0199", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) },
       { enabled: true, store, gbp },

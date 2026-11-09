@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { ConsentRecordError } from "@/lib/consent";
 import { finishConnect } from "./connect";
-import { memoryGbpStore } from "./store";
+import { memoryGbpStore, type GbpStore } from "./store";
 import { purgeExpired, syncProfile, syncReviews } from "./sync";
 import { OAUTH, REF, SLUG, fakeGbp, googleAuth, tokenKey } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
+const DAY = 86_400_000;
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
+const FRI_LINE = "Mon 8:00-17:00, Tue 8:00-17:00, Wed 8:00-17:00, Thu 8:00-17:00, Fri 8:00-18:00, Sat closed, Sun closed";
+const facts = (over: Record<string, unknown> = {}) => ({ phone: "313-555-0142", hours, serviceArea: [], services: [], ...over });
 
-async function connected() {
-  const store = memoryGbpStore();
+async function connected(store: GbpStore = memoryGbpStore()) {
   const r = await finishConnect(
-    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, allowDraftCopy: true },
+    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: ["profile_info", "site_reviews"], allowDraftCopy: true },
     { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl, now: () => NOW },
   );
   if (!r.ok) throw new Error(r.reason);
@@ -18,33 +21,50 @@ async function connected() {
 }
 
 describe("profile sync (issue #64), mocked Business Profile", () => {
-  it("a confirmed hours change reaches the profile on the profile_info grant and is logged for the 48-hour notice", async () => {
+  it("a confirmed hours change reaches the profile on the profile_info grant and logs our value only", async () => {
     const { store, connection, gbp } = await connected();
     const grant = await store.activeGrant(SLUG, "profile_info");
-    const result = await syncProfile(
-      { connection, facts: { phone: "313-555-0142", hours, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) },
-      { enabled: true, store, gbp, now: () => NOW },
-    );
+    const result = await syncProfile({ connection, facts: facts(), confirmed: new Set(["phone", "hours"]) }, { enabled: true, store, gbp, now: () => NOW });
     expect(result.status).toBe("written");
     expect(gbp.writes).toEqual([{ kind: "updateInfo", ref: REF, patch: { hours }, consentGrantId: grant!.id }]);
     expect(gbp.location(REF)?.hours?.fri).toBe("8:00-18:00");
     const log = await store.actions(SLUG);
     expect(log).toHaveLength(1);
-    expect(log[0]).toMatchObject({ consentGrantId: grant!.id, class: "profile_info", action: "gbp.update.hours", notifiedAt: null });
-    expect(log[0]!.payload).toMatchObject({ field: "hours", after: expect.stringContaining("Fri 8:00-18:00") });
+    expect(log[0]).toMatchObject({ consentGrantId: grant!.id, class: "profile_info", action: "gbp.update", target: `locations/${REF.locationId}`, notifiedAt: null });
+    expect(log[0]!.payload).toEqual({ changes: [{ field: "hours", after: FRI_LINE }] });
+    // INV-6: Google's prior value is not in the append-only log.
+    expect(JSON.stringify(log[0]!.payload)).not.toContain("Fri 8:00-17:00");
   });
 
-  it("writes nothing when the record matches, and nothing the owner has not confirmed", async () => {
+  it("never reverts Google: a pending update or a change on Google since our write is left for a person", async () => {
     const { store, connection, gbp } = await connected();
-    const same = await syncProfile(
-      { connection, facts: { phone: "+1 313 555 0142", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) },
-      { enabled: true, store, gbp },
-    );
-    expect(same.status).toBe("nothing_to_write");
-    const unconfirmed = await syncProfile(
-      { connection, facts: { phone: "313-555-0199", hours, serviceArea: [], services: [] }, confirmed: new Set() },
-      { enabled: true, store, gbp },
-    );
+    await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp, now: () => NOW });
+    // Google (or the owner) then changes Friday on Google.
+    await gbp.updateInfo({ ref: REF, patch: { hours: { ...hours, fri: "8:00-16:00" } }, consentGrantId: "6f1c2a4e-1d2b-4c3d-9e8f-0a1b2c3d4e5f" });
+    const before = gbp.writes.length;
+    const again = await syncProfile({ connection, facts: facts({ hours: { ...hours, sat: "9:00-12:00" } }), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    expect(again.status).toBe("nothing_to_write");
+    expect(again.status === "nothing_to_write" && again.plan.skipped).toContainEqual({ field: "hours", reason: "changed_on_google" });
+    expect(gbp.writes.length).toBe(before);
+
+    const fresh = await connected();
+    fresh.gbp.suggest(REF, ["regularHours"]);
+    const pending = await syncProfile({ connection: fresh.connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store: fresh.store, gbp: fresh.gbp });
+    expect(pending.status === "nothing_to_write" && pending.plan.skipped).toContainEqual({ field: "hours", reason: "google_update_pending" });
+    expect(fresh.gbp.writes).toHaveLength(0);
+  });
+
+  it("a second run with the same confirmed facts writes nothing: a sync is not a reconciliation", async () => {
+    const { store, connection, gbp } = await connected();
+    await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    const second = await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    expect(second.status).toBe("nothing_to_write");
+    expect(gbp.writes).toHaveLength(1);
+  });
+
+  it("writes nothing the owner has not confirmed", async () => {
+    const { store, connection, gbp } = await connected();
+    const unconfirmed = await syncProfile({ connection, facts: facts({ phone: "313-555-0199" }), confirmed: new Set() }, { enabled: true, store, gbp });
     expect(unconfirmed.status).toBe("nothing_to_write");
     expect(gbp.writes).toHaveLength(0);
     expect(await store.actions(SLUG)).toHaveLength(0);
@@ -52,7 +72,7 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
 
   it("refuses with the flag off, and with no profile_info grant", async () => {
     const { store, connection, gbp } = await connected();
-    const args = { connection, facts: { phone: "313-555-0199", hours, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) };
+    const args = { connection, facts: facts({ phone: "313-555-0199" }), confirmed: new Set(["phone"]) };
     expect(await syncProfile(args, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });
     await store.revokeGrants(SLUG, ["profile_info"], NOW);
     expect(await syncProfile(args, { enabled: true, store, gbp })).toEqual({ status: "refused", reason: "no_consent" });
@@ -62,36 +82,46 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
   it("logs nothing when Google refuses the write", async () => {
     const { store, connection, gbp } = await connected();
     gbp.failNext("unauthorized");
-    await expect(
-      syncProfile({ connection, facts: { phone: "313-555-0199", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) }, { enabled: true, store, gbp }),
-    ).rejects.toThrow(/unauthorized/);
+    await expect(syncProfile({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp })).rejects.toThrow(/unauthorized/);
     expect(await store.actions(SLUG)).toHaveLength(0);
+  });
+
+  it("a write that lands with no log row raises ConsentRecordError for the operator, never a silent pass (finding 7)", async () => {
+    let fail = false;
+    const store = memoryGbpStore({ failLogAction: () => fail });
+    const { connection, gbp } = await connected(store);
+    fail = true;
+    const err = await syncProfile({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConsentRecordError);
+    expect(gbp.writes).toHaveLength(1);
+    expect(String((err as Error).message)).not.toMatch(/313|555/);
   });
 });
 
-describe("review sync and the 30-day purge (issue #64, INV-6)", () => {
-  it("caches the newest page dated now, with the profile's links and aggregate", async () => {
+describe("review sync and the purge (issue #64, INV-6)", () => {
+  it("caches the newest page dated now, with the profile's links and aggregate, on the site_reviews grant", async () => {
     const { store, connection, gbp } = await connected();
     expect(await syncReviews(connection, { enabled: true, store, gbp, now: () => NOW })).toEqual({ status: "synced", count: 4 });
     const cached = await store.reviews(connection.id);
     expect(cached.every((r) => r.fetchedAt.getTime() === NOW.getTime())).toBe(true);
     const [c] = await store.connections(SLUG);
-    expect(c).toMatchObject({ lastSyncedAt: NOW, newReviewUri: "https://g.page/r/CabcDEF123456/review", averageRating: 4.5, totalReviewCount: 4 });
+    expect(c).toMatchObject({ lastSyncedAt: NOW, snapshotFetchedAt: NOW, newReviewUri: "https://g.page/r/CabcDEF123456/review", averageRating: 4.5, totalReviewCount: 4 });
   });
 
-  it("purges reviews and the snapshot once 30 days pass", async () => {
+  it("purges reviews and the snapshot at 29 days, inside Google's 30", async () => {
     const { store, connection, gbp } = await connected();
     await syncReviews(connection, { enabled: true, store, gbp, now: () => NOW });
-    expect(await purgeExpired(store, new Date(NOW.getTime() + 29 * 86_400_000))).toBe(0);
-    expect(await purgeExpired(store, new Date(NOW.getTime() + 31 * 86_400_000))).toBe(4);
+    expect(await purgeExpired(store, new Date(NOW.getTime() + 28 * DAY))).toBe(0);
+    expect(await purgeExpired(store, new Date(NOW.getTime() + 29 * DAY + 60_000))).toBe(4);
     expect(await store.reviews(connection.id)).toEqual([]);
-    expect((await store.connections(SLUG))[0]).toMatchObject({ newReviewUri: null, mapsUri: null, averageRating: null });
+    expect((await store.connections(SLUG))[0]).toMatchObject({ snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null });
   });
 
-  it("refuses with the flag off or after the reviews grant is withdrawn", async () => {
+  it("refuses with the flag off, or without the site_reviews grant; a Google reviews grant does not stand in", async () => {
     const { store, connection, gbp } = await connected();
     expect(await syncReviews(connection, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });
-    await store.revokeGrants(SLUG, ["reviews"], NOW);
+    await store.revokeGrants(SLUG, ["site_reviews"], NOW);
+    await store.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: "x", grantedAt: NOW, method: "portal_toggle", evidence: "replies" });
     expect(await syncReviews(connection, { enabled: true, store, gbp })).toEqual({ status: "refused", reason: "no_consent" });
   });
 });

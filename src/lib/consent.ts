@@ -25,6 +25,27 @@ export class ConsentError extends Error {
   }
 }
 
+/**
+ * The act ran and the customer's account at the third party may have changed,
+ * but its `action_log` row was not written. No notice will go and the 36-hour
+ * alert cannot see it, so the caller must raise this to the operator rather
+ * than retry the act. INV-2. Carries identifiers only.
+ */
+export class ConsentRecordError extends Error {
+  constructor(
+    readonly tenantId: string,
+    readonly actionClass: ActionClass,
+    readonly action: string,
+    readonly consentGrantId: string,
+  ) {
+    super(
+      `The ${actionClass} action "${action}" ran for tenant ${tenantId} on grant ${consentGrantId}, ` +
+        "but its action_log row was not written. Alert the operator; do not retry the action.",
+    );
+    this.name = "ConsentRecordError";
+  }
+}
+
 export interface ConsentGrant {
   id: string;
   tenantId: string;
@@ -53,7 +74,14 @@ export interface ConsentStore {
  */
 export async function withConsent<T>(
   store: ConsentStore,
-  args: { tenantId: string; class: ActionClass; action: string; target?: string },
+  args: {
+    tenantId: string;
+    class: ActionClass;
+    action: string;
+    target?: string;
+    /** What the row records about the result. Defaults to `{ ok: true }` for a defined result. */
+    payload?: (result: T) => unknown;
+  },
   act: (grant: ConsentGrant) => Promise<T>,
 ): Promise<T> {
   const grant = await store.liveGrant(args.tenantId, args.class);
@@ -61,14 +89,18 @@ export async function withConsent<T>(
 
   const result = await act(grant);
 
-  await store.recordAction({
-    tenantId: args.tenantId,
-    consentGrantId: grant.id,
-    class: args.class,
-    action: args.action,
-    target: args.target,
-    payload: result === undefined ? undefined : { ok: true },
-  });
+  try {
+    await store.recordAction({
+      tenantId: args.tenantId,
+      consentGrantId: grant.id,
+      class: args.class,
+      action: args.action,
+      target: args.target,
+      payload: args.payload ? args.payload(result) : result === undefined ? undefined : { ok: true },
+    });
+  } catch {
+    throw new ConsentRecordError(args.tenantId, args.class, args.action, grant.id);
+  }
 
   return result;
 }

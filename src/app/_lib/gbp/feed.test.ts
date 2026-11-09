@@ -13,7 +13,7 @@ const NOW = new Date("2026-11-09T15:00:00Z");
 async function synced() {
   const store = memoryGbpStore();
   const r = await finishConnect(
-    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, allowDraftCopy: true },
+    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: ["site_reviews"], allowDraftCopy: true },
     { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl, now: () => NOW },
   );
   if (!r.ok) throw new Error(r.reason);
@@ -68,6 +68,7 @@ describe("live Google reviews on the tenant site (issue #64)", () => {
     const { connection, reviews } = await synced();
     const proof = liveProofFeed({ tier: "growth", connection, reviews, now: NOW, enabled: true })!;
     expect(proof.reviews.map((r) => r.author)).toEqual(["Dana K.", "A Google user"]);
+    expect(proof.profileUrl).toBe(connection.mapsUri);
     expect(proof.reviews.every((r) => r.provenance === "gbp_live")).toBe(true);
     expect(proof.aggregateProvenance).toBe("gbp_live");
     const html = renderSite({ facts, plan, pages, activePath: "/", siteUrl: "https://woodward.customerready.app", proof });
@@ -85,9 +86,31 @@ describe("live Google reviews on the tenant site (issue #64)", () => {
     expect(proof.reviews.some((r) => r.rating === 2)).toBe(true);
   });
 
-  it("drops everything fetched more than 30 days ago, and a revoked connection", async () => {
+  it("never reaches back past a review it leaves off: fewer cards, not older ones (finding 9)", async () => {
     const { connection, reviews } = await synced();
-    expect(liveProofFeed({ tier: "growth", connection, reviews, now: new Date(NOW.getTime() + 31 * 86_400_000), enabled: true })).toBeUndefined();
+    // Seven newest with text, the newest too long to show whole; one older, favourable, beyond the window.
+    const at = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
+    const base = { connectionId: connection.id, fetchedAt: NOW, author: "Pat", rating: 5 as const };
+    const list = [
+      { ...base, id: "long", rating: 1 as const, comment: "y".repeat(901), createdAt: at(1) },
+      ...[2, 3, 4, 5, 6].map((d) => ({ ...base, id: `n${d}`, comment: `Review ${d}`, createdAt: at(d) })),
+      { ...base, id: "older", comment: "Older and glowing.", createdAt: at(20) },
+    ];
+    const proof = liveProofFeed({ tier: "growth", connection, reviews: list, now: NOW, enabled: true })!;
+    expect(proof.reviews).toHaveLength(5);
+    expect(proof.reviews.map((r) => r.body)).not.toContain("Older and glowing.");
+    expect(reviews.length).toBeGreaterThan(0);
+  });
+
+  it("shows no live review without the link back to Google (ruling e)", async () => {
+    const { connection, reviews } = await synced();
+    expect(liveProofFeed({ tier: "growth", connection: { ...connection, mapsUri: null }, reviews, now: NOW, enabled: true })).toBeUndefined();
+  });
+
+  it("drops everything fetched more than 29 days ago, and a revoked connection", async () => {
+    const { connection, reviews } = await synced();
+    expect(liveProofFeed({ tier: "growth", connection, reviews, now: new Date(NOW.getTime() + 28 * 86_400_000), enabled: true })).toBeDefined();
+    expect(liveProofFeed({ tier: "growth", connection, reviews, now: new Date(NOW.getTime() + 29 * 86_400_000 + 60_000), enabled: true })).toBeUndefined();
     expect(liveProofFeed({ tier: "growth", connection: { ...connection, revokedAt: NOW }, reviews, now: NOW, enabled: true })).toBeUndefined();
   });
 });

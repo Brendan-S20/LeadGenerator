@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
+import type { ProfileField } from "@/lib/providers/gbp";
 import type { ActionClass, GbpLocationRef, GbpReview } from "@/lib/providers/types";
+import type { GbpGrantClass } from "./consent";
 
 /**
  * Storage for the Business Profile connection (issue #64), shaped on draft
  * migration 0046: one `gbp_connections` row per location (issue #71), the
- * `reviews` cache keyed by location, `consent_grants` and `action_log`.
+ * `reviews` cache keyed by connection, `consent_grants` and `action_log`.
  *
  * Only the in-memory implementation exists. The postgres adapter lands with
- * 0046 once Brendan approves and applies it; until then nothing selects a
- * backend for this store, and `GBP_ENABLED` is false.
+ * 0046 once Brendan approves and applies it, and the compliance officer
+ * re-reviews it before it merges (condition 10 on PR #147). Until then nothing
+ * selects a backend for this store, and `GBP_ENABLED` is false.
  */
 
 export interface GbpConnection {
@@ -20,10 +23,12 @@ export interface GbpConnection {
   readonly grantedAt: Date;
   readonly revokedAt: Date | null;
   readonly lastSyncedAt: Date | null;
-  /** Business Profile Content (`metadata.newReviewUri`, `metadata.mapsUri`), dated by `lastSyncedAt` and purged with it at 30 days. */
+  /** When the snapshot below was fetched. Set only when the snapshot is written; the purge keys on it (0046 M2). */
+  readonly snapshotFetchedAt: Date | null;
+  /** Business Profile Content (`metadata.newReviewUri`, `metadata.mapsUri`), purged at 30 days. */
   readonly newReviewUri: string | null;
   readonly mapsUri: string | null;
-  /** Google's aggregate at the last sync. Content, purged with the links. */
+  /** Google's aggregate as returned, never rounded on the way in. Content, purged with the links. */
   readonly averageRating: number | null;
   readonly totalReviewCount: number | null;
 }
@@ -36,12 +41,12 @@ export interface GbpSyncSnapshot {
   readonly totalReviewCount: number | null;
 }
 
-const NO_SNAPSHOT: GbpSyncSnapshot = { newReviewUri: null, mapsUri: null, averageRating: null, totalReviewCount: null };
+const NO_SNAPSHOT = { snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null, totalReviewCount: null } as const;
 
 export interface ConsentGrant {
   readonly id: string;
   readonly tenantSlug: string;
-  readonly class: ActionClass;
+  readonly class: GbpGrantClass;
   readonly grantedBy: string;
   readonly grantedAt: Date;
   readonly method: "portal_toggle";
@@ -61,29 +66,50 @@ export interface ActionLogRow {
   readonly notifiedAt: Date | null;
 }
 
+/** The one action a profile sync logs. Its payload is `{ changes: [{ field, after }] }`: our values only, never Google's (INV-6). */
+export const PROFILE_SYNC_ACTION = "gbp.update";
+
 export interface CachedReview extends GbpReview {
   readonly connectionId: string;
   readonly fetchedAt: Date;
 }
 
 export interface GbpStore {
-  saveConnection(row: Omit<GbpConnection, "id" | "revokedAt" | "lastSyncedAt" | keyof GbpSyncSnapshot>): Promise<GbpConnection>;
+  saveConnection(row: Omit<GbpConnection, "id" | "revokedAt" | "lastSyncedAt" | "snapshotFetchedAt" | keyof GbpSyncSnapshot>): Promise<GbpConnection>;
   connections(tenantSlug: string): Promise<GbpConnection[]>;
   markSynced(connectionId: string, at: Date, snapshot: GbpSyncSnapshot): Promise<void>;
+  /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
   grant(row: Omit<ConsentGrant, "id" | "revokedAt">): Promise<ConsentGrant>;
-  activeGrant(tenantSlug: string, cls: ActionClass): Promise<ConsentGrant | null>;
-  revokeGrants(tenantSlug: string, classes: readonly ActionClass[], at: Date): Promise<void>;
+  activeGrant(tenantSlug: string, cls: GbpGrantClass): Promise<ConsentGrant | null>;
+  revokeGrants(tenantSlug: string, classes: readonly GbpGrantClass[], at: Date): Promise<void>;
   logAction(row: Omit<ActionLogRow, "id" | "notifiedAt">): Promise<ActionLogRow>;
   actions(tenantSlug: string): Promise<ActionLogRow[]>;
   /** Replaces the cached reviews for one connection. */
   replaceReviews(connectionId: string, rows: readonly CachedReview[]): Promise<void>;
   reviews(connectionId: string): Promise<CachedReview[]>;
-  /** INV-6: deletes every cached review, and nulls every connection's snapshot, fetched before `cutoff`. Returns the count of reviews removed. */
+  /** INV-6: deletes every cached review fetched before `cutoff`, and nulls every snapshot fetched before it. Returns the count of reviews removed. */
   purgeBefore(cutoff: Date): Promise<number>;
 }
 
-export function memoryGbpStore(): GbpStore {
+/**
+ * What we last wrote to each field of one location, read back from our own
+ * `action_log` rows. These are our confirmed values, so they may be kept
+ * durably (compliance finding 1, item b).
+ */
+export async function lastWrittenValues(store: GbpStore, tenantSlug: string, locationId: string): Promise<Partial<Record<ProfileField, string>>> {
+  const out: Partial<Record<ProfileField, string>> = {};
+  const rows = (await store.actions(tenantSlug))
+    .filter((r) => r.class === "profile_info" && r.action === PROFILE_SYNC_ACTION && r.target === `locations/${locationId}`)
+    .sort((a, b) => a.performedAt.getTime() - b.performedAt.getTime());
+  for (const row of rows) {
+    const changes = (row.payload as { changes?: Array<{ field: ProfileField; after: string }> } | null)?.changes ?? [];
+    for (const c of changes) out[c.field] = c.after;
+  }
+  return out;
+}
+
+export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}): GbpStore {
   const connections = new Map<string, GbpConnection>();
   const grants: ConsentGrant[] = [];
   const log: ActionLogRow[] = [];
@@ -96,7 +122,7 @@ export function memoryGbpStore(): GbpStore {
 
   return {
     async saveConnection(row) {
-      // One live row per location: a reconnect replaces the revoked one.
+      // One live row per location: a reconnect follows a revoke.
       for (const c of connections.values()) {
         if (c.tenantSlug === row.tenantSlug && c.ref.locationId === row.ref.locationId && !c.revokedAt) {
           throw new Error("an active connection for this location already exists");
@@ -110,7 +136,7 @@ export function memoryGbpStore(): GbpStore {
       return [...connections.values()].filter((c) => c.tenantSlug === tenantSlug);
     },
     async markSynced(id, at, snapshot) {
-      update(id, { lastSyncedAt: at, ...snapshot });
+      update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
     },
     async revokeConnection(id, at) {
       update(id, { revokedAt: at, ...NO_SNAPSHOT });
@@ -131,6 +157,7 @@ export function memoryGbpStore(): GbpStore {
     },
     async logAction(row) {
       if (!row.consentGrantId) throw new Error("action_log.consent_grant_id is NOT NULL");
+      if (options.failLogAction?.()) throw new Error("action_log insert failed");
       const saved: ActionLogRow = { ...row, id: randomUUID(), notifiedAt: null };
       log.push(saved);
       return saved;
@@ -152,7 +179,7 @@ export function memoryGbpStore(): GbpStore {
         cache.set(id, kept);
       }
       for (const c of connections.values()) {
-        if (c.lastSyncedAt && c.lastSyncedAt < cutoff) update(c.id, NO_SNAPSHOT);
+        if (c.snapshotFetchedAt && c.snapshotFetchedAt < cutoff) update(c.id, NO_SNAPSHOT);
       }
       return removed;
     },

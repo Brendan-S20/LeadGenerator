@@ -29,21 +29,42 @@ separate wait.
 5. **Never a field the owner has not confirmed, never a cleared field, never a half-converted one.** The
    plan reads the fact-confirm attestations; split and overnight hours are skipped (`not_convertible`).
    The website link is written only for a published site, never a preview link.
-6. **One write per sync, one `action_log` row per changed field,** each on the `profile_info` grant, with
-   `notified_at` null so the 36-hour alert watches it (INV-2). Google refusing the write logs nothing.
-7. **Consent per class at connect** (`profile_info`, `reviews`), method `portal_toggle`, evidence the
-   exact words. A real connect refuses while the wording is a draft (`copy_not_approved`).
+5a. **Never revert Google.** Before a write the sync reads Google's pending updates and skips those
+   fields (`google_update_pending`). It writes a field only when the confirmed value changed since our
+   last write (read back from our own `action_log` rows), and skips a field whose value on Google moved
+   since that write (`changed_on_google`) for a person to decide. A sync runs on a fact confirmation
+   or change, never as a nightly reconciliation.
+6. **One write per sync through `withConsent`, one `action_log` row per sync** on the `profile_info`
+   grant, recording our values only (`{ changes: [{ field, after }] }`). Google's prior value is Content
+   and never enters the append-only log or the owner's email (INV-6). `notified_at` stays null so the
+   36-hour alert watches the row (INV-2). Google refusing the write logs nothing; a write that lands with
+   no row raises `ConsentRecordError` for an ops alert and is never retried.
+7. **Consent per ticked class at connect**, each its own unticked toggle, method `portal_toggle`,
+   evidence the exact words. `profile_info` covers the profile writes. Showing reviews on the owner's site
+   is `site_reviews`, a non-Google class added to `action_class` in 0046, which never satisfies a
+   `reviews` lookup, so display consent can never authorize a reply. A real connect refuses while the
+   wording is a draft (`copy_not_approved`).
 8. **Disconnect writes our side first** (grants and connection revoked), then asks Google to revoke. A
    Google outage never leaves us able to write. Disconnect is not behind the flag (INV-5).
 9. **Live reviews are Growth and Command only, newest first, whole or not at all.** No rating filter
-   (INV-4, FTC 16 CFR 465). A review too long for the schema is left off, not cut, since Business Profile
-   Content may not be altered. Each live review card names "Google review", and the summary links to the
-   profile on Google. The feed drops anything fetched more than 30 days ago, and `purge_gbp_content`
-   deletes it (INV-6); the nightly schedule is a comment until Brendan turns it on.
+   (INV-4, FTC 16 CFR 465). The newest six with text are taken first; one too long for the schema is
+   left off, not cut, and never replaced by an older one. Live reviews render only with the link back
+   to Google. Each card names "Google review". Content is dropped at 29 days by the feed and by
+   `purge_gbp_content`, which refuses a cutoff past 30 days or under 1 day and keys the snapshot on
+   `snapshot_fetched_at`; the nightly schedule is a comment until Brendan turns it on.
 10. **The owner change notice is rendered, not sent.** INV-8 holds the transactional template union
     closed; adding `gbp_profile_changed` needs the compliance officer's amendment.
 11. **Review requests (#65) prefer the connected profile's own review link** (`metadata.newReviewUri`),
     then the Place ID form. Both pass the composer's `checkReviewLink`.
+
+## Compliance review, 2026-11-09 (PR #147)
+PASS WITH CONDITIONS. Findings 1, 2, 3, 5, 6, 7, 9 and 11, rulings (b), (c) and (e), and migration
+conditions M1 to M3 are in this PR, each with a test that fails on f68ba2d. **Open: finding 4.** INV-5
+says we take manager access, never owner. This design uses the signing owner's own OAuth refresh token,
+which carries owner powers. Either the manager-invitation model is built (the owner invites The North's
+account as Manager; we accept through the Account Management API; disconnect removes us), or a new ADR,
+an INV-5 amendment from the compliance officer and Brendan's written override go in the journal. The
+migration does not depend on the choice. `GBP_ENABLED` stays false until it is made.
 
 ## Consequences
 - Nothing runs until Brendan applies 0046, Google grants API access, the consent screen is verified,

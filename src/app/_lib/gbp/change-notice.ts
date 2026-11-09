@@ -6,8 +6,11 @@ import { noticeDate } from "../sites/rebuilt-notice";
 /**
  * The owner notice for profile changes (issue #64): INV-2 and Terms section 3
  * promise an email within 48 hours of every change we make on the owner's
- * behalf, naming the field and the old and new value. One email covers every
- * field one sync changed.
+ * behalf. One email covers every field one sync changed. Each field shows our
+ * new value only: Google's old value is Business Profile Content, and mailing
+ * it is a copy outside the 30-day purge (INV-6, O2; compliance ruling c on
+ * PR #147, whose words these are). `businessName` comes from
+ * `business_facts`, never the location's title.
  *
  * DRAFT copy. It is not yet a member of the transactional template union
  * (INV-8 holds that union closed; adding `gbp_profile_changed` needs the
@@ -43,15 +46,15 @@ export function renderChangeNotice(input: ChangeNoticeInput): ChangeNotice {
 
   const subject = `We updated ${name} on Google`;
   const intro = `On ${when}, we changed ${count} on the Google Business Profile for ${name}, to match the facts you confirmed for your site.`;
-  const fix = "If any of this is wrong, reply to this email and we will put it back.";
-  const why = "You agreed to these updates when you connected your profile. You can disconnect it at any time from your account:";
+  const fix = "If any of this is wrong, reply to this email and tell us what it should say. We will fix it on Google.";
+  const why = "You agreed to these updates when you connected your profile. You can turn them off at any time from your account:";
 
   const text = [
     "Hi,",
     "",
     intro,
     "",
-    ...input.changes.flatMap((c) => [c.label, `Before: ${c.before}`, `After: ${c.after}`, ""]),
+    ...input.changes.flatMap((c) => [c.label, `Now: ${c.after}`, ""]),
     fix,
     "",
     `${why} ${account.toString()}`,
@@ -64,7 +67,7 @@ export function renderChangeNotice(input: ChangeNoticeInput): ChangeNotice {
     .map(
       (c) =>
         `<tr><th scope="row" style="text-align:left;padding:8px 12px 8px 0;vertical-align:top">${escapeHtml(c.label)}</th>` +
-        `<td style="padding:8px 0">Before: ${escapeHtml(c.before)}<br>After: ${escapeHtml(c.after)}</td></tr>`,
+        `<td style="padding:8px 0">Now: ${escapeHtml(c.after)}</td></tr>`,
     )
     .join("\n");
   const html = [

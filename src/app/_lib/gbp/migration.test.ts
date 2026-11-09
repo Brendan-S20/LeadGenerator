@@ -31,7 +31,7 @@ describe("0046_gbp_connections_per_location.sql", () => {
   });
 
   it("adds the store's snapshot columns and the review's connection", () => {
-    for (const column of ["new_review_uri", "maps_uri", "average_rating", "total_review_count"]) {
+    for (const column of ["snapshot_fetched_at", "new_review_uri", "maps_uri", "average_rating", "total_review_count"]) {
       expect(CODE).toMatch(new RegExp(`add column ${column} `));
     }
     expect(CODE).toMatch(/add column connection_id uuid not null references gbp_connections\(id\) on delete cascade/);
@@ -45,10 +45,24 @@ describe("0046_gbp_connections_per_location.sql", () => {
     expect(CODE).not.toMatch(/create policy/);
   });
 
-  it("purges at 30 days and refuses a shorter cutoff (INV-6), with the schedule left to Brendan", () => {
-    expect(CODE).toMatch(/p_cutoff > now\(\) - interval '30 days'/);
+  it("M1: refuses a cutoff past the 30-day cap or under a day, and is scheduled at 29 days (INV-6)", () => {
+    expect(CODE).toMatch(/p_cutoff is null then/);
+    expect(CODE).toMatch(/p_cutoff < now\(\) - interval '30 days'/);
+    expect(CODE).toMatch(/p_cutoff > now\(\) - interval '1 day'/);
     expect(CODE).toMatch(/delete from reviews where fetched_at < p_cutoff/);
     expect(CODE).not.toMatch(/cron\.schedule/);
     expect(SQL).toMatch(/--\s+select cron\.schedule\('purge-gbp-content'/);
+    expect(SQL).toMatch(/purge_gbp_content\(now\(\) - interval '29 days'\)/);
+  });
+
+  it("M2: the snapshot purge keys on snapshot_fetched_at, and a snapshot cannot exist undated", () => {
+    expect(CODE).toMatch(/where snapshot_fetched_at < p_cutoff/);
+    expect(CODE).not.toMatch(/where last_synced_at < p_cutoff/);
+    expect(CODE).toMatch(/constraint gbp_connections_snapshot_dated check/);
+  });
+
+  it("M3: adds site_reviews to action_class, and keeps Google's average unrounded", () => {
+    expect(CODE).toMatch(/alter type action_class add value if not exists 'site_reviews';/);
+    expect(CODE).toMatch(/average_rating numeric\(3,2\)/);
   });
 });

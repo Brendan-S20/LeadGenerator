@@ -20,6 +20,7 @@ export { GBP_TOKEN_KEY_ENV, decryptToken, encryptToken, readTokenKey } from "./t
 export {
   PROFILE_FIELD_LABEL,
   hoursLine,
+  pendingFieldsFrom,
   planProfileSync,
   type ProfileChange,
   type ProfileField,

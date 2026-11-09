@@ -21,6 +21,8 @@ export type FakeGbpWrite =
 
 export interface FakeGbp extends GbpProvider {
   readonly writes: FakeGbpWrite[];
+  /** Sets Google's pending updates (diffMask field names) for one location. */
+  suggest(ref: GbpLocationRef, fields: string[]): void;
   /** Makes the next call fail with this kind, once. */
   failNext(kind: GbpError["kind"]): void;
   location(ref: GbpLocationRef): GbpLocation | undefined;
@@ -29,10 +31,13 @@ export interface FakeGbp extends GbpProvider {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const key = (ref: GbpLocationRef) => `${ref.accountId}/${ref.locationId}`;
 
-export function fakeGbpProvider(seed: { locations?: GbpLocation[]; reviews?: Record<string, GbpReviewPage> } = {}): FakeGbp {
+export function fakeGbpProvider(
+  seed: { locations?: GbpLocation[]; reviews?: Record<string, GbpReviewPage>; suggested?: Record<string, string[]> } = {},
+): FakeGbp {
   const locations = new Map<string, GbpLocation>((seed.locations ?? []).map((l) => [key(l.ref), l]));
   const reviews = new Map<string, GbpReviewPage>(Object.entries(seed.reviews ?? {}));
   const writes: FakeGbpWrite[] = [];
+  const suggested = new Map<string, string[]>(Object.entries(seed.suggested ?? {}));
   let pending: GbpError["kind"] | null = null;
 
   function gate(ref: GbpLocationRef, consentGrantId?: string): GbpLocation {
@@ -49,6 +54,9 @@ export function fakeGbpProvider(seed: { locations?: GbpLocation[]; reviews?: Rec
 
   return {
     writes,
+    suggest(ref, fields) {
+      suggested.set(key(ref), fields);
+    },
     failNext(kind) {
       pending = kind;
     },
@@ -86,7 +94,7 @@ export function fakeGbpProvider(seed: { locations?: GbpLocation[]; reviews?: Rec
     },
     async listSuggestedEdits(ref) {
       gate(ref);
-      return [];
+      return (suggested.get(key(ref)) ?? []).map((field) => ({ field }));
     },
   };
 }
