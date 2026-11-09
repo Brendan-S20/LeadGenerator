@@ -259,7 +259,7 @@ describe("the reviews section with no data in the feed", () => {
     expect(html).toContain('class="review-empty"');
   });
 
-  it("issue #43: on a sample, the same plate says the reviews are coming soon, with no star, preview or not", () => {
+  it("issue #43: on a sample, the same plate says it has no reviews, never coming soon, with no star, preview or not", () => {
     for (const previewBanner of [true, false]) {
       const html = renderSite({
         facts: { ...facts, sample: true },
@@ -272,10 +272,12 @@ describe("the reviews section with no data in the feed", () => {
       });
       expect(html).toContain('class="review-empty"');
       expect(html).toContain(`<strong>${SAMPLE_REVIEWS_LEAD}</strong> ${SAMPLE_REVIEWS_TEXT}`);
-      expect(SAMPLE_REVIEWS_LEAD).toBe("Reviews (coming soon).");
+      // Issue #72: no Coming soon on any sample, and no promise of a Google review feed.
+      expect(SAMPLE_REVIEWS_LEAD).toBe("Reviews go here.");
       expect(SAMPLE_REVIEWS_TEXT).toBe(
-        "This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.",
+        "This business is made up, so it has no reviews. On a real business's site, its reviews show here, each labeled by where it came from.",
       );
+      expect(html).not.toMatch(/coming soon/i);
       expect(html).not.toContain("Nothing here yet.");
       expect(html).not.toContain("★");
       // Issue #43: the tap-to-call bar is upcoming, so a sample leaves it out.
