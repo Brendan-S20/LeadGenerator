@@ -1384,7 +1384,7 @@ export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
  * returns that is not here fails the read as `malformed_response`; it is
  * never dropped.
  */
-export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS] as const;
+export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS, "site_reviews"] as const;
 
 /** One `action_class` value. */
 export type ActionLogClass = (typeof ACTION_LOG_CLASSES)[number];

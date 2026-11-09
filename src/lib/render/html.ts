@@ -32,6 +32,7 @@ import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
 import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
 import { grainFor, grainSvg } from "@/lib/design/grain";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
+import { GBP_REVIEW_SOURCE } from "./review-source";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -1016,7 +1017,7 @@ function reviewsBlock(ctx: Ctx): string {
       <blockquote>${esc(r.body)}</blockquote>
       <figcaption>
         <strong>${esc(r.author)}</strong>
-        <span>${[r.town, r.jobType, r.date].filter((v): v is string => Boolean(v)).map(esc).join(" &middot; ")}</span>
+        <span>${[r.provenance === "gbp_live" ? GBP_REVIEW_SOURCE : undefined, r.town, r.jobType, r.date].filter((v): v is string => Boolean(v)).map(esc).join(" &middot; ")}</span>
       </figcaption>
       ${r.ownerResponse ? `<div class="owner-reply"><strong>Our reply</strong><p>${esc(r.ownerResponse)}</p></div>` : ""}
     </figure>`,
