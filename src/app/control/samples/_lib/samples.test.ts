@@ -256,7 +256,7 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("issue #43 demo %s"
   const sample = ready(buildSample(entry, CONTROL));
   const pages = Object.entries(sample.pages);
   const SAMPLE_REVIEWS =
-    '<p><strong>Reviews (coming soon).</strong> This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.</p>';
+    "<p><strong>Reviews go here.</strong> This business is made up, so it has no reviews. On a real business's site, its reviews show here, each labeled by where it came from.</p>";
 
   it("builds every planned page, home first", () => {
     expect(pages.length).toBeGreaterThanOrEqual(4);
