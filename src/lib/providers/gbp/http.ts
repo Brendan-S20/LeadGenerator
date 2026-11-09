@@ -90,6 +90,12 @@ const ReviewList = z
   .passthrough();
 const PostBody = z.object({ name: z.string().min(1) }).passthrough();
 const GoogleUpdated = z.object({ diffMask: z.string().default("") }).passthrough();
+const LocationList = z
+  .object({ locations: z.array(z.object({ name: z.string() }).passthrough()).default([]), nextPageToken: z.string().optional() })
+  .passthrough();
+
+/** Pages read when checking an account's locations: 100 each, so up to 1,000 locations. Past that, refuse rather than guess. */
+export const ACCOUNT_LOCATION_PAGES = 10;
 
 export const ANONYMOUS_REVIEWER = "A Google user";
 
@@ -188,6 +194,22 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       checkRef(ref);
       const { body, mask } = profilePatchBody(patch);
       await call(`${locationUrl(ref)}?updateMask=${encodeURIComponent(mask.join(","))}`, z.unknown(), { method: "PATCH", body });
+    },
+
+    async accountHoldsLocation(ref) {
+      checkRef(ref);
+      const want = `locations/${ref.locationId}`;
+      let pageToken: string | undefined;
+      for (let page = 0; page < ACCOUNT_LOCATION_PAGES; page++) {
+        const url =
+          `${BUSINESS_INFO_BASE}/accounts/${ref.accountId}/locations?readMask=name&pageSize=100` +
+          (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+        const body = await call(url, LocationList);
+        if (body.locations.some((l) => l.name === want)) return true;
+        if (!body.nextPageToken) return false;
+        pageToken = body.nextPageToken;
+      }
+      return false;
     },
 
     async listSuggestedEdits(ref) {

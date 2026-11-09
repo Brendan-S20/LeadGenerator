@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { decryptToken } from "@/lib/providers/gbp";
-import { accessTokenFor, disconnect, finishConnect } from "./connect";
+import { accessTokenFor, disconnect, finishConnect, type ConnectRefusalLog } from "./connect";
 import { GBP_CONSENT_WORDING } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import { memoryGbpStore } from "./store";
@@ -113,5 +113,86 @@ describe("Business Profile connect and disconnect (issue #64)", () => {
     expect(auth.calls.some((u) => u.includes(`/v1/locations/${REF.locationId}?`))).toBe(true);
     expect(await store.connections(SLUG)).toEqual([]);
     for (const cls of ["profile_info", "site_reviews"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
+  });
+
+  describe("keeper follow-ups: the account check, and revoking the issued token on refusal", () => {
+    const run = async (auth: ReturnType<typeof googleAuth>, store = memoryGbpStore()) => {
+      const logs: ConnectRefusalLog[] = [];
+      const result = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: auth.fetchImpl, log: (e) => logs.push(e) });
+      return { result, logs, store };
+    };
+    const nothingStored = async (store: ReturnType<typeof memoryGbpStore>) => {
+      expect(await store.connections(SLUG)).toEqual([]);
+      for (const cls of ["profile_info", "site_reviews"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
+    };
+
+    it("checks the account against the issued token on a good connect", async () => {
+      const auth = googleAuth();
+      const { result, logs } = await run(auth);
+      expect(result.ok).toBe(true);
+      expect(auth.calls.some((u) => u.includes(`/v1/accounts/${REF.accountId}/locations?`))).toBe(true);
+      expect(auth.revoked).toEqual([]);
+      expect(logs).toEqual([]);
+    });
+
+    it("refuses account_mismatch when the location is readable but not filed under the named account", async () => {
+      const auth = googleAuth({ accounts: { [REF.accountId]: ["5555555555"] } });
+      const { result, logs, store } = await run(auth);
+      expect(result).toEqual({ ok: false, reason: "account_mismatch" });
+      expect(auth.revoked).toEqual(["1//test-refresh"]);
+      expect(logs).toEqual([{ event: "gbp.connect.refused", tenantSlug: SLUG, accountId: REF.accountId, locationId: REF.locationId, reason: "account_mismatch", revoked: true }]);
+      await nothingStored(store);
+    });
+
+    it("refuses account_not_accessible when the token cannot see the named account", async () => {
+      const auth = googleAuth({ accounts: { "4444444444": [REF.locationId] } });
+      const { result, logs, store } = await run(auth);
+      expect(result).toEqual({ ok: false, reason: "account_not_accessible" });
+      expect(auth.revoked).toEqual(["1//test-refresh"]);
+      expect(logs[0]).toMatchObject({ reason: "account_not_accessible", revoked: true });
+      await nothingStored(store);
+    });
+
+    it("revokes the issued token when the location is not reachable, and logs identifiers only", async () => {
+      const auth = googleAuth({ reachable: ["1111111111"] });
+      const { result, logs } = await run(auth);
+      expect(result).toEqual({ ok: false, reason: "location_not_accessible" });
+      expect(auth.revoked).toEqual(["1//test-refresh"]);
+      const line = JSON.stringify(logs);
+      expect(line).not.toMatch(/1\/\/test-refresh|ya29|4\/code/);
+    });
+
+    it("keeps the refusal when Google's revoke fails, and says so in the log", async () => {
+      const auth = googleAuth({ revokeStatus: 503, accounts: { [REF.accountId]: [] } });
+      const { result, logs } = await run(auth);
+      expect(result).toEqual({ ok: false, reason: "account_mismatch" });
+      expect(logs[0]).toMatchObject({ reason: "account_mismatch", revoked: false });
+    });
+
+    it("a throwing logger never turns a refusal into a crash", async () => {
+      const auth = googleAuth({ accounts: { [REF.accountId]: [] } });
+      const result = await finishConnect(connectArgs, {
+        enabled: true,
+        store: memoryGbpStore(),
+        oauth: OAUTH,
+        tokenKey: tokenKey(),
+        fetchImpl: auth.fetchImpl,
+        log: () => {
+          throw new Error("log sink down");
+        },
+      });
+      expect(result).toEqual({ ok: false, reason: "account_mismatch" });
+      expect(auth.revoked).toEqual(["1//test-refresh"]);
+    });
+
+    it("refusals before Google issues a token revoke nothing (there is nothing to revoke)", async () => {
+      const store = memoryGbpStore();
+      await run(googleAuth(), store);
+      const auth = googleAuth();
+      const { result } = await run(auth, store);
+      expect(result).toEqual({ ok: false, reason: "already_connected" });
+      expect(auth.calls).toEqual([]);
+      expect(auth.revoked).toEqual([]);
+    });
   });
 });

@@ -40,17 +40,34 @@ export function fakeGbp() {
 }
 
 /**
- * A mocked Google: the token endpoint, the revoke endpoint, and a location
- * read that answers only for the locations this token can reach (default: the
- * test location) and 404 for any other, as the Business Information API does.
+ * A mocked Google: the token endpoint, the revoke endpoint, a location read
+ * that answers only for the locations this token can reach (default: the test
+ * location), and each account's location list (default: the test account holds
+ * every reachable location). Any other account answers 403, as the Business
+ * Information API does for an account the caller cannot see. `revoked` records
+ * each token sent to the revoke endpoint.
  */
-export function googleAuth(opts: { revokeStatus?: number; reachable?: readonly string[] } = {}) {
+export function googleAuth(
+  opts: { revokeStatus?: number; reachable?: readonly string[]; accounts?: Readonly<Record<string, readonly string[]>> } = {},
+) {
   const calls: string[] = [];
+  const revoked: string[] = [];
   const reachable = opts.reachable ?? [REF.locationId];
+  const accounts = opts.accounts ?? { [REF.accountId]: reachable };
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
-    if (url.endsWith("/revoke")) return new Response(null, { status: opts.revokeStatus ?? 200 });
+    if (url.endsWith("/revoke")) {
+      revoked.push(new URLSearchParams(String(init?.body ?? "")).get("token") ?? "");
+      return new Response(null, { status: opts.revokeStatus ?? 200 });
+    }
+    const list = /\/v1\/accounts\/(\d+)\/locations\?/.exec(url);
+    if (list) {
+      const held = accounts[list[1]!];
+      return held
+        ? new Response(JSON.stringify({ locations: held.map((id) => ({ name: `locations/${id}` })) }), { status: 200 })
+        : new Response(JSON.stringify({ error: { code: 403 } }), { status: 403 });
+    }
     const loc = /\/v1\/locations\/(\d+)\?/.exec(url);
     if (loc) {
       return reachable.includes(loc[1]!)
@@ -61,5 +78,5 @@ export function googleAuth(opts: { revokeStatus?: number; reachable?: readonly s
     const refresh = form.get("grant_type") === "authorization_code" ? { refresh_token: "1//test-refresh" } : {};
     return new Response(JSON.stringify({ access_token: "ya29.test", expires_in: 3599, scope: GBP_SCOPE, token_type: "Bearer", ...refresh }), { status: 200 });
   }) as typeof fetch;
-  return { fetchImpl, calls };
+  return { fetchImpl, calls, revoked };
 }
