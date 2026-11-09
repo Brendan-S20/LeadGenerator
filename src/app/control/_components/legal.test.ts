@@ -45,7 +45,8 @@ describe("the legal pages are published from final files", () => {
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
     expect(privacy).toContain(`Effective date: October 27, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
-    expect(terms).toContain(`Effective date: October 27, 2026`);
+    // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
+    expect(terms).toContain(`Effective date: November 9, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
@@ -200,10 +201,15 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
     expect(DRAFTS.terms.replace(/\s+/g, " ")).toContain("These are the terms for CustomerReady. They are the whole deal.");
   });
 
-  it("terms section 1 sells only Foundation today and no longer lists the photo link", () => {
+  it("terms section 1 sells all three plans at their prices and no longer lists the photo link", () => {
     const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
-    expect(section1).toContain("Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.");
+    expect(section1).toContain(
+      "Foundation, Growth and Command are all for sale today. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.",
+    );
     expect(section1).toContain("When you pay for Foundation, you get:");
+    expect(section1).toContain("When you pay for Growth, you get everything in Foundation, plus more pages and more changes each month.");
+    expect(section1).toContain("When you pay for Command, our largest plan, you get everything in Growth, plus more pages and more changes each month.");
+    expect(section1).not.toMatch(/coming soon|cannot buy|open for sale/i);
     expect(section1).not.toMatch(/any plan|All three plans include/);
     // Issue #53: the photo link came off Foundation, so Terms drops its Coming line with it.
     expect(section1).not.toContain("A link to add photos from your phone.");
