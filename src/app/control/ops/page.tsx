@@ -48,6 +48,8 @@ export default async function OpsOverviewPage() {
         {" · "}
         <a href="/ops/offers">Offer banners</a>
         {" · "}
+        <a href="/ops/gallery">Owner gallery</a>
+        {" · "}
         <a href="/ops/takedowns">Take-down requests</a>
       </p>
 

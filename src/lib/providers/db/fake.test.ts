@@ -631,6 +631,8 @@ describe("the interface exposes exactly eleven deletes and two delete probes: th
       "interest.listForOps",
       // One tenant's before and after pairs, slug first (0041).
       "ownerGallery.list",
+      // The ops view of owner gallery pairs (0041, issue #66): captions and media ids, no customer contact.
+      "ownerGallery.listForOps",
       // One link's photos, slug first (0012).
       "ownerMedia.listByRequest",
       // One tenant's photos in one review status, slug first (slice B).
