@@ -19,6 +19,7 @@
  * be sent. Queue the template input and compose at send time.
  */
 
+import { emailShell } from "@/lib/email-chrome";
 import { OutboundError } from "./errors";
 import { normalizeEmail } from "./normalize";
 import {
@@ -214,28 +215,25 @@ function renderText(blocks: readonly BodyBlock[], footer: RequiredFooter): strin
   return [...body, "--", ...foot].join("\n\n") + "\n";
 }
 
-function renderHtml(blocks: readonly BodyBlock[], footer: RequiredFooter): string {
-  const body = blocks.map((b) =>
-    b.kind === "paragraph"
-      ? `<p>${escapeHtml(b.text)}</p>`
-      : `<p><a href="${escapeHtml(b.href)}">${escapeHtml(b.label)}</a></p>`,
-  );
+/**
+ * Issue #126: the same body and the same footer as before, in the same order,
+ * inside the CustomerReady chrome. The legal footer (disclosure, the
+ * business's address when there is one, our postal address, unsubscribe) is
+ * passed to the shell as one block, above the support line, so its order is
+ * fixed here and nowhere else. Every value is escaped before it is placed.
+ */
+function renderHtml(subject: string, blocks: readonly BodyBlock[], footer: RequiredFooter): string {
+  const link = (href: string, label: string) => `<a href="${escapeHtml(href)}" style="color:#12684C;text-decoration:underline">${escapeHtml(label)}</a>`;
+  const p = (inner: string) => `<p style="margin:0 0 16px 0">${inner}</p>`;
+  const fp = (inner: string) => `<p style="margin:0 0 8px 0">${inner}</p>`;
+  const body = blocks.map((b) => (b.kind === "paragraph" ? p(escapeHtml(b.text)) : p(link(b.href, b.label))));
   const foot = [
-    `<p>${escapeHtml(footer.adDisclosure)}</p>`,
-    ...(footer.businessAddress ? [`<p>${escapeHtml(footer.businessAddress)}</p>`] : []),
-    `<p>${escapeHtml(footer.postalAddress)}</p>`,
-    `<p><a href="${escapeHtml(footer.unsubscribeUrl)}">Unsubscribe</a> ${escapeHtml(footer.unsubscribeUrl)}</p>`,
+    fp(escapeHtml(footer.adDisclosure)),
+    ...(footer.businessAddress ? [fp(escapeHtml(footer.businessAddress))] : []),
+    fp(escapeHtml(footer.postalAddress)),
+    `<p style="margin:0 0 16px 0">${link(footer.unsubscribeUrl, "Unsubscribe")} <span style="word-break:break-all">${escapeHtml(footer.unsubscribeUrl)}</span></p>`,
   ];
-  return [
-    "<!doctype html>",
-    '<html><body style="font-family:Arial,Helvetica,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a">',
-    ...body,
-    '<hr style="border:0;border-top:1px solid #cccccc">',
-    '<div style="font-size:14px;color:#444444">',
-    ...foot,
-    "</div>",
-    "</body></html>",
-  ].join("\n");
+  return emailShell({ title: subject, bodyHtml: body.join("\n"), footerHtml: foot.join("\n") });
 }
 
 export async function composeOutbound(input: OutboundTemplateInput, deps: ComposeDeps): Promise<OutboundMessage> {
@@ -285,7 +283,7 @@ export async function composeOutbound(input: OutboundTemplateInput, deps: Compos
     unsubscribeUrl,
   });
   const text = renderText(rendered.blocks, footer);
-  const html = renderHtml(rendered.blocks, footer);
+  const html = renderHtml(rendered.subject, rendered.blocks, footer);
 
   for (const element of [footer.adDisclosure, footer.postalAddress, footer.unsubscribeUrl, ...(footer.businessAddress ? [footer.businessAddress] : [])]) {
     if (!element || !text.includes(element) || !html.includes(escapeHtml(element))) {

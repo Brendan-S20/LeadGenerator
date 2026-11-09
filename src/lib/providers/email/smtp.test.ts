@@ -145,9 +145,11 @@ describe("smtpTransactionalEmailProvider send", () => {
     await email.send(photoLink());
 
     expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({ from: CONFIG.from, to: "owner@alpha.example", replyTo: "photos@northlight.example" });
-    const wire = sent[0] as { from: { address: string }; to: Array<{ address: string }>; replyTo: Array<{ address: string }>; subject: string; text: string };
+    expect(mails[0]).toMatchObject({ from: { name: "Team from CustomerReady", address: CONFIG.from }, to: "owner@alpha.example", replyTo: "photos@northlight.example" });
+    const wire = sent[0] as { from: { address: string; name: string }; to: Array<{ address: string }>; replyTo: Array<{ address: string }>; subject: string; text: string };
     expect(wire.from.address).toBe("sender@northlight.example");
+    // Issue #126: the display name rides in the header; the address is unchanged.
+    expect(wire.from.name).toBe("Team from CustomerReady");
     expect(wire.to[0]?.address).toBe("owner@alpha.example");
     expect(wire.replyTo[0]?.address).toBe("photos@northlight.example");
     expect(wire.subject).toBe(PHOTO_SUBJECT);
