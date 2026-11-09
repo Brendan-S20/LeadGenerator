@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Metadata, ResolvedMetadata, ResolvingMetadata } from "next";
 import {
   ACCOUNT_TITLE,
+  HOME_DESCRIPTION,
   HOME_TITLE,
   PRIVACY_DESCRIPTION,
   SAMPLES_DESCRIPTION,
@@ -13,6 +14,8 @@ import { metadata as accountMetadata } from "../control/account/page";
 import { metadata as privacyMetadata } from "../control/privacy/page";
 import { metadata as termsMetadata } from "../control/terms/page";
 import { metadata as samplesMetadata } from "../control/samples/page";
+import { metadata as rootMetadata } from "../layout";
+import { tierById } from "@/lib/providers/billing";
 
 /** Issue #60: each public control page has its own title, description and canonical URL. */
 describe("public page metadata (issue #60)", () => {
@@ -64,5 +67,19 @@ describe("public page metadata (issue #60)", () => {
     const meta = await homeMetadata(undefined, parent);
     expect(meta.alternates?.canonical).toBe("https://customerready.app/");
     expect(meta.openGraph).toEqual({ title: HOME_TITLE, description: "the description", images, url: "https://customerready.app/" });
+  });
+
+  it("issue #139: the root description, og and twitter carry the offer, never the waitlist, in every state", () => {
+    expect(HOME_DESCRIPTION).toBe("Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.");
+    expect(HOME_DESCRIPTION).toContain(`$${tierById("foundation").priceUsd} a month`);
+    const og = rootMetadata.openGraph as { description?: string } | undefined;
+    const twitter = rootMetadata.twitter as { description?: string } | undefined;
+    // `/` and `/account` set no description of their own, so these three are what both serve.
+    expect(accountMetadata.description).toBeUndefined();
+    for (const description of [rootMetadata.description, og?.description, twitter?.description]) {
+      expect(description).toBe(HOME_DESCRIPTION);
+      expect(description).not.toMatch(/waitlist|is building|coming soon|when we open/i);
+      for (const code of [0x2013, 0x2014]) expect(description).not.toContain(String.fromCharCode(code));
+    }
   });
 });

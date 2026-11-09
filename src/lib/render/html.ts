@@ -973,13 +973,14 @@ function reviewsEmptyPlate(): string {
 /**
  * The empty reviews plate on a sample (SG1 flag, issue #43): the same dashed
  * plate, no star, addressed to a prospect looking at a made-up business
- * rather than to an owner. The Google reviews are labelled coming soon,
- * since no tenant has a review feed yet (SG7: no Coming feature shown as
- * working). Drawn from the flag, so a real preview keeps its own plate.
+ * rather than to an owner. Issue #72: no "coming soon" and no promise of a
+ * Google review feed (SG7: no Coming feature shown as working); it says only
+ * what the renderer does today, which is show a real site's reviews here with
+ * their provenance label. Drawn from the flag, so a real preview keeps its own plate.
  */
-export const SAMPLE_REVIEWS_LEAD = "Reviews (coming soon).";
+export const SAMPLE_REVIEWS_LEAD = "Reviews go here.";
 export const SAMPLE_REVIEWS_TEXT =
-  "This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.";
+  "This business is made up, so it has no reviews. On a real business's site, its reviews show here, each labeled by where it came from.";
 
 function sampleReviewsPlate(): string {
   return `<div class="review-empty">
