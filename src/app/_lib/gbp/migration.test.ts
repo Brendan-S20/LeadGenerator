@@ -3,21 +3,21 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Migration 0045 (issue #64) against the store's shape. The schema was proven
- * on a scratch Postgres 16 cluster (0001 to 0045 applied in order, every rule
+ * Migration 0046 (issue #64) against the store's shape. The schema was proven
+ * on a scratch Postgres 16 cluster (0001 to 0046 applied in order, every rule
  * probed: see the PR); this checks the file without a database.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0045_gbp_connections_per_location.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0046_gbp_connections_per_location.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
 
-describe("0045_gbp_connections_per_location.sql", () => {
-  it("is the only 0045, says it is not applied, names the issue and carries a down", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0045_"))).toEqual(["0045_gbp_connections_per_location.sql"]);
-    expect(SQL).toMatch(/^-- 0045: /);
+describe("0046_gbp_connections_per_location.sql", () => {
+  it("is the only 0046, says it is not applied, names the issue and carries a down", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0046_"))).toEqual(["0046_gbp_connections_per_location.sql"]);
+    expect(SQL).toMatch(/^-- 0046: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #64/);
     expect(SQL).toMatch(/-- DOWN \(by hand\)/);

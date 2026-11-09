@@ -77,6 +77,16 @@ describe("httpGbpProvider (issue #64), mocked Google", () => {
     expect(JSON.parse(calls[1]!.body!)).toEqual({ comment: "Thanks" });
   });
 
+  it("accepts #143's { locationId } form only as the full v4 resource name", async () => {
+    const { gbp, calls } = provider([(c) => (c.method === "PUT" ? { status: 200, body: {} } : undefined)]);
+    await gbp.replyToReview({ locationId: `accounts/${REF.accountId}/locations/${REF.locationId}`, reviewId: "AbFvOqm1", body: "Thanks", consentGrantId: GRANT });
+    expect(calls[0]!.url).toBe(`https://mybusiness.googleapis.com/v4/accounts/${REF.accountId}/locations/${REF.locationId}/reviews/AbFvOqm1/reply`);
+    for (const locationId of ["loc-1", REF.locationId, `locations/${REF.locationId}`, "accounts/1/locations/2/../3"]) {
+      await expect(gbp.replyToReview({ locationId, reviewId: "AbFvOqm1", body: "Thanks", consentGrantId: GRANT })).rejects.toSatisfy(fails("invalid_request"));
+    }
+    expect(calls).toHaveLength(1);
+  });
+
   it.each([
     [401, "unauthorized"],
     [403, "unauthorized"],

@@ -9,7 +9,8 @@ import { reviewLinkFor } from "./link";
 
 /**
  * Issue #65: the review request and reminder emails rendered end to end
- * through the real composer, pinned by golden files. Every value is made up
+ * through the real composer. The text part is pinned by golden files; the HTML
+ * part is checked for content, since its styling is draft PR #148's. Every value is made up
  * (`.test` domains, a sample Place ID). No transport is involved: this
  * composes and compares, and nothing is sent.
  *
@@ -52,7 +53,14 @@ describe("review request emails render to their golden files (issue #65)", () =>
     expect(link).not.toBeNull();
     const m = await composeOutbound({ template, to: "pat@example.test", data: data(link!) }, deps);
     expectGolden(join(DIR, `${template}.${source}.txt`), asText(m));
-    expectGolden(join(DIR, `${template}.${source}.html`), m.html);
+    // The HTML's look belongs to the email styling work (draft PR #148), so it
+    // is checked for content, not byte for byte: the same link, both postal
+    // addresses and the unsubscribe link the text carries.
+    for (const piece of [link!, "1200 Woodward Ave, Detroit, MI 48226", "The North, PO Box 4417, Grand Rapids, MI 49501"]) {
+      expect(m.html).toContain(piece);
+    }
+    expect(m.html).toContain(m.footer.unsubscribeUrl.replace(/&/g, "&amp;"));
+    expect(m.html).not.toMatch(/<script/i);
   });
 
   it("the connected profile's link wins over the Place ID, and a bad one falls back", () => {

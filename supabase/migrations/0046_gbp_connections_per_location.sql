@@ -1,4 +1,4 @@
--- 0045: Google Business Profile connections per location, and the review cache, issue #64.
+-- 0046: Google Business Profile connections per location, and the review cache, issue #64.
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run. GBP_ENABLED stays
 -- false in code until it is applied and the rest of issue #64's list is met.
@@ -28,9 +28,9 @@
 -- that policy on both. RLS stays on with no policy, so only service_role (which
 -- bypasses RLS) reads or writes. The app reads them server side only.
 --
--- NUMBERING. Draft PR #146 (issue #71) proposes 0044_business_locations. This
--- file does not depend on it and applies with or without it; renumber at merge
--- if the order changes.
+-- NUMBERING. Open drafts claim 0044 (#146, business_locations) and 0045 (#149,
+-- directory_listings). This file depends on neither and applies with or
+-- without them; renumber at merge if the order changes.
 --
 -- MIRROR RELATIONSHIP. Column names follow src/app/_lib/gbp/store.ts, and
 -- src/app/_lib/gbp/migration.test.ts checks this file against it.
@@ -44,16 +44,16 @@
 do $$
 begin
   if to_regclass('public.gbp_connections') is null or to_regclass('public.reviews') is null then
-    raise exception '0045: gbp_connections or reviews not found';
+    raise exception '0046: gbp_connections or reviews not found';
   end if;
   if exists (select 1 from gbp_connections) or exists (select 1 from reviews) then
-    raise exception '0045: gbp_connections or reviews is not empty';
+    raise exception '0046: gbp_connections or reviews is not empty';
   end if;
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'gbp_connections' and column_name = 'id'
   ) then
-    raise exception '0045: gbp_connections.id already exists';
+    raise exception '0046: gbp_connections.id already exists';
   end if;
 end $$;
 

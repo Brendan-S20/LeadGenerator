@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReview, GbpReviewPage } from "../types";
+import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReplyTarget, GbpReview, GbpReviewPage } from "../types";
 import { GbpError, kindForStatus } from "./errors";
 import { hoursToPeriods, normalizeHours, periodsToHours } from "./hours";
 
@@ -38,6 +38,14 @@ const ID = /^\d{1,32}$/;
 function checkRef(ref: GbpLocationRef): GbpLocationRef {
   if (!ID.test(ref.accountId) || !ID.test(ref.locationId)) throw new GbpError("invalid_request", "account and location ids must be numeric");
   return ref;
+}
+
+/** `{ ref }`, or `{ locationId }` as the v4 resource name `accounts/{a}/locations/{l}`. */
+export function replyTargetRef(target: GbpReplyTarget): GbpLocationRef {
+  if ("ref" in target) return checkRef(target.ref);
+  const m = /^accounts\/(\d{1,32})\/locations\/(\d{1,32})$/.exec(target.locationId ?? "");
+  if (!m) throw new GbpError("invalid_request", "locationId must be accounts/{account}/locations/{location}");
+  return { accountId: m[1]!, locationId: m[2]! };
 }
 
 function checkConsent(consentGrantId: string): void {
@@ -153,9 +161,10 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       };
     },
 
-    async replyToReview({ ref, reviewId, body, consentGrantId }) {
+    async replyToReview(args) {
+      const { reviewId, body, consentGrantId } = args;
       checkConsent(consentGrantId);
-      checkRef(ref);
+      const ref = replyTargetRef(args);
       if (!/^[A-Za-z0-9_-]{1,256}$/.test(reviewId)) throw new GbpError("invalid_request", "reviewId is not a Google review id");
       const comment = body.trim();
       if (comment.length < 1 || comment.length > 4096) throw new GbpError("invalid_request", "a reply is 1 to 4096 characters");

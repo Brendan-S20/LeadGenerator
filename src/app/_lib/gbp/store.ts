@@ -3,11 +3,11 @@ import type { ActionClass, GbpLocationRef, GbpReview } from "@/lib/providers/typ
 
 /**
  * Storage for the Business Profile connection (issue #64), shaped on draft
- * migration 0045: one `gbp_connections` row per location (issue #71), the
+ * migration 0046: one `gbp_connections` row per location (issue #71), the
  * `reviews` cache keyed by location, `consent_grants` and `action_log`.
  *
  * Only the in-memory implementation exists. The postgres adapter lands with
- * 0045 once Brendan approves and applies it; until then nothing selects a
+ * 0046 once Brendan approves and applies it; until then nothing selects a
  * backend for this store, and `GBP_ENABLED` is false.
  */
 

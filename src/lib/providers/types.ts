@@ -127,10 +127,18 @@ export interface GbpProfilePatch {
   readonly websiteUri?: string;
 }
 
+/**
+ * Where a review reply goes. `{ ref }` is the native form. `{ locationId }` is
+ * the shape the pre-#64 interface had, which draft PR #143's publish step
+ * calls; it must be the v4 resource name `accounts/{a}/locations/{l}`, since
+ * a reply needs the account id, and anything else is refused before a request.
+ */
+export type GbpReplyTarget = { readonly ref: GbpLocationRef } | { readonly locationId: string };
+
 export interface GbpProvider {
   getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
   listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
-  replyToReview(args: { ref: GbpLocationRef; reviewId: string; body: string; consentGrantId: string }): Promise<void>;
+  replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }): Promise<void>;
   createPost(args: { ref: GbpLocationRef; body: string; consentGrantId: string }): Promise<{ name: string }>;
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */

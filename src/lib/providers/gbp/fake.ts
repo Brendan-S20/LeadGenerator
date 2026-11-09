@@ -1,7 +1,7 @@
 import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReviewPage } from "../types";
 import { GbpError } from "./errors";
 import { normalizeHours } from "./hours";
-import { profilePatchBody } from "./http";
+import { profilePatchBody, replyTargetRef } from "./http";
 
 /**
  * An in-memory Business Profile for tests and files mode (issue #64). It holds
@@ -60,7 +60,10 @@ export function fakeGbpProvider(seed: { locations?: GbpLocation[]; reviews?: Rec
       gate(ref);
       return reviews.get(key(ref)) ?? { reviews: [] };
     },
-    async replyToReview({ ref, reviewId, body, consentGrantId }) {
+    async replyToReview(args) {
+      const { reviewId, body, consentGrantId } = args;
+      if (!UUID.test(consentGrantId ?? "")) throw new GbpError("no_consent", "a write needs the consent grant id it relies on (INV-1)");
+      const ref = replyTargetRef(args);
       gate(ref, consentGrantId);
       writes.push({ kind: "replyToReview", ref, reviewId, body, consentGrantId });
     },
