@@ -23,7 +23,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { trade, city } = await params;
   const t = directoryTrade(trade);
   if (!t || !CITY_SLUG.test(city)) return { robots: { index: false, follow: false } };
-  return directoryMetadata(`${tradePath(t.id)}/${city}`, `${t.label} | ${DIRECTORY_BRAND}`, `${t.label} businesses listed in the ${DIRECTORY_BRAND}.`);
+  return directoryMetadata(`${tradePath(t.id)}/${city}`, `${t.label} | ${DIRECTORY_BRAND}`, `${t.label} businesses listed on ${DIRECTORY_BRAND}.`);
 }
 
 export default async function DirectoryTradeCityPage({ params }: { params: Params }) {

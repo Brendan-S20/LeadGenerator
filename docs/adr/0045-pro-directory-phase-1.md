@@ -40,8 +40,11 @@ accounts are later phases.
    on; then `/pros` joins the sitemap. Every page is self-canonical (Brendan, 2026-11-09) and a
    profile links out to the tenant's own site. A city page 404s unless a listed business names
    the city, so the route never serves an empty page for a made-up place.
-7. **One brand constant.** The directory name is a placeholder in `DIRECTORY_BRAND`
-   (`src/app/_lib/directory/brand.ts`); a test fails if the string appears in any other file.
+7. **One brand constant, one domain constant.** The directory's name (`DIRECTORY_BRAND`, set by
+   Brendan on 2026-11-09) and its domain (`DIRECTORY_DOMAIN`) live in
+   `src/app/_lib/directory/brand.ts`; a test fails if either string appears in any other file.
+   Phase 1 serves on the control host at `/pros`. Attaching the domain to the deployment, then
+   serving and canonicalizing the directory there, is a post-merge step.
 8. **Order is alphabetical.** No ranking signal and no paid placement; the results say so.
 
 ## Consequences

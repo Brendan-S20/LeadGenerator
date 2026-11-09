@@ -19,7 +19,7 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
   const { trade } = await params;
   const t = directoryTrade(trade);
   if (!t) return { robots: { index: false, follow: false } };
-  return directoryMetadata(tradePath(t.id), `${t.label} | ${DIRECTORY_BRAND}`, `${t.label} businesses listed in the ${DIRECTORY_BRAND}.`);
+  return directoryMetadata(tradePath(t.id), `${t.label} | ${DIRECTORY_BRAND}`, `${t.label} businesses listed on ${DIRECTORY_BRAND}.`);
 }
 
 export default async function DirectoryTradePage({ params }: { params: Params }) {

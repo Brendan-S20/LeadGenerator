@@ -51,7 +51,7 @@ export const OWNER_WITHDRAWN_LINE = "Your listing is removed.";
 
 /** The exact statement the owner agrees to, stored with the opt-in. */
 export function optInStatement(businessName: string): string {
-  return `I agree to list ${businessName} in the ${DIRECTORY_BRAND}, showing the business facts I confirmed and a link to my site. I can remove the listing at any time.`;
+  return `I agree to list ${businessName} on ${DIRECTORY_BRAND}, showing the business facts I confirmed and a link to my site. I can remove the listing at any time.`;
 }
 
 export const OWNER_MESSAGES: Record<string, string> = {
