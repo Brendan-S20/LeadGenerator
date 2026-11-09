@@ -1,9 +1,7 @@
 -- 0046: directory_listings, an owner's opt-in to the CustomerReady pro directory (issue #125, ADR-0046).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
--- it is applied by hand after a BEGIN ... ROLLBACK dry run, only on Brendan's
--- explicit OK. It assumes drafts #146 (0044_business_locations) and #147
--- (0045_gbp_connections_per_location) take the two numbers before it; it
--- reads nothing either adds.
+-- it is applied by hand after a BEGIN ... ROLLBACK dry run. It assumes draft
+-- #146 (0044_business_locations) merges first; it reads nothing 0044 adds.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.

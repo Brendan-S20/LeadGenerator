@@ -20,7 +20,6 @@ describe("0046_directory_listings.sql", () => {
   it("is the only 0046, says it is not applied, and names the issue", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0046_"))).toEqual(["0046_directory_listings.sql"]);
     expect(SQL).toMatch(/^-- 0046: /);
-    expect(SQL).toMatch(/explicit OK/);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #125/);
     expect(SQL).toMatch(/BEGIN \.\.\. ROLLBACK dry run/);
