@@ -299,7 +299,7 @@ describe("issue #126: every transactional email carries a plain-text part and a 
       expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
       expect(html).toContain("Websites for local trade businesses");
       expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
-      expect(html).toContain("The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864");
+      expect(html).toContain("The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864");
       expect(html).not.toContain(".webp");
       expect(html).toContain(companyFooterHtml());
       expect(companyFooterHtml()).not.toMatch(/Brendan|Founder/);

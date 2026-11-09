@@ -92,7 +92,7 @@ describe("email chrome: words in, the same words out", () => {
 });
 
 describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)", () => {
-  const LEGAL = "The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864";
+  const LEGAL = "The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864";
 
   it("carries the PNG logo, brand, tagline, support, web and legal line, and no personal name", () => {
     const html = companyFooterHtml();

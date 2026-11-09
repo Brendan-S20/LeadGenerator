@@ -61,7 +61,7 @@ describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM f
       expect(m.html).toContain('alt="CustomerReady"');
       expect(m.html).toContain(`mailto:${CONTACT_INBOX}`);
       expect(m.html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
-      expect(m.html).toContain("The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864");
+      expect(m.html).toContain("The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864");
       expect(m.text).toContain("Websites for local trade businesses");
       const esc = (v: string) => v.replace(/&/g, "&amp;");
       const order = [

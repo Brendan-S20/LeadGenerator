@@ -62,7 +62,7 @@ export const COMPANY_SUPPORT_ADDRESS = CONTACT_INBOX;
 export const COMPANY_WEB_URL = "https://customerready.app";
 export const COMPANY_WEB_LABEL = "customerready.app";
 export const COMPANY_LEGAL_LEAD = "CustomerReady is a product of";
-export const COMPANY_LEGAL_LINE = "The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864";
+export const COMPANY_LEGAL_LINE = "The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864";
 /** Signature accent (teal) and neutrals, from the Gmail signature source. */
 export const COMPANY_FOOTER_ACCENT = "#0f766e";
 /**
