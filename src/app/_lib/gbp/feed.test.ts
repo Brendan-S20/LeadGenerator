@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
-import { GBP_REVIEW_SOURCE, renderSite } from "@/lib/render/html";
+import { renderSite } from "@/lib/render/html";
+import { GBP_REVIEW_SOURCE } from "@/lib/render/review-source";
 import { finishConnect } from "./connect";
 import { liveProofFeed } from "./feed";
 import { memoryGbpStore } from "./store";

@@ -5,7 +5,7 @@
  *
  * Flipping it is Brendan's call, after: Google grants Business Profile API
  * access to the Cloud project (case 5-3458000042388), the OAuth consent screen
- * is verified for business.manage, migration 0044 is approved and applied, the
+ * is verified for business.manage, migration 0045 is approved and applied, the
  * compliance officer rules on the consent wording and the change notice, and
  * the /account connect screen and /ops view are built and screenshot-proven.
  *

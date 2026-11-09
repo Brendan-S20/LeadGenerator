@@ -1,7 +1,7 @@
-# ADR-0044: Business Profile connection, profile sync and live Google reviews, built dark
+# ADR-0045: Business Profile connection, profile sync and live Google reviews, built dark
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration,
-  approval: visual). Migration 0044 is NOT applied. `GBP_ENABLED` is false.
+  approval: visual). Migration 0045 is NOT applied. `GBP_ENABLED` is false.
 - Date: 2026-11-09
 - Related: issues #64, #65, #71, ADR-0005, ADR-0011, ADR-0042, INV-1, INV-2, INV-3, INV-4, INV-5, INV-6,
   INV-8, INV-21, INV-22.
@@ -14,11 +14,11 @@ recorded an answer in the repo. The OAuth consent screen verification for `busin
 separate wait.
 
 ## Decision
-1. **One connection per location** (issue #71). 0044 gives `gbp_connections` an id key and at most one
+1. **One connection per location** (issue #71). 0045 gives `gbp_connections` an id key and at most one
    live row per (tenant, location). A reconnect after a disconnect is a new row; the old one stays as
    history with `revoked_at` set.
 2. **Service role only.** 0001's `tenant_scoped` policy let an owner's session read and write
-   `gbp_connections`, refresh token ciphertext included, and `reviews`. 0044 drops it on both. The app
+   `gbp_connections`, refresh token ciphertext included, and `reviews`. 0045 drops it on both. The app
    reads them on the server.
 3. **Refresh tokens are AES-256-GCM** under `GBP_TOKEN_ENCRYPTION_KEY`, versioned so a key rotation can
    add version 2. No token, code or response body reaches an error message.
@@ -46,10 +46,10 @@ separate wait.
     then the Place ID form. Both pass the composer's `checkReviewLink`.
 
 ## Consequences
-- Nothing runs until Brendan applies 0044, Google grants API access, the consent screen is verified,
+- Nothing runs until Brendan applies 0045, Google grants API access, the consent screen is verified,
   compliance rules on the consent wording and the notice, and the /account connect screen and /ops view
   are built and screenshot-proven. Each is listed on the PR.
-- The store has an in-memory implementation only. The postgres adapter lands after 0044 is applied.
+- The store has an in-memory implementation only. The postgres adapter lands after 0045 is applied.
 - The live adapter was built from Google's published API reference and tested against a mocked Google.
   The first real call may show a field shape the mock did not; the adapter refuses an unexpected 2xx
   body (`bad_response`) rather than returning part of it.

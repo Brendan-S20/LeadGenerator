@@ -32,6 +32,7 @@ import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
 import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
 import { grainFor, grainSvg } from "@/lib/design/grain";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
+import { GBP_REVIEW_SOURCE } from "./review-source";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -986,14 +987,6 @@ function sampleReviewsPlate(): string {
     <p><strong>${esc(SAMPLE_REVIEWS_LEAD)}</strong> ${esc(SAMPLE_REVIEWS_TEXT)}</p>
   </div>`;
 }
-
-/**
- * Issue #64: each live review names its source on its own card, so a review
- * read alone (a screenshot, a reader who skips the summary line) still says it
- * is Google's. Only `gbp_live` carries it; text we wrote or the owner supplied
- * never does (INV-22).
- */
-export const GBP_REVIEW_SOURCE = "Google review";
 
 function reviewsBlock(ctx: Ctx): string {
   const { proof } = ctx;
