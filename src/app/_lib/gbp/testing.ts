@@ -39,13 +39,24 @@ export function fakeGbp() {
   return fakeGbpProvider({ locations: [LOCATION], reviews: { [`${REF.accountId}/${REF.locationId}`]: reviewPage() } });
 }
 
-/** A mocked Google token endpoint and revoke endpoint. */
-export function googleAuth(opts: { revokeStatus?: number } = {}) {
+/**
+ * A mocked Google: the token endpoint, the revoke endpoint, and a location
+ * read that answers only for the locations this token can reach (default: the
+ * test location) and 404 for any other, as the Business Information API does.
+ */
+export function googleAuth(opts: { revokeStatus?: number; reachable?: readonly string[] } = {}) {
   const calls: string[] = [];
+  const reachable = opts.reachable ?? [REF.locationId];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     calls.push(url);
     if (url.endsWith("/revoke")) return new Response(null, { status: opts.revokeStatus ?? 200 });
+    const loc = /\/v1\/locations\/(\d+)\?/.exec(url);
+    if (loc) {
+      return reachable.includes(loc[1]!)
+        ? new Response(JSON.stringify({ name: `locations/${loc[1]}`, title: "Woodward Plumbing" }), { status: 200 })
+        : new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
+    }
     const form = new URLSearchParams(String(init?.body ?? ""));
     const refresh = form.get("grant_type") === "authorization_code" ? { refresh_token: "1//test-refresh" } : {};
     return new Response(JSON.stringify({ access_token: "ya29.test", expires_in: 3599, scope: GBP_SCOPE, token_type: "Bearer", ...refresh }), { status: 200 });

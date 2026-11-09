@@ -103,4 +103,15 @@ describe("Business Profile connect and disconnect (issue #64)", () => {
     const after = await finishConnect({ ...connectArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
     expect(after.ok).toBe(true);
   });
+
+  it("refuses a location the issued token cannot reach, and stores nothing (keeper item 5)", async () => {
+    const store = memoryGbpStore();
+    const auth = googleAuth({ reachable: ["1111111111"] });
+    const result = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: auth.fetchImpl });
+    expect(result).toEqual({ ok: false, reason: "location_not_accessible" });
+    // The read used the token just issued, against the location the caller named.
+    expect(auth.calls.some((u) => u.includes(`/v1/locations/${REF.locationId}?`))).toBe(true);
+    expect(await store.connections(SLUG)).toEqual([]);
+    for (const cls of ["profile_info", "site_reviews"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
+  });
 });

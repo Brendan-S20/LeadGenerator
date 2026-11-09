@@ -3,11 +3,12 @@ import {
   decryptToken,
   encryptToken,
   exchangeCode,
+  httpGbpProvider,
   refreshAccessToken,
   revokeToken,
   type GbpOAuthConfig,
 } from "@/lib/providers/gbp";
-import type { GbpLocationRef } from "@/lib/providers/types";
+import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import type { GbpConnection, GbpStore } from "./store";
@@ -22,6 +23,11 @@ export interface ConnectDeps {
   readonly enabled?: boolean;
   readonly store: GbpStore;
   readonly oauth: GbpOAuthConfig;
+  /**
+   * The adapter for one access token, used to check the connected location
+   * is one this token can reach. Defaults to the live adapter; tests pass a fake.
+   */
+  readonly gbpFor?: (accessToken: string) => GbpProvider;
   readonly tokenKey: Buffer;
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
@@ -29,7 +35,7 @@ export interface ConnectDeps {
 
 export type ConnectResult =
   | { ok: true; connection: GbpConnection; grantIds: string[] }
-  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" | "location_taken" };
+  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" | "location_taken" | "location_not_accessible" };
 
 /**
  * The callback step: exchange the code, encrypt the refresh token, record one
@@ -67,6 +73,20 @@ export async function finishConnect(
     tokens = await exchangeCode(deps.oauth, args.code, { fetchImpl: deps.fetchImpl, now });
   } catch (e) {
     if (e instanceof GbpError) return { ok: false, reason: "google_refused" };
+    throw e;
+  }
+
+  // Keeper item 5 (PR #147): the location the caller names must be one this
+  // token can reach, read with the token just issued. A grant covers every
+  // location the signing user manages, so the ref is never trusted from the
+  // request alone. Nothing is stored and no grant is written on refusal.
+  const gbp = (deps.gbpFor ?? ((token: string) => httpGbpProvider({ accessToken: async () => token, fetchImpl: deps.fetchImpl })))(tokens.accessToken);
+  try {
+    await gbp.getLocation(args.ref);
+  } catch (e) {
+    if (e instanceof GbpError && (e.kind === "not_found" || e.kind === "unauthorized" || e.kind === "invalid_request")) {
+      return { ok: false, reason: "location_not_accessible" };
+    }
     throw e;
   }
 

@@ -74,7 +74,10 @@ says we take manager access, never owner. This design uses the signing owner's o
 which carries owner powers. Either the manager-invitation model is built (the owner invites The North's
 account as Manager; we accept through the Account Management API; disconnect removes us), or a new ADR,
 an INV-5 amendment from the compliance officer and Brendan's written override go in the journal. The
-migration does not depend on the choice. `GBP_ENABLED` stays false until it is made.
+migration does not depend on the choice. `GBP_ENABLED` stays false until it is made. Keeper (2026-11-09)
+adds that an owner token covers every location the owner manages. The part of that this PR can close is
+closed: `finishConnect` now reads the named location with the token just issued and refuses
+`location_not_accessible` before writing any grant or row. The token's breadth itself remains finding 4.
 
 ## Consequences
 - Nothing runs until Brendan applies 0046, Google grants API access, the consent screen is verified,
