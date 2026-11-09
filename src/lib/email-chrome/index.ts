@@ -11,7 +11,8 @@
  *
  * INV-8: this module is shared by the transactional tree
  * (`providers/email/`) and the outbound tree (`providers/outbound/`), so it
- * imports neither and holds no template name. `separation.test.ts` scans both
+ * imports neither and holds no template name. Its one import is the KK10-C1
+ * contact inbox constant from the control host's launch flags. `separation.test.ts` scans both
  * trees; `index.test.ts` here proves this file stays clear of them.
  *
  * Escaping: every character of caller text goes through `escapeHtml` before
@@ -19,6 +20,8 @@
  * caller can never inject a tag, an attribute, or a `javascript:` link: only
  * `http(s)://` runs are linked, and they are escaped like everything else.
  */
+
+import { contactInbox } from "@/app/control/_components/launch-flags";
 
 /** Brand tokens, matching the control host's product palette (`--np-ink`, `--np-accent`, `--np-surface`). */
 export const EMAIL_INK = "#122019";
@@ -28,7 +31,14 @@ export const EMAIL_SURFACE = "#FBFAF5";
 export const EMAIL_TEXT = "#122019";
 export const EMAIL_MUTED = "#4A5550";
 
-export const EMAIL_SUPPORT_ADDRESS = "support@customerready.app";
+/**
+ * The support address, KK10-C1's one constant (`contactInbox()`), never spelled
+ * here: it renders only while CONTACT_INBOX_LIVE is on, with no fallback. The
+ * same import `providers/email/validate.ts` uses.
+ */
+export function emailSupportAddress(): string | null {
+  return contactInbox();
+}
 
 /**
  * The reversed lockup (light word mark on ink), a PNG because many mail
@@ -102,6 +112,8 @@ export interface EmailShellInput {
    * here, so its order is its own and this module never touches it.
    */
   readonly footerHtml?: string;
+  /** Test seam: the footer's support address, or null for none. Defaults to `emailSupportAddress()`. */
+  readonly supportAddress?: string | null;
   /** Origin the lockup image is served from. Defaults to `DEFAULT_EMAIL_ASSET_ORIGIN`. */
   readonly assetOrigin?: string;
 }
@@ -119,7 +131,8 @@ function lockupUrl(origin: string | undefined): string {
  */
 export function emailShell(input: EmailShellInput): string {
   const src = escapeHtml(lockupUrl(input.assetOrigin));
-  const support = escapeHtml(EMAIL_SUPPORT_ADDRESS);
+  const address = input.supportAddress === undefined ? emailSupportAddress() : input.supportAddress;
+  const support = address === null ? null : escapeHtml(address);
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -142,7 +155,7 @@ export function emailShell(input: EmailShellInput): string {
     "</td></tr>",
     `<tr><td style="padding:16px 24px 24px 24px;border-top:1px solid #E3E1D8;font-family:${FONT};font-size:13px;line-height:1.5;color:${EMAIL_MUTED};word-wrap:break-word;overflow-wrap:anywhere">`,
     ...(input.footerHtml ? [input.footerHtml] : []),
-    `<p style="margin:0"><a href="mailto:${support}" style="color:${EMAIL_ACCENT};text-decoration:underline">${support}</a></p>`,
+    ...(support === null ? [] : [`<p style="margin:0"><a href="mailto:${support}" style="color:${EMAIL_ACCENT};text-decoration:underline">${support}</a></p>`]),
     "</td></tr>",
     "</table>",
     "</td></tr>",

@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { brandedHtmlFromText, EMAIL_SUPPORT_ADDRESS, emailShell, escapeHtml, lineToHtml, textToHtml } from "./index";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
+import { brandedHtmlFromText, emailShell, escapeHtml, lineToHtml, textToHtml } from "./index";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -65,8 +66,13 @@ describe("email chrome: words in, the same words out", () => {
     expect(html).toContain("border-bottom:4px solid #12684C");
     expect(html).toContain('src="https://customerready.app/brand/customerready-lockup-reverse.png"');
     expect(html).toContain('alt="CustomerReady"');
-    expect(html).toContain(`href="mailto:${EMAIL_SUPPORT_ADDRESS}"`);
+    expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
     expect(html).not.toMatch(/\u2014/);
+  });
+
+  it("the support line is the KK10-C1 constant, and there is no fallback when it is null", () => {
+    expect(emailShell({ title: "T", bodyHtml: "", supportAddress: null })).not.toContain("mailto:");
+    expect(readFileSync(join(HERE, "index.ts"), "utf8")).not.toContain(CONTACT_INBOX);
   });
 
   it("refuses an asset origin that is not https", () => {

@@ -19,6 +19,7 @@ import { composeCancelNotice, composePauseNotice } from "@/app/_lib/ops/customer
 import { previewLinkEmail } from "@/app/_lib/ops/preview-link-email";
 import { composeLinkEmail, composePhotosUpEmail } from "@/app/_lib/photos/email";
 import { composeSiteRebuiltEmail } from "@/app/_lib/sites/rebuilt-notice";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { TIERS, type Tier } from "@/lib/providers/billing";
 import { buildLeadReceivedEmail } from "./lead-received";
 import { brandedHtmlFromText, escapeHtml } from "@/lib/email-chrome";
@@ -41,7 +42,7 @@ import {
 const NOW = new Date("2026-11-02T15:00:00.000Z");
 const OWNER = "owner@alpha.example";
 const REPLY = "help@customerready.example";
-const SUPPORT = "support@customerready.app";
+const SUPPORT = CONTACT_INBOX;
 const SITE = "https://alpha-roofing.customerready.app/";
 const ACCOUNT = "https://customerready.app/account";
 const OPS_ENV = { [OPS_ALERT_TO_ENV]: "ops@thenorth.example" };
@@ -293,7 +294,7 @@ describe("issue #126: every transactional email carries a plain-text part and a 
       expect(html).toBe(brandedHtmlFromText({ subject, text }));
       expect(html).toContain("background:#122019");
       expect(html).toContain('alt="CustomerReady"');
-      expect(html).toContain("mailto:support@customerready.app");
+      expect(html).toContain(`mailto:${CONTACT_INBOX}`);
       expect(html).not.toMatch(/<script/i);
       // Each line of the text appears in the HTML, escaped.
       for (const line of text.split("\n").filter((l) => l.trim() !== "")) expect(html).toContain(escapeHtml(line.split("https://")[0]!));
@@ -335,7 +336,7 @@ describe("issue #126: over SMTP, text unchanged, html added, headers and attachm
       expect(mail.text).toBe(text);
       expect(mail.subject).toBe(subject);
       expect(mail.html).toBe(brandedHtmlFromText({ subject, text }));
-      expect(mail.from).toBe("from" in message ? message.from : "hello@customerready.example");
+      expect(mail.from).toEqual({ name: "Team from CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });
       expect(mail.replyTo).toBe("replyTo" in message ? message.replyTo : undefined);
       if (message.template === "quarterly_call") expect(mail.attachments?.[0]?.filename).toBe("quarterly-call.ics");
       else expect(mail.attachments).toBeUndefined();

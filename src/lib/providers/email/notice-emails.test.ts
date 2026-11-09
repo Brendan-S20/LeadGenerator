@@ -151,7 +151,7 @@ describe("over SMTP", () => {
     const { provider, mails, sent } = smtp();
     await provider.send(rebuilt());
     await provider.send(canceled(true));
-    expect(mails[0]).toEqual({ from: "hello@customerready.example", to: "owner@alpha.example", subject: SUBJECT, text: TEXT, html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO });
+    expect(mails[0]).toEqual({ from: { name: "Team from CustomerReady", address: "hello@customerready.example" }, to: "owner@alpha.example", subject: SUBJECT, text: TEXT, html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO });
     expect(mails[1]!.subject).toBe(`[TEST] ${SUBJECT}`);
     expect(sent[0]!.replyTo).toEqual([{ address: REPLY_TO, name: "" }]);
   });

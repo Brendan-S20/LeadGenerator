@@ -58,6 +58,13 @@ export const SMTP_USER_ENV = "NORTHLIGHT_SMTP_USER";
 export const SMTP_PASS_ENV = "NORTHLIGHT_SMTP_PASS";
 export const SMTP_FROM_ENV = "NORTHLIGHT_SMTP_FROM";
 
+/**
+ * The From display name on every transactional send (Brendan, issue #126,
+ * 2026-11-09). The address stays `NORTHLIGHT_SMTP_FROM` (or the template's own
+ * sender), one plain address, unchanged; only the name is added, in the header.
+ */
+export const SMTP_FROM_DISPLAY_NAME = "Team from CustomerReady";
+
 /** The variables that decide whether SMTP is configured at all. `NORTHLIGHT_SMTP_SECURE` is auxiliary (it has a default). */
 export const SMTP_ENV_NAMES = [SMTP_HOST_ENV, SMTP_PORT_ENV, SMTP_SECURE_ENV, SMTP_USER_ENV, SMTP_PASS_ENV, SMTP_FROM_ENV] as const;
 
@@ -156,7 +163,8 @@ function smtpNameOf(key: "host" | "port" | "user" | "pass" | "from"): string {
 
 /** The mail one send hands the transport. Deliberately minimal, so a test transport needs no nodemailer type to satisfy it. */
 export interface SmtpMail {
-  readonly from: string;
+  /** nodemailer's address object: the display name and the plain address, quoted and encoded by nodemailer. */
+  readonly from: { readonly name: string; readonly address: string };
   readonly to: string;
   readonly subject: string;
   readonly text: string;
@@ -509,7 +517,7 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
       const replyTo = "replyTo" in message ? message.replyTo : undefined;
       // Issue #70: the Command service email names its own sender, which `sendProblemOf` held to
       // COMMAND_SUPPORT_ADDRESS above; every other template goes from the configured address.
-      const from = "from" in message ? message.from : config.from;
+      const from = { name: SMTP_FROM_DISPLAY_NAME, address: "from" in message ? message.from : config.from };
       const attachments =
         message.template === "quarterly_call"
           ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]

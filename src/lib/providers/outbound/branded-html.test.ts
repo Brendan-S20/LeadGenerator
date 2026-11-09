@@ -9,6 +9,7 @@
 
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { composeOutbound, type ComposeDeps } from "./compose";
 import type { OutboundTemplateInput, ReviewRequestData } from "./templates";
 
@@ -56,14 +57,14 @@ describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM f
       expect(m.text.length).toBeGreaterThan(0);
       expect(m.html).toContain("background:#122019");
       expect(m.html).toContain('alt="CustomerReady"');
-      expect(m.html).toContain("mailto:support@customerready.app");
+      expect(m.html).toContain(`mailto:${CONTACT_INBOX}`);
       const esc = (v: string) => v.replace(/&/g, "&amp;");
       const order = [
         esc(m.footer.adDisclosure),
         ...(m.footer.businessAddress ? [esc(m.footer.businessAddress)] : []),
         esc(m.footer.postalAddress),
         `href="${esc(m.footer.unsubscribeUrl)}"`,
-        "mailto:support@customerready.app",
+        `mailto:${CONTACT_INBOX}`,
       ].map((needle) => {
         const at = m.html.indexOf(needle);
         expect(at, needle).toBeGreaterThan(-1);
