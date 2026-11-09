@@ -47,8 +47,8 @@ describe("the root layout's share tags", () => {
 
   it("keeps the title and description, and asks for the large image card", async () => {
     const { metadata } = await import("./layout");
-    const description =
-      "CustomerReady is building websites for local trade businesses anywhere in the US. Join the waitlist.";
+    // Issue #139: the waitlist line came off; the description states the offer in every state.
+    const description = "Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.";
     // Issue #60: the title says what CustomerReady is, not only the brand.
     const title = "CustomerReady | Websites for local trade businesses";
     expect(metadata.title).toBe(title);

@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: October 27, 2026**
+**Effective date: November 9, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -8,7 +8,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## 1. What you get today
 
-Only Foundation is for sale today. Growth and Command are coming soon, and you cannot buy them yet.
+Foundation, Growth and Command are all for sale today. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.
 
 When you pay for Foundation, you get:
 
@@ -16,9 +16,15 @@ When you pay for Foundation, you get:
 - Hosting for that site, with a secure connection.
 - Your site and your writing sent to you when you ask.
 
+When you pay for Growth, you get everything in Foundation, plus more pages and more changes each month.
+
+When you pay for Command, our largest plan, you get everything in Growth, plus more pages and more changes each month.
+
+Each plan's card on our website lists how many pages it includes and how many changes we make for you.
+
 Every plan, today: your site stays at a private link. Only people with the link can see it.
 
-Growth and Command will open for sale when the things they add are built. Each plan's card on our website lists what it will add later, under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
+Some things are not built yet. Our website lists them under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 

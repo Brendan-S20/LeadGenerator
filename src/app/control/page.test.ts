@@ -470,8 +470,14 @@ const NO_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.
 const COMMAND_SERVICE_ITEMS = ["Seasonal refresh of your pages each quarter", "Landing pages for your ad campaigns", "A quarterly call with your named contact"];
 /** Each Foundation line that waits on a switch, and the switch. */
 const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [["Written only from facts you confirm", "fact_confirm"]];
-/** Foundation lines that are not built and have no switch yet. */
-const NOT_BUILT_ITEMS = ["Preview of your finished site before you pay"];
+/** Foundation lines that are not built and have no switch yet. Issue #139: the preview line shipped, so none. */
+const NOT_BUILT_ITEMS: string[] = [];
+/**
+ * Issue #139: the preview line, included on every plan under every condition.
+ * A plan is chosen only on /account for a claimed site (reached from its
+ * preview link), and checkout waits on the owner confirming its facts.
+ */
+const PREVIEW_ITEM = "See your site before you pay";
 /** Issue #53 (Brendan, 2026-10-18): unbuilt items taken off Foundation, the card and every table row, rather than tagged. */
 const REMOVED_ITEMS = [
   "Your own domain",
@@ -559,8 +565,12 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(compact(NO_CONDITIONS_MET)).not.toContain("Your domain is yours");
   });
 
-  it("the preview line stays Coming soon under every condition, and the five unbuilt features are off every card and row", () => {
+  it("issue #139: the preview line is included under every condition, and the five unbuilt features are off every card and row", () => {
     for (const conditions of [NO_CONDITIONS_MET, ALL_CONDITIONS_MET]) {
+      expect(tierLineup("foundation", conditions).features.find((f) => f.text === PREVIEW_ITEM)?.tag).toBeNull();
+      const previewRow = compareRow(compareHtml(conditions), PREVIEW_ITEM);
+      expect(previewRow).toContain(FOUNDATION_INCLUDED_CELL);
+      expect(previewRow).not.toContain("Coming soon");
       for (const label of NOT_BUILT_ITEMS) {
         expect(tierLineup("foundation", conditions).features.find((f) => f.text === label)?.tag, label).toBe("coming_soon");
         expect(compareRow(compareHtml(conditions), label), label).toContain(FOUNDATION_COMING_CELL);
@@ -645,9 +655,10 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
   it("today's landing card renders the Coming soon tag on its key waiting items, and today's table on all three", async () => {
     const html = await landing();
     const card = foundationCard(html);
-    expect(card).toContain(
-      '<span class="feature-text">Preview of your finished site before you pay<span class="planned-tag coming-tag">Coming soon</span></span>',
-    );
+    // Issue #139: the preview line ships, so it carries no tag.
+    expect(card).toContain(`<span class="feature-text">${PREVIEW_ITEM}</span>`);
+    expect(card).not.toContain("Preview of your finished site");
+    expect(card).not.toContain("coming-tag");
     for (const label of REMOVED_ITEMS) expect(card, label).not.toContain(label);
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
     for (const label of REMOVED_ITEMS) expect(table, label).not.toContain(label);
@@ -665,7 +676,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     for (const feature of lineup.features) expect(feature.tag, feature.text).toBe(NOT_BUILT_ITEMS.includes(feature.text) ? "coming_soon" : null);
     const card = foundationCard(ladderHtml(ALL_CONDITIONS_MET));
     expect(card).toContain(`<p class="np-small promise">${TIER_LINEUPS.foundation.promise}</p>`);
-    expect(card.match(/coming-tag/g)).toHaveLength(NOT_BUILT_ITEMS.length);
+    expect(card.match(/coming-tag/g) ?? []).toHaveLength(NOT_BUILT_ITEMS.length);
     for (const [label] of CONDITIONAL_ITEMS) expect(card).toContain(`<span class="feature-text">${label}</span>`);
     const table = compareHtml(ALL_CONDITIONS_MET);
     // Issue #129: every column is open, and the preview row is on all three plans.
@@ -823,23 +834,25 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       if (source.find((r) => r.label === row.label)?.cells.foundation === true) continue;
       for (const id of ["growth", "command"] as const) expect(["planned", "coming_soon"], `${row.label}: ${id}`).not.toContain(row.cells[id]);
     }
-    const preview = "Preview of your finished site before you pay";
-    expect(tierLineup("foundation", ALL_CONDITIONS_MET).features.find((f) => f.text === preview)?.tag).toBe("coming_soon");
-    expect(compareRow(compareHtml(ALL_CONDITIONS_MET), preview)).toContain(FOUNDATION_COMING_CELL);
-    expect(PRICING_PAGE.faq.find((f) => f.q === "Do I see the site before I pay?")?.a).toBe(
-      "That is the plan. When we open, you will see your site before you pay.",
-    );
+    // Issue #139: the preview row is included on all three plans, and the answer is present tense.
+    const previewRow = compareRow(compareHtml(ALL_CONDITIONS_MET), PREVIEW_ITEM);
+    expect(previewRow.split(FOUNDATION_INCLUDED_CELL)).toHaveLength(TIERS.length + 1);
+    expect(previewRow).not.toContain("Coming soon");
+    const answer = PRICING_PAGE.faq.find((f) => f.q === "Do I see the site before I pay?")?.a;
+    expect(answer).toBe("Yes. We build your site first. You look at it and check its facts before you choose a plan.");
+    expect(answer).not.toMatch(/when we open|that is the plan/i);
   });
 
   it("the pricing questions explain every tag the page renders", async () => {
     const html = await landing();
     const tags = [...html.matchAll(/<span class="planned-tag[^"]*">([^<]+)<\/span>/g)].map((m) => m[1] as string);
-    // Issue #129: no paid card carries a Planned item now; Foundation's preview line still reads Coming soon.
-    expect(new Set(tags)).toEqual(new Set(["Coming soon"]));
+    // Issue #129: no paid card carries a Planned item now. Issue #139: the preview line shipped, so with
+    // today's flags no line on the landing is tagged at all.
+    expect(new Set(tags)).toEqual(new Set());
     for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
     const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
-    // Issue #129: Foundation's preview line is Coming soon and both paid plans inherit it, so the answer
-    // must not say every item on a buyable plan is included now.
+    // Issue #129: the answer must not say every item on a buyable plan is included now. It still explains
+    // the tag a conditional line takes if its switch turns off (fact_confirm).
     expect(comingSoon.a).toBe("An item tagged Coming soon is not included in your plan today. We add it only once it works.");
     expect(comingSoon.a).not.toMatch(/every item|included now/i);
     const building = PRICING_PAGE.faq.find((f) => f.q === "What are you still building?")!.a;
@@ -1176,7 +1189,9 @@ describe("sprint kk: header nav, footer, anchors", () => {
     expect(html).not.toContain("Choose Foundation");
     expect(html).not.toContain("See Yours First");
     expect(html).toContain(`<h3 class="np-h3">${STEP_BUILD.title}</h3>`);
-    expect(STEP_BUILD.title).toBe("When we open, we build your site first.");
+    // Issue #139: plans are for sale, so step 1 no longer says "When we open".
+    expect(STEP_BUILD.title).toBe("We build your site first.");
+    expect(html).not.toMatch(/when we open/i);
     expect(html).not.toContain("We build it first.");
     expect(html).not.toContain("not a proposal");
     // Every build or send sentence on the page is an approved one; v2 adds
@@ -1186,9 +1201,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
       // v6 order (15.2): who, then how it works, then what you get and the
       // later bands; the sentences are the same approved ones.
       "Who we build for",
-      "When we open, we build your site first",
+      "We build your site first",
       ...(realOwnerConditionsMet() ? ["We send you a link so you can add photos from your phone"] : []),
       "We build the site and host it",
+      // Issue #139: the pricing answer to "Do I see the site before I pay?" repeats step 1's words.
+      "We build your site first",
       // The pricing panel now lists the TIER_LINEUPS items, so the card no
       // longer repeats the photo sentence.
       "We don't change anything on your current site, and search engines are told not to list the site we build for you",
@@ -1482,24 +1499,30 @@ const ISSUE_26_LINES: string[] = [
   HERO_BUTTON,
   HERO_HEADLINE,
   GET_WEBSITE,
-  STEP_BUILD.title,
-  FAQ_TIME.withAddress,
-  FAQ_TIME.checkFacts,
   FORM_HEADING,
   FORM_BUTTON,
-  COPY.STEP_CHECK.before,
 ];
 const ISSUE_26_PINNED: string[] = [
   "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
   "Join the waitlist",
   "Websites for local trade businesses.",
   "A website written from what is public about your business. No made-up reviews, awards or licenses.",
-  "When we open, we build your site first.",
-  "When we open, you will look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
-  "When we open, you will look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
   "Join the waitlist",
   "Join the waitlist",
-  "When we open, you will check each fact your site is built from before you pay.",
+];
+
+/**
+ * Issue #139: plans are for sale, and a plan is chosen only on /account for a
+ * claimed site (reached from its preview link) whose facts the owner has
+ * confirmed, so the four issue #26 lines that said "When we open" are present
+ * tense. Pinned word for word; Brendan's visual pass may re-cut them.
+ */
+const ISSUE_139_LINES: string[] = [STEP_BUILD.title, FAQ_TIME.withAddress, FAQ_TIME.checkFacts, COPY.STEP_CHECK.before];
+const ISSUE_139_PINNED: string[] = [
+  "We build your site first.",
+  "You look at your site and tell us if a fact is wrong. We haven't timed that with a real owner yet, so we won't give you a number.",
+  "You look at your site and check its facts before you pay. After that, we host it, and you don't have to touch it. We haven't timed the first part with a real owner yet, so we won't give you a number.",
+  "Before you pay, you check each fact your site is built from.",
 ];
 
 /** Issue #53: the lines keyed on START_FORM_LIVE, both sides, quoted as Approved in the kk3 amendments. */
@@ -1535,6 +1558,7 @@ const ISSUE_128_PINNED: string[] = [
 
 const CORPUS = [
   ...ISSUE_26_LINES,
+  ...ISSUE_139_LINES,
   ...ISSUE_128_LINES,
   ...ISSUE_53_LINES,
   ...ISSUE_131_LINES,
@@ -1659,6 +1683,13 @@ describe("kk3: the approved list itself", () => {
     for (const line of ISSUE_26_LINES) {
       if (/before you pay/i.test(line)) expect(line, line).toMatch(/^(When we open|You will)/);
       expect(line, line).not.toMatch(/finished (site|website)|not a proposal|you can see all of it/i);
+    }
+  });
+
+  it("issue #139: the present-tense lines are pinned, and none says when we open or promises a finished site", () => {
+    expect(ISSUE_139_LINES).toEqual(ISSUE_139_PINNED);
+    for (const line of ISSUE_139_LINES) {
+      expect(line, line).not.toMatch(/when we open|waitlist|finished (site|website)|not a proposal|you can see all of it/i);
     }
   });
 
