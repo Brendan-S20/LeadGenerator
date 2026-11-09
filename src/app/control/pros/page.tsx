@@ -11,7 +11,7 @@ import { directoryMetadata } from "./_components/meta";
 import { DirectoryShell, Results, SearchForm } from "./_components/view";
 
 /**
- * `/pros`, the directory's search (issue #125, ADR-0046). 404 until
+ * `/pros`, the directory's search (issue #125, ADR-0048). 404 until
  * `DIRECTORY_LIVE`; noindex until `DIRECTORY_INDEXABLE` too. Lists only
  * opted-in tenants with an active plan and a public site.
  */

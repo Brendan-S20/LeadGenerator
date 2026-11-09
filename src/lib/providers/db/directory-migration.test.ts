@@ -5,21 +5,21 @@ import { DIRECTORY_ACTOR_MAX, DIRECTORY_LISTINGS_TABLE, DIRECTORY_STATEMENT_MAX,
 import { DIRECTORY_TRADE_IDS } from "@/app/_lib/directory/trades";
 
 /**
- * Migration 0046 (issue #125) against the adapter's table name and limits,
+ * Migration 0048 (issue #125) against the adapter's table name and limits,
  * the way review-customers-migration.test.ts checks 0042. The file's shape,
  * without a database: it is not applied anywhere.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0046_directory_listings.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0048_directory_listings.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
 
-describe("0046_directory_listings.sql", () => {
-  it("is the only 0046, says it is not applied, and names the issue", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0046_"))).toEqual(["0046_directory_listings.sql"]);
-    expect(SQL).toMatch(/^-- 0046: /);
+describe("0048_directory_listings.sql", () => {
+  it("is the only 0048, says it is not applied, and names the issue", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0048_"))).toEqual(["0048_directory_listings.sql"]);
+    expect(SQL).toMatch(/^-- 0048: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #125/);
     expect(SQL).toMatch(/BEGIN \.\.\. ROLLBACK dry run/);
@@ -27,8 +27,8 @@ describe("0046_directory_listings.sql", () => {
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
   });
 
-  it("leaves 0045 to #147 and adds no 0045 of its own", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0045_") && f.includes("directory"))).toEqual([]);
+  it("adds no directory migration under any other number (0044 to 0047 belong to other drafts)", () => {
+    expect(readdirSync(DIR).filter((f) => f.includes("directory_listings"))).toEqual(["0048_directory_listings.sql"]);
   });
 
   it("creates the adapter's table, keyed by tenant, and alters no other table", () => {

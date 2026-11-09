@@ -14,8 +14,8 @@ import {
 } from "./directory";
 
 /**
- * `DirectoryStore` over 0046 (issue #125, ADR-0046). Service role, every
- * write keyed by the tenant's id resolved from its slug; 0046's guard holds
+ * `DirectoryStore` over 0048 (issue #125, ADR-0048). Service role, every
+ * write keyed by the tenant's id resolved from its slug; 0048's guard holds
  * the opt-in rules again. Every read is a query: nothing is cached, so a
  * withdrawal or a plan change shows on the next request.
  *
@@ -185,7 +185,7 @@ export function postgresDirectory(options: PostgresDirectoryOptions = {}): Direc
       const id = await tenantId(op, slug);
       const current = await rowFor(op, id, slug);
       if (!current || current.withdrawnAt !== null) throw new DbError("not_found", op, {}, "No opted-in listing for that slug.");
-      // 0046 holds withdrawn_at >= opted_in_at; a clock behind the opt-in withdraws at the opt-in.
+      // 0048 holds withdrawn_at >= opted_in_at; a clock behind the opt-in withdraws at the opt-in.
       const at = input.at.getTime() < new Date(current.optedInAt).getTime() ? current.optedInAt : input.at.toISOString();
       const { data } = await exec(
         op,

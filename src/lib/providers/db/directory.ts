@@ -2,9 +2,9 @@ import { DbError } from "./errors";
 import { isValidInstant } from "./rules";
 
 /**
- * Issue #125, ADR-0046: the owner's opt-in to the pro directory. The table
+ * Issue #125, ADR-0048: the owner's opt-in to the pro directory. The table
  * name, the field lengths and the trade shape are kept in step with
- * 0046_directory_listings.sql (directory-migration.test.ts).
+ * 0048_directory_listings.sql (directory-migration.test.ts).
  *
  * The directory store is its own interface, not a member of `Db`: `types.ts`
  * is held by open drafts, so wiring it onto `Db` waits for them. The
@@ -15,7 +15,7 @@ export const DIRECTORY_LISTINGS_TABLE = "directory_listings";
 
 export const DIRECTORY_STATEMENT_MAX = 600;
 export const DIRECTORY_ACTOR_MAX = 128;
-/** The same shape 0046's CHECK holds. */
+/** The same shape 0048's CHECK holds. */
 export const DIRECTORY_TRADE_SHAPE = /^[a-z][a-z_]{1,39}$/;
 /** Opted-in rows the directory reads per request. A bound, not a page size. */
 export const DIRECTORY_READ_MAX = 2000;
@@ -120,7 +120,7 @@ export function validWithdraw(op: string, input: DirectoryWithdrawInput): Direct
 }
 
 /**
- * The next row for an opt-in, from the current one, holding 0046's guard in
+ * The next row for an opt-in, from the current one, holding 0048's guard in
  * code too: a re-opt-in is a new agreement dated after the withdrawal, and
  * while opted in only the trade changes.
  */

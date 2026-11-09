@@ -6,7 +6,7 @@ const T0 = new Date("2026-11-09T12:00:00Z");
 const later = (minutes: number) => new Date(T0.getTime() + minutes * 60_000);
 const opt = (at: Date, trade = "roofing", publicNow = false) => ({ trade, statement: "I agree.", by: "owner:acct-1", at, publicNow });
 
-describe("memoryDirectory opt-in and withdrawal (0046's rules in code)", () => {
+describe("memoryDirectory opt-in and withdrawal (0048's rules in code)", () => {
   it("opts in, changes the trade while opted in, and keeps the original agreement", async () => {
     const store = memoryDirectory();
     const first = await store.optIn("a-roofing", opt(T0));

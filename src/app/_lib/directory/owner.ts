@@ -8,7 +8,7 @@ import { DIRECTORY_TRADES, isDirectoryTrade, tradeForVertical, type DirectoryTra
 /**
  * Issue #125: the owner's opt-in and withdrawal from /account. The owner
  * chooses a trade and agrees to a fixed statement; the statement is stored
- * verbatim with who agreed and when (0046). Opting in is allowed on any
+ * verbatim with who agreed and when (0048). Opting in is allowed on any
  * plan state; whether the listing shows is `listingVerdict`, read on every
  * request. Withdrawing takes the profile down on the next request.
  */

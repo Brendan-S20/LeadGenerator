@@ -1,5 +1,5 @@
 /**
- * Issue #125, ADR-0046. The directory's name and domain live here and only
+ * Issue #125, ADR-0048. The directory's name and domain live here and only
  * here, so a rename is one edit: Brendan, 2026-11-09, the brand is
  * HireLocalPros and the domain is registered on the team's Vercel account.
  * `brand.test.ts` fails if either string is written out in any other file.

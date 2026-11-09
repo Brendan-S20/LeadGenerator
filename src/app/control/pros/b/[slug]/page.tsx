@@ -8,7 +8,7 @@ import { directoryMetadata } from "../../_components/meta";
 import { DirectoryShell, ProfileView } from "../../_components/view";
 
 /**
- * `/pros/b/<slug>`, a business profile (issue #125, ADR-0046). 404 while
+ * `/pros/b/<slug>`, a business profile (issue #125, ADR-0048). 404 while
  * `DIRECTORY_LIVE` is false, and for any tenant that is not listed right now:
  * withdrawn, plan not active (past_due, canceled, none), site not public, or
  * no confirmed facts. Self-canonical, and links out to the tenant's site.

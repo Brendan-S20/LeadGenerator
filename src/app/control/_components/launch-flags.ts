@@ -149,7 +149,7 @@ export { PUBLISH_TEST_MODE_ALLOWED } from "@/lib/domains/published";
 export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW;
 
 /**
- * Issue #125, ADR-0046: the pro directory at `/pros`, `/pros/<trade>`,
+ * Issue #125, ADR-0048: the pro directory at `/pros`, `/pros/<trade>`,
  * `/pros/<trade>/<city>`, `/pros/b/<slug>` and the consumer pages under
  * `/pros/me`. While false every directory route answers 404, nothing on the
  * control host links to it, and the owner's opt-in section in /account does
@@ -160,7 +160,7 @@ export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES
 export const DIRECTORY_LIVE = false as boolean;
 
 /**
- * Issue #125, ADR-0046. While false, every directory page serves
+ * Issue #125, ADR-0048. While false, every directory page serves
  * `noindex, nofollow` and `/pros` stays out of the sitemap. Brendan approves
  * indexing separately from going live, in its own commit, the way
  * `PUBLIC_SITES_INDEXABLE` works. Indexing needs both flags.
