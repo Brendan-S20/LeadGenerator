@@ -987,6 +987,14 @@ function sampleReviewsPlate(): string {
   </div>`;
 }
 
+/**
+ * Issue #64: each live review names its source on its own card, so a review
+ * read alone (a screenshot, a reader who skips the summary line) still says it
+ * is Google's. Only `gbp_live` carries it; text we wrote or the owner supplied
+ * never does (INV-22).
+ */
+export const GBP_REVIEW_SOURCE = "Google review";
+
 function reviewsBlock(ctx: Ctx): string {
   const { proof } = ctx;
   const list = proof?.reviews ?? [];
@@ -1015,7 +1023,7 @@ function reviewsBlock(ctx: Ctx): string {
       <blockquote>${esc(r.body)}</blockquote>
       <figcaption>
         <strong>${esc(r.author)}</strong>
-        <span>${[r.town, r.jobType, r.date].filter((v): v is string => Boolean(v)).map(esc).join(" &middot; ")}</span>
+        <span>${[r.provenance === "gbp_live" ? GBP_REVIEW_SOURCE : undefined, r.town, r.jobType, r.date].filter((v): v is string => Boolean(v)).map(esc).join(" &middot; ")}</span>
       </figcaption>
       ${r.ownerResponse ? `<div class="owner-reply"><strong>Our reply</strong><p>${esc(r.ownerResponse)}</p></div>` : ""}
     </figure>`,

@@ -1,0 +1,28 @@
+/**
+ * Public surface of the Business Profile adapter (issue #64). ADR-0005: this
+ * directory is the only place that talks to Google's Business Profile APIs.
+ */
+export { httpGbpProvider, profilePatchBody, ANONYMOUS_REVIEWER, LOCATION_READ_MASK, REVIEW_PAGE_SIZE, type HttpGbpOptions } from "./http";
+export { fakeGbpProvider, type FakeGbp, type FakeGbpWrite } from "./fake";
+export { GbpError, isGbpError, type GbpErrorKind } from "./errors";
+export { normalizeHours, hoursToPeriods, periodsToHours } from "./hours";
+export {
+  GBP_SCOPE,
+  authorizationUrl,
+  exchangeCode,
+  readOAuthConfig,
+  refreshAccessToken,
+  revokeToken,
+  type GbpOAuthConfig,
+  type GbpTokens,
+} from "./oauth";
+export { GBP_TOKEN_KEY_ENV, decryptToken, encryptToken, readTokenKey } from "./token-crypto";
+export {
+  PROFILE_FIELD_LABEL,
+  hoursLine,
+  planProfileSync,
+  type ProfileChange,
+  type ProfileField,
+  type ProfileSyncPlan,
+  type SkipReason,
+} from "./profile-sync";

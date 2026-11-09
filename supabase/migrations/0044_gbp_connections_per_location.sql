@@ -1,0 +1,135 @@
+-- 0044: Google Business Profile connections per location, and the review cache, issue #64.
+-- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
+-- it is applied by hand after a BEGIN ... ROLLBACK dry run. GBP_ENABLED stays
+-- false in code until it is applied and the rest of issue #64's list is met.
+--
+-- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
+-- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.
+--
+-- WHAT IT CHANGES.
+--
+--   gbp_connections   one row per connected location, not per tenant (issue
+--                     #71 asked for this key so multi-location needs no second
+--                     migration). Gains an id primary key, at most one live
+--                     row per (tenant, location), and the sync snapshot: the
+--                     profile's review link, its Maps link and Google's
+--                     aggregate. The snapshot is Business Profile Content and
+--                     is nulled by the purge below at 30 days (INV-6).
+--   reviews           gains connection_id, so a cached review belongs to one
+--                     location, and owner_reply.
+--   purge_gbp_content(p_cutoff)
+--                     deletes cached reviews fetched before the cutoff and
+--                     nulls every snapshot synced before it. Returns the count
+--                     of reviews removed. The nightly schedule stays a comment
+--                     below, as 0019's purge did, until Brendan turns it on.
+--
+-- ACCESS. 0001 gave both tables the `tenant_scoped` policy, which lets an
+-- owner's session read and write rows, including refresh_token_enc. This drops
+-- that policy on both. RLS stays on with no policy, so only service_role (which
+-- bypasses RLS) reads or writes. The app reads them server side only.
+--
+-- MIRROR RELATIONSHIP. Column names follow src/app/_lib/gbp/store.ts, and
+-- src/app/_lib/gbp/migration.test.ts checks this file against it.
+--
+-- Preconditions: both tables exist and are empty (0 rows in production on
+-- Oct 24, 2026, read-only count in issue #64). The guard refuses otherwise,
+-- because the new not-null connection_id has nothing to point old rows at.
+--   select count(*) from gbp_connections;  -- 0
+--   select count(*) from reviews;          -- 0
+
+do $$
+begin
+  if to_regclass('public.gbp_connections') is null or to_regclass('public.reviews') is null then
+    raise exception '0044: gbp_connections or reviews not found';
+  end if;
+  if exists (select 1 from gbp_connections) or exists (select 1 from reviews) then
+    raise exception '0044: gbp_connections or reviews is not empty';
+  end if;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'gbp_connections' and column_name = 'id'
+  ) then
+    raise exception '0044: gbp_connections.id already exists';
+  end if;
+end $$;
+
+-- ---------------------------------------------------------- gbp_connections
+
+alter table gbp_connections drop constraint gbp_connections_pkey;
+alter table gbp_connections add column id uuid not null default gen_random_uuid();
+alter table gbp_connections add constraint gbp_connections_pkey primary key (id);
+
+alter table gbp_connections
+  add constraint gbp_connections_account_id_check check (account_id ~ '^[0-9]{1,32}$'),
+  add constraint gbp_connections_location_id_check check (location_id ~ '^[0-9]{1,32}$'),
+  add column new_review_uri text check (new_review_uri is null or new_review_uri ~ '^https://g\.page/r/[A-Za-z0-9_-]{6,128}/review$'),
+  add column maps_uri text check (maps_uri is null or (maps_uri ~ '^https://' and length(maps_uri) <= 512)),
+  add column average_rating numeric(2,1) check (average_rating is null or average_rating between 0 and 5),
+  add column total_review_count int check (total_review_count is null or total_review_count >= 0);
+
+create unique index gbp_connections_live_location on gbp_connections (tenant_id, location_id) where revoked_at is null;
+create index gbp_connections_tenant_idx on gbp_connections (tenant_id);
+
+comment on table gbp_connections is
+  'One row per connected Business Profile location (issues #64, #71). The snapshot columns are Business Profile Content, nulled at 30 days by purge_gbp_content.';
+
+-- ------------------------------------------------------------------ reviews
+
+alter table reviews
+  add column connection_id uuid not null references gbp_connections(id) on delete cascade,
+  add column owner_reply text check (owner_reply is null or length(owner_reply) <= 4096);
+
+create index reviews_connection_idx on reviews (connection_id, created_at_google desc);
+create index reviews_fetched_idx on reviews (fetched_at);
+
+-- -------------------------------------------------------------------- access
+
+drop policy if exists tenant_scoped on gbp_connections;
+drop policy if exists tenant_scoped on reviews;
+revoke all on gbp_connections, reviews from public, anon, authenticated;
+grant select, insert, update, delete on gbp_connections, reviews to service_role;
+
+-- --------------------------------------------------------------------- purge
+
+create or replace function public.purge_gbp_content(p_cutoff timestamptz)
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  removed integer;
+begin
+  if p_cutoff is null or p_cutoff > now() - interval '30 days' then
+    raise exception 'purge_gbp_content: p_cutoff must be at least 30 days ago';
+  end if;
+  delete from reviews where fetched_at < p_cutoff;
+  get diagnostics removed = row_count;
+  update gbp_connections
+     set new_review_uri = null, maps_uri = null, average_rating = null, total_review_count = null
+   where last_synced_at < p_cutoff
+     and (new_review_uri is not null or maps_uri is not null or average_rating is not null or total_review_count is not null);
+  return removed;
+end $$;
+
+revoke all on function public.purge_gbp_content(timestamptz) from public, anon, authenticated;
+grant execute on function public.purge_gbp_content(timestamptz) to service_role;
+
+-- Nightly, once Brendan turns it on (INV-6 wants an alert if it fails, which
+-- the ops_alert cron carries; not wired here):
+--   select cron.schedule('purge-gbp-content', '17 7 * * *',
+--     $c$ select public.purge_gbp_content(now() - interval '30 days') $c$);
+
+-- DOWN (by hand), only while both tables are still empty:
+--   drop function if exists public.purge_gbp_content(timestamptz);
+--   drop index if exists reviews_fetched_idx, reviews_connection_idx;
+--   alter table reviews drop column owner_reply, drop column connection_id;
+--   drop index if exists gbp_connections_tenant_idx, gbp_connections_live_location;
+--   alter table gbp_connections drop column total_review_count, drop column average_rating,
+--     drop column maps_uri, drop column new_review_uri,
+--     drop constraint gbp_connections_location_id_check, drop constraint gbp_connections_account_id_check;
+--   alter table gbp_connections drop constraint gbp_connections_pkey;
+--   alter table gbp_connections drop column id;
+--   alter table gbp_connections add constraint gbp_connections_pkey primary key (tenant_id);
+--   create policy tenant_scoped on gbp_connections for all using (owns_tenant(tenant_id)) with check (owns_tenant(tenant_id));
+--   create policy tenant_scoped on reviews for all using (owns_tenant(tenant_id)) with check (owns_tenant(tenant_id));

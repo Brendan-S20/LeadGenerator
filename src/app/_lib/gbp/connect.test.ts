@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { decryptToken } from "@/lib/providers/gbp";
+import { accessTokenFor, disconnect, finishConnect } from "./connect";
+import { GBP_CONSENT_WORDING } from "./consent";
+import { GBP_ENABLED } from "./flag";
+import { memoryGbpStore } from "./store";
+import { syncProfile } from "./sync";
+import { OAUTH, REF, SLUG, fakeGbp, googleAuth, tokenKey } from "./testing";
+
+const connectArgs = { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, allowDraftCopy: true };
+
+describe("Business Profile connect and disconnect (issue #64)", () => {
+  it("the flag is false, and while it is a connect refuses before calling Google", async () => {
+    expect(GBP_ENABLED).toBe(false);
+    const auth = googleAuth();
+    const store = memoryGbpStore();
+    expect(await finishConnect(connectArgs, { store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: auth.fetchImpl })).toEqual({ ok: false, reason: "disabled" });
+    expect(auth.calls).toHaveLength(0);
+  });
+
+  it("refuses a real connect while the consent wording is a draft", async () => {
+    const store = memoryGbpStore();
+    const result = await finishConnect({ ...connectArgs, allowDraftCopy: false }, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(result).toEqual({ ok: false, reason: "copy_not_approved" });
+  });
+
+  it("records one grant per class with the exact words, and stores the refresh token encrypted", async () => {
+    const store = memoryGbpStore();
+    const key = tokenKey();
+    const result = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: googleAuth().fetchImpl });
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.grantIds).toHaveLength(2);
+    expect((await store.activeGrant(SLUG, "profile_info"))?.evidence).toBe(GBP_CONSENT_WORDING.profile_info);
+    expect((await store.activeGrant(SLUG, "reviews"))?.method).toBe("portal_toggle");
+    expect(result.connection.refreshTokenEnc.toString("utf8")).not.toContain("test-refresh");
+    expect(decryptToken(result.connection.refreshTokenEnc, key)).toBe("1//test-refresh");
+    expect(await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: googleAuth().fetchImpl })).toEqual({ ok: false, reason: "already_connected" });
+  });
+
+  it("disconnect revokes the token at Google and stops every write", async () => {
+    const store = memoryGbpStore();
+    const key = tokenKey();
+    const auth = googleAuth();
+    const connected = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: auth.fetchImpl });
+    if (!connected.ok) throw new Error(connected.reason);
+
+    expect(await disconnect(SLUG, { store, tokenKey: key, fetchImpl: auth.fetchImpl })).toEqual({ ok: true, revoked: 1, googleAnswered: true });
+    expect(auth.calls.at(-1)).toBe("https://oauth2.googleapis.com/revoke");
+    expect(await store.activeGrant(SLUG, "profile_info")).toBeNull();
+
+    const [revoked] = await store.connections(SLUG);
+    const gbp = fakeGbp();
+    const sync = await syncProfile(
+      { connection: revoked!, facts: { phone: "313-555-0199", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) },
+      { enabled: true, store, gbp },
+    );
+    expect(sync).toEqual({ status: "refused", reason: "revoked" });
+    expect(gbp.writes).toHaveLength(0);
+    await expect(accessTokenFor(revoked!, { oauth: OAUTH, tokenKey: key, fetchImpl: auth.fetchImpl })).rejects.toThrow(/revoked/);
+  });
+
+  it("revokes on our side even when Google's revoke endpoint is down, and says so", async () => {
+    const store = memoryGbpStore();
+    const key = tokenKey();
+    await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: key, fetchImpl: googleAuth().fetchImpl });
+    const result = await disconnect(SLUG, { store, tokenKey: key, fetchImpl: googleAuth({ revokeStatus: 503 }).fetchImpl });
+    expect(result).toEqual({ ok: true, revoked: 1, googleAnswered: false });
+    expect((await store.connections(SLUG))[0]!.revokedAt).not.toBeNull();
+  });
+});

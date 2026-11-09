@@ -57,16 +57,84 @@ export type ActionClass = "posts" | "reviews" | "profile_info" | "listings" | "m
  * Google Business Profile. Every write takes a consent grant id. There is no
  * overload without one, because INV-1 is the invariant whose violation can
  * disable the Cloud project without warning, taking every tenant down at once.
+ *
+ * Issue #64 gave this its real shape. A location is addressed by the pair the
+ * two APIs need: the Business Information API (v1) keys on `locations/{id}`,
+ * and reviews, replies and posts still live on legacy v4.9, which keys on
+ * `accounts/{a}/locations/{l}`. One connection row per location (issue #71).
+ *
+ * The adapter is `./gbp`. Nothing it returns is `business_facts`: profile
+ * fields are read only to diff against the confirmed record, and reviews are
+ * Business Profile Content under the 30-day rule (INV-6).
  */
+export interface GbpLocationRef {
+  /** Numeric account id, without the `accounts/` prefix. */
+  readonly accountId: string;
+  /** Numeric location id, without the `locations/` prefix. */
+  readonly locationId: string;
+}
+
+/** The days the Business Information API names in `regularHours`, in week order. */
+export const GBP_WEEK_DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
+export type GbpWeekDay = (typeof GBP_WEEK_DAYS)[number];
+
+/**
+ * Hours in the confirmed record's own notation: `"8:00-17:00"` per day, or
+ * `"closed"`. A day missing from the map is closed. The adapter converts to and
+ * from Google's `regularHours.periods`.
+ */
+export type GbpHours = Partial<Record<GbpWeekDay, string>>;
+
+/** The fields of a location this product reads. */
+export interface GbpLocation {
+  readonly ref: GbpLocationRef;
+  readonly title: string;
+  readonly primaryPhone?: string;
+  readonly websiteUri?: string;
+  readonly hours?: GbpHours;
+  /** Google's own review form for this location (`metadata.newReviewUri`). Used by review requests (#65). */
+  readonly newReviewUri?: string;
+  /** The location on Google Maps (`metadata.mapsUri`). The "Read them on Google" link. */
+  readonly mapsUri?: string;
+}
+
+export interface GbpReview {
+  readonly id: string;
+  /** The reviewer's display name, or "A Google user" when Google marks the reviewer anonymous. */
+  readonly author: string;
+  readonly rating: 1 | 2 | 3 | 4 | 5;
+  /** Empty when the reviewer left a rating and no text. */
+  readonly comment: string;
+  readonly createdAt: Date;
+  readonly ownerReply?: string;
+}
+
+export interface GbpReviewPage {
+  readonly reviews: readonly GbpReview[];
+  readonly averageRating?: number;
+  readonly totalReviewCount?: number;
+}
+
+/**
+ * The profile fields a sync may write. Only these three: categories and the
+ * service area need Google's own ids (category gcids, place ids for each area),
+ * which the confirmed record does not hold, and fetching place ids from Places
+ * to fill them is a decision INV-21 has not ruled on.
+ */
+export interface GbpProfilePatch {
+  readonly phone?: string;
+  readonly hours?: GbpHours;
+  readonly websiteUri?: string;
+}
+
 export interface GbpProvider {
-  listReviews(locationId: string): Promise<
-    Array<{ id: string; author: string; rating: number; comment: string; createdAt: Date }>
-  >;
-  replyToReview(args: { locationId: string; reviewId: string; body: string; consentGrantId: string }): Promise<void>;
-  createPost(args: { locationId: string; body: string; mediaUrl?: string; consentGrantId: string }): Promise<{ name: string }>;
-  updateInfo(args: { locationId: string; patch: Record<string, unknown>; consentGrantId: string }): Promise<void>;
+  getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
+  listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
+  replyToReview(args: { ref: GbpLocationRef; reviewId: string; body: string; consentGrantId: string }): Promise<void>;
+  createPost(args: { ref: GbpLocationRef; body: string; consentGrantId: string }): Promise<{ name: string }>;
+  updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */
-  listSuggestedEdits(locationId: string): Promise<Array<{ field: string; suggested: unknown }>>;
+  listSuggestedEdits(ref: GbpLocationRef): Promise<Array<{ field: string }>>;
 }
 
 export interface DomainProvider {

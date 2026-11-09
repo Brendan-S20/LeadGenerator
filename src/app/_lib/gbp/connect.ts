@@ -1,0 +1,115 @@
+import {
+  GbpError,
+  decryptToken,
+  encryptToken,
+  exchangeCode,
+  refreshAccessToken,
+  revokeToken,
+  type GbpOAuthConfig,
+} from "@/lib/providers/gbp";
+import type { GbpLocationRef } from "@/lib/providers/types";
+import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING } from "./consent";
+import { GBP_ENABLED } from "./flag";
+import type { GbpConnection, GbpStore } from "./store";
+
+/**
+ * Connect and disconnect (issue #64). The /account routes that call these are
+ * not built yet; these are the server steps they will call, with every
+ * dependency passed in so the tests drive them against a mocked Google.
+ */
+
+export interface ConnectDeps {
+  readonly enabled?: boolean;
+  readonly store: GbpStore;
+  readonly oauth: GbpOAuthConfig;
+  readonly tokenKey: Buffer;
+  readonly fetchImpl?: typeof fetch;
+  readonly now?: () => Date;
+}
+
+export type ConnectResult =
+  | { ok: true; connection: GbpConnection; grantIds: string[] }
+  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" };
+
+/**
+ * The callback step: exchange the code, encrypt the refresh token, record one
+ * consent grant per class with the exact words shown, then save the
+ * connection. Grants are written first so no connection exists without them.
+ *
+ * `allowDraftCopy` exists for the tests only: while the consent wording is a
+ * draft, a real connect refuses, because a grant's evidence must be words the
+ * compliance officer approved.
+ */
+export async function finishConnect(
+  args: { tenantSlug: string; grantedBy: string; code: string; ref: GbpLocationRef; allowDraftCopy?: boolean },
+  deps: ConnectDeps,
+): Promise<ConnectResult> {
+  if (!(deps.enabled ?? GBP_ENABLED)) return { ok: false, reason: "disabled" };
+  if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
+  const now = deps.now?.() ?? new Date();
+  const existing = await deps.store.connections(args.tenantSlug);
+  if (existing.some((c) => c.ref.locationId === args.ref.locationId && !c.revokedAt)) return { ok: false, reason: "already_connected" };
+
+  let tokens;
+  try {
+    tokens = await exchangeCode(deps.oauth, args.code, { fetchImpl: deps.fetchImpl, now });
+  } catch (e) {
+    if (e instanceof GbpError) return { ok: false, reason: "google_refused" };
+    throw e;
+  }
+
+  const grantIds: string[] = [];
+  for (const cls of GBP_CONNECT_CLASSES) {
+    const g = await deps.store.grant({
+      tenantSlug: args.tenantSlug,
+      class: cls,
+      grantedBy: args.grantedBy,
+      grantedAt: now,
+      method: "portal_toggle",
+      evidence: GBP_CONSENT_WORDING[cls]!,
+    });
+    grantIds.push(g.id);
+  }
+  const connection = await deps.store.saveConnection({
+    tenantSlug: args.tenantSlug,
+    ref: args.ref,
+    refreshTokenEnc: encryptToken(tokens.refreshToken, deps.tokenKey),
+    scope: tokens.scope,
+    grantedAt: now,
+  });
+  return { ok: true, connection, grantIds };
+}
+
+/** An access token for one live connection. Refuses a revoked one. */
+export async function accessTokenFor(connection: GbpConnection, deps: Pick<ConnectDeps, "oauth" | "tokenKey" | "fetchImpl" | "now">): Promise<string> {
+  if (connection.revokedAt) throw new GbpError("unauthorized", "this connection is revoked");
+  const refresh = decryptToken(connection.refreshTokenEnc, deps.tokenKey);
+  const tokens = await refreshAccessToken(deps.oauth, refresh, { fetchImpl: deps.fetchImpl, now: deps.now?.() });
+  return tokens.accessToken;
+}
+
+export type DisconnectResult = { ok: true; revoked: number; googleAnswered: boolean } | { ok: false; reason: "not_connected" };
+
+/**
+ * Disconnect: revoke every grant this connection relied on and mark every
+ * live connection revoked, then ask Google to revoke the token. Our side is
+ * written first, so a Google outage never leaves us able to write; a failed
+ * revoke at Google is reported (`googleAnswered: false`) for ops to retry.
+ * Not behind the flag: an owner can always take access back (INV-5).
+ */
+export async function disconnect(tenantSlug: string, deps: Omit<ConnectDeps, "oauth" | "enabled">): Promise<DisconnectResult> {
+  const now = deps.now?.() ?? new Date();
+  const live = (await deps.store.connections(tenantSlug)).filter((c) => !c.revokedAt);
+  if (live.length === 0) return { ok: false, reason: "not_connected" };
+  await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now);
+  for (const c of live) await deps.store.revokeConnection(c.id, now);
+  let googleAnswered = true;
+  for (const c of live) {
+    try {
+      await revokeToken(decryptToken(c.refreshTokenEnc, deps.tokenKey), { fetchImpl: deps.fetchImpl });
+    } catch {
+      googleAnswered = false;
+    }
+  }
+  return { ok: true, revoked: live.length, googleAnswered };
+}
