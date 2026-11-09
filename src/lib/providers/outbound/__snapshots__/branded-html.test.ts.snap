@@ -1,0 +1,126 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`issue #126: every outbound text part is byte-identical to base > preview_invite: subject, text, sender, footer and headers unchanged 1`] = `
+{
+  "copyStatus": "placeholder_pending_growth_review",
+  "footer": {
+    "adDisclosure": "This email is an advertisement from CustomerReady, a product of The North.",
+    "postalAddress": "The North, PO Box 4417, Grand Rapids, MI 49501",
+    "unsubscribeUrl": "https://app.customerready.test/api/unsubscribe?a=b3duZXJAd29vZHdhcmRwbHVtYmluZy50ZXN0&t=sCra4BaCyitgaZNybgbgq4_cyVSZXQiuhJNAVrNCiwQ",
+  },
+  "headers": {
+    "List-Unsubscribe": "<https://app.customerready.test/api/unsubscribe?a=b3duZXJAd29vZHdhcmRwbHVtYmluZy50ZXN0&t=sCra4BaCyitgaZNybgbgq4_cyVSZXQiuhJNAVrNCiwQ>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  },
+  "sender": {
+    "fromAddress": "brendan@try-customerready.test",
+    "fromName": "Brendan at CustomerReady",
+    "replyTo": "brendan@try-customerready.test",
+  },
+  "subject": "A website preview we made for your business",
+  "text": "Hello,
+
+CustomerReady builds and runs websites for local businesses. We made a preview of a new site for yours.
+
+We may also publish it on a customerready.app address. If we do, it says you have not reviewed it, and search engines are told not to list it.
+
+See the preview: https://woodward.customerready.app/?t=abc123&x=1
+
+If this is not for you, the unsubscribe link below stops all mail from us.
+
+Brendan at CustomerReady
+
+--
+
+This email is an advertisement from CustomerReady, a product of The North.
+
+The North, PO Box 4417, Grand Rapids, MI 49501
+
+Unsubscribe: https://app.customerready.test/api/unsubscribe?a=b3duZXJAd29vZHdhcmRwbHVtYmluZy50ZXN0&t=sCra4BaCyitgaZNybgbgq4_cyVSZXQiuhJNAVrNCiwQ
+",
+}
+`;
+
+exports[`issue #126: every outbound text part is byte-identical to base > review_reminder: subject, text, sender, footer and headers unchanged 1`] = `
+{
+  "copyStatus": "placeholder_pending_growth_review",
+  "footer": {
+    "adDisclosure": "This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.",
+    "businessAddress": "1200 Woodward Ave, Detroit, MI 48226",
+    "postalAddress": "The North, PO Box 4417, Grand Rapids, MI 49501",
+    "unsubscribeUrl": "https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4",
+  },
+  "headers": {
+    "List-Unsubscribe": "<https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  },
+  "sender": {
+    "fromAddress": "reviews@send.customerready.test",
+    "fromName": "Woodward Plumbing via CustomerReady",
+    "replyTo": "owner@woodwardplumbing.test",
+  },
+  "subject": "Reminder: would you review Woodward Plumbing & Sons on Google?",
+  "text": "Hello Pat Lee,
+
+Last week Woodward Plumbing & Sons asked if you would write a review on Google. If you have a minute, here is the link.
+
+Write a review on Google: https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4
+
+This is the last email we will send you about it.
+
+Woodward Plumbing & Sons
+
+--
+
+This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.
+
+1200 Woodward Ave, Detroit, MI 48226
+
+The North, PO Box 4417, Grand Rapids, MI 49501
+
+Unsubscribe: https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4
+",
+}
+`;
+
+exports[`issue #126: every outbound text part is byte-identical to base > review_request: subject, text, sender, footer and headers unchanged 1`] = `
+{
+  "copyStatus": "placeholder_pending_growth_review",
+  "footer": {
+    "adDisclosure": "This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.",
+    "businessAddress": "1200 Woodward Ave, Detroit, MI 48226",
+    "postalAddress": "The North, PO Box 4417, Grand Rapids, MI 49501",
+    "unsubscribeUrl": "https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4",
+  },
+  "headers": {
+    "List-Unsubscribe": "<https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4>",
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  },
+  "sender": {
+    "fromAddress": "reviews@send.customerready.test",
+    "fromName": "Woodward Plumbing via CustomerReady",
+    "replyTo": "owner@woodwardplumbing.test",
+  },
+  "subject": "Would you review Woodward Plumbing & Sons on Google?",
+  "text": "Hello Pat Lee,
+
+Thank you for choosing Woodward Plumbing & Sons. Would you take a minute to write a review on Google about how it went? Every honest review helps, and other people read them before they call.
+
+Write a review on Google: https://search.google.com/local/writereview?placeid=ChIJN1t_tDeuEmsRUsoyG83frY4
+
+Woodward Plumbing & Sons gave us your email address as one of their customers and asked CustomerReady to send this. We will send one reminder in a week. To get no more email from us, use the unsubscribe link below.
+
+Woodward Plumbing & Sons
+
+--
+
+This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.
+
+1200 Woodward Ave, Detroit, MI 48226
+
+The North, PO Box 4417, Grand Rapids, MI 49501
+
+Unsubscribe: https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudGVzdA&t=l_gXV1wVXpaIz10NUpFH7mltrJ8DXDl-n85EBxmqTB4
+",
+}
+`;
