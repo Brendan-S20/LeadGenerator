@@ -56,12 +56,20 @@ import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
  * sells (`checkoutTierSale`). A tier that is not `available` but is sold here,
  * which happens only in Stripe test mode with BILLING_TEST_TIERS_OPEN or the
  * local fake, gets a real Choose button and a "Test mode" pill in place of
- * Coming soon. Without `onAction` (the landing, /claim) nothing changes.
+ * the not-for-sale pill. Without `onAction` (the landing, /claim) nothing changes.
  *
  * Items and the promise come from `tierLineup`, which tags an item Coming
  * soon while the condition that makes it true is unmet (PS1, PS6), in the
  * place and style of the Planned tag.
  */
+/**
+ * Issue #72: what a card or table column says for a tier this deployment does
+ * not sell. Growth and Command are for sale, so it renders only if a tier's
+ * `available` flag is turned off; it states the fact and never promises a
+ * date, so it cannot read as "Coming soon" beside a buyable plan.
+ */
+export const TIER_NOT_FOR_SALE = "Not for sale";
+
 export function TierLadder({
   onAction,
   anchorTo,
@@ -117,7 +125,7 @@ export function TierLadder({
                 ) : testOnly ? (
                   <span className="status-pill soon-pill">{PRICING_PAGE.statusTestOnly}</span>
                 ) : (
-                  <span className="status-pill soon-pill">Coming soon</span>
+                  <span className="status-pill soon-pill">{TIER_NOT_FOR_SALE}</span>
                 )}
               </div>
               <div className="price-row">
@@ -131,7 +139,7 @@ export function TierLadder({
                 <TierChooseForm tier={tier} onAction={onAction} />
               ) : !tier.available ? (
                 <button type="button" className="np-btn np-btn-ghost np-btn-block tier-unavailable" disabled>
-                  Coming soon
+                  {TIER_NOT_FOR_SALE}
                 </button>
               ) : anchorTo ? (
                 <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>

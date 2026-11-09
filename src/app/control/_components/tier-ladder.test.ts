@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { anchorButtonLabel, openStatusLabel, PRICING_PAGE, WAITLIST_BUTTON_SALE } from "@/app/_lib/billing/copy";
-import { TierLadder } from "./tier-ladder";
+import { TIERS } from "@/lib/providers/billing";
+import { PricingCompare } from "./pricing-compare";
+import { TIER_NOT_FOR_SALE, TierLadder } from "./tier-ladder";
 
 /** Product review on PR #28, item 10: Foundation's pill matches the button beside it. */
 
@@ -133,5 +135,32 @@ describe("issue #131: pill and anchor button pair on every billingLive x startFo
         for (const a of anchors(html)) expect(a.label, `${gate} ${startFormLive}`).not.toMatch(/waitlist/i);
       }
     }
+  });
+});
+
+/** Issue #72: Growth and Command are for sale, so no card, button or column header calls a plan Coming soon. */
+describe("issue #72: no plan reads Coming soon", () => {
+  it("every tier is available, so the not-for-sale fallback renders nowhere", () => {
+    expect(TIERS.map((t) => [t.id, t.available])).toEqual([
+      ["foundation", true],
+      ["growth", true],
+      ["command", true],
+    ]);
+    expect(TIER_NOT_FOR_SALE).toBe("Not for sale");
+    expect(TIER_NOT_FOR_SALE).not.toMatch(/coming|soon|planned/i);
+  });
+
+  it("the ladder and the compare table carry no Coming soon pill, disabled button or column status", () => {
+    const html = [
+      renderToStaticMarkup(createElement(TierLadder, {})),
+      renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", compact: true })),
+      renderToStaticMarkup(createElement(TierLadder, { onAction: () => {} })),
+      renderToStaticMarkup(createElement(PricingCompare, {})),
+    ].join("");
+    expect(html).not.toContain('class="status-pill soon-pill"');
+    expect(html).not.toMatch(/class="[^"]*tier-unavailable/);
+    expect(html).not.toMatch(/<span class="pc-status">/);
+    expect(html).not.toContain(TIER_NOT_FOR_SALE);
+    for (const tier of TIERS) expect(html).toContain(`data-tier="${tier.id}"`);
   });
 });
