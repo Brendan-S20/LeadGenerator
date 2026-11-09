@@ -48,3 +48,34 @@ describe("issue #126: every outbound text part is byte-identical to base", () =>
     });
   }
 });
+
+describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM footer in order", () => {
+  for (const [name, input] of Object.entries(FIXTURES)) {
+    it(`${name}: chrome present, legal footer in order, plain-text alternative kept`, async () => {
+      const m = await composeOutbound(input, deps);
+      expect(m.text.length).toBeGreaterThan(0);
+      expect(m.html).toContain("background:#122019");
+      expect(m.html).toContain('alt="CustomerReady"');
+      expect(m.html).toContain("mailto:support@customerready.app");
+      const esc = (v: string) => v.replace(/&/g, "&amp;");
+      const order = [
+        esc(m.footer.adDisclosure),
+        ...(m.footer.businessAddress ? [esc(m.footer.businessAddress)] : []),
+        esc(m.footer.postalAddress),
+        `href="${esc(m.footer.unsubscribeUrl)}"`,
+        "mailto:support@customerready.app",
+      ].map((needle) => {
+        const at = m.html.indexOf(needle);
+        expect(at, needle).toBeGreaterThan(-1);
+        return at;
+      });
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    });
+  }
+
+  it("a business name with markup arrives escaped", async () => {
+    const m = await composeOutbound({ template: "review_request", to: "pat@example.test", data: reviewData({ businessName: "Woodward & Sons \"Best\"" }) }, deps);
+    expect(m.html).not.toMatch(/<script/i);
+    expect(m.html).toContain("Woodward &amp; Sons &quot;Best&quot;");
+  });
+});

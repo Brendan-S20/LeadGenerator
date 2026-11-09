@@ -9,6 +9,9 @@
  * here proves the text part is byte-identical to base.
  */
 
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { composeMagicLinkEmail, composeReceiptEmail, composeSubscriptionCanceledEmail } from "@/app/_lib/accounts/notices";
 import { callEmailSubject, callEmailText, refreshEmailSubject, refreshEmailText } from "@/app/_lib/command-service/copy";
@@ -18,7 +21,10 @@ import { composeLinkEmail, composePhotosUpEmail } from "@/app/_lib/photos/email"
 import { composeSiteRebuiltEmail } from "@/app/_lib/sites/rebuilt-notice";
 import { TIERS, type Tier } from "@/lib/providers/billing";
 import { buildLeadReceivedEmail } from "./lead-received";
-import { renderMail } from "./smtp";
+import { brandedHtmlFromText, escapeHtml } from "@/lib/email-chrome";
+import { silentEmailLogger } from "./log";
+import { writeOutbox } from "./outbox";
+import { renderMail, renderMailHtml, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
 import { stockPhotoRemovedCopy } from "./stock-removed";
 import {
   buildDuplicateCheckoutAlert,
@@ -278,3 +284,77 @@ describe("issue #126: every transactional text part is byte-identical to base", 
   }
 });
 
+describe("issue #126: every transactional email carries a plain-text part and a branded HTML part", () => {
+  for (const [name, message] of brandedMailFixtures()) {
+    it(`${name}: the HTML is the text, escaped, in the chrome`, () => {
+      const { subject, text } = renderMail(message);
+      const html = renderMailHtml(message);
+      expect(text.length).toBeGreaterThan(0);
+      expect(html).toBe(brandedHtmlFromText({ subject, text }));
+      expect(html).toContain("background:#122019");
+      expect(html).toContain('alt="CustomerReady"');
+      expect(html).toContain("mailto:support@customerready.app");
+      expect(html).not.toMatch(/<script/i);
+      // Each line of the text appears in the HTML, escaped.
+      for (const line of text.split("\n").filter((l) => l.trim() !== "")) expect(html).toContain(escapeHtml(line.split("https://")[0]!));
+    });
+  }
+
+  it("lead_received: the requester's markup arrives escaped, never as a tag", () => {
+    const lead = brandedMailFixtures().find(([n]) => n === "lead_received")![1];
+    const html = renderMailHtml(lead);
+    expect(html).toContain("Sam &lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(html).toContain("Alpha Roofing &amp; Sons &lt;Est. 1998&gt;");
+  });
+});
+
+describe("issue #126: over SMTP, text unchanged, html added, headers and attachments unchanged", () => {
+  const ENV = {
+    ...OPS_ENV,
+    NORTHLIGHT_REPLY_TO: REPLY,
+    CONTACT_INBOX: SUPPORT,
+  };
+  for (const [name, message] of brandedMailFixtures()) {
+    it(`${name}`, async () => {
+      const mails: SmtpMail[] = [];
+      const provider = smtpTransactionalEmailProvider({
+        config: { host: "smtp.example", port: 465, secure: true, user: "u", pass: "p", from: "hello@customerready.example" },
+        transport: { sendMail: async (m) => void mails.push(m) },
+        logger: silentEmailLogger,
+        env: ENV,
+      });
+      try {
+        await provider.send(message);
+      } catch {
+        // Some notices are gated off at send time (an unapproved notice); the gate is not this test's subject.
+        expect(mails).toEqual([]);
+        return;
+      }
+      const mail = mails[0]!;
+      const { subject, text } = renderMail(message);
+      expect(mail.text).toBe(text);
+      expect(mail.subject).toBe(subject);
+      expect(mail.html).toBe(brandedHtmlFromText({ subject, text }));
+      expect(mail.from).toBe("from" in message ? message.from : "hello@customerready.example");
+      expect(mail.replyTo).toBe("replyTo" in message ? message.replyTo : undefined);
+      if (message.template === "quarterly_call") expect(mail.attachments?.[0]?.filename).toBe("quarterly-call.ics");
+      else expect(mail.attachments).toBeUndefined();
+    });
+  }
+});
+
+describe("issue #126: the fake outbox keeps the html, except where the body is withheld", () => {
+  it("writes html for a magic link and none for lead_received", () => {
+    const dir = mkdtempSync(join(tmpdir(), "outbox-126-"));
+    try {
+      const fixtures = new Map(brandedMailFixtures());
+      const magic = JSON.parse(readFileSync(writeOutbox(fixtures.get("magic_link")!, { dir }), "utf8"));
+      expect(magic.html).toBe(renderMailHtml(fixtures.get("magic_link")!));
+      const lead = JSON.parse(readFileSync(writeOutbox(fixtures.get("lead_received")!, { dir }), "utf8"));
+      expect(lead.html).toBeUndefined();
+      expect(JSON.stringify(lead)).not.toContain("Sam");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

@@ -34,6 +34,7 @@
  * put in an error, never echoed.
  */
 
+import { brandedHtmlFromText } from "@/lib/email-chrome";
 import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
@@ -159,6 +160,11 @@ export interface SmtpMail {
   readonly to: string;
   readonly subject: string;
   readonly text: string;
+  /**
+   * Issue #126: the branded HTML alternative, derived from `text` by
+   * `renderMailHtml`. `text` stays the plain-text part, byte for byte.
+   */
+  readonly html?: string;
   readonly replyTo?: string;
   /** Issue #70: the quarterly call's calendar file. nodemailer takes this shape as is. */
   readonly attachments?: Array<{ readonly filename: string; readonly content: string; readonly contentType: string }>;
@@ -226,6 +232,16 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "ops_alert":
       return renderOpsAlert(message.data);
   }
+}
+
+/**
+ * Issue #126: the HTML alternative for any message, every template and every
+ * ops alert alike. Built from `renderMail`'s own subject and text, escaped,
+ * inside the CustomerReady chrome (`@/lib/email-chrome`). It adds no words
+ * to the body and the text part is untouched.
+ */
+export function renderMailHtml(message: EmailMessage): string {
+  return brandedHtmlFromText(renderMail(message));
 }
 
 /**
@@ -489,6 +505,7 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
       }
 
       const { subject, text } = renderMail(message);
+      const html = brandedHtmlFromText({ subject, text });
       const replyTo = "replyTo" in message ? message.replyTo : undefined;
       // Issue #70: the Command service email names its own sender, which `sendProblemOf` held to
       // COMMAND_SUPPORT_ADDRESS above; every other template goes from the configured address.
@@ -497,7 +514,7 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
         message.template === "quarterly_call"
           ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
           : undefined;
-      const mail: SmtpMail = { from, to, subject, text, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+      const mail: SmtpMail = { from, to, subject, text, html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
 
       for (let attempt = 1; ; attempt += 1) {
         try {
