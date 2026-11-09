@@ -29,7 +29,7 @@ export interface ConnectDeps {
 
 export type ConnectResult =
   | { ok: true; connection: GbpConnection; grantIds: string[] }
-  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" };
+  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" | "location_taken" };
 
 /**
  * The callback step: exchange the code, encrypt the refresh token, record one
@@ -57,8 +57,10 @@ export async function finishConnect(
   if (!(deps.enabled ?? GBP_ENABLED)) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
   const now = deps.now?.() ?? new Date();
-  const existing = await deps.store.connections(args.tenantSlug);
-  if (existing.some((c) => c.ref.locationId === args.ref.locationId && !c.revokedAt)) return { ok: false, reason: "already_connected" };
+  // One live connection per Google location across every tenant (0046,
+  // keeper review item 1). Checked before any call to Google.
+  const holder = await deps.store.liveConnectionForLocation(args.ref.locationId);
+  if (holder) return { ok: false, reason: holder.tenantSlug === args.tenantSlug ? "already_connected" : "location_taken" };
 
   let tokens;
   try {

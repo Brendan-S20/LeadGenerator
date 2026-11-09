@@ -77,6 +77,8 @@ export interface CachedReview extends GbpReview {
 export interface GbpStore {
   saveConnection(row: Omit<GbpConnection, "id" | "revokedAt" | "lastSyncedAt" | "snapshotFetchedAt" | keyof GbpSyncSnapshot>): Promise<GbpConnection>;
   connections(tenantSlug: string): Promise<GbpConnection[]>;
+  /** The live connection for a Google location, whichever tenant holds it. 0046: at most one. */
+  liveConnectionForLocation(locationId: string): Promise<GbpConnection | null>;
   markSynced(connectionId: string, at: Date, snapshot: GbpSyncSnapshot): Promise<void>;
   /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
@@ -122,9 +124,10 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
 
   return {
     async saveConnection(row) {
-      // One live row per location: a reconnect follows a revoke.
+      // One live row per Google location across every tenant, as 0046's
+      // gbp_connections_live_location index holds: a reconnect follows a revoke.
       for (const c of connections.values()) {
-        if (c.tenantSlug === row.tenantSlug && c.ref.locationId === row.ref.locationId && !c.revokedAt) {
+        if (c.ref.locationId === row.ref.locationId && !c.revokedAt) {
           throw new Error("an active connection for this location already exists");
         }
       }
@@ -134,6 +137,9 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     },
     async connections(tenantSlug) {
       return [...connections.values()].filter((c) => c.tenantSlug === tenantSlug);
+    },
+    async liveConnectionForLocation(locationId) {
+      return [...connections.values()].find((c) => c.ref.locationId === locationId && !c.revokedAt) ?? null;
     },
     async markSynced(id, at, snapshot) {
       update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });

@@ -54,6 +54,15 @@
 --   5. the revoke and grant changes (service_role only);
 --   6. the SECURITY DEFINER purge_gbp_content, which deletes reviews.
 --
+-- KEEPER REVIEW, 2026-11-09 (PASS WITH CONDITIONS), applied in this file:
+--   1. at most one live connection per Google location across ALL tenants,
+--      so two tenants can never cache the same location's reviews (reviews.id
+--      is Google's review id and is a global key);
+--   2. a review's tenant always matches its connection's tenant (composite
+--      foreign key on (connection_id, tenant_id));
+--   3. purge_gbp_content runs with search_path '' and names public.* objects;
+--   4. the DOWN block restores the grants and policies this file removes.
+--
 -- MIRROR RELATIONSHIP. Column names follow src/app/_lib/gbp/store.ts, and
 -- src/app/_lib/gbp/migration.test.ts checks this file against it.
 --
@@ -99,7 +108,10 @@ alter table gbp_connections add constraint gbp_connections_snapshot_dated check 
   or (new_review_uri is null and maps_uri is null and average_rating is null and total_review_count is null)
 );
 
-create unique index gbp_connections_live_location on gbp_connections (tenant_id, location_id) where revoked_at is null;
+-- One live connection per Google location, whichever tenant holds it.
+create unique index gbp_connections_live_location on gbp_connections (location_id) where revoked_at is null;
+-- The target of reviews' composite foreign key.
+alter table gbp_connections add constraint gbp_connections_id_tenant_key unique (id, tenant_id);
 create index gbp_connections_tenant_idx on gbp_connections (tenant_id);
 
 comment on table gbp_connections is
@@ -112,8 +124,12 @@ alter type action_class add value if not exists 'site_reviews';
 -- ------------------------------------------------------------------ reviews
 
 alter table reviews
-  add column connection_id uuid not null references gbp_connections(id) on delete cascade,
+  add column connection_id uuid not null,
   add column owner_reply text check (owner_reply is null or length(owner_reply) <= 4096);
+
+-- A review belongs to one connection, and its tenant is that connection's tenant.
+alter table reviews add constraint reviews_connection_tenant_fkey
+  foreign key (connection_id, tenant_id) references gbp_connections (id, tenant_id) on delete cascade;
 
 create index reviews_connection_idx on reviews (connection_id, created_at_google desc);
 create index reviews_fetched_idx on reviews (fetched_at);
@@ -131,7 +147,7 @@ create or replace function public.purge_gbp_content(p_cutoff timestamptz)
 returns integer
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   removed integer;
@@ -145,9 +161,9 @@ begin
   if p_cutoff > now() - interval '1 day' then
     raise exception 'purge_gbp_content: p_cutoff must be at least 1 day ago';
   end if;
-  delete from reviews where fetched_at < p_cutoff;
+  delete from public.reviews where fetched_at < p_cutoff;
   get diagnostics removed = row_count;
-  update gbp_connections
+  update public.gbp_connections
      set snapshot_fetched_at = null, new_review_uri = null, maps_uri = null, average_rating = null, total_review_count = null
    where snapshot_fetched_at < p_cutoff;
   return removed;
@@ -163,17 +179,26 @@ grant execute on function public.purge_gbp_content(timestamptz) to service_role;
 
 -- DOWN (by hand), only while both tables are still empty. Postgres cannot drop
 -- an enum value: 'site_reviews' stays in action_class, unused, unless the type
--- is rebuilt, which no down here attempts.
+-- is rebuilt, which no down here attempts. Every other change above is
+-- reversed, grants and policies included: before this file, anon,
+-- authenticated and service_role held all privileges on both tables
+-- (Supabase's default privileges; measured on scratch Postgres 16) and both
+-- carried 0001's tenant_scoped policy. Each line below starting "--   " is
+-- one line of the down script; migration.test.ts extracts and checks it.
 --   drop function if exists public.purge_gbp_content(timestamptz);
---   drop index if exists reviews_fetched_idx, reviews_connection_idx;
---   alter table reviews drop column owner_reply, drop column connection_id;
---   drop index if exists gbp_connections_tenant_idx, gbp_connections_live_location;
---   alter table gbp_connections drop constraint gbp_connections_snapshot_dated;
---   alter table gbp_connections drop column total_review_count, drop column average_rating, drop column snapshot_fetched_at,
+--   drop index if exists public.reviews_fetched_idx, public.reviews_connection_idx;
+--   alter table public.reviews drop constraint reviews_connection_tenant_fkey;
+--   alter table public.reviews drop column owner_reply, drop column connection_id;
+--   drop index if exists public.gbp_connections_tenant_idx, public.gbp_connections_live_location;
+--   alter table public.gbp_connections drop constraint gbp_connections_id_tenant_key;
+--   alter table public.gbp_connections drop constraint gbp_connections_snapshot_dated;
+--   alter table public.gbp_connections drop column total_review_count, drop column average_rating, drop column snapshot_fetched_at,
 --     drop column maps_uri, drop column new_review_uri,
 --     drop constraint gbp_connections_location_id_check, drop constraint gbp_connections_account_id_check;
---   alter table gbp_connections drop constraint gbp_connections_pkey;
---   alter table gbp_connections drop column id;
---   alter table gbp_connections add constraint gbp_connections_pkey primary key (tenant_id);
---   create policy tenant_scoped on gbp_connections for all using (owns_tenant(tenant_id)) with check (owns_tenant(tenant_id));
---   create policy tenant_scoped on reviews for all using (owns_tenant(tenant_id)) with check (owns_tenant(tenant_id));
+--   alter table public.gbp_connections drop constraint gbp_connections_pkey;
+--   alter table public.gbp_connections drop column id;
+--   alter table public.gbp_connections add constraint gbp_connections_pkey primary key (tenant_id);
+--   comment on table public.gbp_connections is null;
+--   grant all on public.gbp_connections, public.reviews to anon, authenticated, service_role;
+--   create policy tenant_scoped on public.gbp_connections for all using (public.owns_tenant(tenant_id)) with check (public.owns_tenant(tenant_id));
+--   create policy tenant_scoped on public.reviews for all using (public.owns_tenant(tenant_id)) with check (public.owns_tenant(tenant_id));

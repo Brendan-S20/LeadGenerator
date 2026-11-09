@@ -90,4 +90,17 @@ describe("Business Profile connect and disconnect (issue #64)", () => {
     expect(result).toEqual({ ok: true, revoked: 1, googleAnswered: false });
     expect((await store.connections(SLUG))[0]!.revokedAt).not.toBeNull();
   });
+
+  it("refuses a location another tenant holds live, before any call to Google (keeper item 1)", async () => {
+    const store = memoryGbpStore();
+    const first = await finishConnect(connectArgs, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(first.ok).toBe(true);
+    const auth = googleAuth();
+    const other = await finishConnect({ ...connectArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: auth.fetchImpl });
+    expect(other).toEqual({ ok: false, reason: "location_taken" });
+    expect(auth.calls).toHaveLength(0);
+    await disconnect(SLUG, { store, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    const after = await finishConnect({ ...connectArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl });
+    expect(after.ok).toBe(true);
+  });
 });

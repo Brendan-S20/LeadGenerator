@@ -15,11 +15,21 @@ separate wait.
 
 ## Decision
 1. **One connection per location** (issue #71). 0046 gives `gbp_connections` an id key and at most one
-   live row per (tenant, location). A reconnect after a disconnect is a new row; the old one stays as
-   history with `revoked_at` set.
+   live row per Google location across all tenants (`unique (location_id) where revoked_at is null`),
+   so two tenants can never cache the same location's reviews under Google's global review ids. A
+   connect for a location another tenant holds is refused as `location_taken`, before any call to
+   Google. A reconnect after a disconnect is a new row; the old one stays as history with `revoked_at`.
+1a. **A review's tenant is its connection's tenant.** `reviews (connection_id, tenant_id)` references
+   `gbp_connections (id, tenant_id)` through a composite foreign key, backed by
+   `unique (id, tenant_id)` on the connections table.
 2. **Service role only.** 0001's `tenant_scoped` policy let an owner's session read and write
    `gbp_connections`, refresh token ciphertext included, and `reviews`. 0046 drops it on both. The app
-   reads them on the server.
+   reads them on the server. The security-definer `purge_gbp_content` runs with `search_path = ''`, names
+   every table as `public.*`, and only service_role may execute it. 0046's DOWN block restores exactly
+   what was there before (all privileges for anon, authenticated and service_role from Supabase's default
+   privileges, and both `tenant_scoped` policies), proven on scratch Postgres 16 by a down and up cycle.
+   `GBP_ENABLED` and every entry point's `enabled` option are tests-only; `flag-guard.test.ts` fails if a
+   production caller passes `enabled`.
 3. **Refresh tokens are AES-256-GCM** under `GBP_TOKEN_ENCRYPTION_KEY`, versioned so a key rotation can
    add version 2. No token, code or response body reaches an error message.
 4. **A sync writes three fields only: phone, hours and the website link.** Categories and the service
