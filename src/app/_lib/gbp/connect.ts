@@ -31,11 +31,39 @@ export interface ConnectDeps {
   readonly tokenKey: Buffer;
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => Date;
+  /** Where a refused connect is recorded. Identifiers only, never a token or code. Defaults to `defaultConnectLog`. */
+  readonly log?: (event: ConnectRefusalLog) => void;
 }
 
-export type ConnectResult =
-  | { ok: true; connection: GbpConnection; grantIds: string[] }
-  | { ok: false; reason: "disabled" | "copy_not_approved" | "google_refused" | "already_connected" | "location_taken" | "location_not_accessible" };
+export type ConnectRefusal =
+  | "disabled"
+  | "copy_not_approved"
+  | "google_refused"
+  | "already_connected"
+  | "location_taken"
+  | "location_not_accessible"
+  | "account_not_accessible"
+  | "account_mismatch";
+
+export type ConnectResult = { ok: true; connection: GbpConnection; grantIds: string[] } | { ok: false; reason: ConnectRefusal };
+
+/**
+ * One refused connect after Google issued a token. `revoked` says whether the
+ * best-effort revoke at Google answered: false means a token may still be live
+ * at Google until it expires or the owner removes the app, and ops should know.
+ */
+export interface ConnectRefusalLog {
+  readonly event: "gbp.connect.refused";
+  readonly tenantSlug: string;
+  readonly accountId: string;
+  readonly locationId: string;
+  readonly reason: ConnectRefusal;
+  readonly revoked: boolean;
+}
+
+export function defaultConnectLog(event: ConnectRefusalLog): void {
+  console.warn(JSON.stringify(event));
+}
 
 /**
  * The callback step: exchange the code, encrypt the refresh token, record one
@@ -76,19 +104,52 @@ export async function finishConnect(
     throw e;
   }
 
-  // Keeper item 5 (PR #147): the location the caller names must be one this
-  // token can reach, read with the token just issued. A grant covers every
-  // location the signing user manages, so the ref is never trusted from the
-  // request alone. Nothing is stored and no grant is written on refusal.
-  const gbp = (deps.gbpFor ?? ((token: string) => httpGbpProvider({ accessToken: async () => token, fetchImpl: deps.fetchImpl })))(tokens.accessToken);
+  // Keeper item 5 (PR #147) and its follow-up: the location and the account the
+  // caller names must both be ones this token can reach, read with the token
+  // just issued, and the location must be filed under that account. A grant
+  // covers every location the signing user manages, so the ref is never trusted
+  // from the request alone. On refusal nothing is stored, no grant is written,
+  // and the token Google just issued is revoked, best effort, and logged.
+  const issued = tokens;
+  const refuse = async (reason: ConnectRefusal): Promise<ConnectResult> => {
+    let revoked = false;
+    try {
+      await revokeToken(issued.refreshToken, { fetchImpl: deps.fetchImpl });
+      revoked = true;
+    } catch {
+      // Best effort: the refusal stands either way, and the log says so.
+    }
+    try {
+      (deps.log ?? defaultConnectLog)({
+        event: "gbp.connect.refused",
+        tenantSlug: args.tenantSlug,
+        accountId: args.ref.accountId,
+        locationId: args.ref.locationId,
+        reason,
+        revoked,
+      });
+    } catch {
+      // A failing logger never turns a refusal into a crash.
+    }
+    return { ok: false, reason };
+  };
+  const refusable = (e: unknown) => e instanceof GbpError && (e.kind === "not_found" || e.kind === "unauthorized" || e.kind === "invalid_request");
+
+  const gbp = (deps.gbpFor ?? ((token: string) => httpGbpProvider({ accessToken: async () => token, fetchImpl: deps.fetchImpl })))(issued.accessToken);
   try {
     await gbp.getLocation(args.ref);
   } catch (e) {
-    if (e instanceof GbpError && (e.kind === "not_found" || e.kind === "unauthorized" || e.kind === "invalid_request")) {
-      return { ok: false, reason: "location_not_accessible" };
-    }
+    if (refusable(e)) return refuse("location_not_accessible");
     throw e;
   }
+  let held: boolean;
+  try {
+    held = await gbp.accountHoldsLocation(args.ref);
+  } catch (e) {
+    if (refusable(e)) return refuse("account_not_accessible");
+    throw e;
+  }
+  if (!held) return refuse("account_mismatch");
 
   const grantIds: string[] = [];
   const ticked = GBP_CONNECT_CLASSES.filter((cls) => args.classes.includes(cls));

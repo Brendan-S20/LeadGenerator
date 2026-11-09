@@ -143,6 +143,12 @@ export interface GbpProvider {
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */
   listSuggestedEdits(ref: GbpLocationRef): Promise<Array<{ field: string }>>;
+  /**
+   * Whether this token's account `ref.accountId` holds location `ref.locationId`,
+   * read from the account's own location list. A location readable by id alone
+   * proves nothing about the account it is filed under.
+   */
+  accountHoldsLocation(ref: GbpLocationRef): Promise<boolean>;
 }
 
 export interface DomainProvider {

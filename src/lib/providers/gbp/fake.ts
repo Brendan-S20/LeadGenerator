@@ -92,6 +92,14 @@ export function fakeGbpProvider(
         ...(hours ? { hours } : {}),
       });
     },
+    async accountHoldsLocation(ref) {
+      if (pending) {
+        const kind = pending;
+        pending = null;
+        throw new GbpError(kind, `fake failure: ${kind}`);
+      }
+      return locations.has(key(ref));
+    },
     async listSuggestedEdits(ref) {
       gate(ref);
       return (suggested.get(key(ref)) ?? []).map((field) => ({ field }));

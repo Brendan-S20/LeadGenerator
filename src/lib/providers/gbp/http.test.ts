@@ -111,6 +111,31 @@ describe("httpGbpProvider (issue #64), mocked Google", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("checks an account's own location list, paging until it finds the location or runs out", async () => {
+    const pages: Record<string, unknown> = {
+      first: { locations: [{ name: "locations/1" }], nextPageToken: "p2" },
+      p2: { locations: [{ name: `locations/${REF.locationId}` }] },
+    };
+    const { gbp, calls } = provider([
+      (c) => {
+        if (!c.url.includes(`/v1/accounts/${REF.accountId}/locations?`)) return undefined;
+        const token = new URL(c.url).searchParams.get("pageToken");
+        return { status: 200, body: pages[token ?? "first"] };
+      },
+    ]);
+    expect(await gbp.accountHoldsLocation(REF)).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(new URL(calls[0]!.url).searchParams.get("readMask")).toBe("name");
+    expect(await gbp.accountHoldsLocation({ ...REF, locationId: "777" })).toBe(false);
+  });
+
+  it("maps an account the token cannot see to unauthorized, and refuses a bad id before any request", async () => {
+    const { gbp, calls } = provider([() => ({ status: 403, body: {} })]);
+    await expect(gbp.accountHoldsLocation(REF)).rejects.toSatisfy(fails("unauthorized"));
+    await expect(gbp.accountHoldsLocation({ accountId: "x", locationId: "1" })).rejects.toSatisfy(fails("invalid_request"));
+    expect(calls).toHaveLength(1);
+  });
+
   it("reads Google's suggested edits as field names for a person to review (INV-3)", async () => {
     const { gbp } = provider([(c) => (c.url.includes(":getGoogleUpdated") ? { status: 200, body: { location: {}, diffMask: "phoneNumbers,regularHours" } } : undefined)]);
     expect(await gbp.listSuggestedEdits(REF)).toEqual([{ field: "phoneNumbers" }, { field: "regularHours" }]);

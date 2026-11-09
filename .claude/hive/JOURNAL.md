@@ -3713,3 +3713,8 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - `flag-guard.test.ts`: no production caller passes `enabled`; definitions only fall back to `GBP_ENABLED` (false).
 - Verified on scratch PG16: all migrations up, every fix probed, DOWN extracted from the file and run, schema then identical to a build without 0046 (grants, policies, columns, constraints, indexes), up again, probes again. tsc clean; gbp suites green. ADR-0045 items 1, 1a, 2 updated. Nothing applied to any real database.
 - Keeper item 5 (partial): finishConnect now reads the named location with the newly issued token and refuses `location_not_accessible` before any grant or row is written. The owner-token breadth (manager model or ADR plus INV-5 amendment) stays open for Brendan; GBP_ENABLED stays false.
+### 2026-11-09, Keeper's three non-blocking GBP follow-ups after #147 (branch claude/gbp-keeper-followups)
+- flag-guard.test.ts now also holds `gbpFor`: no production caller passes it, connect.ts only falls back to the live adapter, the flag check comes first, and with the flag off a swapped adapter is never built.
+- finishConnect revokes the token Google just issued, best effort, on every refusal after the code exchange, and logs `gbp.connect.refused` with identifiers only (`revoked` says whether Google answered). A throwing logger never crashes a refusal.
+- finishConnect checks the account too: the location must be in `accounts/{a}/locations` read with the issued token (new provider method `accountHoldsLocation`, up to 10 pages of 100). New refusals `account_not_accessible` and `account_mismatch`.
+- No migration. GBP_ENABLED false. Verified: tsc clean; gbp suites green; 8 new tests fail on main d6a7883.
