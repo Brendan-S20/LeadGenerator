@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { SAMPLE_FORM_NOTE, SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { SAMPLE_FIXTURES, TEST_SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
+import { SAMPLE_REVIEWS_LEAD, SAMPLE_REVIEWS_TEXT } from "@/lib/render/html";
 import { GET, generateStaticParams } from "./[slug]/[[...path]]/route";
 import { SAMPLE_BAR_HTML, sampleFormProblems } from "./_lib/document";
 
@@ -26,8 +27,11 @@ const DEMOS = [
   { slug: "halvernook-heating-cooling", name: "Halvernook Heating and Cooling", town: "Halvernook", region: "VT", pack: "trades_emergency", phone: "(802) 555-0183", tel: "tel:+18025550183", email: "service@example.com" },
 ] as const;
 
-const SAMPLE_REVIEWS =
-  "<p><strong>Reviews (coming soon).</strong> This business is made up, so it has no reviews. When a real business connects its Google Business Profile, its Google reviews will show here.</p>";
+/**
+ * The sample reviews placeholder, from the renderer's own constants so a
+ * re-worded plate (issue #144) moves this test with it.
+ */
+const SAMPLE_REVIEWS = `<p><strong>${SAMPLE_REVIEWS_LEAD}</strong> ${SAMPLE_REVIEWS_TEXT}</p>`;
 
 function readJson(rel: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(FIXTURES, rel), "utf8")) as Record<string, unknown>;
