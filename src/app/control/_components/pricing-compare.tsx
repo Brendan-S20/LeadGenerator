@@ -9,6 +9,7 @@ import {
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+import { TIER_NOT_FOR_SALE } from "./tier-ladder";
 
 /**
  * The landing band's full comparison table and pricing questions, under the
@@ -43,7 +44,7 @@ export function PricingCompare({
                   <span className="pc-plan-name">{tier.name}</span>
                   <span className="pc-plan-price">${tier.priceUsd}/mo</span>
                   <span className={tier.available ? "pc-status pc-status-open" : "pc-status"}>
-                    {tier.available ? openLabel : "Coming soon"}
+                    {tier.available ? openLabel : TIER_NOT_FOR_SALE}
                   </span>
                 </th>
               ))}
