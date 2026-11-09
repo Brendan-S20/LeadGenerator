@@ -176,8 +176,10 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "A site written from the facts you confirm, hosted by us.",
     leadIn: null,
     features: [
-      // Issue #26: the waitlist form builds nothing, so no visitor sees a preview before paying yet.
-      { text: "Preview of your finished site before you pay", key: true, notBuilt: true },
+      // Issue #139: shipped. A plan is chosen only on /account for a claimed site, reached from its preview
+      // link, and checkout waits on the owner confirming its facts. "Finished" came off: the public render
+      // the owner reviews before publishing opens only after purchase (ADR-0034 decision 3).
+      { text: "See your site before you pay", key: true },
       { text: "Written only from facts you confirm", key: true, liveWhen: "fact_confirm" },
       { text: pageCapFeature("foundation"), key: true },
       // Issue #53 (Brendan, 2026-10-18): own domain, tap-to-call bar, quote form, request list, photos and
@@ -446,7 +448,8 @@ export const PRICING_PAGE = {
     },
     {
       q: "Do I see the site before I pay?",
-      a: "That is the plan. When we open, you will see your site before you pay.",
+      // Issue #139: true today. Checkout needs a site already built and its facts confirmed.
+      a: "Yes. We build your site first. You look at it and check its facts before you choose a plan.",
     },
     {
       q: "Is there a setup fee or a contract?",
@@ -465,7 +468,7 @@ export const PRICING_PAGE = {
           label: "Town pages",
           cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
         },
-        { label: "Preview of your finished site before you pay", cells: all, notBuilt: true },
+        { label: "See your site before you pay", cells: all },
         { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
         // Issue #53: the five unbuilt Foundation items came off with their card lines. Each row was `cells: all`.
         { label: "Hosting and SSL", cells: all },

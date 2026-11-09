@@ -9,12 +9,11 @@ import { FEATURE_CONDITIONS, TIER_LINEUPS } from "./copy";
  * or waits on a condition that is false today (issue #66: the gallery is built
  * and waits on `photo_links`, so it still holds Growth back).
  *
- * Foundation predates the rule with one such item, named here by its text so
- * that any new unbuilt Foundation item still fails. It comes off this list in
- * the commit that builds it or takes it off the card (#26, #53).
+ * Foundation predated the rule with one such item, the preview line. Issue
+ * #139 found it shipped and took it off this list; any new unbuilt item fails.
  */
 const KNOWN_BEFORE_THE_RULE: Readonly<Record<TierId, readonly string[]>> = {
-  foundation: ["Preview of your finished site before you pay"],
+  foundation: [],
   growth: [],
   command: [],
 };
