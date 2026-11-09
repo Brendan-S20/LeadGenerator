@@ -55,6 +55,40 @@ describe("0044_business_locations.sql", () => {
     expect(CODE).toContain("location_events is append-only");
   });
 
+  it("revokes everything from public, anon and authenticated, and grants service_role only what it needs, as 0042 and 0043", () => {
+    expect(CODE).toContain("revoke all on table business_locations, location_events from public, anon, authenticated, service_role;");
+    expect(CODE).toContain("grant select, insert, update on table business_locations to service_role;");
+    expect(CODE).toContain("grant select, insert on table location_events to service_role;");
+    expect(CODE).toContain("revoke all on function business_locations_guard(), location_events_append_only() from public, anon, authenticated;");
+    expect(CODE).toContain("grant execute on function business_locations_guard(), location_events_append_only() to service_role;");
+    expect(CODE).not.toMatch(/grant [^;]*\bto\s+(public|anon|authenticated)\b/i);
+    expect(CODE).not.toMatch(/grant [^;]*delete[^;]*on table location_events/i);
+  });
+
+  it("the backfill skips exactly the rows the header's dry-run count counts, and filters every length CHECK", () => {
+    const filter = /from business_facts f\s+where ([\s\S]+?);/.exec(CODE)?.[1];
+    const count = /select count\(\*\) from business_facts f where not \(([\s\S]+?)\);/.exec(
+      SQL.split("\n")
+        .filter((l) => l.startsWith("--"))
+        .map((l) => l.replace(/^--\s?/, ""))
+        .join("\n"),
+    )?.[1];
+    const words = (s: string | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
+    expect(filter).toBeDefined();
+    expect(words(count)).toBe(words(filter));
+    for (const bound of [
+      "length(btrim(f.city)) between 1 and 80",
+      "length(btrim(f.region)) between 2 and 40",
+      "length(btrim(f.phone)) between 7 and 32",
+      "length(btrim(f.display_name)) between 1 and 120",
+      "length(btrim(f.street)) <= 200",
+    ]) {
+      expect(filter, bound).toContain(bound);
+    }
+    expect(CODE).toContain("between 1 and 80),");
+    expect(CODE).toContain("left(btrim(regexp_replace(lower(f.city)");
+  });
+
   it("backfills one confirmed position-1 location per tenant with facts, from business_facts", () => {
     expect(CODE).toMatch(/insert into business_locations \([\s\S]+?\)\s+select[\s\S]+?from business_facts f/);
     expect(CODE).toMatch(/select\s+f\.tenant_id,\s+1,/);

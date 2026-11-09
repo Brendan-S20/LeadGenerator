@@ -17,6 +17,16 @@
 --                         same shape of record fact_attestations keeps for the
 --                         single set of facts today.
 --
+-- DRY RUN. Before applying, count the business_facts rows the backfill skips.
+-- Each skipped tenant keeps rendering from business_facts as today:
+--
+--   select count(*) from business_facts f where not (
+--     f.city is not null and length(btrim(f.city)) between 1 and 80
+--     and f.region is not null and length(btrim(f.region)) between 2 and 40
+--     and f.phone is not null and length(btrim(f.phone)) between 7 and 32
+--     and length(btrim(f.display_name)) between 1 and 120
+--     and (f.street is null or length(btrim(f.street)) <= 200));
+--
 -- BACKFILL. Every tenant with a business_facts row gets exactly one location,
 -- position 1, status confirmed, copied from that row (its NAP was already
 -- confirmed through the existing step), with one 'backfill' event. A tenant
@@ -43,9 +53,13 @@
 -- per location is #64's migration, reviewed by the compliance officer.
 -- business_facts is read, never altered.
 --
--- ACCESS: RLS on both tables with the owns_tenant policy, as 0042 and 0043.
--- location_events gets select and insert only. Application access goes
--- through the service-role db provider (ADR-0017). No anon access.
+-- ACCESS, as 0042 and 0043: every privilege on both tables and both functions
+-- is revoked from public, anon and authenticated; service_role gets select,
+-- insert and update on business_locations (a removal is a status, never a
+-- delete), select and insert on location_events, and execute on the two
+-- trigger functions. RLS is on both tables with the owns_tenant policy as a
+-- second lock. Application access goes through the service-role db provider
+-- (ADR-0017). No public, anon or authenticated table access.
 --
 -- DOWN (by hand):
 --   drop table location_events, business_locations;
@@ -165,12 +179,21 @@ create policy tenant_scoped on business_locations for all
 create policy tenant_scoped_read on location_events for select using (owns_tenant(tenant_id));
 create policy tenant_scoped_insert on location_events for insert with check (owns_tenant(tenant_id));
 
+revoke all on table business_locations, location_events from public, anon, authenticated, service_role;
+grant select, insert, update on table business_locations to service_role;
+grant select, insert on table location_events to service_role;
+revoke all on function business_locations_guard(), location_events_append_only() from public, anon, authenticated;
+grant execute on function business_locations_guard(), location_events_append_only() to service_role;
+
 -- ------------------------------------------------------------ backfill
 
 -- One location per tenant that has confirmed facts. A row missing a city,
--- region or phone cannot satisfy the NOT NULL columns, so it is skipped and
--- keeps rendering from business_facts as today; the count query in the PR's
--- dry-run steps shows how many that is before anything is committed.
+-- region or phone, or holding a value longer than its CHECK allows, is skipped
+-- and keeps rendering from business_facts as today; the DRY RUN count in the
+-- header shows how many that is before anything is committed. The filter below
+-- and that count are the same predicate. A ZIP that does not match the
+-- postal_code CHECK is stored as null rather than skipping the tenant, and the
+-- slug is cut to 60 characters, so neither can fail the insert.
 insert into business_locations (
   tenant_id, position, slug, display_name, service_area_only, street, city, region, postal_code,
   phone, hours, service_area, services, status, confirmed_by, confirmed_at
@@ -178,8 +201,8 @@ insert into business_locations (
 select
   f.tenant_id,
   1,
-  coalesce(nullif(btrim(regexp_replace(lower(f.city), '[^a-z0-9]+', '-', 'g'), '-'), ''), 'main'),
-  f.display_name,
+  coalesce(nullif(btrim(left(btrim(regexp_replace(lower(f.city), '[^a-z0-9]+', '-', 'g'), '-'), 60), '-'), ''), 'main'),
+  btrim(f.display_name),
   f.street is null or btrim(f.street) = '',
   nullif(btrim(f.street), ''),
   btrim(f.city),
@@ -193,9 +216,11 @@ select
   coalesce(f.confirmed_by, 'backfill:0044'),
   f.confirmed_at
 from business_facts f
-where f.city is not null and btrim(f.city) <> ''
-  and f.region is not null and length(btrim(f.region)) >= 2
-  and f.phone is not null and length(btrim(f.phone)) >= 7;
+where f.city is not null and length(btrim(f.city)) between 1 and 80
+  and f.region is not null and length(btrim(f.region)) between 2 and 40
+  and f.phone is not null and length(btrim(f.phone)) between 7 and 32
+  and length(btrim(f.display_name)) between 1 and 120
+  and (f.street is null or length(btrim(f.street)) <= 200);
 
 insert into location_events (tenant_id, location_id, kind, actor)
 select l.tenant_id, l.id, 'backfill', 'backfill:0044' from business_locations l;
