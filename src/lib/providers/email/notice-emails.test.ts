@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createTransport } from "nodemailer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withCompanyFooterText } from "@/lib/email-chrome";
 import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
@@ -151,7 +152,7 @@ describe("over SMTP", () => {
     const { provider, mails, sent } = smtp();
     await provider.send(rebuilt());
     await provider.send(canceled(true));
-    expect(mails[0]).toEqual({ from: { name: "Team from CustomerReady", address: "hello@customerready.example" }, to: "owner@alpha.example", subject: SUBJECT, text: TEXT, html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO });
+    expect(mails[0]).toEqual({ from: { name: "Team from CustomerReady", address: "hello@customerready.example" }, to: "owner@alpha.example", subject: SUBJECT, text: withCompanyFooterText(TEXT), html: expect.stringContaining("<!doctype html>"), replyTo: REPLY_TO });
     expect(mails[1]!.subject).toBe(`[TEST] ${SUBJECT}`);
     expect(sent[0]!.replyTo).toEqual([{ address: REPLY_TO, name: "" }]);
   });
@@ -213,6 +214,6 @@ describe("operator cancel site_line branches (INV-28 ruling 2026-09-27 item 3)",
       await provider.send(message);
     }
     expect(outbox().map((r) => (r.data as { site: { case: string } }).site.case).sort()).toEqual(["offline_now", "stays_up_until", "up"]);
-    expect(mails.map((m) => m.text)).toEqual([TEXT, TEXT, TEXT]);
+    expect(mails.map((m) => m.text)).toEqual([TEXT, TEXT, TEXT].map(withCompanyFooterText));
   });
 });

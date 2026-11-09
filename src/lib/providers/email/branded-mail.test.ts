@@ -22,7 +22,7 @@ import { composeSiteRebuiltEmail } from "@/app/_lib/sites/rebuilt-notice";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { TIERS, type Tier } from "@/lib/providers/billing";
 import { buildLeadReceivedEmail } from "./lead-received";
-import { brandedHtmlFromText, escapeHtml } from "@/lib/email-chrome";
+import { brandedHtmlFromText, companyFooterHtml, companyFooterText, escapeHtml, withCompanyFooterText } from "@/lib/email-chrome";
 import { silentEmailLogger } from "./log";
 import { writeOutbox } from "./outbox";
 import { renderMail, renderMailHtml, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
@@ -295,6 +295,14 @@ describe("issue #126: every transactional email carries a plain-text part and a 
       expect(html).toContain("background:#122019");
       expect(html).toContain('alt="CustomerReady"');
       expect(html).toContain(`mailto:${CONTACT_INBOX}`);
+      // 2026-11-09: the company signature block closes every message, with no personal name.
+      expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
+      expect(html).toContain("Websites for local trade businesses");
+      expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
+      expect(html).toContain("The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864");
+      expect(html).not.toContain(".webp");
+      expect(html).toContain(companyFooterHtml());
+      expect(companyFooterHtml()).not.toMatch(/Brendan|Founder/);
       expect(html).not.toMatch(/<script/i);
       // Each line of the text appears in the HTML, escaped.
       for (const line of text.split("\n").filter((l) => l.trim() !== "")) expect(html).toContain(escapeHtml(line.split("https://")[0]!));
@@ -333,7 +341,12 @@ describe("issue #126: over SMTP, text unchanged, html added, headers and attachm
       }
       const mail = mails[0]!;
       const { subject, text } = renderMail(message);
-      expect(mail.text).toBe(text);
+      // The template's text, byte for byte, then the company block in words.
+      expect(mail.text).toBe(withCompanyFooterText(text));
+      expect(mail.text.startsWith(text.replace(/\s+$/, ""))).toBe(true);
+      expect(mail.text.trimEnd().endsWith(companyFooterText())).toBe(true);
+      expect(mail.text).toContain(`Email: ${CONTACT_INBOX}`);
+      expect(companyFooterText()).not.toMatch(/Brendan|Founder/);
       expect(mail.subject).toBe(subject);
       expect(mail.html).toBe(brandedHtmlFromText({ subject, text }));
       expect(mail.from).toEqual({ name: "Team from CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });

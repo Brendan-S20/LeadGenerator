@@ -4,7 +4,9 @@
  * The text part, subject, sender, footer and headers are pinned in
  * `__snapshots__/branded-html.test.ts.snap`, written from base `main`
  * (1ccc1ad) BEFORE the HTML was restyled, so a pass proves they are
- * byte-identical to base.
+ * byte-identical to base. One deliberate change since: on 2026-11-09 the text
+ * part gained the company footer block (`companyFooterText`) after the
+ * unchanged legal footer, and the snapshot was rewritten for that alone.
  */
 
 import { createHmac } from "node:crypto";
@@ -58,6 +60,9 @@ describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM f
       expect(m.html).toContain("background:#122019");
       expect(m.html).toContain('alt="CustomerReady"');
       expect(m.html).toContain(`mailto:${CONTACT_INBOX}`);
+      expect(m.html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
+      expect(m.html).toContain("The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864");
+      expect(m.text).toContain("Websites for local trade businesses");
       const esc = (v: string) => v.replace(/&/g, "&amp;");
       const order = [
         esc(m.footer.adDisclosure),

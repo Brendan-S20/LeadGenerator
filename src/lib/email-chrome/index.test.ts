@@ -3,7 +3,16 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
-import { brandedHtmlFromText, emailShell, escapeHtml, lineToHtml, textToHtml } from "./index";
+import {
+  brandedHtmlFromText,
+  companyFooterHtml,
+  companyFooterText,
+  emailShell,
+  escapeHtml,
+  lineToHtml,
+  textToHtml,
+  withCompanyFooterText,
+} from "./index";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -41,7 +50,7 @@ describe("email chrome: escaping", () => {
     expect(html).toContain('href="https://ok.example/?a=1&amp;b="');
     // Every tag in the output is one the shell itself writes.
     const tags = new Set([...html.matchAll(/<([a-z]+)[\s>]/gi)].map((m) => m[1]!.toLowerCase()));
-    expect([...tags].sort()).toEqual(["a", "body", "br", "head", "html", "img", "meta", "p", "table", "td", "title", "tr"]);
+    expect([...tags].sort()).toEqual(["a", "body", "br", "div", "head", "html", "img", "meta", "p", "table", "td", "title", "tr"]);
   });
 
   it("links only http(s) runs and leaves trailing sentence punctuation outside the link", () => {
@@ -70,13 +79,50 @@ describe("email chrome: words in, the same words out", () => {
     expect(html).not.toMatch(/\u2014/);
   });
 
-  it("the support line is the KK10-C1 constant, and there is no fallback when it is null", () => {
-    expect(emailShell({ title: "T", bodyHtml: "", supportAddress: null })).not.toContain("mailto:");
+  it("the support address is the KK10-C1 constant, imported, never spelled here, and shown once", () => {
     expect(readFileSync(join(HERE, "index.ts"), "utf8")).not.toContain(CONTACT_INBOX);
+    const html = emailShell({ title: "T", bodyHtml: "" });
+    expect(html.split(`mailto:${CONTACT_INBOX}`).length - 1).toBe(1);
   });
 
   it("refuses an asset origin that is not https", () => {
     expect(() => emailShell({ title: "T", bodyHtml: "", assetOrigin: "http://x.example" })).toThrow();
     expect(() => emailShell({ title: "T", bodyHtml: "", assetOrigin: 'https://x.example"><script>' })).toThrow();
+  });
+});
+
+describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)", () => {
+  const LEGAL = "The North Consulting LLC, 2222 West Grand River Avenue, Ste A, Okemos, MI 48864";
+
+  it("carries the PNG logo, brand, tagline, support, web and legal line, and no personal name", () => {
+    const html = companyFooterHtml();
+    expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png" width="176" height="58" alt="CustomerReady"');
+    expect(html).toContain('<a href="https://customerready.app" style="text-decoration:none"><img');
+    expect(html).toContain(">CustomerReady</td>");
+    expect(html).toContain(">Websites for local trade businesses</td>");
+    expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
+    expect(html).toContain('>customerready.app</a>');
+    expect(html).toContain("color:#0f766e");
+    expect(html).toContain(`CustomerReady is a product of<br>${LEGAL}`);
+    expect(html).not.toMatch(/Brendan|Founder|Schmidt/);
+    expect(html).not.toMatch(/\.webp|display:\s*(flex|grid)|\u2014/);
+  });
+
+  it("is in every shell, after the caller's footer markup, at the given asset origin", () => {
+    const html = emailShell({ title: "T", bodyHtml: "<p>b</p>", footerHtml: "<p>LEGAL</p>", assetOrigin: "https://cdn.example" });
+    expect(html).toContain(companyFooterHtml({ assetOrigin: "https://cdn.example" }));
+    expect(html.indexOf("<p>LEGAL</p>")).toBeLessThan(html.indexOf("Websites for local trade businesses"));
+    expect(brandedHtmlFromText({ subject: "S", text: "Hi." })).toContain(companyFooterHtml());
+  });
+
+  it("has a plain-text twin, appended once", () => {
+    const block = companyFooterText();
+    expect(block).toBe(
+      ["-- ", "CustomerReady", "Websites for local trade businesses", `Email: ${CONTACT_INBOX}`, "Web: https://customerready.app", "", "CustomerReady is a product of", LEGAL].join("\n"),
+    );
+    const once = withCompanyFooterText("Hello.\n");
+    expect(once).toBe(`Hello.\n\n${block}\n`);
+    expect(withCompanyFooterText(once)).toBe(once);
+    expect(block).not.toMatch(/Brendan|Founder|\u2014/);
   });
 });

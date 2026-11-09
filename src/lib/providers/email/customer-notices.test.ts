@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { withCompanyFooterText } from "@/lib/email-chrome";
 import { tierById } from "@/lib/providers/billing";
 import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
@@ -248,7 +249,7 @@ describe("the customer's own three notices carry payload copy", () => {
       "[TEST] Your CustomerReady plan is canceled",
       "Your CustomerReady sign-in link",
     ]);
-    expect(wire[0]?.text).toBe("Thanks. Here's your receipt.");
+    expect(wire[0]?.text).toBe(withCompanyFooterText("Thanks. Here's your receipt."));
     expect(wire[0]?.replyTo).toBeUndefined();
     expect(wire[1]?.replyTo).toBe(REPLY_TO);
     expect(wire[2]?.replyTo).toBeUndefined();
