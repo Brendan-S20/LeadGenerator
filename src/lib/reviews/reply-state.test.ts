@@ -21,6 +21,7 @@ const OWNER: ReplyActor = { kind: "owner", userId: "user-1" };
 const SYSTEM: ReplyActor = { kind: "system" };
 const NOW = new Date("2026-11-09T12:00:00Z");
 const REVIEW: ReviewForReply = { reviewId: "rev-1", tenantId: "t1", reviewerDisplayName: "Dana Kowalski" };
+const REF = { accountId: "111", locationId: "222" };
 const GOOD = "Thanks, Dana. We're glad the new water heater is working well.";
 
 function drafted(text = GOOD): ReviewReply {
@@ -189,9 +190,9 @@ describe("publishApprovedReply (fake provider, no Google calls)", () => {
   it("posts the approved text under the reviews grant and records the action", async () => {
     const { gbp, consent } = setup(grant);
     const reply = approveDraft(drafted(), OWNER, NOW);
-    const out = await publishApprovedReply({ reply, locationId: "loc-1", gbp, consent, now: NOW });
+    const out = await publishApprovedReply({ reply, ref: REF, gbp, consent, now: NOW });
     expect(gbp.replyToReview).toHaveBeenCalledOnce();
-    expect(gbp.replyToReview).toHaveBeenCalledWith({ locationId: "loc-1", reviewId: "rev-1", body: GOOD, consentGrantId: "grant-r" });
+    expect(gbp.replyToReview).toHaveBeenCalledWith({ ref: REF, reviewId: "rev-1", body: GOOD, consentGrantId: "grant-r" });
     expect(consent.liveGrant).toHaveBeenCalledWith("t1", "reviews");
     expect(consent.recordAction).toHaveBeenCalledWith(
       expect.objectContaining({ tenantId: "t1", consentGrantId: "grant-r", class: "reviews", action: "replyToReview", target: "rev-1" }),
@@ -202,7 +203,7 @@ describe("publishApprovedReply (fake provider, no Google calls)", () => {
   it("never calls Google or the consent store for an unapproved reply", async () => {
     const { gbp, consent } = setup(grant);
     for (const reply of [drafted(), skipDraft(drafted(), OWNER)]) {
-      await expect(publishApprovedReply({ reply, locationId: "loc-1", gbp, consent, now: NOW })).rejects.toBeInstanceOf(ReplyStateError);
+      await expect(publishApprovedReply({ reply, ref: REF, gbp, consent, now: NOW })).rejects.toBeInstanceOf(ReplyStateError);
     }
     expect(gbp.replyToReview).not.toHaveBeenCalled();
     expect(consent.liveGrant).not.toHaveBeenCalled();
@@ -212,7 +213,7 @@ describe("publishApprovedReply (fake provider, no Google calls)", () => {
   it("refuses without a live reviews grant, even when approved", async () => {
     const { gbp, consent } = setup(null);
     const reply = approveDraft(drafted(), OWNER, NOW);
-    await expect(publishApprovedReply({ reply, locationId: "loc-1", gbp, consent, now: NOW })).rejects.toBeInstanceOf(ConsentError);
+    await expect(publishApprovedReply({ reply, ref: REF, gbp, consent, now: NOW })).rejects.toBeInstanceOf(ConsentError);
     expect(gbp.replyToReview).not.toHaveBeenCalled();
   });
 
@@ -220,7 +221,7 @@ describe("publishApprovedReply (fake provider, no Google calls)", () => {
     const { gbp, consent } = setup(grant);
     gbp.replyToReview.mockRejectedValueOnce(new Error("503"));
     const reply = approveDraft(drafted(), OWNER, NOW);
-    await expect(publishApprovedReply({ reply, locationId: "loc-1", gbp, consent, now: NOW })).rejects.toThrow("503");
+    await expect(publishApprovedReply({ reply, ref: REF, gbp, consent, now: NOW })).rejects.toThrow("503");
     expect(consent.recordAction).not.toHaveBeenCalled();
     expect(reply.status).toBe("approved");
   });

@@ -1,8 +1,8 @@
-# ADR-0044: Review replies post only the exact text the owner approved
+# ADR-0046: Review replies post only the exact text the owner approved
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration, approval: visual).
 - Date: 2026-11-09
-- Related: issue #69, issue #64, ADR-0004, INV-1, INV-2, INV-4, INV-6, INV-9.
+- Related: issue #69, issue #64, ADR-0004, ADR-0045 (draft PR #147), INV-1, INV-2, INV-4, INV-6, INV-9.
 
 ## Context
 Command promises drafted replies to the owner's Google reviews. A reply posts under the owner's
