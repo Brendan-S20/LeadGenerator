@@ -1,4 +1,4 @@
-# ADR-0046: Review replies post only the exact text the owner approved
+# ADR-0047: Review replies post only the exact text the owner approved
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration, approval: visual).
 - Date: 2026-11-09
