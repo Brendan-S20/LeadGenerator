@@ -39,9 +39,20 @@
 -- that policy on both. RLS stays on with no policy, so only service_role (which
 -- bypasses RLS) reads or writes. The app reads them server side only.
 --
--- NUMBERING. Open drafts claim 0044 (#146, business_locations) and 0045 (#149,
--- directory_listings). This file depends on neither and applies with or
--- without them; renumber at merge if the order changes.
+-- NUMBERING. As of 2026-11-09 open drafts hold 0044 (#146, business_locations)
+-- and 0048 (#149, directory_listings); this PR's ADR is ADR-0045. This file
+-- depends on neither migration and applies with or without them; renumber at
+-- merge if the order changes.
+--
+-- NEEDS BRENDAN'S EXPLICIT PROD OK FOR EACH OF (Product review, 94ca5ae):
+--   1. swapping gbp_connections' primary key from tenant_id to id;
+--   2. reviews.connection_id NOT NULL (the guard refuses unless both tables
+--      are empty);
+--   3. ALTER TYPE action_class ADD VALUE 'site_reviews', which Postgres
+--      cannot undo;
+--   4. dropping the tenant_scoped RLS policies on gbp_connections and reviews;
+--   5. the revoke and grant changes (service_role only);
+--   6. the SECURITY DEFINER purge_gbp_content, which deletes reviews.
 --
 -- MIRROR RELATIONSHIP. Column names follow src/app/_lib/gbp/store.ts, and
 -- src/app/_lib/gbp/migration.test.ts checks this file against it.

@@ -1,4 +1,4 @@
-# ADR-0046: Business Profile connection, profile sync and live Google reviews, built dark
+# ADR-0045: Business Profile connection, profile sync and live Google reviews, built dark
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration,
   approval: visual). Migration 0046 is NOT applied. `GBP_ENABLED` is false.
