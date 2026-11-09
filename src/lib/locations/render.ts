@@ -42,7 +42,7 @@ const DAY_SCHEMA: Record<string, string> = {
 export function openingHoursSpecification(hours: Record<string, string> | undefined): Array<Record<string, string>> {
   if (!hours) return [];
   const out: Array<Record<string, string>> = [];
-  const range = /^(\d{1,2}):(\d{2})\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})$/i;
+  const range = /^(\d{1,2}):(\d{2})\s*(?:-|\u2013|to)\s*(\d{1,2}):(\d{2})$/i;
   for (const [day, value] of hoursInWeekOrder(hours)) {
     const dayOfWeek = DAY_SCHEMA[day.toLowerCase().slice(0, 3)];
     if (!dayOfWeek) continue;
