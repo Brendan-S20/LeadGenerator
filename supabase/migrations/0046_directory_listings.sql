@@ -1,7 +1,9 @@
--- 0045: directory_listings, an owner's opt-in to the CustomerReady pro directory (issue #125, ADR-0045).
+-- 0046: directory_listings, an owner's opt-in to the CustomerReady pro directory (issue #125, ADR-0046).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
--- it is applied by hand after a BEGIN ... ROLLBACK dry run. It assumes draft
--- #146 (0044_business_locations) merges first; it reads nothing 0044 adds.
+-- it is applied by hand after a BEGIN ... ROLLBACK dry run, only on Brendan's
+-- explicit OK. It assumes drafts #146 (0044_business_locations) and #147
+-- (0045_gbp_connections_per_location) take the two numbers before it; it
+-- reads nothing either adds.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.
@@ -60,10 +62,10 @@
 do $$
 begin
   if to_regclass('public.tenants') is null then
-    raise exception '0045: tenants not found';
+    raise exception '0046: tenants not found';
   end if;
   if to_regclass('public.directory_listings') is not null then
-    raise exception '0045: directory_listings already exists';
+    raise exception '0046: directory_listings already exists';
   end if;
 end $$;
 
@@ -90,37 +92,37 @@ as $$
 begin
   if tg_op = 'INSERT' then
     if new.withdrawn_at is not null then
-      raise exception '0045: a new listing is opted in';
+      raise exception '0046: a new listing is opted in';
     end if;
     return new;
   end if;
   if new.tenant_id <> old.tenant_id then
-    raise exception '0045: tenant_id never changes';
+    raise exception '0046: tenant_id never changes';
   end if;
   if old.published_at is not null and new.published_at is distinct from old.published_at then
-    raise exception '0045: published_at is set once';
+    raise exception '0046: published_at is set once';
   end if;
   if old.withdrawn_at is null and new.withdrawn_at is not null then
     -- Withdrawing: nothing else changes.
     if new.trade <> old.trade or new.statement <> old.statement or new.opted_in_by <> old.opted_in_by
        or new.opted_in_at <> old.opted_in_at then
-      raise exception '0045: a withdrawal changes nothing else';
+      raise exception '0046: a withdrawal changes nothing else';
     end if;
     return new;
   end if;
   if old.withdrawn_at is not null and new.withdrawn_at is null then
     -- Opting in again: a new agreement, after the withdrawal.
     if new.opted_in_at <= old.withdrawn_at then
-      raise exception '0045: opting in again needs a new opted_in_at';
+      raise exception '0046: opting in again needs a new opted_in_at';
     end if;
     return new;
   end if;
   if old.withdrawn_at is not null then
-    raise exception '0045: a withdrawn listing changes only by opting in again';
+    raise exception '0046: a withdrawn listing changes only by opting in again';
   end if;
   -- Opted in and staying opted in: only the trade and published_at may change.
   if new.statement <> old.statement or new.opted_in_by <> old.opted_in_by or new.opted_in_at <> old.opted_in_at then
-    raise exception '0045: while opted in only the trade may change';
+    raise exception '0046: while opted in only the trade may change';
   end if;
   return new;
 end $$;
@@ -141,6 +143,6 @@ do $$
 begin
   if has_table_privilege('anon', 'public.directory_listings', 'SELECT')
      or has_table_privilege('authenticated', 'public.directory_listings', 'SELECT') then
-    raise exception '0045: directory_listings is readable by a client role';
+    raise exception '0046: directory_listings is readable by a client role';
   end if;
 end $$;

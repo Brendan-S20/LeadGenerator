@@ -5,21 +5,22 @@ import { DIRECTORY_ACTOR_MAX, DIRECTORY_LISTINGS_TABLE, DIRECTORY_STATEMENT_MAX,
 import { DIRECTORY_TRADE_IDS } from "@/app/_lib/directory/trades";
 
 /**
- * Migration 0045 (issue #125) against the adapter's table name and limits,
+ * Migration 0046 (issue #125) against the adapter's table name and limits,
  * the way review-customers-migration.test.ts checks 0042. The file's shape,
  * without a database: it is not applied anywhere.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0045_directory_listings.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0046_directory_listings.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
 
-describe("0045_directory_listings.sql", () => {
-  it("is the only 0045, says it is not applied, and names the issue", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0045_"))).toEqual(["0045_directory_listings.sql"]);
-    expect(SQL).toMatch(/^-- 0045: /);
+describe("0046_directory_listings.sql", () => {
+  it("is the only 0046, says it is not applied, and names the issue", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0046_"))).toEqual(["0046_directory_listings.sql"]);
+    expect(SQL).toMatch(/^-- 0046: /);
+    expect(SQL).toMatch(/explicit OK/);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #125/);
     expect(SQL).toMatch(/BEGIN \.\.\. ROLLBACK dry run/);
@@ -27,8 +28,8 @@ describe("0045_directory_listings.sql", () => {
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
   });
 
-  it("this PR adds no 0046 or later migration (Phase 2 owns them)", () => {
-    expect(readdirSync(DIR).filter((f) => /^(004[6-9]|00[5-9]\d)_/.test(f))).toEqual([]);
+  it("leaves 0045 to #147 and adds no 0045 of its own", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0045_") && f.includes("directory"))).toEqual([]);
   });
 
   it("creates the adapter's table, keyed by tenant, and alters no other table", () => {

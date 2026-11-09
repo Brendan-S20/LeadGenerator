@@ -7,7 +7,7 @@ import { DIRECTORY_BASE_PATH } from "./brand";
 import { citySlug, directoryTrade } from "./trades";
 
 /**
- * Issue #125, ADR-0045: a directory profile, built from the tenant's confirmed
+ * Issue #125, ADR-0046: a directory profile, built from the tenant's confirmed
  * facts (business_facts) and nothing else (ADR-0003, INV-9). Photos are not
  * shown in Phase 1: only owner uploads or generated images may be, and the
  * gallery read is not wired here yet.

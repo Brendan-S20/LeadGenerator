@@ -3,7 +3,7 @@ import type { DirectoryCandidate, DirectoryStore } from "@/lib/providers/db/dire
 import { isDirectoryTrade } from "./trades";
 
 /**
- * Issue #125, ADR-0045: who the directory lists. One rule, read on every
+ * Issue #125, ADR-0046: who the directory lists. One rule, read on every
  * request with nothing cached, so an opt-out or a plan change takes the
  * profile down on the next request (Product: within one business day; this
  * is immediate):

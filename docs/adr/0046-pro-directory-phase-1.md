@@ -1,11 +1,12 @@
-# ADR-0045: The pro directory lists opted-in customers with an active plan and a public site, from confirmed facts only
+# ADR-0046: The pro directory lists opted-in customers with an active plan and a public site, from confirmed facts only
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: migration, approval: visual).
-  Migration 0045 is NOT APPLIED. `DIRECTORY_LIVE` and `DIRECTORY_INDEXABLE` are false.
+  Migration 0046 is NOT APPLIED. `DIRECTORY_LIVE` and `DIRECTORY_INDEXABLE` are false.
 - Date: 2026-11-09
 - Related: issue #125 (Phase 1), ADR-0003, ADR-0011, ADR-0017, ADR-0034, INV-4, INV-6, INV-9, INV-15.
-- Numbering: draft PRs #143 and #146 both add an ADR 0044. This record takes 0045, the next free
-  number, so it collides with neither; one of those two still has to move to 0046 when they merge.
+- Numbering: open drafts hold ADR 0044 twice (#143 and #146) and ADR 0045 (#147), and #147 holds
+  migration 0045. This record and its migration take 0046 (Product review on #149, 2026-11-09). The
+  second of #143 and #146 to merge still has to renumber its ADR, to 0047 or the next free number.
 
 ## Context
 Product wants a consumer directory where people find local trade businesses. Only CustomerReady
@@ -15,7 +16,7 @@ data model, the owner's opt-in, search and profiles. Reviews, the quote form, re
 accounts are later phases.
 
 ## Decision
-1. **Data (0045).** One table, `directory_listings`, keyed by tenant: the trade the owner chose,
+1. **Data (0046).** One table, `directory_listings`, keyed by tenant: the trade the owner chose,
    the exact statement the owner agreed to, who agreed, when, and when they withdrew. A guard holds
    the rules: a new row is opted in, a withdrawal changes nothing else, opting in again is a new
    agreement dated after the withdrawal, and `published_at` is set once. RLS with `owns_tenant`,
@@ -51,7 +52,7 @@ accounts are later phases.
 - Search reads every opted-in row per request (capped at 2000) and filters in code. Fine for
   launch volume; a SQL search function is the next step if the directory grows.
 - Multi-location search waits on #146 (`business_locations`).
-- Turning on `DIRECTORY_LIVE` needs Brendan's visual Ready on the screenshots, migration 0045
+- Turning on `DIRECTORY_LIVE` needs Brendan's visual Ready on the screenshots, migration 0046
   applied after a dry run, and the directory terms and review policy (Phase 3).
 - Trade and city pages are not in the sitemap yet: listing them needs a data read the sitemap
   does not make today.

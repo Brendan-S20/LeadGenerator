@@ -3,7 +3,7 @@ import { memoryDirectory, type DirectoryStore } from "@/lib/providers/db/directo
 import { postgresDirectory } from "@/lib/providers/db/directory-postgres";
 
 /**
- * Issue #125: the directory store for this process. Postgres mode reads 0045
+ * Issue #125: the directory store for this process. Postgres mode reads 0046
  * through the service role. Files mode gets an empty in-memory store: no
  * tenant is ever public in files mode, so it would list nobody anyway.
  */
