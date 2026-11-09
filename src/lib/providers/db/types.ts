@@ -2094,6 +2094,12 @@ export interface OwnerGalleryTable {
   setOrder(slug: string, ids: readonly string[], act: OwnerGalleryAct): Promise<boolean>;
   /** Takes one pair off. The photos stay approved and kept. False when the pair is not this tenant's. */
   remove(slug: string, id: string): Promise<boolean>;
+  /**
+   * The operator's read (issue #66, /ops/gallery): every tenant's pairs, by
+   * slug, then display order. Captions and media ids only, no customer
+   * contact. Fenced (ADR-0017): only src/app/_lib/ops/owner-gallery.ts calls it.
+   */
+  listForOps(): Promise<OwnerGalleryPairRow[]>;
 }
 
 // ------------------------------------------------------ review request customers (0042)

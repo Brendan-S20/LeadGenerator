@@ -1,0 +1,351 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`issue #126: every transactional text part is byte-identical to base > lead_received: subject and text unchanged 1`] = `
+{
+  "subject": "New quote request from your website",
+  "text": "This came from the quote form on your website.
+
+Alpha Roofing & Sons <Est. 1998> got this request.
+
+Name: Sam <script>alert(1)</script>
+Phone: (313) 555-0100
+Email: sam@example[.]com
+Town or ZIP: 48226
+What do you need?
+> Leak over the porch.
+> Can you come Friday? Price & time?
+
+If you reply to this email, your reply goes to the email address they gave.
+
+See your requests in your account:
+https://customerready.app/account",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > magic_link: subject and text unchanged 1`] = `
+{
+  "subject": "Your CustomerReady sign-in link",
+  "text": "Hi,
+
+Tap this link to sign in to Alpha Roofing & Sons <Est. 1998>'s CustomerReady account:
+
+https://customerready.app/auth/verify?token=abc123&next=%2Faccount
+
+It works once and expires in 15 minutes. If you didn't ask for this, ignore it. Nothing happens.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:action_log_unnotified: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 1 action_log row unnotified past 36 hours",
+  "text": "1 action_log row still have no owner notice (notified_at is empty) 36 or more hours after the action. The oldest is 58 hours old. INV-2 requires the owner's notice within 48 hours. It is listed below.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+action_log id | tenant | class | performed at (UTC)
+5b0a7c1e-2d3f-4a5b-8c6d-7e8f9a0b1c2d | alpha-roofing | site_photos | 2026-11-02T15:00:00.000Z
+
+This alert does not notify any owner and never sets notified_at.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:duplicate_checkout: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: a second paid checkout for alpha-roofing (TEST)",
+  "text": "A second checkout for alpha-roofing was paid while its plan was active or past due. The webhook did not apply it, so the plan did not change, but Stripe took the payment and started a second subscription.
+
+Tenant: alpha-roofing
+Plan's checkout session (keep): cs_test_plan
+Second checkout session (refund and cancel): cs_test_dup
+Stripe event: evt_1
+Mode: TEST
+Found at 2026-11-02T15:00:00.000Z.
+
+Brendan acts on this in the Stripe dashboard: refund the second payment in full and cancel the second subscription now. Canceling it cannot touch the real plan. Steps: docs/12-go-live.md, section 5a, A duplicate purchase.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:intake_purge_unfinished: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: the request purge did not run",
+  "text": "The daily purge of home page waitlist requests and start form requests did not finish. The database does not let the app delete these requests yet. Migration 0034_intake_retention.sql is not applied, so the purge refused to start and deleted nothing. A request is deleted 180 days after it is sent, unless the sender became a customer.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+This alert names no business and no requester.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:intake_received: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady: new start form request from Alpha Roofing & Sons <Est. 1998>",
+  "text": "A business sent the start form. The request is saved.
+
+Business: Alpha Roofing & Sons <Est. 1998>
+Trade: Roofing
+Where: Detroit, MI
+Received at 2026-11-02T15:00:00.000Z.
+
+Read it and reply from the intake list: https://customerready.app/ops/intake
+
+This email leaves out the phone number, email address and license number. They are in the intake list.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:lead_purge_unfinished: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 3 quote requests past the purge date",
+  "text": "The daily purge of quote requests finished, and requests past their purge date are still stored. 3 quote requests are at or past the purge date. A request is deleted 180 days after it arrives, or 30 days after the business's plan ends, whichever is first.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+The ops dashboard shows the same counts. This alert names no business and no requester.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:owner_ledger_unfinished: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 1 site version with owner photo changes unlogged past 36 hours",
+  "text": "1 served site version put owner photos up or took them down, and has photo ids that no action_log row names, 36 or more hours after the version finished. The oldest is 40 hours old. Until the rows exist no owner notice can go, and INV-2 requires it within 48 hours. It is listed below.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+tenant | site version | finished at (UTC) | unlogged photo ids
+alpha-roofing | 9d8c7b6a-5f4e-4d3c-8b2a-1f0e9d8c7b6a | 2026-11-02T15:00:00.000Z | 2
+
+The ops dashboard's needs-attention lists each one with the command that finishes it.
+This alert does not notify any owner and never sets notified_at.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:production_error: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: a receipt email did not send",
+  "text": "In production, a receipt email did not send.
+
+Route: /api/stripe/webhook
+Tenant: alpha-roofing
+Error: EmailError
+When: Nov 2, 2026, 10:00:00 AM EST
+
+This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > photo_link: subject and text unchanged 1`] = `
+{
+  "subject": "Photos for your site",
+  "text": "Hi, here's the link to send photos for Alpha Roofing & Sons <Est. 1998>'s site from your phone:
+
+https://customerready.app/photos/upload?t=tok_abc
+
+Every photo you send us stays yours, and nothing goes up until I've looked at it.
+
+Brendan
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > photos_up: subject and text unchanged 1`] = `
+{
+  "subject": "Photos on your site: 3 up, 1 off",
+  "text": "Hi, 3 of your photos are up on Alpha Roofing & Sons <Est. 1998>'s site now, and 1 is off:
+
+https://alpha-roofing.customerready.app/
+
+If you want any photo taken down, now or later, reply to this email and tell us which one.
+
+Brendan
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > preview_link: subject and text unchanged 1`] = `
+{
+  "subject": "Your CustomerReady preview for Alpha Roofing & Sons <Est. 1998>",
+  "text": "Hi Dana,
+
+You asked us to build a website for Alpha Roofing & Sons <Est. 1998>. Here is a preview of it:
+
+https://customerready.app/p/alpha-roofing?t=tok_1234567890
+
+This link works for 30 days, and nothing is charged. Search engines are told not to list the site we build for you.
+
+If a fact on it is wrong, reply to this email and tell us.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > quarterly_call: subject and text unchanged 1`] = `
+{
+  "subject": "Quarterly call booked: Tuesday, November 10 at 2:00 PM EST",
+  "text": "Your quarterly call for Alpha Roofing & Sons <Est. 1998> is booked for Tuesday, November 10 at 2:00 PM EST. It runs 30 minutes.
+
+We will call the phone number on your site. The calendar file attached adds the call to your calendar.
+
+Questions? Reply to this email or write to support@customerready.app.
+
+CustomerReady, a product of The North",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > quarterly_refresh: subject and text unchanged 1`] = `
+{
+  "subject": "Your seasonal site refresh is live: Alpha Roofing & Sons <Est. 1998>",
+  "text": "We refreshed the site for Alpha Roofing & Sons <Est. 1998> for the season. Here is what changed:
+
+- New winter hero photo
+- Updated service area
+
+See it here: https://alpha-roofing.customerready.app/
+
+Want something different? Reply to this email or write to support@customerready.app.
+
+CustomerReady, a product of The North",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > receipt: subject and text unchanged 1`] = `
+{
+  "subject": "Your CustomerReady receipt",
+  "text": "Hi,
+
+Thanks. Here's your receipt.
+
+CustomerReady fee: $149/mo, Foundation plan. Month to month. Cancel anytime.
+
+Paid $89.00 on Sunday, November 1.
+
+Next charge: Tuesday, December 1.
+
+A Google Business Profile is free to create and manage yourself. This fee is for the site, the writing, and the hosting, not for the profile itself.
+
+Cancel any time from your account page. No fee, no notice period.
+
+https://customerready.app/account
+
+If we register a domain for you, it goes in your name, not ours.
+
+Your site:
+
+https://alpha-roofing.customerready.app/
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > site_rebuilt: subject and text unchanged 1`] = `
+{
+  "subject": "We rebuilt your website",
+  "text": "Hi,
+
+We rebuilt Alpha Roofing & Sons <Est. 1998>'s website on Sunday, November 1. It passed our checks, and it has replaced the old version:
+
+https://alpha-roofing.customerready.app/
+
+The colors and fonts are the same. Other parts may be different, like the wording and the photos.
+
+Your plan and your bill did not change. You don't need to do anything.
+
+If something looks wrong, reply to this email and tell us what you see.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > stock_photo_removed: subject and text unchanged 1`] = `
+{
+  "subject": "We took a photo off your website",
+  "text": "Hi,
+
+We took a photo off Alpha Roofing & Sons <Est. 1998>'s website on Sunday, November 1.
+
+It was the wide photo near the bottom of your home page.
+
+It was a stock photo we added, not one you sent us.
+
+We got a request about the rights to it, so we took it down.
+
+We did not put another photo in its place.
+
+Your site:
+
+https://alpha-roofing.customerready.app/
+
+Your plan and your bill did not change.
+
+If anyone contacts you about this photo, reply to this email and tell us.
+
+If you have a question, reply to this email.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > subscription_canceled: subject and text unchanged 1`] = `
+{
+  "subject": "[TEST] Your CustomerReady plan is canceled",
+  "text": "Hi,
+
+You canceled Alpha Roofing & Sons <Est. 1998>'s Starter plan on Sunday, November 1. No fee, no notice period.
+
+Your plan ends on Tuesday, December 1. You won't be charged after that.
+
+Your site stays up until Thursday, December 31.
+
+Exclusive control of your Google Business Profile comes back to you within 7 business days of your notice. That is Google's rule for anyone who manages a profile for a business, not a favor from us.
+
+The site and the writing are yours. Ask and we export them to you.
+
+To get your export, reply to this email.
+
+This is a test. No real card was ever charged.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > subscription_canceled_by_operator: subject and text unchanged 1`] = `
+{
+  "subject": "[TEST] Your CustomerReady plan is canceled",
+  "text": "Hi,
+
+We canceled Alpha Roofing & Sons <Est. 1998>'s Growth plan on Sunday, November 1 because the payments for it did not go through.
+
+Your plan has ended. You won't be charged again.
+
+Your site is still up. If that changes, we'll email you first.
+
+You can ask us for a copy of your site files.
+
+To get your export, or if this looks wrong, reply to this email.
+
+This is a test. No real card was ever charged.
+
+CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > subscription_paused_by_operator: subject and text unchanged 1`] = `
+{
+  "subject": "Your CustomerReady plan is paused",
+  "text": "Hi,
+
+We paused Alpha Roofing & Sons <Est. 1998>'s Growth plan on Sunday, November 1, as you asked.
+
+You won't be charged for the time it's paused.
+
+Your site stays up while your plan is paused.
+
+Your plan turns back on by itself on Tuesday, December 1. After that, you're charged on your usual billing date again. To turn it back on sooner, reply to this email.
+
+If you have a question, or this looks wrong, reply to this email.
+
+CustomerReady, a product of The North.",
+}
+`;
