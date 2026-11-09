@@ -1,4 +1,4 @@
-# ADR-0046: Business locations for Command multi-location, first slice
+# ADR-0044: Business locations for Command multi-location, first slice
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: migration, approval: billing,
   approval: legal, approval: visual). Migration 0044 is NOT APPLIED.
