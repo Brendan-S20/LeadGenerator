@@ -448,7 +448,9 @@ describe("item 7: the tier ladder", () => {
   it("item 3's account line and the ladder line share their second sentence", () => {
     approved(ACCOUNT_PRIVATE_LINK_LINE);
     expect(ACCOUNT_PRIVATE_LINK_LINE.endsWith("Only people with the link can see it.")).toBe(true);
-    expect(LADDER_LINE.ship.endsWith("Only people with the link can see it.")).toBe(true);
+    // Issue #153: the ladder line opens with the preview link, which carries the shared sentence.
+    expect(LADDER_LINE.ship).toContain("private link. Only people with the link can see it.");
+    expect(LADDER_LINE.ship).not.toMatch(/stays at a private link/i);
   });
 });
 
