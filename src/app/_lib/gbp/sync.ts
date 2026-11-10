@@ -36,7 +36,7 @@ export type ProfileSyncResult =
   | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
 
 /** The store as `withConsent` reads it. Tenant ids here are slugs, as everywhere in the store. */
-function consentStoreOf(store: GbpStore, now: () => Date): ConsentStore & { lastId: () => string | null } {
+export function consentStoreOf(store: GbpStore, now: () => Date): ConsentStore & { lastId: () => string | null } {
   let lastId: string | null = null;
   return {
     lastId: () => lastId,
