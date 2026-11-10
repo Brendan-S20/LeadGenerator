@@ -161,7 +161,8 @@ function Ready({
               autoComplete="tel"
               required
               className="np-input"
-              defaultValue={s ? displayPhone(s.mobile) : view.suggestedMobile ? displayPhone(view.suggestedMobile) : ""}
+              // Never prefilled with the business phone: that is the line calls forward to, not necessarily the owner's mobile.
+              defaultValue={s ? displayPhone(s.mobile) : ""}
             />
           </div>
           <label className="alerts-agree">

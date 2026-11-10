@@ -27,8 +27,6 @@ export type OwnerAlertsView =
       readonly setting: OwnerAlertSetting | null;
       /** The words shown beside the box, as they will be stored. */
       readonly statement: string;
-      /** The owner's business phone, offered as the mobile when nothing is saved. Never pre-ticks the box. */
-      readonly suggestedMobile: string | null;
       /** False until the CustomerReady campaign is approved: the choice is saved, nothing sends. */
       readonly platformReady: boolean;
       /** Growth only: its one tracking number (Command manages its number in the call tracking section). */
@@ -52,7 +50,6 @@ export async function ownerAlertsView(
       kind: "ready",
       setting,
       statement: ownerOptInStatement(),
-      suggestedMobile: toE164(owner.phone ?? null),
       platformReady,
       growthNumber: plan.tier === "growth" ? { number, phoneOnRecord: toE164(owner.phone ?? null) !== null } : null,
     };

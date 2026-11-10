@@ -29,6 +29,8 @@ describe("OwnerAlertsSection", () => {
     expect(html).toContain('name="mobile"');
     expect(html).toMatch(/<input type="checkbox" required="" name="agree" value="yes"\/>/);
     expect(html).not.toMatch(/checked/);
+    // The mobile field is empty: the business phone (the forwarded line) is never offered as the owner's mobile.
+    expect(html).toMatch(/<input id="alerts-mobile"[^>]*value=""/);
     expect(html).toContain(ownerOptInStatement().replace(/&/g, "&amp;"));
     expect(html).toContain("Turn on text alerts");
     expect(html).not.toMatch(TELLS);
