@@ -13,7 +13,7 @@ import {
 } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE } from "./copy";
 import { callTrackingAllows } from "./gate";
-import { passThroughForward } from "./pass-through";
+import { passThroughForward, realBusinessNumber } from "./pass-through";
 import { WEBHOOK_PATH } from "./wiring";
 
 /**
@@ -83,10 +83,12 @@ export async function handleTwilioWebhook(
       const to = field("To");
       const number = isE164(to) ? await store.numberByE164(to) : null;
       if (!number || !callSid) return xml(rejectTwiml());
-      const plan = await (deps.subscription ?? loadSubscription)(number.slug).catch(() => null);
+      const [plan, ownerPhone] = await Promise.all([
+        (deps.subscription ?? loadSubscription)(number.slug).catch(() => null),
+        (deps.ownerPhone ?? defaultOwnerPhone)(number.slug).catch(() => null),
+      ]);
       if (!plan || !callTrackingAllows(plan, deps.live)) {
         // Downgraded, canceled, or unreadable: still put the caller through, untracked.
-        const ownerPhone = await (deps.ownerPhone ?? defaultOwnerPhone)(number.slug).catch(() => null);
         return xml(passThroughForward(number, { from: field("From"), ownerPhone }));
       }
       // A failed log write still forwards: the caller reaching the owner matters more than the row.
@@ -95,7 +97,8 @@ export async function handleTwilioWebhook(
       const callerId: E164 = number.callerIdMode === "caller" && isE164(from) ? from : (number.e164 as E164);
       return xml(
         forwardTwiml({
-          forwardTo: number.forwardTo as E164,
+          // The business's confirmed phone now, so a corrected phone is honored without a new number.
+          forwardTo: realBusinessNumber(number, ownerPhone),
           callerId,
           dialActionUrl: `${deps.origin}${WEBHOOK_PATH}/dial`,
           amdCallbackUrl: `${deps.origin}${WEBHOOK_PATH}/amd`,

@@ -116,6 +116,14 @@ describe("handleTwilioWebhook: a call", () => {
     expect(rows[callSid(3)]).toMatchObject({ status: "missed", durationSeconds: 0 });
   });
 
+  it("a tracked call rings the business's current confirmed phone when it has changed since the number was bought", async () => {
+    const s = await setup();
+    const out = await handleTwilioWebhook("voice", voice(), { ...s.deps, ownerPhone: async () => "(616) 555-0177" });
+    expect(out.body).toContain(">+16165550177</Number>");
+    expect(out.body).toContain("machineDetection");
+    expect(await s.store.calls("alpha")).toHaveLength(1);
+  });
+
   it("a repeated delivery logs the call once", async () => {
     const s = await setup();
     await handleTwilioWebhook("voice", voice(), s.deps);

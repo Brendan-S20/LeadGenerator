@@ -9,12 +9,14 @@ import { CALL_TRACKING_CSS, CallLogTable } from "@/app/control/account/call-trac
  * its recording consent record, and the same call log the owner sees. Times
  * read in the business's zone. No form.
  */
-export function OpsCallTrackingSection({ view, timeZone, live }: { view: OpsCallView; timeZone: string; live: boolean }): ReactElement {
+export function OpsCallTrackingSection({ view, timeZone, live }: { view: OpsCallView; timeZone: string; live: boolean }): ReactElement | null {
+  // Hidden while CALL_TRACKING_LIVE is false: nothing can be bought or logged then, and in
+  // postgres mode the store refuses until 0049 is applied.
+  if (!live) return null;
   return (
     <section className="calls-own" id="calls">
       <style>{CALL_TRACKING_CSS}</style>
       <h2 className="np-h3 ops-sec">Call tracking</h2>
-      {live ? null : <p className="ops-note">CALL_TRACKING_LIVE is false: no number is bought, forwarded or shown on a site.</p>}
       {view.kind === "error" ? (
         <p className="ops-note">Not readable here. Migration 0049 is not applied, or the store failed.</p>
       ) : (
