@@ -73,6 +73,10 @@ import { parseCallFilter } from "@/app/_lib/call-tracking/log";
 import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
 import { CallTrackingSection, callTrackingMessage } from "./call-tracking";
 import { callerIdAction, provisionNumberAction, recordingOffAction, recordingOnAction } from "./call-tracking-actions";
+import { ownerReplyView } from "@/app/_lib/review-replies/owner";
+import { replyMessage } from "@/app/_lib/review-replies/copy";
+import { ReviewRepliesSection } from "./review-replies";
+import { approveReplyAction, saveReplyAction, skipReplyAction, turnOffRepliesAction, turnOnRepliesAction } from "./review-reply-actions";
 import { ownerManagerView, type OwnerManagerView } from "@/app/_lib/gbp/views";
 import { appGbpStore, appManagerInviteEmail } from "@/app/_lib/gbp/wiring";
 import { GbpManagerSection, gbpMessage } from "./gbp-manager";
@@ -96,7 +100,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; gbp?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; gbp?: string; replies?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -198,6 +202,8 @@ export default async function AccountPage({
     .catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
+  // Issue #69: drafted replies to Google reviews, Command only, behind REVIEW_REPLIES_LIVE (false: nothing renders, nothing is read).
+  const replyView = await ownerReplyView(session.slug, subscription).catch(() => null);
   // Issue #70: the named contact and the quarterly call, Command only, behind commandServiceOn (COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE; nothing renders until both are on).
   const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
   // Issue #125: hidden while DIRECTORY_LIVE is false; reads nothing then.
@@ -330,6 +336,16 @@ export default async function AccountPage({
             removeAction={removeReviewCustomerAction}
             cancelReminderAction={cancelReviewReminderAction}
             message={reviewMessage(q)}
+            timeZone={timeZone}
+          />
+          <ReviewRepliesSection
+            view={replyView}
+            saveAction={saveReplyAction}
+            approveAction={approveReplyAction}
+            skipAction={skipReplyAction}
+            turnOnAction={turnOnRepliesAction}
+            turnOffAction={turnOffRepliesAction}
+            message={replyMessage(q.replies)}
             timeZone={timeZone}
           />
           <CommandServiceSection
