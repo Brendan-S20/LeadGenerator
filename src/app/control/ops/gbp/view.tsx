@@ -18,7 +18,7 @@ const CSS = `
 .gbp-ops .gbp-flag.bad{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
 .gbp-ops .gbp-counts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:0;list-style:none}
 .gbp-ops .gbp-counts li{padding:6px 10px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);font-weight:800}
-.gbp-ops code{font-size:12px;word-break:break-all}
+.gbp-ops .gbp-sub{margin-top:4px;font-size:12px;color:var(--np-ink-muted)}
 `;
 
 export const STATE_LABEL: Readonly<Record<OpsManagerRow["state"], string>> = {
@@ -58,35 +58,33 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
             <li>Failing: {view.failing}</li>
             <li>Removal overdue: {view.overdue}</li>
           </ul>
-          <TableRegion id="gbp-invites" note="Failed and overdue rows first. A removal is due seven business days after the owner asked (INV-5).">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">Tenant</th>
-                  <th scope="col">State</th>
-                  <th scope="col">Invited</th>
-                  <th scope="col">Accepted</th>
-                  <th scope="col">Location</th>
-                  <th scope="col">Problem</th>
-                  <th scope="col">Removal due</th>
-                </tr>
-              </thead>
-              <tbody>
-                {view.rows.length === 0 ? (
+          {view.rows.length === 0 ? (
+            <p className="ops-empty">No invitations yet.</p>
+          ) : (
+            <TableRegion id="gbp-invites" note="Failed and overdue rows first. A removal is due seven business days after the owner asked (INV-5).">
+              <table className="ops-table">
+                <thead>
                   <tr>
-                    <td colSpan={7}>No invitations yet.</td>
+                    <th scope="col">Tenant</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Invited</th>
+                    <th scope="col">Accepted</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Problem</th>
+                    <th scope="col">Removal due</th>
                   </tr>
-                ) : (
-                  view.rows.map((r, i) => (
+                </thead>
+                <tbody>
+                  {view.rows.map((r, i) => (
                     <tr key={`${r.tenantSlug}-${i}`}>
-                      <td>{r.tenantSlug}</td>
+                      <td className="ops-mono">{r.tenantSlug}</td>
                       <td>
                         {STATE_LABEL[r.state]}
-                        {r.declineReason ? <div>{r.declineReason}</div> : null}
+                        {r.declineReason ? <div className="gbp-sub">{r.declineReason}</div> : null}
                       </td>
                       <td>{day(r.invitedAt)}</td>
                       <td>{day(r.acceptedAt)}</td>
-                      <td>{r.locationId ? <code>{r.locationId}</code> : ""}</td>
+                      <td className="ops-mono">{r.locationId ?? ""}</td>
                       <td>
                         {r.failure ? (
                           <span className="gbp-flag bad">
@@ -94,15 +92,23 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
                             {r.failureKind ? `: ${r.failureKind}` : ""}
                           </span>
                         ) : null}
-                        {r.failureAt ? <div>{day(r.failureAt)}</div> : null}
+                        {r.failureAt ? <div className="gbp-sub">{day(r.failureAt)}</div> : null}
                       </td>
-                      <td>{r.removalDueBy ? <span className={`gbp-flag${r.removalOverdue ? " bad" : ""}`}>{r.removalOverdue ? `Overdue, ${DUE.format(r.removalDueBy)}` : DUE.format(r.removalDueBy)}</span> : ""}</td>
+                      <td>
+                        {r.removalDueBy ? (
+                          <span className={`gbp-flag${r.removalOverdue ? " bad" : ""}`}>
+                            {r.removalOverdue ? `Overdue, ${DUE.format(r.removalDueBy)}` : DUE.format(r.removalDueBy)}
+                          </span>
+                        ) : (
+                          ""
+                        )}
+                      </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </TableRegion>
+                  ))}
+                </tbody>
+              </table>
+            </TableRegion>
+          )}
         </>
       )}
     </main>
