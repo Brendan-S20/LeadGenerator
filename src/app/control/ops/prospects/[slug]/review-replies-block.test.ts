@@ -18,7 +18,7 @@ describe("ReviewRepliesBlock", () => {
   it("shows our rows read only, with no form, no button, and no review or reviewer name", async () => {
     const { gbpStore, replies, connection } = await connected();
     await draftNewReplies(
-      { connection, tier: "command", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
+      { connection, tier: "command", pack: "trades_replacement", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
       { enabled: true, gbpStore, replies, now: () => NOW },
     );
     const view = await opsReplyView(SLUG, { enabled: true, gbpStore, replies });

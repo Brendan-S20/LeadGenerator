@@ -11,7 +11,8 @@ import { ACCOUNT_URL, connected, NOW, SLUG } from "./testing";
  * digest goes only through the transactional adapter, mocked here.
  */
 
-const ARGS = { tier: "command" as const, businessName: "Woodward Plumbing", services: ["Water heaters"], ownerEmail: "owner@woodwardplumbing.test", accountUrl: ACCOUNT_URL };
+const ENV = { NORTHLIGHT_REPLY_TO: "support@customerready.test" };
+const ARGS = { tier: "command" as const, pack: "trades_replacement" as const, businessName: "Woodward Plumbing", services: ["Water heaters"], ownerEmail: "owner@woodwardplumbing.test", accountUrl: ACCOUNT_URL };
 
 function mockEmail(): TransactionalEmail & { send: ReturnType<typeof vi.fn> } {
   return { kind: "transactional", send: vi.fn(async () => {}) } as TransactionalEmail & { send: ReturnType<typeof vi.fn> };
@@ -31,6 +32,12 @@ describe("draftNewReplies", () => {
   it.each(["growth", "foundation", null] as const)("gives a %s tenant no draft", async (tier) => {
     const { gbpStore, replies, connection } = await connected();
     expect(await draftNewReplies({ ...ARGS, tier, connection }, { enabled: true, gbpStore, replies })).toEqual({ status: "refused", reason: "tier" });
+    expect(await replies.list(SLUG)).toEqual([]);
+  });
+
+  it("gives a health practice no draft (INV-12, compliance C3)", async () => {
+    const { gbpStore, replies, connection } = await connected();
+    expect(await draftNewReplies({ ...ARGS, pack: "medical_dental", connection }, { enabled: true, gbpStore, replies })).toEqual({ status: "refused", reason: "health" });
     expect(await replies.list(SLUG)).toEqual([]);
   });
 
@@ -98,25 +105,26 @@ describe("draftNewReplies", () => {
   it("sends one digest with the count and the account link, and no review text or name", async () => {
     const { gbpStore, replies, connection } = await connected();
     const email = mockEmail();
-    const run = await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email });
+    const run = await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email, env: ENV });
     expect(run).toMatchObject({ digest: { sent: true } });
     expect(email.send).toHaveBeenCalledTimes(1);
     const message = email.send.mock.calls[0]![0] as { to: string; template: string; data: { count: number; text: string; accountUrl: string } };
     expect(message.to).toBe("owner@woodwardplumbing.test");
+    expect((message as unknown as { replyTo: string }).replyTo).toBe("support@customerready.test");
     expect(message.template).toBe("review_reply_drafts");
     expect(message.data.count).toBe(2);
     expect(message.data.text).toContain(ACCOUNT_URL);
     for (const content of ["Dana", "Kowalski", "water heater", "Late by an hour"]) expect(JSON.stringify(message)).not.toContain(content);
 
-    await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email });
+    await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email, env: ENV });
     expect(email.send).toHaveBeenCalledTimes(1);
   });
 
   it("the real transactional adapter refuses the digest while it is unapproved", async () => {
     const { gbpStore, replies, connection } = await connected();
     const logger = vi.fn();
-    const email = fakeTransactionalEmailProvider({ logger, outbox: { dir: "/nonexistent-outbox-never-written" } });
-    const run = await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email });
+    const email = fakeTransactionalEmailProvider({ logger, env: ENV, outbox: { dir: "/nonexistent-outbox-never-written" } });
+    const run = await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email, env: ENV });
     expect(run).toMatchObject({ status: "drafted", digest: { sent: false, reason: "failed" } });
     expect(logger).toHaveBeenCalledWith(expect.objectContaining({ template: "review_reply_drafts", outcome: "failed", errorKind: "notice_unapproved" }));
   });

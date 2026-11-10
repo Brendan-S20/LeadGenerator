@@ -726,8 +726,8 @@ export type EmailMessage =
   | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_call"; readonly data: QuarterlyCallEmailData }
   /** Issue #70: from and reply-to `CONTACT_INBOX` exactly (`./validate.ts`). */
   | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_refresh"; readonly data: QuarterlyRefreshEmailData }
-  /** Issue #69: to the owner's account address; no reply-to. Sends only once `REVIEW_REPLY_DIGEST_APPROVED` (`./review-reply-drafts.ts`). */
-  | { readonly to: string; readonly template: "review_reply_drafts"; readonly data: ReviewReplyDraftsEmailData }
+  /** Issue #69: to the owner's account address; Reply-To is `NORTHLIGHT_REPLY_TO` exactly. Sends only once `REVIEW_REPLY_DIGEST_APPROVED` (`./review-reply-drafts.ts`). */
+  | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_drafts"; readonly data: ReviewReplyDraftsEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -765,6 +765,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "stock_photo_removed",
   "quarterly_call",
   "quarterly_refresh",
+  "review_reply_drafts",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

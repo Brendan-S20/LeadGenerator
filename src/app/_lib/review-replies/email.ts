@@ -1,5 +1,5 @@
 import type { TransactionalEmail } from "@/lib/providers/types";
-import type { EmailMessage } from "@/lib/providers/email/templates";
+import { watchedReplyToOf, type EmailMessage } from "@/lib/providers/email/templates";
 import { REVIEW_REPLY_DIGEST_MAX } from "@/lib/providers/email/review-reply-drafts";
 import { EMAIL_FOOTER } from "../photos/copy";
 import { escapeHtml } from "../photos/html";
@@ -66,10 +66,11 @@ export function renderDigest(input: DigestInput): { subject: string; text: strin
   return { subject, text };
 }
 
-export function digestMessage(args: DigestInput & { readonly to: string; readonly tenantSlug: string }): EmailMessage {
+export function digestMessage(args: DigestInput & { readonly to: string; readonly replyTo: string; readonly tenantSlug: string }): EmailMessage {
   const { subject, text } = renderDigest(args);
   return {
     to: args.to,
+    replyTo: args.replyTo,
     template: "review_reply_drafts",
     data: {
       businessName: plainName(args.businessName),
@@ -82,7 +83,7 @@ export function digestMessage(args: DigestInput & { readonly to: string; readonl
   };
 }
 
-export type DigestResult = { readonly sent: true } | { readonly sent: false; readonly reason: "flag_off" | "no_recipient" | "nothing_new" | "failed" };
+export type DigestResult = { readonly sent: true } | { readonly sent: false; readonly reason: "flag_off" | "no_recipient" | "no_reply_to" | "nothing_new" | "failed" };
 
 /**
  * Sends the digest through the transactional provider. Refuses with the flag
@@ -91,15 +92,17 @@ export type DigestResult = { readonly sent: true } | { readonly sent: false; rea
  */
 export async function sendReplyDigest(
   args: DigestInput & { readonly to: string | null; readonly tenantSlug: string },
-  deps: { readonly email: TransactionalEmail; readonly enabled?: boolean },
+  deps: { readonly email: TransactionalEmail; readonly enabled?: boolean; readonly env?: Readonly<Record<string, string | undefined>> },
 ): Promise<DigestResult> {
   if (!(deps.enabled ?? REVIEW_REPLIES_LIVE)) return { sent: false, reason: "flag_off" };
   if (args.count < 1) return { sent: false, reason: "nothing_new" };
   if (!args.to || !args.to.includes("@")) return { sent: false, reason: "no_recipient" };
+  const replyTo = watchedReplyToOf(deps.env ?? process.env);
+  if (replyTo === null) return { sent: false, reason: "no_reply_to" };
   try {
     // A sample tenant is never emailed (the refuse guard on every transactional send).
     refuseSampleTenant(args.tenantSlug, "transactional_email");
-    await deps.email.send(digestMessage({ ...args, to: args.to }));
+    await deps.email.send(digestMessage({ ...args, to: args.to, replyTo }));
     return { sent: true };
   } catch {
     return { sent: false, reason: "failed" };

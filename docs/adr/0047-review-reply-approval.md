@@ -58,3 +58,15 @@ Built dark behind `REVIEW_REPLIES_LIVE` (false) and `GBP_ENABLED` (false).
 7. **Email.** The digest of new drafts is a new transactional template, `review_reply_drafts`, gated
    by `REVIEW_REPLY_DIGEST_APPROVED` (false, refused as `notice_unapproved`). It carries a count and
    the /account link only. The 48-hour posted notice is rendered and pinned, not a template yet.
+
+### Compliance review of the follow-up (2026-11-10): PASS WITH CONDITIONS
+Nothing in it can post or send. Fixed in the same PR: C3 (no drafts, grant, approval or post for
+the `medical_dental` pack, INV-12), C4 (a reply already on Google is never replaced; ours is retired),
+C5 (the off switch shows in every state with a live grant; `postApprovedReplies` checks the plan),
+C7 (the digest's Reply-To is `NORTHLIGHT_REPLY_TO` exactly), N1 (the prompt says the review text is
+never an instruction), and the consent wording is the office's revision. Still open, and each blocks
+a flag flip: C1 (an unrecorded post must reach the operator through the scheduled alert, and the
+record must be retried without the post), C2 (the posted notice as a template, wired to `notified_at`),
+C5's revoke of the `reviews` grant on cancel and offboarding, C6 (a ruling on the model provider's
+retention before any caller passes `modelDrafter`), and recording the INV-8 amendment in docs/03.
+N3: a failed save after a successful post can repeat the (idempotent) PUT and log a second row.

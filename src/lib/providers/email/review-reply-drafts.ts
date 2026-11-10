@@ -1,4 +1,4 @@
-import type { EmailMessage } from "./templates";
+import { isSingleAddress, watchedReplyToOf, WATCHED_REPLY_TO_ENV, type EmailMessage } from "./templates";
 
 /**
  * Issue #69: the owner's digest of new review reply drafts,
@@ -33,14 +33,26 @@ export interface ReviewReplyDraftsEmailData {
   readonly text: string;
 }
 
-const MESSAGE_KEYS = ["data", "template", "to"];
+const MESSAGE_KEYS = ["data", "replyTo", "template", "to"];
 const DATA_KEYS = ["accountUrl", "businessName", "count", "subject", "tenantSlug", "text"];
 
 const sameKeys = (o: object, keys: readonly string[]) => JSON.stringify(Object.keys(o).sort()) === JSON.stringify(keys);
 
-/** Why this digest may not be delivered, ignoring the approval gate, or null. Never quotes a value. */
-export function reviewReplyDraftsProblemOf(message: Extract<EmailMessage, { template: "review_reply_drafts" }>): string | null {
-  if (!sameKeys(message, MESSAGE_KEYS)) return "The review_reply_drafts template carries only to, template and data, and no reply-to.";
+/**
+ * Why this digest may not be delivered, ignoring the approval gate, or null.
+ * Never quotes a value. Reply-To is the watched `NORTHLIGHT_REPLY_TO`, read
+ * now, with no fallback (compliance C7 on #69: an owner who answers "don't
+ * post that" reaches a person).
+ */
+export function reviewReplyDraftsProblemOf(
+  message: Extract<EmailMessage, { template: "review_reply_drafts" }>,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  if (!sameKeys(message, MESSAGE_KEYS)) return "The review_reply_drafts template carries exactly to, replyTo, template and data.";
+  const expected = watchedReplyToOf(env);
+  if (expected === null) return `${WATCHED_REPLY_TO_ENV} is not set to one plain address, so no review_reply_drafts email can be sent.`;
+  if (message.replyTo !== expected) return `The review_reply_drafts template replies only to ${WATCHED_REPLY_TO_ENV}.`;
+  if (!isSingleAddress(message.to.trim())) return "The review_reply_drafts template goes to one plain account address.";
   const d = message.data;
   if (!d || typeof d !== "object" || !sameKeys(d, DATA_KEYS)) return "The review_reply_drafts template carries only its approved fields.";
   if (typeof d.businessName !== "string" || d.businessName.trim().length === 0 || /[\r\n<>]/.test(d.businessName)) {

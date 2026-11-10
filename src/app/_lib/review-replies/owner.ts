@@ -12,6 +12,8 @@ import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } fr
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { replyOf, rowOf, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { replyWiring } from "./wiring";
+import { isHealthPack } from "./drafts";
+import { loadProspectVertical } from "@/app/_lib/sites/store";
 
 /**
  * Issue #69: the owner's side of review replies. List, edit, approve, skip,
@@ -36,6 +38,8 @@ export interface OwnerReplyDeps {
   readonly now?: () => Date;
   /** Tests only: record a grant while the consent wording is still a draft. */
   readonly allowDraftCopy?: boolean;
+  /** The tenant's industry pack id. Defaults to the prospect store's vertical. */
+  readonly packOf?: (slug: string) => Promise<string | null>;
   /** Where an unrecorded post is reported for the operator. Defaults to console.error of a JSON line. */
   readonly alert?: (line: Record<string, string>) => void;
 }
@@ -55,6 +59,7 @@ function stores(deps: OwnerReplyDeps) {
 const enabledOf = (deps: OwnerReplyDeps) => deps.enabled ?? REVIEW_REPLIES_LIVE;
 const publishOf = (deps: OwnerReplyDeps) => deps.publishEnabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE);
 const nowOf = (deps: OwnerReplyDeps) => (deps.now ?? (() => new Date()))();
+const healthOf = async (slug: string, deps: OwnerReplyDeps) => isHealthPack(await (deps.packOf ?? loadProspectVertical)(slug));
 
 async function liveConnections(gbpStore: GbpStore, slug: string): Promise<GbpConnection[]> {
   return (await gbpStore.connections(slug)).filter((c) => !c.revokedAt);
@@ -85,7 +90,9 @@ export interface OwnerReplyItem {
 
 export type OwnerReplyView =
   | { readonly kind: "hidden" }
-  | { readonly kind: "unavailable" }
+  /** `consentOn`: a live `reviews` grant remains, so the turn-off control still shows (consent is withdrawable on any plan). */
+  | { readonly kind: "unavailable"; readonly consentOn: boolean }
+  | { readonly kind: "health"; readonly consentOn: boolean }
   | { readonly kind: "not_connected" }
   | { readonly kind: "off"; readonly wording: string }
   | { readonly kind: "error" }
@@ -95,9 +102,10 @@ export const REPLY_DONE_SHOWN = 10;
 
 export async function ownerReplyView(slug: string, subscription: Sub, deps: OwnerReplyDeps = {}): Promise<OwnerReplyView> {
   if (!enabledOf(deps)) return { kind: "hidden" };
-  if (!replyPlanAllows(subscription)) return { kind: "unavailable" };
   try {
     const { gbpStore, replies } = stores(deps);
+    if (!replyPlanAllows(subscription)) return { kind: "unavailable", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
+    if (await healthOf(slug, deps)) return { kind: "health", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
     if ((await liveConnections(gbpStore, slug)).length === 0) return { kind: "not_connected" };
     if (!(await gbpStore.activeGrant(slug, "reviews"))) return { kind: "off", wording: REPLY_CONSENT_WORDING };
     const reviews = await cachedReviews(gbpStore, slug);
@@ -138,6 +146,7 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (!enabledOf(deps) || !replyPlanAllows(subscription)) return { ok: false as const, refused: "unavailable" as const };
   const { gbpStore, replies } = stores(deps);
   if (!(await gbpStore.activeGrant(slug, "reviews"))) return { ok: false as const, refused: "unavailable" as const };
+  if (await healthOf(slug, deps)) return { ok: false as const, refused: "unavailable" as const };
   const row = typeof reviewId === "string" && reviewId.length > 0 && reviewId.length <= 200 ? await replies.get(slug, reviewId) : null;
   if (!row) return { ok: false as const, refused: "not_found" as const };
   const review = (await cachedReviews(gbpStore, slug)).get(row.reviewId) ?? null;
@@ -207,7 +216,8 @@ export async function approveReply(
     return codeOf(error);
   }
   if (!publishOf(deps) || !deps.gbp) return "approved";
-  return (await postOne(approvedRow, got.review, got.gbpStore, got.replies, deps.gbp, deps)) === "posted" ? "posted" : "post_failed";
+  const posted = await postOne(approvedRow, got.review, got.gbpStore, got.replies, deps.gbp, deps);
+  return posted === "posted" ? "posted" : posted === "already_replied" ? "already_replied" : "post_failed";
 }
 
 export async function skipReply(
@@ -237,6 +247,7 @@ export async function turnOnReplies(
   if (!enabledOf(deps) || !replyPlanAllows(subscription)) return "unavailable";
   if (REPLY_CONSENT_STATUS !== ("approved" as string) && !deps.allowDraftCopy) return "unavailable";
   if (!input.checked) return "consent_box";
+  if (await healthOf(slug, deps)) return "unavailable";
   try {
     const { gbpStore } = stores(deps);
     if ((await liveConnections(gbpStore, slug)).length === 0) return "unavailable";
@@ -266,10 +277,16 @@ async function postOne(
   replies: ReviewRepliesStore,
   gbp: ReviewReplyPoster,
   deps: OwnerReplyDeps,
-): Promise<"posted" | "failed"> {
+): Promise<"posted" | "already_replied" | "failed"> {
+  const now = nowOf(deps);
+  // A post is a PUT that replaces any reply on Google. The owner agreed to add
+  // a reply, never to replace one: a reply already on Google retires ours.
+  if (review.ownerReply && review.ownerReply.trim().length > 0) {
+    await replies.save({ ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
+    return "already_replied";
+  }
   const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
-  const now = nowOf(deps);
   try {
     const published = await publishApprovedReply({
       reply: replyOf(row, review),
@@ -306,9 +323,12 @@ async function postOne(
  */
 export async function postApprovedReplies(
   slug: string,
+  subscription: Sub,
   deps: OwnerReplyDeps & { readonly gbp: ReviewReplyPoster },
 ): Promise<{ readonly status: "refused" } | { readonly status: "ran"; readonly posted: number; readonly failed: number }> {
   if (!enabledOf(deps) || !publishOf(deps)) return { status: "refused" };
+  // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
+  if (!replyPlanAllows(subscription) || (await healthOf(slug, deps))) return { status: "refused" };
   const { gbpStore, replies } = stores(deps);
   const reviews = await cachedReviews(gbpStore, slug);
   let posted = 0;

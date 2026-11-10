@@ -1,4 +1,5 @@
 import type { TierId } from "@/lib/providers/billing/tiers";
+import type { PackId } from "@/lib/industry/packs";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { createDraft, tierGetsReplyDrafts } from "@/lib/reviews/reply-state";
 import { draftReplyText, templateDrafter, type ReplyDrafter } from "@/lib/reviews/drafter";
@@ -16,7 +17,8 @@ import { sendReplyDigest, type DigestResult } from "./email";
  *
  * Refuses, before it reads a review, when the flag is off, the plan is not
  * Command, the connection is revoked, or the owner has no live `reviews`
- * grant (INV-1: the owner turned drafted replies on). Drafting writes nothing
+ * grant (INV-1: the owner turned drafted replies on), and for a health
+ * practice (INV-12: a reply can confirm that someone is a patient). Drafting writes nothing
  * to Google; the post step is `owner.ts`, after the owner approves.
  */
 
@@ -27,17 +29,26 @@ export interface DraftRunDeps {
   readonly drafter?: ReplyDrafter;
   /** The digest. Omit to draft without emailing. */
   readonly email?: TransactionalEmail;
+  /** Where `NORTHLIGHT_REPLY_TO` is read for the digest. Defaults to process.env. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
   readonly now?: () => Date;
 }
 
 export type DraftRunResult =
   | { readonly status: "drafted"; readonly created: readonly string[]; readonly digest: DigestResult | null }
-  | { readonly status: "refused"; readonly reason: "disabled" | "tier" | "revoked" | "no_consent" };
+  | { readonly status: "refused"; readonly reason: "disabled" | "tier" | "health" | "revoked" | "no_consent" };
+
+/** INV-12: no drafted reply, and no post, for a health practice. */
+export function isHealthPack(pack: string | null | undefined): boolean {
+  return pack === "medical_dental";
+}
 
 export async function draftNewReplies(
   args: {
     readonly connection: GbpConnection;
     readonly tier: TierId | null;
+    /** The tenant's industry pack. `medical_dental` is refused (INV-12). */
+    readonly pack: PackId | null;
     /** From `business_facts` (INV-9). */
     readonly businessName: string;
     readonly services: readonly string[];
@@ -49,6 +60,7 @@ export async function draftNewReplies(
   const enabled = deps.enabled ?? REVIEW_REPLIES_LIVE;
   if (!enabled) return { status: "refused", reason: "disabled" };
   if (!tierGetsReplyDrafts(args.tier)) return { status: "refused", reason: "tier" };
+  if (isHealthPack(args.pack)) return { status: "refused", reason: "health" };
   const { connection } = args;
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
   if (!(await deps.gbpStore.activeGrant(connection.tenantSlug, "reviews"))) return { status: "refused", reason: "no_consent" };
@@ -89,7 +101,7 @@ export async function draftNewReplies(
     deps.email && created.length > 0
       ? await sendReplyDigest(
           { businessName: args.businessName, count: created.length, accountUrl: args.accountUrl, to: args.ownerEmail, tenantSlug: connection.tenantSlug },
-          { email: deps.email, enabled },
+          { email: deps.email, enabled, env: deps.env },
         )
       : null;
   return { status: "drafted", created, digest };

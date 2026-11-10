@@ -5,6 +5,7 @@ import {
   REPLY_CONSENT_OFF_LINE,
   REPLY_EMPTY_LINE,
   REPLY_ERROR_LINE,
+  REPLY_HEALTH_LINE,
   REPLY_INTRO,
   REPLY_NOT_CONNECTED_LINE,
   REPLY_RULE_LABELS,
@@ -112,6 +113,18 @@ function Pending({ item, saveAction, approveAction, skipAction, timeZone }: { it
   );
 }
 
+/** Consent is withdrawable in every state where a grant is live (INV-1). */
+function TurnOff({ action }: { action: Action }) {
+  return (
+    <form action={action} className="rp-off">
+      <span>{REPLY_TURN_OFF_LINE}</span>
+      <button type="submit" className="np-btn np-btn-ghost">
+        Turn off drafted replies
+      </button>
+    </form>
+  );
+}
+
 export function ReviewRepliesSection({
   view,
   saveAction,
@@ -145,6 +158,8 @@ export function ReviewRepliesSection({
         </div>
       ) : null}
       {view.kind === "unavailable" ? <p className="rp-empty">{REPLY_UNAVAILABLE_LINE}</p> : null}
+      {view.kind === "health" ? <p className="rp-empty">{REPLY_HEALTH_LINE}</p> : null}
+      {(view.kind === "unavailable" || view.kind === "health") && view.consentOn ? <TurnOff action={turnOffAction} /> : null}
       {view.kind === "not_connected" ? <p className="rp-empty">{REPLY_NOT_CONNECTED_LINE}</p> : null}
       {view.kind === "error" ? <p className="rp-empty">{REPLY_ERROR_LINE}</p> : null}
       {view.kind === "off" ? (
@@ -188,12 +203,7 @@ export function ReviewRepliesSection({
               </ul>
             </>
           ) : null}
-          <form action={turnOffAction} className="rp-off">
-            <span>{REPLY_TURN_OFF_LINE}</span>
-            <button type="submit" className="np-btn np-btn-ghost">
-              Turn off drafted replies
-            </button>
-          </form>
+          <TurnOff action={turnOffAction} />
         </>
       ) : null}
     </section>

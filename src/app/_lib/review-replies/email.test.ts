@@ -19,7 +19,9 @@ import { digestMessage, renderDigest, renderPostedNotice, sendReplyDigest } from
 
 const DIR = join(process.cwd(), "src/app/_lib/review-replies/__fixtures__");
 const ACCOUNT = "https://customerready.test/account#replies";
+const ENV = { NORTHLIGHT_REPLY_TO: "support@customerready.test" };
 const BASE = { businessName: "Woodward Plumbing", accountUrl: ACCOUNT, tenantSlug: "woodward-plumbing", to: "owner@woodwardplumbing.test" };
+const MSG = { ...BASE, replyTo: ENV.NORTHLIGHT_REPLY_TO };
 
 const asText = (m: { subject: string; text: string }) => [`Subject: ${m.subject}`, "", m.text].join("\n");
 
@@ -29,10 +31,11 @@ describe("the digest email", () => {
   });
 
   it("carries no dash, no AI tell and no review content", () => {
-    const m = digestMessage({ ...BASE, count: 2 });
+    const m = digestMessage({ ...MSG, count: 2 });
     const all = JSON.stringify(m);
     expect(all).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));
     expect(checkDraft(all).filter((v) => v.rule === "ai_tell")).toEqual([]);
+    expect(Object.keys(m).sort()).toEqual(["data", "replyTo", "template", "to"]);
     expect(Object.keys(m.data).sort()).toEqual(["accountUrl", "businessName", "count", "subject", "tenantSlug", "text"]);
   });
 
@@ -43,25 +46,29 @@ describe("the digest email", () => {
   });
 
   it("the transactional gate refuses it as unapproved, after checking the payload", () => {
-    const m = digestMessage({ ...BASE, count: 2 });
-    expect(sendProblemOf(m)).toMatchObject({ kind: "notice_unapproved" });
+    const m = digestMessage({ ...MSG, count: 2 });
+    expect(sendProblemOf(m, ENV)).toMatchObject({ kind: "notice_unapproved" });
     const smuggled = { ...m, data: { ...m.data, reviewText: "Late by an hour." } } as unknown as EmailMessage;
-    expect(sendProblemOf(smuggled)).toMatchObject({ kind: "invalid_request" });
-    const withReplyTo = { ...m, replyTo: "owner@woodwardplumbing.test" } as unknown as EmailMessage;
-    expect(sendProblemOf(withReplyTo)).toMatchObject({ kind: "invalid_request" });
+    expect(sendProblemOf(smuggled, ENV)).toMatchObject({ kind: "invalid_request" });
+    // C7: Reply-To is the watched inbox exactly, and there is no fallback.
+    const ownerReplyTo = { ...m, replyTo: "owner@woodwardplumbing.test" } as unknown as EmailMessage;
+    expect(sendProblemOf(ownerReplyTo, ENV)).toMatchObject({ kind: "invalid_request" });
+    const { replyTo: _dropped, ...noReplyTo } = m as { replyTo: string };
+    expect(sendProblemOf(noReplyTo as unknown as EmailMessage, ENV)).toMatchObject({ kind: "invalid_request" });
+    expect(sendProblemOf(m, {})).toMatchObject({ kind: "invalid_request" });
     const noLink = { ...m, data: { ...m.data, text: "Hi." } } as EmailMessage;
-    expect(sendProblemOf(noLink)).toMatchObject({ kind: "invalid_request" });
+    expect(sendProblemOf(noLink, ENV)).toMatchObject({ kind: "invalid_request" });
   });
 
   it("rides through the SMTP renderer verbatim", () => {
-    const m = digestMessage({ ...BASE, count: 1 });
+    const m = digestMessage({ ...MSG, count: 1 });
     if (m.template !== "review_reply_drafts") throw new Error("wrong template");
     expect(renderMail(m)).toEqual({ subject: m.data.subject, text: m.data.text });
   });
 
   it("sendReplyDigest never emails a sample tenant", async () => {
     const send = vi.fn();
-    const out = await sendReplyDigest({ ...BASE, count: 1, tenantSlug: SAMPLE_FIXTURES[0]!.slug }, { email: { kind: "transactional", send }, enabled: true });
+    const out = await sendReplyDigest({ ...BASE, count: 1, tenantSlug: SAMPLE_FIXTURES[0]!.slug }, { email: { kind: "transactional", send }, enabled: true, env: ENV });
     expect(out).toEqual({ sent: false, reason: "failed" });
     expect(send).not.toHaveBeenCalled();
   });
@@ -74,6 +81,11 @@ describe("the digest email", () => {
       sent: false,
       reason: "no_recipient",
     });
+    expect(await sendReplyDigest({ ...BASE, count: 1 }, { email: { kind: "transactional", send }, enabled: true, env: {} })).toEqual({
+      sent: false,
+      reason: "no_reply_to",
+    });
+    expect(send).not.toHaveBeenCalled();
   });
 });
 

@@ -38,14 +38,21 @@ describe("ReviewRepliesSection", () => {
   });
 
   it("tells Growth and Foundation it is a Command feature, with no form", () => {
-    const out = html({ kind: "unavailable" });
+    const out = html({ kind: "unavailable", consentOn: false });
     expect(out).toContain("Command plan");
     expect(out).not.toContain("<form");
   });
 
+  it("keeps the off switch for a downgraded owner whose grant is live, and says why a health practice is left out", () => {
+    expect(html({ kind: "unavailable", consentOn: true })).toContain("Turn off drafted replies");
+    const health = html({ kind: "health", consentOn: false });
+    expect(health).toContain("health practices");
+    expect(health).not.toContain("<form");
+  });
+
   it("asks for consent with an unticked, required box and the exact wording", () => {
     const out = html({ kind: "off", wording: REPLY_CONSENT_WORDING });
-    expect(out).toContain(REPLY_CONSENT_WORDING);
+    expect(out).toContain(REPLY_CONSENT_WORDING.replace(/'/g, "&#x27;"));
     const box = /<input type="checkbox"[^>]*\/>/.exec(out)?.[0] ?? "";
     expect(box).toContain('name="consent"');
     expect(box).toContain('required=""');
@@ -96,7 +103,8 @@ describe("ReviewRepliesSection", () => {
 
   it("carries no dash and no AI tell in any line it can show", () => {
     const all = [
-      html({ kind: "unavailable" }),
+      html({ kind: "unavailable", consentOn: true }),
+      html({ kind: "health", consentOn: true }),
       html({ kind: "not_connected" }),
       html({ kind: "error" }),
       html({ kind: "off", wording: REPLY_CONSENT_WORDING }),

@@ -47,7 +47,8 @@ const noop = async () => {};
 async function main(): Promise<void> {
   const gbpStore = memoryGbpStore();
   const replies = memoryReviewRepliesStore();
-  const deps = { enabled: true, gbpStore, replies, now: () => NOW, allowDraftCopy: true };
+  let pack = "trades_replacement";
+  const deps = { enabled: true, gbpStore, replies, now: () => NOW, allowDraftCopy: true, packOf: async () => pack };
   const connection = await gbpStore.saveConnection({
     tenantSlug: SLUG,
     ref: { accountId: "1234567890", locationId: "9876543210" },
@@ -93,7 +94,7 @@ async function main(): Promise<void> {
   await account("02-consent");
   if ((await turnOnReplies(SLUG, COMMAND, { userId: OWNER, checked: true }, deps)) !== "consent_on") throw new Error("consent");
   const run = await draftNewReplies(
-    { connection, tier: "command", businessName: "Cobbanridge Roofing", services: ["Roof replacement"], ownerEmail: null, accountUrl: "https://customerready.app/account#replies" },
+    { connection, tier: "command", pack: "trades_replacement", businessName: "Cobbanridge Roofing", services: ["Roof replacement"], ownerEmail: null, accountUrl: "https://customerready.app/account#replies" },
     deps,
   );
   if (run.status !== "drafted") throw new Error(run.status);
@@ -111,6 +112,13 @@ async function main(): Promise<void> {
   const r4a = (await replies.get(SLUG, "r4"))!;
   await replies.save({ ...r4a, status: "published", publishedAt: NOW.toISOString(), actionLogId: "0b5c2f1e-1111-4222-8333-444455556666" });
   await account("05-approved", "approved");
+
+  // 05b: the same owner after a downgrade to Growth: the off switch stays.
+  await account("05b-downgraded", undefined, { state: "active", tier: "growth" });
+  // 05c: a health practice (INV-12).
+  pack = "medical_dental";
+  await account("05c-health");
+  pack = "trades_replacement";
 
   // 06: the operator's read-only view.
   const opsView = await opsReplyView(SLUG, deps);

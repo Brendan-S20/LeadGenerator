@@ -13,12 +13,12 @@ import { ACCOUNT_URL, COMMAND, connected, NOW, OWNER, REF, SLUG } from "./testin
 
 const R1 = `${SLUG}-r1`;
 const R2 = `${SLUG}-r2`;
-const ON = { enabled: true, now: () => NOW } as const;
+const ON = { enabled: true, now: () => NOW, packOf: async () => "trades_replacement" } as const;
 
 async function drafted(opts: Parameters<typeof connected>[0] = {}) {
   const env = await connected(opts);
   await draftNewReplies(
-    { connection: env.connection, tier: "command", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
+    { connection: env.connection, tier: "command", pack: "trades_replacement", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
     { enabled: true, gbpStore: env.gbpStore, replies: env.replies, now: () => NOW },
   );
   const gbp = fakeGbpProvider({ locations: [{ ref: REF, title: "Woodward Plumbing" }] });
@@ -42,7 +42,7 @@ describe("ownerReplyView", () => {
     [{ state: "claimed", tier: null }],
   ] as const)("is unavailable for %j", async (sub) => {
     const { gbpStore, replies } = await drafted();
-    expect(await ownerReplyView(SLUG, sub, { ...ON, gbpStore, replies })).toEqual({ kind: "unavailable" });
+    expect(await ownerReplyView(SLUG, sub, { ...ON, gbpStore, replies })).toEqual({ kind: "unavailable", consentOn: true });
   });
 
   it("asks for consent first, with the exact wording", async () => {
@@ -130,7 +130,7 @@ describe("owner actions", () => {
   it("skip posts nothing, ever", async () => {
     const { gbpStore, replies, gbp } = await drafted();
     expect(await skipReply(SLUG, COMMAND, { reviewId: R2, userId: OWNER }, { ...ON, gbpStore, replies })).toBe("skipped");
-    expect(await postApprovedReplies(SLUG, { ...ON, publishEnabled: true, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 0 });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...ON, publishEnabled: true, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 0 });
     expect(gbp.writes).toEqual([]);
     expect(await skipReply(SLUG, COMMAND, { reviewId: R2, userId: OWNER }, { ...ON, gbpStore, replies })).toBe("not_found");
   });
@@ -156,8 +156,8 @@ describe("posting, with both flags forced on in the test", () => {
   it("the post step refuses with either flag off", async () => {
     const { gbpStore, replies, gbp } = await drafted();
     const list = vi.spyOn(replies, "list");
-    expect(await postApprovedReplies(SLUG, { gbpStore, replies, gbp })).toEqual({ status: "refused" });
-    expect(await postApprovedReplies(SLUG, { ...ON, gbpStore, replies, gbp })).toEqual({ status: "refused" });
+    expect(await postApprovedReplies(SLUG, COMMAND, { gbpStore, replies, gbp })).toEqual({ status: "refused" });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...ON, gbpStore, replies, gbp })).toEqual({ status: "refused" });
     expect(list).not.toHaveBeenCalled();
   });
 
@@ -166,7 +166,7 @@ describe("posting, with both flags forced on in the test", () => {
     const text = (await replies.get(SLUG, R1))!.text;
     await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...ON, gbpStore, replies });
     expect(await turnOffReplies(SLUG, { ...ON, gbpStore, replies })).toBe("consent_off");
-    expect(await postApprovedReplies(SLUG, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
     expect(gbp.writes).toEqual([]);
     expect((await replies.get(SLUG, R1))!.status).toBe("approved");
   });
@@ -177,7 +177,7 @@ describe("posting, with both flags forced on in the test", () => {
     gbp.failNext("unavailable");
     expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...PUB, gbpStore, replies, gbp })).toBe("post_failed");
     expect((await replies.get(SLUG, R1))!.status).toBe("approved");
-    expect(await postApprovedReplies(SLUG, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 1, failed: 0 });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 1, failed: 0 });
     expect(gbp.writes).toHaveLength(1);
   });
 
@@ -189,7 +189,7 @@ describe("posting, with both flags forced on in the test", () => {
     expect((await replies.get(SLUG, R1))!).toMatchObject({ status: "published", actionLogId: null });
     expect(alert).toHaveBeenCalledWith(expect.objectContaining({ event: "review_reply.unrecorded_post", tenant: SLUG, review: R1 }));
     expect(JSON.stringify(alert.mock.calls)).not.toContain(text);
-    await postApprovedReplies(SLUG, { ...PUB, gbpStore, replies, gbp, alert });
+    await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp, alert });
     expect(gbp.writes).toHaveLength(1);
   });
 });
@@ -215,5 +215,54 @@ describe("the reviews consent toggle", () => {
     const { gbpStore, replies } = await connected({ grantReviews: false });
     await gbpStore.grant({ tenantSlug: SLUG, class: "site_reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "x" });
     expect((await ownerReplyView(SLUG, COMMAND, { ...ON, gbpStore, replies })).kind).toBe("off");
+  });
+});
+
+describe("compliance conditions on #69", () => {
+  const PUB = { ...ON, publishEnabled: true } as const;
+
+  it("C3: a health practice gets no view, no grant, no approval and no post (INV-12)", async () => {
+    const { gbpStore, replies, gbp } = await drafted();
+    const health = { ...PUB, gbpStore, replies, gbp, packOf: async () => "medical_dental", allowDraftCopy: true };
+    expect(await ownerReplyView(SLUG, COMMAND, health)).toEqual({ kind: "health", consentOn: true });
+    const text = (await replies.get(SLUG, R1))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, health)).toBe("unavailable");
+    expect(await postApprovedReplies(SLUG, COMMAND, health)).toEqual({ status: "refused" });
+    const fresh = await connected({ grantReviews: false });
+    expect(await turnOnReplies(SLUG, COMMAND, { userId: OWNER, checked: true }, { ...health, gbpStore: fresh.gbpStore, replies: fresh.replies })).toBe("unavailable");
+    expect(gbp.writes).toEqual([]);
+  });
+
+  it("C4: a reply already on Google is never replaced; ours is retired", async () => {
+    const { gbpStore, replies, gbp, connection } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...ON, gbpStore, replies });
+    const cached = await gbpStore.reviews(connection.id);
+    await gbpStore.replaceReviews(connection.id, cached.map((r) => (r.id === R1 ? { ...r, ownerReply: "Thanks, Dana. Mike here." } : r)));
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(gbp.writes).toEqual([]);
+    expect((await replies.get(SLUG, R1))!).toMatchObject({ status: "rejected", approvedBy: null });
+  });
+
+  it("C4: approving against a review Google already answered says so and posts nothing", async () => {
+    const { gbpStore, replies, gbp, connection } = await drafted();
+    const cached = await gbpStore.reviews(connection.id);
+    await gbpStore.replaceReviews(connection.id, cached.map((r) => (r.id === R2 ? { ...r, ownerReply: "Owner's own words." } : r)));
+    const text = (await replies.get(SLUG, R2))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R2, text, userId: OWNER }, { ...PUB, gbpStore, replies, gbp })).toBe("already_replied");
+    expect(gbp.writes).toEqual([]);
+  });
+
+  it("C5: a downgraded owner still sees the off switch, and their approved replies do not post", async () => {
+    const { gbpStore, replies, gbp } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...ON, gbpStore, replies });
+    const growth = { state: "active", tier: "growth" } as const;
+    expect(await ownerReplyView(SLUG, growth, { ...ON, gbpStore, replies })).toEqual({ kind: "unavailable", consentOn: true });
+    expect(await postApprovedReplies(SLUG, growth, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "refused" });
+    expect(await postApprovedReplies(SLUG, { state: "canceled", tier: "command" }, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "refused" });
+    expect(gbp.writes).toEqual([]);
+    expect(await turnOffReplies(SLUG, { ...ON, gbpStore, replies })).toBe("consent_off");
+    expect(await ownerReplyView(SLUG, growth, { ...ON, gbpStore, replies })).toEqual({ kind: "unavailable", consentOn: false });
   });
 });

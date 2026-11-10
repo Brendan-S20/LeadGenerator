@@ -102,7 +102,7 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
 
   if (message.template === "review_reply_drafts") {
     // Payload first, then the gate, as for the stock notice.
-    const problem = reviewReplyDraftsProblemOf(message);
+    const problem = reviewReplyDraftsProblemOf(message, env);
     if (problem) return { kind: "invalid_request", message: problem };
     if (!REVIEW_REPLY_DIGEST_APPROVED) {
       return {
