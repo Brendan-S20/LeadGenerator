@@ -85,9 +85,9 @@ export const START_EVIDENCE = "START received by text from the registered mobile
 
 // /account
 
-export const ALERTS_HEADING = "Text alerts for new requests";
+export const ALERTS_HEADING = "Text alerts";
 export const ALERTS_SUBHEADING = "Alerts on your phone";
-export const ALERTS_INTRO = "Get a text on your mobile phone when a customer calls and nobody picks up.";
+export const ALERTS_INTRO = "Get a text on your mobile phone about missed calls, new texts and new requests for your business.";
 export const MOBILE_LABEL = "Your mobile number";
 export const OPT_IN_BUTTON = "Turn on text alerts";
 export const OPT_OUT_BUTTON = "Turn off text alerts";

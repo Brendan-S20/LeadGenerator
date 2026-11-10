@@ -45,7 +45,8 @@ and removed it.
    the label. A screen that differs from the submitted flow risks Twilio 30925, so a test holds
    the rendered words to the exact string. The daily cap is `ALERTS_MAX_PER_DAY` in
    `src/app/_lib/legal/tenant.ts`, shared with the legal pages.
-5. **Growth gets a number through #11's code.** `trackingNumberAllows` admits Growth when both
+5. **Growth gets a number through #11's code.** A Growth tenant's calls are tracked (logged, and
+   able to trigger an alert) only while GROWTH_SMS_ALERTS_LIVE is on. `trackingNumberAllows` admits Growth when both
    flags are on: the number, its forward and its site swap. The call log, report and recording stay
    Command only (`callTrackingAllows`).
 6. **A downgrade never drops a call.** #154 itself now forwards a tracking number whose tenant is
