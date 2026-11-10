@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 9, 2026**
+**Effective date: November 10, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -22,7 +22,11 @@ When you pay for Command, our largest plan, you get everything in Growth, plus m
 
 Each plan's card on our website lists how many pages it includes and how many changes we make for you.
 
-Every plan, today: your site stays at a private link. Only people with the link can see it.
+Before you pay, your site's preview is at a private link. Only people with the link can see it.
+
+We may also publish your site on a customerready.app address, before anyone talks to you. The site says you have not reviewed it, and search engines are told not to list it. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.
+
+If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.
 
 Some things are not built yet. Our website lists them under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
 
