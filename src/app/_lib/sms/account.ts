@@ -1,0 +1,92 @@
+import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
+import type { SmsAccountRow, SmsStore } from "@/lib/providers/db/sms";
+import type { SmsAccountProvider } from "@/lib/providers/telephony";
+
+/**
+ * Issue #12: the client's Twilio subaccount, created when the site is
+ * published and closed after cancel. Both run only through the
+ * `SmsAccountProvider` adapter, whose Twilio implementation refuses every
+ * call in this build; neither function is called from any route, cron or
+ * publish path yet. They are here so the model is fixed and tested: one
+ * subaccount per tenant, created once, and a teardown that releases the
+ * number, stops the campaign and closes the account while keeping consent
+ * events and messages.
+ *
+ * Each step is recorded in `sms_account_events`. Issue #12 asks for the
+ * teardown steps in `action_log`, which needs a consent grant
+ * (consent_grant_id is NOT NULL): the owner's texting registration consent,
+ * collected with the registration details, which this build does not
+ * collect. Moving the steps to action_log against that grant is a follow-up.
+ */
+
+export interface AccountDeps {
+  readonly sms: SmsStore;
+  readonly calls: CallTrackingStore;
+  readonly accounts: SmsAccountProvider;
+  readonly live: boolean;
+  readonly now?: () => Date;
+}
+
+export type EnsureOutcome =
+  | { readonly kind: "created"; readonly account: SmsAccountRow }
+  | { readonly kind: "exists"; readonly account: SmsAccountRow }
+  | { readonly kind: "refused"; readonly reason: "disabled" | "closed" | "failed" };
+
+/** On publish. Idempotent: a tenant that has an account keeps it, and no second subaccount is made. */
+export async function ensureSmsAccount(slug: string, deps: AccountDeps): Promise<EnsureOutcome> {
+  if (!deps.live) return { kind: "refused", reason: "disabled" };
+  const now = (deps.now ?? (() => new Date()))();
+  try {
+    const existing = await deps.sms.account(slug);
+    if (existing) return existing.closedAt === null ? { kind: "exists", account: existing } : { kind: "refused", reason: "closed" };
+    // The friendly name is the tenant's slug, never a person's name or number.
+    const { accountSid } = await deps.accounts.createSubaccount({ friendlyName: `cr-${slug}`.slice(0, 64) });
+    const account = await deps.sms.createAccount(slug, { subaccountSid: accountSid, at: now });
+    await deps.sms.logStep(slug, { step: "subaccount_created", target: accountSid, at: now });
+    return { kind: "created", account };
+  } catch {
+    return { kind: "refused", reason: "failed" };
+  }
+}
+
+export type TeardownOutcome =
+  | { readonly kind: "closed"; readonly steps: readonly string[] }
+  | { readonly kind: "nothing" }
+  | { readonly kind: "refused"; readonly reason: "disabled" | "failed"; readonly steps: readonly string[] };
+
+/**
+ * After cancel and #11's grace period: release every live number in the
+ * subaccount, deactivate the campaign, close the subaccount. A step that
+ * fails stops the teardown where it is, so a rerun picks up from there
+ * (released numbers are skipped). Consent events, messages and the call log
+ * are kept.
+ */
+export async function teardownSmsAccount(slug: string, campaignSid: string | null, deps: AccountDeps): Promise<TeardownOutcome> {
+  if (!deps.live) return { kind: "refused", reason: "disabled", steps: [] };
+  const now = (deps.now ?? (() => new Date()))();
+  const steps: string[] = [];
+  try {
+    const account = await deps.sms.account(slug);
+    if (!account || account.subaccountSid === null || account.closedAt !== null) return { kind: "nothing" };
+    const sub = account.subaccountSid;
+    for (const n of await deps.calls.activeNumbers(slug)) {
+      if (n.providerAccount !== sub) continue;
+      await deps.accounts.releaseNumber({ account: sub, numberSid: n.providerSid });
+      await deps.calls.releaseNumber(slug, n.id, now);
+      await deps.sms.logStep(slug, { step: "number_released", target: n.providerSid, at: now });
+      steps.push("number_released");
+    }
+    if (campaignSid !== null) {
+      await deps.accounts.deactivateCampaign({ account: sub, campaignSid });
+      await deps.sms.logStep(slug, { step: "campaign_deactivated", target: campaignSid, at: now });
+      steps.push("campaign_deactivated");
+    }
+    await deps.accounts.closeSubaccount({ accountSid: sub });
+    await deps.sms.closeAccount(slug, now);
+    await deps.sms.logStep(slug, { step: "subaccount_closed", target: sub, at: now });
+    steps.push("subaccount_closed");
+    return { kind: "closed", steps };
+  } catch {
+    return { kind: "refused", reason: "failed", steps };
+  }
+}

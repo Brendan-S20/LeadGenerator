@@ -167,6 +167,13 @@ export const DIRECTORY_LIVE = false as boolean;
 export { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 
 /**
+ * Issue #12, ADR-0050: missed-call text-back and two-way texting. Lives in
+ * `@/app/_lib/sms/flag` beside the conditions for turning it on. False, and
+ * texting also needs CALL_TRACKING_LIVE.
+ */
+export { SMS_TEXT_BACK_LIVE } from "@/app/_lib/sms/flag";
+
+/**
  * Issue #125, ADR-0048. While false, every directory page serves
  * `noindex, nofollow` and `/pros` stays out of the sitemap. Brendan approves
  * indexing separately from going live, in its own commit, the way

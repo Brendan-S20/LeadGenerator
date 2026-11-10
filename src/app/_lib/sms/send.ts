@@ -1,0 +1,161 @@
+import type { SubscriptionRecord } from "@/app/_lib/billing/store";
+import type { CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
+import type { SmsAccountRow, SmsMessageRow, SmsStore } from "@/lib/providers/db/sms";
+import { isE164, SMS_BODY_MAX, type E164, type MessagingProvider } from "@/lib/providers/telephony";
+import { smsAllows } from "./gate";
+import type { SmsNotifier } from "./notify";
+import { recipientInQuietHours } from "./recipient-zone";
+import { checkUsage, type UsageCheckResult } from "./usage";
+
+/**
+ * Issue #12: the one path a text leaves by. Every outbound text the app
+ * sends (a missed-call text-back, an owner's reply) goes through `sendText`,
+ * and `sendText` checks, in this order, before the provider is called:
+ *
+ *   1. the flags and the plan (SMS_TEXT_BACK_LIVE, CALL_TRACKING_LIVE, Command)
+ *   2. registration: the tenant's campaign is `approved`
+ *   3. a live tracking number in the tenant's own subaccount
+ *   4. suppression: the recipient's latest consent event is not an opt-out
+ *      (INV-25 applied to texts; checked here, inside the send, every time)
+ *   5. consent: a text-back needs the caller's keypress; a reply needs a
+ *      text from that person first (a keypress alone allows no reply)
+ *   6. the 24 hour limit: one text-back per caller per day
+ *   7. quiet hours: nothing that is not a reply between 8 PM and 8 AM in
+ *      the recipient's own zone, from their area code
+ *
+ * Keyword answers (STOP, START, HELP) are not sends: they are the TwiML
+ * answer to the person's own text (`webhook.ts`).
+ *
+ * After a text is sent and recorded, usage is checked in the background
+ * (`usage`). That check can never refuse, delay or undo the text.
+ */
+
+export interface SmsTenant {
+  readonly slug: string;
+  readonly subscription: Pick<SubscriptionRecord, "state" | "tier" | "billingAnchorDay" | "startedAt">;
+  readonly businessName: string;
+  readonly timeZone: string;
+}
+
+export interface SmsDeps {
+  readonly sms: SmsStore;
+  readonly calls: CallTrackingStore;
+  readonly messaging: MessagingProvider;
+  readonly notifier: SmsNotifier;
+  /** SMS_TEXT_BACK_LIVE and CALL_TRACKING_LIVE together, or the caller's own program flag (#68 passes GROWTH_SMS_ALERTS_LIVE). */
+  readonly live: boolean;
+  /**
+   * Which plans may text. Default `smsAllows` (Command). #68 passes its
+   * Growth gate here and reuses everything else unchanged: registration,
+   * suppression, consent, the 24 hour limit and quiet hours still apply.
+   */
+  readonly allows?: (subscription: Pick<SubscriptionRecord, "state" | "tier">) => boolean;
+  readonly now?: () => Date;
+}
+
+export type SendKind = "text_back" | "reply";
+
+export type SendRefusal =
+  | "disabled"
+  | "not_registered"
+  | "no_number"
+  | "invalid"
+  | "suppressed"
+  | "no_consent"
+  | "rate_limited"
+  | "quiet_hours"
+  | "failed";
+
+export type SendOutcome =
+  | { readonly ok: true; readonly message: SmsMessageRow; readonly usage: Promise<UsageCheckResult> }
+  | { readonly ok: false; readonly reason: SendRefusal };
+
+export const TEXT_BACK_WINDOW_MS = 24 * 60 * 60 * 1000;
+/** A text within this long of the person's own text or keypress is a reply, not a new conversation. */
+export const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** The tenant's texting account and number when both are ready to send, else why not. */
+export async function sendingLine(
+  tenant: SmsTenant,
+  deps: Pick<SmsDeps, "sms" | "calls" | "live" | "allows">,
+): Promise<{ readonly ok: true; readonly account: SmsAccountRow; readonly number: TrackingNumberRow } | { readonly ok: false; readonly reason: SendRefusal }> {
+  const allowed = deps.allows ? deps.live && deps.allows(tenant.subscription) : smsAllows(tenant.subscription, deps.live);
+  if (!allowed) return { ok: false, reason: "disabled" };
+  const account = await deps.sms.account(tenant.slug);
+  if (!account || account.closedAt !== null || account.registrationStatus !== "approved" || account.subaccountSid === null) return { ok: false, reason: "not_registered" };
+  const number = await deps.calls.activeNumber(tenant.slug, "site");
+  if (!number || number.providerAccount !== account.subaccountSid) return { ok: false, reason: "no_number" };
+  return { ok: true, account, number };
+}
+
+export async function sendText(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
+  const now = (deps.now ?? (() => new Date()))();
+  let line: Awaited<ReturnType<typeof sendingLine>>;
+  try {
+    line = await sendingLine(tenant, deps);
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+  if (!line.ok) return line;
+  const { account, number } = line;
+  const body = typeof req.body === "string" ? req.body.trim() : "";
+  if (!isE164(req.to) || req.to === number.e164 || body.length < 1 || body.length > SMS_BODY_MAX) return { ok: false, reason: "invalid" };
+  const to: E164 = req.to;
+
+  try {
+    const consent = await deps.sms.latestConsent(tenant.slug, to);
+    if (consent?.event === "opt_out") return { ok: false, reason: "suppressed" };
+
+    const thread = (await deps.sms.messages(tenant.slug)).filter((m) => m.counterpart === to);
+    const lastInbound = thread.find((m) => m.direction === "inbound") ?? null;
+    const keypress = consent?.event === "opt_in" && consent.source === "call_keypress" ? consent : null;
+
+    if (req.kind === "text_back") {
+      if (!keypress) return { ok: false, reason: "no_consent" };
+      const recent = thread.find((m) => m.kind === "text_back" && now.getTime() - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
+      if (recent) return { ok: false, reason: "rate_limited" };
+    } else if (!lastInbound) {
+      // A keypress allowed one text-back, not a conversation: only a person who texted us gets replies.
+      return { ok: false, reason: "no_consent" };
+    }
+
+    const lastTheirs = [lastInbound?.at, keypress?.at].filter((x): x is string => typeof x === "string").sort().pop() ?? null;
+    const isReply = lastTheirs !== null && now.getTime() - new Date(lastTheirs).getTime() < REPLY_WINDOW_MS;
+    // The recipient's own local time, from their area code (recipient-zone.ts), never the business's.
+    if (!isReply && recipientInQuietHours(now, to, tenant.timeZone)) return { ok: false, reason: "quiet_hours" };
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+
+  let sent: Awaited<ReturnType<MessagingProvider["sendSms"]>>;
+  try {
+    sent = await deps.messaging.sendSms({ account: account.subaccountSid!, from: number.e164 as E164, to, body });
+  } catch {
+    return { ok: false, reason: "failed" };
+  }
+  let message: SmsMessageRow;
+  try {
+    message = await deps.sms.recordMessage(tenant.slug, {
+      direction: "outbound",
+      kind: req.kind,
+      counterpart: to,
+      businessNumber: number.e164,
+      body,
+      segments: sent.segments,
+      providerSid: sent.sid,
+      at: now,
+    });
+  } catch {
+    // Sent but not recorded: the text is out. Report it as sent so the owner does not send it twice.
+    message = { id: "unrecorded", slug: tenant.slug, direction: "outbound", kind: req.kind, counterpart: to, businessNumber: number.e164, body, segments: sent.segments, providerSid: sent.sid, at: now.toISOString() };
+  }
+  const usage = checkUsage(tenant.slug, "texts", {
+    store: deps.sms,
+    calls: (slug) => deps.calls.calls(slug),
+    notifier: deps.notifier,
+    subscription: tenant.subscription,
+    timeZone: tenant.timeZone,
+    now,
+  });
+  return { ok: true, message, usage };
+}

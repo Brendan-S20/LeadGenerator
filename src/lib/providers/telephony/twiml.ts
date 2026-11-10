@@ -79,3 +79,28 @@ export function hangupTwiml(): string {
 export function emptyTwiml(): string {
   return `${HEAD}<Response/>`;
 }
+
+/**
+ * Issue #12: after a missed call, offer the caller one text. Twilio speaks
+ * the prompt and waits for one key; the keypress posts to `actionUrl`. A
+ * caller who presses nothing hears nothing more and the call ends. The
+ * keypress is the caller's consent to that one text (issue #12, Oct 24
+ * comment: "press 1 to get a text").
+ */
+export function textBackOfferTwiml(args: { readonly prompt: string; readonly actionUrl: string }): string {
+  if (!/^https:\/\//.test(args.actionUrl)) throw new Error("textBackOfferTwiml: action must be https");
+  return `${HEAD}<Response><Gather input="dtmf" numDigits="1" timeout="6" action="${x(args.actionUrl)}" method="POST"><Say>${x(args.prompt)}</Say></Gather><Hangup/></Response>`;
+}
+
+/** Says one line and hangs up: the answer to the caller's keypress. */
+export function sayHangupTwiml(line: string): string {
+  return `${HEAD}<Response><Say>${x(line)}</Say><Hangup/></Response>`;
+}
+
+/**
+ * Issue #12: a reply to an inbound text, sent back in the webhook answer
+ * (STOP confirmation, HELP). Twilio sends it from the number that was texted.
+ */
+export function messageTwiml(body: string): string {
+  return `${HEAD}<Response><Message>${x(body)}</Message></Response>`;
+}

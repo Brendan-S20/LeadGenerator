@@ -3,6 +3,8 @@ import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { handleTwilioWebhook } from "@/app/_lib/call-tracking/webhook";
 import { callTrackingStore, webhookOrigin } from "@/app/_lib/call-tracking/wiring";
 import { TWILIO_SIGNATURE_HEADER } from "@/lib/providers/telephony";
+import { smsWebhookDeps } from "@/app/_lib/sms/route-handler";
+import { onDialEnded } from "@/app/_lib/sms/webhook";
 
 /**
  * `POST /api/telephony/twilio/{voice|dial|amd}`: Twilio's call webhooks for
@@ -26,7 +28,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ eve
   const answer = await handleTwilioWebhook(
     event,
     { search: req.nextUrl.search, params: fields, signature: req.headers.get(TWILIO_SIGNATURE_HEADER) },
-    { live: CALL_TRACKING_LIVE, origin: webhookOrigin(), env: process.env, store: callTrackingStore },
+    {
+      live: CALL_TRACKING_LIVE,
+      origin: webhookOrigin(),
+      env: process.env,
+      store: callTrackingStore,
+      // Issue #12: a missed call may be offered a text. Refuses inside while SMS_TEXT_BACK_LIVE is false.
+      onDialEnded: (call, number) => onDialEnded(call, number, smsWebhookDeps()),
+    },
   );
   return new NextResponse(answer.body, {
     status: answer.status,

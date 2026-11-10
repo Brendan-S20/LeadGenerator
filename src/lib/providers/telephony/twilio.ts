@@ -1,4 +1,14 @@
-import { TelephonyError, isE164, type AvailableNumber, type PurchasedNumber, type TelephonyProvider } from "./types";
+import {
+  SMS_BODY_MAX,
+  TelephonyError,
+  isE164,
+  type AvailableNumber,
+  type MessagingProvider,
+  type PurchasedNumber,
+  type SentSms,
+  type SmsAccountProvider,
+  type TelephonyProvider,
+} from "./types";
 
 /**
  * Twilio's REST API over `fetch`, no SDK (ADR-0005). Two calls:
@@ -11,20 +21,27 @@ import { TelephonyError, isE164, type AvailableNumber, type PurchasedNumber, typ
  * a log line or in an error. `{sid}` is the account the number lives in: the
  * main account, or a #12 subaccount the main credentials act on.
  *
+ * Issue #12 adds a third, through the same core and the same credentials
+ * (`twilioMessaging`), so there is one Twilio client in the codebase:
+ *
+ *   POST /2010-04-01/Accounts/{sid}/Messages.json
+ *
  * Dark by construction: built with `live: false` (CALL_TRACKING_LIVE), every
  * method refuses with `disabled` before it reads a credential or makes a
- * request. Tests pass a mock `fetch`; nothing in the suite reaches Twilio.
+ * request (SMS_TEXT_BACK_LIVE for messaging). Tests pass a mock `fetch`;
+ * nothing in the suite reaches Twilio.
  */
 
 export const TWILIO_API_BASE = "https://api.twilio.com/2010-04-01";
 const ACCOUNT_SID = /^AC[0-9a-f]{32}$/;
 const NUMBER_SID = /^PN[0-9a-f]{32}$/;
 const AREA_CODE = /^[2-9][0-9]{2}$/;
+const MESSAGE_SID = /^(SM|MM)[0-9a-f]{32}$/;
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
 export interface TwilioOptions {
-  /** CALL_TRACKING_LIVE. False refuses everything. */
+  /** The feature's flag: CALL_TRACKING_LIVE for numbers, SMS_TEXT_BACK_LIVE for texts. False refuses everything. */
   readonly live: boolean;
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: Fetch;
@@ -35,7 +52,8 @@ interface Creds {
   readonly token: string;
 }
 
-export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
+/** The shared core: credentials at call time, the account in the path, one error shape. */
+function twilioRest(options: TwilioOptions) {
   const env = options.env ?? process.env;
   const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
 
@@ -74,6 +92,11 @@ export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
     return body;
   }
 
+  return { creds, accountOf, call };
+}
+
+export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
+  const { creds, accountOf, call } = twilioRest(options);
   return {
     async searchLocalNumbers({ areaCode, limit = 5, account }) {
       const op = "telephony.searchLocalNumbers";
@@ -111,5 +134,54 @@ export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
       const out: PurchasedNumber = { sid: body.sid, e164: body.phone_number, account: body.account_sid };
       return out;
     },
+  };
+}
+
+/** Issue #12: texts through the same core. `live` is SMS_TEXT_BACK_LIVE. */
+export function twilioMessaging(options: TwilioOptions): MessagingProvider {
+  const { creds, accountOf, call } = twilioRest(options);
+  return {
+    async sendSms({ account, from, to, body, statusCallback }) {
+      const op = "telephony.sendSms";
+      const c = creds(op);
+      if (!isE164(from) || !isE164(to) || from === to || typeof body !== "string" || body.trim().length < 1 || body.length > SMS_BODY_MAX) {
+        throw new TelephonyError("invalid_request", op);
+      }
+      if (statusCallback !== undefined && !/^https:\/\//.test(statusCallback)) throw new TelephonyError("invalid_request", op);
+      const acct = accountOf(op, c, account);
+      const form = new URLSearchParams({ From: from, To: to, Body: body });
+      if (statusCallback !== undefined) form.set("StatusCallback", statusCallback);
+      const res = (await call(op, c, `${TWILIO_API_BASE}/Accounts/${acct}/Messages.json`, {
+        method: "POST",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+      })) as { sid?: unknown; num_segments?: unknown } | null;
+      const segments = Number.parseInt(String(res?.num_segments ?? ""), 10);
+      if (!res || typeof res.sid !== "string" || !MESSAGE_SID.test(res.sid) || !Number.isInteger(segments) || segments < 1) {
+        throw new TelephonyError("malformed_response", op);
+      }
+      const out: SentSms = { sid: res.sid, segments };
+      return out;
+    },
+  };
+}
+
+/**
+ * Issue #12: the subaccount lifecycle against Twilio. Not built for live use
+ * in this PR: every method refuses with `disabled` whatever the flags say,
+ * before a credential is read. Creating and closing subaccounts, releasing
+ * numbers and deactivating campaigns go live only in a later reviewed change,
+ * after the HoundStackISV primary profile and brand exist (Twilio Console
+ * check, Oct 24 2026: they do not yet).
+ */
+export function twilioSmsAccounts(): SmsAccountProvider {
+  const refuse = (op: string) => async (): Promise<never> => {
+    throw new TelephonyError("disabled", op);
+  };
+  return {
+    createSubaccount: refuse("telephony.createSubaccount"),
+    releaseNumber: refuse("telephony.releaseNumber"),
+    deactivateCampaign: refuse("telephony.deactivateCampaign"),
+    closeSubaccount: refuse("telephony.closeSubaccount"),
   };
 }
