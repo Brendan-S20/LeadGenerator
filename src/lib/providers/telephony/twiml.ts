@@ -79,4 +79,3 @@ export function hangupTwiml(): string {
 export function emptyTwiml(): string {
   return `${HEAD}<Response/>`;
 }
-
