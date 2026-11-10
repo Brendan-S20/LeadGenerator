@@ -3,11 +3,16 @@
  * on the site, a code flag, false. While false, every entry point in this
  * directory refuses with `disabled` before it reads a token or calls Google.
  *
+ * The connection is the manager model (finding 4 on PR #147, Brendan's
+ * decision of 2026-11-10): the owner invites CustomerReady's own account as
+ * Manager and we accept it; no owner token is held. Disconnect is not behind
+ * this flag (INV-5).
+ *
  * Flipping it is Brendan's call, after: Google grants Business Profile API
  * access to the Cloud project (case 5-3458000042388), the OAuth consent screen
- * is verified for business.manage, migration 0046 is approved and applied, the
+ * is verified for business.manage, migrations 0046 and 0051 are approved and applied, the
  * compliance officer rules on the consent wording and the change notice, and
- * the /account connect screen and /ops view are built and screenshot-proven.
+ * the /account manager steps and the /ops view are screenshot-proven and approved.
  *
  * `as boolean` keeps both branches type-checked while the value is false.
  */

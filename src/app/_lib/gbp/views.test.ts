@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest";
+import { profileManagerAccessOf } from "@/app/_lib/accounts/tenant-state";
+import { disconnectManager, pollManagerInvitations, recordInviteSent } from "./manager";
+import { memoryGbpStore } from "./store";
+import { SLUG, connectedManager, managerGoogle, namesOf } from "./testing";
+import { opsManagerView, ownerManagerView } from "./views";
+
+const NOW = new Date("2026-11-09T15:00:00Z");
+const EMAIL = "manager@customerready.test";
+
+describe("the /account view of the manager steps", () => {
+  it("is hidden while the flag is off, and reads nothing", async () => {
+    const store = memoryGbpStore();
+    let reads = 0;
+    const counting = {
+      ...store,
+      latestInvite: async (s: string) => {
+        reads++;
+        return await store.latestInvite(s);
+      },
+    };
+    expect(await ownerManagerView(SLUG, { store: counting, inviteEmail: EMAIL })).toEqual({ kind: "hidden" });
+    expect(reads).toBe(0);
+  });
+
+  it("is unavailable with no store or no configured invite address", async () => {
+    expect(await ownerManagerView(SLUG, { enabled: true, store: null, inviteEmail: EMAIL })).toEqual({ kind: "unavailable" });
+    expect(await ownerManagerView(SLUG, { enabled: true, store: memoryGbpStore(), inviteEmail: null })).toEqual({ kind: "unavailable" });
+  });
+
+  it("walks not started, invited, accepted, removing and removed", async () => {
+    const store = memoryGbpStore();
+    const view = () => ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL });
+    expect(await view()).toMatchObject({ kind: "ready", status: "not_started", inviteEmail: EMAIL, since: null });
+    await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    expect(await view()).toMatchObject({ status: "invited", since: NOW });
+    const google = managerGoogle();
+    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now: () => NOW });
+    expect(await view()).toMatchObject({ status: "accepted" });
+    google.manager.failNext("removeManager", "unavailable");
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now: () => NOW });
+    expect(await view()).toMatchObject({ status: "removing", since: NOW });
+    const { retryManagerRemovals } = await import("./manager");
+    await retryManagerRemovals({ store, adapters: google.adapters, now: () => NOW });
+    expect(await view()).toMatchObject({ status: "removed" });
+  });
+
+  it("shows declined with its reason for an Owner invitation", async () => {
+    const store = memoryGbpStore();
+    await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    await pollManagerInvitations({ enabled: true, store, adapters: managerGoogle({ role: "OWNER" }).adapters, businessNameOf: namesOf(), now: () => NOW });
+    expect(await ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL })).toMatchObject({ status: "declined", declineReason: "not_manager_role" });
+  });
+});
+
+describe("the /ops view of invitations and acceptance", () => {
+  it("is off while the flag is off, and reads nothing", async () => {
+    expect(await opsManagerView({ store: memoryGbpStore() })).toEqual({ kind: "off" });
+  });
+
+  it("counts each state and puts failed and overdue removals first", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    await recordInviteSent({ tenantSlug: "bravo-heating", invitedBy: "owner:b", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    google.manager.failNext("removeManager", "unavailable");
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now: () => NOW });
+    const view = await opsManagerView({ enabled: true, store, now: new Date("2026-11-20T15:00:00Z") });
+    if (view.kind !== "rows") throw new Error(view.kind);
+    expect(view.counts).toEqual({ invited: 1, pending: 0, accepted: 1, declined: 0, removed: 0 });
+    expect(view.failing).toBe(1);
+    expect(view.overdue).toBe(1);
+    expect(view.rows[0]).toMatchObject({ tenantSlug: SLUG, failure: "remove_failed", failureKind: "unavailable", removalOverdue: true });
+    expect(view.rows[0]!.removalDueBy!.toISOString().slice(0, 10)).toBe("2026-11-18");
+    expect(view.rows[1]).toMatchObject({ tenantSlug: "bravo-heating", state: "invited", failure: null });
+  });
+});
+
+describe("profileManagerAccessOf reads the manager record", () => {
+  it("is false for every tenant today (flag off, no app store)", async () => {
+    expect(await profileManagerAccessOf(SLUG)).toBe(false);
+    expect(await profileManagerAccessOf("any-tenant")).toBe(false);
+  });
+});
