@@ -46,9 +46,8 @@
 -- tenant's own deletion cascades.
 --
 -- NUMBERING. As of 2026-11-10, main holds 0044, 0046 and 0048. Open drafts
--- hold 0049 (#154; #157 and #158 carry #154's file, they do not add one) and
--- 0050 (#157, #158, #159). 0045 and 0047 are historical collisions and stay
--- unused. This file depends on 0046 only.
+-- hold 0049 (#154, #157, #158) and 0050 (#157, #158, #159). 0045 and 0047 are
+-- historical collisions and stay unused. This file depends on 0046 only.
 --
 -- MIRROR RELATIONSHIP. Column names follow src/app/_lib/gbp/store.ts
 -- (ManagerInvite, GbpConnection), and src/app/_lib/gbp/manager-migration.test.ts
