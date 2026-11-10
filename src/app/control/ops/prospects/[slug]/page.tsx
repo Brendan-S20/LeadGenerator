@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { shopEnabled } from "@/app/_lib/shop/flag";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
@@ -132,6 +133,13 @@ export default async function OpsProspectDetailPage({
       <style>{SECTION_CSS}</style>
       <p className="ops-note" style={{ marginBottom: 8 }}>
         <a href="/ops/prospects">All prospects</a>
+        {/* Issue #175: the tenant's product catalog, linked only while SHOP_ENABLED is on. */}
+        {shopEnabled() ? (
+          <>
+            {" · "}
+            <a href={`/ops/shop/catalog/${detail.slug}`}>Shop catalog</a>
+          </>
+        ) : null}
       </p>
       <div className="ops-head">
         <h1 className="ops-mono ops-slug">{detail.slug}</h1>
