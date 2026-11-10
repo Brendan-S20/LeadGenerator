@@ -2,22 +2,15 @@ import { describe, expect, it } from "vitest";
 import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import { renderSite } from "@/lib/render/html";
 import { GBP_REVIEW_SOURCE } from "@/lib/render/review-source";
-import { finishConnect } from "./connect";
 import { liveProofFeed } from "./feed";
-import { memoryGbpStore } from "./store";
 import { syncReviews } from "./sync";
-import { OAUTH, REF, SLUG, fakeGbp, googleAuth, tokenKey } from "./testing";
+import { REF, SLUG, connectedManager } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 
 async function synced() {
-  const store = memoryGbpStore();
-  const r = await finishConnect(
-    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: ["site_reviews"], allowDraftCopy: true },
-    { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl, now: () => NOW },
-  );
-  if (!r.ok) throw new Error(r.reason);
-  await syncReviews(r.connection, { enabled: true, store, gbp: fakeGbp(), now: () => NOW });
+  const { store, connection: c, gbp } = await connectedManager({ classes: ["site_reviews"], now: NOW });
+  await syncReviews(c, { enabled: true, store, gbp, now: () => NOW });
   const [connection] = await store.connections(SLUG);
   return { connection: connection!, reviews: await store.reviews(connection!.id) };
 }

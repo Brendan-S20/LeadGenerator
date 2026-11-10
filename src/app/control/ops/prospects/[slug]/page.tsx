@@ -27,6 +27,8 @@ import { ownerTimeZone } from "@/lib/geo/us-states";
 import { opsSmsView } from "@/app/_lib/sms/ops";
 import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
 import { OpsSmsSection } from "./sms-section";
+import { opsReplyView } from "@/app/_lib/review-replies/ops";
+import { ReviewRepliesBlock } from "./review-replies-block";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -122,6 +124,8 @@ export default async function OpsProspectDetailPage({
   const callZone = CALL_TRACKING_LIVE ? ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region) : "";
   // Issue #12: texting, read only.
   const smsView = await opsSmsView(detail.slug, smsStore());
+  // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
+  const replyView = await opsReplyView(detail.slug);
 
   return (
     <main>
@@ -188,6 +192,7 @@ export default async function OpsProspectDetailPage({
       />
       {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
       <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} />
+      <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>
   );

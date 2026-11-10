@@ -39,11 +39,22 @@ export { PRIVATE_LINK_ONLY };
 
 /**
  * Section 10.3's ladder line, approved as two elements. Renders once, above
- * the cards, on every surface the ladder renders, and comes off in the commit
- * that makes a paid site public, which re-rules the domain lines with it.
+ * the cards, on every surface the ladder renders.
+ *
+ * Issue #153: `ship` no longer says every site stays at a private link, since
+ * PUBLISH_LIVE is on. It names each case with the home How it works facts,
+ * word for word: the preview link before you pay, an outreach site on a
+ * customerready.app address with the take-down promise (`STEP_BUILD`,
+ * `STEP_LOOK`), and what changes after you pay (`STEP_AFTER.stays`). Terms
+ * section 1 carries the same sentences.
  */
+export const LADDER_LINE_PREVIEW = `Before you pay, your site's preview is at a private link. ${PRIVATE_LINK_ONLY}`;
+export const LADDER_LINE_OUTREACH =
+  "We may also publish your site on a customerready.app address, before anyone talks to you. The site says you have not reviewed it, and search engines are told not to list it. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.";
+export const LADDER_LINE_AFTER =
+  "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.";
 export const LADDER_LINE = {
-  ship: `Every plan, today: your site stays at a private link. ${PRIVATE_LINK_ONLY}`,
+  ship: `${LADDER_LINE_PREVIEW} ${LADDER_LINE_OUTREACH} ${LADDER_LINE_AFTER}`,
   coming: `${COMING_PREFIX} your own domain, and your site public on it.`,
 } as const;
 

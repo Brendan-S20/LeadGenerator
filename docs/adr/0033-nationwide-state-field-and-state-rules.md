@@ -42,8 +42,11 @@ Detroit area codes, and owner facing dates fixed to America/Detroit.
    the state is unknown. Applied to the account notices and billing lines, the rebuilt notice, the
    operator pause and cancel notices, and the account page (the domain check shows the zone's own
    short name, like CDT). The zone is a parameter with an Eastern default, so a caller without
-   facts keeps working. Ops pages stay Eastern. The lead week cut stays Eastern under ruling
-   LC-K2 until a new ruling moves it.
+   facts keeps working. Ops pages stay Eastern. The owner's lead week was first left Eastern
+   under ruling LC-K2 until a new ruling moved it. Brendan's row 20 ruling on issue #35
+   (Oct 17, 2026) is that move: the owner's weekly request counts are cut on Monday 00:00 in
+   the business's own zone, Eastern when the state is unknown (`ownerWeeklyCounts` takes the
+   zone, and `/account` passes `ownerTimeZone(facts.region)`).
 
 ## Consequences
 - A site outside Michigan publishes without a license block, with a warning an operator reads.

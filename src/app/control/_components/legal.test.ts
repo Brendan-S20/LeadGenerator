@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { CONTACT_INBOX, CONTACT_INBOX_LIVE, PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
-import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE } from "./landing-copy";
+import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE, STEP_AFTER, STEP_BUILD, STEP_LOOK } from "./landing-copy";
+import { LADDER_LINE, LADDER_LINE_AFTER, LADDER_LINE_OUTREACH, LADDER_LINE_PREVIEW } from "@/app/_lib/billing/copy";
 import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
 import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
@@ -43,10 +44,11 @@ describe("the legal pages are published from final files", () => {
     // Both moved on 2026-10-23: issue #53 took the photo Coming line out of Terms and added Google to the Privacy processors as our sender; issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
     // Issue #55 added the Terms acceptance kept at checkout to Privacy on the same date.
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
-    expect(privacy).toContain(`Effective date: October 27, 2026`);
+    expect(privacy).toContain(`Effective date: November 10, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
-    expect(terms).toContain(`Effective date: November 9, 2026`);
+    // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
+    expect(terms).toContain(`Effective date: November 10, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
@@ -71,9 +73,9 @@ describe("the legal pages are published from final files", () => {
     }
   });
 
-  it("/privacy says what the /start form keeps, beside the home page waitlist section", () => {
+  it("/privacy says what the /start form keeps, beside the home page request section", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
-    const home = html.indexOf("When you join the waitlist on our home page");
+    const home = html.indexOf("When you request your site on our home page");
     const start = html.indexOf("When you fill in our start form");
     expect(home).toBeGreaterThan(-1);
     expect(start).toBeGreaterThan(home);
@@ -81,8 +83,10 @@ describe("the legal pages are published from final files", () => {
       "We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.",
     );
     expect(html).toContain(
-      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.",
+      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.",
     );
+    // Issue #153: plans are for sale and the home page has no waitlist.
+    expect(html).not.toMatch(/waitlist|when we open/i);
     expect(html).toContain(
       "To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.",
     );
@@ -263,11 +267,36 @@ describe("issue #53: the legal pages' conditional blocks", () => {
     }
     const privacyOn = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, ON);
     expect(privacyOn).toContain("### When you send us the form at /start");
-    expect(privacyOn).not.toContain("### When you join the waitlist on our home page");
+    expect(privacyOn).not.toContain("### When you request your site on our home page");
     expect(privacyOn).not.toContain("when we open");
     const privacyOff = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, OFF);
-    expect(privacyOff).toContain("### When you join the waitlist on our home page");
+    expect(privacyOff).toContain("### When you request your site on our home page");
+    // Issue #153: neither state says waitlist or "when we open".
+    expect(privacyOff).not.toMatch(/waitlist|when we open/i);
     expect(privacyOff).not.toContain("### When you send us the form at /start");
+  });
+
+  it("issue #153: Terms section 1 says what is true for each case, in the ladder line's and How it works' words", () => {
+    const terms = resolveLegal(DRAFTS.terms, CONTACT_INBOX, ON);
+    expect(terms).not.toMatch(/stays at a private link|waitlist|when we open/i);
+    for (const line of [LADDER_LINE_PREVIEW, LADDER_LINE_OUTREACH, LADDER_LINE_AFTER]) expect(terms, line).toContain(`\n${line}\n`);
+    // The facts are the home page's, word for word.
+    const address = "on a customerready.app address, before anyone talks to you.";
+    expect(STEP_BUILD.body).toContain(address);
+    expect(LADDER_LINE_OUTREACH).toContain(address);
+    expect(STEP_LOOK.body).toContain(LADDER_LINE_OUTREACH.slice(LADDER_LINE_OUTREACH.indexOf("The site says"), LADDER_LINE_OUTREACH.indexOf(" If you ask")));
+    expect(STEP_LOOK.body).toContain(LADDER_LINE_OUTREACH.slice(LADDER_LINE_OUTREACH.indexOf("If you ask")));
+    expect(LADDER_LINE_AFTER).toBe(STEP_AFTER.stays);
+    expect(LADDER_LINE.ship).toBe(`${LADDER_LINE_PREVIEW} ${LADDER_LINE_OUTREACH} ${LADDER_LINE_AFTER}`);
+    // Privacy says the same of the preview built for a business that did not ask.
+    const privacy = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, OFF);
+    expect(privacy).not.toContain("That preview is private.");
+    expect(privacy).not.toContain("Only someone with its link can see it.");
+    expect(privacy).toContain(
+      "We may publish that preview on a customerready.app address, before anyone at the business talks to us. The site says the business has not reviewed it, and search engines are told not to list it. If the business asks us to take it down, we aim to do that within 5 business days of confirming the request is from the business.",
+    );
+    // The private preview wording stays: it is true of the link before you pay.
+    expect(terms).toContain("show them on your website and its private preview");
   });
 
   it("the privacy processor table names Google as our sender", () => {

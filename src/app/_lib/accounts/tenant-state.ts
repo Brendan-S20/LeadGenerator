@@ -6,6 +6,8 @@ import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { subscriptionLifecycleFromEnv, type SubscriptionInspection, type SubscriptionReader } from "@/lib/providers/billing";
 import { isFullInspection, type BillingRead } from "./billing-lines";
 import type { CanceledSite, TenantDomain } from "./notices";
+import { managerAccessOf } from "@/app/_lib/gbp/manager";
+import { appGbpStore } from "@/app/_lib/gbp/wiring";
 
 /**
  * The facts a tenant surface (the account page, the receipt, the cancel
@@ -47,13 +49,20 @@ export async function ownerTimeZoneOf(slug: string): Promise<string> {
 
 /**
  * Whether we hold manager access to this tenant's Google Business Profile,
- * which is what lets `EXPORT_PROFILE` render on a tenant surface. No code
- * requests or records manager access before Phase 3 (the GBP API
- * application is not yet approved), so no tenant has it. When the
- * `gbp_connections` read exists, it replaces this constant answer.
+ * which is what lets `EXPORT_PROFILE` render on a tenant surface. It reads
+ * the recorded, accepted manager invitation (the manager model, finding 4 on
+ * PR #147): false while `GBP_ENABLED` is false, false with no app store (the
+ * postgres store waits on 0046 and 0051), and false unless the newest
+ * invitation is accepted, no removal was asked for, and its connection is
+ * live. Today every tenant is false.
  */
-export async function profileManagerAccessOf(_slug: string): Promise<boolean> {
-  return false;
+export async function profileManagerAccessOf(slug: string): Promise<boolean> {
+  try {
+    return await managerAccessOf(slug, { store: appGbpStore() });
+  } catch {
+    // A failed read claims nothing (INV-26 ruling 2026-09-27).
+    return false;
+  }
 }
 
 /**

@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ConsentRecordError } from "@/lib/consent";
-import { finishConnect } from "./connect";
 import { memoryGbpStore, type GbpStore } from "./store";
 import { purgeExpired, syncProfile, syncReviews } from "./sync";
-import { OAUTH, REF, SLUG, fakeGbp, googleAuth, tokenKey } from "./testing";
+import { REF, SLUG, connectedManager } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const DAY = 86_400_000;
@@ -12,12 +11,8 @@ const FRI_LINE = "Mon 8:00-17:00, Tue 8:00-17:00, Wed 8:00-17:00, Thu 8:00-17:00
 const facts = (over: Record<string, unknown> = {}) => ({ phone: "313-555-0142", hours, serviceArea: [], services: [], ...over });
 
 async function connected(store: GbpStore = memoryGbpStore()) {
-  const r = await finishConnect(
-    { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: ["profile_info", "site_reviews"], allowDraftCopy: true },
-    { enabled: true, store, oauth: OAUTH, tokenKey: tokenKey(), fetchImpl: googleAuth().fetchImpl, now: () => NOW },
-  );
-  if (!r.ok) throw new Error(r.reason);
-  return { store, connection: r.connection, gbp: fakeGbp() };
+  const { connection, gbp } = await connectedManager({ store, now: NOW });
+  return { store, connection, gbp };
 }
 
 describe("profile sync (issue #64), mocked Business Profile", () => {
