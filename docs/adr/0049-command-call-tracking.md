@@ -50,7 +50,13 @@ Business Profile). Twilio is the carrier. Twilio credentials do not exist yet in
    stored. Webhook signatures are checked with the token of the delivery's AccountSid; only the
    main account resolves today, so subaccount deliveries are refused until #12 adds the lookup.
    Release on cancel is #12's teardown; nothing here deletes a number.
-6. **Dark until Brendan says otherwise.** `CALL_TRACKING_LIVE` (false) gates the provider (refuses
+6. **Callers are never dropped.** A live number whose tenant's plan no longer includes call
+   tracking (a downgrade, a cancel, or a plan that cannot be read) forwards straight to the
+   business's real number: its confirmed business_facts phone now, else the number it was bought
+   to forward to. No log row, no recording, no notice, no callbacks (`passThroughForward`, which
+   #157 and #158 reuse). `past_due` still includes tracking, since its site keeps serving (0035).
+   Only a number no tenant holds is rejected. The number is released only by #12's teardown.
+7. **Dark until Brendan says otherwise.** `CALL_TRACKING_LIVE` (false) gates the provider (refuses
    before reading a credential), the webhooks (404 before reading anything), the /account section,
    every owner action except turning recording off, and the site swap. Postgres mode refuses every
    store call until 0049 is applied and its adapter lands, the GBP store's precedent.

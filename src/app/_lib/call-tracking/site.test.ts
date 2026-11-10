@@ -106,9 +106,13 @@ describe("serveWithTrackingNumber", () => {
     expect(await serveWithTrackingNumber(html, "vandenberg-roofing", await deps(GROWTH, true))).toBe(html);
   });
 
-  it("with the flag off, every site is unchanged", async () => {
+  it("with the flag off, every site is unchanged and the subscription is never read", async () => {
     const html = render("/");
-    expect(await serveWithTrackingNumber(html, "vandenberg-roofing", await deps(COMMAND, false))).toBe(html);
+    let reads = 0;
+    const d = await deps(COMMAND, false);
+    const out = await serveWithTrackingNumber(html, "vandenberg-roofing", { ...d, subscription: async () => { reads += 1; return COMMAND as never; } });
+    expect(out).toBe(html);
+    expect(reads).toBe(0);
   });
 
   it("a failed read serves the owner's own number", async () => {

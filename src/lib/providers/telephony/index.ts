@@ -4,7 +4,7 @@ export { fakeTelephony, fakeMessaging, fakeSmsAccounts } from "./fake";
 export { smsSegments, isGsm7 } from "./segments";
 export {
   forwardTwiml,
-  passthroughForwardTwiml,
+  plainForwardTwiml,
   rejectTwiml,
   hangupTwiml,
   emptyTwiml,
