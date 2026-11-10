@@ -218,7 +218,7 @@ const CSS = `
    The ladder sizes itself from its own width (container query), since it
    sits in the 680px column on /claim and /account and 1080px on the landing. */
 .tier-ladder{margin:8px 0;container:tier-ladder / inline-size}
-.tiers{list-style:none;margin:0;padding:0;display:grid;gap:20px;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.tiers{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
 .tier{position:relative;padding:28px 24px;display:flex;flex-direction:column;gap:16px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:0 1px 2px rgba(20,32,26,.05),0 8px 24px -12px rgba(20,32,26,.12);min-width:0}
 .tier-open{border-color:var(--np-accent);box-shadow:0 0 0 1px var(--np-accent),0 12px 32px -14px rgba(20,32,26,.28)}
 .tier-highlight{border-color:var(--np-accent)}
@@ -257,18 +257,20 @@ const CSS = `
 }
 @container tier-ladder (max-width:719px){
   .tier{display:flex;grid-row:auto}
-  .tiers{grid-template-columns:1fr;gap:16px}
+  .tiers{grid-template-columns:1fr;gap:var(--np-gap)}
   .tier .badge-spacer{display:none}
   .tier-highlight{order:-1}
   .price-row,.promise{min-height:0}
 }
 @media (max-width:640px){
   .tier{display:flex;grid-row:auto}
-  .tiers{grid-template-columns:1fr;gap:16px}
+  .tiers{grid-template-columns:1fr;gap:var(--np-gap)}
   .tier{padding:24px 20px}
   .tier .badge-spacer{display:none}
   .tier-highlight{order:-1}
   .price-row,.promise{min-height:0}
   .trust-row{justify-content:flex-start;flex-direction:column;gap:10px}
+  /* PR #161 spacing pass: the trust row stacks left at 390, so its disclosure lines up with it. */
+  .trust-row[data-compact]+.np-disclosure{text-align:left}
 }
 `;

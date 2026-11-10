@@ -5,6 +5,7 @@ import {
   FEATURE_TAG_LABELS,
   openStatusLabel,
   PRICING_PAGE,
+  pricingFaq,
   type CompareCell,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
@@ -76,7 +77,7 @@ export function PricingCompare({
       <div className="pc-faq">
         <h3 className="np-h2 pc-heading">{PRICING_PAGE.faqHeading}</h3>
         <div className="pc-faq-list">
-          {PRICING_PAGE.faq.map((item) => (
+          {pricingFaq(conditions).map((item) => (
             <details key={item.q} className="pc-faq-item">
               <summary>
                 <span className="pc-faq-q">{item.q}</span>
@@ -100,8 +101,10 @@ function Cell({ cell }: { cell: CompareCell }) {
 }
 
 const CSS = `
-.pc{margin-top:64px}
-.pc-heading{margin:0 0 20px;font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
+/* PR #161 spacing pass: cards to table and table to questions share --np-band-s, and each
+   sub-heading sits --np-gap above its block, so the band keeps one rhythm at 390 and 1280. */
+.pc{margin-top:var(--np-band-s)}
+.pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
 .pc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface)}
 .pc-table{width:100%;min-width:640px;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.4;color:var(--np-ink)}
 .pc-table th,.pc-table td{padding:12px 16px;border-bottom:1px solid var(--np-line);text-align:center;vertical-align:middle}
@@ -122,7 +125,7 @@ const CSS = `
 .pc-value{font-weight:600}
 .pc .pc-planned{margin-left:0}
 .pc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.pc-faq{margin:64px auto 0;max-width:760px}
+.pc-faq{margin:var(--np-band-s) auto 0;max-width:760px}
 .pc-faq-list{border-top:1px solid var(--np-line)}
 .pc-faq-item{border-bottom:1px solid var(--np-line)}
 .pc-faq-item summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 4px;min-height:44px}
@@ -132,7 +135,6 @@ const CSS = `
 .pc-faq-q{font-size:17px;font-weight:700;line-height:1.35;color:var(--np-ink)}
 .pc-faq-a{margin:0;padding:0 44px 18px 4px;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
 @media (max-width:640px){
-  .pc{margin-top:48px}
   .pc-heading{font-size:22px;text-align:left}
   .pc-table{min-width:0;table-layout:fixed;font-size:13px}
   .pc-table th,.pc-table td{padding:10px 6px}
@@ -145,6 +147,5 @@ const CSS = `
   .pc-group th{padding:18px 12px 8px}
   .pc .planned-tag{padding:1px 5px;font-size:10px}
   .pc .pc-coming{white-space:normal}
-  .pc-faq{margin-top:48px}
 }
 `;
