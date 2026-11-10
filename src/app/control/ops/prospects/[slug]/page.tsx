@@ -18,8 +18,17 @@ import { PublishingControls } from "./publishing-controls";
 import { publishingBanner } from "./publishing-copy";
 import { loadFactEditView } from "@/app/_lib/ops/fact-edit-view";
 import { FactEditSection, factEditBanner } from "./fact-edit-section";
+import { opsCallView } from "@/app/_lib/call-tracking/ops";
+import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
+import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
+import { OpsCallTrackingSection } from "./call-tracking-section";
+import { loadProspect } from "@/app/_lib/sites/store";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { opsReplyView } from "@/app/_lib/review-replies/ops";
 import { ReviewRepliesBlock } from "./review-replies-block";
+import { opsSmsViewIfLive } from "@/app/_lib/sms/ops";
+import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
+import { OpsSmsSection } from "./sms-section";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -110,6 +119,11 @@ export default async function OpsProspectDetailPage({
   const factView = await loadFactEditView(detail.slug);
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
   const factsCode = one(q.facts);
+  // Issue #11: the call log, read only, in the business's own zone.
+  const callView = CALL_TRACKING_LIVE ? await opsCallView(detail.slug, callTrackingStore()) : null;
+  const callZone = CALL_TRACKING_LIVE ? ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region) : "";
+  // Issue #12: texting, read only; reads nothing while SMS_TEXT_BACK_LIVE (and CALL_TRACKING_LIVE) is off.
+  const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore);
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
 
@@ -176,6 +190,8 @@ export default async function OpsProspectDetailPage({
           />
         }
       />
+      {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
+      {smsView ? <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} /> : null}
       <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>

@@ -7,8 +7,8 @@ import { START_HEADING } from "../start/copy";
 /**
  * Issue #39: once START_FORM_LIVE is on, the landing's waitlist form (band
  * 18) is replaced by a link to /start, built only from lines already
- * approved. The flag is flipped here with vi.mock only; the committed
- * constant stays false, and page.test.ts covers the form as it renders today.
+ * approved. The committed constant is on (flag.test.ts); the vi.mock here
+ * pins it so this file does not depend on that.
  */
 
 vi.mock("@/app/_lib/intake/flag", async (orig) => ({

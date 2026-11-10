@@ -6,6 +6,16 @@ import { NextRequest } from "next/server";
 import { POST } from "./route";
 import { INTEREST_MAX_BODY_BYTES, INTEREST_PER_CLIENT_PER_HOUR, INTEREST_PER_EMAIL_PER_HOUR } from "./limits";
 
+// The waitlist path, as it ran before /start went live. START_FORM_LIVE is on
+// in the committed code (retired.test.ts covers the 410), so it is pinned off
+// here with vi.mock only, to keep the retired path's checks honest if it is
+// ever turned back off.
+vi.mock("@/app/_lib/intake/flag", async (orig) => ({
+  ...(await orig<typeof import("@/app/_lib/intake/flag")>()),
+  START_FORM_LIVE: false,
+  WAITLIST_HREF: "#get-started",
+}));
+
 // Pinned to the files backend, before any store module loads, whatever
 // DATA_BACKEND the run carries: this suite asserts on the files the route writes. The postgres
 // path (interest_submissions, 0007) is covered by the interest store's
