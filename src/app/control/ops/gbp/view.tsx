@@ -1,0 +1,110 @@
+import type { ReactElement } from "react";
+import type { OpsManagerRow, OpsManagerView } from "@/app/_lib/gbp/views";
+import { TableRegion } from "../_components/table-region";
+
+/**
+ * /ops: Business Profile manager invitations and acceptance (finding 4 on PR
+ * #147). Read only. Pure, so a test and the screenshot script can render it.
+ * While `GBP_ENABLED` is false it shows one line and reads nothing.
+ */
+
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "America/New_York" });
+const day = (d: Date | null) => (d ? DAY.format(d) : "");
+/** `removalDueBy` is a calendar date at UTC midnight; read it in UTC so it never shows a day early. */
+const DUE = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+
+const CSS = `
+.gbp-ops .gbp-flag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:800;border:1px solid var(--np-line)}
+.gbp-ops .gbp-flag.bad{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
+.gbp-ops .gbp-counts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px;padding:0;list-style:none}
+.gbp-ops .gbp-counts li{padding:6px 10px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);font-weight:800}
+.gbp-ops code{font-size:12px;word-break:break-all}
+`;
+
+export const STATE_LABEL: Readonly<Record<OpsManagerRow["state"], string>> = {
+  invited: "Invited",
+  pending: "Pending",
+  accepted: "Accepted",
+  declined: "Declined",
+  removed: "Removed",
+};
+
+const FAILURE_LABEL: Readonly<Record<NonNullable<OpsManagerRow["failure"]>, string>> = {
+  accept_failed: "Accept failed",
+  location_unresolved: "Location not resolved",
+  decline_failed: "Decline failed",
+  remove_failed: "Remove failed",
+};
+
+export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement {
+  return (
+    <main className="gbp-ops">
+      <style>{CSS}</style>
+      <div className="ops-head">
+        <h1>Business Profile managers</h1>
+      </div>
+      {view.kind === "off" ? (
+        <p className="ops-note">Off. GBP_ENABLED is false, so nothing here is read and no invitation is accepted.</p>
+      ) : view.kind === "unavailable" ? (
+        <p className="ops-note">No store is wired for Business Profile records yet (migrations 0046 and 0051 are not applied).</p>
+      ) : (
+        <>
+          <ul className="gbp-counts" aria-label="Invitations by state">
+            {(Object.keys(STATE_LABEL) as Array<OpsManagerRow["state"]>).map((s) => (
+              <li key={s}>
+                {STATE_LABEL[s]}: {view.counts[s]}
+              </li>
+            ))}
+            <li>Failing: {view.failing}</li>
+            <li>Removal overdue: {view.overdue}</li>
+          </ul>
+          <TableRegion id="gbp-invites" note="Failed and overdue rows first. A removal is due seven business days after the owner asked (INV-5).">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Tenant</th>
+                  <th scope="col">State</th>
+                  <th scope="col">Invited</th>
+                  <th scope="col">Accepted</th>
+                  <th scope="col">Location</th>
+                  <th scope="col">Problem</th>
+                  <th scope="col">Removal due</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={7}>No invitations yet.</td>
+                  </tr>
+                ) : (
+                  view.rows.map((r, i) => (
+                    <tr key={`${r.tenantSlug}-${i}`}>
+                      <td>{r.tenantSlug}</td>
+                      <td>
+                        {STATE_LABEL[r.state]}
+                        {r.declineReason ? <div>{r.declineReason}</div> : null}
+                      </td>
+                      <td>{day(r.invitedAt)}</td>
+                      <td>{day(r.acceptedAt)}</td>
+                      <td>{r.locationId ? <code>{r.locationId}</code> : ""}</td>
+                      <td>
+                        {r.failure ? (
+                          <span className="gbp-flag bad">
+                            {FAILURE_LABEL[r.failure]}
+                            {r.failureKind ? `: ${r.failureKind}` : ""}
+                          </span>
+                        ) : null}
+                        {r.failureAt ? <div>{day(r.failureAt)}</div> : null}
+                      </td>
+                      <td>{r.removalDueBy ? <span className={`gbp-flag${r.removalOverdue ? " bad" : ""}`}>{r.removalOverdue ? `Overdue, ${DUE.format(r.removalDueBy)}` : DUE.format(r.removalDueBy)}</span> : ""}</td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </TableRegion>
+        </>
+      )}
+    </main>
+  );
+}

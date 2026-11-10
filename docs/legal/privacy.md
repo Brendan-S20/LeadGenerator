@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: October 27, 2026**
+**Effective date: November 10, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -19,7 +19,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 ## What we collect, and why
 
 <!-- if not start_form_live -->
-### When you join the waitlist on our home page
+### When you request your site on our home page
 
 We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.
 
@@ -27,7 +27,7 @@ To stop the form being flooded, we count requests per hour from each network add
 
 ### When you fill in our start form
 
-We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and, when we open, to build your site. Nothing else.
+We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.
 
 To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.
 <!-- end if -->
@@ -43,7 +43,7 @@ To stop the form being flooded, we count requests per hour from each network add
 
 We sometimes build a sample site for a local business before anyone there has asked. We build it from facts on the business's own website and from public records. We take facts, like services and hours, not anyone's writing. We never build it from Google Maps.
 
-That preview is private. It is not in search results. Only someone with its link can see it. If nobody claims it, we may delete it when the preview is no longer needed. We keep a short record that we deleted it, and we may keep the business's name and address on our list of businesses we might contact.
+We may publish that preview on a customerready.app address, before anyone at the business talks to us. The site says the business has not reviewed it, and search engines are told not to list it. If the business asks us to take it down, we aim to do that within 5 business days of confirming the request is from the business. If nobody claims it, we may delete it when the preview is no longer needed. We keep a short record that we deleted it, and we may keep the business's name and address on our list of businesses we might contact.
 
 If the business's own website names a person, like the owner, that name can be one of the facts.
 

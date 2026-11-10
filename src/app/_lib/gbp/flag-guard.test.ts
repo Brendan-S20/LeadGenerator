@@ -11,15 +11,23 @@ import { GBP_ENABLED } from "./flag";
  */
 
 const SRC = join(process.cwd(), "src");
-const ENTRY_POINTS = /\b(finishConnect|syncProfile|syncReviews|liveProofFeed)\b/;
+const ENTRY_POINTS =
+  /\b(syncProfile|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView)\b/;
 /** Files that define the entry points (and their deps types), not call them. */
-const DEFINITIONS = new Set(["app/_lib/gbp/connect.ts", "app/_lib/gbp/sync.ts", "app/_lib/gbp/feed.ts"]);
+const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts"]);
 /**
  * The only shapes `enabled` may take inside a definition: an optional field,
- * a fallback to the flag, or `disconnect` removing it, since an owner can
- * always take access back (INV-5).
+ * a fallback to the flag, or disconnect's deps removing it, since an owner
+ * can always take access back (INV-5).
  */
-const ALLOWED_IN_DEFINITION = [/readonly enabled\?: boolean;/, /enabled\?: boolean;/, /\(deps\.enabled \?\? GBP_ENABLED\)/, /\(args\.enabled \?\? GBP_ENABLED\)/, /Omit<ConnectDeps, "oauth" \| "enabled">/];
+const ALLOWED_IN_DEFINITION = [
+  /readonly enabled\?: boolean;/,
+  /enabled\?: boolean;/,
+  /\(deps\.enabled \?\? GBP_ENABLED\)/,
+  /\(args\.enabled \?\? GBP_ENABLED\)/,
+  /Omit<PollDeps, "enabled" \| "businessNameOf">/,
+  /deps: \{ enabled\?: boolean; store: GbpStore \| null(; inviteEmail: string \| null|; now\?: Date)? \}/,
+];
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -67,63 +75,55 @@ describe("GBP_ENABLED cannot be bypassed outside tests (keeper item 5)", () => {
   });
 
   /**
-   * Keeper follow-up 1: `gbpFor` swaps the adapter finishConnect reads the
-   * location and account with. A production caller passing one could stand in
-   * a permissive adapter for the real check, so it is tests-only like
-   * `enabled`, the definition may only fall back to the live adapter, and the
-   * flag is tested before the adapter is ever built.
+   * Keeper follow-up 1, carried into the manager model: `adapters` swaps the
+   * Google adapters the manager flow calls. A production caller passing one
+   * could stand in a permissive fake for the real checks, so it is tests-only
+   * like `enabled`, the definition may only fall back to the live adapters,
+   * and the flag is tested before an adapter is ever built.
    */
-  it("no production file that calls a gbp entry point passes gbpFor", () => {
+  it("no production file that calls a gbp entry point passes adapters", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(SRC)) {
       const rel = relative(SRC, file).split("\\").join("/");
       if (DEFINITIONS.has(rel) || rel === "app/_lib/gbp/testing.ts") continue;
       const text = readFileSync(file, "utf8");
-      if (ENTRY_POINTS.test(text) && /\bgbpFor\s*:/.test(text)) offenders.push(rel);
+      if (ENTRY_POINTS.test(text) && /\badapters\s*:/.test(text)) offenders.push(rel);
     }
     expect(offenders).toEqual([]);
   });
 
-  it("connect.ts only reads gbpFor as a fallback to the live adapter, after the flag check", () => {
-    const text = readFileSync(join(SRC, "app/_lib/gbp/connect.ts"), "utf8");
+  it("manager.ts only reads adapters as a fallback to the live adapters, after the flag check", () => {
+    const text = readFileSync(join(SRC, "app/_lib/gbp/manager.ts"), "utf8");
     const code = text.split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*\*)/.test(l));
-    const uses = code.filter((l) => /\bgbpFor\b/.test(l));
+    const uses = code.filter((l) => /\bdeps\.adapters\b|adapters\?:/.test(l));
     expect(uses.length).toBeGreaterThan(0);
     for (const line of uses) {
-      expect(/readonly gbpFor\?: \(accessToken: string\) => GbpProvider;/.test(line) || /\(deps\.gbpFor \?\? \(\(token: string\) => httpGbpProvider\(/.test(line), line.trim()).toBe(true);
+      expect(/readonly adapters\?: \(\) => ManagerAdapters;/.test(line) || /= lazyAdapters\(deps\.adapters\);/.test(line), line.trim()).toBe(true);
     }
-    const body = text.slice(text.indexOf("export async function finishConnect"));
+    expect(text).toMatch(/\(built \?\?= \(make \?\? liveManagerAdapters\)\(\)\)/);
+    const body = text.slice(text.indexOf("export async function pollManagerInvitations"));
     const flag = body.indexOf("(deps.enabled ?? GBP_ENABLED)");
     expect(flag).toBeGreaterThan(-1);
-    expect(flag).toBeLessThan(body.indexOf("deps.gbpFor"));
+    expect(flag).toBeLessThan(body.indexOf("lazyAdapters(deps.adapters)"));
   });
 
-  it("the gbpFor guard bites: a planted production call is caught", () => {
-    const planted = 'import { finishConnect } from "./connect";\nawait finishConnect(args, { store, oauth, tokenKey, gbpFor: () => permissive });\n';
-    expect(ENTRY_POINTS.test(planted) && /\bgbpFor\s*:/.test(planted)).toBe(true);
+  it("the adapters guard bites: a planted production call is caught", () => {
+    const planted = 'import { pollManagerInvitations } from "./manager";\nawait pollManagerInvitations({ store, adapters: () => permissive, businessNameOf });\n';
+    expect(ENTRY_POINTS.test(planted) && /\badapters\s*:/.test(planted)).toBe(true);
   });
 
   it("with the flag off, a swapped adapter is never built or called", async () => {
-    const { finishConnect } = await import("./connect");
+    const { pollManagerInvitations, recordInviteSent } = await import("./manager");
     const { memoryGbpStore } = await import("./store");
-    const { OAUTH, REF, SLUG, googleAuth, tokenKey } = await import("./testing");
+    const { SLUG, namesOf } = await import("./testing");
     let built = 0;
-    const auth = googleAuth();
-    const result = await finishConnect(
-      { tenantSlug: SLUG, grantedBy: "acct_owner", code: "4/code", ref: REF, classes: ["profile_info"], allowDraftCopy: true },
-      {
-        store: memoryGbpStore(),
-        oauth: OAUTH,
-        tokenKey: tokenKey(),
-        fetchImpl: auth.fetchImpl,
-        gbpFor: () => {
-          built++;
-          throw new Error("must not be built while GBP_ENABLED is false");
-        },
-      },
-    );
-    expect(result).toEqual({ ok: false, reason: "disabled" });
+    const adapters = () => {
+      built++;
+      throw new Error("must not be built while GBP_ENABLED is false");
+    };
+    const store = memoryGbpStore();
+    expect(await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:acct_owner", classes: ["profile_info"], allowDraftCopy: true }, { store })).toEqual({ ok: false, reason: "disabled" });
+    expect(await pollManagerInvitations({ store, adapters, businessNameOf: namesOf() })).toEqual({ status: "disabled" });
     expect(built).toBe(0);
-    expect(auth.calls).toEqual([]);
   });
 });
