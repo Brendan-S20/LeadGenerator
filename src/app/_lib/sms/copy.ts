@@ -4,8 +4,9 @@ import { SMS_LINES } from "@/app/_lib/legal/tenant";
 /**
  * Issue #12: every line a caller, a texter or an owner reads. Draft wording:
  * the consent prompt, the keyword answers and the text-back footer wait on
- * the compliance officer and on #74 (Privacy and Terms SMS terms), which is
- * not done. Nothing here is sent while SMS_TEXT_BACK_LIVE is false.
+ * the compliance officer. The SMS terms themselves are on main (#155:
+ * Terms section 14, Privacy "Texts and calls"), still marked "not available
+ * yet" until the flip. Nothing here is sent while SMS_TEXT_BACK_LIVE is false.
  */
 export const SMS_COPY_STATUS = "draft_pending_legal" as const;
 
@@ -43,6 +44,22 @@ export const KEYPRESS_OPTED_OUT = "This number has opted out of texts from us. T
 export function textBackBody(template: string): string {
   const t = template.trim();
   return t.endsWith(TEXT_BACK_DISCLOSURE) ? t : `${t} ${TEXT_BACK_DISCLOSURE}`;
+}
+
+/**
+ * INV-7 S9 (compliance review on PR #158): the missed-call text names the
+ * business and carries no offer, price or promotion. The campaign is
+ * registered for replies to a missed call, not marketing, and a promotion in
+ * it would be a marketing text sent on one keypress. Null when the wording
+ * passes.
+ */
+const PROMO = /[$%\u00a2\u20ac\u00a3]|\b(free|discounts?|sale|deals?|coupons?|promo(tion)?s?|special offers?|percent off|limited time|save \d+)\b/i;
+
+export function templateProblem(template: string, businessName: string): "template_name" | "template_promo" | null {
+  const name = businessName.trim().toLowerCase();
+  if (name.length > 0 && !template.toLowerCase().includes(name)) return "template_name";
+  if (PROMO.test(template)) return "template_promo";
+  return null;
 }
 
 /** A starting point the owner edits and approves. Not sent until they save it. */
@@ -96,6 +113,8 @@ export const OWNER_MESSAGES: Readonly<Record<string, string>> = {
   no_consent: "You can reply only to people who have texted you.",
   quiet_hours: "It is between 9 PM and 8 AM for this customer. Send after 8 AM.",
   invalid: "Write a message first. Keep it under 1,600 characters.",
+  template_name: "Put your business name in the text, so the caller knows who it is from.",
+  template_promo: "Leave out offers, prices and discounts. This text only answers a missed call.",
   failed: "That did not send. Try again in a minute.",
 };
 

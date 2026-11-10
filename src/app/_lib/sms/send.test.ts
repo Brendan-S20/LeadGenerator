@@ -117,6 +117,12 @@ describe("owner inbox", () => {
     expect(await saveTextBackTemplate(w.tenant, "Hi, Kent Plumbing here.", w.deps)).toBe("template_saved");
     expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBe("Hi, Kent Plumbing here.");
     expect(await saveTextBackTemplate(w.tenant, "line one\nline two", w.deps)).toBe("invalid");
+    // INV-7 S9: the business by name, no offer, price or promotion.
+    expect(await saveTextBackTemplate(w.tenant, "Sorry we missed you. Reply here.", w.deps)).toBe("template_name");
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here. 20% off drain cleaning this week!", w.deps)).toBe("template_promo");
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here. Free estimates, reply now.", w.deps)).toBe("template_promo");
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing: a service call is $89.", w.deps)).toBe("template_promo");
+    expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBe("Hi, Kent Plumbing here.");
     expect(await saveTextBackTemplate(w.tenant, null, w.deps)).toBe("template_off");
     expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBeNull();
     expect(await saveTextBackTemplate(w.tenant, "Hi", { ...w.deps, live: false })).toBe("disabled");

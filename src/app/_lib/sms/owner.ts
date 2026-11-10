@@ -2,7 +2,7 @@ import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import type { SmsAccountRow, SmsMessageRow, SmsStore, UsageAlertRow } from "@/lib/providers/db/sms";
 import { TEMPLATE_MAX } from "@/lib/providers/db/sms";
-import { suggestedTemplate } from "./copy";
+import { suggestedTemplate, templateProblem } from "./copy";
 import { smsAllows } from "./gate";
 import { sendText, type SendRefusal, type SmsDeps, type SmsTenant } from "./send";
 import { billingPeriod, included, periodUsage } from "./usage";
@@ -110,10 +110,13 @@ export async function saveTextBackTemplate(
   tenant: SmsTenant,
   template: string | null,
   deps: { readonly sms: SmsStore; readonly live: boolean; readonly now?: () => Date },
-): Promise<"template_saved" | "template_off" | "disabled" | "not_registered" | "invalid" | "failed"> {
+): Promise<"template_saved" | "template_off" | "disabled" | "not_registered" | "invalid" | "template_name" | "template_promo" | "failed"> {
   if (!smsAllows(tenant.subscription, deps.live)) return "disabled";
   const t = template === null ? null : template.trim();
   if (t !== null && (t.length < 1 || t.length > TEMPLATE_MAX || /[\r\n\0]/.test(t))) return "invalid";
+  // INV-7 S9: the business by name, and no offer, price or promotion.
+  const problem = t === null ? null : templateProblem(t, tenant.businessName);
+  if (problem) return problem;
   try {
     const account = await deps.sms.account(tenant.slug);
     if (!account || account.closedAt !== null) return "not_registered";
