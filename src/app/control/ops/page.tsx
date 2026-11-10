@@ -1,4 +1,5 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
+import { shopEnabled } from "@/app/_lib/shop/flag";
 import { collectDashboard } from "@/app/_lib/ops/dashboard";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
@@ -51,6 +52,13 @@ export default async function OpsOverviewPage() {
         <a href="/ops/gallery">Owner gallery</a>
         {" · "}
         <a href="/ops/takedowns">Take-down requests</a>
+        {/* Issue #174: linked only while SHOP_ENABLED is on. */}
+        {shopEnabled() ? (
+          <>
+            {" · "}
+            <a href="/ops/shop">Stripe Connect</a>
+          </>
+        ) : null}
       </p>
 
       <KpiTiles view={view} />
