@@ -26,7 +26,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { opsReplyView } from "@/app/_lib/review-replies/ops";
 import { ReviewRepliesBlock } from "./review-replies-block";
-import { opsSmsView } from "@/app/_lib/sms/ops";
+import { opsSmsViewIfLive } from "@/app/_lib/sms/ops";
 import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
 import { OpsSmsSection } from "./sms-section";
 
@@ -122,8 +122,8 @@ export default async function OpsProspectDetailPage({
   // Issue #11: the call log, read only, in the business's own zone.
   const callView = CALL_TRACKING_LIVE ? await opsCallView(detail.slug, callTrackingStore()) : null;
   const callZone = CALL_TRACKING_LIVE ? ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region) : "";
-  // Issue #12: texting, read only.
-  const smsView = await opsSmsView(detail.slug, smsStore());
+  // Issue #12: texting, read only; reads nothing while SMS_TEXT_BACK_LIVE (and CALL_TRACKING_LIVE) is off.
+  const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore);
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
 
@@ -191,7 +191,7 @@ export default async function OpsProspectDetailPage({
         }
       />
       {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
-      <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} />
+      {smsView ? <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} /> : null}
       <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>

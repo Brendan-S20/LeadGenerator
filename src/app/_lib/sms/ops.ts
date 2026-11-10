@@ -54,3 +54,12 @@ export async function opsSmsView(slug: string, store: SmsStore): Promise<OpsSmsV
     return { kind: "error" };
   }
 }
+
+/**
+ * The /ops read behind the flag, the way #154's /ops call tracking reads
+ * nothing while dark: with texting off, null, and the store is not touched.
+ */
+export async function opsSmsViewIfLive(slug: string, live: boolean, store: () => SmsStore): Promise<OpsSmsView | null> {
+  if (!live) return null;
+  return opsSmsView(slug, store());
+}

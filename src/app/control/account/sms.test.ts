@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SmsSection, smsMessage } from "./sms";
 import { OpsSmsSection } from "../ops/prospects/[slug]/sms-section";
 import { ownerSmsView } from "@/app/_lib/sms/owner";
-import { opsSmsView } from "@/app/_lib/sms/ops";
+import { opsSmsView, opsSmsViewIfLive } from "@/app/_lib/sms/ops";
+import { SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
 import { OWNER_MESSAGES } from "@/app/_lib/sms/copy";
 import { handleInboundSms } from "@/app/_lib/sms/webhook";
 import { BUSINESS, CUSTOMER, OTHER, messageSid, signedSms, smsWorld } from "@/app/_lib/sms/testing";
@@ -64,6 +65,19 @@ describe("OpsSmsSection in /ops", () => {
     expect(html).toContain("(opted out)");
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<textarea");
+  });
+
+  it("reads nothing while texting is dark, the way #154's /ops call tracking does", async () => {
+    expect(SMS_LIVE_NOW).toBe(false);
+    let touched = false;
+    const store = () => {
+      touched = true;
+      throw new Error("store read while dark");
+    };
+    expect(await opsSmsViewIfLive("kent-plumbing", SMS_LIVE_NOW, store)).toBeNull();
+    expect(touched).toBe(false);
+    const w = await busy();
+    expect((await opsSmsViewIfLive("kent-plumbing", true, () => w.sms))?.kind).toBe("ready");
   });
 
   it("says when the store cannot be read", () => {

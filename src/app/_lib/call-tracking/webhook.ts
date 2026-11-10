@@ -128,6 +128,7 @@ export async function handleTwilioWebhook(
         ...(Number.isInteger(duration) && duration >= 0 ? { durationSeconds: duration } : {}),
         recorded: field("RecordingSid") !== null,
       });
+      // Issue #12's missed-call offer. #68 (PR #157) calls its owner alert (`alertOnMissedCall`) beside this, on the same row.
       if (row && deps.onDialEnded) {
         const to = field("To");
         const number = isE164(to) ? await store.numberByE164(to).catch(() => null) : null;
