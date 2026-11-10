@@ -122,7 +122,11 @@ describe("owner inbox", () => {
     expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here. 20% off drain cleaning this week!", w.deps)).toBe("template_promo");
     expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here. Free estimates, reply now.", w.deps)).toBe("template_promo");
     expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing: a service call is $89.", w.deps)).toBe("template_promo");
-    expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBe("Hi, Kent Plumbing here.");
+    // Not an offer: "feel free", "toll-free" and plain words pass.
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here, feel free to reply with what you need.", w.deps)).toBe("template_saved");
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing here. Call our toll-free line or reply here.", w.deps)).toBe("template_saved");
+    expect(await saveTextBackTemplate(w.tenant, "Kent Plumbing: big savings, 3 deals left.", w.deps)).toBe("template_promo");
+    expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBe("Kent Plumbing here. Call our toll-free line or reply here.");
     expect(await saveTextBackTemplate(w.tenant, null, w.deps)).toBe("template_off");
     expect((await w.sms.account("kent-plumbing"))?.textBackTemplate).toBeNull();
     expect(await saveTextBackTemplate(w.tenant, "Hi", { ...w.deps, live: false })).toBe("disabled");

@@ -2556,7 +2556,7 @@ it stands until counsel says otherwise.
 
 **Compliance officer review 2026-11-10 (PR for #12): PASS WITH CONDITIONS as a dark draft.** Fixes A (a keypress allows no reply) and B (STOP and START recorded before any other write, whatever the line state) landed with tests. Recommended, for Brendan: quiet hours end at 8 PM rather than 9 PM (Florida's FTSA uses 8 PM). Before the flip: Twilio's opt-out handling on each Messaging Service set to the approved wording with TwiML keyword answers removed, or proof the two do not both answer; an INV-1 amendment adding a non-Google consent class for the owner's registration and sending authority; the 24 hour text-back limit read by a direct query on the caller's number; Brendan's own journal line approving this amendment (the plan was relayed by Helm).
 
-**Outstanding before S1 can be met:** the consent prompt, the keyword answers and the text-back footer are drafts (`SMS_COPY_STATUS = draft_pending_legal`) awaiting this office's ruling; the Privacy and Terms SMS terms are #74, not done; the owner notices are recorded and not yet emailed (INV-8's closed template union needs its own reviewed change).
+**Outstanding before S1 can be met:** the consent prompt, the keyword answers and the text-back footer are drafts (`SMS_COPY_STATUS = draft_pending_legal`) awaiting this office's ruling; the Privacy and Terms SMS terms are on main from #155 (Terms section 14, Privacy "Texts and calls") and still say texts are "not available yet", which changes in the flip commit; the owner notices are recorded and not yet emailed (INV-8's closed template union needs its own reviewed change).
 
 ## INV-8: Transactional and cold email never share infrastructure
 

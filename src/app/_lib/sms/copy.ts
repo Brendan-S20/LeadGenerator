@@ -50,10 +50,12 @@ export function textBackBody(template: string): string {
  * INV-7 S9 (compliance review on PR #158): the missed-call text names the
  * business and carries no offer, price or promotion. The campaign is
  * registered for replies to a missed call, not marketing, and a promotion in
- * it would be a marketing text sent on one keypress. Null when the wording
- * passes.
+ * it would be a marketing text sent on one keypress. "Free" is refused only
+ * as an offer ("free estimates"), so "feel free to reply" passes. Null when
+ * the wording passes.
  */
-const PROMO = /[$%\u00a2\u20ac\u00a3]|\b(free|discounts?|sale|deals?|coupons?|promo(tion)?s?|special offers?|percent off|limited time|save \d+)\b/i;
+const PROMO =
+  /[$%\u00a2\u20ac\u00a3]|\bfree\s+(estimates?|quotes?|inspections?|service|consults?|consultations?|trials?|gifts?|installs?|installation|diagnostics?|delivery)\b|\b(discounts?|on sale|deals?|coupons?|promo(tion)?s?|special offers?|percent off|limited time|save \d+)\b/i;
 
 export function templateProblem(template: string, businessName: string): "template_name" | "template_promo" | null {
   const name = businessName.trim().toLowerCase();
