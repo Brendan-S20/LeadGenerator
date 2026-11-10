@@ -4,7 +4,7 @@ import { callSid } from "@/app/_lib/call-tracking/testing";
 import { twilioSignature } from "@/lib/providers/telephony";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { SMS_HELP_EMAIL } from "./copy";
-import { BUSINESS, CUSTOMER, ENV, MAIN_SID, MAIN_TOKEN, messageSid, ORIGIN, signedSms, smsWorld, SUB_SID, SUB_TOKEN } from "./testing";
+import { BUSINESS, CUSTOMER, ENV, MAIN_SID, MAIN_TOKEN, messageSid, ORIGIN, OTHER, signedSms, smsWorld, SUB_SID, SUB_TOKEN } from "./testing";
 import { handleInboundSms, handleTextBackKeypress, onDialEnded } from "./webhook";
 
 const inbound = (body: string, n = 1, from = CUSTOMER) => signedSms("sms", { MessageSid: messageSid(n), From: from, To: BUSINESS, Body: body, NumSegments: "1" });
@@ -129,6 +129,22 @@ describe("inbound texts and keywords", () => {
     const w = await smsWorld({ approved: false });
     const out = await handleInboundSms(inbound("STOP"), w.deps);
     expect(out.body).not.toContain("<Message>");
+    expect((await w.sms.latestConsent("kent-plumbing", CUSTOMER))?.event).toBe("opt_out");
+  });
+
+  it("STOP is recorded even when the tenant's plan has lapsed or the tenant cannot be read (compliance fix B)", async () => {
+    const w = await smsWorld();
+    const lapsed = { ...w.tenant, subscription: { ...w.tenant.subscription, state: "canceled" as const } };
+    await handleInboundSms(inbound("STOP", 1), { ...w.deps, tenant: async () => lapsed });
+    expect((await w.sms.latestConsent("kent-plumbing", CUSTOMER))?.event).toBe("opt_out");
+    await handleInboundSms(inbound("STOP", 2, OTHER), { ...w.deps, tenant: async () => null });
+    expect((await w.sms.latestConsent("kent-plumbing", OTHER))?.event).toBe("opt_out");
+  });
+
+  it("STOP is recorded before the message write, so a failing message write does not lose it (compliance fix B)", async () => {
+    const w = await smsWorld();
+    const broken = { ...w.sms, recordMessage: async () => { throw new Error("down"); } };
+    await handleInboundSms(inbound("STOP"), { ...w.deps, sms: broken });
     expect((await w.sms.latestConsent("kent-plumbing", CUSTOMER))?.event).toBe("opt_out");
   });
 

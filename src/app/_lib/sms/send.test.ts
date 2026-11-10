@@ -50,6 +50,15 @@ describe("the one send path", () => {
     expect(w.messaging.sent).toEqual([{ account: SUB_SID, from: "+16165550100", to: CUSTOMER, body: "Thursday at 10 works." }]);
   });
 
+  it("a keypress allows the one text-back, never an owner reply (compliance fix A)", async () => {
+    const w = await smsWorld();
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", at: DAYTIME });
+    expect(await sendText(w.tenant, { to: CUSTOMER, body: "Want a quote?", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });
+    await w.sms.appendConsent("kent-plumbing", { phone: OTHER, event: "opt_in", source: "keyword_start", at: DAYTIME });
+    expect(await sendText(w.tenant, { to: OTHER, body: "Hello", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });
+    expect(w.messaging.sent).toHaveLength(0);
+  });
+
   it("a text-back needs the caller's keypress", async () => {
     const w = await smsWorld();
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Hi", kind: "text_back" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });

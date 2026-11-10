@@ -15,7 +15,7 @@ const KEYWORD_FOOTER = "Reply STOP to opt out, HELP for help.";
 
 /** Spoken after a missed call. The keypress is the caller's consent to one text. */
 export function textBackPrompt(businessName: string): string {
-  return `Sorry we missed your call. To get a text from ${businessName} at this number, press 1. Message and data rates may apply.`;
+  return `Sorry we missed your call. To get one text from ${businessName} at this number, press 1. Message and data rates may apply. Reply STOP to opt out.`;
 }
 
 export const KEYPRESS_SENDING = "Thanks. We are sending you a text now. Goodbye.";

@@ -78,12 +78,17 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     const number = await numberFor(field("To"), field("AccountSid"), deps);
     const from = field("From");
     if (!number || !isE164(from)) return xml(emptyTwiml());
+    const now = (deps.now ?? (() => new Date()))();
+    const body = (field("Body") ?? "").slice(0, 1600);
+    const keyword = keywordOf(body);
+    // STOP and START are recorded first, whatever the tenant's plan or line
+    // state, and before any other write can fail (compliance review, fix B).
+    if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", at: now });
+    if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", at: now });
     const tenant = await deps.tenant(number.slug);
     if (!tenant) return xml(emptyTwiml());
     const line = await sendingLine(tenant, deps);
     if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
-    const now = (deps.now ?? (() => new Date()))();
-    const body = (field("Body") ?? "").slice(0, 1600);
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
     const sid = field("MessageSid");
     await deps.sms.recordMessage(tenant.slug, {
@@ -97,14 +102,10 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
       at: now,
     });
 
-    const keyword = keywordOf(body);
     let reply: string | null = null;
     if (keyword === "stop") {
-      // Recorded before the answer: if this write fails, no confirmation goes out.
-      await deps.sms.appendConsent(tenant.slug, { phone: from, event: "opt_out", source: "keyword_stop", at: now });
       reply = stopReply(tenant.businessName);
     } else if (keyword === "start") {
-      await deps.sms.appendConsent(tenant.slug, { phone: from, event: "opt_in", source: "keyword_start", at: now });
       reply = startReply(tenant.businessName);
     } else if (keyword === "help") {
       reply = helpReply(tenant.businessName);

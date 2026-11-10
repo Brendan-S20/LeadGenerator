@@ -18,7 +18,7 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *   4. suppression: the recipient's latest consent event is not an opt-out
  *      (INV-25 applied to texts; checked here, inside the send, every time)
  *   5. consent: a text-back needs the caller's keypress; a reply needs a
- *      text from that person first
+ *      text from that person first (a keypress alone allows no reply)
  *   6. the 24 hour limit: one text-back per caller per day
  *   7. quiet hours: nothing that is not a reply between 9 PM and 8 AM
  *
@@ -106,7 +106,8 @@ export async function sendText(tenant: SmsTenant, req: { readonly to: string; re
       if (!keypress) return { ok: false, reason: "no_consent" };
       const recent = thread.find((m) => m.kind === "text_back" && now.getTime() - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
       if (recent) return { ok: false, reason: "rate_limited" };
-    } else if (!lastInbound && consent?.event !== "opt_in") {
+    } else if (!lastInbound) {
+      // A keypress allowed one text-back, not a conversation: only a person who texted us gets replies.
       return { ok: false, reason: "no_consent" };
     }
 
