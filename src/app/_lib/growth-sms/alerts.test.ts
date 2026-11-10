@@ -174,3 +174,14 @@ describe("the other triggers", () => {
     expect(triggers).not.toContain("start");
   });
 });
+
+describe("INV-10 SG1: samples", () => {
+  it("a sample tenant is never texted", async () => {
+    const { SAMPLE_FIXTURES } = await import("@/lib/pipeline/fixture-samples");
+    const slug = SAMPLE_FIXTURES[0]!.slug;
+    const w = smsWorld();
+    await optedIn(w, slug).catch(() => null);
+    await alertOnMissedCall({ ...call(1, "missed"), slug }, w.deps).catch(() => null);
+    expect(w.sender.sent).toEqual([]);
+  });
+});

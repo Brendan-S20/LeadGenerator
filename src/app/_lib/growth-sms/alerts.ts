@@ -1,5 +1,6 @@
 import { displayPhone } from "@/app/_lib/call-tracking/log";
 import { dayIn } from "@/app/_lib/site-offers/store";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { REQUEST_TRIGGERS, type AlertSkipReason, type AlertTrigger, type OwnerAlertLogRow, type OwnerAlertSetting } from "@/lib/providers/db/growth-sms";
 import type { CallRow } from "@/lib/providers/db/call-tracking";
 import { isE164 } from "@/lib/providers/telephony";
@@ -94,6 +95,8 @@ export async function alertOwner(
  * confirmation. The row is already claimed.
  */
 async function sendToOwner(slug: string, rowId: string, setting: OwnerAlertSetting, body: string, deps: GrowthSmsDeps): Promise<OwnerAlertLogRow> {
+  // INV-10 SG1: a sample tenant is never texted. Throws before any send.
+  refuseSampleTenant(slug, "outbound");
   const grant = setting.consentGrantId;
   if (!(await deps.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false)) || grant === null || !isE164(setting.mobile)) {
     return deps.store.finishAlert(slug, rowId, { status: "skipped", skipReason: grant === null ? "not_opted_in" : "campaign_not_approved" });

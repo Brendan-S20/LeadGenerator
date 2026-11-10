@@ -1,4 +1,5 @@
 import { displayPhone } from "@/app/_lib/call-tracking/log";
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { CallRow, CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import type { KeypressRow, ReplyRow, ReplySkipReason } from "@/lib/providers/db/growth-sms";
 import { isE164, textable, type E164, type SmsChannel } from "@/lib/providers/telephony";
@@ -113,6 +114,8 @@ export async function handleKeypress(
   }
   if (!textable(line)) return settle({ status: "skipped", skipReason: "landline" });
 
+  // INV-10 SG1: a sample tenant's callers are never texted. Throws before any send.
+  refuseSampleTenant(number.slug, "outbound");
   let sid: string;
   try {
     sid = (await deps.seam.sender.send({ channel, to: caller, body: instantReplyText({ businessName: tenant.businessName, businessPhone: displayPhone(number.e164) }) })).messageSid;

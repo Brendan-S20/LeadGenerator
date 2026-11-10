@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { OWNER_ALERTS_CLASS, OPT_IN_ACTION, OPT_OUT_ACTION } from "@/lib/providers/db/growth-sms";
 import { OWNER_HELP_REPLY, ownerOptInStatement, versionOf } from "./copy";
 import { applyOwnerKeyword, optInOwnerAlerts, optOutOwnerAlerts, ownerAlertsView, ownerKeyword, turnInstantReplyOff, turnInstantReplyOn } from "./owner";
@@ -113,12 +114,13 @@ describe("STOP, START and HELP from the owner's phone (routed by #12)", () => {
     expect((await w.store.settings("alpha"))?.enabled).toBe(false);
   });
 
-  it("HELP returns support@customerready.app and contains no phone number", async () => {
+  it("HELP returns the support inbox and contains no phone number", async () => {
     const w = smsWorld();
     await optedIn(w);
     const help = await applyOwnerKeyword(OWNER_MOBILE, "help", w.deps);
     expect(help?.reply).toBe(OWNER_HELP_REPLY);
-    expect(OWNER_HELP_REPLY).toContain("support@customerready.app");
+    expect(OWNER_HELP_REPLY).toContain(CONTACT_INBOX);
+    expect(CONTACT_INBOX).toBe(["support", "customerready.app"].join("@"));
     expect(OWNER_HELP_REPLY).not.toMatch(/\d{3}\D{0,2}\d{3}\D?\d{4}|\+1|tel:/);
     expect(help?.changed).toEqual([]);
   });
