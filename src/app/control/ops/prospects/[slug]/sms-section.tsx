@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { OpsSmsView } from "@/app/_lib/sms/ops";
-import { displayPhone } from "@/app/_lib/call-tracking/log";
+import { displayPhone, displayTime } from "@/app/_lib/call-tracking/log";
 import { SMS_CSS, ThreadView } from "@/app/control/account/sms";
 
 /**
@@ -24,27 +24,38 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <strong>Usage spike flagged.</strong> See the alerts below. Nothing was stopped or slowed.
             </p>
           ) : null}
+          {/* One div per pair, as every other .ops-kv card: the grid lays out pairs, never loose dt and dd cells. */}
           <dl className="ops-kv">
-            <dt>Registration</dt>
-            <dd>{view.account?.registrationStatus ?? "not_started"}</dd>
-            <dt>Subaccount</dt>
-            <dd className="ops-mono">{view.account?.subaccountSid ?? "none"}</dd>
+            <div>
+              <dt>Registration</dt>
+              <dd>{view.account?.registrationStatus ?? "not_started"}</dd>
+            </div>
+            <div>
+              <dt>Subaccount</dt>
+              <dd className="ops-mono">{view.account?.subaccountSid ?? "none"}</dd>
+            </div>
             {view.account?.registrationStatus === "rejected" ? (
               <>
-                <dt>Rejected because</dt>
-                <dd>{view.account.rejectionReason}</dd>
-                <dt>Whose mistake</dt>
-                <dd>{view.account.rejectionFault === "customer" ? "The customer's details (a resubmit is billed to them)" : "Ours (a resubmit is not billed)"}</dd>
+                <div>
+                  <dt>Rejected because</dt>
+                  <dd>{view.account.rejectionReason}</dd>
+                </div>
+                <div>
+                  <dt>Whose mistake</dt>
+                  <dd>{view.account.rejectionFault === "customer" ? "The customer's details (a resubmit is billed to them)" : "Ours (a resubmit is not billed)"}</dd>
+                </div>
               </>
             ) : null}
-            <dt>Missed call text</dt>
-            <dd>{view.account?.textBackTemplate ?? "Off"}</dd>
+            <div>
+              <dt>Missed call text</dt>
+              <dd>{view.account?.textBackTemplate ?? "Off"}</dd>
+            </div>
           </dl>
           {view.steps.length > 0 ? (
             <ul>
               {view.steps.map((s) => (
                 <li key={s.id} className="ops-mono">
-                  {s.at} {s.step} {s.target}
+                  {displayTime(s.at, timeZone)} {s.step} {s.target}
                 </li>
               ))}
             </ul>
@@ -68,7 +79,7 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <ul>
                 {view.ledger.map((l) => (
                   <li key={l.id}>
-                    {l.periodKey} {l.lineItem}: {l.units} at {(l.unitCents / 100).toFixed(2)} = {(l.amountCents / 100).toFixed(2)}
+                    {l.periodKey} {l.lineItem}: {l.units} at ${(l.unitCents / 100).toFixed(2)} = ${(l.amountCents / 100).toFixed(2)}
                     {l.billable ? "" : " (ours, not billed)"}
                   </li>
                 ))}
@@ -81,7 +92,7 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <ul>
                 {view.consent.map((c) => (
                   <li key={c.id} className="ops-mono">
-                    {c.at} {displayPhone(c.phone)} {c.event} ({c.source})
+                    {displayTime(c.at, timeZone)} {displayPhone(c.phone)} {c.event} ({c.source})
                   </li>
                 ))}
               </ul>

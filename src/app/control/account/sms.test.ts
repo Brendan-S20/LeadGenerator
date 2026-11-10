@@ -67,6 +67,30 @@ describe("OpsSmsSection in /ops", () => {
     expect(html).not.toContain("<textarea");
   });
 
+  it("the registration card is label/value pairs, like the other /ops cards, so the grid never runs labels and values together", async () => {
+    const w = await busy();
+    await w.sms.setRegistration("kent-plumbing", { status: "rejected", reason: "Website lacks SMS terms", fault: "customer", at: new Date("2026-11-10T20:00:00Z") });
+    const html = renderToStaticMarkup(h(OpsSmsSection, { view: await opsSmsView("kent-plumbing", w.sms), timeZone: TZ, live: true }));
+    const card = /<dl class="ops-kv">([\s\S]*?)<\/dl>/.exec(html)![1]!;
+    // Every child of the grid is one pair: a div holding a dt then a dd.
+    const pairs = card.match(/<div><dt>[^<]*<\/dt><dd[^>]*>[\s\S]*?<\/dd><\/div>/g) ?? [];
+    expect(pairs.length).toBe(5);
+    expect(card.replace(/<div><dt>[^<]*<\/dt><dd[^>]*>[\s\S]*?<\/dd><\/div>/g, "")).toBe("");
+    expect(pairs.map((p) => /<dt>([^<]*)<\/dt>/.exec(p)![1])).toEqual(["Registration", "Subaccount", "Rejected because", "Whose mistake", "Missed call text"]);
+  });
+
+  it("lifecycle and consent times read in the business's zone, like the thread bubbles, and metering amounts carry a dollar sign", async () => {
+    const w = await busy();
+    await w.sms.logStep("kent-plumbing", { step: "number_released", target: `PN${"1".repeat(32)}`, at: new Date("2026-11-10T20:00:00Z") });
+    await w.sms.recordLedger("kent-plumbing", { kind: "overage", periodKey: "2026-11-01", lineItem: "Text messaging", units: 10, unitCents: 3, billable: true, at: new Date("2026-11-10T20:00:00Z") });
+    const html = renderToStaticMarkup(h(OpsSmsSection, { view: await opsSmsView("kent-plumbing", w.sms), timeZone: TZ, live: true }));
+    // 20:00 UTC is 3:00 PM in Detroit.
+    expect(html).toContain("Nov 10, 2026, 3:00 PM number_released");
+    expect(html).toMatch(/Nov 10, 2026, 3:0\d PM \(616\) 555-0188 opt_out \(keyword_stop\)/);
+    expect(html).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/);
+    expect(html).toContain("Text messaging: 10 at $0.03 = $0.30");
+  });
+
   it("reads nothing while texting is dark, the way #154's /ops call tracking does", async () => {
     expect(SMS_LIVE_NOW).toBe(false);
     let touched = false;
