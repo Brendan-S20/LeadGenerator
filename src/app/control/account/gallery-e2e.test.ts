@@ -1,9 +1,9 @@
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -157,8 +157,55 @@ async function setPlan(tier: TierId): Promise<void> {
   });
 }
 
-beforeEach(async () => {
+/**
+ * Timeouts, sized to what each part measures on a loaded machine. One case
+ * runs the whole owner flow (six photos re-encoded, approved with variants,
+ * every gallery page served five times), about 4 to 5 seconds alone and more
+ * under the full suite, so each case gets 30 seconds rather than vitest's 5.
+ * The fixture generation runs once per file, not per case.
+ */
+const CASE_TIMEOUT_MS = 30_000;
+const SETUP_TIMEOUT_MS = 60_000;
+const EACH_TIMEOUT_MS = 15_000;
+
+/** The generated fixture site, made once and copied into each case's own directory. */
+let template: string;
+/** The six synthetic phone photos, encoded once with fixed shades so every run sends the same bytes. */
+const PHOTOS = new Map<string, Uint8Array>();
+
+beforeAll(async () => {
+  template = mkdtempSync(join(tmpdir(), "northlight-gallery-e2e-template-"));
+  const roots = { prospectsRoot: join(template, "prospects"), sitesRoot: join(template, "sites") };
+  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+  const proofFile = join(VANDENBERG, "proof.json");
+  await sitesStore.saveProspect({ slug: SLUG, facts, proof: parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile) }, roots);
+  // Files mode records the tenant's pack as a plan.json beside facts.json (trades_replacement here).
+  copyFileSync(join(VANDENBERG, "plan.json"), join(roots.prospectsRoot, SLUG, "plan.json"));
+  providers(fakeModelProvider(VANDENBERG));
+  const outcome = await requestSite(SLUG, { roots, stockPort: null, timeoutMs: 10_000 });
+  if (outcome.status !== "ready") throw new Error(`fixture generation did not finish: ${outcome.status}`);
+  providers({
+    async structured() {
+      throw new Error("a model was called during the gallery run");
+    },
+  });
+  let shade = 20;
+  for (const job of JOBS) {
+    for (const half of ["before", "after"] as const) {
+      shade += 30;
+      PHOTOS.set(`${job}_${half}`, await syntheticImage("jpeg", 1600, 1000, shade));
+    }
+  }
+}, SETUP_TIMEOUT_MS);
+
+afterAll(() => {
+  rmSync(template, { recursive: true, force: true });
+});
+
+beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "northlight-gallery-e2e-"));
+  cpSync(join(template, "prospects"), join(dir, "prospects"), { recursive: true });
+  cpSync(join(template, "sites"), join(dir, "sites"), { recursive: true });
   process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
   process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
@@ -173,26 +220,13 @@ beforeEach(async () => {
   mocks.sent = [];
   out = [];
   err = [];
-
-  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
-  const proofFile = join(VANDENBERG, "proof.json");
-  await sitesStore.saveProspect({ slug: SLUG, facts, proof: parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile) });
-  // Files mode records the tenant's pack as a plan.json beside facts.json (trades_replacement here).
-  copyFileSync(join(VANDENBERG, "plan.json"), join(dir, "prospects", SLUG, "plan.json"));
-  providers(fakeModelProvider(VANDENBERG));
-  const outcome = await requestSite(SLUG, { stockPort: null, timeoutMs: 10_000 });
-  if (outcome.status !== "ready") throw new Error(`fixture generation did not finish: ${outcome.status}`);
-  providers({
-    async structured() {
-      throw new Error("a model was called during the gallery run");
-    },
-  });
-});
+}, EACH_TIMEOUT_MS);
 
 afterEach(() => {
   installMemoryOwnerGalleryForTests(null);
+  mocks.session = null;
   rmSync(dir, { recursive: true, force: true });
-});
+}, EACH_TIMEOUT_MS);
 
 // ------------------------------------------------------------------ steps
 
@@ -207,13 +241,9 @@ async function photosFromPhone(): Promise<Record<string, string>> {
 
   expect((await photoRoute.GET(next(linkRequest(token)), params)).status).toBe(200);
   expect((await photoRoute.POST(next(stepPost(token, "agree")), params)).status).toBe(200);
-  let shade = 20;
-  for (const job of JOBS) {
-    for (const half of ["before", "after"] as const) {
-      shade += 30;
-      const res = await photoRoute.POST(next(formPost(token, `${job}_${half}`, await syntheticImage("jpeg", 1600, 1000, shade))), params);
-      expect(res.status).toBe(200);
-    }
+  for (const [slot, bytes] of PHOTOS) {
+    const res = await photoRoute.POST(next(formPost(token, slot, bytes)), params);
+    expect(res.status).toBe(200);
   }
   expect((await photoRoute.POST(next(stepPost(token, "done", "&confirm=1")), params)).status).toBe(200);
 
@@ -407,7 +437,7 @@ describe.each(["growth", "command"] as const)("issue #66 end to end, signed in o
 
     // Every email went to the mocked sender; the files outbox was never written.
     expect(outboxFiles()).toEqual([]);
-  });
+  }, CASE_TIMEOUT_MS);
 });
 
 describe("issue #66 end to end, signed in on Foundation", () => {
@@ -428,7 +458,7 @@ describe("issue #66 end to end, signed in on Foundation", () => {
       expect(html).toContain(`/_media/${ids.job1_before}/`);
       expect(html).not.toContain(ids.job2_before);
     }
-  });
+  }, CASE_TIMEOUT_MS);
 
   it("a Growth owner's pairs stop showing when the plan moves to Foundation, and can still be taken off", async () => {
     await setPlan("growth");
@@ -450,5 +480,5 @@ describe("issue #66 end to end, signed in on Foundation", () => {
     const [first] = await ownerGalleryStore().list(SLUG);
     expect(await act(removePairAction, { id: first!.id })).toBe("/account?gallery=removed#gallery");
     expect(await ownerGalleryStore().list(SLUG)).toHaveLength(1);
-  });
+  }, CASE_TIMEOUT_MS);
 });
