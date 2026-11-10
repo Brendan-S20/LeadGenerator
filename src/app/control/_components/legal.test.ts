@@ -44,10 +44,11 @@ describe("the legal pages are published from final files", () => {
     // Both moved on 2026-10-23: issue #53 took the photo Coming line out of Terms and added Google to the Privacy processors as our sender; issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
     // Issue #55 added the Terms acceptance kept at checkout to Privacy on the same date.
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
-    expect(privacy).toContain(`Effective date: October 27, 2026`);
+    expect(privacy).toContain(`Effective date: November 10, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
-    expect(terms).toContain(`Effective date: November 9, 2026`);
+    // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
+    expect(terms).toContain(`Effective date: November 10, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
@@ -287,6 +288,13 @@ describe("issue #53: the legal pages' conditional blocks", () => {
     expect(STEP_LOOK.body).toContain(LADDER_LINE_OUTREACH.slice(LADDER_LINE_OUTREACH.indexOf("If you ask")));
     expect(LADDER_LINE_AFTER).toBe(STEP_AFTER.stays);
     expect(LADDER_LINE.ship).toBe(`${LADDER_LINE_PREVIEW} ${LADDER_LINE_OUTREACH} ${LADDER_LINE_AFTER}`);
+    // Privacy says the same of the preview built for a business that did not ask.
+    const privacy = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, OFF);
+    expect(privacy).not.toContain("That preview is private.");
+    expect(privacy).not.toContain("Only someone with its link can see it.");
+    expect(privacy).toContain(
+      "We may publish that preview on a customerready.app address, before anyone at the business talks to us. The site says the business has not reviewed it, and search engines are told not to list it. If the business asks us to take it down, we aim to do that within 5 business days of confirming the request is from the business.",
+    );
     // The private preview wording stays: it is true of the link before you pay.
     expect(terms).toContain("show them on your website and its private preview");
   });

@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 9, 2026**
+**Effective date: November 10, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
