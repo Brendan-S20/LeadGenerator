@@ -8,7 +8,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { provisionSiteNumber } from "@/app/_lib/call-tracking/owner";
 import { callTrackingStore, telephony, webhookOrigin } from "@/app/_lib/call-tracking/wiring";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
-import { optInOwnerAlerts, optOutOwnerAlerts, turnInstantReplyOff, turnInstantReplyOn } from "@/app/_lib/growth-sms/owner";
+import { optInOwnerAlerts, optOutOwnerAlerts } from "@/app/_lib/growth-sms/owner";
 import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 
@@ -73,30 +73,3 @@ export async function growthNumberAction(): Promise<void> {
   to(outcome === "off" ? "failed" : outcome);
 }
 
-export async function replyOnAction(formData: FormData): Promise<void> {
-  const session = await signedIn();
-  const [subscription, prospect, number] = await Promise.all([
-    loadSubscription(session.slug),
-    loadProspect(session.slug),
-    callTrackingStore().activeNumber(session.slug, "site").catch(() => null),
-  ]);
-  to(
-    await turnInstantReplyOn(
-      session.slug,
-      subscription,
-      {
-        agreed: formData.get("agree") === "yes",
-        businessName: prospect?.facts.displayName ?? session.slug,
-        trackingE164: number?.e164 ?? null,
-        by: `owner:${session.accountId}`,
-        ip: await requestIp(),
-      },
-      growthSmsDeps(),
-    ),
-  );
-}
-
-export async function replyOffAction(): Promise<void> {
-  const session = await signedIn();
-  to(await turnInstantReplyOff(session.slug, { by: `owner:${session.accountId}` }, growthSmsDeps()));
-}

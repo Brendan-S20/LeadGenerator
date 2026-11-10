@@ -4,10 +4,13 @@ import { describe, expect, it } from "vitest";
 import * as copy from "./copy";
 import { GROWTH_ALLOWANCE, overage, usageAlertDue } from "./allowance";
 import { GROWTH_SMS_ALERTS_LIVE } from "./flag";
+import { ALERTS_MAX_PER_DAY, SMS_LINES } from "@/app/_lib/legal/tenant";
 import { SMS_BODY_MAX } from "@/lib/providers/telephony";
 
 const TELLS = /\u2014|seamless|robust|elevate|unlock|delve|not just/i;
 const LONG_NAME = "Northern Michigan Heating and Cooling Company";
+const TERMS_MD = readFileSync(join(process.cwd(), "docs/legal/terms.md"), "utf8");
+const PRIVACY_MD = readFileSync(join(process.cwd(), "docs/legal/privacy.md"), "utf8");
 
 describe("growth SMS copy", () => {
   it("has no em dashes or filler, and is marked pending compliance", () => {
@@ -16,24 +19,21 @@ describe("growth SMS copy", () => {
       copy.ownerOptInStatement(LONG_NAME),
       copy.ownerConfirmationText(LONG_NAME),
       copy.missedCallAlertText({ businessName: LONG_NAME, caller: "(248) 555-0111", time: "10:00 AM" }),
-      copy.instantReplyText({ businessName: LONG_NAME, businessPhone: "(616) 555-0100" }),
-      copy.missedCallPrompt(LONG_NAME),
     ];
     for (const s of [...strings, ...built]) expect(s).not.toMatch(TELLS);
     expect(copy.GROWTH_SMS_COPY_STATUS).toBe("draft_pending_compliance");
   });
 
-  it("the instant reply is the issue's words: business name first, the STOP line last", () => {
-    expect(copy.instantReplyText({ businessName: "Alpha Plumbing", businessPhone: "(616) 555-0100" })).toBe(
-      "Alpha Plumbing: Sorry we missed your call. Reply here with what you need, or call us at (616) 555-0100. Msg & data rates may apply. Reply STOP to opt out, HELP for help.",
-    );
+  it("carries none of the missed-call press-1 wording, which is #158's", () => {
+    expect(Object.keys(copy).filter((k) => /prompt|instant|reply_?(on|off)|keypress/i.test(k))).toEqual([]);
   });
 
   it("every text fits two segments with a long business name", () => {
     for (const s of [
       copy.ownerConfirmationText(LONG_NAME),
       copy.missedCallAlertText({ businessName: LONG_NAME, caller: "(248) 555-0111", time: "10:00 AM" }),
-      copy.instantReplyText({ businessName: LONG_NAME, businessPhone: "(616) 555-0100" }),
+      copy.inboundTextAlertText({ businessName: LONG_NAME, caller: "(248) 555-0111", time: "10:00 AM" }),
+      copy.formAlertText({ businessName: LONG_NAME, time: "10:00 AM" }),
       copy.OWNER_HELP_REPLY,
       copy.OWNER_STOP_REPLY,
       copy.OWNER_START_REPLY,
@@ -41,15 +41,50 @@ describe("growth SMS copy", () => {
       expect(s.length).toBeLessThanOrEqual(SMS_BODY_MAX);
     }
   });
+});
 
-  it("the opt in says it is not required to buy, names the sender, the cap, rates, STOP and HELP", () => {
-    const s = copy.ownerOptInStatement("Alpha");
-    for (const part of ["CustomerReady", "Up to 20 alerts a day", "Msg & data rates may apply", "Reply STOP", "HELP", "not required to buy"]) expect(s).toContain(part);
+describe("the opt-in wording is the repository's pinned checkbox wording, exactly", () => {
+  const statement = copy.ownerOptInStatement("Alpha Plumbing");
+
+  it("is the SMS_LINES pinned for the #68 checkbox, in order, word for word", () => {
+    expect(statement).toBe(
+      [
+        "Text alerts for Alpha Plumbing to the mobile number above.",
+        copy.ALERTS_ABOUT,
+        SMS_LINES.ALERTS_FREQUENCY,
+        SMS_LINES.RATES,
+        SMS_LINES.HELP_STOP,
+        copy.NOT_REQUIRED,
+      ].join(" "),
+    );
+    expect(SMS_LINES.ALERTS_FREQUENCY).toBe(`Up to ${ALERTS_MAX_PER_DAY} texts a day.`);
+    expect(GROWTH_ALLOWANCE.ownerAlertsPerDay).toBe(ALERTS_MAX_PER_DAY);
   });
 
-  it("a changed opt-in or prompt is a new version", () => {
-    expect(copy.versionOf(copy.ownerOptInStatement("A"))).not.toBe(copy.versionOf(copy.ownerOptInStatement("B")));
-    expect(copy.MISSED_CALL_PROMPT_VERSION).toMatch(/^[0-9a-f]{64}$/);
+  it("every line after the first is word for word in the Terms' own 'Alerts to you' paragraph", () => {
+    const alertsToYou = TERMS_MD.split("\n").find((l) => l.startsWith("**Alerts to you.**")) ?? "";
+    for (const line of [copy.ALERTS_ABOUT, SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP, copy.NOT_REQUIRED]) {
+      expect(alertsToYou, line).toContain(line);
+    }
+    // The privacy page names the same frequency, rates and keywords.
+    for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP]) expect(PRIVACY_MD, line).toContain(line);
+  });
+
+  it("links the Terms and the Privacy policy, and the stored evidence carries both links", () => {
+    expect(copy.TERMS_URL).toBe("https://customerready.app/terms");
+    expect(copy.PRIVACY_URL).toBe("https://customerready.app/privacy");
+    const evidence = copy.ownerOptInEvidence("Alpha Plumbing");
+    expect(evidence).toBe(`${statement} Terms: https://customerready.app/terms Privacy policy: https://customerready.app/privacy`);
+  });
+
+  it("every alert carries the same HELP and STOP line", () => {
+    for (const s of [copy.missedCallAlertText({ businessName: "A", caller: "x", time: "t" }), copy.ownerConfirmationText("A"), copy.OWNER_START_REPLY]) {
+      expect(s).toContain(SMS_LINES.HELP_STOP);
+    }
+  });
+
+  it("a changed opt-in is a new version", () => {
+    expect(copy.versionOf(copy.ownerOptInEvidence("A"))).not.toBe(copy.versionOf(copy.ownerOptInEvidence("B")));
   });
 });
 

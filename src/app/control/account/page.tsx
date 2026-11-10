@@ -77,7 +77,7 @@ import { growthSmsAllows } from "@/app/_lib/growth-sms/gate";
 import { ownerAlertsView } from "@/app/_lib/growth-sms/owner";
 import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { OwnerAlertsSection, ownerAlertsMessage } from "./owner-alerts";
-import { alertsOffAction, alertsOnAction, growthNumberAction, replyOffAction, replyOnAction } from "./owner-alerts-actions";
+import { alertsOffAction, alertsOnAction, growthNumberAction } from "./owner-alerts-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -355,8 +355,6 @@ export default async function AccountPage({
             onAction={alertsOnAction}
             offAction={alertsOffAction}
             numberAction={growthNumberAction}
-            replyOnAction={replyOnAction}
-            replyOffAction={replyOffAction}
             message={ownerAlertsMessage(q.alerts)}
           />
           <DirectorySection

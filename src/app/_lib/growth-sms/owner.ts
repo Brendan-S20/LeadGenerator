@@ -3,9 +3,7 @@ import type { CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/ca
 import { SMS_KEYWORD_METHOD, type OwnerAlertSetting } from "@/lib/providers/db/growth-sms";
 import { toE164 } from "@/lib/providers/telephony";
 import { sendOptInConfirmation } from "./alerts";
-import { displayPhone } from "@/app/_lib/call-tracking/log";
-import type { InstantReplySetting } from "@/lib/providers/db/growth-sms";
-import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY, START_EVIDENCE, instantReplyStatement, ownerOptInStatement, versionOf } from "./copy";
+import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY, START_EVIDENCE, ownerOptInEvidence, ownerOptInStatement, versionOf } from "./copy";
 import { nowOf, type GrowthSmsDeps } from "./deps";
 import { growthSmsAllows } from "./gate";
 
@@ -33,8 +31,6 @@ export type OwnerAlertsView =
       readonly suggestedMobile: string | null;
       /** False until the CustomerReady campaign is approved: the choice is saved, nothing sends. */
       readonly platformReady: boolean;
-      /** The missed-call reply: its setting, and the words the owner agrees to (null until a tracking number exists). */
-      readonly reply: { readonly setting: InstantReplySetting | null; readonly statement: string | null };
       /** Growth only: its one tracking number (Command manages its number in the call tracking section). */
       readonly growthNumber: { readonly number: TrackingNumberRow | null; readonly phoneOnRecord: boolean } | null;
     };
@@ -47,11 +43,10 @@ export async function ownerAlertsView(
 ): Promise<OwnerAlertsView> {
   if (!growthSmsAllows(plan, deps.live)) return { kind: "hidden" };
   try {
-    const [setting, platformReady, number, reply] = await Promise.all([
+    const [setting, platformReady, number] = await Promise.all([
       deps.store.settings(slug),
       deps.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false),
-      deps.numbers ? deps.numbers.activeNumber(slug, "site") : Promise.resolve(null),
-      deps.store.instantReply(slug),
+      plan.tier === "growth" && deps.numbers ? deps.numbers.activeNumber(slug, "site") : Promise.resolve(null),
     ]);
     return {
       kind: "ready",
@@ -59,7 +54,6 @@ export async function ownerAlertsView(
       statement: ownerOptInStatement(owner.businessName),
       suggestedMobile: toE164(owner.phone ?? null),
       platformReady,
-      reply: { setting: reply, statement: number ? instantReplyStatement(owner.businessName, displayPhone(number.e164)) : null },
       growthNumber: plan.tier === "growth" ? { number, phoneOnRecord: toE164(owner.phone ?? null) !== null } : null,
     };
   } catch {
@@ -86,14 +80,15 @@ export async function optInOwnerAlerts(
   if (!input.agreed) return "agree";
   const mobile = toE164(input.mobile);
   if (!mobile) return "mobile";
-  const statement = ownerOptInStatement(input.businessName);
+  // The grant records the statement and the Terms and Privacy links shown beside it; the version is of that whole record.
+  const evidence = ownerOptInEvidence(input.businessName);
   try {
     const { setting } = await deps.store.optIn(slug, {
       mobile,
       by: input.by,
       method: "portal_toggle",
-      evidence: statement,
-      version: versionOf(statement),
+      evidence,
+      version: versionOf(evidence),
       ip: input.ip,
       at: nowOf(deps),
     });
@@ -171,40 +166,3 @@ export async function applyOwnerKeyword(
   return { reply: OWNER_START_REPLY, changed };
 }
 
-export type ReplyOutcome = "reply_on" | "reply_off" | "agree" | "off" | "no_phone" | "failed";
-
-/**
- * The owner turns the missed-call reply on: an explicit action with the box
- * ticked, writing an `sms_instant_reply` grant whose evidence quotes the
- * reply, and its action_log row. Needs the tracking number the reply is sent
- * from, because the words name it.
- */
-export async function turnInstantReplyOn(
-  slug: string,
-  plan: Plan,
-  input: { readonly agreed: boolean; readonly businessName: string; readonly trackingE164: string | null; readonly by: string; readonly ip: string | null },
-  deps: GrowthSmsDeps,
-): Promise<ReplyOutcome> {
-  if (!growthSmsAllows(plan, deps.live)) return "off";
-  if (!input.agreed) return "agree";
-  if (!input.trackingE164) return "no_phone";
-  const statement = instantReplyStatement(input.businessName, displayPhone(input.trackingE164));
-  try {
-    const cur = await deps.store.instantReply(slug);
-    if (cur?.enabled) return "reply_on";
-    await deps.store.enableInstantReply(slug, { by: input.by, evidence: statement, version: versionOf(statement), ip: input.ip, at: nowOf(deps) });
-    return "reply_on";
-  } catch {
-    return "failed";
-  }
-}
-
-/** Off works whatever the plan or flag. */
-export async function turnInstantReplyOff(slug: string, input: { readonly by: string }, deps: Pick<GrowthSmsDeps, "store" | "now">): Promise<ReplyOutcome> {
-  try {
-    await deps.store.disableInstantReply(slug, { by: input.by, at: nowOf(deps) });
-    return "reply_off";
-  } catch {
-    return "failed";
-  }
-}

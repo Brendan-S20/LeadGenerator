@@ -70,21 +70,14 @@ export function emptyTwiml(): string {
   return `${HEAD}<Response/>`;
 }
 
-/** Seconds Twilio waits for the caller's keypress on the missed-call prompt. */
-export const PROMPT_GATHER_SECONDS = 6;
-
 /**
- * Issue #68: the missed-call prompt. Played to the caller after the forward
- * went unanswered; a single keypress posts to `actionUrl`. No keypress ends
- * the call with nothing sent: the `<Hangup/>` after the `<Gather>` is reached
- * only when the caller presses nothing.
+ * A bare forward: the call rings the owner's own phone with nothing logged,
+ * detected or recorded, and no callback. For a tracking number whose tenant is
+ * no longer on a plan that tracks calls, or whose plan cannot be read: a
+ * customer calling a number printed on the site still reaches the business,
+ * and is never dropped.
  */
-export function missedCallPromptTwiml(args: { readonly prompt: string; readonly actionUrl: string }): string {
-  const gather = `<Gather input="dtmf" numDigits="1" timeout="${PROMPT_GATHER_SECONDS}" action="${x(args.actionUrl)}" method="POST"><Say>${x(args.prompt)}</Say></Gather>`;
-  return `${HEAD}<Response>${gather}<Hangup/></Response>`;
-}
-
-/** One spoken line, then the end of the call. */
-export function sayThenHangupTwiml(line: string): string {
-  return `${HEAD}<Response><Say>${x(line)}</Say><Hangup/></Response>`;
+export function plainForwardTwiml(args: { readonly forwardTo: E164; readonly callerId: E164 }): string {
+  if (!isE164(args.forwardTo) || !isE164(args.callerId)) throw new Error("plainForwardTwiml: numbers must be E.164");
+  return `${HEAD}<Response><Dial callerId="${args.callerId}" timeout="${DIAL_TIMEOUT_SECONDS}">${args.forwardTo}</Dial></Response>`;
 }

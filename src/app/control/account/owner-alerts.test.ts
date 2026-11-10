@@ -9,7 +9,7 @@ import { provisionSiteNumber } from "@/app/_lib/call-tracking/owner";
 import { OWNER_PHONE, world } from "@/app/_lib/call-tracking/testing";
 
 const noop = async () => {};
-const actions = { onAction: noop, offAction: noop, numberAction: noop, replyOnAction: noop, replyOffAction: noop };
+const actions = { onAction: noop, offAction: noop, numberAction: noop };
 const TZ = "America/Detroit";
 const GROWTH = { state: "active", tier: "growth" } as const;
 const owner = { businessName: BUSINESS, phone: OWNER_PHONE };
@@ -29,7 +29,6 @@ describe("OwnerAlertsSection", () => {
     expect(html).toContain('name="mobile"');
     expect(html).toMatch(/<input type="checkbox" required="" name="agree" value="yes"\/>/);
     expect(html).not.toMatch(/checked/);
-    expect(html).toContain("This needs your tracking number first.");
     expect(html).toContain(ownerOptInStatement(BUSINESS).replace(/&/g, "&amp;"));
     expect(html).toContain("Turn on text alerts");
     expect(html).not.toMatch(TELLS);
@@ -57,19 +56,26 @@ describe("OwnerAlertsSection", () => {
     expect(command).toMatchObject({ kind: "ready", growthNumber: null });
   });
 
-  it("the missed-call reply has its own unticked box quoting the reply, and an off button once on", async () => {
+  it("links the Terms and the Privacy policy right after the consent wording, outside the label so a tap on a link never ticks the box", async () => {
+    const w = smsWorld();
+    const html = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, w.deps), timeZone: TZ, ...actions }));
+    expect(html).toMatch(/<a href="https:\/\/customerready\.app\/terms"[^>]*>Terms<\/a>/);
+    expect(html).toMatch(/<a href="https:\/\/customerready\.app\/privacy"[^>]*>Privacy policy<\/a>/);
+    const label = /<label class="alerts-agree">[\s\S]*?<\/label>/.exec(html)?.[0] ?? "";
+    expect(label).toContain("Reply HELP for help. Reply STOP to opt out.");
+    expect(label).not.toContain("<a ");
+    const afterLabel = html.slice(html.indexOf(label) + label.length);
+    expect(afterLabel.indexOf("customerready.app/terms")).toBeLessThan(afterLabel.indexOf("Turn on text alerts"));
+    expect(afterLabel.indexOf("customerready.app/privacy")).toBeLessThan(afterLabel.indexOf("Turn on text alerts"));
+  });
+
+  it("there is one checkbox: the owner alert opt-in; the missed-call press-1 text is #158's", async () => {
     const w = smsWorld();
     const ct = world();
     await provisionSiteNumber("alpha", GROWTH, { phone: OWNER_PHONE }, { ...ct.deps, growthLive: true });
-    const off = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, { ...w.deps, numbers: ct.store }), timeZone: TZ, ...actions }));
-    expect(off).toContain("Text my callers back.");
-    expect(off).toContain("Alpha Plumbing: Sorry we missed your call.");
-    expect(off).toContain("Turn on missed-call texts");
-    expect(off.match(/type="checkbox"/g)).toHaveLength(2);
-    const { replyOn } = await import("@/app/_lib/growth-sms/testing");
-    await replyOn(w);
-    const on = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, { ...w.deps, numbers: ct.store }), timeZone: TZ, ...actions }));
-    expect(on).toContain("Turn off missed-call texts");
+    const html = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, { ...w.deps, numbers: ct.store }), timeZone: TZ, ...actions }));
+    expect(html.match(/type="checkbox"/g)).toHaveLength(1);
+    expect(html).not.toMatch(/press 1|missed-call texts/i);
   });
 
   it("messages come from fixed copy only", () => {

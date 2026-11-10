@@ -156,8 +156,6 @@ export interface CallTrackingStore {
   applyCallEvent(providerCallSid: string, event: CallEvent): Promise<CallRow | null>;
   /** The tenant's calls, newest first, at most CALL_READ_MAX. */
   calls(slug: string): Promise<CallRow[]>;
-  /** One call by Twilio's call SID, whichever tenant holds it. Webhooks only (issue #68's keypress). */
-  callBySid(providerCallSid: string): Promise<CallRow | null>;
 }
 
 /**
@@ -351,9 +349,6 @@ export function memoryCallTracking(): CallTrackingStore & {
         .filter((c) => c.slug === slug)
         .sort((a, b) => (a.startedAt < b.startedAt ? 1 : a.startedAt > b.startedAt ? -1 : 0))
         .slice(0, CALL_READ_MAX);
-    },
-    async callBySid(sid) {
-      return callRows.find((c) => c.providerCallSid === sid) ?? null;
     },
   };
 }

@@ -1,5 +1,4 @@
 import type { GrowthSmsStore } from "@/lib/providers/db/growth-sms";
-import type { TelephonyProvider } from "@/lib/providers/telephony";
 import type { GrowthSmsSeam } from "./seam";
 import type { TenantInfo } from "./wiring";
 
@@ -10,8 +9,6 @@ export interface GrowthSmsDeps {
   readonly store: GrowthSmsStore;
   readonly seam: GrowthSmsSeam;
   readonly tenant: (slug: string) => Promise<TenantInfo | null>;
-  /** Line type lookup before a reply. */
-  readonly telephony?: TelephonyProvider;
   /** LEAD_CAPTURE_LIVE, for the form trigger. */
   readonly leadCaptureLive?: boolean;
   readonly now?: () => Date;

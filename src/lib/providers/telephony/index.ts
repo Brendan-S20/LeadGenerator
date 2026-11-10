@@ -1,15 +1,13 @@
 export * from "./types";
-export { twilioTelephony, foldLineType, TWILIO_API_BASE, TWILIO_LOOKUP_BASE, type TwilioOptions } from "./twilio";
+export { twilioTelephony, TWILIO_API_BASE, type TwilioOptions } from "./twilio";
 export { fakeTelephony } from "./fake";
 export {
   forwardTwiml,
+  plainForwardTwiml,
   rejectTwiml,
   hangupTwiml,
   emptyTwiml,
-  missedCallPromptTwiml,
-  sayThenHangupTwiml,
   DIAL_TIMEOUT_SECONDS,
-  PROMPT_GATHER_SECONDS,
   type ForwardTwiml,
 } from "./twiml";
 export {

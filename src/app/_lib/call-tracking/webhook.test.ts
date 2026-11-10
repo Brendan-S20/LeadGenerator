@@ -95,13 +95,14 @@ describe("handleTwilioWebhook: a call", () => {
     expect(out.body).toContain('record="record-from-answer-dual"');
   });
 
-  it("rejects a call to a number no tenant holds, and a tenant no longer on Command", async () => {
+  it("rejects a call to a number no tenant holds; a tenant no longer on Command still rings the owner, untracked (never dropped)", async () => {
     const s = await setup();
     const stray = await handleTwilioWebhook("voice", signed("voice", { CallSid: callSid(1), To: "+16165550199" }), s.deps);
     expect(stray.body).toContain("<Reject/>");
     const g = await setup(GROWTH);
     const out = await handleTwilioWebhook("voice", voice(), g.deps);
-    expect(out.body).toContain("<Reject/>");
+    expect(out.body).not.toContain("<Reject");
+    expect(out.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="+12485550111" timeout="20">+16165550134</Dial></Response>');
     expect(g.store.callRows).toEqual([]);
   });
 

@@ -15,19 +15,16 @@ import {
   OPT_IN_BUTTON,
   OPT_OUT_BUTTON,
   PENDING_LINE,
-  REPLY_AGREE_LABEL,
-  REPLY_HEADING,
-  REPLY_NEEDS_NUMBER,
-  REPLY_OFF_BUTTON,
-  REPLY_OFF_LINE,
-  REPLY_ON_BUTTON,
-  REPLY_ON_LINE,
+  PRIVACY_LINK_LABEL,
+  PRIVACY_URL,
   STOPPED_BY_TEXT,
+  TERMS_LINK_LABEL,
+  TERMS_URL,
 } from "@/app/_lib/growth-sms/copy";
 
 type Action = (formData: FormData) => Promise<void>;
 
-const OK = new Set(["on", "off", "provisioned", "exists", "reply_on", "reply_off"]);
+const OK = new Set(["on", "off", "provisioned", "exists"]);
 
 /** The line for `?alerts=`, from fixed copy only. */
 export function ownerAlertsMessage(value: string | undefined): { readonly tone: "ok" | "error"; readonly line: string } | undefined {
@@ -52,13 +49,14 @@ export const OWNER_ALERTS_CSS = `
 .alerts-agree input{width:20px;height:20px;margin:2px 0 0}
 .alerts-own button,.alerts-own .np-btn{min-height:44px}
 .alerts-own form{margin:0 0 14px}
-.alerts-quote{margin:0 0 12px;padding:12px 14px;border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
+.alerts-links{margin:-4px 0 12px;font-size:14px}
+.alerts-links a{display:inline-block;min-height:24px;margin-right:16px}
 `;
 
 /**
  * Issue #68: text alerts in /account, Growth and Command. The opt in is a
  * mobile number and an unticked box carrying the exact words stored as the
- * consent. A Growth owner also gets the plan's one tracking number here;
+ * consent, with the Terms and Privacy policy linked beside it. A Growth owner also gets the plan's one tracking number here;
  * Command manages its number in the call tracking section. Not rendered
  * while GROWTH_SMS_ALERTS_LIVE is false or for any other plan.
  */
@@ -68,8 +66,6 @@ export function OwnerAlertsSection({
   onAction,
   offAction,
   numberAction,
-  replyOnAction,
-  replyOffAction,
   message,
 }: {
   view: OwnerAlertsView | null;
@@ -77,8 +73,6 @@ export function OwnerAlertsSection({
   onAction: Action;
   offAction: Action;
   numberAction: Action;
-  replyOnAction: Action;
-  replyOffAction: Action;
   message?: ReturnType<typeof ownerAlertsMessage>;
 }): ReactElement | null {
   if (view === null || view.kind === "hidden") return null;
@@ -96,7 +90,7 @@ export function OwnerAlertsSection({
       {view.kind === "error" ? (
         <p className="alerts-note">We couldn&apos;t load this just now. Try again in a minute.</p>
       ) : (
-        <Ready view={view} timeZone={timeZone} onAction={onAction} offAction={offAction} numberAction={numberAction} replyOnAction={replyOnAction} replyOffAction={replyOffAction} />
+        <Ready view={view} timeZone={timeZone} onAction={onAction} offAction={offAction} numberAction={numberAction} />
       )}
     </section>
   );
@@ -108,16 +102,12 @@ function Ready({
   onAction,
   offAction,
   numberAction,
-  replyOnAction,
-  replyOffAction,
 }: {
   view: Extract<OwnerAlertsView, { kind: "ready" }>;
   timeZone: string;
   onAction: Action;
   offAction: Action;
   numberAction: Action;
-  replyOnAction: Action;
-  replyOffAction: Action;
 }) {
   const s = view.setting;
   const on = s !== null && s.enabled;
@@ -180,54 +170,20 @@ function Ready({
             <input type="checkbox" name="agree" value="yes" required />
             <span>{view.statement}</span>
           </label>
+          <p className="alerts-links">
+            <a href={TERMS_URL} target="_blank" rel="noopener">
+              {TERMS_LINK_LABEL}
+            </a>
+            <a href={PRIVACY_URL} target="_blank" rel="noopener">
+              {PRIVACY_LINK_LABEL}
+            </a>
+          </p>
           <button type="submit" className="np-btn np-btn-primary">
             {OPT_IN_BUTTON}
           </button>
         </form>
       )}
-
-      <h3>{REPLY_HEADING}</h3>
-      <ReplyBlock view={view} onAction={replyOnAction} offAction={replyOffAction} />
     </>
   );
 }
 
-/**
- * The missed-call reply, its own consent (`sms_instant_reply`): the reply
- * goes out in the business's name, so the owner turns it on here with its
- * own unticked box, and can turn it off.
- */
-function ReplyBlock({ view, onAction, offAction }: { view: Extract<OwnerAlertsView, { kind: "ready" }>; onAction: Action; offAction: Action }) {
-  const r = view.reply;
-  if (r.setting?.enabled) {
-    return (
-      <form action={offAction}>
-        <p className="np-body">{REPLY_ON_LINE}</p>
-        <p className="alerts-quote">{r.statement ? quoted(r.statement) : null}</p>
-        <button type="submit" className="np-btn np-btn-secondary">
-          {REPLY_OFF_BUTTON}
-        </button>
-      </form>
-    );
-  }
-  if (r.statement === null) return <p className="alerts-note">{REPLY_NEEDS_NUMBER}</p>;
-  return (
-    <form action={onAction}>
-      <p className="alerts-note">{REPLY_OFF_LINE}</p>
-      <p className="alerts-quote">{r.statement}</p>
-      <label className="alerts-agree">
-        <input type="checkbox" name="agree" value="yes" required />
-        <span>{REPLY_AGREE_LABEL}</span>
-      </label>
-      <button type="submit" className="np-btn np-btn-secondary">
-        {REPLY_ON_BUTTON}
-      </button>
-    </form>
-  );
-}
-
-/** The reply text inside the stored statement, for the "on" view. */
-function quoted(statement: string): string {
-  const m = /"([^"]+)"/.exec(statement);
-  return m?.[1] ?? statement;
-}

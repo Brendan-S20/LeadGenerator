@@ -44,26 +44,9 @@ export interface TelephonyProvider {
   searchLocalNumbers(args: { readonly areaCode: string; readonly limit?: number; readonly account?: string }): Promise<AvailableNumber[]>;
   /** Buys one number and points its voice webhook at us. Costs money: called only behind CALL_TRACKING_LIVE. */
   purchaseNumber(args: PurchaseRequest): Promise<PurchasedNumber>;
-  /**
-   * Issue #68: what kind of line a number is, from Twilio Lookup's line type
-   * intelligence. Read before the missed-call instant reply so a landline is
-   * never texted. Costs a fraction of a cent: called only behind the flags.
-   */
-  lookupLineType(args: { readonly e164: E164 }): Promise<LineType>;
   // Release on cancel is issue #12's teardown. When it lands, a
   // `releaseNumber({ sid, account })` joins this interface; nothing here
   // deletes a number today.
-}
-
-/**
- * A line as Lookup reports it, folded to what the reply needs. `mobile` and
- * `voip` (Twilio's nonFixedVoip) take texts; `landline` (and fixedVoip, which
- * usually cannot) and `other` (toll free, pager, unknown) never get one.
- */
-export type LineType = "mobile" | "voip" | "landline" | "other";
-
-export function textable(line: LineType): boolean {
-  return line === "mobile" || line === "voip";
 }
 
 export type TelephonyErrorKind =

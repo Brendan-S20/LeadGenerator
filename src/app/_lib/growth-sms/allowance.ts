@@ -9,8 +9,9 @@
  * the rates and the invoice lines; these are the plan's numbers it reads.
  *
  * Owner alerts do not count toward `includedTexts`: they go out on
- * CustomerReady's own campaign, not the client's. Missed-call instant replies
- * do count (`ReplyRow.billable`).
+ * CustomerReady's own campaign, not the client's, and #68 never meters them.
+ * Texts in the client's name (the missed-call "press 1" text and two-way
+ * texts, #158) do count, metered by #158.
  */
 export const GROWTH_ALLOWANCE = {
   trackingNumbers: 1,

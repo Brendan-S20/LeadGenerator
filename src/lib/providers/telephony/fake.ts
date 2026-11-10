@@ -1,16 +1,14 @@
-import { TelephonyError, type AvailableNumber, type E164, type LineType, type PurchasedNumber, type PurchaseRequest, type TelephonyProvider } from "./types";
+import { TelephonyError, type AvailableNumber, type E164, type PurchasedNumber, type PurchaseRequest, type TelephonyProvider } from "./types";
 
 /**
  * An in-memory telephony provider for tests and local runs. It buys nothing
  * and calls nobody. `available` maps an area code to the numbers a search
  * returns; every purchase is recorded in `purchases`.
  */
-export function fakeTelephony(seed: { available?: Record<string, readonly E164[]>; account?: string; lines?: Record<string, LineType>; lookupFails?: boolean } = {}): TelephonyProvider & {
+export function fakeTelephony(seed: { available?: Record<string, readonly E164[]>; account?: string } = {}): TelephonyProvider & {
   readonly purchases: PurchaseRequest[];
   readonly searches: string[];
-  readonly lookups: string[];
 } {
-  const lookups: string[] = [];
   const purchases: PurchaseRequest[] = [];
   const searches: string[] = [];
   const available = seed.available ?? {};
@@ -19,12 +17,6 @@ export function fakeTelephony(seed: { available?: Record<string, readonly E164[]
   return {
     purchases,
     searches,
-    lookups,
-    async lookupLineType({ e164 }): Promise<LineType> {
-      lookups.push(e164);
-      if (seed.lookupFails) throw new TelephonyError("upstream", "telephony.lookupLineType");
-      return seed.lines?.[e164] ?? "mobile";
-    },
     async searchLocalNumbers({ areaCode, limit = 5 }): Promise<AvailableNumber[]> {
       searches.push(areaCode);
       return (available[areaCode] ?? []).slice(0, limit).map((e164) => ({ e164 }));

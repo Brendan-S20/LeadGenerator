@@ -1,17 +1,23 @@
 import { createHash } from "node:crypto";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
+import { SMS_LINES } from "@/app/_lib/legal/tenant";
 
 /**
- * Issue #68: the words of owner alerts and the missed-call reply. No em
- * dashes and no filler (the issue's writing rule).
+ * Issue #68: the words of owner text alerts. No em dashes and no filler (the
+ * issue's writing rule).
  *
- * The opt-in words, the confirmation, the alert, the HELP reply, the spoken
- * prompt and the instant reply are legal and carrier wording (label approval:
- * legal; the opt-in text's source is section B5 of the outside-waits guide,
- * which is not in the repo). They stay `draft_pending_compliance` until the
- * compliance officer rules. Any change to the opt-in words or the prompt is a
- * new version: the hash below changes, and consent records keep the version
- * each person agreed to.
+ * The opt-in, the confirmation, the alerts and the keyword replies are carrier
+ * and legal wording (label approval: legal). The opt-in is built from the
+ * lines the repository already pins for this program: `SMS_LINES` in
+ * `src/app/_lib/legal/tenant.ts`, whose comment says the alert cap "must
+ * match the opt-in checkbox (#68)", and the "Alerts to you" paragraph of
+ * docs/legal/terms.md, which carries the same lines (copy.test.ts finds each
+ * one there). They stay `draft_pending_compliance` until the compliance
+ * officer rules. Any change to the opt-in is a new version: the hash changes,
+ * and each consent keeps the version the owner agreed to.
+ *
+ * The missed-call "press 1" text is #158's (product decision on PR #157):
+ * its prompt, consent record and send path live there, not here.
  */
 export const GROWTH_SMS_COPY_STATUS = "draft_pending_compliance" as const;
 
@@ -20,91 +26,70 @@ export function versionOf(text: string): string {
   return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
-/** The opt-in words beside the unchecked box. Stored verbatim as the grant's evidence. */
+/** The product's own Terms and Privacy policy, linked beside the opt-in box. */
+export const TERMS_URL = "https://customerready.app/terms";
+export const PRIVACY_URL = "https://customerready.app/privacy";
+
+/** The Terms' own sentence for what the alerts are about ("Alerts to you", docs/legal/terms.md). */
+export const ALERTS_ABOUT = "CustomerReady texts you about missed calls, new texts and new requests for your business.";
+/** The Terms' own sentence that texts are not a condition of buying. */
+export const NOT_REQUIRED = "You do not have to turn on texts to buy any plan.";
+
+/** The words beside the unchecked box, in this order. Every line but the first is the Terms' or `SMS_LINES`' own. */
 export function ownerOptInStatement(businessName: string): string {
-  return (
-    `Text me at the number above when ${businessName} gets a new request, such as a missed call. ` +
-    "Up to 20 alerts a day from CustomerReady. Msg & data rates may apply. " +
-    "Reply STOP to stop, HELP for help. Agreeing is not required to buy."
-  );
+  return [
+    `Text alerts for ${businessName} to the mobile number above.`,
+    ALERTS_ABOUT,
+    SMS_LINES.ALERTS_FREQUENCY,
+    SMS_LINES.RATES,
+    SMS_LINES.HELP_STOP,
+    NOT_REQUIRED,
+  ].join(" ");
+}
+
+/** The line with the two links, shown right after the statement and stored with it. */
+export const OPT_IN_LINKS_LINE = `Terms: ${TERMS_URL} Privacy policy: ${PRIVACY_URL}`;
+
+/** What the grant records: the statement and the links the owner was shown beside it. */
+export function ownerOptInEvidence(businessName: string): string {
+  return `${ownerOptInStatement(businessName)} ${OPT_IN_LINKS_LINE}`;
 }
 
 /** Sent once on opt in, on CustomerReady's campaign. */
 export function ownerConfirmationText(businessName: string): string {
-  return (
-    `CustomerReady: You will get a text for each new request for ${businessName}, up to 20 a day. ` +
-    "Msg & data rates may apply. Reply STOP to stop, HELP for help."
-  );
+  return `CustomerReady: Text alerts are on for ${businessName}. ${SMS_LINES.ALERTS_FREQUENCY} ${SMS_LINES.RATES} ${SMS_LINES.HELP_STOP}`;
 }
 
 export function missedCallAlertText(args: { businessName: string; caller: string; time: string }): string {
-  return `CustomerReady: Missed call for ${args.businessName} from ${args.caller} at ${args.time}. Reply STOP to stop alerts.`;
+  return `CustomerReady: Missed call for ${args.businessName} from ${args.caller} at ${args.time}. ${SMS_LINES.HELP_STOP}`;
 }
 
 export function inboundTextAlertText(args: { businessName: string; caller: string; time: string }): string {
-  return `CustomerReady: New text for ${args.businessName} from ${args.caller} at ${args.time}. Reply STOP to stop alerts.`;
+  return `CustomerReady: New text for ${args.businessName} from ${args.caller} at ${args.time}. ${SMS_LINES.HELP_STOP}`;
 }
 
 export function formAlertText(args: { businessName: string; time: string }): string {
-  return `CustomerReady: New quote request for ${args.businessName} at ${args.time}. Details are in your email. Reply STOP to stop alerts.`;
+  return `CustomerReady: New quote request for ${args.businessName} at ${args.time}. Details are in your email. ${SMS_LINES.HELP_STOP}`;
 }
 
 /**
  * The HELP reply to the owner. Decided Oct 24, 2026 at 12:06 PM ET: the
  * support email only, no phone number.
  */
-export const OWNER_HELP_REPLY = `CustomerReady alerts: for help, email ${CONTACT_INBOX}. Msg & data rates may apply. Reply STOP to stop.`;
+export const OWNER_HELP_REPLY = `CustomerReady alerts: for help, email ${CONTACT_INBOX}. ${SMS_LINES.RATES} Reply STOP to opt out.`;
 export const OWNER_STOP_REPLY = "CustomerReady: You will get no more alerts. Reply START or turn them on in your account to get them again.";
-export const OWNER_START_REPLY = "CustomerReady: Alerts are back on. Msg & data rates may apply. Reply STOP to stop, HELP for help.";
+export const OWNER_START_REPLY = `CustomerReady: Alerts are back on. ${SMS_LINES.RATES} ${SMS_LINES.HELP_STOP}`;
 
 /** Recorded as the evidence of a START grant. */
 export const START_EVIDENCE = "START received by text from the registered mobile number.";
-
-/**
- * Spoken to a caller whose call was not answered. The business name is
- * filled in at call time; the version is the template's, so every tenant
- * hearing the same words shares one version.
- */
-export const MISSED_CALL_PROMPT_TEMPLATE =
-  "Sorry we missed your call. Press 1 to get one text from {business} at this number. Message and data rates may apply. Reply STOP to opt out.";
-export const MISSED_CALL_PROMPT_VERSION = versionOf(MISSED_CALL_PROMPT_TEMPLATE);
-export function missedCallPrompt(businessName: string): string {
-  return MISSED_CALL_PROMPT_TEMPLATE.replace("{business}", businessName);
-}
-/**
- * The owner's consent to the reply going out in the business's name. Stored
- * verbatim as the `sms_instant_reply` grant's evidence; it quotes the reply.
- */
-export function instantReplyStatement(businessName: string, trackingPhone: string): string {
-  return (
-    `Text my callers back. When a call to my tracking number is not answered, the caller can press 1 to get one text from ${businessName}: ` +
-    `"${instantReplyText({ businessName, businessPhone: trackingPhone })}" ` +
-    "No other texts go to the caller unless they reply. I can turn this off at any time from my account."
-  );
-}
-
-export const KEYPRESS_THANKS = "Thanks. We will text you shortly. Goodbye.";
-
-/** The one instant reply, word for word from issue #68. */
-export function instantReplyText(args: { businessName: string; businessPhone: string }): string {
-  return (
-    `${args.businessName}: Sorry we missed your call. Reply here with what you need, or call us at ${args.businessPhone}. ` +
-    "Msg & data rates may apply. Reply STOP to opt out, HELP for help."
-  );
-}
 
 // /account
 
 export const ALERTS_HEADING = "Text alerts for new requests";
 export const ALERTS_SUBHEADING = "Alerts on your phone";
 export const ALERTS_INTRO = "Get a text on your mobile phone when a customer calls and nobody picks up.";
-export const REPLY_HEADING = "Text missed callers back";
-export const REPLY_OFF_LINE = "Off. Missed callers hear no offer of a text.";
-export const REPLY_ON_LINE = "On. A missed caller can press 1 to get this one text from your tracking number:";
-export const REPLY_AGREE_LABEL = "I agree to the above.";
-export const REPLY_ON_BUTTON = "Turn on missed-call texts";
-export const REPLY_OFF_BUTTON = "Turn off missed-call texts";
-export const REPLY_NEEDS_NUMBER = "This needs your tracking number first.";
+export const TERMS_LINK_LABEL = "Terms";
+export const PRIVACY_LINK_LABEL = "Privacy policy";
 export const MOBILE_LABEL = "Your mobile number";
 export const OPT_IN_BUTTON = "Turn on text alerts";
 export const OPT_OUT_BUTTON = "Turn off text alerts";
@@ -119,9 +104,7 @@ export const GROWTH_NUMBER_RINGS = "Rings";
 export const ALERT_MESSAGES: Readonly<Record<string, string>> = {
   on: "Text alerts are on.",
   off: "Text alerts are off.",
-  agree: "Tick the box to agree before turning this on.",
-  reply_on: "Missed-call texts are on.",
-  reply_off: "Missed-call texts are off.",
+  agree: "Tick the box to agree before turning alerts on.",
   mobile: "Enter a US mobile number, area code first.",
   provisioned: "Your tracking number is ready.",
   exists: "You already have a tracking number.",

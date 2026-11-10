@@ -167,8 +167,7 @@ export const DIRECTORY_LIVE = false as boolean;
 export { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 
 /**
- * Issue #68, ADR-0050: Growth owner text alerts and the missed-call instant
- * reply. Lives in `@/app/_lib/growth-sms/flag` beside the conditions for
+ * Issue #68, ADR-0052: Growth owner text alerts. Lives in `@/app/_lib/growth-sms/flag` beside the conditions for
  * turning it on; listed here with the other launch constants. False.
  */
 export { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";

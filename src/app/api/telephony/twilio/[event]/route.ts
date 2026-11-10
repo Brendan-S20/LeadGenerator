@@ -6,9 +6,9 @@ import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { TWILIO_SIGNATURE_HEADER } from "@/lib/providers/telephony";
 
 /**
- * `POST /api/telephony/twilio/{voice|dial|amd|gather}`: Twilio's call webhooks for
- * call tracking (issue #11, ADR-0049) and the missed-call keypress (issue #68,
- * ADR-0050; `gather` is 404 while GROWTH_SMS_ALERTS_LIVE is false). Outside the middleware, as the
+ * `POST /api/telephony/twilio/{voice|dial|amd}`: Twilio's call webhooks for
+ * call tracking (issue #11, ADR-0049), which also carry issue #68's owner
+ * alerts (ADR-0052). Outside the middleware, as the
  * Stripe webhook is. 404 while CALL_TRACKING_LIVE is false; 403 for any
  * delivery whose X-Twilio-Signature does not match (`handleTwilioWebhook`).
  * Nothing about a refusal is logged but its status: no body, no number.

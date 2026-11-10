@@ -1,11 +1,10 @@
-import { TelephonyError, isE164, type AvailableNumber, type LineType, type PurchasedNumber, type TelephonyProvider } from "./types";
+import { TelephonyError, isE164, type AvailableNumber, type PurchasedNumber, type TelephonyProvider } from "./types";
 
 /**
- * Twilio's REST API over `fetch`, no SDK (ADR-0005). Three calls:
+ * Twilio's REST API over `fetch`, no SDK (ADR-0005). Two calls:
  *
  *   GET  /2010-04-01/Accounts/{sid}/AvailablePhoneNumbers/US/Local.json
  *   POST /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json
- *   GET  lookups.twilio.com/v2/PhoneNumbers/{e164}?Fields=line_type_intelligence  (issue #68)
  *
  * HTTP basic auth with TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN, read from the
  * environment at call time and nowhere else. No credential is in the repo, in
@@ -18,8 +17,6 @@ import { TelephonyError, isE164, type AvailableNumber, type LineType, type Purch
  */
 
 export const TWILIO_API_BASE = "https://api.twilio.com/2010-04-01";
-/** Lookup v2 (issue #68): line type intelligence before a missed-call reply. */
-export const TWILIO_LOOKUP_BASE = "https://lookups.twilio.com/v2/PhoneNumbers";
 const ACCOUNT_SID = /^AC[0-9a-f]{32}$/;
 const NUMBER_SID = /^PN[0-9a-f]{32}$/;
 const AREA_CODE = /^[2-9][0-9]{2}$/;
@@ -114,25 +111,5 @@ export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
       const out: PurchasedNumber = { sid: body.sid, e164: body.phone_number, account: body.account_sid };
       return out;
     },
-
-    async lookupLineType({ e164 }) {
-      const op = "telephony.lookupLineType";
-      const c = creds(op);
-      if (!isE164(e164)) throw new TelephonyError("invalid_request", op);
-      const body = (await call(op, c, `${TWILIO_LOOKUP_BASE}/${encodeURIComponent(e164)}?Fields=line_type_intelligence`, { method: "GET" })) as {
-        line_type_intelligence?: { type?: unknown } | null;
-      } | null;
-      const type = body?.line_type_intelligence?.type;
-      if (body === null || typeof body !== "object" || !("line_type_intelligence" in body)) throw new TelephonyError("malformed_response", op);
-      return foldLineType(typeof type === "string" ? type : null);
-    },
   };
-}
-
-/** Twilio's line type names, folded (see `LineType`). */
-export function foldLineType(type: string | null): LineType {
-  if (type === "mobile") return "mobile";
-  if (type === "nonFixedVoip") return "voip";
-  if (type === "landline" || type === "fixedVoip") return "landline";
-  return "other";
 }

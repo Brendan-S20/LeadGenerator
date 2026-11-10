@@ -107,7 +107,7 @@ describe("alertOwner: who and when", () => {
     expect(platform(w)[0]).toEqual({
       channel: { kind: "platform" },
       to: OWNER_MOBILE,
-      body: `CustomerReady: Missed call for ${BUSINESS} from (248) 555-1001 at 10:00 AM. Reply STOP to stop alerts.`,
+      body: `CustomerReady: Missed call for ${BUSINESS} from (248) 555-1001 at 10:00 AM. Reply HELP for help. Reply STOP to opt out.`,
     });
     expect(alertTime(new Date("2026-11-10T15:00:00Z"), TZ)).toBe("10:00 AM");
   });
@@ -137,12 +137,6 @@ describe("alertOwner: who and when", () => {
     expect((await w.store.alerts("alpha")).filter((r) => r.trigger === "missed_call")).toMatchObject([{ status: "failed" }]);
   });
 
-  it("owner alerts never count toward the plan's included texts", async () => {
-    const w = smsWorld();
-    await optedIn(w);
-    for (let i = 0; i < 3; i++) await alertOnMissedCall(call(i, "missed"), w.deps);
-    expect(w.usage).toEqual([]);
-  });
 });
 
 describe("the other triggers", () => {
