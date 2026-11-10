@@ -76,14 +76,18 @@ describe("CallTrackingSection", () => {
 describe("OpsCallTrackingSection", () => {
   it("shows the same log read only, with the consent record, and no form", async () => {
     const w = await ready(true);
-    const html = renderToStaticMarkup(h(OpsCallTrackingSection, { view: await opsCallView("alpha", w.store), timeZone: "America/Detroit", live: false }));
+    const html = renderToStaticMarkup(h(OpsCallTrackingSection, { view: await opsCallView("alpha", w.store), timeZone: "America/Detroit", live: true }));
     expect(html).toContain("(616) 555-0100");
     expect(html).toContain("Recording consent");
     expect(html).toContain("call_tracking.recording_on");
     expect(html).toContain("(248) 555-0111");
-    expect(html).toContain("CALL_TRACKING_LIVE is false");
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<button");
+  });
+
+  it("renders nothing while CALL_TRACKING_LIVE is false", async () => {
+    const w = await ready();
+    expect(renderToStaticMarkup(h(OpsCallTrackingSection, { view: await opsCallView("alpha", w.store), timeZone: "America/Detroit", live: false }))).toBe("");
   });
 
   it("reads nothing across tenants", async () => {

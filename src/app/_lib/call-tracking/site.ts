@@ -2,6 +2,7 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { loadProspect } from "@/app/_lib/sites/store";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import { isE164 } from "@/lib/providers/telephony";
+import { CALL_TRACKING_LIVE } from "./flag";
 import { trackingNumberAllows } from "./gate";
 import { callTrackingStore } from "./wiring";
 
@@ -71,7 +72,10 @@ export const defaultTrackingServeDeps: TrackingServeDeps = {
 /** The page with the tenant's site tracking number, or the page unchanged. Never throws. */
 export async function serveWithTrackingNumber(html: string, slug: string, deps: TrackingServeDeps = defaultTrackingServeDeps): Promise<string> {
   try {
-    if (!trackingNumberAllows(await deps.subscription(slug), deps.live, deps.growthLive)) return html;
+    // The flag first, so a page view reads nothing while call tracking is dark.
+    const live = deps.live ?? CALL_TRACKING_LIVE;
+    if (!live) return html;
+    if (!trackingNumberAllows(await deps.subscription(slug), live, deps.growthLive)) return html;
     const number = await deps.store().activeNumber(slug, "site");
     if (!number) return html;
     return withTrackingNumber(html, await deps.ownerPhone(slug), number.e164);

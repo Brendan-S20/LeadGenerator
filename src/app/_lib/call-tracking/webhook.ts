@@ -1,11 +1,11 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { loadProspect } from "@/app/_lib/sites/store";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import {
   emptyTwiml,
   forwardTwiml,
   hangupTwiml,
   isE164,
-  plainForwardTwiml,
   rejectTwiml,
   verifyTwilioSignature,
   webhookAuthToken,
@@ -13,6 +13,7 @@ import {
 } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE } from "./copy";
 import { trackingNumberAllows } from "./gate";
+import { passThroughForward, realBusinessNumber } from "./pass-through";
 import { alertOnMissedCall } from "@/app/_lib/growth-sms/alerts";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "./wiring";
@@ -21,11 +22,9 @@ import { WEBHOOK_PATH } from "./wiring";
  * Issue #11: Twilio's three deliveries, as plain functions the route wraps.
  *
  *   voice  a call arrives at a tracking number: log it and answer with the
- *          forward. A number we do not serve is rejected. A number whose
- *          tenant is no longer on a plan that tracks calls (a downgrade, a
- *          cancel) or whose plan cannot be read still rings the owner's own
- *          phone with a bare forward, logged and recorded never: a customer
- *          dialing a number printed on the site is never dropped.
+ *          forward. A number whose plan no longer includes call tracking
+ *          forwards untracked (`passThroughForward`): callers are never
+ *          dropped. Only a number no tenant holds is rejected.
  *   dial   the forward ended: DialCallStatus, DialCallDuration, and a
  *          RecordingSid when the dial recorded.
  *   amd    machine detection on the owner's leg: AnsweredBy.
@@ -53,6 +52,8 @@ export interface WebhookDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly store: () => CallTrackingStore;
   readonly subscription?: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "tier">>;
+  /** The business's confirmed phone now, for an untracked forward. */
+  readonly ownerPhone?: (slug: string) => Promise<string | null>;
   readonly now?: () => Date;
   /** Issue #68. Absent, or with `live` false, no owner alert is considered and Growth gets no tracked forward. */
   readonly sms?: GrowthSmsDeps;
@@ -67,6 +68,10 @@ export interface WebhookAnswer {
 
 const plain = (status: number, body: string): WebhookAnswer => ({ status, body, xml: false });
 const xml = (body: string): WebhookAnswer => ({ status: 200, body, xml: true });
+
+async function defaultOwnerPhone(slug: string): Promise<string | null> {
+  return (await loadProspect(slug))?.facts.phone ?? null;
+}
 
 export async function handleTwilioWebhook(
   event: string,
@@ -90,16 +95,22 @@ export async function handleTwilioWebhook(
       const to = field("To");
       const number = isE164(to) ? await store.numberByE164(to) : null;
       if (!number || !callSid) return xml(rejectTwiml());
+      const [plan, ownerPhone] = await Promise.all([
+        (deps.subscription ?? loadSubscription)(number.slug).catch(() => null),
+        (deps.ownerPhone ?? defaultOwnerPhone)(number.slug).catch(() => null),
+      ]);
+      if (!plan || !trackingNumberAllows(plan, deps.live, sms !== null)) {
+        // Downgraded, canceled, or unreadable: still put the caller through, untracked.
+        return xml(passThroughForward(number, { from: field("From"), ownerPhone }));
+      }
+      // A failed log write still forwards: the caller reaching the owner matters more than the row.
+      await store.recordCallStart(number, { providerCallSid: callSid, caller: field("From"), at: (deps.now ?? (() => new Date()))() }).catch(() => null);
       const from = field("From");
       const callerId: E164 = number.callerIdMode === "caller" && isE164(from) ? from : (number.e164 as E164);
-      const plan = await (deps.subscription ?? loadSubscription)(number.slug).catch(() => null);
-      // Downgraded, canceled or unreadable: still ring the owner's own phone, with nothing logged or recorded. Never drop the call.
-      if (!plan || !trackingNumberAllows(plan, deps.live, sms !== null)) return xml(plainForwardTwiml({ forwardTo: number.forwardTo as E164, callerId }));
-      // A failed log write still forwards: the caller reaching the owner matters more than the row.
-      await store.recordCallStart(number, { providerCallSid: callSid, caller: from, at: (deps.now ?? (() => new Date()))() }).catch(() => null);
       return xml(
         forwardTwiml({
-          forwardTo: number.forwardTo as E164,
+          // The business's confirmed phone now, so a corrected phone is honored without a new number.
+          forwardTo: realBusinessNumber(number, ownerPhone),
           callerId,
           dialActionUrl: `${deps.origin}${WEBHOOK_PATH}/dial`,
           amdCallbackUrl: `${deps.origin}${WEBHOOK_PATH}/amd`,

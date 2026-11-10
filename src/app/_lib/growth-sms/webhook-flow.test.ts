@@ -9,8 +9,9 @@ import { BUSINESS, OWNER_MOBILE, optedIn, smsWorld } from "./testing";
  * Issue #68, mocked end to end through the call webhooks: a missed call to a
  * Growth tenant's tracking number sends one owner alert; a repeat caller
  * within 24 hours sends none; answered calls send nothing. The missed-call
- * "press 1" text is #158's and is not offered here. And the #154 regression:
- * a downgraded tenant's number still rings the owner's phone. Every delivery
+ * "press 1" text is #158's and is not offered here. And #154's rule, with
+ * the Growth gate on top: a downgraded tenant's number still rings the
+ * owner's phone, untracked. Every delivery
  * is signed in the test; the sender is a fake. Nothing reaches Twilio.
  */
 
@@ -29,6 +30,7 @@ async function setup(opts: Parameters<typeof smsWorld>[0] = {}) {
     env: ENV,
     store: () => w.store,
     subscription: async () => plan as never,
+    ownerPhone: async () => OWNER_PHONE,
     now: () => new Date("2026-11-10T15:00:00Z"),
     sms: s.deps,
   };
@@ -63,8 +65,8 @@ describe("Growth gets a tracking number that forwards (flags on)", () => {
   });
 });
 
-describe("a downgrade never drops the call (regression from #154)", () => {
-  const BARE = `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${CALLER}" timeout="20">${OWNER_E164}</Dial></Response>`;
+describe("a downgrade never drops the call (#154's pass-through forward, kept with the Growth gate)", () => {
+  const BARE = `<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="${CALLER}" timeout="20"><Number>${OWNER_E164}</Number></Dial></Response>`;
 
   it("a Growth number with the #68 flag off rings the owner's real phone, untracked", async () => {
     const s = await setup();
@@ -95,13 +97,6 @@ describe("a downgrade never drops the call (regression from #154)", () => {
     expect(out.body).toBe(BARE);
   });
 
-  it("with caller ID set to the tracking number, the bare forward shows the tracking number", async () => {
-    const s = await setup({ plan: COMMAND });
-    const n = (await s.store.activeNumber("alpha", "site"))!;
-    await s.store.setCallerIdMode("alpha", n.id, "tracking");
-    const out = await handleTwilioWebhook("voice", voice(1), { ...s.deps, subscription: async () => ({ state: "active", tier: "foundation" }) as never });
-    expect(out.body).toContain(`<Dial callerId="${TRACKING}"`);
-  });
 
   it("a number nobody holds is still rejected: there is no owner to ring", async () => {
     const s = await setup();

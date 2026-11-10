@@ -117,8 +117,8 @@ export default async function OpsProspectDetailPage({
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
   const factsCode = one(q.facts);
   // Issue #11: the call log, read only, in the business's own zone.
-  const callView = await opsCallView(detail.slug, callTrackingStore());
-  const callZone = ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region);
+  const callView = CALL_TRACKING_LIVE ? await opsCallView(detail.slug, callTrackingStore()) : null;
+  const callZone = CALL_TRACKING_LIVE ? ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region) : "";
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
 
@@ -185,7 +185,7 @@ export default async function OpsProspectDetailPage({
           />
         }
       />
-      <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} />
+      {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
       <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>

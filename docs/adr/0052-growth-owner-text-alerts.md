@@ -48,10 +48,12 @@ and removed it.
 5. **Growth gets a number through #11's code.** `trackingNumberAllows` admits Growth when both
    flags are on: the number, its forward and its site swap. The call log, report and recording stay
    Command only (`callTrackingAllows`).
-6. **A downgrade never drops a call.** A tracking number whose tenant is no longer on a plan
-   that tracks calls, or whose plan cannot be read, answers with a bare forward to the owner's own
-   phone (`plainForwardTwiml`): nothing is logged, detected or recorded. Only a number no tenant
-   holds is rejected. This fixes #154's voice handler, which rejected those calls.
+6. **A downgrade never drops a call.** #154 itself now forwards a tracking number whose tenant is
+   no longer on a plan that tracks calls, or whose plan cannot be read, untracked to the business's
+   real number (`passThroughForward` in `src/app/_lib/call-tracking/pass-through.ts`); only a
+   number no tenant holds is rejected. This PR keeps that path and widens only its gate:
+   `trackingNumberAllows`, so a Growth tenant's calls are tracked while GROWTH_SMS_ALERTS_LIVE is
+   on and pass through untracked while it is off.
 7. **The missed-call "press 1" text is not here.** The dial callback carries a `TODO(#158)` to
    call #158's exported `onDialEnded` once it lands and widen its gate to Growth.
 8. **Consent evidence restricts deletion.** `owner_alert_settings` is `on delete restrict` from

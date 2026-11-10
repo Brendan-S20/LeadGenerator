@@ -55,7 +55,17 @@ export function forwardTwiml(args: ForwardTwiml): string {
   return `${HEAD}<Response>${say}<Dial ${dialAttrs}><Number ${numberAttrs}>${args.forwardTo}</Number></Dial></Response>`;
 }
 
-/** A call to a number we do not serve, or while the feature is off at the tenant: refused, never forwarded. */
+/**
+ * A forward with nothing else: no recording, no notice, no machine detection
+ * and no callbacks. For a number whose tenant's plan no longer includes call
+ * tracking: the caller still reaches the business, and nothing is logged.
+ */
+export function plainForwardTwiml(args: { readonly forwardTo: E164; readonly callerId: E164 }): string {
+  if (!isE164(args.forwardTo) || !isE164(args.callerId)) throw new Error("plainForwardTwiml: numbers must be E.164");
+  return `${HEAD}<Response><Dial callerId="${args.callerId}" timeout="${DIAL_TIMEOUT_SECONDS}"><Number>${args.forwardTo}</Number></Dial></Response>`;
+}
+
+/** A call to a number no tenant holds: refused, because there is no business to forward it to. */
 export function rejectTwiml(): string {
   return `${HEAD}<Response><Reject/></Response>`;
 }
@@ -70,14 +80,3 @@ export function emptyTwiml(): string {
   return `${HEAD}<Response/>`;
 }
 
-/**
- * A bare forward: the call rings the owner's own phone with nothing logged,
- * detected or recorded, and no callback. For a tracking number whose tenant is
- * no longer on a plan that tracks calls, or whose plan cannot be read: a
- * customer calling a number printed on the site still reaches the business,
- * and is never dropped.
- */
-export function plainForwardTwiml(args: { readonly forwardTo: E164; readonly callerId: E164 }): string {
-  if (!isE164(args.forwardTo) || !isE164(args.callerId)) throw new Error("plainForwardTwiml: numbers must be E.164");
-  return `${HEAD}<Response><Dial callerId="${args.callerId}" timeout="${DIAL_TIMEOUT_SECONDS}">${args.forwardTo}</Dial></Response>`;
-}

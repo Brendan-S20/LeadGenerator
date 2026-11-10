@@ -95,15 +95,10 @@ describe("handleTwilioWebhook: a call", () => {
     expect(out.body).toContain('record="record-from-answer-dual"');
   });
 
-  it("rejects a call to a number no tenant holds; a tenant no longer on Command still rings the owner, untracked (never dropped)", async () => {
+  it("rejects a call to a number no tenant holds: there is no business to forward to", async () => {
     const s = await setup();
     const stray = await handleTwilioWebhook("voice", signed("voice", { CallSid: callSid(1), To: "+16165550199" }), s.deps);
     expect(stray.body).toContain("<Reject/>");
-    const g = await setup(GROWTH);
-    const out = await handleTwilioWebhook("voice", voice(), g.deps);
-    expect(out.body).not.toContain("<Reject");
-    expect(out.body).toBe('<?xml version="1.0" encoding="UTF-8"?><Response><Dial callerId="+12485550111" timeout="20">+16165550134</Dial></Response>');
-    expect(g.store.callRows).toEqual([]);
   });
 
   it("the dial and machine detection callbacks finish the row: answered, voicemail, missed", async () => {
@@ -121,6 +116,14 @@ describe("handleTwilioWebhook: a call", () => {
     expect(rows[callSid(3)]).toMatchObject({ status: "missed", durationSeconds: 0 });
   });
 
+  it("a tracked call rings the business's current confirmed phone when it has changed since the number was bought", async () => {
+    const s = await setup();
+    const out = await handleTwilioWebhook("voice", voice(), { ...s.deps, ownerPhone: async () => "(616) 555-0177" });
+    expect(out.body).toContain(">+16165550177</Number>");
+    expect(out.body).toContain("machineDetection");
+    expect(await s.store.calls("alpha")).toHaveLength(1);
+  });
+
   it("a repeated delivery logs the call once", async () => {
     const s = await setup();
     await handleTwilioWebhook("voice", voice(), s.deps);
@@ -133,6 +136,75 @@ describe("handleTwilioWebhook: a call", () => {
     const store = { ...s.store, recordCallStart: async () => { throw new Error("db down"); } };
     const out = await handleTwilioWebhook("voice", voice(), { ...s.deps, store: () => store });
     expect(out.body).toContain(">+16165550134</Number>");
+  });
+});
+
+/**
+ * Callers are never dropped. When a tenant's plan no longer includes call
+ * tracking, the live number still forwards straight to the business's real
+ * number: no log row, no recording, no notice, no callbacks.
+ */
+describe("handleTwilioWebhook: plan no longer includes call tracking", () => {
+  function expectPassThrough(body: string, forwardTo: string) {
+    expect(body).toContain(`>${forwardTo}</Number>`);
+    expect(body).not.toContain("<Reject/>");
+    expect(body).not.toContain("record=");
+    expect(body).not.toContain("<Say>");
+    expect(body).not.toContain("machineDetection");
+    expect(body).not.toContain("action=");
+  }
+
+  it("downgrade: a Growth tenant's caller gets through to the business, unlogged", async () => {
+    const s = await setup(GROWTH);
+    const out = await handleTwilioWebhook("voice", voice(), s.deps);
+    expect(out).toMatchObject({ status: 200, xml: true });
+    expectPassThrough(out.body, "+16165550134");
+    expect(out.body).toContain('callerId="+12485550111"');
+    expect(s.store.callRows).toEqual([]);
+  });
+
+  it("cancel: a canceled Command tenant's caller gets through, unlogged and unrecorded even with recording on", async () => {
+    const s = await setup({ state: "canceled", tier: "command" });
+    await turnRecordingOn("alpha", COMMAND, { agreed: true, businessName: "Alpha", by: "owner:1" }, { store: s.store, live: true });
+    const out = await handleTwilioWebhook("voice", voice(), s.deps);
+    expectPassThrough(out.body, "+16165550134");
+    expect(s.store.callRows).toEqual([]);
+  });
+
+  it("lapsed: past_due still includes call tracking (its site keeps serving), so the call is tracked and forwarded", async () => {
+    const s = await setup({ state: "past_due", tier: "command" });
+    const out = await handleTwilioWebhook("voice", voice(), s.deps);
+    expect(out.body).toContain(">+16165550134</Number>");
+    expect(out.body).toContain("machineDetection");
+    expect(await s.store.calls("alpha")).toHaveLength(1);
+  });
+
+  it("a plan that is gone, or cannot be read, still gets the caller through", async () => {
+    const none = await setup({ state: "none", tier: null as never });
+    expectPassThrough((await handleTwilioWebhook("voice", voice(), none.deps)).body, "+16165550134");
+    const broken = await setup();
+    const out = await handleTwilioWebhook("voice", voice(), { ...broken.deps, subscription: async () => { throw new Error("db down"); } });
+    expectPassThrough(out.body, "+16165550134");
+    expect(broken.store.callRows).toEqual([]);
+  });
+
+  it("forwards to the business's current confirmed phone when it has changed since the number was bought", async () => {
+    const s = await setup(GROWTH);
+    const out = await handleTwilioWebhook("voice", voice(), { ...s.deps, ownerPhone: async () => "(616) 555-0177" });
+    expectPassThrough(out.body, "+16165550177");
+  });
+
+  it("a withheld caller shows the tracking number", async () => {
+    const s = await setup(GROWTH);
+    const out = await handleTwilioWebhook("voice", voice(1, "anonymous"), s.deps);
+    expect(out.body).toContain('callerId="+16165550100"');
+  });
+
+  it("the dial and machine detection callbacks for an untracked call change nothing", async () => {
+    const s = await setup(GROWTH);
+    await handleTwilioWebhook("voice", voice(), s.deps);
+    await handleTwilioWebhook("dial", signed("dial", { CallSid: callSid(1), DialCallStatus: "completed", DialCallDuration: "30" }), s.deps);
+    expect(s.store.callRows).toEqual([]);
   });
 });
 
