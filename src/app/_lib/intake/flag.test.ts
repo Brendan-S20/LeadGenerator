@@ -28,8 +28,9 @@ describe("startFormServes", () => {
 });
 
 describe("START_FORM_LIVE", () => {
-  it("is off in this commit", () => {
-    expect(START_FORM_LIVE).toBe(false);
+  it("is on in this commit (Brendan, 2026-11-10: the support inbox receives mail, ADR-0036)", () => {
+    expect(START_FORM_LIVE).toBe(true);
+    expect(WAITLIST_HREF).toBe("/start");
   });
 
   it("is the only thing that moves the landing's hero and Choose buttons off #get-started", () => {

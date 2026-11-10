@@ -5,6 +5,9 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * in `src/app/control/_components/launch-flags.ts`, so turning it on is a
  * reviewed commit. `as boolean` keeps both branches type-checked.
  *
+ * On since 2026-11-10: Brendan confirmed the support inbox receives mail
+ * (ADR-0036, follow-up note), the last of the conditions below.
+ *
  * While false: /start answers 404 unless `DATA_BACKEND` is files (local dev
  * and screenshots), and the landing's hero button and "Choose" buttons keep
  * scrolling to the interest form. When true, they all go to /start
@@ -20,7 +23,7 @@ import type { DataBackend } from "@/app/_lib/data-backend";
  * Turning it on also retires the home page waitlist (issue #39): the
  * landing's form band links to /start and `/api/interest` answers 410.
  */
-export const START_FORM_LIVE = false as boolean;
+export const START_FORM_LIVE = true as boolean;
 
 /** Where a waitlist button points: /start with the flag on, the landing's interest form with it off. */
 export function waitlistHref(live: boolean): "/start" | "#get-started" {

@@ -7,8 +7,9 @@ import { NextRequest } from "next/server";
 /**
  * Issue #39: once START_FORM_LIVE is on, the home page waitlist is retired
  * and POST /api/interest answers 410 without reading, throttling or storing
- * anything. The flag is flipped here with vi.mock only; the committed
- * constant stays false (flag.test.ts). The flag-off behavior is route.test.ts.
+ * anything. The committed constant is on (flag.test.ts); the vi.mock here
+ * pins it so this file does not depend on that. The flag-off behavior is
+ * route.test.ts, which pins it off.
  */
 
 vi.mock("@/app/_lib/intake/flag", async (orig) => ({
