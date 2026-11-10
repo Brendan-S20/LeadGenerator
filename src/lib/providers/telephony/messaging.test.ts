@@ -89,10 +89,10 @@ describe("parts, keywords, quiet hours and TwiML", () => {
     expect(keywordOf("")).toBeNull();
   });
 
-  it("quiet hours are 9 PM to 8 AM in the business's zone", () => {
+  it("quiet hours are 8 PM to 8 AM in the zone given (Brendan, Nov 10 2026: start at 8 PM)", () => {
     const tz = "America/Detroit";
-    expect(inQuietHours(new Date("2026-11-10T01:59:00Z"), tz)).toBe(false); // 8:59 PM
-    expect(inQuietHours(new Date("2026-11-10T02:00:00Z"), tz)).toBe(true); // 9:00 PM
+    expect(inQuietHours(new Date("2026-11-11T00:59:00Z"), tz)).toBe(false); // 7:59 PM
+    expect(inQuietHours(new Date("2026-11-11T01:00:00Z"), tz)).toBe(true); // 8:00 PM
     expect(inQuietHours(new Date("2026-11-10T12:59:00Z"), tz)).toBe(true); // 7:59 AM
     expect(inQuietHours(new Date("2026-11-10T13:00:00Z"), tz)).toBe(false); // 8:00 AM
   });

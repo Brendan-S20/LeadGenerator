@@ -113,7 +113,7 @@ export const OWNER_MESSAGES: Readonly<Record<string, string>> = {
   no_number: "Get a tracking number first.",
   suppressed: "This person opted out of texts. They can text START to opt back in.",
   no_consent: "You can reply only to people who have texted you.",
-  quiet_hours: "It is between 9 PM and 8 AM for this customer. Send after 8 AM.",
+  quiet_hours: "It is between 8 PM and 8 AM for this customer. Send after 8 AM.",
   invalid: "Write a message first. Keep it under 1,600 characters.",
   template_name: "Put your business name in the text, so the caller knows who it is from.",
   template_promo: "Leave out offers, prices and discounts. This text only answers a missed call.",

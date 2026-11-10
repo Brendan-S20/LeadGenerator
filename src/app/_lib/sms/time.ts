@@ -15,8 +15,12 @@ export function localHour(at: Date, timeZone: string): number {
   return Number.parseInt(h, 10) % 24;
 }
 
-/** 9 PM to 8 AM local: no text that is not a reply. */
-export const QUIET_START_HOUR = 21;
+/**
+ * 8 PM to 8 AM local: no text that is not a reply. Brendan, Nov 10 2026
+ * 9:50 AM ET: quiet hours start at 8 PM (FTSA), as the compliance review
+ * recommended.
+ */
+export const QUIET_START_HOUR = 20;
 export const QUIET_END_HOUR = 8;
 
 export function inQuietHours(at: Date, timeZone: string): boolean {

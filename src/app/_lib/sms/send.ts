@@ -20,7 +20,7 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *   5. consent: a text-back needs the caller's keypress; a reply needs a
  *      text from that person first (a keypress alone allows no reply)
  *   6. the 24 hour limit: one text-back per caller per day
- *   7. quiet hours: nothing that is not a reply between 9 PM and 8 AM in
+ *   7. quiet hours: nothing that is not a reply between 8 PM and 8 AM in
  *      the recipient's own zone, from their area code
  *
  * Keyword answers (STOP, START, HELP) are not sends: they are the TwiML

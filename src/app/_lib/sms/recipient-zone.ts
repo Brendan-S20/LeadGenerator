@@ -12,7 +12,7 @@ import { inQuietHours } from "./time";
  * not in the table (a new overlay, Canada, the Caribbean) falls back to the
  * business's own zone plus the four contiguous US zones, so an unknown
  * number can only make the window narrower, never wider: the safe direction
- * for a 9 PM to 8 AM rule.
+ * for an 8 PM to 8 AM rule.
  *
  * A ported or travelling number keeps its old area code. That is the known
  * limit of any number-based zone, and the reason the fallback errs narrow.
@@ -129,7 +129,7 @@ export function recipientZones(e164: string, businessZone: string): readonly str
   return [...new Set([businessZone, ...CONTIGUOUS_US_ZONES])];
 }
 
-/** True when it is 9 PM to 8 AM in any zone the recipient may be in. */
+/** True when it is 8 PM to 8 AM in any zone the recipient may be in. */
 export function recipientInQuietHours(at: Date, e164: string, businessZone: string): boolean {
   return recipientZones(e164, businessZone).some((zone) => inQuietHours(at, zone));
 }

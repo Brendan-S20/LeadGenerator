@@ -64,7 +64,7 @@ describe("the one send path", () => {
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Hi", kind: "text_back" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });
   });
 
-  it("quiet hours: no text that is not a reply between 9 PM and 8 AM local", async () => {
+  it("quiet hours: no text that is not a reply between 8 PM and 8 AM local", async () => {
     const w = await smsWorld({ now: NIGHT });
     // Texted us two days ago: a reply now would start a new conversation at 11 PM.
     await inboundFrom(w, CUSTOMER, new Date(NIGHT.getTime() - 48 * 60 * 60 * 1000));
@@ -72,6 +72,23 @@ describe("the one send path", () => {
     // Texted us ten minutes ago: answering is a reply, allowed at night.
     await inboundFrom(w, CUSTOMER, new Date(NIGHT.getTime() - 10 * 60 * 1000), 2);
     expect((await sendText(w.tenant, { to: CUSTOMER, body: "Got it", kind: "reply" }, w.deps)).ok).toBe(true);
+  });
+
+  it("the send path's 8 PM to 8 AM boundaries for a non-reply, in the recipient's zone: 7:59 PM and 8:00 AM send, 8:00 PM and 7:59 AM do not", async () => {
+    for (const [iso, ok] of [
+      ["2026-11-11T00:59:00Z", true], // 7:59 PM Detroit
+      ["2026-11-11T01:00:00Z", false], // 8:00 PM
+      ["2026-11-10T12:59:00Z", false], // 7:59 AM
+      ["2026-11-10T13:00:00Z", true], // 8:00 AM
+    ] as const) {
+      const now = new Date(iso);
+      const w = await smsWorld({ now });
+      // Texted us two days before: not a reply, so quiet hours apply.
+      await inboundFrom(w, CUSTOMER, new Date(now.getTime() - 48 * 60 * 60 * 1000));
+      const out = await sendText(w.tenant, { to: CUSTOMER, body: "Following up", kind: "reply" }, w.deps);
+      expect(out.ok, iso).toBe(ok);
+      if (!ok) expect(out).toEqual({ ok: false, reason: "quiet_hours" });
+    }
   });
 
   it("a failed provider send records nothing billable", async () => {
