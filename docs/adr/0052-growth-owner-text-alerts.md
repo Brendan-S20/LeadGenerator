@@ -37,14 +37,17 @@ and removed it.
    - The settings row carries the number, the SHA-256 of that text, the time and the IP.
    - STOP revokes the grant and logs it. START writes a new grant with the new method
      `sms_keyword`, which is allowed only for this class.
-4. **The opt-in is the B5 message flow, word for word.** The checkbox text is one constant,
-   `OWNER_OPT_IN_CHECKBOX_TEXT`, equal to section B5 of the outside-waits guide: the flow
-   submitted for the CustomerReady campaign, as quoted by Brendan in the product review of
-   PR #157. Its Terms (https://customerready.app/terms) and Privacy
-   (https://customerready.app/privacy) addresses are part of it and render as links right after
-   the label. A screen that differs from the submitted flow risks Twilio 30925, so a test holds
-   the rendered words to the exact string. The daily cap is `ALERTS_MAX_PER_DAY` in
-   `src/app/_lib/legal/tenant.ts`, shared with the legal pages.
+4. **The opt-in is the B5 message flow, in the Terms' words.** The checkbox text is one constant,
+   `OWNER_OPT_IN_CHECKBOX_TEXT`: section B5 of the outside-waits guide (the flow for the
+   CustomerReady campaign, as quoted by Brendan in the product review of PR #157), with its
+   frequency and keyword lines in the Terms' own words. Brendan decided on Nov 10 2026 at 9:31 AM ET
+   to use "Up to 20 texts a day." and "Reply HELP for help. Reply STOP to opt out." from Terms, not
+   B5's "messages" and single HELP/STOP sentence; they come from `SMS_LINES` in
+   `src/app/_lib/legal/tenant.ts`, the lines the legal pages use. Its Terms
+   (https://customerready.app/terms) and Privacy (https://customerready.app/privacy) addresses are
+   part of it and render as links right after the label. A screen that differs from the submitted
+   flow risks Twilio 30925, so a test holds the rendered words to the exact string, and another
+   finds each line in docs/legal/terms.md.
 5. **Growth gets a number through #11's code.** A Growth tenant's calls are tracked (logged, and
    able to trigger an alert) only while GROWTH_SMS_ALERTS_LIVE is on. `trackingNumberAllows` admits Growth when both
    flags are on: the number, its forward and its site swap. The call log, report and recording stay

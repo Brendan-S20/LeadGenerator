@@ -77,7 +77,7 @@ export async function optInOwnerAlerts(
   if (!input.agreed) return "agree";
   const mobile = toE164(input.mobile);
   if (!mobile) return "mobile";
-  // The grant records the whole B5 checkbox text, links included; the version is of that exact text.
+  // The grant records the whole checkbox text, links included; the version is of that exact text.
   const evidence = ownerOptInEvidence();
   try {
     const { setting } = await deps.store.optIn(slug, {

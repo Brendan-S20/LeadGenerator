@@ -64,14 +64,14 @@ describe("OwnerAlertsSection", () => {
     expect(html).toMatch(/<a href="https:\/\/customerready\.app\/terms"[^>]*>https:\/\/customerready\.app\/terms<\/a>/);
     expect(html).toMatch(/<a href="https:\/\/customerready\.app\/privacy"[^>]*>https:\/\/customerready\.app\/privacy<\/a>/);
     const label = /<label class="alerts-agree">[\s\S]*?<\/label>/.exec(html)?.[0] ?? "";
-    expect(label).toContain("Reply HELP for help, STOP to opt out.");
+    expect(label).toContain("Reply HELP for help. Reply STOP to opt out.");
     expect(label).not.toContain("<a ");
     const afterLabel = html.slice(html.indexOf(label) + label.length);
     expect(afterLabel.indexOf("customerready.app/terms")).toBeLessThan(afterLabel.indexOf("Turn on text alerts"));
     expect(afterLabel.indexOf("customerready.app/privacy")).toBeLessThan(afterLabel.indexOf("Turn on text alerts"));
   });
 
-  it("the words the owner sees around the box read exactly as the B5 checkbox text, links included", async () => {
+  it("the words the owner sees around the box read exactly as the checkbox text (B5 in the Terms' words), links included", async () => {
     const w = smsWorld();
     const html = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, w.deps), timeZone: TZ, ...actions }));
     const from = html.indexOf('<label class="alerts-agree">');

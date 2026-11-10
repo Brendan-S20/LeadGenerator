@@ -8,7 +8,8 @@ import { SMS_LINES } from "@/app/_lib/legal/tenant";
  *
  * The opt-in, the confirmation, the alerts and the keyword replies are carrier
  * and legal wording (label approval: legal). The opt-in checkbox is the B5
- * message flow word for word (`OWNER_OPT_IN_CHECKBOX_TEXT`); its daily cap is
+ * message flow with the Terms' own frequency and keyword lines
+ * (`OWNER_OPT_IN_CHECKBOX_TEXT`); its daily cap is
  * `ALERTS_MAX_PER_DAY` in `src/app/_lib/legal/tenant.ts` (copy.test.ts holds
  * them together). The texts reuse `SMS_LINES` from the same file. They stay
  * `draft_pending_compliance` until the compliance officer rules. Any change
@@ -30,16 +31,17 @@ export const TERMS_URL = "https://customerready.app/terms";
 export const PRIVACY_URL = "https://customerready.app/privacy";
 
 /**
- * The checkbox text, word for word: section B5 of the outside-waits guide,
- * the message flow submitted for the CustomerReady campaign (quoted by
- * Brendan in the product review of PR #157). If the screen differs from the
- * submitted flow the campaign can be rejected (Twilio 30925), so this is one
- * constant, not assembled, and a test holds it to the exact string. The
- * Terms and Privacy links are part of it.
+ * The checkbox text: the B5 message flow for the CustomerReady campaign, with
+ * its frequency and keyword lines in the Terms' own words (Brendan's decision,
+ * Nov 10 2026 9:31 AM ET, on PR #157: "Up to 20 texts a day." and "Reply HELP
+ * for help. Reply STOP to opt out.", taken from `SMS_LINES`). If the screen
+ * differs from the submitted flow the campaign can be rejected (Twilio
+ * 30925), so a test holds it to the exact string. The Terms and Privacy links
+ * are part of it.
  */
 export const OWNER_OPT_IN_CHECKBOX_TEXT =
   "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. " +
-  "Up to 20 messages a day. Msg & data rates may apply. Reply HELP for help, STOP to opt out. " +
+  `${SMS_LINES.ALERTS_FREQUENCY} ${SMS_LINES.RATES} ${SMS_LINES.HELP_STOP} ` +
   `Terms: ${TERMS_URL} Privacy: ${PRIVACY_URL}`;
 
 /** The part before the links, rendered as plain text inside the label. */

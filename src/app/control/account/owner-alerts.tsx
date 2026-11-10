@@ -169,7 +169,7 @@ function Ready({
             <input type="checkbox" name="agree" value="yes" required />
             <span>{view.statement}</span>
           </label>
-          {/* The rest of the B5 checkbox text, word for word, with each address a link. Outside the label, so a tap on a link never ticks the box. */}
+          {/* The rest of the checkbox text, word for word, with each address a link. Outside the label, so a tap on a link never ticks the box. */}
           <p className="alerts-links">
             Terms:{" "}
             <a href={TERMS_URL} target="_blank" rel="noopener">

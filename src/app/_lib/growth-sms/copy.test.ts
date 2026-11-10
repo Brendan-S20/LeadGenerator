@@ -41,11 +41,12 @@ describe("growth SMS copy", () => {
   });
 });
 
-describe("the opt-in checkbox is the B5 message flow, word for word", () => {
-  // Section B5 of the outside-waits guide, the flow submitted for the CustomerReady campaign,
-  // as quoted by Brendan in the product review of PR #157. A screen that differs risks Twilio 30925.
+describe("the opt-in checkbox is the B5 message flow, in the Terms' words, exactly", () => {
+  // Section B5 of the outside-waits guide, the flow for the CustomerReady campaign, with its frequency
+  // and keyword lines in the Terms' own words (Brendan, Nov 10 2026 9:31 AM ET, on PR #157).
+  // A screen that differs from the submitted flow risks Twilio 30925.
   const B5 =
-    "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. Up to 20 messages a day. Msg & data rates may apply. Reply HELP for help, STOP to opt out. Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy";
+    "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy";
 
   it("is exactly the B5 text, links included, and that is what the grant stores", () => {
     expect(copy.OWNER_OPT_IN_CHECKBOX_TEXT).toBe(B5);
@@ -60,8 +61,17 @@ describe("the opt-in checkbox is the B5 message flow, word for word", () => {
     expect(B5).toContain("Privacy: https://customerready.app/privacy");
   });
 
+  it("its frequency, rates and keyword lines are the Terms' own, word for word", () => {
+    const alertsToYou = readFileSync(join(process.cwd(), "docs/legal/terms.md"), "utf8").split("\n").find((l) => l.startsWith("**Alerts to you.**")) ?? "";
+    for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP]) {
+      expect(B5, line).toContain(line);
+      expect(alertsToYou, line).toContain(line);
+    }
+    expect(B5).not.toMatch(/messages a day|HELP for help, STOP/);
+  });
+
   it("its daily cap is the one the legal pages, the alert sender and the campaign share", () => {
-    expect(B5).toContain(`Up to ${ALERTS_MAX_PER_DAY} messages a day.`);
+    expect(B5).toContain(`Up to ${ALERTS_MAX_PER_DAY} texts a day.`);
     expect(GROWTH_ALLOWANCE.ownerAlertsPerDay).toBe(ALERTS_MAX_PER_DAY);
     expect(SMS_LINES.ALERTS_FREQUENCY).toBe(`Up to ${ALERTS_MAX_PER_DAY} texts a day.`);
   });
