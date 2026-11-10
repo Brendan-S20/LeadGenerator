@@ -1,0 +1,109 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import type { OwnerReplyItem, OwnerReplyView } from "@/app/_lib/review-replies/owner";
+import { REPLY_CONSENT_WORDING, REPLY_MESSAGES, replyMessage } from "@/app/_lib/review-replies/copy";
+import { checkDraft } from "@/lib/reviews/draft-rules";
+import { ReviewRepliesSection } from "./review-replies";
+
+/**
+ * Issue #69: the /account section, rendered with made-up values. With the
+ * flag off the page passes `hidden` and nothing renders.
+ */
+
+const noop = async () => {};
+const actions = { saveAction: noop, approveAction: noop, skipAction: noop, turnOnAction: noop, turnOffAction: noop };
+const html = (view: OwnerReplyView | null, message?: { tone: "ok" | "error"; line: string }) =>
+  renderToStaticMarkup(createElement(ReviewRepliesSection, { view, ...actions, message, timeZone: "America/Detroit" }));
+
+const ITEM: OwnerReplyItem = {
+  reviewId: "r1",
+  reviewer: "Dana Kowalski",
+  rating: 5,
+  comment: "Fixed our water heater the same day.",
+  reviewedAt: "2026-11-08T15:00:00.000Z",
+  text: "Thank you for your review, Dana.",
+  status: "drafted",
+  source: "template",
+  ownerEdited: false,
+  violations: [],
+  approvedAt: null,
+  publishedAt: null,
+};
+
+describe("ReviewRepliesSection", () => {
+  it("renders nothing when hidden or unread", () => {
+    expect(html({ kind: "hidden" })).toBe("");
+    expect(html(null)).toBe("");
+  });
+
+  it("tells Growth and Foundation it is a Command feature, with no form", () => {
+    const out = html({ kind: "unavailable" });
+    expect(out).toContain("Command plan");
+    expect(out).not.toContain("<form");
+  });
+
+  it("asks for consent with an unticked, required box and the exact wording", () => {
+    const out = html({ kind: "off", wording: REPLY_CONSENT_WORDING });
+    expect(out).toContain(REPLY_CONSENT_WORDING);
+    const box = /<input type="checkbox"[^>]*\/>/.exec(out)?.[0] ?? "";
+    expect(box).toContain('name="consent"');
+    expect(box).toContain('required=""');
+    expect(out).not.toMatch(/checked=""/);
+  });
+
+  it("shows each draft with the review, an editable reply, Approve, Save and Skip", () => {
+    const out = html({ kind: "ready", pending: [ITEM], done: [] });
+    expect(out).toContain("Dana Kowalski");
+    expect(out).toContain("5 of 5 stars");
+    expect(out).toContain("Fixed our water heater the same day.");
+    expect(out).toMatch(/<textarea[^>]*name="text"[^>]*>Thank you for your review, Dana\.<\/textarea>/);
+    expect(out).toContain(">Approve<");
+    expect(out).toContain(">Save changes<");
+    expect(out).toContain("Skip, post nothing");
+    expect(out).toContain('name="review" value="r1"');
+  });
+
+  it("names the broken rules and offers no Approve on an approved reply", () => {
+    const broken = { ...ITEM, text: "We'll refund you.", violations: checkDraft("We'll refund you.") };
+    expect(html({ kind: "ready", pending: [broken], done: [] })).toContain("Take out the promise or refund.");
+    const approved = { ...ITEM, status: "approved" as const, approvedAt: "2026-11-09T15:00:00.000Z" };
+    const out = html({ kind: "ready", pending: [approved], done: [] });
+    expect(out).toContain("Approved. It goes on Google next.");
+    expect(out).not.toContain(">Approve<");
+  });
+
+  it("lists posted and skipped replies", () => {
+    const out = html({
+      kind: "ready",
+      pending: [],
+      done: [
+        { ...ITEM, status: "published", publishedAt: "2026-11-09T15:00:00.000Z" },
+        { ...ITEM, reviewId: "r2", reviewer: "A Google user", status: "rejected" },
+      ],
+    });
+    expect(out).toContain("Dana Kowalski: posted Nov 9, 2026.");
+    expect(out).toContain("A Google user: skipped. Nothing was posted.");
+    expect(out).toContain("No reviews are waiting for a reply.");
+  });
+
+  it("shows only fixed message lines, and ignores unknown codes", () => {
+    expect(replyMessage("approved")).toEqual(REPLY_MESSAGES.approved);
+    expect(replyMessage("<script>")).toBeUndefined();
+    expect(replyMessage("toString")).toBeUndefined();
+    expect(html({ kind: "ready", pending: [], done: [] }, replyMessage("rules"))).toContain('role="alert"');
+  });
+
+  it("carries no dash and no AI tell in any line it can show", () => {
+    const all = [
+      html({ kind: "unavailable" }),
+      html({ kind: "not_connected" }),
+      html({ kind: "error" }),
+      html({ kind: "off", wording: REPLY_CONSENT_WORDING }),
+      html({ kind: "ready", pending: [ITEM], done: [] }),
+      ...Object.values(REPLY_MESSAGES).map((m) => m.line),
+    ].join("\n");
+    expect(all).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));
+    expect(checkDraft(all).filter((v) => v.rule === "ai_tell")).toEqual([]);
+  });
+});

@@ -18,6 +18,8 @@ import { PublishingControls } from "./publishing-controls";
 import { publishingBanner } from "./publishing-copy";
 import { loadFactEditView } from "@/app/_lib/ops/fact-edit-view";
 import { FactEditSection, factEditBanner } from "./fact-edit-section";
+import { opsReplyView } from "@/app/_lib/review-replies/ops";
+import { ReviewRepliesBlock } from "./review-replies-block";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -108,6 +110,8 @@ export default async function OpsProspectDetailPage({
   const factView = await loadFactEditView(detail.slug);
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
   const factsCode = one(q.facts);
+  // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
+  const replyView = await opsReplyView(detail.slug);
 
   return (
     <main>
@@ -172,6 +176,7 @@ export default async function OpsProspectDetailPage({
           />
         }
       />
+      <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>
   );

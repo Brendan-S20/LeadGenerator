@@ -34,3 +34,27 @@ personal details beyond the first name Google shows.
 - `withConsent` records after the Google write. If that record fails, the reply is live with no
   notice row. The #64 adapter must be idempotent or the publish job must alert the operator.
 - The rules are patterns. They block the plain cases; they are not a legal review of every reply.
+
+## Follow-up, issue #69 remainder (2026-11-10, Proposed)
+Built dark behind `REVIEW_REPLIES_LIVE` (false) and `GBP_ENABLED` (false).
+1. **Provider type.** `publish.ts` takes `Pick<GbpProvider, "replyToReview">` from the adapter (#147).
+2. **Drafting** (`src/lib/reviews/drafter.ts`, `src/app/_lib/review-replies/drafts.ts`). One draft per
+   cached review with no owner reply on Google, after a review sync. The default drafter is a fixed
+   template; the model drafter goes through `ModelProvider.structured` (stage `write`). Neither reads
+   the star rating, so the words never depend on it (INV-4). A model draft that fails or breaks a rule
+   is replaced by the template before it is stored.
+3. **Consent.** Drafting and posting need a live `reviews` grant, recorded from an unticked box in
+   /account with `REPLY_CONSENT_WORDING` as evidence. `site_reviews` never stands in for it. The wording
+   is `draft_pending_compliance`; a real grant refuses until it is approved.
+4. **Approve sends the on-screen text.** If the owner changed it, it is saved as their edit and that
+   text is approved, so the approved words are the words the owner saw.
+5. **Posting** only with both flags on and a poster passed in. No production caller passes one yet:
+   the live adapter needs the owner's token, which only the unbuilt OAuth routes supply. If Google
+   takes the reply and `action_log` does not, the row is marked published with no log id (never
+   posted twice) and an identifiers-only operator alert is written.
+6. **Storage.** `review_replies` rows never hold the reviewer's name or the review text; both are
+   read from the `reviews` cache. Migration 0050 (not applied) adds the approval columns and drops
+   0001's `tenant_scoped` policy on the table, so an owner session cannot write a row past the rules.
+7. **Email.** The digest of new drafts is a new transactional template, `review_reply_drafts`, gated
+   by `REVIEW_REPLY_DIGEST_APPROVED` (false, refused as `notice_unapproved`). It carries a count and
+   the /account link only. The 48-hour posted notice is rendered and pinned, not a template yet.
