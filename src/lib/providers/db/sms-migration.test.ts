@@ -91,3 +91,35 @@ describe("0050_sms_text_back.sql", () => {
     expect(CODE).not.toMatch(/auth_token|api_key|secret|tax_id|ein\b/i);
   });
 });
+
+describe("0054_sms_consent_search_path.sql", () => {
+  const SQL54 = readFileSync(join(DIR, "0054_sms_consent_search_path.sql"), "utf8");
+  const CODE54 = SQL54.split("\n")
+    .map((line) => line.replace(/--.*$/, ""))
+    .join("\n");
+
+  it("is the only 0054, names the issue and the advisor warning, and says how to undo it", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0054_"))).toEqual(["0054_sms_consent_search_path.sql"]);
+    expect(SQL54).toMatch(/^-- 0054: /);
+    expect(SQL54).toMatch(/issue #12\b/);
+    expect(SQL54).toMatch(/function_search_path_mutable/);
+    expect(SQL54).toMatch(/-- DOWN \(by hand\)/);
+    expect(CODE54).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
+  });
+
+  it("sets an empty search_path on the schema-qualified function, and fails loudly if 0050 is missing", () => {
+    expect(CODE54).toContain("alter function public.sms_consent_events_append_only() set search_path = '';");
+    expect(CODE54).toMatch(/to_regprocedure\('public\.sms_consent_events_append_only\(\)'\) is null/);
+  });
+
+  it("is safe to re-run and changes nothing else: no create, drop or trigger statement", () => {
+    expect(CODE54).not.toMatch(/\bcreate\b|\bdrop\b|\btrigger\b|\bgrant\b|\brevoke\b|alter table/i);
+    expect(CODE54.match(/alter function/gi)).toHaveLength(1);
+  });
+
+  it("0050 itself still creates the function and the trigger unchanged", () => {
+    expect(CODE).toMatch(/create function sms_consent_events_append_only\(\) returns trigger/);
+    expect(CODE).toMatch(/create trigger sms_consent_events_no_update before update or delete on sms_consent_events/);
+    expect(CODE).not.toMatch(/search_path/);
+  });
+});
