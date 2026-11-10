@@ -55,7 +55,19 @@ export function forwardTwiml(args: ForwardTwiml): string {
   return `${HEAD}<Response>${say}<Dial ${dialAttrs}><Number ${numberAttrs}>${args.forwardTo}</Number></Dial></Response>`;
 }
 
-/** A call to a number we do not serve, or while the feature is off at the tenant: refused, never forwarded. */
+/**
+ * A plain forward to the owner's real phone: no recording, no notice, no
+ * machine detection, no dial callback, so nothing is logged and no text is
+ * offered. For a number whose tenant is no longer on a plan that tracks
+ * calls (a downgrade or cancel), or whose plan cannot be read: the caller
+ * still reaches the business and the call is never dropped.
+ */
+export function passthroughForwardTwiml(args: { readonly forwardTo: E164; readonly callerId: E164 }): string {
+  if (!isE164(args.forwardTo) || !isE164(args.callerId)) throw new Error("passthroughForwardTwiml: numbers must be E.164");
+  return `${HEAD}<Response><Dial callerId="${args.callerId}">${args.forwardTo}</Dial></Response>`;
+}
+
+/** A call to a number we do not serve: refused. Only when there is no owner phone to forward to. */
 export function rejectTwiml(): string {
   return `${HEAD}<Response><Reject/></Response>`;
 }

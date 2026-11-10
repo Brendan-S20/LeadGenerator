@@ -5,6 +5,7 @@ import {
   forwardTwiml,
   hangupTwiml,
   isE164,
+  passthroughForwardTwiml,
   rejectTwiml,
   verifyTwilioSignature,
   webhookAuthToken,
@@ -58,6 +59,11 @@ export interface WebhookAnswer {
   readonly xml: boolean;
 }
 
+/** The owner's real phone, with the caller's number shown when it is one, else the tracking number. */
+function passthrough(number: TrackingNumberRow, from: string | null): string {
+  return passthroughForwardTwiml({ forwardTo: number.forwardTo as E164, callerId: isE164(from) ? from : (number.e164 as E164) });
+}
+
 const plain = (status: number, body: string): WebhookAnswer => ({ status, body, xml: false });
 const xml = (body: string): WebhookAnswer => ({ status: 200, body, xml: true });
 
@@ -77,16 +83,21 @@ export async function handleTwilioWebhook(
 
   const store = deps.store();
   const callSid = field("CallSid");
+  // The voice delivery's number once read, so any later failure still forwards the caller.
+  let known: TrackingNumberRow | null = null;
   try {
     if (event === "voice") {
       const to = field("To");
       const number = isE164(to) ? await store.numberByE164(to) : null;
-      if (!number || !callSid) return xml(rejectTwiml());
+      if (!number) return xml(rejectTwiml());
+      known = number;
+      const from = field("From");
       const plan = await (deps.subscription ?? loadSubscription)(number.slug).catch(() => null);
-      if (!plan || !callTrackingAllows(plan, deps.live)) return xml(rejectTwiml());
+      // A downgrade, a cancel, an unreadable plan or a delivery with no call
+      // SID still reaches the owner: a plain forward, never a dropped call.
+      if (!callSid || !plan || !callTrackingAllows(plan, deps.live)) return xml(passthrough(number, from));
       // A failed log write still forwards: the caller reaching the owner matters more than the row.
       await store.recordCallStart(number, { providerCallSid: callSid, caller: field("From"), at: (deps.now ?? (() => new Date()))() }).catch(() => null);
-      const from = field("From");
       const callerId: E164 = number.callerIdMode === "caller" && isE164(from) ? from : (number.e164 as E164);
       return xml(
         forwardTwiml({
@@ -119,9 +130,17 @@ export async function handleTwilioWebhook(
     if (answeredBy) await store.applyCallEvent(field("ParentCallSid") ?? callSid, { answeredBy: answeredBy.slice(0, 32) });
     return xml(emptyTwiml());
   } catch {
-    // The number could not be read, so there is nowhere to forward: reject the
-    // call rather than leave the caller on Twilio's error message. A callback
-    // that fails to write answers empty; the row keeps its last status.
-    return xml(event === "voice" ? rejectTwiml() : emptyTwiml());
+    // A voice delivery whose number was read is forwarded plainly, whatever
+    // failed after. Only when the number itself could not be read is there
+    // nowhere to forward, and the call is rejected rather than left on
+    // Twilio's error message. A callback that fails to write answers empty;
+    // the row keeps its last status.
+    if (event !== "voice") return xml(emptyTwiml());
+    if (!known) return xml(rejectTwiml());
+    try {
+      return xml(passthrough(known, field("From")));
+    } catch {
+      return xml(rejectTwiml());
+    }
   }
 }

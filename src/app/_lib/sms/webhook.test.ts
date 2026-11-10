@@ -189,7 +189,7 @@ describe("missed-call text-back", () => {
       },
     );
     expect(answer.body).toContain("<Gather");
-    expect(answer.body).toContain("press 1");
+    expect(answer.body).toContain("Press 1");
     expect(answer.body).toContain(`${ORIGIN}/api/telephony/twilio/textback`);
     expect(w.messaging.sent).toHaveLength(0);
   });

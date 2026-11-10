@@ -1,4 +1,5 @@
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
+import { SMS_LINES } from "@/app/_lib/legal/tenant";
 
 /**
  * Issue #12: every line a caller, a texter or an owner reads. Draft wording:
@@ -11,21 +12,37 @@ export const SMS_COPY_STATUS = "draft_pending_legal" as const;
 /** The help address. HELP names this and no phone number. */
 export const SMS_HELP_EMAIL = CONTACT_INBOX;
 
-const KEYWORD_FOOTER = "Reply STOP to opt out, HELP for help.";
+/**
+ * The disclosure every missed-call text carries, word for word the client
+ * site's text message terms (`SMS_LINES` in `@/app/_lib/legal/tenant`, the
+ * #74 wording shared with docs/legal and the client /terms page). One
+ * source, so the consent, the first text and the published terms cannot
+ * drift apart (copy.test.ts).
+ */
+export const TEXT_BACK_DISCLOSURE = `${SMS_LINES.TEXT_BACK_FREQUENCY} ${SMS_LINES.RATES} ${SMS_LINES.HELP_STOP}`;
 
-/** Spoken after a missed call. The keypress is the caller's consent to one text. */
-export function textBackPrompt(businessName: string): string {
-  return `Sorry we missed your call. To get one text from ${businessName} at this number, press 1. Message and data rates may apply. Reply STOP to opt out.`;
+/**
+ * The offer, in the words the client's /privacy and /terms pages use for it
+ * ("press 1 to get one text from {business} at the number you called
+ * from"), then the same disclosure. Spoken to the caller after a missed
+ * call, and stored verbatim as the evidence on the caller's `call_keypress`
+ * consent event: the keypress is consent to exactly these words.
+ */
+export function missedCallConsentText(businessName: string): string {
+  return `Sorry we missed your call. Press 1 to get one text from ${businessName} at the number you called from. ${TEXT_BACK_DISCLOSURE}`;
 }
+
+/** Kept for callers of the first draft: the spoken prompt is the consent text. */
+export const textBackPrompt = missedCallConsentText;
 
 export const KEYPRESS_SENDING = "Thanks. We are sending you a text now. Goodbye.";
 export const KEYPRESS_NOT_SENT = "Sorry, we could not send a text right now. Please call again later. Goodbye.";
 export const KEYPRESS_OPTED_OUT = "This number has opted out of texts from us. Text START to get texts again. Goodbye.";
 
-/** The owner's approved wording, with the opt-out line added when the owner left it out. */
+/** The owner's approved wording, then the terms' disclosure, always (the first text to a new number carries it in full). */
 export function textBackBody(template: string): string {
   const t = template.trim();
-  return /\bSTOP\b/.test(t) ? t : `${t} ${KEYWORD_FOOTER}`;
+  return t.endsWith(TEXT_BACK_DISCLOSURE) ? t : `${t} ${TEXT_BACK_DISCLOSURE}`;
 }
 
 /** A starting point the owner edits and approves. Not sent until they save it. */
@@ -38,7 +55,7 @@ export function stopReply(businessName: string): string {
 }
 
 export function startReply(businessName: string): string {
-  return `You can get texts from ${businessName} again. ${KEYWORD_FOOTER}`;
+  return `You can get texts from ${businessName} again. ${TEXT_BACK_DISCLOSURE}`;
 }
 
 export function helpReply(businessName: string): string {

@@ -13,7 +13,7 @@ describe("texting store: tenant isolation", () => {
     await s.createAccount("alpha", { subaccountSid: A, at: AT });
     await s.createAccount("bravo", { subaccountSid: B, at: AT });
     await s.recordMessage("alpha", { direction: "inbound", kind: "inbound", counterpart: P1, businessNumber: "+16165550100", body: "alpha only", segments: 1, providerSid: null, at: AT });
-    await s.appendConsent("alpha", { phone: P1, event: "opt_out", source: "keyword_stop", at: AT });
+    await s.appendConsent("alpha", { phone: P1, event: "opt_out", source: "keyword_stop", evidence: "test words", at: AT });
     await s.recordAlert("alpha", { resource: "texts", kind: "spike", key: "2026-11-10", count: 50, baseline: 5, at: AT });
     await s.recordLedger("alpha", { kind: "overage", periodKey: "2026-11-01", lineItem: "Text messaging", units: 1, unitCents: 3, billable: true, at: AT });
     expect(await s.messages("bravo")).toEqual([]);

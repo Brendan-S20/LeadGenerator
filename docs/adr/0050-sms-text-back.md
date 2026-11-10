@@ -34,17 +34,27 @@ found no primary brand yet.
 4. **One send path.** `sendText` checks the flag and plan, registration, the number's subaccount,
    suppression, consent, the 24 hour text-back limit and quiet hours, in that order, before the
    provider is called. Keyword answers are TwiML replies to the person's own text, not sends.
-5. **Missed-call consent is a keypress.** When a forwarded call ends missed, the #11 dial callback
-   asks the caller to press 1 for a text, if every send rule could pass. The keypress is stored as
-   an `opt_in` with source `call_keypress` and one text goes out at once. A keypress never undoes
-   a STOP; only the person's own START does.
+5. **Missed-call consent is a keypress, in the published terms' own words.** When a forwarded
+   call ends missed, the #11 dial callback asks the caller to press 1 for a text, if every send
+   rule could pass. The spoken offer is `missedCallConsentText`: the client /privacy and /terms
+   phrase ("press 1 to get one text from {business} at the number you called from") and the
+   terms' disclosure built from `SMS_LINES` (#74), so the consent, the first text and the
+   published terms cannot drift. The keypress is stored as an `opt_in` with source
+   `call_keypress` and those exact words as its evidence, and one text goes out at once. A
+   keypress never undoes a STOP; only the person's own START does.
+5a. **One owner of the missed-call text (decided on PR #158).** `src/app/_lib/sms/missed-call.ts`
+   is the only module that offers, records consent for and sends the after-missed-call text. #68
+   (PR #157) calls it, passing its own plan gate (`allows`) and program flag (`live`), and drops
+   its own copy.
 6. **Text consent is append only and per tenant.** `sms_consent_events` holds `opt_in` and
    `opt_out` events; the latest for a tenant and phone decides. `outbound_suppressions` (0006) is
    keyed by email address and is not widened: phone opt-outs are per sender (the carriers' rule),
    so they sit beside the tenant. No method or grant deletes or updates one.
-7. **Quiet hours use the business's zone.** A US local number gives no reliable zone for the
-   person who texts it, and a local trade's customers are local. A text within 24 hours of the
-   person's own text or keypress is a reply and is not held to quiet hours.
+7. **Quiet hours use the recipient's zone, from the area code.** `recipient-zone.ts` maps each
+   US area code to the zone or zones it covers. A code that spans two zones is quiet when either
+   is; an unknown code (a new overlay, Canada, the Caribbean) is held to the business's zone and
+   the four contiguous US zones together, so the fallback only narrows the window. A text within
+   24 hours of the person's own text or keypress is a reply and is not held to quiet hours.
 8. **Usage is metered after the fact and never gates.** Texts count Twilio's billed parts;
    call minutes are each forwarded call's length rounded up. The 80% owner notice fires once per
    resource per billing period. The spike alert compares today (business-local) with the
@@ -59,6 +69,12 @@ found no primary brand yet.
     three new notices (each inbound text, 80%, spike to support@customerready.app) are recorded
     by `recordingNotifier` and the 80% and spike alerts show in /account and /ops. Adding the email
     templates is a separate, compliance-reviewed change.
+
+11. **A call is never dropped for a plan change (fixes a #11 bug).** A call to a live tracking
+    number whose tenant is downgraded or canceled, or whose plan cannot be read, used to answer
+    `<Reject/>`. It now gets `passthroughForwardTwiml`: a plain `<Dial>` to the owner's real phone,
+    with no recording, notice, machine detection, callback, log row or text offer. Only a number
+    no tenant holds is rejected.
 
 ## Consequences
 - Turning texting on needs: the primary profile and brand, a client approved by the carriers,

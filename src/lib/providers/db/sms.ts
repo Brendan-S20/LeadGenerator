@@ -91,6 +91,8 @@ export const MESSAGE_SID_SHAPE = /^(SM|MM)[0-9a-f]{32}$/;
 export const SMS_BODY_MAX = 1600;
 export const TEMPLATE_MAX = 320;
 export const REJECTION_REASON_MAX = 500;
+/** A consent event's evidence: the words agreed to, or the person's own text. */
+export const CONSENT_EVIDENCE_MAX = 1600;
 export const SMS_READ_MAX = 5000;
 /** A usage alert's period or day key: `2026-11` style period start date, or a day. */
 export const ALERT_KEY_SHAPE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
@@ -141,6 +143,11 @@ export interface ConsentEventRow {
   readonly phone: string;
   readonly event: ConsentEvent;
   readonly source: ConsentSource;
+  /**
+   * The exact words: for a keypress, the consent text the caller heard
+   * (`missedCallConsentText`); for STOP or START, the person's own text.
+   */
+  readonly evidence: string;
   readonly at: string;
 }
 
@@ -200,7 +207,10 @@ export interface SmsStore {
   steps(slug: string): Promise<SmsAccountEventRow[]>;
 
   /** Appends one consent event. There is no delete or update. */
-  appendConsent(slug: string, input: { readonly phone: string; readonly event: ConsentEvent; readonly source: ConsentSource; readonly at: Date }): Promise<ConsentEventRow>;
+  appendConsent(
+    slug: string,
+    input: { readonly phone: string; readonly event: ConsentEvent; readonly source: ConsentSource; readonly evidence: string; readonly at: Date },
+  ): Promise<ConsentEventRow>;
   /** The latest consent event for a tenant and phone, or null when none. */
   latestConsent(slug: string, phone: string): Promise<ConsentEventRow | null>;
   consentEvents(slug: string): Promise<ConsentEventRow[]>;
@@ -254,6 +264,11 @@ function oneLine(op: string, value: unknown, field: string, max: number): string
   const t = value.trim();
   if (t.length < 1 || t.length > max || /[\0\r\n]/.test(t)) throw bad(op, `${field} is outside its allowed length.`);
   return t;
+}
+
+function evidenceOf(op: string, value: unknown): string {
+  if (typeof value !== "string" || value.trim().length < 1 || value.length > CONSENT_EVIDENCE_MAX || value.includes("\0")) throw bad(op, "evidence is required.");
+  return value;
 }
 
 function member<T extends string>(op: string, list: readonly T[], value: unknown, field: string): T {
@@ -368,6 +383,7 @@ export function memorySms(): SmsStore & {
         phone: input.phone,
         event: member(op, CONSENT_EVENTS, input.event, "event"),
         source: member(op, CONSENT_SOURCES, input.source, "source"),
+        evidence: evidenceOf(op, input.evidence),
         at: instant(op, input.at),
       };
       consentRows.push(row);

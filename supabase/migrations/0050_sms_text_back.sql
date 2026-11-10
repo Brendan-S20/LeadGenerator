@@ -22,8 +22,11 @@
 --                       never logs a text twice).
 --   sms_consent_events  opt-in and opt-out events per tenant and phone:
 --                       STOP, START, and the caller's keypress after a
---                       missed call. APPEND ONLY: no update or delete grant,
---                       and a trigger refuses both. The latest event decides.
+--                       missed call, each with its evidence: the exact
+--                       consent words the caller heard, or the person's own
+--                       STOP or START text. APPEND ONLY: no update or delete
+--                       grant, and a trigger refuses both. The latest event
+--                       decides.
 --   usage_alerts        the owner's 80% notice (once per resource per
 --                       billing period) and the daily spike alert to support
 --                       (once per resource per business-local day). Unique
@@ -147,6 +150,7 @@ create table sms_consent_events (
   phone       text not null check (phone ~ '^\+1[2-9][0-9]{2}[2-9][0-9]{6}$'),
   event       text not null check (event in ('opt_in', 'opt_out')),
   source      text not null check (source in ('call_keypress', 'keyword_stop', 'keyword_start', 'inbound_text')),
+  evidence    text not null check (length(evidence) between 1 and 1600),
   at          timestamptz not null,
   created_at  timestamptz not null default now()
 );

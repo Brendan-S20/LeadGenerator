@@ -53,7 +53,7 @@ describe("teardown after cancel", () => {
     if (made.kind !== "created") throw new Error("setup");
     const sub = made.account.subaccountSid!;
     const number = await w.calls.saveNumber("kent-plumbing", { source: "site", e164: "+16165550100", providerSid: `PN${"1".repeat(32)}`, providerAccount: sub, forwardTo: "+16165550134", at: new Date("2026-11-01T00:00:00Z") });
-    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_out", source: "keyword_stop", at: AT });
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_out", source: "keyword_stop", evidence: "test words", at: AT });
     await w.sms.recordMessage("kent-plumbing", { direction: "inbound", kind: "inbound", counterpart: CUSTOMER, businessNumber: "+16165550100", body: "STOP", segments: 1, providerSid: null, at: AT });
 
     const out = await teardownSmsAccount("kent-plumbing", "CM0123", w.deps);

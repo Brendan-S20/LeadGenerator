@@ -1,9 +1,7 @@
 /**
- * Issue #12: business-local days and hours. The spike alert counts a day in
- * the business's own zone, and quiet hours read the recipient's local hour.
- * A US local number gives no reliable zone for the person who texts it, so
- * the recipient's zone is taken as the business's (a local trade's
- * customers are local); recorded in ADR-0050.
+ * Issue #12: local days and hours. The spike alert counts a day in the
+ * business's own zone. Quiet hours are read in the recipient's zone, which
+ * `recipient-zone.ts` derives from their area code.
  */
 
 export function localDay(at: Date, timeZone: string): string {

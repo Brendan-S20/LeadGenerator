@@ -11,7 +11,7 @@ describe("the one send path", () => {
   it("a suppressed number gets nothing: the check is inside the send, every time", async () => {
     const w = await smsWorld();
     await inboundFrom(w, CUSTOMER, DAYTIME);
-    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_out", source: "keyword_stop", at: DAYTIME });
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_out", source: "keyword_stop", evidence: "test words", at: DAYTIME });
     for (const kind of ["reply", "text_back"] as const) {
       expect(await sendText(w.tenant, { to: CUSTOMER, body: "Still there?", kind }, w.deps)).toEqual({ ok: false, reason: "suppressed" });
     }
@@ -52,9 +52,9 @@ describe("the one send path", () => {
 
   it("a keypress allows the one text-back, never an owner reply (compliance fix A)", async () => {
     const w = await smsWorld();
-    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", at: DAYTIME });
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", evidence: "test words", at: DAYTIME });
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Want a quote?", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });
-    await w.sms.appendConsent("kent-plumbing", { phone: OTHER, event: "opt_in", source: "keyword_start", at: DAYTIME });
+    await w.sms.appendConsent("kent-plumbing", { phone: OTHER, event: "opt_in", source: "keyword_start", evidence: "test words", at: DAYTIME });
     expect(await sendText(w.tenant, { to: OTHER, body: "Hello", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "no_consent" });
     expect(w.messaging.sent).toHaveLength(0);
   });

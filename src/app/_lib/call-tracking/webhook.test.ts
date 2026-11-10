@@ -95,14 +95,33 @@ describe("handleTwilioWebhook: a call", () => {
     expect(out.body).toContain('record="record-from-answer-dual"');
   });
 
-  it("rejects a call to a number no tenant holds, and a tenant no longer on Command", async () => {
+  it("rejects a call to a number no tenant holds", async () => {
     const s = await setup();
     const stray = await handleTwilioWebhook("voice", signed("voice", { CallSid: callSid(1), To: "+16165550199" }), s.deps);
     expect(stray.body).toContain("<Reject/>");
-    const g = await setup(GROWTH);
-    const out = await handleTwilioWebhook("voice", voice(), g.deps);
-    expect(out.body).toContain("<Reject/>");
-    expect(g.store.callRows).toEqual([]);
+  });
+
+  it("never drops a call on a downgrade or cancel: a plain forward to the owner's real phone, nothing logged or recorded", async () => {
+    for (const plan of [GROWTH, { state: "canceled", tier: "command" } as const, { state: "active", tier: "foundation" } as const]) {
+      const g = await setup(plan);
+      const out = await handleTwilioWebhook("voice", voice(), g.deps);
+      expect(out.status).toBe(200);
+      expect(out.body).not.toContain("<Reject/>");
+      expect(out.body).toContain(">+16165550134</Dial>");
+      expect(out.body).not.toMatch(/record=|<Say>|machineDetection|action=/);
+      expect(g.store.callRows).toEqual([]);
+    }
+  });
+
+  it("never drops a call when the plan cannot be read, the call SID is missing, or a later step fails", async () => {
+    const s = await setup();
+    const unreadable = await handleTwilioWebhook("voice", voice(), { ...s.deps, subscription: async () => { throw new Error("billing down"); } });
+    expect(unreadable.body).toContain(">+16165550134</Dial>");
+    const noSid = signed("voice", { To: (await s.store.activeNumber("alpha", "site"))!.e164, From: "+12485550111" });
+    expect((await handleTwilioWebhook("voice", noSid, s.deps)).body).toContain(">+16165550134</Dial>");
+    // A step after the number lookup throws outright (not a rejected promise): the catch still forwards.
+    const sync = await handleTwilioWebhook("voice", voice(), { ...s.deps, subscription: () => { throw new Error("sync"); } });
+    expect(sync.body).toContain(">+16165550134</Dial>");
   });
 
   it("the dial and machine detection callbacks finish the row: answered, voicemail, missed", async () => {

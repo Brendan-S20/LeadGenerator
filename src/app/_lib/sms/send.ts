@@ -4,7 +4,7 @@ import type { SmsAccountRow, SmsMessageRow, SmsStore } from "@/lib/providers/db/
 import { isE164, SMS_BODY_MAX, type E164, type MessagingProvider } from "@/lib/providers/telephony";
 import { smsAllows } from "./gate";
 import type { SmsNotifier } from "./notify";
-import { inQuietHours } from "./time";
+import { recipientInQuietHours } from "./recipient-zone";
 import { checkUsage, type UsageCheckResult } from "./usage";
 
 /**
@@ -20,7 +20,8 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *   5. consent: a text-back needs the caller's keypress; a reply needs a
  *      text from that person first (a keypress alone allows no reply)
  *   6. the 24 hour limit: one text-back per caller per day
- *   7. quiet hours: nothing that is not a reply between 9 PM and 8 AM
+ *   7. quiet hours: nothing that is not a reply between 9 PM and 8 AM in
+ *      the recipient's own zone, from their area code
  *
  * Keyword answers (STOP, START, HELP) are not sends: they are the TwiML
  * answer to the person's own text (`webhook.ts`).
@@ -41,8 +42,14 @@ export interface SmsDeps {
   readonly calls: CallTrackingStore;
   readonly messaging: MessagingProvider;
   readonly notifier: SmsNotifier;
-  /** SMS_TEXT_BACK_LIVE and CALL_TRACKING_LIVE together. */
+  /** SMS_TEXT_BACK_LIVE and CALL_TRACKING_LIVE together, or the caller's own program flag (#68 passes GROWTH_SMS_ALERTS_LIVE). */
   readonly live: boolean;
+  /**
+   * Which plans may text. Default `smsAllows` (Command). #68 passes its
+   * Growth gate here and reuses everything else unchanged: registration,
+   * suppression, consent, the 24 hour limit and quiet hours still apply.
+   */
+  readonly allows?: (subscription: Pick<SubscriptionRecord, "state" | "tier">) => boolean;
   readonly now?: () => Date;
 }
 
@@ -70,9 +77,10 @@ export const REPLY_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** The tenant's texting account and number when both are ready to send, else why not. */
 export async function sendingLine(
   tenant: SmsTenant,
-  deps: Pick<SmsDeps, "sms" | "calls" | "live">,
+  deps: Pick<SmsDeps, "sms" | "calls" | "live" | "allows">,
 ): Promise<{ readonly ok: true; readonly account: SmsAccountRow; readonly number: TrackingNumberRow } | { readonly ok: false; readonly reason: SendRefusal }> {
-  if (!smsAllows(tenant.subscription, deps.live)) return { ok: false, reason: "disabled" };
+  const allowed = deps.allows ? deps.live && deps.allows(tenant.subscription) : smsAllows(tenant.subscription, deps.live);
+  if (!allowed) return { ok: false, reason: "disabled" };
   const account = await deps.sms.account(tenant.slug);
   if (!account || account.closedAt !== null || account.registrationStatus !== "approved" || account.subaccountSid === null) return { ok: false, reason: "not_registered" };
   const number = await deps.calls.activeNumber(tenant.slug, "site");
@@ -113,7 +121,8 @@ export async function sendText(tenant: SmsTenant, req: { readonly to: string; re
 
     const lastTheirs = [lastInbound?.at, keypress?.at].filter((x): x is string => typeof x === "string").sort().pop() ?? null;
     const isReply = lastTheirs !== null && now.getTime() - new Date(lastTheirs).getTime() < REPLY_WINDOW_MS;
-    if (!isReply && inQuietHours(now, tenant.timeZone)) return { ok: false, reason: "quiet_hours" };
+    // The recipient's own local time, from their area code (recipient-zone.ts), never the business's.
+    if (!isReply && recipientInQuietHours(now, to, tenant.timeZone)) return { ok: false, reason: "quiet_hours" };
   } catch {
     return { ok: false, reason: "failed" };
   }

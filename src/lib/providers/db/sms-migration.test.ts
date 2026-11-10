@@ -66,6 +66,7 @@ describe("0050_sms_text_back.sql", () => {
     expect(CODE).toMatch(/grant select, insert on table sms_consent_events to service_role;/);
     expect(CODE).toMatch(/create trigger sms_consent_events_no_update before update or delete on sms_consent_events/);
     expect(CODE).toMatch(/tenant_id\s+uuid not null references tenants\(id\) on delete restrict,\s+phone/);
+    expect(CODE).toMatch(/evidence\s+text not null check \(length\(evidence\) between 1 and 1600\)/);
   });
 
   it("alerts fire once per key, a text logs once, and a line item never names the provider", () => {

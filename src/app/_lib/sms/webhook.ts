@@ -11,7 +11,7 @@ import {
   type E164,
 } from "@/lib/providers/telephony";
 import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
-import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, startReply, stopReply, textBackBody, textBackPrompt } from "./copy";
+import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
 import { sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
 import { checkUsage } from "./usage";
@@ -83,8 +83,8 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     const keyword = keywordOf(body);
     // STOP and START are recorded first, whatever the tenant's plan or line
     // state, and before any other write can fail (compliance review, fix B).
-    if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", at: now });
-    if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", at: now });
+    if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
+    if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", evidence: body.trim() || "START", at: now });
     const tenant = await deps.tenant(number.slug);
     if (!tenant) return xml(emptyTwiml());
     const line = await sendingLine(tenant, deps);
@@ -161,7 +161,7 @@ export async function textBackOffer(call: CallRow, number: TrackingNumberRow, de
     const now = (deps.now ?? (() => new Date()))().getTime();
     const recent = (await deps.sms.messages(tenant.slug)).some((m) => m.counterpart === call.caller && m.kind === "text_back" && now - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
     if (recent) return null;
-    return textBackOfferTwiml({ prompt: textBackPrompt(tenant.businessName), actionUrl: `${deps.origin}${WEBHOOK_PATH}/textback` });
+    return textBackOfferTwiml({ prompt: missedCallConsentText(tenant.businessName), actionUrl: `${deps.origin}${WEBHOOK_PATH}/textback` });
   } catch {
     return null;
   }
@@ -204,7 +204,7 @@ export async function handleTextBackKeypress(req: Req, deps: SmsWebhookDeps): Pr
     // A keypress does not undo a STOP: only the person's own START does.
     if (prior?.event === "opt_out") return xml(sayHangupTwiml(KEYPRESS_OPTED_OUT));
     const now = (deps.now ?? (() => new Date()))();
-    await deps.sms.appendConsent(tenant.slug, { phone: caller, event: "opt_in", source: "call_keypress", at: now });
+    await deps.sms.appendConsent(tenant.slug, { phone: caller, event: "opt_in", source: "call_keypress", evidence: missedCallConsentText(tenant.businessName), at: now });
     const sent = await sendText(tenant, { to: caller as E164, body: textBackBody(line.account.textBackTemplate), kind: "text_back" }, deps);
     return xml(sayHangupTwiml(sent.ok ? KEYPRESS_SENDING : KEYPRESS_NOT_SENT));
   } catch {
