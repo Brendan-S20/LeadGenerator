@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { fakeGbpProvider } from "@/lib/providers/gbp";
+import { REF as GBP_REF, LOCATION } from "@/app/_lib/gbp/testing";
+
+/**
+ * #159 after #160: a post is made as CustomerReady's own manager account
+ * (the manager model, INV-5), never with an owner token. The production
+ * poster is `liveManagerAdapters().gbp`, built only with both flags on.
+ * Google is the fake adapter; the live adapter is replaced here, never called.
+ */
+
+const live = vi.hoisted(() => ({ adapters: null as null | (() => unknown) }));
+vi.mock("@/app/_lib/gbp/wiring", async (orig) => {
+  const real = await orig<typeof import("@/app/_lib/gbp/wiring")>();
+  return { ...real, liveManagerAdapters: (...args: unknown[]) => (live.adapters ? live.adapters() : real.liveManagerAdapters(...(args as []))) };
+});
+
+const { approveReply } = await import("./owner");
+const { draftNewReplies } = await import("./drafts");
+const { livePoster } = await import("./wiring");
+const { ACCOUNT_URL, COMMAND, connected, MANAGER_ACCOUNT, NOW, OWNER, SLUG } = await import("./testing");
+
+const ON = { enabled: true, now: () => NOW, packOf: async () => "trades_replacement" } as const;
+
+async function drafted() {
+  const env = await connected();
+  await draftNewReplies(
+    { connection: env.connection, tier: "command", pack: "trades_replacement", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
+    { enabled: true, gbpStore: env.gbpStore, replies: env.replies, now: () => NOW },
+  );
+  return env;
+}
+
+afterEach(() => {
+  live.adapters = null;
+});
+
+describe("posting as CustomerReady's manager account", () => {
+  it("the connection's account is our manager account, and the default poster is the manager adapter", async () => {
+    const { gbpStore, replies, connection } = await drafted();
+    expect(connection.ref).toEqual(GBP_REF);
+    expect(connection.ref.accountId).toBe(MANAGER_ACCOUNT);
+    expect(connection).not.toHaveProperty("refreshTokenEnc");
+    const managerGbp = fakeGbpProvider({ locations: [LOCATION] });
+    live.adapters = () => ({ manager: {}, gbp: managerGbp });
+    expect(livePoster()).toBe(managerGbp);
+
+    const text = (await replies.get(SLUG, `${SLUG}-r1`))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: `${SLUG}-r1`, text, userId: OWNER }, { ...ON, publishEnabled: true, gbpStore, replies })).toBe("posted");
+    expect(managerGbp.writes).toEqual([expect.objectContaining({ kind: "replyToReview", ref: { accountId: MANAGER_ACCOUNT, locationId: GBP_REF.locationId }, body: text })]);
+  });
+
+  it("with the flags off, the manager adapter is never built", async () => {
+    const { gbpStore, replies } = await drafted();
+    const built = vi.fn(() => ({ manager: {}, gbp: fakeGbpProvider({ locations: [LOCATION] }) }));
+    live.adapters = built;
+    const text = (await replies.get(SLUG, `${SLUG}-r1`))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: `${SLUG}-r1`, text, userId: OWNER }, { ...ON, gbpStore, replies })).toBe("approved");
+    expect(built).not.toHaveBeenCalled();
+  });
+
+  it("with the flags forced on but no manager credential configured, the approval stands and nothing posts", async () => {
+    const { gbpStore, replies } = await drafted();
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    const text = (await replies.get(SLUG, `${SLUG}-r1`))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: `${SLUG}-r1`, text, userId: OWNER }, { ...ON, publishEnabled: true, gbpStore, replies })).toBe("approved");
+    expect((await replies.get(SLUG, `${SLUG}-r1`))!.status).toBe("approved");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+});

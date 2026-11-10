@@ -24,6 +24,8 @@ import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { OpsCallTrackingSection } from "./call-tracking-section";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
+import { opsReplyView } from "@/app/_lib/review-replies/ops";
+import { ReviewRepliesBlock } from "./review-replies-block";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -117,6 +119,8 @@ export default async function OpsProspectDetailPage({
   // Issue #11: the call log, read only, in the business's own zone.
   const callView = await opsCallView(detail.slug, callTrackingStore());
   const callZone = ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region);
+  // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
+  const replyView = await opsReplyView(detail.slug);
 
   return (
     <main>
@@ -182,6 +186,7 @@ export default async function OpsProspectDetailPage({
         }
       />
       <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} />
+      <ReviewRepliesBlock view={replyView} />
       <CandidatesSection view={detail.candidates} />
     </main>
   );

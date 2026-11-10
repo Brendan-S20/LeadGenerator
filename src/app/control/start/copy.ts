@@ -18,7 +18,11 @@ export const START_HEADING = "Tell us about your business";
 export const START_LEAD = START_FORM_LIVE
   ? "We build your site from these answers. A person reads every request and replies by email. Sending it is free."
   : "We are not building sites yet. When we are, we build yours from these answers. A person reads every request and replies by email. Sending it is free.";
-export const START_TITLE = START_FORM_LIVE ? "Get your site started | CustomerReady" : "Join the waitlist | CustomerReady";
+/**
+ * Issue #153: the title is in the RSC payload even while the page 404s, so it
+ * names the form's heading in every state and never says waitlist.
+ */
+export const START_TITLE = `${START_HEADING} | CustomerReady`;
 
 export const START_SECTIONS = {
   business: "Your business",

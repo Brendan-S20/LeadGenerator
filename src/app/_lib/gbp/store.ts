@@ -1,12 +1,20 @@
 import { randomUUID } from "node:crypto";
-import type { ProfileField } from "@/lib/providers/gbp";
+import type { GbpErrorKind, ProfileField } from "@/lib/providers/gbp";
 import type { ActionClass, GbpLocationRef, GbpReview } from "@/lib/providers/types";
 import type { GbpGrantClass } from "./consent";
 
 /**
  * Storage for the Business Profile connection (issue #64), shaped on draft
  * migration 0046: one `gbp_connections` row per location (issue #71), the
- * `reviews` cache keyed by connection, `consent_grants` and `action_log`.
+ * `reviews` cache keyed by connection, `consent_grants` and `action_log`; and
+ * on draft migration 0051: `gbp_manager_invites`, the manager model.
+ *
+ * The manager model (compliance finding 4 on PR #147, Brendan's decision of
+ * 2026-11-10, INV-5): a connection holds no token. Every call to Google is
+ * made with CustomerReady's own manager credential, which lives in the
+ * environment. A connection row exists only once the owner's invitation to
+ * that account was accepted and checked. 0051 makes `refresh_token_enc` null
+ * on every row, and this store refuses a row that carries one.
  *
  * Only the in-memory implementation exists. The postgres adapter lands with
  * 0046 once Brendan approves and applies it, and the compliance officer
@@ -17,9 +25,11 @@ import type { GbpGrantClass } from "./consent";
 export interface GbpConnection {
   readonly id: string;
   readonly tenantSlug: string;
+  /** `accountId` is CustomerReady's manager account, the account every call is made as. */
   readonly ref: GbpLocationRef;
-  readonly refreshTokenEnc: Buffer;
-  readonly scope: string;
+  /** The accepted manager invitation this connection rests on. */
+  readonly inviteId: string;
+  /** When the invitation was accepted and checked. */
   readonly grantedAt: Date;
   readonly revokedAt: Date | null;
   readonly lastSyncedAt: Date | null;
@@ -74,7 +84,68 @@ export interface CachedReview extends GbpReview {
   readonly fetchedAt: Date;
 }
 
+/**
+ * Where an owner's invitation to CustomerReady's manager account stands.
+ *   invited   the owner told us they sent it; we have not seen it at Google.
+ *   pending   Google lists it for our account and it is matched to this tenant.
+ *   accepted  we accepted it as Manager and checked the location and its owner.
+ *   declined  we refused it (owner role offered, no owner left, unreachable,
+ *             or taken): the owner sends a new one.
+ *   removed   the owner disconnected and Google confirmed we are off the
+ *             profile, or the invitation was withdrawn before acceptance.
+ */
+export const MANAGER_INVITE_STATES = ["invited", "pending", "accepted", "declined", "removed"] as const;
+export type ManagerInviteState = (typeof MANAGER_INVITE_STATES)[number];
+
+export const MANAGER_DECLINE_REASONS = [
+  "not_manager_role",
+  "no_owner",
+  "location_not_accessible",
+  "account_not_accessible",
+  "account_mismatch",
+  "location_taken",
+] as const;
+export type ManagerDeclineReason = (typeof MANAGER_DECLINE_REASONS)[number];
+
+/** A step that failed at Google and is retried; /ops shows each. */
+export const MANAGER_FAILURES = ["accept_failed", "location_unresolved", "decline_failed", "remove_failed"] as const;
+export type ManagerFailure = (typeof MANAGER_FAILURES)[number];
+
+export interface ManagerInvite {
+  readonly id: string;
+  readonly tenantSlug: string;
+  readonly state: ManagerInviteState;
+  /** `owner:{accountId}` of the signed-in owner who said they sent it. */
+  readonly invitedBy: string;
+  readonly invitedAt: Date;
+  /** Google's resource name, `accounts/{ours}/invitations/{id}`, once matched. An id, never Content. */
+  readonly googleInvitation: string | null;
+  /** Set on acceptance. */
+  readonly ref: GbpLocationRef | null;
+  readonly acceptedAt: Date | null;
+  readonly declinedAt: Date | null;
+  readonly declineReason: ManagerDeclineReason | null;
+  /** When the owner asked us off the profile. INV-5's seven business days run from here. */
+  readonly removeRequestedAt: Date | null;
+  readonly removedAt: Date | null;
+  readonly lastFailure: ManagerFailure | null;
+  readonly lastFailureAt: Date | null;
+  readonly lastFailureKind: GbpErrorKind | null;
+  readonly updatedAt: Date;
+}
+
+export type ManagerInvitePatch = Partial<Omit<ManagerInvite, "id" | "tenantSlug" | "invitedBy" | "invitedAt">>;
+
+/** States that hold a tenant's one open invitation (0051: at most one per tenant). */
+export const OPEN_INVITE_STATES: readonly ManagerInviteState[] = ["invited", "pending", "accepted"];
+
 export interface GbpStore {
+  saveInvite(row: { tenantSlug: string; invitedBy: string; invitedAt: Date }): Promise<ManagerInvite>;
+  /** The tenant's newest invitation, whatever its state. */
+  latestInvite(tenantSlug: string): Promise<ManagerInvite | null>;
+  /** Every invitation, newest first, for the poller and /ops. */
+  invites(): Promise<ManagerInvite[]>;
+  updateInvite(id: string, patch: ManagerInvitePatch): Promise<ManagerInvite>;
   saveConnection(row: Omit<GbpConnection, "id" | "revokedAt" | "lastSyncedAt" | "snapshotFetchedAt" | keyof GbpSyncSnapshot>): Promise<GbpConnection>;
   connections(tenantSlug: string): Promise<GbpConnection[]>;
   /** The live connection for a Google location, whichever tenant holds it. 0046: at most one. */
@@ -116,6 +187,9 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
   const grants: ConsentGrant[] = [];
   const log: ActionLogRow[] = [];
   const cache = new Map<string, CachedReview[]>();
+  const invites = new Map<string, ManagerInvite>();
+  let inviteSeq = 0;
+  const order = new Map<string, number>();
 
   const update = (id: string, patch: Partial<GbpConnection>) => {
     const row = connections.get(id);
@@ -123,7 +197,56 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
   };
 
   return {
+    async saveInvite(row) {
+      // 0051 gbp_manager_invites_open_tenant: one open invitation per tenant.
+      for (const i of invites.values()) {
+        if (i.tenantSlug === row.tenantSlug && OPEN_INVITE_STATES.includes(i.state)) throw new Error("an open invitation for this tenant already exists");
+      }
+      const saved: ManagerInvite = {
+        ...row,
+        id: randomUUID(),
+        state: "invited",
+        googleInvitation: null,
+        ref: null,
+        acceptedAt: null,
+        declinedAt: null,
+        declineReason: null,
+        removeRequestedAt: null,
+        removedAt: null,
+        lastFailure: null,
+        lastFailureAt: null,
+        lastFailureKind: null,
+        updatedAt: row.invitedAt,
+      };
+      invites.set(saved.id, saved);
+      order.set(saved.id, inviteSeq++);
+      return saved;
+    },
+    async latestInvite(tenantSlug) {
+      const mine = [...invites.values()].filter((i) => i.tenantSlug === tenantSlug);
+      return mine.sort((a, b) => order.get(b.id)! - order.get(a.id)!)[0] ?? null;
+    },
+    async invites() {
+      return [...invites.values()].sort((a, b) => order.get(b.id)! - order.get(a.id)!);
+    },
+    async updateInvite(id, patch) {
+      const row = invites.get(id);
+      if (!row) throw new Error("no such invitation");
+      const next: ManagerInvite = { ...row, ...patch };
+      if (next.state === "accepted") {
+        if (!next.ref || !next.acceptedAt) throw new Error("an accepted invitation names its location and when");
+        for (const i of invites.values()) {
+          if (i.id !== id && i.state === "accepted" && i.ref?.locationId === next.ref.locationId) throw new Error("this location already has an accepted manager invitation");
+        }
+      }
+      invites.set(id, next);
+      return next;
+    },
     async saveConnection(row) {
+      // The manager model: no connection carries a token (0051 refresh_token_enc is null).
+      if ("refreshTokenEnc" in (row as object) || "refreshToken" in (row as object)) {
+        throw new Error("a Business Profile connection never stores a token; CustomerReady calls Google as its own manager account");
+      }
       // One live row per Google location across every tenant, as 0046's
       // gbp_connections_live_location index holds: a reconnect follows a revoke.
       for (const c of connections.values()) {

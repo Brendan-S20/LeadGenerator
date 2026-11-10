@@ -55,6 +55,18 @@ describe("/start gate", () => {
     const html = await renderPage("files");
     expect(html).toContain('<form class="st-form"');
   });
+
+  it("issue #153: the title never says waitlist, in either START_FORM_LIVE state, because the 404 still carries it", async () => {
+    for (const live of [false, true]) {
+      vi.resetModules();
+      vi.doMock("@/app/_lib/intake/flag", async (importOriginal) => ({ ...(await importOriginal<object>()), START_FORM_LIVE: live }));
+      const { metadata } = await import("./page");
+      const { START_HEADING } = await import("./copy");
+      expect(metadata.title, String(live)).toBe(`${START_HEADING} | CustomerReady`);
+      expect(String(metadata.title), String(live)).not.toMatch(/waitlist/i);
+      vi.doUnmock("@/app/_lib/intake/flag");
+    }
+  });
 });
 
 describe("/start as served in files mode", () => {
