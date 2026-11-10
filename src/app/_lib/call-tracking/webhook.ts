@@ -1,5 +1,5 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
+import type { CallRow, CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import {
   emptyTwiml,
   forwardTwiml,
@@ -41,6 +41,14 @@ export interface WebhookDeps {
   readonly store: () => CallTrackingStore;
   readonly subscription?: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "tier">>;
   readonly now?: () => Date;
+  /**
+   * Issue #12: called when a dial ends, with the merged call row and its
+   * number. It may answer with TwiML that offers a missed caller a text;
+   * null (or a throw) keeps the hangup. Absent, nothing changes from #11.
+   */
+  readonly onDialEnded?: (call: CallRow, number: TrackingNumberRow) => Promise<string | null>;
+  /** Issue #12: a subaccount's auth token, for numbers bought in a client subaccount. Absent, those deliveries are refused. */
+  readonly subaccountToken?: (accountSid: string) => string | null;
 }
 
 export interface WebhookAnswer {
@@ -63,7 +71,7 @@ export async function handleTwilioWebhook(
   if (!deps.origin) return plain(403, "Forbidden");
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
   const url = `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`;
-  const token = webhookAuthToken(field("AccountSid"), deps.env);
+  const token = webhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
   const check = verifyTwilioSignature({ url, params: req.params, header: req.signature, token });
   if (!check.ok) return plain(403, "Forbidden");
 
@@ -93,11 +101,17 @@ export async function handleTwilioWebhook(
     if (!callSid) return xml(emptyTwiml());
     if (event === "dial") {
       const duration = Number.parseInt(field("DialCallDuration") ?? "", 10);
-      await store.applyCallEvent(callSid, {
+      const row = await store.applyCallEvent(callSid, {
         dialStatus: (field("DialCallStatus") ?? "failed").slice(0, 32),
         ...(Number.isInteger(duration) && duration >= 0 ? { durationSeconds: duration } : {}),
         recorded: field("RecordingSid") !== null,
       });
+      if (row && deps.onDialEnded) {
+        const to = field("To");
+        const number = isE164(to) ? await store.numberByE164(to).catch(() => null) : null;
+        const offer = number && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
+        if (offer) return xml(offer);
+      }
       return xml(hangupTwiml());
     }
     // amd: the owner's leg reports with its own CallSid; ParentCallSid is the caller's call we logged.

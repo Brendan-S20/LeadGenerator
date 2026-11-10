@@ -1,0 +1,23 @@
+/**
+ * Issue #12, ADR-0050: missed-call text-back and two-way texting, a code
+ * flag, false. While false: /account shows no texting section and every
+ * owner action refuses; the one send path refuses before it reads a store
+ * or a credential; the inbound text and keypress webhooks answer 404 before
+ * reading a signature; a missed call is not offered a text; and no
+ * subaccount is created or closed. /ops still shows the read-only texting
+ * view, which is empty.
+ *
+ * Texting also needs CALL_TRACKING_LIVE: the texts come from the #11
+ * tracking number. Flipping this is Brendan's call, in a reviewed commit,
+ * after: the HoundStackISV primary profile and The North Consulting LLC
+ * primary brand exist; a client's secondary brand and campaign are approved
+ * (the per-tenant `approved` status gates every send anyway); migration 0050
+ * is approved and applied and its postgres store is wired; the subaccount
+ * token lookup for webhook signatures is wired (`subaccountToken`); the
+ * compliance officer has ruled on the consent and keyword wording
+ * (`SMS_COPY_STATUS`) and on INV-7 as amended; Privacy and Terms carry the
+ * SMS terms (#74); and a live test proves a missed call gets one text.
+ *
+ * `as boolean` keeps both branches type-checked while the value is false.
+ */
+export const SMS_TEXT_BACK_LIVE = false as boolean;

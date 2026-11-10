@@ -1,7 +1,18 @@
 export * from "./types";
-export { twilioTelephony, TWILIO_API_BASE, type TwilioOptions } from "./twilio";
-export { fakeTelephony } from "./fake";
-export { forwardTwiml, rejectTwiml, hangupTwiml, emptyTwiml, DIAL_TIMEOUT_SECONDS, type ForwardTwiml } from "./twiml";
+export { twilioTelephony, twilioMessaging, twilioSmsAccounts, TWILIO_API_BASE, type TwilioOptions } from "./twilio";
+export { fakeTelephony, fakeMessaging, fakeSmsAccounts } from "./fake";
+export { smsSegments, isGsm7 } from "./segments";
+export {
+  forwardTwiml,
+  rejectTwiml,
+  hangupTwiml,
+  emptyTwiml,
+  textBackOfferTwiml,
+  sayHangupTwiml,
+  messageTwiml,
+  DIAL_TIMEOUT_SECONDS,
+  type ForwardTwiml,
+} from "./twiml";
 export {
   verifyTwilioSignature,
   twilioSignature,

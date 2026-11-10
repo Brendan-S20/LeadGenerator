@@ -24,6 +24,9 @@ import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { OpsCallTrackingSection } from "./call-tracking-section";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
+import { opsSmsView } from "@/app/_lib/sms/ops";
+import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
+import { OpsSmsSection } from "./sms-section";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -117,6 +120,8 @@ export default async function OpsProspectDetailPage({
   // Issue #11: the call log, read only, in the business's own zone.
   const callView = await opsCallView(detail.slug, callTrackingStore());
   const callZone = ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region);
+  // Issue #12: texting, read only.
+  const smsView = await opsSmsView(detail.slug, smsStore());
 
   return (
     <main>
@@ -182,6 +187,7 @@ export default async function OpsProspectDetailPage({
         }
       />
       <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} />
+      <OpsSmsSection view={smsView} timeZone={callZone} live={SMS_LIVE_NOW} />
       <CandidatesSection view={detail.candidates} />
     </main>
   );

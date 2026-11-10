@@ -156,6 +156,11 @@ export interface CallTrackingStore {
   applyCallEvent(providerCallSid: string, event: CallEvent): Promise<CallRow | null>;
   /** The tenant's calls, newest first, at most CALL_READ_MAX. */
   calls(slug: string): Promise<CallRow[]>;
+  /**
+   * Issue #12's teardown: marks a live number released after Twilio released
+   * it. The row and its calls are kept. Releasing twice returns the row.
+   */
+  releaseNumber(slug: string, numberId: string, at: Date): Promise<TrackingNumberRow>;
 }
 
 /**
@@ -343,6 +348,14 @@ export function memoryCallTracking(): CallTrackingStore & {
       const next: CallRow = { ...merged, status: classifyCall(merged.dialStatus, merged.answeredBy) };
       callRows[i] = next;
       return next;
+    },
+    async releaseNumber(slug, id, when) {
+      const op = "callTracking.releaseNumber";
+      const at = instant(op, when);
+      const row = numbers.find((n) => n.id === id && n.slug === slug);
+      if (!row) throw new DbError("not_found", op, {}, "No number with that id for that tenant.");
+      if (row.releasedAt !== null) return row;
+      return put({ ...row, releasedAt: at < row.provisionedAt ? row.provisionedAt : at });
     },
     async calls(slug) {
       return callRows

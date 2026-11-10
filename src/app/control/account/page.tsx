@@ -73,6 +73,11 @@ import { parseCallFilter } from "@/app/_lib/call-tracking/log";
 import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
 import { CallTrackingSection, callTrackingMessage } from "./call-tracking";
 import { callerIdAction, provisionNumberAction, recordingOffAction, recordingOnAction } from "./call-tracking-actions";
+import { smsAllows } from "@/app/_lib/sms/gate";
+import { ownerSmsView } from "@/app/_lib/sms/owner";
+import { smsStore } from "@/app/_lib/sms/wiring";
+import { SmsSection, smsMessage } from "./sms";
+import { smsReplyAction, smsTemplateAction, smsTemplateOffAction } from "./sms-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -92,7 +97,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; texts?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -212,6 +217,10 @@ export default async function AccountPage({
         parseCallFilter({ from: q.c_from, to: q.c_to, source: q.c_source }),
         { store: callTrackingStore() },
       ).catch(() => null)
+    : null;
+  // Issue #12: texting, Command only, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
+  const smsView = smsAllows(subscription)
+    ? await ownerSmsView({ slug: session.slug, subscription, businessName, timeZone }, { sms: smsStore(), calls: callTrackingStore(), live: true }).catch(() => null)
     : null;
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
@@ -339,6 +348,14 @@ export default async function AccountPage({
             recordingOnAction={recordingOnAction}
             recordingOffAction={recordingOffAction}
             message={callTrackingMessage(q.calls)}
+          />
+          <SmsSection
+            view={smsView}
+            timeZone={timeZone}
+            replyAction={smsReplyAction}
+            templateAction={smsTemplateAction}
+            templateOffAction={smsTemplateOffAction}
+            message={smsMessage(q.texts)}
           />
           <DirectorySection
             view={directoryView}

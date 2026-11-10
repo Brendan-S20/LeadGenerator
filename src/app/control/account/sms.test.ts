@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { SmsSection, smsMessage } from "./sms";
+import { OpsSmsSection } from "../ops/prospects/[slug]/sms-section";
+import { ownerSmsView } from "@/app/_lib/sms/owner";
+import { opsSmsView } from "@/app/_lib/sms/ops";
+import { OWNER_MESSAGES } from "@/app/_lib/sms/copy";
+import { handleInboundSms } from "@/app/_lib/sms/webhook";
+import { BUSINESS, CUSTOMER, OTHER, messageSid, signedSms, smsWorld } from "@/app/_lib/sms/testing";
+
+const noop = async () => {};
+const actions = { replyAction: noop, templateAction: noop, templateOffAction: noop };
+const TZ = "America/Detroit";
+const TELLS = /\u2014|seamless|robust|elevate|unlock|delve|not just/i;
+
+async function busy() {
+  const w = await smsWorld();
+  await handleInboundSms(signedSms("sms", { MessageSid: messageSid(1), From: CUSTOMER, To: BUSINESS, Body: "Can you come Thursday?" }), w.deps);
+  await handleInboundSms(signedSms("sms", { MessageSid: messageSid(2), From: OTHER, To: BUSINESS, Body: "STOP" }), w.deps);
+  await w.sms.recordAlert("kent-plumbing", { resource: "texts", kind: "owner_80", key: "2026-11-01", count: 800, baseline: 1000, at: new Date("2026-11-10T20:00:00Z") });
+  await w.sms.recordAlert("kent-plumbing", { resource: "texts", kind: "spike", key: "2026-11-10", count: 90, baseline: 8, at: new Date("2026-11-10T20:00:00Z") });
+  return w;
+}
+
+describe("SmsSection in /account", () => {
+  it("renders nothing while hidden or unread", () => {
+    expect(renderToStaticMarkup(h(SmsSection, { view: { kind: "hidden" }, timeZone: TZ, ...actions }))).toBe("");
+    expect(renderToStaticMarkup(h(SmsSection, { view: null, timeZone: TZ, ...actions }))).toBe("");
+  });
+
+  it("shows the inbox with a reply form, an opted-out thread without one, the 80% notice and the approved text", async () => {
+    const w = await busy();
+    const view = await ownerSmsView(w.tenant, w.deps);
+    const html = renderToStaticMarkup(h(SmsSection, { view, timeZone: TZ, ...actions, message: smsMessage("sent") }));
+    expect(html).toContain("Can you come Thursday?");
+    expect(html).toContain('name="to" value="+16165550177"');
+    expect(html).toContain(OWNER_MESSAGES.suppressed);
+    expect(html).toContain("You have used 800 of your 1,000 included texts this billing period");
+    expect(html).toContain("Approved. Texts can send.");
+    expect(html).toContain("Hi, this is Kent Plumbing. Sorry we missed you.");
+    expect(html).not.toMatch(/twilio/i);
+    expect(html).not.toMatch(TELLS);
+    // The spike alert is for support, never shown to the owner.
+    expect(html).not.toMatch(/spike/i);
+  });
+
+  it("maps only known outcomes", () => {
+    expect(smsMessage("nope")).toBeUndefined();
+    expect(smsMessage("suppressed")).toEqual({ tone: "error", line: OWNER_MESSAGES.suppressed });
+  });
+});
+
+describe("OpsSmsSection in /ops", () => {
+  it("is read only: registration, the spike flag, alerts, consent and threads, and no form", async () => {
+    const w = await busy();
+    await w.sms.setRegistration("kent-plumbing", { status: "rejected", reason: "Website lacks SMS terms", fault: "ours", at: new Date("2026-11-10T20:00:00Z") });
+    const html = renderToStaticMarkup(h(OpsSmsSection, { view: await opsSmsView("kent-plumbing", w.sms), timeZone: TZ, live: false }));
+    expect(html).toContain("SMS_TEXT_BACK_LIVE is false");
+    expect(html).toContain("Usage spike flagged.");
+    expect(html).toContain("Website lacks SMS terms");
+    expect(html).toContain("Ours (a resubmit is not billed)");
+    expect(html).toContain("opt_out (keyword_stop)");
+    expect(html).toContain("(opted out)");
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<textarea");
+  });
+
+  it("says when the store cannot be read", () => {
+    expect(renderToStaticMarkup(h(OpsSmsSection, { view: { kind: "error" }, timeZone: TZ, live: false }))).toContain("Migration 0050 is not applied");
+  });
+});

@@ -2542,6 +2542,19 @@ it stands until counsel says otherwise.
 
 **Implementation:** email only through Phase 3. Any SMS feature requires a written plan for per-client brand registration via the ISV API and per-recipient consent capture, approved by Brendan, before a line of code.
 
+**Amendment 2026-11-10 (issue #12, ADR-0050). The written plan exists; texting is built dark and does not send.** Brendan decided the plan on Oct 24, 2026 (issue #12, relayed by Helm): our Twilio account as the ISV HoundStackISV, primary profile and brand The North Consulting LLC, and one subaccount per client business with its own Secondary Customer Profile, secondary brand in the client's own legal name, one campaign, one Messaging Service and the client's #11 tracking number. That meets the "Facts that force this" above: no client is registered under The North's EIN, and throughput is the client's own. Code may now exist under these standing conditions, each a merge gate for any change that touches texting:
+
+- **S1. Dark until approved.** `SMS_TEXT_BACK_LIVE` is a code flag, false, and texting also needs `CALL_TRACKING_LIVE`. Flipping it is a reviewed commit that cites this office's ruling on the wording below, #74 complete, and a live test.
+- **S2. No text before the carriers approve.** Registration status is data (`sms_accounts.registration_status`). The one send path (`src/app/_lib/sms/send.ts`) refuses unless it is `approved`. No code in the repository submits a brand or a campaign or creates a subaccount live: the Twilio implementation of the account lifecycle refuses every call.
+- **S3. Consent per recipient, per sender, recorded and append only.** A missed caller gets a text only after pressing 1 on the call (`call_keypress`). An owner may reply only to someone who texted first. `sms_consent_events` is append only in code and in the schema; the latest event decides.
+- **S4. STOP, START and HELP on every inbound text.** STOP and its synonyms record an opt-out before the confirmation goes out; START and its synonyms opt back in; HELP names support@customerready.app and no phone number. A keypress never overrides a STOP.
+- **S5. Suppression inside the send (INV-25 applied to texts).** Every send reads the recipient's latest consent event inside `sendText`, every time, and refuses an opt-out. A test proves a suppressed number gets nothing, text-back included.
+- **S6. Quiet hours.** Nothing that is not a reply between 9 PM and 8 AM in the business's local zone.
+- **S7. One text-back per caller per 24 hours.** No marketing texts of any kind.
+- **S8. Signed webhooks only.** Inbound texts and keypresses verify the Twilio signature with the token of the account that owns the number and refuse anything else, including a subaccount whose token cannot be looked up.
+
+**Outstanding before S1 can be met:** the consent prompt, the keyword answers and the text-back footer are drafts (`SMS_COPY_STATUS = draft_pending_legal`) awaiting this office's ruling; the Privacy and Terms SMS terms are #74, not done; the owner notices are recorded and not yet emailed (INV-8's closed template union needs its own reviewed change).
+
 ## INV-8: Transactional and cold email never share infrastructure
 
 **Source:** Resend acceptable use policy, which forbids "cold outreach, purchased lists, or scraped contact data," with account termination thresholds at a 0.08 percent complaint rate and 4 percent bounce rate. The rule this invariant states is provider independent: it is the separation itself, not any one vendor's terms, so it binds whatever transactional sender is chosen. Google Workspace's own terms forbid using a Workspace account for bulk or unsolicited mail (Workspace Acceptable Use Policy and the Gmail bulk sender guidelines), which is the same bar read from the other provider.
