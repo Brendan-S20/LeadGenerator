@@ -380,7 +380,7 @@ The notice therefore promises what we do with the code, not that it cannot be un
 ### The owner's count on /account
 
 - **LC-K1.** Approved: "Requests from your website"
-- **LC-K2.** Approved: "These are requests sent through the form on your site. Phone calls are not counted. Weeks start on Monday." Weeks are cut on Monday in US Eastern time, and the code states that zone.
+- **LC-K2.** Approved: "These are requests sent through the form on your site. Phone calls are not counted. Weeks start on Monday." Owner-facing weekly counts are cut on Monday 00:00 in the business's own time zone, read from its state (`ownerTimeZone`, ADR-0033), and fall back to US Eastern only when the state is unknown. The code states the fallback zone (`LEAD_WEEK_FALLBACK_TIME_ZONE`). Amended by Brendan's ruling of Oct 17, 2026 on issue #35, row 20, which replaced the earlier "Weeks are cut on Monday in US Eastern time" line: CustomerReady serves businesses nationwide, so the owner's week must not be cut on Eastern time only.
 - **LC-K3.** Approved, rendering only while the not-a-request control renders: "Requests you mark as not a request are left out."
 - **LC-K4.**
   - Approved: "Week of {date}"
