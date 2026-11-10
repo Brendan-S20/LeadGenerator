@@ -14,7 +14,7 @@ export const REPLY_CONSENT_STATUS = "draft_pending_compliance" as const;
  * its evidence. One class, one box, unticked.
  */
 export const REPLY_CONSENT_WORDING =
-  "Let CustomerReady draft a reply to each new review on the Google Business Profile I connected. CustomerReady will post a reply on Google, in my business's name, only after I approve its exact words, and will never post a reply I have not approved or replace a reply already on Google. CustomerReady will email me within 48 hours of every reply it posts. I can turn this off at any time from my account.";
+  "Let CustomerReady draft a reply to each new review on the Google Business Profile I give CustomerReady manager access to. CustomerReady will post a reply on Google, in my business's name, only after I approve its exact words, and will never post a reply I have not approved or replace a reply already on Google. CustomerReady will email me within 48 hours of every reply it posts. I can turn this off at any time from my account.";
 
 export const REPLY_SECTION_TITLE = "Replies to your Google reviews";
 export const REPLY_INTRO =
@@ -24,7 +24,7 @@ export const REPLY_RULES_LINE =
 export const REPLY_UNAVAILABLE_LINE = "Drafted review replies come with the Command plan.";
 export const REPLY_HEALTH_LINE =
   "Drafted replies are not offered for health practices. A public reply can confirm that someone is a patient.";
-export const REPLY_NOT_CONNECTED_LINE = "Connect your Google Business Profile first. Then turn on drafted replies here.";
+export const REPLY_NOT_CONNECTED_LINE = "Give CustomerReady manager access to your Google Business Profile first. Then turn on drafted replies here.";
 export const REPLY_CONSENT_OFF_LINE = "Drafted replies are off. Turn them on to get a draft for each new review.";
 export const REPLY_EMPTY_LINE = "No reviews are waiting for a reply.";
 export const REPLY_ERROR_LINE = "Your replies can't be shown right now. Try again in a minute.";
@@ -61,9 +61,9 @@ export type ReplyMessageCode =
 
 export const REPLY_MESSAGES: Readonly<Record<ReplyMessageCode, { tone: "ok" | "error"; line: string }>> = {
   saved: { tone: "ok", line: "Reply saved. Approve it when it reads right." },
-  approved: { tone: "ok", line: "Approved. We post it to Google next." },
+  approved: { tone: "ok", line: "Approved. Nothing has been posted to Google yet." },
   posted: { tone: "ok", line: "Approved and posted to Google." },
-  post_failed: { tone: "error", line: "Approved, but Google didn't take it. We try again, and nothing changes in your words." },
+  post_failed: { tone: "error", line: "Approved, but Google didn't accept it. Nothing was posted, and your words are saved." },
   skipped: { tone: "ok", line: "Skipped. Nothing will be posted for that review." },
   rules: { tone: "error", line: "That reply can't be approved yet. Fix the marked lines first." },
   consent_on: { tone: "ok", line: "Drafted replies are on." },
