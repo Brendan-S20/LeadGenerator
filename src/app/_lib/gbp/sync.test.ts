@@ -148,6 +148,26 @@ describe("review sync and the purge (issue #64, INV-6)", () => {
     expect((await store.connections(SLUG))[0]).toMatchObject({ snapshotFetchedAt: null });
   });
 
+  it("a disconnect that lands between the two cache writes leaves the snapshot empty: the store refuses writes to a revoked row", async () => {
+    const { store, connection, gbp } = await connected();
+    const racing: GbpStore = {
+      ...store,
+      async replaceReviews(id, rows) {
+        await store.replaceReviews(id, rows);
+        await store.revokeConnection(id, NOW);
+      },
+    };
+    await syncReviews(connection, { enabled: true, store: racing, gbp, now: () => NOW });
+    expect(await store.reviews(connection.id)).toEqual([]);
+    expect((await store.connections(SLUG))[0]).toMatchObject({ lastSyncedAt: null, snapshotFetchedAt: null, mapsUri: null, newReviewUri: null, averageRating: null });
+    // And straight at the store: nothing is cached for a revoked connection.
+    const [row] = await store.connections(SLUG);
+    await store.replaceReviews(row!.id, [{ ...(await gbp.listReviews(REF)).reviews[0]!, connectionId: row!.id, fetchedAt: NOW }]);
+    await store.markSynced(row!.id, NOW, { newReviewUri: "x", mapsUri: "y", averageRating: 5, totalReviewCount: 1 });
+    expect(await store.reviews(row!.id)).toEqual([]);
+    expect((await store.connections(SLUG))[0]).toMatchObject({ snapshotFetchedAt: null, mapsUri: null, averageRating: null });
+  });
+
   it("refuses with the flag off, or without the site_reviews grant; a Google reviews grant does not stand in", async () => {
     const { store, connection, gbp } = await connected();
     expect(await syncReviews(connection, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });
