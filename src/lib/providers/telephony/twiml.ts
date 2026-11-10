@@ -69,3 +69,22 @@ export function hangupTwiml(): string {
 export function emptyTwiml(): string {
   return `${HEAD}<Response/>`;
 }
+
+/** Seconds Twilio waits for the caller's keypress on the missed-call prompt. */
+export const PROMPT_GATHER_SECONDS = 6;
+
+/**
+ * Issue #68: the missed-call prompt. Played to the caller after the forward
+ * went unanswered; a single keypress posts to `actionUrl`. No keypress ends
+ * the call with nothing sent: the `<Hangup/>` after the `<Gather>` is reached
+ * only when the caller presses nothing.
+ */
+export function missedCallPromptTwiml(args: { readonly prompt: string; readonly actionUrl: string }): string {
+  const gather = `<Gather input="dtmf" numDigits="1" timeout="${PROMPT_GATHER_SECONDS}" action="${x(args.actionUrl)}" method="POST"><Say>${x(args.prompt)}</Say></Gather>`;
+  return `${HEAD}<Response>${gather}<Hangup/></Response>`;
+}
+
+/** One spoken line, then the end of the call. */
+export function sayThenHangupTwiml(line: string): string {
+  return `${HEAD}<Response><Say>${x(line)}</Say><Hangup/></Response>`;
+}

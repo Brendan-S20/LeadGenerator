@@ -2,7 +2,7 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { loadProspect } from "@/app/_lib/sites/store";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import { isE164 } from "@/lib/providers/telephony";
-import { callTrackingAllows } from "./gate";
+import { trackingNumberAllows } from "./gate";
 import { callTrackingStore } from "./wiring";
 
 /**
@@ -55,6 +55,8 @@ export function withTrackingNumber(html: string, ownerPhone: string | null | und
 
 export interface TrackingServeDeps {
   readonly live?: boolean;
+  /** GROWTH_SMS_ALERTS_LIVE (issue #68): Growth's one number shows on its site too. */
+  readonly growthLive?: boolean;
   readonly store: () => CallTrackingStore;
   readonly subscription: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "tier">>;
   readonly ownerPhone: (slug: string) => Promise<string | null>;
@@ -69,7 +71,7 @@ export const defaultTrackingServeDeps: TrackingServeDeps = {
 /** The page with the tenant's site tracking number, or the page unchanged. Never throws. */
 export async function serveWithTrackingNumber(html: string, slug: string, deps: TrackingServeDeps = defaultTrackingServeDeps): Promise<string> {
   try {
-    if (!callTrackingAllows(await deps.subscription(slug), deps.live)) return html;
+    if (!trackingNumberAllows(await deps.subscription(slug), deps.live, deps.growthLive)) return html;
     const number = await deps.store().activeNumber(slug, "site");
     if (!number) return html;
     return withTrackingNumber(html, await deps.ownerPhone(slug), number.e164);
