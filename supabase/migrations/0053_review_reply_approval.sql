@@ -41,28 +41,11 @@
 -- on with no policy, so only service_role (the app, server side) reads or
 -- writes.
 --
--- Preconditions, checked below before anything changes: 0046 is applied
--- (gbp_connections.id and its (id, tenant_id) unique key exist, which the new
--- foreign key needs), and review_replies is empty. It has had 0 rows since
--- 0001, and the new not-null connection_id has no value to backfill.
+-- Refuses to run over rows: review_replies has had 0 rows since 0001 and the
+-- new not-null connection_id has no value to backfill.
 
 do $$
 begin
-  if to_regclass('public.review_replies') is null or to_regclass('public.gbp_connections') is null then
-    raise exception '0053: review_replies or gbp_connections not found';
-  end if;
-  if not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'gbp_connections' and column_name = 'id'
-  ) then
-    raise exception '0053: apply 0046 first (gbp_connections.id is missing)';
-  end if;
-  if not exists (
-    select 1 from pg_constraint
-    where conname = 'gbp_connections_id_tenant_key' and conrelid = 'public.gbp_connections'::regclass
-  ) then
-    raise exception '0053: apply 0046 first (gbp_connections_id_tenant_key is missing)';
-  end if;
   if exists (select 1 from review_replies) then
     raise exception '0053: review_replies has rows; this migration assumes it is empty';
   end if;

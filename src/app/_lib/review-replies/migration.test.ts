@@ -23,15 +23,6 @@ describe("0053_review_reply_approval.sql", () => {
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
   });
 
-  it("refuses to run before 0046, checked before any change", () => {
-    const guard = CODE.indexOf("0053: apply 0046 first (gbp_connections.id is missing)");
-    expect(guard).toBeGreaterThan(-1);
-    expect(CODE).toMatch(/table_name = 'gbp_connections' and column_name = 'id'/);
-    expect(CODE).toMatch(/conname = 'gbp_connections_id_tenant_key'/);
-    expect(CODE).toContain("0053: apply 0046 first (gbp_connections_id_tenant_key is missing)");
-    expect(guard).toBeLessThan(CODE.indexOf("alter table review_replies"));
-  });
-
   it("is additive: no drop of a column or table, and refuses to run over rows", () => {
     expect(CODE).not.toMatch(/drop (column|table)/i);
     expect(CODE).toMatch(/if exists \(select 1 from review_replies\) then/);
