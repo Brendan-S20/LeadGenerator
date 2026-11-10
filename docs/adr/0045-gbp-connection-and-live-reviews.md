@@ -30,8 +30,11 @@ separate wait.
    privileges, and both `tenant_scoped` policies), proven on scratch Postgres 16 by a down and up cycle.
    `GBP_ENABLED` and every entry point's `enabled` option are tests-only; `flag-guard.test.ts` fails if a
    production caller passes `enabled`.
-3. **Refresh tokens are AES-256-GCM** under `GBP_TOKEN_ENCRYPTION_KEY`, versioned so a key rotation can
-   add version 2. No token, code or response body reaches an error message.
+3. **No owner token is held (superseded 2026-11-10 by the manager model, below).** The connection row
+   stores no token: 0051 holds `refresh_token_enc` null on every row. Every call is made as
+   CustomerReady's own manager account, whose refresh token is an environment secret
+   (`GBP_MANAGER_REFRESH_TOKEN`). The AES-256-GCM helpers stay in the adapter, unused by the app. No
+   token, code or response body reaches an error message.
 4. **A sync writes three fields only: phone, hours and the website link.** Categories and the service
    area need Google's own ids (category gcids, a place id per area). The confirmed record does not hold
    them, and fetching place ids from Places to fill them is a question INV-21 has not ruled on. They are
@@ -49,13 +52,16 @@ separate wait.
    and never enters the append-only log or the owner's email (INV-6). `notified_at` stays null so the
    36-hour alert watches the row (INV-2). Google refusing the write logs nothing; a write that lands with
    no row raises `ConsentRecordError` for an ops alert and is never retried.
-7. **Consent per ticked class at connect**, each its own unticked toggle, method `portal_toggle`,
+7. **Consent per ticked class when the owner says they sent the invitation** (was: at connect), each its own unticked toggle, method `portal_toggle`,
    evidence the exact words. `profile_info` covers the profile writes. Showing reviews on the owner's site
    is `site_reviews`, a non-Google class added to `action_class` in 0046, which never satisfies a
    `reviews` lookup, so display consent can never authorize a reply. A real connect refuses while the
    wording is a draft (`copy_not_approved`).
-8. **Disconnect writes our side first** (grants and connection revoked), then asks Google to revoke. A
-   Google outage never leaves us able to write. Disconnect is not behind the flag (INV-5).
+8. **Disconnect writes our side first** (grants and connection revoked, cached Content dropped), then
+   takes CustomerReady's manager account off the location through the Account Management API (was: ask
+   Google to revoke the owner's token). A Google outage never leaves us able to write; a failed removal
+   is retried and shown on /ops against INV-5's seven business days. Disconnect is not behind the flag
+   (INV-5).
 9. **Live reviews are Growth and Command only, newest first, whole or not at all.** No rating filter
    (INV-4, FTC 16 CFR 465). The newest six with text are taken first; one too long for the schema is
    left off, not cut, and never replaced by an older one. Live reviews render only with the link back
@@ -69,7 +75,8 @@ separate wait.
 
 ## Compliance review, 2026-11-09 (PR #147)
 PASS WITH CONDITIONS. Findings 1, 2, 3, 5, 6, 7, 9 and 11, rulings (b), (c) and (e), and migration
-conditions M1 to M3 are in this PR, each with a test that fails on f68ba2d. **Open: finding 4.** INV-5
+conditions M1 to M3 are in this PR, each with a test that fails on f68ba2d. **Finding 4, open at review,
+decided 2026-11-10 (below).** INV-5
 says we take manager access, never owner. This design uses the signing owner's own OAuth refresh token,
 which carries owner powers. Either the manager-invitation model is built (the owner invites The North's
 account as Manager; we accept through the Account Management API; disconnect removes us), or a new ADR,
@@ -79,8 +86,37 @@ adds that an owner token covers every location the owner manages. The part of th
 closed: `finishConnect` now reads the named location with the token just issued and refuses
 `location_not_accessible` before writing any grant or row. The token's breadth itself remains finding 4.
 
+### Finding 4 decided: the manager-invitation model (2026-11-10)
+Brendan decided on 2026-11-10 at 1:46 AM ET, relayed by Helm, in his words: "Build the Google Business
+Profile manager model". Recorded on PR #147. This is the manager-invitation model, not an INV-5
+amendment: INV-5 is unchanged, there is no override in the journal, and no ADR keeps the owner-token
+design. Built dark in the PR that refs #147 (migration 0051, not applied):
+- **The owner invites us.** /account shows the INV-5 lines already approved (the claim page's profile
+  clause and `DISCLOSURE_GBP`), the steps, a link to Google's own profile screen and its help page, and
+  the address in `GBP_MANAGER_EMAIL`. The owner invites that address as Manager on Google, then tells
+  us they sent it, ticking the consent classes. The consent wording is unchanged and still
+  `draft_pending_compliance`, so a real submission refuses `copy_not_approved`.
+- **We accept as our own account.** A poller (behind the adapter, mocked in tests) lists invitations
+  sent to `GBP_MANAGER_ACCOUNT_ID`, matches one to exactly one waiting tenant by the confirmed business
+  name in memory, declines any role but Manager (`not_manager_role`), accepts, then checks with the
+  manager credential what `finishConnect` used to check with the owner's token: the location is
+  readable, it is filed under our account, we hold it as Manager and not Owner, and someone other than
+  us still owns it (`no_owner`). A refused check takes our account back off the location.
+- **State per tenant and location:** `invited`, `pending`, `accepted`, `declined` (with its reason) and
+  `removed`, plus the last failed step (`accept_failed`, `location_unresolved`, `decline_failed`,
+  `remove_failed`), shown to the owner on /account and to ops on /ops/gbp (not in the nav while dark).
+- **The owner-token connect path is gone.** `connect.ts` (`finishConnect`, `accessTokenFor`, the token
+  `disconnect`) is deleted; `owner-token-guard.test.ts` fails if an application file calls the owner
+  OAuth or token-encryption helpers; the store and 0051 both refuse a connection row with a token.
+- **`profileManagerAccessOf` reads the accepted record.** It is false while the flag is off, with no
+  app store, or without an accepted, unrevoked relationship. Every tenant is false today.
+- **Not built:** guided verification for an unclaimed profile (PRD 5.2; Google forbids automating
+  verification), invite reminders (no email or SMS is sent), the cron route for the poller and the
+  removal retry, and the postgres store. The deep link is Google's profile home and help page; a
+  deeper link into the "people and access" screen was not verified, since no live Google call is made.
+
 ## Consequences
-- Nothing runs until Brendan applies 0046, Google grants API access, the consent screen is verified,
+- Nothing runs until Brendan applies 0046 and 0051, Google grants API access, the consent screen is verified,
   compliance rules on the consent wording and the notice, and the /account connect screen and /ops view
   are built and screenshot-proven. Each is listed on the PR.
 - The store has an in-memory implementation only. The postgres adapter lands after 0046 is applied.

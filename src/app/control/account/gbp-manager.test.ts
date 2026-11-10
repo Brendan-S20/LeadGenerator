@@ -1,0 +1,67 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
+import { MANAGER_DECLINED_LINE, MANAGER_OWNERSHIP_LINE, MANAGER_STATUS_LINE } from "@/app/_lib/gbp/manager-copy";
+import type { OwnerManagerView } from "@/app/_lib/gbp/views";
+import { GbpManagerSection, gbpMessage } from "./gbp-manager";
+
+const noop = async () => undefined;
+const EMAIL = "manager@customerready.test";
+const render = (view: OwnerManagerView | null, q?: string) =>
+  renderToStaticMarkup(createElement(GbpManagerSection, { view, sentAction: noop, removeAction: noop, message: gbpMessage(q) }));
+const ready = (over: Partial<Extract<OwnerManagerView, { kind: "ready" }>> = {}): OwnerManagerView => ({
+  kind: "ready",
+  status: "not_started",
+  inviteEmail: EMAIL,
+  declineReason: null,
+  since: null,
+  ...over,
+});
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+
+describe("the /account Business Profile manager section", () => {
+  it("renders nothing while hidden (GBP_ENABLED false) or with no view", () => {
+    expect(render({ kind: "hidden" })).toBe("");
+    expect(render(null)).toBe("");
+  });
+
+  it("before an invitation: the INV-5 lines, the steps with our address, Google's links, and unticked consent boxes", () => {
+    const html = render(ready());
+    expect(text(html)).toContain(MANAGER_OWNERSHIP_LINE);
+    expect(html).toContain(EMAIL);
+    expect(text(html)).toContain("Choose Manager as the access level. Do not choose Owner.");
+    expect(html).toContain('href="https://business.google.com/"');
+    expect(html).toContain('href="https://support.google.com/business/answer/3403100"');
+    expect(html.match(/type="checkbox"/g)).toHaveLength(2);
+    expect(html).not.toMatch(/checked/);
+    for (const words of Object.values(GBP_CONSENT_WORDING)) expect(text(html)).toContain(words);
+    expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
+  });
+
+  it("shows each status, and a way to take access back", () => {
+    expect(text(render(ready({ status: "invited" })))).toContain(MANAGER_STATUS_LINE.invited);
+    expect(text(render(ready({ status: "invited" })))).toContain("Cancel my invitation");
+    expect(text(render(ready({ status: "pending" })))).toContain(MANAGER_STATUS_LINE.pending);
+    const accepted = text(render(ready({ status: "accepted" })));
+    expect(accepted).toContain(MANAGER_STATUS_LINE.accepted);
+    expect(accepted).toContain("Remove CustomerReady as manager");
+    expect(accepted).not.toContain("I sent the invitation");
+    expect(text(render(ready({ status: "removing" })))).toContain(MANAGER_STATUS_LINE.removing);
+    const removed = text(render(ready({ status: "removed" })));
+    expect(removed).toContain(MANAGER_STATUS_LINE.removed);
+    expect(removed).toContain("I sent the invitation");
+  });
+
+  it("explains an Owner invitation was refused and shows the steps again", () => {
+    const html = text(render(ready({ status: "declined", declineReason: "not_manager_role" })));
+    expect(html).toContain(MANAGER_DECLINED_LINE.not_manager_role);
+    expect(html).toContain("I sent the invitation");
+  });
+
+  it("the unavailable view and the result lines come from fixed copy", () => {
+    expect(text(render({ kind: "unavailable" }))).toContain("This is not available just now.");
+    expect(gbpMessage("sent")).toEqual({ tone: "ok", line: "Thanks. We will look for your invitation." });
+    expect(gbpMessage("<script>")).toBeUndefined();
+  });
+});

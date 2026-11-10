@@ -99,10 +99,15 @@ export const ACCOUNT_LOCATION_PAGES = 10;
 
 export const ANONYMOUS_REVIEWER = "A Google user";
 
-export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
+/**
+ * The one request helper every Business Profile adapter uses (Business
+ * Information, the legacy v4.9 endpoints and Account Management), so there is
+ * a single Google client: bearer token, JSON in and out, a typed error per
+ * status, and a zod check on every 2xx body.
+ */
+export function gbpJsonCaller(options: HttpGbpOptions) {
   const doFetch = options.fetchImpl ?? fetch;
-
-  async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
+  return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
     const token = await options.accessToken();
     let response: Response;
     try {
@@ -119,7 +124,11 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
     const parsed = schema.safeParse(raw ?? {});
     if (!parsed.success) throw new GbpError("bad_response", "the Business Profile API answered with an unexpected shape");
     return parsed.data as z.output<S>;
-  }
+  };
+}
+
+export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
+  const call = gbpJsonCaller(options);
 
   const locationUrl = (ref: GbpLocationRef) => `${BUSINESS_INFO_BASE}/locations/${ref.locationId}`;
   const legacyUrl = (ref: GbpLocationRef) => `${LEGACY_BASE}/accounts/${ref.accountId}/locations/${ref.locationId}`;
