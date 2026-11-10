@@ -1,24 +1,16 @@
 import { withConsent, type ConsentStore } from "@/lib/consent";
+import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
 import { assertPublishable, markPublished, type ReviewReply } from "./reply-state";
 
-/**
- * The location a reply posts to. Legacy v4.9 replies need the account id as
- * well as the location id. Same shape as `GbpLocationRef` in draft PR #147.
- */
-export interface ReplyLocationRef {
-  readonly accountId: string;
-  readonly locationId: string;
-}
+/** The location a reply posts to: the adapter's own ref (account and location ids). */
+export type ReplyLocationRef = GbpLocationRef;
 
 /**
- * The one provider call this step makes. Declared here so this file compiles on
- * main and against #147: #147's `GbpProvider.replyToReview` takes exactly these
- * arguments, so its adapter fits without a cast. Once #147 merges this can
- * become `Pick<GbpProvider, "replyToReview">`.
+ * The one provider call this step makes, taken from the Business Profile
+ * adapter's interface (#147, ADR-0005). The live adapter (`httpGbpProvider`)
+ * and the fake (`fakeGbpProvider`) both fit without a cast.
  */
-export interface ReviewReplyPoster {
-  replyToReview(args: { ref: ReplyLocationRef; reviewId: string; body: string; consentGrantId: string }): Promise<void>;
-}
+export type ReviewReplyPoster = Pick<GbpProvider, "replyToReview">;
 
 /**
  * Posts an owner-approved reply to Google. Issue #69.
@@ -32,7 +24,8 @@ export interface ReviewReplyPoster {
  * 3. Only then does the reply move to `published`.
  *
  * The provider is passed in. Tests pass a fake; nothing here reaches Google.
- * The live GBP adapter is in draft PR #147 (issue #64).
+ * The caller (`src/app/_lib/review-replies/owner.ts`) only builds a live
+ * adapter when both `GBP_ENABLED` and `REVIEW_REPLIES_LIVE` are true.
  */
 export async function publishApprovedReply(args: {
   reply: ReviewReply;

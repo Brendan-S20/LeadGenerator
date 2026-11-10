@@ -76,5 +76,5 @@ Only after minutes per tenant is under ten.
 - Self-serve inbound funnel and paid acquisition test
 - Referral mechanics, which for this buyer is the highest-quality channel
 - Vertical templates for the four target verticals
-- Then, and only with a written per-client 10DLC plan: SMS
+- SMS: pulled forward to Command at launch by issue #12. The per-client 10DLC plan was decided on Oct 24, 2026 (INV-7 amendment 2026-11-10, ADR-0050). Missed-call text-back and two-way texting are built dark behind `SMS_TEXT_BACK_LIVE`; turning them on waits on the HoundStackISV primary brand, each client's carrier approval, #74 and the compliance ruling. Growth's text-back is #68. No marketing texts.
 - Then: multi-location, white label, geographic expansion

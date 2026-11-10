@@ -3,15 +3,19 @@
  * file imports it. Every location and review is built in code, never read
  * from a committed fixture (INV-21, INV-22).
  */
-import { randomBytes } from "node:crypto";
-import { fakeGbpProvider, type GbpOAuthConfig } from "@/lib/providers/gbp";
-import { GBP_SCOPE } from "@/lib/providers/gbp/oauth";
+import { fakeGbpManagerProvider, fakeGbpProvider, type FakeGbp, type FakeGbpManager } from "@/lib/providers/gbp";
+import type { GbpAdminRole } from "@/lib/providers/gbp";
 import type { GbpLocation, GbpReviewPage } from "@/lib/providers/types";
+import type { GbpConnectClass } from "./consent";
+import { pollManagerInvitations, recordInviteSent, type ManagerAdapters } from "./manager";
+import { memoryGbpStore, type GbpStore } from "./store";
 
-export const REF = { accountId: "1234567890", locationId: "9876543210" } as const;
+/** CustomerReady's own manager account in the tests. Every ref's accountId is this account (the manager model). */
+export const MANAGER_ACCOUNT = "1234567890";
+export const REF = { accountId: MANAGER_ACCOUNT, locationId: "9876543210" } as const;
 export const SLUG = "woodward-plumbing";
-export const OAUTH: GbpOAuthConfig = { clientId: "client.apps.googleusercontent.test", clientSecret: "test-only", redirectUri: "https://customerready.test/api/gbp/callback" };
-export const tokenKey = () => randomBytes(32);
+export const BUSINESS_NAME = "Woodward Plumbing";
+export const INVITATION = `accounts/${MANAGER_ACCOUNT}/invitations/inv1`;
 
 export const LOCATION: GbpLocation = {
   ref: REF,
@@ -35,48 +39,55 @@ export function reviewPage(): GbpReviewPage {
   };
 }
 
-export function fakeGbp() {
-  return fakeGbpProvider({ locations: [LOCATION], reviews: { [`${REF.accountId}/${REF.locationId}`]: reviewPage() } });
-}
 
 /**
- * A mocked Google: the token endpoint, the revoke endpoint, a location read
- * that answers only for the locations this token can reach (default: the test
- * location), and each account's location list (default: the test account holds
- * every reachable location). Any other account answers 403, as the Business
- * Information API does for an account the caller cannot see. `revoked` records
- * each token sent to the revoke endpoint.
+ * A mocked Google for the manager model: the Account Management fake holding
+ * the test location (owned by the client) and, by default, one Manager
+ * invitation to our account for it; and the Business Information fake that
+ * reads that location as our manager account. `fetchImpl` records any HTTP
+ * attempt, and every test expects it to stay empty.
  */
-export function googleAuth(
-  opts: { revokeStatus?: number; reachable?: readonly string[]; accounts?: Readonly<Record<string, readonly string[]>> } = {},
-) {
-  const calls: string[] = [];
-  const revoked: string[] = [];
-  const reachable = opts.reachable ?? [REF.locationId];
-  const accounts = opts.accounts ?? { [REF.accountId]: reachable };
-  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    calls.push(url);
-    if (url.endsWith("/revoke")) {
-      revoked.push(new URLSearchParams(String(init?.body ?? "")).get("token") ?? "");
-      return new Response(null, { status: opts.revokeStatus ?? 200 });
-    }
-    const list = /\/v1\/accounts\/(\d+)\/locations\?/.exec(url);
-    if (list) {
-      const held = accounts[list[1]!];
-      return held
-        ? new Response(JSON.stringify({ locations: held.map((id) => ({ name: `locations/${id}` })) }), { status: 200 })
-        : new Response(JSON.stringify({ error: { code: 403 } }), { status: 403 });
-    }
-    const loc = /\/v1\/locations\/(\d+)\?/.exec(url);
-    if (loc) {
-      return reachable.includes(loc[1]!)
-        ? new Response(JSON.stringify({ name: `locations/${loc[1]}`, title: "Woodward Plumbing" }), { status: 200 })
-        : new Response(JSON.stringify({ error: { code: 404 } }), { status: 404 });
-    }
-    const form = new URLSearchParams(String(init?.body ?? ""));
-    const refresh = form.get("grant_type") === "authorization_code" ? { refresh_token: "1//test-refresh" } : {};
-    return new Response(JSON.stringify({ access_token: "ya29.test", expires_in: 3599, scope: GBP_SCOPE, token_type: "Bearer", ...refresh }), { status: 200 });
+export function managerGoogle(opts: { role?: GbpAdminRole; invite?: boolean; locations?: GbpLocation[] } = {}) {
+  const http: string[] = [];
+  const manager: FakeGbpManager = fakeGbpManagerProvider({
+    managerAccountId: MANAGER_ACCOUNT,
+    locations: [{ locationId: REF.locationId, title: BUSINESS_NAME, owners: ["accounts/555000111"] }],
+    invitations: opts.invite === false ? [] : [{ name: INVITATION, role: opts.role ?? "MANAGER", locationId: REF.locationId }],
+  });
+  const gbp: FakeGbp = fakeGbpProvider({ locations: opts.locations ?? [LOCATION], reviews: { [`${REF.accountId}/${REF.locationId}`]: reviewPage() } });
+  let built = 0;
+  const adapters = (): ManagerAdapters => {
+    built++;
+    return { manager, gbp };
+  };
+  const fetchImpl = (async (input: RequestInfo | URL) => {
+    http.push(String(input));
+    throw new Error("no test reaches Google");
   }) as typeof fetch;
-  return { fetchImpl, calls, revoked };
+  return { manager, gbp, adapters, http, fetchImpl, built: () => built };
+}
+
+/** The tenant's confirmed business name, as the poller reads it. */
+export const namesOf =
+  (names: Readonly<Record<string, string>> = { [SLUG]: BUSINESS_NAME }) =>
+  async (slug: string) =>
+    names[slug] ?? null;
+
+/**
+ * A tenant connected through the manager model, end to end against the fakes:
+ * the owner says they sent the invitation, the poller accepts and checks it.
+ */
+export async function connectedManager(opts: { store?: GbpStore; classes?: readonly GbpConnectClass[]; now?: Date } = {}) {
+  const store = opts.store ?? memoryGbpStore();
+  const google = managerGoogle();
+  const now = () => opts.now ?? new Date("2026-11-09T15:00:00Z");
+  const sent = await recordInviteSent(
+    { tenantSlug: SLUG, invitedBy: "owner:acct_owner", classes: opts.classes ?? ["profile_info", "site_reviews"], allowDraftCopy: true },
+    { enabled: true, store, now },
+  );
+  if (!sent.ok) throw new Error(sent.reason);
+  const polled = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now });
+  if (polled.status !== "polled" || polled.accepted !== 1) throw new Error(`not accepted: ${JSON.stringify(polled)}`);
+  const [connection] = await store.connections(SLUG);
+  return { store, connection: connection!, gbp: google.gbp, manager: google.manager, google };
 }

@@ -90,23 +90,33 @@ describe("the legal pages are published from final files", () => {
     }
   });
 
-  it("/privacy says what the /start form keeps, beside the home page request section", () => {
+  it("/privacy says what the /start form keeps; with the flag on the home page request section is gone, with it off it sits before the start form's", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
-    const home = html.indexOf("When you request your site on our home page");
-    const start = html.indexOf("When you fill in our start form");
-    expect(home).toBeGreaterThan(-1);
-    expect(start).toBeGreaterThan(home);
-    expect(html).toContain(
-      "We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.",
-    );
+    // START_FORM_LIVE is on: the rendered page carries the /start section only.
+    expect(html).toContain("When you send us the form at /start");
+    expect(html).not.toContain("When you request your site on our home page");
+    expect(html).not.toContain("When you fill in our start form");
     expect(html).toContain(
       "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.",
     );
+    expect(html).toContain(
+      "To stop the form being flooded, we count requests per hour from each network address and each email. Our server log keeps only the time.",
+    );
     // Issue #153: plans are for sale and the home page has no waitlist.
     expect(html).not.toMatch(/waitlist|when we open/i);
-    expect(html).toContain(
+    // The flag-off side, resolved from the same file: both sections, home first.
+    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { start_form_live: false, billing_live: false });
+    const home = off.indexOf("When you request your site on our home page");
+    const start = off.indexOf("When you fill in our start form");
+    expect(home).toBeGreaterThan(-1);
+    expect(start).toBeGreaterThan(home);
+    expect(off).toContain(
+      "We keep your business name, your email address, your state, the city if you give one, and the time you asked. We use them for your request and nothing else.",
+    );
+    expect(off).toContain(
       "To stop the form being flooded, we count requests per hour from each network address and each email, the same way as the home page form. Our server log keeps only the time.",
     );
+    expect(off).not.toMatch(/waitlist|when we open/i);
   });
 
   it("/privacy keeps both request forms 180 days unless the sender becomes a customer (issue #39)", () => {
@@ -268,7 +278,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
   });
 
   it("today's switches are the committed flag and the billing gate", () => {
-    expect(legalConditions({})).toEqual({ start_form_live: false, billing_live: false });
+    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false });
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_test_abc" }).billing_live).toBe(false);
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_live_abc", BILLING_LIVE_ENABLED: "true" }).billing_live).toBe(true);
   });

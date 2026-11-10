@@ -44,7 +44,7 @@ import { PricingCompare } from "./_components/pricing-compare";
 import { TierLadder } from "./_components/tier-ladder";
 import { AccountStatusLine, stateLine } from "./account/status";
 import * as COPY from "./_components/landing-copy";
-import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
 import {
   FAQ_AI,
   FAQ_CALLS,
@@ -226,6 +226,28 @@ async function landing(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
   return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
 }
+
+/**
+ * The landing as it rendered with START_FORM_LIVE off: the home page waitlist
+ * form in band 18. The committed flag is on (ADR-0036 follow-up, 2026-11-10),
+ * so the form's own checks pin it off here and assert the flag-on page too.
+ */
+async function landingWaitlist(sent?: string): Promise<string> {
+  vi.resetModules();
+  vi.doMock("@/app/_lib/intake/flag", async (orig) => {
+    const real = await orig<typeof import("@/app/_lib/intake/flag")>();
+    return { ...real, START_FORM_LIVE: false, WAITLIST_HREF: real.waitlistHref(false) };
+  });
+  try {
+    return await landing(sent);
+  } finally {
+    vi.doUnmock("@/app/_lib/intake/flag");
+    vi.resetModules();
+  }
+}
+
+/** The Foundation pill beside the anonymous anchor while billing is not live: Taking requests with /start on, Waitlist open with it off. */
+const ANCHOR_PILL = START_FORM_LIVE ? PRICING_PAGE.statusTakingRequests : PRICING_PAGE.statusOpen;
 
 async function claimSent(): Promise<string> {
   const { default: ClaimPage } = await import("./claim/[slug]/page");
@@ -595,8 +617,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(live).toContain(pill("For sale now"));
     for (const gate of ["test", "live_disabled", "unconfigured"] as const) {
       const card = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", gate })));
-      expect(card, gate).toContain(pill(PRICING_PAGE.statusOpen));
-      expect(renderToStaticMarkup(createElement(PricingCompare, { gate })), gate).toContain(PRICING_PAGE.statusOpen);
+      expect(card, gate).toContain(pill(ANCHOR_PILL));
+      expect(renderToStaticMarkup(createElement(PricingCompare, { gate })), gate).toContain(ANCHOR_PILL);
     }
     expect(renderToStaticMarkup(createElement(PricingCompare, { gate: "live" }))).toContain("For sale now");
     // Beside a real Choose button the pill stays Open in every mode.
@@ -604,23 +626,24 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
   });
 
-  it("the Foundation pill matches its button: Waitlist open beside the waitlist anchor, Open beside Choose", async () => {
+  it("the Foundation pill matches its button: Taking requests (Waitlist open with the flag off) beside the anchor, Open beside Choose", async () => {
     const pill = (label: string) => `<span class="status-pill status-open">${label}</span>`;
-    const anchored = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started" })));
-    expect(anchored).toContain(pill(PRICING_PAGE.statusOpen));
+    const anchored = foundationCard(renderToStaticMarkup(createElement(TierLadder, { anchorTo: WAITLIST_HREF })));
+    expect(anchored).toContain(pill(ANCHOR_PILL));
     expect(anchored).toContain(`>${WAITLIST_BUTTON_LABEL}</a>`);
     expect(anchored).not.toContain(pill(PRICING_PAGE.statusForSale));
     const choosing = foundationCard(renderToStaticMarkup(createElement(TierLadder, { onAction: async () => undefined })));
     expect(choosing).toContain(pill(PRICING_PAGE.statusForSale));
     expect(choosing).toContain(`>${tierButtonLabel("Foundation")}</button>`);
     expect(choosing).not.toContain(PRICING_PAGE.statusOpen);
+    expect(choosing).not.toContain(PRICING_PAGE.statusTakingRequests);
     // /claim: no buy button on the card, so the pill does not say Open (#28's rule).
     const informational = foundationCard(renderToStaticMarkup(createElement(TierLadder, {})));
-    expect(informational).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(informational).toContain(pill(ANCHOR_PILL));
     expect(informational).not.toContain(pill(PRICING_PAGE.statusForSale));
     expect(PRICING_PAGE.statusForSale).toBe("Open");
     const html = await landing();
-    expect(foundationCard(html)).toContain(pill(PRICING_PAGE.statusOpen));
+    expect(foundationCard(html)).toContain(pill(ANCHOR_PILL));
   });
 
   it("the ship line carries the photo sentence only while photo links reach real owners, in every billing mode", () => {
@@ -1126,11 +1149,15 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
     for (const line of [INTEREST_BEFORE_SUBMIT, INTEREST_AFTER_SUBMIT]) expect(line).not.toMatch(/\blink\b/i);
   });
 
-  it("the form renders the before-submit line, and the sent state the after-submit line", async () => {
-    const form = await landing();
+  it("the form renders the before-submit line, and the sent state the after-submit line (flag off); with /start on neither renders", async () => {
+    for (const html of [await landing(), await landing("1")]) {
+      expect(html).not.toContain(INTEREST_BEFORE_SUBMIT);
+      expect(html).not.toContain(INTEREST_AFTER_SUBMIT);
+    }
+    const form = await landingWaitlist();
     expect(form).toContain(`<p class="np-lead">${INTEREST_BEFORE_SUBMIT}</p>`);
     expect(form).not.toContain(INTEREST_AFTER_SUBMIT);
-    const sent = await landing("1");
+    const sent = await landingWaitlist("1");
     expect(sent).toContain(`<p class="np-lead">${INTEREST_AFTER_SUBMIT}</p>`);
     expect(sent).not.toContain(INTEREST_BEFORE_SUBMIT);
   });
@@ -1162,8 +1189,9 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
  * is off. Words are unchanged except the chrome's labels.
  */
 describe("issue 35: the waitlist form asks for the state", () => {
-  it("keeps City (optional) and adds a required State select of the fifty states plus DC", async () => {
-    const html = await landing();
+  it("keeps City (optional) and adds a required State select of the fifty states plus DC (flag off; /start asks for its own)", async () => {
+    expect(await landing()).not.toContain('<form class="interest-form"');
+    const html = await landingWaitlist();
     const form = html.slice(html.indexOf('<form class="interest-form"'), html.indexOf("</form>"));
     expect(form).toContain('<label for="city">City (optional)</label>');
     expect(form).toContain('<label for="state">State</label>');
@@ -1202,8 +1230,11 @@ describe("sprint kk: header nav, footer, anchors", () => {
 
   it("still no new build promise: the interim button, and How it works in approved words", async () => {
     const html = await landing();
-    // Issue #26: the hero and the Foundation card land on the waitlist form, and say so.
-    expect(html).toContain('href="#get-started">Join the waitlist</a>');
+    // Issue #26: the hero and the Foundation card land on the waitlist form, and say so,
+    // while the flag is off; with it on they go to /start in issue #53's approved words.
+    expect(html).toContain('href="/start">Get your site started</a>');
+    expect(html).not.toContain("Join the waitlist");
+    expect(await landingWaitlist()).toContain('href="#get-started">Join the waitlist</a>');
     expect(html).not.toContain("Ask for Yours");
     expect(html).not.toContain("Choose Foundation");
     expect(html).not.toContain("See Yours First");
@@ -1513,13 +1544,14 @@ const SAMPLE_LINES: string[] = [SAMPLE_LABEL, SAMPLE_CARD_LINK];
  * time answers in future tense, and the form's heading and button. Each is
  * pinned word for word below, so a change here fails until it is re-reviewed.
  */
+/** The waitlist side of the hero and form lines (issue #53 pins both sides). */
 const ISSUE_26_LINES: string[] = [
   FAQ_RANKINGS.before,
-  HERO_BUTTON,
+  COPY.HERO_BUTTON_WAITLIST,
   HERO_HEADLINE,
   GET_WEBSITE,
-  FORM_HEADING,
-  FORM_BUTTON,
+  COPY.FORM_WAITLIST,
+  COPY.FORM_WAITLIST,
 ];
 const ISSUE_26_PINNED: string[] = [
   "Moving a site can cost you search position, and anybody who promises you otherwise is guessing.",
@@ -1834,7 +1866,7 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
     expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
     expect(html).not.toContain(`<p class="np-lead hero-sub">${HERO_SUBHEAD}</p>`);
-    expect(html).toContain(`<a class="np-btn np-btn-primary hero-cta" href="#get-started">${HERO_BUTTON}</a>`);
+    expect(html).toContain(`<a class="np-btn np-btn-primary hero-cta" href="${WAITLIST_HREF}">${HERO_BUTTON}</a>`);
     const price = heroPriceLine(tierById("foundation").priceUsd);
     const [lead, rest] = [price.slice(0, price.indexOf(". ") + 1), price.slice(price.indexOf(". ") + 2)];
     expect(html).toContain(`<p class="hero-price"><span class="hero-price-lead">${lead}</span> <span>${rest}</span></p>`);
@@ -2028,12 +2060,17 @@ describe("kk3: the page, section by section", () => {
   });
 
   it("12.11 version T: no placeholder, the pinned heading, button and fine print; the sent state is K3-F4 and the office's line", async () => {
-    const form = await landing();
+    // With /start on, band 18 is the link to /start (landing-retired.test.ts); the form below is the flag-off side.
+    const live = await landing();
+    expect(live).not.toContain("placeholder=");
+    expect(live).toContain(`<h2 class="np-h1">${FORM_HEADING}</h2>`);
+    expect(live).toContain(`href="/start">${FORM_BUTTON}</a>`);
+    const form = await landingWaitlist();
     expect(form).not.toContain("placeholder=");
-    expect(form).toContain(`<h2 class="np-h1">${FORM_HEADING}</h2>`);
-    expect(form).toContain(`>${FORM_BUTTON}</button>`);
+    expect(form).toContain(`<h2 class="np-h1">${COPY.FORM_WAITLIST}</h2>`);
+    expect(form).toContain(`>${COPY.FORM_WAITLIST}</button>`);
     expect(form).not.toContain("Already claimed your site?");
-    const sent = await landing("1");
+    const sent = await landingWaitlist("1");
     expect(sent).toContain(`<h2 class="np-h1">${FORM_SENT_HEADING}</h2><p class="np-lead">${INTEREST_AFTER_SUBMIT}</p>`);
     expect(sent).not.toContain("Questions? Write to");
   });

@@ -67,6 +67,25 @@ import { DIRECTORY_LIVE } from "@/app/control/_components/launch-flags";
 import { directoryStore } from "@/app/_lib/directory/wiring";
 import { DirectorySection, directoryMessage } from "./directory";
 import { directoryOptInAction, directoryWithdrawAction } from "./directory-actions";
+import { ownerCallView } from "@/app/_lib/call-tracking/owner";
+import { callTrackingAllows } from "@/app/_lib/call-tracking/gate";
+import { parseCallFilter } from "@/app/_lib/call-tracking/log";
+import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
+import { CallTrackingSection, callTrackingMessage } from "./call-tracking";
+import { callerIdAction, provisionNumberAction, recordingOffAction, recordingOnAction } from "./call-tracking-actions";
+import { smsAllows } from "@/app/_lib/sms/gate";
+import { ownerSmsView } from "@/app/_lib/sms/owner";
+import { smsStore } from "@/app/_lib/sms/wiring";
+import { SmsSection, smsMessage } from "./sms";
+import { smsReplyAction, smsTemplateAction, smsTemplateOffAction } from "./sms-actions";
+import { ownerReplyView } from "@/app/_lib/review-replies/owner";
+import { replyMessage } from "@/app/_lib/review-replies/copy";
+import { ReviewRepliesSection } from "./review-replies";
+import { approveReplyAction, saveReplyAction, skipReplyAction, turnOffRepliesAction, turnOnRepliesAction } from "./review-reply-actions";
+import { ownerManagerView, type OwnerManagerView } from "@/app/_lib/gbp/views";
+import { appGbpStore, appManagerInviteEmail } from "@/app/_lib/gbp/wiring";
+import { GbpManagerSection, gbpMessage } from "./gbp-manager";
+import { gbpDisconnectAction, gbpInviteSentAction } from "./gbp-manager-actions";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -86,7 +105,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; gbp?: string; replies?: string; texts?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -169,10 +188,11 @@ export default async function AccountPage({
       : baseView;
   // ADR-0028 decision 8 and INV-27: the weekly quote-request count and the
   // owner's own requests, only with the lead switch on (LL2-S1 included) and
-  // a published site. With the switch off nothing is read.
+  // a published site. With the switch off nothing is read. Weeks are cut on
+  // Monday 00:00 in the business's own zone (LC-K2 as amended, issue #35).
   const leadsVisible = ownerLeadCountVisible(subscription);
   const leadWeeks = leadsVisible
-    ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date() }).catch(() => null)
+    ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date(), timeZone }).catch(() => null)
     : null;
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
@@ -187,6 +207,8 @@ export default async function AccountPage({
     .catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
+  // Issue #69: drafted replies to Google reviews, Command only, behind REVIEW_REPLIES_LIVE (false: nothing renders, nothing is read).
+  const replyView = await ownerReplyView(session.slug, subscription).catch(() => null);
   // Issue #70: the named contact and the quarterly call, Command only, behind commandServiceOn (COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE; nothing renders until both are on).
   const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
   // Issue #125: hidden while DIRECTORY_LIVE is false; reads nothing then.
@@ -197,6 +219,24 @@ export default async function AccountPage({
         { store: directoryStore() },
       ).catch(() => null)
     : null;
+  // Issue #11: call tracking, Command only, hidden while CALL_TRACKING_LIVE is false; reads nothing then.
+  const callView = callTrackingAllows(subscription)
+    ? await ownerCallView(
+        session.slug,
+        subscription,
+        { businessName, phone: prospect?.facts.phone ?? null, timeZone },
+        parseCallFilter({ from: q.c_from, to: q.c_to, source: q.c_source }),
+        { store: callTrackingStore() },
+      ).catch(() => null)
+    : null;
+  // Issue #12: texting, Command only, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
+  const smsView = smsAllows(subscription)
+    ? await ownerSmsView({ slug: session.slug, subscription, businessName, timeZone }, { sms: smsStore(), calls: callTrackingStore(), live: true }).catch(() => null)
+    : null;
+  // Finding 4 on PR #147, the manager model: hidden while GBP_ENABLED is false; reads nothing then.
+  const gbpView = await ownerManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail() }).catch(
+    (): OwnerManagerView => ({ kind: "unavailable" }),
+  );
   const domainView = await ownerDomainView(session.slug, subscription).catch(() => ({ kind: "unsupported" as const }));
   // The quote form row asks the real eligibility check (ADR-0028 decision 2)
   // for the surface the site is served on. The middleware marks every tenant
@@ -307,6 +347,16 @@ export default async function AccountPage({
             message={reviewMessage(q)}
             timeZone={timeZone}
           />
+          <ReviewRepliesSection
+            view={replyView}
+            saveAction={saveReplyAction}
+            approveAction={approveReplyAction}
+            skipAction={skipReplyAction}
+            turnOnAction={turnOnRepliesAction}
+            turnOffAction={turnOffRepliesAction}
+            message={replyMessage(q.replies)}
+            timeZone={timeZone}
+          />
           <CommandServiceSection
             view={commandView}
             timeZone={timeZone}
@@ -315,12 +365,30 @@ export default async function AccountPage({
             cancelAction={cancelCallAction}
             message={callMessage(q.call)}
           />
+          <CallTrackingSection
+            view={callView}
+            timeZone={timeZone}
+            provisionAction={provisionNumberAction}
+            callerIdAction={callerIdAction}
+            recordingOnAction={recordingOnAction}
+            recordingOffAction={recordingOffAction}
+            message={callTrackingMessage(q.calls)}
+          />
+          <SmsSection
+            view={smsView}
+            timeZone={timeZone}
+            replyAction={smsReplyAction}
+            templateAction={smsTemplateAction}
+            templateOffAction={smsTemplateOffAction}
+            message={smsMessage(q.texts)}
+          />
           <DirectorySection
             view={directoryView}
             optInAction={directoryOptInAction}
             withdrawAction={directoryWithdrawAction}
             message={directoryMessage(q.directory)}
           />
+          <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={gbpMessage(q.gbp)} />
         </>
       }
     />

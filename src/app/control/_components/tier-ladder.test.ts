@@ -16,9 +16,10 @@ describe("TierLadder: the Foundation pill", () => {
     expect(PRICING_PAGE.statusForSale).toBe("Open");
   });
 
-  it("the landing's waitlist anchor reads Waitlist open", () => {
-    const html = renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", compact: true }));
-    expect(pill(html)).toBe("Waitlist open");
+  it("the landing's anchor reads Taking requests with the start form on (Waitlist open is the flag-off side, below)", () => {
+    const html = renderToStaticMarkup(createElement(TierLadder, { anchorTo: "/start", compact: true }));
+    expect(pill(html)).toBe("Taking requests");
+    expect(html).not.toContain("Waitlist open");
     expect(html).not.toContain("Open now");
   });
 
@@ -29,7 +30,7 @@ describe("TierLadder: the Foundation pill", () => {
   });
 
   it("no button at all is never Open", () => {
-    expect(pill(renderToStaticMarkup(createElement(TierLadder, {})))).toBe("Waitlist open");
+    expect(pill(renderToStaticMarkup(createElement(TierLadder, {})))).toBe("Taking requests");
   });
 });
 

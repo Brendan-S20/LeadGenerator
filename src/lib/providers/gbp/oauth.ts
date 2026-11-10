@@ -2,7 +2,14 @@ import { z } from "zod";
 import { GbpError, kindForStatus } from "./errors";
 
 /**
- * Google OAuth for the Business Profile connection (issue #64).
+ * Google OAuth for the Business Profile adapter (issue #64).
+ *
+ * Since the manager model (finding 4 on PR #147, INV-5), no application code
+ * runs an owner through this flow: an owner's token carries owner powers over
+ * every location they manage, and we never hold one. `refreshAccessToken` is
+ * used for CustomerReady's own manager account (`managerAccessToken`); the
+ * code exchange is kept for setting up that account's refresh token by hand.
+ * `owner-token-guard.test.ts` fails if an application file calls the rest.
  *
  * One scope, `business.manage`, which every Business Profile API needs.
  * `access_type=offline` and `prompt=consent` so Google returns a refresh token
@@ -137,7 +144,7 @@ export async function exchangeCode(
 }
 
 export async function refreshAccessToken(
-  config: GbpOAuthConfig,
+  config: Pick<GbpOAuthConfig, "clientId" | "clientSecret">,
   refreshToken: string,
   opts: { fetchImpl?: typeof fetch; now?: Date } = {},
 ): Promise<GbpTokens> {

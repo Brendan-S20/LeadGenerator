@@ -1,0 +1,213 @@
+import type { CallRow, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
+import {
+  emptyTwiml,
+  isE164,
+  messageTwiml,
+  sayHangupTwiml,
+  smsSegments,
+  textBackOfferTwiml,
+  verifyTwilioSignature,
+  webhookAuthToken,
+  type E164,
+} from "@/lib/providers/telephony";
+import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
+import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
+import { keywordOf } from "./keywords";
+import { sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
+import { checkUsage } from "./usage";
+
+/**
+ * Issue #12: Twilio's texting deliveries, as plain functions the routes wrap.
+ *
+ *   sms       POST /api/telephony/twilio/sms: a customer texted a tracking
+ *             number. STOP, START and HELP are handled on every one.
+ *   textback  POST /api/telephony/twilio/textback: the caller's keypress
+ *             after a missed call was offered a text.
+ *
+ * And `textBackOffer`, which the #11 dial callback calls when a call ends
+ * missed, to ask the caller whether they want a text.
+ *
+ * Every delivery is checked first, as #11's are: the flag (404, nothing
+ * read), then the signature over the exact public URL with the token of the
+ * account that owns the number (403 on anything short of a match, including
+ * a subaccount whose token cannot be looked up), and only then the stores.
+ */
+
+export interface SmsWebhookDeps extends SmsDeps {
+  readonly origin: string | null;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  /** A subaccount's auth token, from a secret store. Not wired in this build: absent, subaccount deliveries are refused. */
+  readonly subaccountToken?: (accountSid: string) => string | null;
+  /** The tenant's plan, name and zone, by slug. Null when the tenant cannot be read. */
+  readonly tenant: (slug: string) => Promise<SmsTenant | null>;
+}
+
+export interface SmsWebhookAnswer {
+  readonly status: number;
+  readonly body: string;
+  readonly xml: boolean;
+}
+
+type Req = { readonly search: string; readonly params: ReadonlyArray<readonly [string, string]>; readonly signature: string | null };
+
+const plain = (status: number, body: string): SmsWebhookAnswer => ({ status, body, xml: false });
+const xml = (body: string): SmsWebhookAnswer => ({ status: 200, body, xml: true });
+
+function verified(event: string, req: Req, deps: SmsWebhookDeps): { ok: true; field: (n: string) => string | null } | { ok: false; answer: SmsWebhookAnswer } {
+  if (!deps.live) return { ok: false, answer: plain(404, "Not found") };
+  if (!deps.origin) return { ok: false, answer: plain(403, "Forbidden") };
+  const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
+  const token = webhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
+  const check = verifyTwilioSignature({ url: `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`, params: req.params, header: req.signature, token });
+  if (!check.ok) return { ok: false, answer: plain(403, "Forbidden") };
+  return { ok: true, field };
+}
+
+/** The number a delivery is for, only when it lives in the account that signed the delivery. */
+async function numberFor(to: string | null, accountSid: string | null, deps: SmsWebhookDeps): Promise<TrackingNumberRow | null> {
+  if (!isE164(to) || !accountSid) return null;
+  const number = await deps.calls.numberByE164(to);
+  return number && number.providerAccount === accountSid ? number : null;
+}
+
+export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
+  const v = verified("sms", req, deps);
+  if (!v.ok) return v.answer;
+  const { field } = v;
+  try {
+    const number = await numberFor(field("To"), field("AccountSid"), deps);
+    const from = field("From");
+    if (!number || !isE164(from)) return xml(emptyTwiml());
+    const now = (deps.now ?? (() => new Date()))();
+    const body = (field("Body") ?? "").slice(0, 1600);
+    const keyword = keywordOf(body);
+    // STOP and START are recorded first, whatever the tenant's plan or line
+    // state, and before any other write can fail (compliance review, fix B).
+    if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
+    if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", evidence: body.trim() || "START", at: now });
+    const tenant = await deps.tenant(number.slug);
+    if (!tenant) return xml(emptyTwiml());
+    const line = await sendingLine(tenant, deps);
+    if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
+    const segments = Number.parseInt(field("NumSegments") ?? "", 10);
+    const sid = field("MessageSid");
+    await deps.sms.recordMessage(tenant.slug, {
+      direction: "inbound",
+      kind: "inbound",
+      counterpart: from,
+      businessNumber: number.e164,
+      body,
+      segments: Number.isInteger(segments) && segments > 0 ? segments : Math.max(1, smsSegments(body)),
+      providerSid: sid && /^(SM|MM)[0-9a-f]{32}$/.test(sid) ? sid : null,
+      at: now,
+    });
+
+    let reply: string | null = null;
+    if (keyword === "stop") {
+      reply = stopReply(tenant.businessName);
+    } else if (keyword === "start") {
+      reply = startReply(tenant.businessName);
+    } else if (keyword === "help") {
+      reply = helpReply(tenant.businessName);
+    } else {
+      await deps.notifier.ownerInbound({ slug: tenant.slug, at: now }).catch(() => undefined);
+    }
+    // Before the campaign is approved a reply could not be delivered: the
+    // consent change is recorded, and nothing is answered.
+    if (reply !== null && !line.ok) reply = null;
+    if (reply !== null) {
+      await deps.sms.recordMessage(tenant.slug, {
+        direction: "outbound",
+        kind: "keyword_reply",
+        counterpart: from,
+        businessNumber: number.e164,
+        body: reply,
+        segments: smsSegments(reply),
+        providerSid: null,
+        at: now,
+      });
+    }
+    // Usage after the fact, never awaited by the answer.
+    void checkUsage(tenant.slug, "texts", {
+      store: deps.sms,
+      calls: (slug) => deps.calls.calls(slug),
+      notifier: deps.notifier,
+      subscription: tenant.subscription,
+      timeZone: tenant.timeZone,
+      now,
+    });
+    return xml(reply === null ? emptyTwiml() : messageTwiml(reply));
+  } catch {
+    return xml(emptyTwiml());
+  }
+}
+
+/**
+ * Whether a missed call is offered a text, and the TwiML that offers it.
+ * Null (no offer) unless every send rule could pass: texting is live and
+ * approved for the tenant, the owner approved a text-back, the caller's
+ * number is a US number, they have not opted out, and they have had no
+ * text-back in the last 24 hours.
+ */
+export async function textBackOffer(call: CallRow, number: TrackingNumberRow, deps: SmsWebhookDeps): Promise<string | null> {
+  try {
+    if (call.status !== "missed" || !isE164(call.caller) || !deps.origin) return null;
+    const tenant = await deps.tenant(number.slug);
+    if (!tenant) return null;
+    const line = await sendingLine(tenant, deps);
+    if (!line.ok || line.account.textBackTemplate === null) return null;
+    const consent = await deps.sms.latestConsent(tenant.slug, call.caller);
+    if (consent?.event === "opt_out") return null;
+    const now = (deps.now ?? (() => new Date()))().getTime();
+    const recent = (await deps.sms.messages(tenant.slug)).some((m) => m.counterpart === call.caller && m.kind === "text_back" && now - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
+    if (recent) return null;
+    return textBackOfferTwiml({ prompt: missedCallConsentText(tenant.businessName), actionUrl: `${deps.origin}${WEBHOOK_PATH}/textback` });
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The #11 dial callback's hook: a finished call counts toward call minutes
+ * (checked after the fact, never awaited), and a missed one may be offered a
+ * text. Returns the offer's TwiML, or null for #11's own hangup.
+ */
+export async function onDialEnded(call: CallRow, number: TrackingNumberRow, deps: SmsWebhookDeps): Promise<string | null> {
+  if (!deps.live) return null;
+  const tenant = await deps.tenant(number.slug).catch(() => null);
+  if (tenant) {
+    void checkUsage(tenant.slug, "call_minutes", {
+      store: deps.sms,
+      calls: (slug) => deps.calls.calls(slug),
+      notifier: deps.notifier,
+      subscription: tenant.subscription,
+      timeZone: tenant.timeZone,
+      now: (deps.now ?? (() => new Date()))(),
+    });
+  }
+  return textBackOffer(call, number, deps);
+}
+
+export async function handleTextBackKeypress(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
+  const v = verified("textback", req, deps);
+  if (!v.ok) return v.answer;
+  const { field } = v;
+  try {
+    const number = await numberFor(field("To"), field("AccountSid"), deps);
+    const caller = field("From");
+    if (!number || !isE164(caller) || field("Digits") !== "1") return xml(sayHangupTwiml("Goodbye."));
+    const tenant = await deps.tenant(number.slug);
+    if (!tenant) return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
+    const line = await sendingLine(tenant, deps);
+    if (!line.ok || line.account.textBackTemplate === null) return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
+    const prior = await deps.sms.latestConsent(tenant.slug, caller);
+    // A keypress does not undo a STOP: only the person's own START does.
+    if (prior?.event === "opt_out") return xml(sayHangupTwiml(KEYPRESS_OPTED_OUT));
+    const now = (deps.now ?? (() => new Date()))();
+    await deps.sms.appendConsent(tenant.slug, { phone: caller, event: "opt_in", source: "call_keypress", evidence: missedCallConsentText(tenant.businessName), at: now });
+    const sent = await sendText(tenant, { to: caller as E164, body: textBackBody(line.account.textBackTemplate), kind: "text_back" }, deps);
+    return xml(sayHangupTwiml(sent.ok ? KEYPRESS_SENDING : KEYPRESS_NOT_SENT));
+  } catch {
+    return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
+  }
+}
