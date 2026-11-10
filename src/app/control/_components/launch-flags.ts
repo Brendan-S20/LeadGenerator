@@ -160,6 +160,13 @@ export const LEADS_REACH_OWNER: boolean = LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES
 export const DIRECTORY_LIVE = false as boolean;
 
 /**
+ * Issue #11, ADR-0049: Command call tracking. Lives in
+ * `@/app/_lib/call-tracking/flag` beside the conditions for turning it on;
+ * listed here with the other launch constants. False.
+ */
+export { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
+
+/**
  * Issue #125, ADR-0048. While false, every directory page serves
  * `noindex, nofollow` and `/pros` stays out of the sitemap. Brendan approves
  * indexing separately from going live, in its own commit, the way
