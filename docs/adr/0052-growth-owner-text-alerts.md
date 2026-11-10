@@ -33,17 +33,18 @@ and removed it.
    its own trigger and does not count.
 3. **Consent.**
    - The owner's opt in is a `consent_grants` row of the new class `sms_owner_alerts` and an
-     `action_log` row naming it. The evidence is the statement plus the Terms and Privacy links
-     shown beside it.
-   - The settings row carries the number, the SHA-256 of that evidence, the time and the IP.
+     `action_log` row naming it. The evidence is the whole checkbox text, links included.
+   - The settings row carries the number, the SHA-256 of that text, the time and the IP.
    - STOP revokes the grant and logs it. START writes a new grant with the new method
      `sms_keyword`, which is allowed only for this class.
-4. **The opt-in words are the repository's pinned checkbox wording.** The statement is built
-   from `SMS_LINES` in `src/app/_lib/legal/tenant.ts`, whose cap comment says it "must match the
-   opt-in checkbox (#68)", and from the Terms' own "Alerts to you" sentences. A test finds every
-   line word for word in docs/legal/terms.md. The Terms (https://customerready.app/terms) and the
-   Privacy policy (https://customerready.app/privacy) are linked right after it, outside the
-   label.
+4. **The opt-in is the B5 message flow, word for word.** The checkbox text is one constant,
+   `OWNER_OPT_IN_CHECKBOX_TEXT`, equal to section B5 of the outside-waits guide: the flow
+   submitted for the CustomerReady campaign, as quoted by Brendan in the product review of
+   PR #157. Its Terms (https://customerready.app/terms) and Privacy
+   (https://customerready.app/privacy) addresses are part of it and render as links right after
+   the label. A screen that differs from the submitted flow risks Twilio 30925, so a test holds
+   the rendered words to the exact string. The daily cap is `ALERTS_MAX_PER_DAY` in
+   `src/app/_lib/legal/tenant.ts`, shared with the legal pages.
 5. **Growth gets a number through #11's code.** `trackingNumberAllows` admits Growth when both
    flags are on: the number, its forward and its site swap. The call log, report and recording stay
    Command only (`callTrackingAllows`).

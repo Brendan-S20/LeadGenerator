@@ -20,8 +20,8 @@ describe("owner opt in from /account", () => {
   it("records consent: a sms_owner_alerts grant with the exact words, an action_log row naming it, and the number, version, time and IP", async () => {
     const w = smsWorld();
     expect(await optInOwnerAlerts("alpha", GROWTH, input(), w.deps)).toBe("on");
-    const evidence = ownerOptInEvidence(BUSINESS);
-    expect(evidence.startsWith(ownerOptInStatement(BUSINESS))).toBe(true);
+    const evidence = ownerOptInEvidence();
+    expect(evidence.startsWith(ownerOptInStatement())).toBe(true);
     expect(evidence).toContain(TERMS_URL);
     expect(evidence).toContain(PRIVACY_URL);
     const [grant] = await w.store.grants("alpha");

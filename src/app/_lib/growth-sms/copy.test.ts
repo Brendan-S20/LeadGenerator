@@ -9,14 +9,12 @@ import { SMS_BODY_MAX } from "@/lib/providers/telephony";
 
 const TELLS = /\u2014|seamless|robust|elevate|unlock|delve|not just/i;
 const LONG_NAME = "Northern Michigan Heating and Cooling Company";
-const TERMS_MD = readFileSync(join(process.cwd(), "docs/legal/terms.md"), "utf8");
-const PRIVACY_MD = readFileSync(join(process.cwd(), "docs/legal/privacy.md"), "utf8");
 
 describe("growth SMS copy", () => {
   it("has no em dashes or filler, and is marked pending compliance", () => {
     const strings = Object.values(copy).filter((v): v is string => typeof v === "string");
     const built = [
-      copy.ownerOptInStatement(LONG_NAME),
+      copy.ownerOptInStatement(),
       copy.ownerConfirmationText(LONG_NAME),
       copy.missedCallAlertText({ businessName: LONG_NAME, caller: "(248) 555-0111", time: "10:00 AM" }),
     ];
@@ -43,48 +41,40 @@ describe("growth SMS copy", () => {
   });
 });
 
-describe("the opt-in wording is the repository's pinned checkbox wording, exactly", () => {
-  const statement = copy.ownerOptInStatement("Alpha Plumbing");
+describe("the opt-in checkbox is the B5 message flow, word for word", () => {
+  // Section B5 of the outside-waits guide, the flow submitted for the CustomerReady campaign,
+  // as quoted by Brendan in the product review of PR #157. A screen that differs risks Twilio 30925.
+  const B5 =
+    "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. Up to 20 messages a day. Msg & data rates may apply. Reply HELP for help, STOP to opt out. Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy";
 
-  it("is the SMS_LINES pinned for the #68 checkbox, in order, word for word", () => {
-    expect(statement).toBe(
-      [
-        "Text alerts for Alpha Plumbing to the mobile number above.",
-        copy.ALERTS_ABOUT,
-        SMS_LINES.ALERTS_FREQUENCY,
-        SMS_LINES.RATES,
-        SMS_LINES.HELP_STOP,
-        copy.NOT_REQUIRED,
-      ].join(" "),
-    );
-    expect(SMS_LINES.ALERTS_FREQUENCY).toBe(`Up to ${ALERTS_MAX_PER_DAY} texts a day.`);
-    expect(GROWTH_ALLOWANCE.ownerAlertsPerDay).toBe(ALERTS_MAX_PER_DAY);
+  it("is exactly the B5 text, links included, and that is what the grant stores", () => {
+    expect(copy.OWNER_OPT_IN_CHECKBOX_TEXT).toBe(B5);
+    expect(copy.ownerOptInEvidence()).toBe(B5);
+    expect(`${copy.ownerOptInStatement()} Terms: ${copy.TERMS_URL} Privacy: ${copy.PRIVACY_URL}`).toBe(B5);
   });
 
-  it("every line after the first is word for word in the Terms' own 'Alerts to you' paragraph", () => {
-    const alertsToYou = TERMS_MD.split("\n").find((l) => l.startsWith("**Alerts to you.**")) ?? "";
-    for (const line of [copy.ALERTS_ABOUT, SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP, copy.NOT_REQUIRED]) {
-      expect(alertsToYou, line).toContain(line);
-    }
-    // The privacy page names the same frequency, rates and keywords.
-    for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP]) expect(PRIVACY_MD, line).toContain(line);
-  });
-
-  it("links the Terms and the Privacy policy, and the stored evidence carries both links", () => {
+  it("links the product's own Terms and Privacy policy", () => {
     expect(copy.TERMS_URL).toBe("https://customerready.app/terms");
     expect(copy.PRIVACY_URL).toBe("https://customerready.app/privacy");
-    const evidence = copy.ownerOptInEvidence("Alpha Plumbing");
-    expect(evidence).toBe(`${statement} Terms: https://customerready.app/terms Privacy policy: https://customerready.app/privacy`);
+    expect(B5).toContain("Terms: https://customerready.app/terms");
+    expect(B5).toContain("Privacy: https://customerready.app/privacy");
   });
 
-  it("every alert carries the same HELP and STOP line", () => {
+  it("its daily cap is the one the legal pages, the alert sender and the campaign share", () => {
+    expect(B5).toContain(`Up to ${ALERTS_MAX_PER_DAY} messages a day.`);
+    expect(GROWTH_ALLOWANCE.ownerAlertsPerDay).toBe(ALERTS_MAX_PER_DAY);
+    expect(SMS_LINES.ALERTS_FREQUENCY).toBe(`Up to ${ALERTS_MAX_PER_DAY} texts a day.`);
+  });
+
+  it("every alert carries the HELP and STOP line the legal pages use", () => {
     for (const s of [copy.missedCallAlertText({ businessName: "A", caller: "x", time: "t" }), copy.ownerConfirmationText("A"), copy.OWNER_START_REPLY]) {
       expect(s).toContain(SMS_LINES.HELP_STOP);
     }
   });
 
-  it("a changed opt-in is a new version", () => {
-    expect(copy.versionOf(copy.ownerOptInEvidence("A"))).not.toBe(copy.versionOf(copy.ownerOptInEvidence("B")));
+  it("the version is the hash of the exact text", () => {
+    expect(copy.versionOf(copy.ownerOptInEvidence())).toMatch(/^[0-9a-f]{64}$/);
+    expect(copy.versionOf(copy.ownerOptInEvidence())).not.toBe(copy.versionOf(`${B5} `));
   });
 });
 

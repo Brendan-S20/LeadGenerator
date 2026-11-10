@@ -15,10 +15,8 @@ import {
   OPT_IN_BUTTON,
   OPT_OUT_BUTTON,
   PENDING_LINE,
-  PRIVACY_LINK_LABEL,
   PRIVACY_URL,
   STOPPED_BY_TEXT,
-  TERMS_LINK_LABEL,
   TERMS_URL,
 } from "@/app/_lib/growth-sms/copy";
 
@@ -50,7 +48,7 @@ export const OWNER_ALERTS_CSS = `
 .alerts-own button,.alerts-own .np-btn{min-height:44px}
 .alerts-own form{margin:0 0 14px}
 .alerts-links{margin:-4px 0 12px;font-size:14px}
-.alerts-links a{display:inline-block;min-height:24px;margin-right:16px}
+.alerts-links a{display:inline-block;min-height:24px;overflow-wrap:anywhere}
 `;
 
 /**
@@ -170,12 +168,15 @@ function Ready({
             <input type="checkbox" name="agree" value="yes" required />
             <span>{view.statement}</span>
           </label>
+          {/* The rest of the B5 checkbox text, word for word, with each address a link. Outside the label, so a tap on a link never ticks the box. */}
           <p className="alerts-links">
+            Terms:{" "}
             <a href={TERMS_URL} target="_blank" rel="noopener">
-              {TERMS_LINK_LABEL}
-            </a>
+              {TERMS_URL}
+            </a>{" "}
+            Privacy:{" "}
             <a href={PRIVACY_URL} target="_blank" rel="noopener">
-              {PRIVACY_LINK_LABEL}
+              {PRIVACY_URL}
             </a>
           </p>
           <button type="submit" className="np-btn np-btn-primary">

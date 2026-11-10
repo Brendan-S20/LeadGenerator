@@ -51,7 +51,7 @@ export async function ownerAlertsView(
     return {
       kind: "ready",
       setting,
-      statement: ownerOptInStatement(owner.businessName),
+      statement: ownerOptInStatement(),
       suggestedMobile: toE164(owner.phone ?? null),
       platformReady,
       growthNumber: plan.tier === "growth" ? { number, phoneOnRecord: toE164(owner.phone ?? null) !== null } : null,
@@ -80,8 +80,8 @@ export async function optInOwnerAlerts(
   if (!input.agreed) return "agree";
   const mobile = toE164(input.mobile);
   if (!mobile) return "mobile";
-  // The grant records the statement and the Terms and Privacy links shown beside it; the version is of that whole record.
-  const evidence = ownerOptInEvidence(input.businessName);
+  // The grant records the whole B5 checkbox text, links included; the version is of that exact text.
+  const evidence = ownerOptInEvidence();
   try {
     const { setting } = await deps.store.optIn(slug, {
       mobile,
