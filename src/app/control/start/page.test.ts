@@ -47,8 +47,18 @@ async function renderPage(backend: "files" | "postgres", query: { sent?: string 
 }
 
 describe("/start gate", () => {
-  it("answers 404 in postgres mode while START_FORM_LIVE is off", async () => {
-    await expect(renderPage("postgres")).rejects.toThrow("NEXT_NOT_FOUND");
+  it("serves in postgres mode now that START_FORM_LIVE is on", async () => {
+    const html = await renderPage("postgres");
+    expect(html).toContain('<form class="st-form"');
+  });
+
+  it("answers 404 in postgres mode with START_FORM_LIVE off", async () => {
+    vi.doMock("@/app/_lib/intake/flag", async (importOriginal) => ({ ...(await importOriginal<object>()), START_FORM_LIVE: false }));
+    try {
+      await expect(renderPage("postgres")).rejects.toThrow("NEXT_NOT_FOUND");
+    } finally {
+      vi.doUnmock("@/app/_lib/intake/flag");
+    }
   });
 
   it("serves in files mode", async () => {
@@ -124,9 +134,17 @@ describe("/start as served in files mode", () => {
     expect(html).toContain(START_BESIDE_BUTTON);
   });
 
-  it("is kept out of search while the flag is off", async () => {
-    const { metadata } = await import("./page");
-    expect(metadata.robots).toEqual({ index: false, follow: false });
+  it("may be indexed with the flag on, and is kept out of search with it off", async () => {
+    vi.resetModules();
+    expect((await import("./page")).metadata.robots).toBeUndefined();
+    vi.resetModules();
+    vi.doMock("@/app/_lib/intake/flag", async (importOriginal) => ({ ...(await importOriginal<object>()), START_FORM_LIVE: false }));
+    try {
+      expect((await import("./page")).metadata.robots).toEqual({ index: false, follow: false });
+    } finally {
+      vi.doUnmock("@/app/_lib/intake/flag");
+      vi.resetModules();
+    }
   });
 
   it("shows the confirmation on ?sent=1 and nothing about speed", async () => {
