@@ -1,7 +1,7 @@
 export * from "./types";
 export { twilioTelephony, TWILIO_API_BASE, type TwilioOptions } from "./twilio";
 export { fakeTelephony } from "./fake";
-export { forwardTwiml, rejectTwiml, hangupTwiml, emptyTwiml, DIAL_TIMEOUT_SECONDS, type ForwardTwiml } from "./twiml";
+export { forwardTwiml, plainForwardTwiml, rejectTwiml, hangupTwiml, emptyTwiml, DIAL_TIMEOUT_SECONDS, type ForwardTwiml } from "./twiml";
 export {
   verifyTwilioSignature,
   twilioSignature,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { forwardTwiml, rejectTwiml } from "./twiml";
+import { forwardTwiml, plainForwardTwiml, rejectTwiml } from "./twiml";
 
 const base = {
   forwardTo: "+16165550134" as const,
@@ -37,5 +37,16 @@ describe("forwardTwiml", () => {
   it("rejects without forwarding", () => {
     expect(rejectTwiml()).toContain("<Reject/>");
     expect(rejectTwiml()).not.toContain("<Dial");
+  });
+});
+
+describe("plainForwardTwiml", () => {
+  it("dials with nothing else: no record, notice, detection or callback", () => {
+    const xml = plainForwardTwiml({ forwardTo: "+16165550134", callerId: "+12485550111" });
+    expect(xml).toContain('<Dial callerId="+12485550111" timeout="20"><Number>+16165550134</Number></Dial>');
+    expect(xml).not.toMatch(/record=|<Say>|machineDetection|action=/);
+  });
+  it("refuses a number that is not E.164", () => {
+    expect(() => plainForwardTwiml({ forwardTo: "6165550134" as never, callerId: "+12485550111" })).toThrow();
   });
 });
