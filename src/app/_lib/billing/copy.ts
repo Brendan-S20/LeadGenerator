@@ -522,6 +522,26 @@ export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS
 }
 
 /**
+ * The pricing questions a surface renders. A "What does <tag> mean?" question
+ * renders only while some card or table cell on the page shows that tag
+ * (issue #72: no orphan Coming soon question over three plans that are all
+ * for sale). The answers are unchanged, so a tag that returns when a switch
+ * turns off (fact_confirm) is still explained.
+ */
+export function pricingFaq(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly { readonly q: string; readonly a: string }[] {
+  const shown = new Set<FeatureTag>();
+  for (const id of Object.keys(TIER_LINEUPS) as TierId[]) for (const f of tierLineup(id, conditions).features) if (f.tag) shown.add(f.tag);
+  for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
+    for (const cell of Object.values(row.cells)) if (cell === "planned" || cell === "coming_soon") shown.add(cell);
+  }
+  const tagQuestion = new Map((Object.keys(FEATURE_TAG_LABELS) as FeatureTag[]).map((tag) => [`What does ${FEATURE_TAG_LABELS[tag]} mean?`, tag]));
+  return PRICING_PAGE.faq.filter((item) => {
+    const tag = tagQuestion.get(item.q);
+    return tag === undefined || shown.has(tag);
+  });
+}
+
+/**
  * The open plan's status pill beside the landing's anchor button and over the
  * comparison table: "For sale now" only while live billing is on (issue #53).
  * Otherwise "Taking requests" once `START_FORM_LIVE` is on, so the pill never

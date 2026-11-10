@@ -113,6 +113,12 @@ export async function syncReviews(connection: GbpConnection, deps: SyncDeps): Pr
   if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
   const now = deps.now?.() ?? new Date();
   const [page, location] = await Promise.all([deps.gbp.listReviews(connection.ref), deps.gbp.getLocation(connection.ref)]);
+  // A disconnect or a revoked grant can land while Google is answering. Read
+  // both again before caching, so nothing comes back after disconnect deleted
+  // it (compliance finding 10, INV-6).
+  const live = await deps.store.liveConnectionForLocation(connection.ref.locationId);
+  if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
+  if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
   await deps.store.replaceReviews(
     connection.id,
     page.reviews.map((r) => ({ ...r, connectionId: connection.id, fetchedAt: now })),

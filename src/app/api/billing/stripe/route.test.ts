@@ -29,6 +29,7 @@ const ENV_KEYS = [
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_SECRET_KEY",
   "STRIPE_PRICE_FOUNDATION",
+  "STRIPE_PRICE_GROWTH",
   "BILLING_LIVE_ENABLED",
   "OPS_ALERT_TO",
   "NORTHLIGHT_OUTBOX_DIR",
@@ -184,6 +185,25 @@ const subscriptionDeleted = (id = "evt_test_deleted", sub = SUB) =>
     metadata: { slug: SLUG, tier: "foundation" },
   });
 
+/** Issue #81: a plan switch in Stripe, read from the subscription's one price. */
+const GROWTH_PRICE = "price_1TESTgrowth299";
+const subscriptionUpdated = (id = "evt_test_updated", price = GROWTH_PRICE) =>
+  stripeEvent(id, "customer.subscription.updated", {
+    id: SUB,
+    object: "subscription",
+    livemode: false,
+    status: "active",
+    cancel_at: null,
+    cancel_at_period_end: false,
+    canceled_at: null,
+    ended_at: null,
+    pause_collection: null,
+    pending_update: null,
+    customer: "cus_PRIVATE",
+    metadata: { slug: SLUG, tier: "foundation" },
+    items: { object: "list", data: [{ id: "si_1", price: { id: price }, current_period_end: nowSeconds() + 20 * 86_400 }], has_more: false },
+  });
+
 const invoicePaid = (id = "evt_test_paid") => stripeEvent(id, "invoice.paid", { id: "in_1TESTrenewal", object: "invoice", livemode: false });
 
 function request(body: string, signature: string | null): NextRequest {
@@ -310,6 +330,19 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(record.receipts).toHaveLength(1);
     // The checkout carries everything but its line price, read once to hold it to STRIPE_PRICE_FOUNDATION.
     expect(calls).toEqual([`GET /v1/checkout/sessions/${SESSION}/line_items`]);
+  });
+
+  it("a signed customer.subscription.updated moves an active plan to the tier of its price, and a replay changes nothing (issue #81)", async () => {
+    process.env.STRIPE_PRICE_GROWTH = GROWTH_PRICE;
+    expect(await deliver(checkoutCompleted())).toBe(200);
+    expect((await loadSubscription(SLUG)).tier).toBe("foundation");
+    expect(await deliver(subscriptionUpdated())).toBe(200);
+    const moved = await loadSubscription(SLUG);
+    expect(moved.state).toBe("active");
+    expect(moved.tier).toBe("growth");
+    expect(moved.processedEventKeys).toContain("stripe_event:evt_test_updated");
+    expect(await deliver(subscriptionUpdated())).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(moved);
   });
 
   it("the full path: claimed, active, past_due, active again on a paid invoice, then canceled", async () => {

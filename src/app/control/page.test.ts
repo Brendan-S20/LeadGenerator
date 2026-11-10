@@ -30,6 +30,7 @@ import {
   TIER_LINEUPS,
   TIER_SUMMARIES,
   PRICING_PAGE,
+  pricingFaq,
   pricingPageLines,
   tierButtonLabel,
   tierLineup,
@@ -395,7 +396,7 @@ describe("item 7: the tier ladder", () => {
       const feature = Object.values(TIER_LINEUPS).flatMap((l) => l.features).find((f) => f.text === row.label);
       expect(feature?.planned, row.label).toBe(true);
     }
-    for (const item of PRICING_PAGE.faq) expect(html).toContain(item.q);
+    for (const item of pricingFaq()) expect(html).toContain(item.q);
     for (const item of trustItems()) expect(html).toContain(item);
   });
 
@@ -845,6 +846,19 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(answer).not.toMatch(/when we open|that is the plan/i);
   });
 
+  it("the Coming soon question renders exactly when a card or cell shows the tag (issue #72)", () => {
+    const qs = (c: FeatureConditions) => pricingFaq(c).map((f) => f.q);
+    expect(qs(ALL_CONDITIONS_MET)).not.toContain("What does Coming soon mean?");
+    expect(compareHtml(ALL_CONDITIONS_MET)).not.toMatch(/coming soon/i);
+    // A conditional line that turns off takes the tag, and the question that explains it comes back.
+    const off = { ...ALL_CONDITIONS_MET, fact_confirm: false };
+    expect(qs(off)).toContain("What does Coming soon mean?");
+    expect(compareHtml(off)).toContain("What does Coming soon mean?");
+    // Every other question always renders, in order.
+    const others = PRICING_PAGE.faq.map((f) => f.q).filter((q) => !/^What does .+ mean\?$/.test(q));
+    expect(qs(ALL_CONDITIONS_MET)).toEqual(others);
+  });
+
   it("the pricing questions explain every tag the page renders", async () => {
     const html = await landing();
     const tags = [...html.matchAll(/<span class="planned-tag[^"]*">([^<]+)<\/span>/g)].map((m) => m[1] as string);
@@ -852,6 +866,9 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     // today's flags no line on the landing is tagged at all.
     expect(new Set(tags)).toEqual(new Set());
     for (const tag of new Set(tags)) expect(PRICING_PAGE.faq.map((f) => f.q)).toContain(`What does ${tag} mean?`);
+    // Issue #72: with nothing tagged, no "What does <tag> mean?" question renders either.
+    expect(html).not.toContain("What does Coming soon mean?");
+    expect(html).not.toContain("What does Planned mean?");
     const comingSoon = PRICING_PAGE.faq.find((f) => f.q === "What does Coming soon mean?")!;
     // Issue #129: the answer must not say every item on a buyable plan is included now. It still explains
     // the tag a conditional line takes if its switch turns off (fact_confirm).

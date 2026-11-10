@@ -5,6 +5,7 @@ import {
   FEATURE_TAG_LABELS,
   openStatusLabel,
   PRICING_PAGE,
+  pricingFaq,
   type CompareCell,
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
@@ -76,7 +77,7 @@ export function PricingCompare({
       <div className="pc-faq">
         <h3 className="np-h2 pc-heading">{PRICING_PAGE.faqHeading}</h3>
         <div className="pc-faq-list">
-          {PRICING_PAGE.faq.map((item) => (
+          {pricingFaq(conditions).map((item) => (
             <details key={item.q} className="pc-faq-item">
               <summary>
                 <span className="pc-faq-q">{item.q}</span>

@@ -117,6 +117,37 @@ describe("review sync and the purge (issue #64, INV-6)", () => {
     expect((await store.connections(SLUG))[0]).toMatchObject({ snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null });
   });
 
+  it("a disconnect that lands while Google is answering caches nothing for the revoked connection", async () => {
+    const { store, connection, gbp } = await connected();
+    const racing = {
+      ...gbp,
+      listReviews: async (ref: Parameters<typeof gbp.listReviews>[0]) => {
+        const page = await gbp.listReviews(ref);
+        await store.revokeGrants(SLUG, ["profile_info", "site_reviews"], NOW);
+        await store.revokeConnection(connection.id, NOW);
+        return page;
+      },
+    } as typeof gbp;
+    expect(await syncReviews(connection, { enabled: true, store, gbp: racing, now: () => NOW })).toEqual({ status: "refused", reason: "revoked" });
+    expect(await store.reviews(connection.id)).toEqual([]);
+    expect((await store.connections(SLUG))[0]).toMatchObject({ lastSyncedAt: null, snapshotFetchedAt: null, mapsUri: null, newReviewUri: null });
+  });
+
+  it("a site_reviews grant revoked while Google is answering caches nothing", async () => {
+    const { store, connection, gbp } = await connected();
+    const racing = {
+      ...gbp,
+      listReviews: async (ref: Parameters<typeof gbp.listReviews>[0]) => {
+        const page = await gbp.listReviews(ref);
+        await store.revokeGrants(SLUG, ["site_reviews"], NOW);
+        return page;
+      },
+    } as typeof gbp;
+    expect(await syncReviews(connection, { enabled: true, store, gbp: racing, now: () => NOW })).toEqual({ status: "refused", reason: "no_consent" });
+    expect(await store.reviews(connection.id)).toEqual([]);
+    expect((await store.connections(SLUG))[0]).toMatchObject({ snapshotFetchedAt: null });
+  });
+
   it("refuses with the flag off, or without the site_reviews grant; a Google reviews grant does not stand in", async () => {
     const { store, connection, gbp } = await connected();
     expect(await syncReviews(connection, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });

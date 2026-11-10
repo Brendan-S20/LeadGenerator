@@ -10,6 +10,7 @@ import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal,
 import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
 import TermsPage from "../terms/page";
+import { SMS_LINES } from "@/app/_lib/legal/tenant";
 
 /**
  * docs/03, ruling 2026-09-29 (sprint kk), PV1 to PV10 and TM1 to TM11: the
@@ -61,6 +62,22 @@ describe("the legal pages are published from final files", () => {
       expect(html).not.toMatch(new RegExp("law" + "yer|legal " + "review", "i"));
       expect(html).not.toContain("7 business days");
     }
+  });
+
+  it("the rendered /privacy and /terms carry the texts and calls sections, not only the markdown (issue #74)", () => {
+    // tenant.test.ts checks the files; this checks what is served, so a section moved inside a
+    // conditional block cannot drop off the live page while every file check still passes.
+    const amp = (line: string) => line.replace(/&/g, "&amp;");
+    const privacy = renderToStaticMarkup(createElement(PrivacyPage));
+    const terms = renderToStaticMarkup(createElement(TermsPage));
+    expect(privacy).toContain("Texts and calls");
+    expect(privacy).toContain("Twilio");
+    expect(privacy).toContain("We never share your mobile number, or your agreement to get texts, with any other company or affiliate for its marketing or promotions.");
+    expect(terms).toContain("14. Texts and calls");
+    for (const html of [privacy, terms]) {
+      for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.HELP_STOP, SMS_LINES.RATES]) expect(html).toContain(amp(line));
+    }
+    expect(terms).toContain(SMS_LINES.CARRIERS);
   });
 
   it("with a flag flipped early, a draft still 404s when it carries brackets and draft markers", () => {
