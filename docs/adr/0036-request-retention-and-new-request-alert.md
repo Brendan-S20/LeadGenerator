@@ -45,3 +45,12 @@ waitlist has to stop taking requests once /start does.
   deleted at 180 days. Their account and site are unaffected.
 - Turning on `START_FORM_LIVE` still waits on Brendan confirming that support@customerready.app
   receives mail.
+
+## Follow-up 2026-11-10: the flag is on
+- Brendan confirmed in writing that support@customerready.app receives mail, his exact words
+  (Nov 10 2026, 7:47 AM ET): "Yes, turn on /start; support@customerready.app gets mail". That
+  meets the last condition in Consequences above.
+- `START_FORM_LIVE` was turned on in the commit that adds this note, 2026-11-10. With it on, band 18
+  links to /start in the lines already approved (issue #53), and `POST /api/interest` answers 410
+  before it reads anything (`src/app/api/interest/retired.test.ts`).
+- Unchanged: `GBP_ENABLED` and `DIRECTORY_LIVE` stay false. No price, billing or legal text changed.

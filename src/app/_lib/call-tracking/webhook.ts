@@ -1,6 +1,6 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { loadProspect } from "@/app/_lib/sites/store";
-import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
+import type { CallRow, CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import {
   emptyTwiml,
   forwardTwiml,
@@ -57,6 +57,14 @@ export interface WebhookDeps {
   readonly now?: () => Date;
   /** Issue #68. Absent, or with `live` false, no owner alert is considered and Growth gets no tracked forward. */
   readonly sms?: GrowthSmsDeps;
+  /**
+   * Issue #12: called when a dial ends, with the merged call row and its
+   * number. It may answer with TwiML that offers a missed caller a text;
+   * null (or a throw) keeps the hangup. Absent, nothing changes from #11.
+   */
+  readonly onDialEnded?: (call: CallRow, number: TrackingNumberRow) => Promise<string | null>;
+  /** Issue #12: a subaccount's auth token, for numbers bought in a client subaccount. Absent, those deliveries are refused. */
+  readonly subaccountToken?: (accountSid: string) => string | null;
 }
 
 export interface WebhookAnswer {
@@ -84,28 +92,34 @@ export async function handleTwilioWebhook(
   if (!deps.origin) return plain(403, "Forbidden");
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
   const url = `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`;
-  const token = webhookAuthToken(field("AccountSid"), deps.env);
+  const token = webhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
   const check = verifyTwilioSignature({ url, params: req.params, header: req.signature, token });
   if (!check.ok) return plain(403, "Forbidden");
 
   const store = deps.store();
   const callSid = field("CallSid");
+  // The voice delivery's number once read, so any later failure still forwards the caller.
+  let known: TrackingNumberRow | null = null;
+  let knownPhone: string | null = null;
   try {
     if (event === "voice") {
       const to = field("To");
       const number = isE164(to) ? await store.numberByE164(to) : null;
-      if (!number || !callSid) return xml(rejectTwiml());
+      if (!number) return xml(rejectTwiml());
+      known = number;
+      const from = field("From");
       const [plan, ownerPhone] = await Promise.all([
         (deps.subscription ?? loadSubscription)(number.slug).catch(() => null),
         (deps.ownerPhone ?? defaultOwnerPhone)(number.slug).catch(() => null),
       ]);
-      if (!plan || !trackingNumberAllows(plan, deps.live, sms !== null)) {
-        // Downgraded, canceled, or unreadable: still put the caller through, untracked.
-        return xml(passThroughForward(number, { from: field("From"), ownerPhone }));
+      knownPhone = ownerPhone;
+      // Downgraded, canceled, unreadable, or a delivery with no call SID:
+      // still put the caller through, untracked (#154's shared pass-through).
+      if (!callSid || !plan || !trackingNumberAllows(plan, deps.live, sms !== null)) {
+        return xml(passThroughForward(number, { from, ownerPhone }));
       }
       // A failed log write still forwards: the caller reaching the owner matters more than the row.
       await store.recordCallStart(number, { providerCallSid: callSid, caller: field("From"), at: (deps.now ?? (() => new Date()))() }).catch(() => null);
-      const from = field("From");
       const callerId: E164 = number.callerIdMode === "caller" && isE164(from) ? from : (number.e164 as E164);
       return xml(
         forwardTwiml({
@@ -127,11 +141,15 @@ export async function handleTwilioWebhook(
         recorded: field("RecordingSid") !== null,
       });
       if (sms && row) await alertOnMissedCall(row, sms).catch(() => null);
-      // TODO(#158): Growth's missed-call "press 1" text is #158's, not #68's
-      // (product decision on PR #157). Once #158 lands, call its exported
-      // `onDialEnded(call, number, deps)` from `@/app/_lib/sms/webhook` here,
-      // answer with the TwiML it returns, and widen its `smsAllows` gate to
-      // Growth. Do not rebuild the prompt, the keypress consent or the send.
+      // Issue #12's missed-call offer. #68 (PR #157) calls its owner alert (`alertOnMissedCall`) beside this, on the same row.
+      if (row && deps.onDialEnded) {
+        const to = field("To");
+        const number = isE164(to) ? await store.numberByE164(to).catch(() => null) : null;
+        const offer = number && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
+        if (offer) return xml(offer);
+      }
+      // TODO(#68): Growth's press-1 offer is #158's `onDialEnded`; to give it to Growth, widen
+      // #158's `smsAllows` gate. Do not rebuild the prompt, the keypress consent or the send here.
       return xml(hangupTwiml());
     }
     // amd: the owner's leg reports with its own CallSid; ParentCallSid is the caller's call we logged.
@@ -142,9 +160,17 @@ export async function handleTwilioWebhook(
     }
     return xml(emptyTwiml());
   } catch {
-    // The number could not be read, so there is nowhere to forward: reject the
-    // call rather than leave the caller on Twilio's error message. A callback
-    // that fails to write answers empty; the row keeps its last status.
-    return xml(event === "voice" ? rejectTwiml() : emptyTwiml());
+    // A voice delivery whose number was read is forwarded plainly, whatever
+    // failed after. Only when the number itself could not be read is there
+    // nowhere to forward, and the call is rejected rather than left on
+    // Twilio's error message. A callback that fails to write answers empty;
+    // the row keeps its last status.
+    if (event !== "voice") return xml(emptyTwiml());
+    if (!known) return xml(rejectTwiml());
+    try {
+      return xml(passThroughForward(known, { from: field("From"), ownerPhone: knownPhone }));
+    } catch {
+      return xml(rejectTwiml());
+    }
   }
 }

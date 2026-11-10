@@ -101,6 +101,19 @@ describe("handleTwilioWebhook: a call", () => {
     expect(stray.body).toContain("<Reject/>");
   });
 
+  it("also forwards untracked when the delivery has no call SID, or a step after the number lookup fails (#12, PR #158)", async () => {
+    const s = await setup();
+    const noSid = signed("voice", { To: (await s.store.activeNumber("alpha", "site"))!.e164, From: "+12485550111" });
+    const a = await handleTwilioWebhook("voice", noSid, s.deps);
+    expect(a.body).toContain("<Number>+16165550134</Number></Dial>");
+    expect(a.body).not.toContain("<Reject/>");
+    // A step after the number lookup throws outright (not a rejected promise): the catch still forwards.
+    const b = await handleTwilioWebhook("voice", voice(), { ...s.deps, subscription: () => { throw new Error("sync"); } });
+    expect(b.body).toContain("<Number>+16165550134</Number></Dial>");
+    expect(b.body).not.toMatch(/record=|<Say>|machineDetection|action=/);
+    expect(s.store.callRows).toEqual([]);
+  });
+
   it("the dial and machine detection callbacks finish the row: answered, voicemail, missed", async () => {
     const s = await setup();
     for (const n of [1, 2, 3]) await handleTwilioWebhook("voice", voice(n), s.deps);

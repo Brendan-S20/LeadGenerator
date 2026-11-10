@@ -33,6 +33,7 @@ function refusingStore(): CallTrackingStore {
     recordCallStart: refuse,
     applyCallEvent: refuse,
     calls: refuse,
+    releaseNumber: refuse,
   };
 }
 

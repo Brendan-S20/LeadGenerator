@@ -78,6 +78,11 @@ import { ownerAlertsView } from "@/app/_lib/growth-sms/owner";
 import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { OwnerAlertsSection, ownerAlertsMessage } from "./owner-alerts";
 import { alertsOffAction, alertsOnAction, growthNumberAction } from "./owner-alerts-actions";
+import { smsAllows } from "@/app/_lib/sms/gate";
+import { ownerSmsView } from "@/app/_lib/sms/owner";
+import { smsStore } from "@/app/_lib/sms/wiring";
+import { SmsSection, smsMessage } from "./sms";
+import { smsReplyAction, smsTemplateAction, smsTemplateOffAction } from "./sms-actions";
 import { ownerReplyView } from "@/app/_lib/review-replies/owner";
 import { replyMessage } from "@/app/_lib/review-replies/copy";
 import { ReviewRepliesSection } from "./review-replies";
@@ -105,7 +110,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -232,6 +237,10 @@ export default async function AccountPage({
   // Issue #68: text alerts, Growth and Command, hidden while GROWTH_SMS_ALERTS_LIVE is false; reads nothing then.
   const alertsView = growthSmsAllows(subscription)
     ? await ownerAlertsView(session.slug, subscription, { businessName, phone: prospect?.facts.phone ?? null }, { ...growthSmsDeps(), numbers: callTrackingStore() }).catch(() => null)
+    : null;
+  // Issue #12: texting, Command only, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
+  const smsView = smsAllows(subscription)
+    ? await ownerSmsView({ slug: session.slug, subscription, businessName, timeZone }, { sms: smsStore(), calls: callTrackingStore(), live: true }).catch(() => null)
     : null;
   // Finding 4 on PR #147, the manager model: hidden while GBP_ENABLED is false; reads nothing then.
   const gbpView = await ownerManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail() }).catch(
@@ -381,6 +390,14 @@ export default async function AccountPage({
             offAction={alertsOffAction}
             numberAction={growthNumberAction}
             message={ownerAlertsMessage(q.alerts)}
+          />
+          <SmsSection
+            view={smsView}
+            timeZone={timeZone}
+            replyAction={smsReplyAction}
+            templateAction={smsTemplateAction}
+            templateOffAction={smsTemplateOffAction}
+            message={smsMessage(q.texts)}
           />
           <DirectorySection
             view={directoryView}

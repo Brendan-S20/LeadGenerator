@@ -52,14 +52,26 @@ export function verifyTwilioSignature(args: {
 }
 
 /**
- * The auth token that signs a delivery for `accountSid`. Today only the main
- * account: TWILIO_AUTH_TOKEN, when the delivery's AccountSid is
- * TWILIO_ACCOUNT_SID. Any other account (a #12 subaccount) has no token yet,
- * so its deliveries are refused until #12 adds the lookup here.
+ * The auth token that signs a delivery for `accountSid`. The main account:
+ * TWILIO_AUTH_TOKEN, when the delivery's AccountSid is TWILIO_ACCOUNT_SID.
+ *
+ * Issue #12: a client's number lives in its own subaccount, and Twilio signs
+ * that subaccount's deliveries with the subaccount's own token. No such token
+ * is stored anywhere in this build, so `subaccountToken` is the one place a
+ * later change looks one up (from a secret store, never the repo or the
+ * database in clear). Absent, or answering null, any other account's
+ * delivery has no token and is refused: fail closed.
  */
-export function webhookAuthToken(accountSid: string | null, env: Readonly<Record<string, string | undefined>> = process.env): string | null {
+export function webhookAuthToken(
+  accountSid: string | null,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  subaccountToken?: (accountSid: string) => string | null,
+): string | null {
   const main = env.TWILIO_ACCOUNT_SID;
   const token = env.TWILIO_AUTH_TOKEN;
-  if (!main || !token || !accountSid) return null;
-  return accountSid === main ? token : null;
+  if (!accountSid) return null;
+  if (main && token && accountSid === main) return token;
+  if (!subaccountToken || !/^AC[0-9a-f]{32}$/.test(accountSid)) return null;
+  const sub = subaccountToken(accountSid);
+  return typeof sub === "string" && sub.length >= 16 ? sub : null;
 }

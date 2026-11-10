@@ -4,6 +4,11 @@ import { GbpError } from "./errors";
 /**
  * Refresh tokens at rest (issue #64, `gbp_connections.refresh_token_enc`).
  *
+ * UNUSED since the manager model (finding 4 on PR #147): no connection
+ * stores a token, 0051 holds `refresh_token_enc` null, and
+ * `owner-token-guard.test.ts` fails if an application file calls these.
+ * Kept only until a follow-up removes it; do not set the key for it.
+ *
  * AES-256-GCM with a 32-byte key from `GBP_TOKEN_ENCRYPTION_KEY`, given as 64
  * hex characters or as base64 of 32 bytes. The key lives in Vercel, never in
  * the database or the repo. The stored form is version byte, 12-byte IV,
