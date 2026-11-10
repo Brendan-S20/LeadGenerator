@@ -13,7 +13,9 @@ import { growthSmsAllows } from "./gate";
  * business's own name, on the client's own campaign in its own subaccount.
  * No follow-up unless the customer replies (and replies are #12's inbox).
  *
- * Nothing is offered or sent to: a withheld caller, a number on the
+ * Nothing is offered or sent unless the owner turned the reply on in
+ * /account: a live `sms_instant_reply` grant (INV-1, the reply speaks in the
+ * business's name). Nor to: a withheld caller, a number on the
  * business's suppression list, a business whose own 10DLC campaign is not
  * approved, or (at send time, by carrier lookup) a landline. The keypress is
  * recorded whatever key was pressed, with the caller, the time and the
@@ -37,12 +39,21 @@ export async function missedCallPromptFor(row: CallRow, number: TrackingNumberRo
   try {
     const tenant = await deps.tenant(row.slug);
     if (!tenant || !growthSmsAllows(tenant.plan, deps.live)) return null;
+    if ((await liveReplyGrant(row.slug, deps)) === null) return null;
     if (!(await deps.seam.sender.campaignApproved(clientChannel(number)))) return null;
     if (await deps.seam.isSuppressed(row.slug, row.caller)) return null;
     return missedCallPrompt(tenant.businessName);
   } catch {
     return null;
   }
+}
+
+/** The owner's live `sms_instant_reply` grant id, or null. */
+async function liveReplyGrant(slug: string, deps: GrowthSmsDeps): Promise<string | null> {
+  const setting = await deps.store.instantReply(slug);
+  if (!setting || !setting.enabled || setting.consentGrantId === null) return null;
+  const grant = (await deps.store.grants(slug)).find((g) => g.id === setting.consentGrantId);
+  return grant && grant.class === "sms_instant_reply" && grant.revokedAt === null ? grant.id : null;
 }
 
 export type KeypressOutcome =
@@ -74,8 +85,10 @@ export async function handleKeypress(
   });
   if (press.duplicate) return { kind: "duplicate" };
   const keypress = press.row;
+  const grantId = await liveReplyGrant(number.slug, deps);
   const settle = async (outcome: { status: "skipped"; skipReason: ReplySkipReason } | { status: "sent"; sid: string } | { status: "failed" }): Promise<KeypressOutcome> => {
     const { row } = await deps.store.recordReply(number.slug, keypress.id, {
+      consentGrantId: grantId,
       status: outcome.status,
       skipReason: outcome.status === "skipped" ? outcome.skipReason : null,
       providerMessageSid: outcome.status === "sent" ? outcome.sid : null,
@@ -85,6 +98,7 @@ export async function handleKeypress(
   };
 
   if (!keypress.consented) return settle({ status: "skipped", skipReason: "no_keypress" });
+  if (grantId === null) return settle({ status: "skipped", skipReason: "no_owner_grant" });
   const caller = keypress.caller;
   if (!isE164(caller)) return settle({ status: "skipped", skipReason: "no_caller" });
   const channel = clientChannel(number);

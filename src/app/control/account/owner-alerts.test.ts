@@ -9,7 +9,7 @@ import { provisionSiteNumber } from "@/app/_lib/call-tracking/owner";
 import { OWNER_PHONE, world } from "@/app/_lib/call-tracking/testing";
 
 const noop = async () => {};
-const actions = { onAction: noop, offAction: noop, numberAction: noop };
+const actions = { onAction: noop, offAction: noop, numberAction: noop, replyOnAction: noop, replyOffAction: noop };
 const TZ = "America/Detroit";
 const GROWTH = { state: "active", tier: "growth" } as const;
 const owner = { businessName: BUSINESS, phone: OWNER_PHONE };
@@ -29,6 +29,7 @@ describe("OwnerAlertsSection", () => {
     expect(html).toContain('name="mobile"');
     expect(html).toMatch(/<input type="checkbox" required="" name="agree" value="yes"\/>/);
     expect(html).not.toMatch(/checked/);
+    expect(html).toContain("This needs your tracking number first.");
     expect(html).toContain(ownerOptInStatement(BUSINESS).replace(/&/g, "&amp;"));
     expect(html).toContain("Turn on text alerts");
     expect(html).not.toMatch(TELLS);
@@ -54,6 +55,21 @@ describe("OwnerAlertsSection", () => {
     expect(html).not.toMatch(/Call log|calls-table|CSV/);
     const command = await ownerAlertsView("alpha", { state: "active", tier: "command" }, owner, { ...w.deps, numbers: ct.store });
     expect(command).toMatchObject({ kind: "ready", growthNumber: null });
+  });
+
+  it("the missed-call reply has its own unticked box quoting the reply, and an off button once on", async () => {
+    const w = smsWorld();
+    const ct = world();
+    await provisionSiteNumber("alpha", GROWTH, { phone: OWNER_PHONE }, { ...ct.deps, growthLive: true });
+    const off = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, { ...w.deps, numbers: ct.store }), timeZone: TZ, ...actions }));
+    expect(off).toContain("Text my callers back.");
+    expect(off).toContain("Alpha Plumbing: Sorry we missed your call.");
+    expect(off).toContain("Turn on missed-call texts");
+    expect(off.match(/type="checkbox"/g)).toHaveLength(2);
+    const { replyOn } = await import("@/app/_lib/growth-sms/testing");
+    await replyOn(w);
+    const on = renderToStaticMarkup(h(OwnerAlertsSection, { view: await ownerAlertsView("alpha", GROWTH, owner, { ...w.deps, numbers: ct.store }), timeZone: TZ, ...actions }));
+    expect(on).toContain("Turn off missed-call texts");
   });
 
   it("messages come from fixed copy only", () => {

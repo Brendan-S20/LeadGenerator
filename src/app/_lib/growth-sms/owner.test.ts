@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { OWNER_ALERTS_CLASS, OPT_IN_ACTION, OPT_OUT_ACTION } from "@/lib/providers/db/growth-sms";
 import { OWNER_HELP_REPLY, ownerOptInStatement, versionOf } from "./copy";
-import { applyOwnerKeyword, optInOwnerAlerts, optOutOwnerAlerts, ownerAlertsView, ownerKeyword } from "./owner";
+import { applyOwnerKeyword, optInOwnerAlerts, optOutOwnerAlerts, ownerAlertsView, ownerKeyword, turnInstantReplyOff, turnInstantReplyOn } from "./owner";
 import { BUSINESS, OWNER_MOBILE, TZ, optedIn, smsWorld } from "./testing";
 
 const GROWTH = { state: "active", tier: "growth" } as const;
@@ -134,5 +134,35 @@ describe("STOP, START and HELP from the owner's phone (routed by #12)", () => {
     expect(ownerKeyword("START")).toBe("start");
     expect(ownerKeyword("help")).toBe("help");
     expect(ownerKeyword("stop calling me")).toBeNull();
+  });
+});
+
+describe("the missed-call reply toggle (INV-1: the reply speaks in the business's name)", () => {
+  const on = (over: Partial<Parameters<typeof turnInstantReplyOn>[2]> = {}) => ({ agreed: true, businessName: BUSINESS, trackingE164: "+16165550100", by: "owner:acct_1", ip: "203.0.113.9", ...over });
+
+  it("writes an sms_instant_reply grant whose evidence quotes the reply, and its action_log row", async () => {
+    const w = smsWorld();
+    expect(await turnInstantReplyOn("alpha", GROWTH, on(), w.deps)).toBe("reply_on");
+    const grant = (await w.store.grants("alpha")).find((g) => g.class === "sms_instant_reply")!;
+    expect(grant.evidence).toContain('"Alpha Plumbing: Sorry we missed your call. Reply here with what you need, or call us at (616) 555-0100.');
+    expect((await w.store.actions("alpha")).at(-1)).toMatchObject({ action: "instant_reply.on", consentGrantId: grant.id });
+    expect(await w.store.instantReply("alpha")).toMatchObject({ enabled: true, consentGrantId: grant.id, consentIp: "203.0.113.9", consentVersion: versionOf(grant.evidence) });
+  });
+
+  it("refuses an unticked box, no tracking number, the flag off and other plans", async () => {
+    const w = smsWorld();
+    expect(await turnInstantReplyOn("alpha", GROWTH, on({ agreed: false }), w.deps)).toBe("agree");
+    expect(await turnInstantReplyOn("alpha", GROWTH, on({ trackingE164: null }), w.deps)).toBe("no_phone");
+    expect(await turnInstantReplyOn("alpha", GROWTH, on(), { ...w.deps, live: false })).toBe("off");
+    expect(await turnInstantReplyOn("alpha", { state: "active", tier: "foundation" }, on(), w.deps)).toBe("off");
+    expect(await w.store.grants("alpha")).toEqual([]);
+  });
+
+  it("off revokes the grant whatever the flag says", async () => {
+    const w = smsWorld();
+    await turnInstantReplyOn("alpha", GROWTH, on(), w.deps);
+    expect(await turnInstantReplyOff("alpha", { by: "owner:acct_1" }, { ...w.deps, live: false } as never)).toBe("reply_off");
+    expect(await w.store.instantReply("alpha")).toMatchObject({ enabled: false, consentGrantId: null });
+    expect((await w.store.grants("alpha"))[0]!.revokedAt).not.toBeNull();
   });
 });

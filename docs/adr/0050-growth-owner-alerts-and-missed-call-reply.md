@@ -39,6 +39,14 @@ in its own subaccount. #12 builds all of the sending stack in parallel; #68 must
    grant with the new method `sms_keyword`, allowed only for this class. The caller's keypress is
    not a `consent_grants` row (that table is the owner's consent to us); it is
    `missed_call_keypresses`, with the prompt's version, and only "1" consents.
+   The reply itself goes out in the business's name, so it is an act on the owner's behalf
+   (INV-1): the owner turns it on in /account with its own unticked box, writing a grant of the
+   class `sms_instant_reply` whose evidence quotes the reply word for word. Without a live grant
+   no caller hears the prompt and no reply sends; every sent reply names the grant. Added after
+   the compliance officer's review of this PR (finding 1).
+7. **Consent evidence restricts deletion.** The settings, keypress and reply tables are
+   `on delete restrict` from tenants, as `consent_grants` is, so a tenant purge cannot take
+   consent records with it.
 5. **Growth gets a number through #11's code.** `trackingNumberAllows` admits Growth when both
    flags are on: the number, its forward and its site swap. The call log, report and recording
    stay Command only (`callTrackingAllows`).

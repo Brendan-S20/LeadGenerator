@@ -66,11 +66,23 @@ export const START_EVIDENCE = "START received by text from the registered mobile
  * hearing the same words shares one version.
  */
 export const MISSED_CALL_PROMPT_TEMPLATE =
-  "Sorry we missed your call. To get a text back from {business} at this number, press 1. Message and data rates may apply.";
+  "Sorry we missed your call. Press 1 to get one text from {business} at this number. Message and data rates may apply. Reply STOP to opt out.";
 export const MISSED_CALL_PROMPT_VERSION = versionOf(MISSED_CALL_PROMPT_TEMPLATE);
 export function missedCallPrompt(businessName: string): string {
   return MISSED_CALL_PROMPT_TEMPLATE.replace("{business}", businessName);
 }
+/**
+ * The owner's consent to the reply going out in the business's name. Stored
+ * verbatim as the `sms_instant_reply` grant's evidence; it quotes the reply.
+ */
+export function instantReplyStatement(businessName: string, trackingPhone: string): string {
+  return (
+    `Text my callers back. When a call to my tracking number is not answered, the caller can press 1 to get one text from ${businessName}: ` +
+    `"${instantReplyText({ businessName, businessPhone: trackingPhone })}" ` +
+    "No other texts go to the caller unless they reply. I can turn this off at any time from my account."
+  );
+}
+
 export const KEYPRESS_THANKS = "Thanks. We will text you shortly. Goodbye.";
 
 /** The one instant reply, word for word from issue #68. */
@@ -85,7 +97,14 @@ export function instantReplyText(args: { businessName: string; businessPhone: st
 
 export const ALERTS_HEADING = "Text alerts for new requests";
 export const ALERTS_SUBHEADING = "Alerts on your phone";
-export const ALERTS_INTRO = "Get a text on your mobile phone when a customer calls and nobody picks up. Callers who press 1 get one text back from your business.";
+export const ALERTS_INTRO = "Get a text on your mobile phone when a customer calls and nobody picks up.";
+export const REPLY_HEADING = "Text missed callers back";
+export const REPLY_OFF_LINE = "Off. Missed callers hear no offer of a text.";
+export const REPLY_ON_LINE = "On. A missed caller can press 1 to get this one text from your tracking number:";
+export const REPLY_AGREE_LABEL = "I agree to the above.";
+export const REPLY_ON_BUTTON = "Turn on missed-call texts";
+export const REPLY_OFF_BUTTON = "Turn off missed-call texts";
+export const REPLY_NEEDS_NUMBER = "This needs your tracking number first.";
 export const MOBILE_LABEL = "Your mobile number";
 export const OPT_IN_BUTTON = "Turn on text alerts";
 export const OPT_OUT_BUTTON = "Turn off text alerts";
@@ -100,7 +119,9 @@ export const GROWTH_NUMBER_RINGS = "Rings";
 export const ALERT_MESSAGES: Readonly<Record<string, string>> = {
   on: "Text alerts are on.",
   off: "Text alerts are off.",
-  agree: "Tick the box to agree before turning alerts on.",
+  agree: "Tick the box to agree before turning this on.",
+  reply_on: "Missed-call texts are on.",
+  reply_off: "Missed-call texts are off.",
   mobile: "Enter a US mobile number, area code first.",
   provisioned: "Your tracking number is ready.",
   exists: "You already have a tracking number.",

@@ -60,15 +60,33 @@ describe("memoryGrowthSms", () => {
     const first = await s.recordKeypress(press);
     expect(first.row.consented).toBe(true);
     expect((await s.recordKeypress({ ...press, digits: "2" })).duplicate).toBe(true);
-    await expect(s.recordReply("beta", first.row.id, { status: "skipped", skipReason: "landline", providerMessageSid: null, at })).rejects.toMatchObject({ kind: "not_found" });
-    const reply = await s.recordReply("alpha", first.row.id, { status: "sent", skipReason: null, providerMessageSid: `SM${"3".repeat(32)}`, at });
+    await expect(s.recordReply("beta", first.row.id, { consentGrantId: null, status: "skipped", skipReason: "landline", providerMessageSid: null, at })).rejects.toMatchObject({ kind: "not_found" });
+    const reply = await s.recordReply("alpha", first.row.id, { consentGrantId: "g1", status: "sent", skipReason: null, providerMessageSid: `SM${"3".repeat(32)}`, at });
     expect(reply.row.billable).toBe(true);
-    expect((await s.recordReply("alpha", first.row.id, { status: "sent", skipReason: null, providerMessageSid: `SM${"4".repeat(32)}`, at })).duplicate).toBe(true);
+    expect((await s.recordReply("alpha", first.row.id, { consentGrantId: "g1", status: "sent", skipReason: null, providerMessageSid: `SM${"4".repeat(32)}`, at })).duplicate).toBe(true);
+  });
+
+  it("never records a sent reply without the owner's grant", async () => {
+    const s = memoryGrowthSms();
+    const { row } = await s.recordKeypress({ slug: "alpha", trackingNumberId: "n1", providerCallSid: `CA${"7".repeat(32)}`, caller: null, digits: "1", promptVersion: V, at });
+    await expect(s.recordReply("alpha", row.id, { consentGrantId: null, status: "sent", skipReason: null, providerMessageSid: `SM${"8".repeat(32)}`, at })).rejects.toMatchObject({ kind: "constraint" });
+  });
+
+  it("the reply toggle writes its own sms_instant_reply grant and log rows, and off revokes it", async () => {
+    const s = memoryGrowthSms();
+    const on = await s.enableInstantReply("alpha", { by: "owner:1", evidence: "words", version: V, ip: null, at });
+    expect(on.grant.class).toBe("sms_instant_reply");
+    expect(on.action).toMatchObject({ class: "sms_instant_reply", action: "instant_reply.on", consentGrantId: on.grant.id });
+    await expect(s.enableInstantReply("alpha", { by: "owner:1", evidence: "words", version: V, ip: null, at })).rejects.toMatchObject({ kind: "conflict" });
+    const off = await s.disableInstantReply("alpha", { by: "owner:1", at });
+    expect(off?.action).toMatchObject({ action: "instant_reply.off", consentGrantId: on.grant.id });
+    expect((await s.grants("alpha"))[0]!.revokedAt).not.toBeNull();
+    expect(await s.disableInstantReply("alpha", { by: "owner:1", at })).toBeNull();
   });
 
   it("never records a sent reply for a keypress that was not 1", async () => {
     const s = memoryGrowthSms();
     const { row } = await s.recordKeypress({ slug: "alpha", trackingNumberId: "n1", providerCallSid: `CA${"5".repeat(32)}`, caller: null, digits: "9", promptVersion: V, at });
-    await expect(s.recordReply("alpha", row.id, { status: "sent", skipReason: null, providerMessageSid: `SM${"6".repeat(32)}`, at })).rejects.toMatchObject({ kind: "constraint" });
+    await expect(s.recordReply("alpha", row.id, { consentGrantId: "g1", status: "sent", skipReason: null, providerMessageSid: `SM${"6".repeat(32)}`, at })).rejects.toMatchObject({ kind: "constraint" });
   });
 });

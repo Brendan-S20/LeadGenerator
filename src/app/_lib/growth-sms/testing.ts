@@ -72,3 +72,10 @@ export async function optedIn(w: ReturnType<typeof smsWorld>, slug = "alpha", mo
   // The confirmation is not a request alert; tests count alerts after it.
   w.sender.sent.length = 0;
 }
+
+/** Turns the missed-call reply on for `alpha` the way /account does. */
+export async function replyOn(w: ReturnType<typeof smsWorld>, slug = "alpha", tracking = "+16165550100") {
+  const { turnInstantReplyOn } = await import("./owner");
+  const out = await turnInstantReplyOn(slug, { state: "active", tier: "growth" }, { agreed: true, businessName: BUSINESS, trackingE164: tracking, by: "owner:acct_1", ip: "203.0.113.9" }, w.deps);
+  if (out !== "reply_on") throw new Error(`reply on failed: ${out}`);
+}

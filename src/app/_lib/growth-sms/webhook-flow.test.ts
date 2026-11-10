@@ -4,7 +4,8 @@ import { provisionSiteNumber } from "@/app/_lib/call-tracking/owner";
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { ENV, GROWTH, ORIGIN, OWNER_PHONE, callSid, signed, world } from "@/app/_lib/call-tracking/testing";
 import { MISSED_CALL_PROMPT_VERSION } from "./copy";
-import { BUSINESS, OWNER_MOBILE, optedIn, smsWorld } from "./testing";
+import { BUSINESS, OWNER_MOBILE, optedIn, replyOn, smsWorld } from "./testing";
+import { turnInstantReplyOff } from "./owner";
 
 /**
  * Issue #68 acceptance, mocked end to end through the call webhooks: a
@@ -18,9 +19,10 @@ import { BUSINESS, OWNER_MOBILE, optedIn, smsWorld } from "./testing";
 const TRACKING = "+16165550100";
 const CALLER = "+12485550111";
 
-async function setup(opts: Parameters<typeof smsWorld>[0] = {}) {
+async function setup(opts: Parameters<typeof smsWorld>[0] & { reply?: boolean } = {}) {
   const w = world();
   const s = smsWorld(opts);
+  if (opts.reply !== false) await replyOn(s);
   const plan = opts.plan ?? GROWTH;
   const provisioned = await provisionSiteNumber("alpha", plan as never, { phone: OWNER_PHONE }, { ...w.deps, growthLive: true });
   const deps: WebhookDeps = {
@@ -131,7 +133,8 @@ describe("missed call: instant reply", () => {
     const out = await missedCall(s, 1);
     expect(out.body).toContain(`<Gather input="dtmf" numDigits="1"`);
     expect(out.body).toContain(`action="${ORIGIN}/api/telephony/twilio/gather"`);
-    expect(out.body).toContain(`To get a text back from ${BUSINESS} at this number, press 1.`);
+    expect(out.body).toContain(`Press 1 to get one text from ${BUSINESS} at this number.`);
+    expect(out.body).toContain("Reply STOP to opt out.");
 
     const pressed = await handleTwilioWebhook("gather", gather(1, "1"), s.deps);
     expect(pressed.body).toContain("<Say>Thanks.");
@@ -146,8 +149,24 @@ describe("missed call: instant reply", () => {
 
     const [press] = await s.sms.store.keypresses("alpha");
     expect(press).toMatchObject({ caller: CALLER, digits: "1", consented: true, promptVersion: MISSED_CALL_PROMPT_VERSION, pressedAt: "2026-11-10T15:00:00.000Z" });
-    expect(await s.sms.store.replies("alpha")).toMatchObject([{ status: "sent", billable: true }]);
+    const grant = (await s.sms.store.instantReply("alpha"))!.consentGrantId;
+    expect(await s.sms.store.replies("alpha")).toMatchObject([{ status: "sent", billable: true, consentGrantId: grant }]);
     expect(s.sms.usage).toEqual([{ slug: "alpha", texts: 1 }]);
+  });
+
+  it("INV-1: without the owner's own reply grant, callers hear no prompt and get nothing; turning it off stops it", async () => {
+    const s = await setup({ reply: false });
+    expect((await missedCall(s, 1)).body).not.toContain("<Gather");
+    await handleTwilioWebhook("gather", gather(1, "1"), s.deps);
+    expect(s.sms.sender.sent).toEqual([]);
+    expect(await s.sms.store.replies("alpha")).toMatchObject([{ status: "skipped", skipReason: "no_owner_grant", consentGrantId: null }]);
+
+    const t = await setup();
+    expect((await missedCall(t, 1)).body).toContain("<Gather");
+    await turnInstantReplyOff("alpha", { by: "owner:acct_1" }, t.sms.deps);
+    expect((await missedCall(t, 2, "+12485550122")).body).not.toContain("<Gather");
+    await handleTwilioWebhook("gather", gather(1, "1"), t.deps);
+    expect(t.sms.sender.sent).toEqual([]);
   });
 
   it("a caller who presses another key, or nothing, gets no text; the keypress is still recorded", async () => {

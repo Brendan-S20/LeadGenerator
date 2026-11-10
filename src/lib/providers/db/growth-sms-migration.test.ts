@@ -7,6 +7,8 @@ import {
   ALERT_TRIGGERS,
   MISSED_CALL_KEYPRESSES_TABLE,
   MISSED_CALL_REPLIES_TABLE,
+  INSTANT_REPLY_SETTINGS_TABLE,
+  INSTANT_REPLY_CLASS,
   OWNER_ALERTS_CLASS,
   OWNER_ALERT_LOG_TABLE,
   OWNER_ALERT_SETTINGS_TABLE,
@@ -27,7 +29,7 @@ const SQL = readFileSync(join(DIR, "0050_growth_sms_alerts.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
-const TABLES = [OWNER_ALERT_SETTINGS_TABLE, OWNER_ALERT_LOG_TABLE, MISSED_CALL_KEYPRESSES_TABLE, MISSED_CALL_REPLIES_TABLE];
+const TABLES = [OWNER_ALERT_SETTINGS_TABLE, INSTANT_REPLY_SETTINGS_TABLE, OWNER_ALERT_LOG_TABLE, MISSED_CALL_KEYPRESSES_TABLE, MISSED_CALL_REPLIES_TABLE];
 const list = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(", ");
 
 describe("0050_growth_sms_alerts.sql", () => {
@@ -42,15 +44,16 @@ describe("0050_growth_sms_alerts.sql", () => {
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
   });
 
-  it("creates the adapter's four tables keyed by tenant, alters only consent_grants' method rule, drops nothing", () => {
+  it("creates the adapter's five tables keyed by tenant, alters only consent_grants' method rule, drops nothing", () => {
     for (const t of TABLES) expect(CODE).toMatch(new RegExp(`create table ${t} \\(`));
-    expect(CODE).not.toMatch(/alter table (?!owner_alert_settings|owner_alert_log|missed_call_keypresses|missed_call_replies|consent_grants)/);
+    expect(CODE).not.toMatch(/alter table (?!owner_alert_settings|instant_reply_settings|owner_alert_log|missed_call_keypresses|missed_call_replies|consent_grants)/);
     expect([...CODE.matchAll(/alter table consent_grants\s+(\w+ \w+ \w+)/g)].map((m) => m[1])).toEqual(["drop constraint consent_grants_method_check", "add constraint consent_grants_method_check"]);
     expect(CODE).not.toMatch(/drop table/);
   });
 
   it("its lists are the adapter's", () => {
     expect(CODE).toContain(`alter type action_class add value if not exists '${OWNER_ALERTS_CLASS}'`);
+    expect(CODE).toContain(`alter type action_class add value if not exists '${INSTANT_REPLY_CLASS}'`);
     expect(CODE).toContain(`check (method in ('publish_flow', 'portal_toggle', 'signed_agreement', 'photo_link', '${SMS_KEYWORD_METHOD}'))`);
     expect(CODE).toContain(`check (method <> '${SMS_KEYWORD_METHOD}' or class::text = '${OWNER_ALERTS_CLASS}')`);
     expect(CODE).toContain(`trigger in (${list(ALERT_TRIGGERS)})`);
@@ -71,6 +74,15 @@ describe("0050_growth_sms_alerts.sql", () => {
     expect(CODE).toMatch(/foreign key \(tracking_number_id, tenant_id\)\s+references tracking_numbers \(id, tenant_id\)/);
     expect(CODE).toMatch(/foreign key \(keypress_id, tenant_id\)\s+references missed_call_keypresses \(id, tenant_id\)/);
     expect(CODE).toContain("check (billable = (status = 'sent'))");
+    expect(CODE).toContain("check (status <> 'sent' or (provider_message_sid is not null and consent_grant_id is not null))");
+  });
+
+  it("consent evidence restricts tenant deletion instead of cascading away", () => {
+    for (const t of [OWNER_ALERT_SETTINGS_TABLE, INSTANT_REPLY_SETTINGS_TABLE, MISSED_CALL_KEYPRESSES_TABLE, MISSED_CALL_REPLIES_TABLE]) {
+      const body = new RegExp(`create table ${t} \\(([\\s\\S]*?)\\n\\);`).exec(CODE)?.[1] ?? "";
+      expect(body).toMatch(/references tenants\(id\) on delete restrict/);
+      expect(body).not.toMatch(/on delete cascade/);
+    }
   });
 
   it("every table is service_role only behind RLS with the owns_tenant policy, and no delete grant", () => {

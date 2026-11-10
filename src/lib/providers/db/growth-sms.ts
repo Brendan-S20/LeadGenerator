@@ -13,7 +13,7 @@ import { CALL_SID_SHAPE, E164_SHAPE } from "./call-tracking";
  * applies 0050. Until then the postgres backend's wiring refuses every call,
  * and the whole feature is behind GROWTH_SMS_ALERTS_LIVE, which is false.
  *
- * Consent, two kinds:
+ * Consent, three kinds:
  *
  *   owner alerts   the owner's consent to get texts from CustomerReady. A
  *                  `consent_grants` row of class `sms_owner_alerts` with the
@@ -21,6 +21,9 @@ import { CALL_SID_SHAPE, E164_SHAPE } from "./call-tracking";
  *                  opt in, opt out, STOP and START. The number, the version
  *                  hash of the words, the time and the IP sit on the
  *                  owner's settings row beside the grant.
+ *   reply on       the owner's consent to the missed-call reply, sent in the
+ *                  business's name: a grant of class `sms_instant_reply`
+ *                  and its action_log row, on and off from /account.
  *   instant reply  the caller's keypress on the missed-call prompt. One row
  *                  per call: caller, time, prompt version and the key. Not a
  *                  `consent_grants` row: that table records the owner's
@@ -36,6 +39,7 @@ export const OWNER_ALERT_SETTINGS_TABLE = "owner_alert_settings";
 export const OWNER_ALERT_LOG_TABLE = "owner_alert_log";
 export const MISSED_CALL_KEYPRESSES_TABLE = "missed_call_keypresses";
 export const MISSED_CALL_REPLIES_TABLE = "missed_call_replies";
+export const INSTANT_REPLY_SETTINGS_TABLE = "instant_reply_settings";
 
 /** The owner's consent to alert texts. Not a Google action class (the `call_recording` precedent). */
 export const OWNER_ALERTS_CLASS = "sms_owner_alerts" as const;
@@ -44,9 +48,19 @@ export const SMS_KEYWORD_METHOD = "sms_keyword" as const;
 export const OWNER_ALERT_GRANT_METHODS = ["portal_toggle", SMS_KEYWORD_METHOD] as const;
 export type OwnerAlertGrantMethod = (typeof OWNER_ALERT_GRANT_METHODS)[number];
 
+/**
+ * The owner's consent to the missed-call reply: a text sent in the business's
+ * own name, so an act on the owner's behalf (INV-1) with its own class, apart
+ * from alerts to the owner. The `site_photos` and `call_recording` precedent.
+ */
+export const INSTANT_REPLY_CLASS = "sms_instant_reply" as const;
+export type GrowthSmsClass = typeof OWNER_ALERTS_CLASS | typeof INSTANT_REPLY_CLASS;
+
 export const OPT_IN_ACTION = "owner_alerts.opt_in";
 export const OPT_OUT_ACTION = "owner_alerts.opt_out";
-export type OwnerAlertActionName = typeof OPT_IN_ACTION | typeof OPT_OUT_ACTION;
+export const REPLY_ON_ACTION = "instant_reply.on";
+export const REPLY_OFF_ACTION = "instant_reply.off";
+export type OwnerAlertActionName = typeof OPT_IN_ACTION | typeof OPT_OUT_ACTION | typeof REPLY_ON_ACTION | typeof REPLY_OFF_ACTION;
 
 /** How alerts were turned off. */
 export const STOP_VIAS = ["account", "sms_stop"] as const;
@@ -69,7 +83,7 @@ export type AlertStatus = (typeof ALERT_STATUSES)[number];
 export const ALERT_SKIP_REASONS = ["not_opted_in", "repeat_caller", "daily_cap", "campaign_not_approved"] as const;
 export type AlertSkipReason = (typeof ALERT_SKIP_REASONS)[number];
 
-export const REPLY_SKIP_REASONS = ["no_keypress", "no_caller", "campaign_not_approved", "suppressed", "landline", "lookup_failed"] as const;
+export const REPLY_SKIP_REASONS = ["no_owner_grant", "no_keypress", "no_caller", "campaign_not_approved", "suppressed", "landline", "lookup_failed"] as const;
 export type ReplySkipReason = (typeof REPLY_SKIP_REASONS)[number];
 
 export const VERSION_SHAPE = /^[0-9a-f]{64}$/;
@@ -83,7 +97,7 @@ export const TRIGGER_REF_MAX = 128;
 export interface OwnerAlertGrant {
   readonly id: string;
   readonly slug: string;
-  readonly class: typeof OWNER_ALERTS_CLASS;
+  readonly class: GrowthSmsClass;
   readonly grantedBy: string;
   readonly grantedAt: string;
   readonly method: OwnerAlertGrantMethod;
@@ -96,7 +110,7 @@ export interface OwnerAlertActionRow {
   readonly id: string;
   readonly slug: string;
   readonly consentGrantId: string;
-  readonly class: typeof OWNER_ALERTS_CLASS;
+  readonly class: GrowthSmsClass;
   readonly action: OwnerAlertActionName;
   /** The owner's mobile number the action concerned. */
   readonly target: string;
@@ -118,6 +132,18 @@ export interface OwnerAlertSetting {
   readonly consentedAt: string;
   readonly stoppedAt: string | null;
   readonly stopVia: StopVia | null;
+}
+
+/** The owner's choice to have missed callers offered one text in the business's name. */
+export interface InstantReplySetting {
+  readonly slug: string;
+  readonly enabled: boolean;
+  /** The live `sms_instant_reply` grant while on; null while off. */
+  readonly consentGrantId: string | null;
+  readonly consentVersion: string;
+  readonly consentIp: string | null;
+  readonly consentedAt: string;
+  readonly stoppedAt: string | null;
 }
 
 export interface OwnerAlertLogRow {
@@ -156,6 +182,8 @@ export interface ReplyRow {
   readonly id: string;
   readonly slug: string;
   readonly keypressId: string;
+  /** The owner's `sms_instant_reply` grant the send relied on. Required on every sent row. */
+  readonly consentGrantId: string | null;
   readonly status: SendStatus;
   readonly skipReason: ReplySkipReason | null;
   readonly providerMessageSid: string | null;
@@ -198,6 +226,7 @@ export interface NewKeypress {
 }
 
 export interface NewReply {
+  readonly consentGrantId: string | null;
   readonly status: SendStatus;
   readonly skipReason: ReplySkipReason | null;
   readonly providerMessageSid: string | null;
@@ -217,6 +246,11 @@ export interface GrowthSmsStore {
   optIn(slug: string, input: OptInInput): Promise<{ setting: OwnerAlertSetting; grant: OwnerAlertGrant; action: OwnerAlertActionRow }>;
   /** Turns alerts off: revokes the live grant and logs that against it. Null when already off. */
   optOut(slug: string, input: { by: string; via: StopVia; at: Date }): Promise<{ setting: OwnerAlertSetting; action: OwnerAlertActionRow } | null>;
+  instantReply(slug: string): Promise<InstantReplySetting | null>;
+  /** Turns the reply on with a new `sms_instant_reply` grant and its action_log row. Conflict when already on. */
+  enableInstantReply(slug: string, input: { by: string; evidence: string; version: string; ip: string | null; at: Date }): Promise<{ setting: InstantReplySetting; grant: OwnerAlertGrant; action: OwnerAlertActionRow }>;
+  /** Revokes the live grant and logs that. Null when already off. */
+  disableInstantReply(slug: string, input: { by: string; at: Date }): Promise<{ setting: InstantReplySetting; action: OwnerAlertActionRow } | null>;
   grants(slug: string): Promise<OwnerAlertGrant[]>;
   actions(slug: string): Promise<OwnerAlertActionRow[]>;
   /** Claims the one row for a tenant, trigger and ref, `pending`. A second claim answers `duplicate` with the first row. */
@@ -262,7 +296,9 @@ export function memoryGrowthSms(): GrowthSmsStore & {
   readonly alertRows: OwnerAlertLogRow[];
   readonly keypressRows: KeypressRow[];
   readonly replyRows: ReplyRow[];
+  readonly instantReplyRows: InstantReplySetting[];
 } {
+  const instantReplyRows: InstantReplySetting[] = [];
   const settingRows: OwnerAlertSetting[] = [];
   const grantRows: OwnerAlertGrant[] = [];
   const log: OwnerAlertActionRow[] = [];
@@ -282,7 +318,8 @@ export function memoryGrowthSms(): GrowthSmsStore & {
   };
   const logAction = (slug: string, grantId: string, action: OwnerAlertActionName, target: string, via: string, at: string): OwnerAlertActionRow => {
     if (!grantId) throw new DbError("constraint", "growthSms.logAction", {}, "action_log.consent_grant_id is NOT NULL");
-    const row: OwnerAlertActionRow = { id: randomUUID(), slug, consentGrantId: grantId, class: OWNER_ALERTS_CLASS, action, target, payload: { via }, performedAt: at };
+    const klass: GrowthSmsClass = action === REPLY_ON_ACTION || action === REPLY_OFF_ACTION ? INSTANT_REPLY_CLASS : OWNER_ALERTS_CLASS;
+    const row: OwnerAlertActionRow = { id: randomUUID(), slug, consentGrantId: grantId, class: klass, action, target, payload: { via }, performedAt: at };
     log.push(row);
     return row;
   };
@@ -294,6 +331,40 @@ export function memoryGrowthSms(): GrowthSmsStore & {
     alertRows,
     keypressRows,
     replyRows,
+    instantReplyRows,
+    async instantReply(slug) {
+      return instantReplyRows.find((r) => r.slug === slug) ?? null;
+    },
+    async enableInstantReply(slug, input) {
+      const op = "growthSms.enableInstantReply";
+      if (!VERSION_SHAPE.test(input.version)) throw bad(op, "version is not a SHA-256 hex digest.");
+      if (typeof input.evidence !== "string" || input.evidence.trim().length < 1 || input.evidence.length > CONSENT_EVIDENCE_MAX) throw bad(op, "evidence is required.");
+      const by = oneLine(op, input.by, "by", ACTOR_MAX);
+      const ip = input.ip === null ? null : oneLine(op, input.ip, "ip", IP_MAX);
+      const at = instant(op, input.at);
+      const i = instantReplyRows.findIndex((r) => r.slug === slug);
+      if (i >= 0 && instantReplyRows[i]!.enabled) throw new DbError("conflict", op, {}, "The instant reply is already on.");
+      const grant: OwnerAlertGrant = { id: randomUUID(), slug, class: INSTANT_REPLY_CLASS, grantedBy: by, grantedAt: at, method: "portal_toggle", evidence: input.evidence, revokedAt: null };
+      grantRows.push(grant);
+      const action = logAction(slug, grant.id, REPLY_ON_ACTION, slug, "portal_toggle", at);
+      const setting: InstantReplySetting = { slug, enabled: true, consentGrantId: grant.id, consentVersion: input.version, consentIp: ip, consentedAt: at, stoppedAt: null };
+      if (i >= 0) instantReplyRows[i] = setting;
+      else instantReplyRows.push(setting);
+      return { setting, grant, action };
+    },
+    async disableInstantReply(slug, input) {
+      const op = "growthSms.disableInstantReply";
+      oneLine(op, input.by, "by", ACTOR_MAX);
+      const at = instant(op, input.at);
+      const i = instantReplyRows.findIndex((r) => r.slug === slug);
+      const cur = i >= 0 ? instantReplyRows[i]! : null;
+      if (!cur || !cur.enabled || cur.consentGrantId === null) return null;
+      revoke(slug, cur.consentGrantId, at);
+      const action = logAction(slug, cur.consentGrantId, REPLY_OFF_ACTION, slug, "portal_toggle", at);
+      const setting: InstantReplySetting = { ...cur, enabled: false, consentGrantId: null, stoppedAt: at };
+      instantReplyRows[i] = setting;
+      return { setting, action };
+    },
     async settings(slug) {
       return settingRows.find((s) => s.slug === slug) ?? null;
     },
@@ -427,8 +498,8 @@ export function memoryGrowthSms(): GrowthSmsStore & {
       const press = keypressRows.find((k) => k.id === keypressId && k.slug === slug);
       if (!press) throw new DbError("not_found", op, {}, "No keypress with that id for that tenant.");
       if (!(SEND_STATUSES as readonly string[]).includes(input.status)) throw bad(op, "status is not a status.");
-      if (input.status === "sent" && (!press.consented || input.providerMessageSid === null || !MESSAGE_SID_SHAPE.test(input.providerMessageSid))) {
-        throw new DbError("constraint", op, {}, "a sent reply needs a consenting keypress and a message SID");
+      if (input.status === "sent" && (!press.consented || !input.consentGrantId || input.providerMessageSid === null || !MESSAGE_SID_SHAPE.test(input.providerMessageSid))) {
+        throw new DbError("constraint", op, {}, "a sent reply needs a consenting keypress, the owner's grant and a message SID");
       }
       if (input.status === "skipped" && (input.skipReason === null || !(REPLY_SKIP_REASONS as readonly string[]).includes(input.skipReason))) {
         throw bad(op, "a skipped reply names its reason.");
@@ -440,6 +511,7 @@ export function memoryGrowthSms(): GrowthSmsStore & {
         id: randomUUID(),
         slug,
         keypressId,
+        consentGrantId: input.consentGrantId,
         status: input.status,
         skipReason: input.status === "skipped" ? input.skipReason : null,
         providerMessageSid: input.providerMessageSid,

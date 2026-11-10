@@ -44,6 +44,9 @@ function refusingStore(): GrowthSmsStore {
     recordKeypress: refuse,
     keypresses: refuse,
     recordReply: refuse,
+    instantReply: refuse,
+    enableInstantReply: refuse,
+    disableInstantReply: refuse,
     replies: refuse,
   };
 }

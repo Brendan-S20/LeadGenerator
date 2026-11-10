@@ -1376,7 +1376,7 @@ export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
  * Every value of the `action_class` enum `action_log.class` is typed by:
  * 0001's five Google Business Profile classes, 0012's `site_photos`, 0046's
  * `site_reviews`, 0049's `call_recording` (issue #11) and 0050's
- * `sms_owner_alerts` (issue #68), in enum order. The unnotified read (`listForOps` below) returns rows of all of
+ * `sms_owner_alerts` and `sms_instant_reply` (issue #68), in enum order. The unnotified read (`listForOps` below) returns rows of all of
  * them, because INV-2 and INV-8 amendment 2026-09-27c O6 cover every
  * `action_log` row, not one class (INV-28 wave 3 condition W2).
  * `action-log-classes.test.ts` derives the enum from `supabase/migrations/`
@@ -1385,7 +1385,7 @@ export const SITE_PHOTOS_ACTION_CLASS = "site_photos";
  * returns that is not here fails the read as `malformed_response`; it is
  * never dropped.
  */
-export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS, "site_reviews", "call_recording", "sms_owner_alerts"] as const;
+export const ACTION_LOG_CLASSES = ["posts", "reviews", "profile_info", "listings", "media", SITE_PHOTOS_ACTION_CLASS, "site_reviews", "call_recording", "sms_owner_alerts", "sms_instant_reply"] as const;
 
 /** One `action_class` value. */
 export type ActionLogClass = (typeof ACTION_LOG_CLASSES)[number];
