@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { fakeGbpProvider } from "@/lib/providers/gbp";
 import { hashReplyText } from "@/lib/reviews/reply-state";
 import { draftNewReplies } from "./drafts";
 import { approveReply, editReply, ownerReplyView, postApprovedReplies, skipReply, turnOffReplies, turnOnReplies } from "./owner";
@@ -21,8 +20,7 @@ async function drafted(opts: Parameters<typeof connected>[0] = {}) {
     { connection: env.connection, tier: "command", pack: "trades_replacement", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: ACCOUNT_URL },
     { enabled: true, gbpStore: env.gbpStore, replies: env.replies, now: () => NOW },
   );
-  const gbp = fakeGbpProvider({ locations: [{ ref: REF, title: "Woodward Plumbing" }] });
-  return { ...env, gbp };
+  return env;
 }
 
 describe("ownerReplyView", () => {
@@ -84,7 +82,7 @@ describe("owner actions", () => {
 
   it("another tenant cannot reach this tenant's reply", async () => {
     const { gbpStore, replies } = await drafted();
-    await gbpStore.saveConnection({ tenantSlug: "other-shop", ref: { accountId: "9", locationId: "8" }, refreshTokenEnc: Buffer.from("x"), scope: "s", grantedAt: NOW });
+    await gbpStore.saveConnection({ tenantSlug: "other-shop", ref: { accountId: "9", locationId: "8" }, inviteId: "00000000-0000-4000-8000-000000000009", grantedAt: NOW });
     await gbpStore.grant({ tenantSlug: "other-shop", class: "reviews", grantedBy: "acct-other", grantedAt: NOW, method: "portal_toggle", evidence: "test" });
     expect(await approveReply("other-shop", COMMAND, { reviewId: R1, text: "Thanks.", userId: "acct-other" }, { ...ON, gbpStore, replies })).toBe("not_found");
     expect((await replies.get(SLUG, R1))!.status).toBe("drafted");

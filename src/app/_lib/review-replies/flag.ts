@@ -7,7 +7,7 @@
  * Posting also needs `GBP_ENABLED` (issue #64), which is false too. Flipping
  * this is Brendan's call on the PR, after: Business Profile API access, the
  * compliance ruling on the reply consent wording, the digest email and the
- * 48-hour posted notice (approval: legal), migration 0050 applied
+ * 48-hour posted notice (approval: legal), migration 0053 applied
  * (approval: migration), and the /account and /ops screens screenshot-proven
  * (approval: visual).
  *

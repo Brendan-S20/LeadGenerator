@@ -1,12 +1,15 @@
--- 0050: review replies keep the owner's approval of exact text, issue #69.
+-- 0053: review replies keep the owner's approval of exact text, issue #69.
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run, after 0046 (it
--- references gbp_connections.id, which 0046 adds). REVIEW_REPLIES_LIVE and
+-- references gbp_connections.id, which 0046 adds) and after #160's 0051 (the
+-- manager model: a connection holds no token, and a reply posts as
+-- CustomerReady's own manager account). REVIEW_REPLIES_LIVE and
 -- GBP_ENABLED stay false in code until it is applied.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.
--- NUMBERING: 0049 is held by open PR #154 (call tracking).
+-- NUMBERING: renumbered from 0050 to 0053 on Product's request. 0049 and 0050
+-- are held by open drafts, 0051 by #160, which lands first.
 --
 -- WHY. 0001's review_replies has draft, status and action_log_id only. The
 -- approval gate (ADR-0047) needs who approved, when, and a sha256 of the
@@ -44,7 +47,7 @@
 do $$
 begin
   if exists (select 1 from review_replies) then
-    raise exception '0050: review_replies has rows; this migration assumes it is empty';
+    raise exception '0053: review_replies has rows; this migration assumes it is empty';
   end if;
 end $$;
 

@@ -3,20 +3,20 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Migration 0050 (issue #69) against the reply store's shape. Not applied to
+ * Migration 0053 (issue #69) against the reply store's shape. Not applied to
  * any database; this checks the file only.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0050_review_reply_approval.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0053_review_reply_approval.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
 
-describe("0050_review_reply_approval.sql", () => {
-  it("is the only 0050, says it is not applied, names the issue and carries a down", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0050_"))).toEqual(["0050_review_reply_approval.sql"]);
-    expect(SQL).toMatch(/^-- 0050: /);
+describe("0053_review_reply_approval.sql", () => {
+  it("is the only 0053, says it is not applied, names the issue and carries a down", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0053_"))).toEqual(["0053_review_reply_approval.sql"]);
+    expect(SQL).toMatch(/^-- 0053: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #69/);
     expect(SQL).toMatch(/-- DOWN \(by hand\)/);

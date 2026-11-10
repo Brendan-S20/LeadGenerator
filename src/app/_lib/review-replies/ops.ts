@@ -49,6 +49,7 @@ export async function opsReplyView(
     const w = deps.gbpStore && deps.replies ? null : replyWiring();
     const gbpStore = deps.gbpStore ?? w!.gbpStore;
     const replies = deps.replies ?? w!.replies;
+    if (!gbpStore) return { kind: "read", consent: null, counts: { drafted: 0, approved: 0, published: 0, rejected: 0 }, rows: [] };
     const [grant, rows] = await Promise.all([gbpStore.activeGrant(slug, "reviews"), replies.list(slug)]);
     const counts: Record<ReplyStatus, number> = { drafted: 0, approved: 0, published: 0, rejected: 0 };
     for (const r of rows) counts[r.status] += 1;

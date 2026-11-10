@@ -5,7 +5,7 @@ import type { CachedReview } from "@/app/_lib/gbp/store";
 
 /**
  * Storage for owner replies to Google reviews (issue #69), shaped on
- * `review_replies` (0001) plus draft migration 0050.
+ * `review_replies` (0001) plus draft migration 0053.
  *
  * What a row holds. Our draft, its status, who approved which exact text and
  * when, and the `action_log` row of the post. It never holds the reviewer's
@@ -15,7 +15,7 @@ import type { CachedReview } from "@/app/_lib/gbp/store";
  * row from every read once its review is gone, the same effect.
  *
  * Only the in-memory implementation exists, as for the GBP store (#147): the
- * postgres adapter lands with 0050 once Brendan approves and applies it.
+ * postgres adapter lands with 0053 once Brendan approves and applies it.
  */
 
 export interface ReviewReplyRow {

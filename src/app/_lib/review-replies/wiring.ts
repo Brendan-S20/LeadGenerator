@@ -1,31 +1,38 @@
-import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
+import type { GbpStore } from "@/app/_lib/gbp/store";
+import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
+import type { ReviewReplyPoster } from "@/lib/reviews/publish";
 import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
 
 /**
- * The stores the /account and /ops surfaces read by default (issue #69).
+ * What the /account and /ops surfaces read by default (issue #69).
  *
- * Memory only, as the Business Profile store is (#147): the postgres adapters
- * for `gbp_connections`, `reviews` and `review_replies` land with migrations
- * 0046 and 0050 once Brendan approves and applies them, and the compliance
- * officer re-reviews them first. While `REVIEW_REPLIES_LIVE` is false nothing
- * calls this: every surface returns before it reads a store.
+ * The Business Profile store is #160's `appGbpStore()`: null until the
+ * postgres adapter lands with migrations 0046 and 0051, so every surface here
+ * reads "not connected" and every action refuses. The reply store is memory
+ * only until migration 0053 is approved and applied.
  *
- * There is no default Business Profile poster. The live adapter needs the
- * owner's decrypted token, which only the OAuth routes (not built, #64) can
- * supply, so approving a reply stores the approval and the post waits.
+ * The poster is the manager model (#160, INV-5): CustomerReady calls Google
+ * as its own manager account, with the credential in the environment. No
+ * owner token is read or stored anywhere. It is built only when both
+ * `GBP_ENABLED` and `REVIEW_REPLIES_LIVE` are true (`owner.ts` checks before
+ * it calls `livePoster`), and neither is.
  */
 
-let gbpStore: GbpStore | null = null;
 let replies: ReviewRepliesStore | null = null;
+let gbpOverride: GbpStore | null | undefined;
 
-export function replyWiring(): { gbpStore: GbpStore; replies: ReviewRepliesStore } {
-  gbpStore ??= memoryGbpStore();
+export function replyWiring(): { gbpStore: GbpStore | null; replies: ReviewRepliesStore } {
   replies ??= memoryReviewRepliesStore();
-  return { gbpStore, replies };
+  return { gbpStore: gbpOverride === undefined ? appGbpStore() : gbpOverride, replies };
 }
 
-/** Tests: install stores (or null to reset to fresh memory ones on next read). */
-export function installReplyWiringForTests(next: { gbpStore: GbpStore; replies: ReviewRepliesStore } | null): void {
-  gbpStore = next?.gbpStore ?? null;
+/** The live poster, as CustomerReady's manager account. Throws when the manager credential is not configured. */
+export function livePoster(): ReviewReplyPoster {
+  return liveManagerAdapters().gbp;
+}
+
+/** Tests: install stores (or null to reset). */
+export function installReplyWiringForTests(next: { gbpStore: GbpStore | null; replies: ReviewRepliesStore } | null): void {
+  gbpOverride = next ? next.gbpStore : undefined;
   replies = next?.replies ?? null;
 }

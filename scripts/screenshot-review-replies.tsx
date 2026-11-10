@@ -51,9 +51,9 @@ async function main(): Promise<void> {
   const deps = { enabled: true, gbpStore, replies, now: () => NOW, allowDraftCopy: true, packOf: async () => pack };
   const connection = await gbpStore.saveConnection({
     tenantSlug: SLUG,
+    // The manager model (#160): the ref's account is CustomerReady's manager account; no token is stored.
     ref: { accountId: "1234567890", locationId: "9876543210" },
-    refreshTokenEnc: Buffer.from("demo"),
-    scope: "https://www.googleapis.com/auth/business.manage",
+    inviteId: "00000000-0000-4000-8000-000000000001",
     grantedAt: NOW,
   });
   const at = (d: string) => new Date(`2026-11-${d}T15:00:00.000Z`);
