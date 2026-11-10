@@ -173,10 +173,11 @@ export default async function AccountPage({
       : baseView;
   // ADR-0028 decision 8 and INV-27: the weekly quote-request count and the
   // owner's own requests, only with the lead switch on (LL2-S1 included) and
-  // a published site. With the switch off nothing is read.
+  // a published site. With the switch off nothing is read. Weeks are cut on
+  // Monday 00:00 in the business's own zone (LC-K2 as amended, issue #35).
   const leadsVisible = ownerLeadCountVisible(subscription);
   const leadWeeks = leadsVisible
-    ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date() }).catch(() => null)
+    ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date(), timeZone }).catch(() => null)
     : null;
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
