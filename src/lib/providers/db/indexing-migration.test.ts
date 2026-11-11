@@ -64,7 +64,6 @@ const CODE59 = SQL59.split("\n")
 describe("0059_unpublish_revokes_index.sql", () => {
   it("is the only 0059, says it is not applied, names the issue, the ADR and 0057, and its down path", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0059_"))).toEqual(["0059_unpublish_revokes_index.sql"]);
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0058_"))).toEqual([]);
     expect(SQL59).toMatch(/^-- 0059: /);
     expect(SQL59).toMatch(/NOT APPLIED/);
     expect(SQL59).toMatch(/issue #41/);

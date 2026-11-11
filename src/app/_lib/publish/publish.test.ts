@@ -2,7 +2,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { filesIndexingStore } from "@/app/_lib/indexing/store";
+import { filesIndexingStore, IndexingUnavailableError } from "@/app/_lib/indexing/store";
 import { DbError } from "@/lib/providers/db/errors";
 import type { IndexingTable, UnpublishRevokeInput } from "@/lib/providers/db/indexing";
 import { factsDigest } from "@/app/_lib/sites/inputs";
@@ -332,9 +332,14 @@ describe("unpublishTenant and the index approval (issue #41, ADR-0055)", () => {
     expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: files }))).toMatchObject({ ok: true });
     expect(await files.events(SLUG)).toEqual([]);
     await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
-    for (const code of ["42703", "PGRST204"]) {
-      const missing: IndexingTable = { ...files, state: async () => Promise.reject(new DbError("invalid_request", "indexing.state", { code, status: 400 })) };
-      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: missing })), code).toMatchObject({ ok: true });
+    const missingErrors = [
+      new DbError("invalid_request", "indexing.state", { code: "42703", status: 400 }),
+      new DbError("invalid_request", "indexing.state", { code: "PGRST204", status: 400 }),
+      new IndexingUnavailableError(),
+    ];
+    for (const err of missingErrors) {
+      const missing: IndexingTable = { ...files, state: async () => Promise.reject(err) };
+      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: missing })), err.name).toMatchObject({ ok: true });
       await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
     }
     // Any other read failure could hide a stale approval: the publish refuses.

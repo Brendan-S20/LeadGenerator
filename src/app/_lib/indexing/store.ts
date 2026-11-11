@@ -84,10 +84,24 @@ export function filesIndexingStore(root: IndexingRoot = defaultIndexingRoot()): 
   };
 }
 
+/**
+ * Thrown by every method of the store postgres mode hands out for a `Db`
+ * that is not the postgres adapter (the fake, a stub): that `Db` has no
+ * approval columns at all, so there is no approval to read, write or be
+ * stale. The publish backstop reads it as "nothing to clear", the same as
+ * the missing-column error before 0057 is applied.
+ */
+export class IndexingUnavailableError extends Error {
+  override readonly name = "IndexingUnavailableError";
+  constructor() {
+    super("The indexing table is unavailable: the database adapter in use carries no postgres helpers.");
+  }
+}
+
 /** Postgres mode with a `Db` that has no helpers (the fake, a stub): every read errors and every write throws. */
 function unavailableStore(): IndexingTable {
   const refuse = async (): Promise<never> => {
-    throw new Error("The indexing table is unavailable: the database adapter in use carries no postgres helpers.");
+    throw new IndexingUnavailableError();
   };
   return { state: refuse, approve: refuse, revoke: refuse, events: refuse };
 }

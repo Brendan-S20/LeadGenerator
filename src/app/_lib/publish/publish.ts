@@ -10,7 +10,7 @@ import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
 import { publishStore, type PublishStore } from "./store";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
-import { indexingStore } from "@/app/_lib/indexing/store";
+import { indexingStore, IndexingUnavailableError } from "@/app/_lib/indexing/store";
 import { DbError } from "@/lib/providers/db/errors";
 import type { IndexRevokeOutcome } from "@/app/_lib/indexing/approve";
 import type { IndexingTable } from "@/lib/providers/db/indexing";
@@ -303,10 +303,11 @@ async function revokeIndexQuietly(indexing: IndexingTable, slug: string, actor: 
  * index approval still on it is revoked with reason `republish`, so the
  * returning site is noindex until Brendan approves it again. A state read
  * that fails because the column is not there (0057 not applied, Postgres
- * 42703 or PostgREST's PGRST204: there is no approval to be stale) is
- * `none`; any other read failure is `failed`, since an approval may be there
- * and unseen. An approval that is there and cannot be revoked is `failed`.
- * `failed` turns the publish into a refusal, with the alert sent here.
+ * 42703 or PostgREST's PGRST204, or a `Db` with no approval columns at all:
+ * there is no approval to be stale) is `none`; any other read failure is
+ * `failed`, since an approval may be there and unseen. An approval that is
+ * there and cannot be revoked is `failed`. `failed` turns the publish into a
+ * refusal, with the alert sent here.
  */
 export async function clearIndexApprovalOnPublish(indexing: IndexingTable, slug: string, actor: string, at: Date): Promise<"cleared" | "none" | "failed"> {
   let approved: boolean;
@@ -327,7 +328,12 @@ export async function clearIndexApprovalOnPublish(indexing: IndexingTable, slug:
   }
 }
 
-/** Postgres `undefined_column` (42703), or PostgREST's schema-cache miss for a column (PGRST204): 0057 is not applied. */
+/**
+ * Postgres `undefined_column` (42703), PostgREST's schema-cache miss for a
+ * column (PGRST204), both meaning 0057 is not applied, or a `Db` that has no
+ * approval columns at all (`IndexingUnavailableError`).
+ */
 export function isMissingIndexColumn(err: unknown): boolean {
+  if (err instanceof IndexingUnavailableError) return true;
   return err instanceof DbError && (err.code === "42703" || err.code === "PGRST204");
 }
