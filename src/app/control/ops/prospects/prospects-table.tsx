@@ -1,12 +1,15 @@
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
 import type { DomainStatus, PlanStatus, PublishBucket, PublishStatus, SiteStatus } from "@/app/_lib/ops/site-status";
+import { billingLabel, SITE_VISIBILITY_LABEL, SITE_VISIBILITY_NOTE, stageLabel, type CustomerStage } from "@/app/_lib/status/model";
 
 /**
  * The /ops/prospects list, pure so a test and the screenshot script render it
  * the way the page does. The page does every read; this lays rows out.
  *
- * The status filter is plain GET links (`?status=live`), no form and no
- * client JavaScript (INV-28 clause 5).
+ * Every status word is the status model's (issue #168): the stage, the site
+ * (an outreach site and a customer-approved live site are never one label),
+ * and billing with its own Test marker. The status filter is plain GET links
+ * (`?status=outreach`), no form and no client JavaScript (INV-28 clause 5).
  */
 
 export const PROSPECTS_CSS = `
@@ -19,13 +22,18 @@ export const PROSPECTS_CSS = `
 .ops-mode{display:inline-block;margin-left:6px;padding:0 5px;border:1px solid var(--np-line);border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.04em}
 `;
 
-export type ProspectListRow = ProspectRow & { readonly site: SiteStatus | null };
+export type ProspectListRow = ProspectRow & {
+  readonly site: SiteStatus | null;
+  /** The customer stage from the status model; null when the row's reads failed. */
+  readonly stage?: CustomerStage | null;
+};
 
 const FILTERS: ReadonlyArray<{ value: PublishBucket | null; label: string }> = [
   { value: null, label: "All" },
-  { value: "live", label: "Live" },
-  { value: "offline", label: "Offline" },
-  { value: "preview", label: "Preview" },
+  { value: "outreach", label: SITE_VISIBILITY_LABEL.outreach },
+  { value: "customer_live", label: "Customer live" },
+  { value: "offline", label: SITE_VISIBILITY_LABEL.offline },
+  { value: "private_draft", label: SITE_VISIBILITY_LABEL.private_draft },
 ];
 
 export function StatusFilter({
@@ -36,7 +44,7 @@ export function StatusFilter({
   counts: Readonly<Record<PublishBucket, number>> & { all: number };
 }) {
   return (
-    <nav aria-label="Filter by publish status">
+    <nav aria-label="Filter by site visibility">
       <ul className="ops-filter">
         {FILTERS.map((f) => (
           <li key={f.label}>
@@ -65,9 +73,10 @@ export function ProspectsTable({ rows }: { rows: readonly ProspectListRow[] }) {
       <thead>
         <tr>
           <th scope="col">Slug</th>
-          <th scope="col">Publish status</th>
-          <th scope="col">Live domain</th>
-          <th scope="col">Plan</th>
+          <th scope="col">Stage</th>
+          <th scope="col">Site</th>
+          <th scope="col">Billing</th>
+          <th scope="col">Owner domain</th>
           <th scope="col">Business</th>
           <th scope="col">City</th>
           <th scope="col">Vertical</th>
@@ -101,9 +110,10 @@ function Row({ row }: { row: ProspectListRow }) {
       <td className="ops-mono">
         <a href={`/ops/prospects/${encodeURIComponent(row.slug)}`}>{row.slug}</a>
       </td>
+      <td>{row.stage ? stageLabel(row.stage) : <span className="ops-none">not read</span>}</td>
       <td>{row.site ? <Publish status={row.site.publish} /> : <span className="ops-none">not read</span>}</td>
-      <td className="ops-wrap">{row.site ? <Domain status={row.site.domain} /> : <span className="ops-none">not read</span>}</td>
       <td>{row.site ? <Plan status={row.site.plan} /> : <span className="ops-none">not read</span>}</td>
+      <td className="ops-wrap">{row.site ? <Domain status={row.site.domain} /> : <span className="ops-none">not read</span>}</td>
       <td>{row.businessName ?? <NoName row={row} />}</td>
       <td>{orNone(row.city)}</td>
       <td>{row.vertical ?? <span className="ops-none">not recorded</span>}</td>
@@ -129,14 +139,15 @@ function Row({ row }: { row: ProspectListRow }) {
 
 function Publish({ status }: { status: PublishStatus }) {
   if (status.bucket === "unread") return <span className="ops-err">not read</span>;
-  const dot = status.bucket === "live" ? "ok" : status.bucket === "offline" ? "bad" : "";
+  const dot = status.bucket === "customer_live" ? "ok" : status.bucket === "offline" ? "bad" : "";
+  const note = [SITE_VISIBILITY_NOTE[status.bucket], status.cause].filter((n): n is string => n !== null).join("; ");
   return (
     <>
       <span className="ops-state">
         <span className={`ops-dot ${dot}`} aria-hidden="true" />
-        {status.bucket}
+        {SITE_VISIBILITY_LABEL[status.bucket]}
       </span>
-      {status.cause ? <span className="ops-cause">{status.cause}</span> : null}
+      {note ? <span className="ops-cause">{note}</span> : null}
     </>
   );
 }
@@ -160,11 +171,11 @@ function Domain({ status }: { status: DomainStatus }) {
 }
 
 function Plan({ status }: { status: PlanStatus }) {
-  if (status.label === "unread") return <span className="ops-err">not read</span>;
+  if (status.status === "unread") return <span className="ops-err">not read</span>;
   return (
     <>
-      {status.label}
-      {status.mode ? <span className="ops-mode">{status.mode}</span> : null}
+      {billingLabel({ ...status, status: status.status })}
+      {status.mode === "live" ? <span className="ops-mode">live money</span> : null}
     </>
   );
 }
@@ -200,9 +211,9 @@ function dash() {
   return <span className="ops-none">not recorded</span>;
 }
 
-/** Counts per publish bucket, for the filter links. */
+/** Counts per site bucket, for the filter links. */
 export function bucketCounts(rows: readonly ProspectListRow[]): Readonly<Record<PublishBucket, number>> & { all: number } {
-  const counts = { live: 0, offline: 0, preview: 0, unread: 0, all: rows.length };
+  const counts = { outreach: 0, customer_live: 0, offline: 0, private_draft: 0, unread: 0, all: rows.length };
   for (const r of rows) counts[r.site?.publish.bucket ?? "unread"] += 1;
   return counts;
 }

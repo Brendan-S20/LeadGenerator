@@ -1,6 +1,7 @@
 import type { CustomerWriteAction, LifecycleAttention, LifecycleConfirmView } from "@/app/_lib/ops/customer-write";
 import type { SubscriptionRow } from "@/app/_lib/ops/subscriptions";
 import { receiptAmountText, receiptIsTest } from "@/app/_lib/billing/receipts";
+import { billingLabel, billingOf, TEST_MARK } from "@/app/_lib/status/model";
 import { refusalText, type LifecycleBanner } from "./banners";
 
 /**
@@ -102,8 +103,14 @@ export function RowControls({ slug, state }: { slug: string; state: string }) {
 
 // ------------------------------------------------------------------- table
 
-/** One subscription row. The Owner cell says whether an address is on file and never shows it (L8). */
+/**
+ * One subscription row. The Billing cell is the status model's billing
+ * dimension (issue #168): the record's own state in words, with the Test
+ * marker when the record itself says test money. The Owner cell says whether
+ * an address is on file and never shows it (L8).
+ */
 export function SubscriptionRowView({ row, write }: { row: SubscriptionRow; write: boolean }) {
+  const billing = billingOf({ subscriptionState: row.state, subscriptionLive: null, testReceipts: row.test, tenantStatus: null, lastUnpublishResult: null });
   return (
     <tr>
       <td className="ops-mono">{row.slug}</td>
@@ -115,11 +122,11 @@ export function SubscriptionRowView({ row, write }: { row: SubscriptionRow; writ
       <td>
         <span className="ops-state">
           <span className={`ops-dot ${dotClass(row)}`} aria-hidden="true" />
-          {row.state}
+          {billingLabel({ ...billing, test: false })}
         </span>
-        {row.test ? (
+        {billing.test ? (
           <div className="ops-test" title="The record says this money was not real">
-            TEST
+            {TEST_MARK}
           </div>
         ) : null}
       </td>

@@ -46,7 +46,7 @@ export interface OpsSourceLabels {
 
 const FILES: OpsSourceLabels = {
   backend: "files",
-  overviewBadge: "Read only. Phase 1 file stores.",
+  overviewBadge: "Phase 1 file stores.",
   overviewCounts: ["Every number here counts files in ", { mono: "data/" }, ", nothing more."],
   overviewScope:
     "These stores are single instance by construction (ADR-0012), so what this console shows is what this one process can see.",
@@ -81,7 +81,7 @@ const FILES: OpsSourceLabels = {
 
 const POSTGRES: OpsSourceLabels = {
   backend: "postgres",
-  overviewBadge: "Read only. Live database.",
+  overviewBadge: "Live database.",
   overviewCounts: [
     "Every number here counts rows in the live database, nothing more, except crawl-only prospects and the outbox, which are files in ",
     { mono: "data/" },

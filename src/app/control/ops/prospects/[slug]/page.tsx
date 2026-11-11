@@ -30,6 +30,10 @@ import { ReviewRepliesBlock } from "./review-replies-block";
 import { opsSmsViewIfLive } from "@/app/_lib/sms/ops";
 import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
 import { OpsSmsSection } from "./sms-section";
+import { loadSiteStatuses } from "@/app/_lib/ops/site-status";
+import { loadFactsKind, pagesReviewOf, prospectStatusOf } from "@/app/_lib/ops/prospect-status";
+import { AccessNote } from "../../_components/access-note";
+import { STATUS_SUMMARY_CSS, StatusSummary } from "../../_components/status-summary";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -61,6 +65,11 @@ import { OpsSmsSection } from "./sms-section";
  * The stored site view (`./site/[[...path]]/route.ts`) is linked from here
  * when the site store holds a ready site for the slug. It is a plain GET
  * link to a read-only view, not a control.
+ *
+ * Issue #168: the status block under the heading is the status model's four
+ * dimensions for this business (`prospect-status.ts`), and the access line
+ * says what this session can do here: the forms below write for a named
+ * operator and are hidden for the shared passphrase.
  *
  * Refusal posture: a missing token, an invalid slug and a slug with neither
  * file all end in the same `notFound()`, so nothing distinguishes "no such
@@ -127,10 +136,18 @@ export default async function OpsProspectDetailPage({
   const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore);
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
+  // Issue #168: the status model from the same reads the list makes, plus the
+  // confirm step's gate and whether the owner's review matches the served version.
+  const siteStatus = (await loadSiteStatuses([detail.slug])).bySlug.get(detail.slug) ?? null;
+  const factsKind = detail.prospect ? await loadFactsKind(detail.slug) : null;
+  const publishing = extras.publishing;
+  const pagesReview = publishing?.kind === "read" ? pagesReviewOf(publishing.review, readiness?.ref ?? null) : null;
+  const status = detail.prospect ? prospectStatusOf(detail.prospect, siteStatus, factsKind, pagesReview) : null;
 
   return (
     <main>
       <style>{SECTION_CSS}</style>
+      <style>{STATUS_SUMMARY_CSS}</style>
       <p className="ops-note" style={{ marginBottom: 8 }}>
         <a href="/ops/prospects">All prospects</a>
         {/* Issue #175: the tenant's product catalog, linked only while SHOP_ENABLED is on. */}
@@ -143,10 +160,9 @@ export default async function OpsProspectDetailPage({
       </p>
       <div className="ops-head">
         <h1 className="ops-mono ops-slug">{detail.slug}</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {write ? "Write-capable operator." : "Read only."}
-        </span>
+        <AccessNote write={write} pageHasActions={true} />
       </div>
+      {detail.prospect ? <StatusSummary model={status} /> : null}
       <p className="ops-note">
         {detail.prospect?.generation === "ready" ? (
           <a href={opsSiteHref(detail.slug, "/")}>View the stored site</a>

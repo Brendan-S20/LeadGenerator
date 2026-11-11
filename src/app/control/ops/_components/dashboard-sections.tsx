@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import type { AttentionGroup, AttentionRow, DashboardView } from "@/app/_lib/ops/dashboard";
+import type { AttentionGroup, AttentionRow, DashboardView, NeedsAttentionView } from "@/app/_lib/ops/dashboard";
+import { FORM_DELIVERY_LABEL, HEALTH_STATUS_LABEL, type HealthRow, type ServiceHealthView } from "@/app/_lib/ops/service-health";
+import { SITE_VISIBILITY_LABEL } from "@/app/_lib/status/model";
 import { TableRegion } from "./table-region";
 
 /**
@@ -34,6 +36,24 @@ export const DASHBOARD_CSS = `
 .ops-feed .ops-kind{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--np-ink-muted)}
 .ops-feed .ops-detail{color:var(--np-ink-muted);font-size:12px;margin-top:2px}
 @media (max-width:640px){.ops-feed li{grid-template-columns:1fr}}
+.ops-health{margin:0 0 24px;padding:0;list-style:none;border:1px solid var(--np-line);border-radius:var(--np-radius-m);overflow:hidden}
+.ops-health li{display:grid;grid-template-columns:200px 130px 1fr;gap:12px;padding:12px 14px;border-bottom:1px solid var(--np-line);font-size:13px;line-height:1.5;align-items:start}
+.ops-health li:last-child{border-bottom:none}
+.ops-health .ops-health-title{font-weight:800}
+.ops-health .ops-health-status{display:inline-flex;align-items:center;gap:6px;font-weight:800;white-space:nowrap}
+.ops-health .ops-health-status.problem{color:var(--np-danger)}
+.ops-health .ops-health-status.dev{color:var(--np-ink-muted)}
+.ops-health .ops-health-action{display:block;margin-top:4px;font-weight:700}
+.ops-health details{margin-top:6px}
+.ops-health summary{cursor:pointer;font-weight:700}
+.ops-health table{border-collapse:collapse;width:100%;margin-top:8px;font-size:12px}
+.ops-health th,.ops-health td{padding:6px 8px;border-bottom:1px solid var(--np-line);text-align:left;vertical-align:top}
+.ops-health td.ops-health-problem{color:var(--np-danger);font-weight:700}
+.ops-health-head{display:flex;align-items:baseline;gap:10px;margin:0 0 8px}
+.ops-health-head h2{margin:0}
+.ops-attn-clear{margin:0 0 10px;padding:12px 14px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);font-weight:700}
+.ops-attn-unmodeled{margin:10px 0 0;font-size:12px;color:var(--np-ink-muted);max-width:90ch}
+@media (max-width:640px){.ops-health li{grid-template-columns:1fr}}
 `;
 
 function money(usd: number): string {
@@ -97,23 +117,35 @@ export function KpiTiles({ view }: { view: DashboardView }) {
 }
 
 /**
- * Published / live, taken offline, and domains (issue #97). Each count links
- * to the prospect list filtered to it. A view without `siteStatus` (a
- * hand-built one) renders the tiles as not read rather than as zeros.
+ * The site dimension of the status model (issue #168): outreach sites and
+ * customer-approved live sites are counted apart, never under one "live"
+ * label, then taken offline and domains (issue #97). Each count links to the
+ * prospect list filtered to it. A view without `siteStatus` (a hand-built
+ * one) renders the tiles as not read rather than as zeros.
  */
 function SiteStatusTiles({ view }: { view: DashboardView }) {
   const s = view.siteStatus;
   const notRead = <span className="ops-na">not read</span>;
-  const unreadNote = s && s.unread > 0 ? `; ${s.unread} could not be read` : "";
+  const unreadNote = s && s.unread > 0 ? ` ${s.unread} could not be read.` : "";
   return (
     <>
       <Kpi
-        label="Published / live"
-        value={s ? s.live : notRead}
+        label={`${SITE_VISIBILITY_LABEL.outreach}s`}
+        value={s ? s.outreach : notRead}
         sub={
           <>
-            {s ? `${s.preview} still in preview${unreadNote}. ` : null}
-            <a href="/ops/prospects?status=live">List live sites</a>
+            {"Public and unpaid, with the unreviewed notice; the business has not reviewed it. "}
+            <a href="/ops/prospects?status=outreach">List outreach sites</a>
+          </>
+        }
+      />
+      <Kpi
+        label={`${SITE_VISIBILITY_LABEL.customer_live}s`}
+        value={s ? s.customerLive : notRead}
+        sub={
+          <>
+            {`A paid plan serves each one. ${s ? `${s.privateDraft} private drafts.` : ""}${unreadNote} `}
+            <a href="/ops/prospects?status=customer_live">List customer sites</a>
           </>
         }
       />
@@ -141,6 +173,72 @@ function SiteStatusTiles({ view }: { view: DashboardView }) {
   );
 }
 
+/**
+ * Service health (issue #168, item 4): three rows at the top of the overview,
+ * each with a plain status and what to do. A problem is a problem here, not
+ * a zero in a queue below. Pure; the page reads the environment once.
+ */
+export function ServiceHealth({ view }: { view: ServiceHealthView }) {
+  return (
+    <section aria-labelledby="ops-health-h">
+      <div className="ops-health-head">
+        <h2 className="np-h3" id="ops-health-h">
+          Service health
+        </h2>
+        <span className={`ops-attn-count ${view.problems === 0 ? "zero" : "hot"}`}>
+          {view.problems === 0 ? "no problems" : `${view.problems} problem${view.problems === 1 ? "" : "s"}`}
+        </span>
+      </div>
+      <ul className="ops-health">
+        {view.rows.map((row) => (
+          <HealthRowView key={row.id} row={row} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function HealthRowView({ row }: { row: HealthRow }) {
+  return (
+    <li>
+      <span className="ops-health-title">{row.title}</span>
+      <span className={`ops-health-status ${row.status}`} role={row.status === "problem" ? "alert" : undefined}>
+        <span className={`ops-dot ${row.status === "ok" ? "ok" : row.status === "problem" ? "bad" : ""}`} aria-hidden="true" />
+        {HEALTH_STATUS_LABEL[row.status]}
+      </span>
+      <span>
+        {row.summary}
+        {row.action ? <span className="ops-health-action">What to do: {row.action}</span> : null}
+        {row.forms ? (
+          <details>
+            <summary>Every form a visitor can see ({row.forms.length})</summary>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Form</th>
+                  <th scope="col">Where</th>
+                  <th scope="col">Now</th>
+                  <th scope="col">What it does</th>
+                </tr>
+              </thead>
+              <tbody>
+                {row.forms.map((f) => (
+                  <tr key={f.name}>
+                    <td>{f.name}</td>
+                    <td>{f.where}</td>
+                    <td className={f.delivery === "problem" ? "ops-health-problem" : undefined}>{FORM_DELIVERY_LABEL[f.delivery]}</td>
+                    <td>{f.detail}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
+        ) : null}
+      </span>
+    </li>
+  );
+}
+
 function Problem({ group }: { group: AttentionGroup }) {
   return group.problem ? (
     <p className="ops-attn-problem" role="alert">
@@ -149,25 +247,22 @@ function Problem({ group }: { group: AttentionGroup }) {
   ) : null;
 }
 
+/**
+ * One category. An empty category renders nothing (issue #168, item 6):
+ * the section's own "all clear" line and the not-modeled note cover it. A
+ * category with no rows but a problem (a failed read, an alert that cannot
+ * send) still renders, as the problem: a gap is never hidden behind a zero.
+ */
 function AttentionTable({ id, title, group, note }: { id: string; title: string; group: AttentionGroup; note: string }) {
-  if (!group.modeled) {
-    return (
-      <>
-        <h3 className="np-h3" style={{ fontSize: 15, margin: "18px 0 8px" }}>
-          {title}
-        </h3>
-        <p className="ops-empty">{note}</p>
-      </>
-    );
-  }
+  if (!group.modeled) return null;
   if (group.rows.length === 0) {
+    if (!group.problem) return null;
     return (
       <>
         <h3 className="np-h3" style={{ fontSize: 15, margin: "18px 0 8px" }}>
-          {title} <span className="ops-none">(0)</span>
+          {title} <span className="ops-attn-count hot">(problem)</span>
         </h3>
         <Problem group={group} />
-        {group.problem ? null : <p className="ops-empty">Nothing waiting.</p>}
       </>
     );
   }
@@ -214,19 +309,53 @@ function AttentionTr({ row }: { row: AttentionRow }) {
   );
 }
 
+/** The categories, in the order they render, with the note each shows when it is not modeled in this backend. */
+const ATTENTION_CATEGORIES: ReadonlyArray<{ key: keyof Omit<NeedsAttentionView, "total">; title: string; unmodeled: string }> = [
+  { key: "stockPending", title: "Stock photos pending review", unmodeled: "stock photos (no stock library in files mode)" },
+  { key: "ownerPending", title: "Owner photos pending review", unmodeled: "owner photos (no owner store)" },
+  { key: "qaFailed", title: "Generations in qa_failed", unmodeled: "generations" },
+  { key: "lifecycle", title: "Plan notices owed (pause, cancel)", unmodeled: "plan notices owed (no ops_audit ledger)" },
+  { key: "rebuiltNotices", title: "Rebuild notices owed", unmodeled: "rebuild notices owed (no ops_audit ledger)" },
+  { key: "ownerLedger", title: "Owner photo changes with no action_log row", unmodeled: "owner photo ledger" },
+  { key: "stockTakedown", title: "Stock takedowns not finished", unmodeled: "stock takedowns (no ops_audit ledger)" },
+  { key: "factCorrections", title: "Owner fact reports", unmodeled: "owner fact reports (no fact tables)" },
+  { key: "noPhone", title: "No phone on file", unmodeled: "phone on file" },
+  { key: "changeRequestsDue", title: "Change requests due or late", unmodeled: "change requests" },
+  { key: "unnotified", title: "Action log unnotified past 36 hours", unmodeled: "the 36-hour check" },
+];
+
+/** Categories that show nothing (no rows, no problem) and are modeled; categories the backend cannot model. */
+export function attentionSummary(view: NeedsAttentionView): { readonly problems: number; readonly unmodeled: readonly string[] } {
+  let problems = 0;
+  const unmodeled: string[] = [];
+  for (const c of ATTENTION_CATEGORIES) {
+    const group = view[c.key];
+    if (!group) continue;
+    if (!group.modeled) unmodeled.push(c.unmodeled);
+    else if (group.problem) problems += 1;
+  }
+  return { problems, unmodeled };
+}
+
 export function NeedsAttention({ view }: { view: DashboardView }) {
   const { needsAttention } = view;
+  const { problems, unmodeled } = attentionSummary(needsAttention);
+  const clear = needsAttention.total === 0 && problems === 0;
   return (
     <section>
       <div className="ops-attn-head">
         <h2 className="np-h3">Needs attention</h2>
-        <span className={`ops-attn-count ${needsAttention.total === 0 ? "zero" : "hot"}`}>{needsAttention.total} open</span>
+        <span className={`ops-attn-count ${clear ? "zero" : "hot"}`}>
+          {needsAttention.total} open{problems > 0 ? `, ${problems} problem${problems === 1 ? "" : "s"}` : ""}
+        </span>
       </div>
       <p className="ops-note">
-        Each row names where to look and what acts on it. Links open a view or a confirm page; nothing here changes
-        anything by itself. The 36-hour unnotified rows are INV-2 obligations; a check every 6 hours also emails them
-        to OPS_ALERT_TO (B3), and they are listed here whether or not that email went.
+        Only categories with something in them are listed. Each row names where to look and what acts on it. Links open
+        a view or a confirm page; nothing here changes anything by itself. The 36-hour unnotified rows are INV-2
+        obligations; a check every 6 hours also emails them to OPS_ALERT_TO (B3), and they are listed here whether or not
+        that email went.
       </p>
+      {clear ? <p className="ops-attn-clear">All clear. Nothing needs attention.</p> : null}
       <AttentionTable
         id="attn-stock"
         title="Stock photos pending review"
@@ -299,6 +428,9 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
         group={needsAttention.unnotified}
         note="INV-2: an operator must be reached about a site_photos action within 36 hours of it being performed."
       />
+      {unmodeled.length > 0 ? (
+        <p className="ops-attn-unmodeled">Not modeled in this backend, so not counted: {unmodeled.join("; ")}.</p>
+      ) : null}
     </section>
   );
 }
