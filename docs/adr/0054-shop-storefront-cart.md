@@ -32,7 +32,10 @@ Checkout, Stripe Tax, shipping and orders are #177; custom order intake is #178.
    no form. The cart re-checks every line on every view; nothing sold out, short or gone is counted.
 6. **SEO.** Product pages carry `Product` JSON-LD with one `Offer` per combination (price in USD,
    availability from stock), through `jsonForScript`. A published tenant with the shop on serves
-   `/sitemap.xml` listing its pages and the shop's. The Shop link is added to the main menu on every
+   `/sitemap.xml` listing its pages and the shop's, only while the site is indexable (the same answer
+   its pages get; today `PUBLIC_SITES_INDEXABLE`, which is off). A noindex site lists nothing and
+   keeps the 404 (#41). When #185 lands, its per-site `siteIndexable` and single per-tenant sitemap
+   take over that answer; `shopSitemap` takes it as an argument and never decides it. The Shop link is added to the main menu on every
    page while the shop serves (docs/08: a page reached only from a sitemap reads as a doorway). The
    cart page is never indexable.
 7. **The apparel_print pack** leads its home page with the `catalog` band, which the serve step fills

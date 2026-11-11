@@ -137,9 +137,24 @@ export async function serveWithShop(html: string, slug: string, deps: Storefront
 
 /**
  * `/sitemap.xml` for a published tenant with the shop on: its own pages and
- * the shop's. Null when the shop does not serve, so the route keeps its 404.
+ * the shop's. Null, so the route keeps its 404, when the site is not
+ * indexable or the shop does not serve. A site whose pages are noindex lists
+ * nothing (Brendan's #41 decision: only approved sites list pages).
+ *
+ * `indexable` is the caller's answer for this site, the same one its pages
+ * are served with: today `PUBLIC_SITES_INDEXABLE`, and once #185 lands, that
+ * PR's per-site `siteIndexable`. This module never decides it, so #185 can
+ * route its single per-tenant sitemap through here (or call
+ * `shopSitemapPaths` itself) without a second answer to the question.
  */
-export async function shopSitemap(slug: string, home: string, pagePaths: readonly string[], deps: StorefrontDeps = storefrontDeps()): Promise<string | null> {
+export async function shopSitemap(
+  slug: string,
+  home: string,
+  pagePaths: readonly string[],
+  indexable: boolean,
+  deps: StorefrontDeps = storefrontDeps(),
+): Promise<string | null> {
+  if (!indexable) return null;
   const catalog = await liveCatalog(slug, deps);
   const origin = canonicalOrigin(home);
   if (catalog === null || origin === null) return null;

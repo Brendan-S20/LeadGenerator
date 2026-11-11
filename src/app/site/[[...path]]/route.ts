@@ -212,8 +212,10 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
   if (shop !== undefined) return shop;
+  // Issue #176 review: the shop sitemap only for an indexable site, decided by
+  // the same answer its pages get. A noindex site keeps today's 404.
   if (activePath === "/sitemap.xml") {
-    const sitemap = await sitemapResponse(slug, read.site.pages);
+    const sitemap = await sitemapResponse(slug, read.site.pages, PUBLIC_SITES_INDEXABLE);
     if (sitemap !== undefined) return sitemap;
   }
   // Issue #70: a landing page is noindex whatever PUBLIC_SITES_INDEXABLE says, while LANDING_PAGES_INDEXABLE is false.
@@ -270,13 +272,17 @@ async function shopPageResponse(req: NextRequest, slug: string, activePath: stri
   return htmlResponse(withRobotsMeta(html, index), 200, policy, index);
 }
 
-/** Issue #176: a published tenant's `/sitemap.xml` with the shop on, its pages and the shop's. */
-async function sitemapResponse(slug: string, pages: Readonly<Record<string, string>>): Promise<NextResponse | undefined> {
+/**
+ * Issue #176: a published tenant's `/sitemap.xml` with the shop on, its pages
+ * and the shop's, only while the site is indexable. Undefined otherwise, so
+ * the caller answers the ordinary 404.
+ */
+async function sitemapResponse(slug: string, pages: Readonly<Record<string, string>>, indexable: boolean): Promise<NextResponse | undefined> {
   const home = pages["/"];
   if (home === undefined) return undefined;
   let xml: string | null;
   try {
-    xml = await shopSitemap(slug, home, Object.keys(pages));
+    xml = await shopSitemap(slug, home, Object.keys(pages), indexable);
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }

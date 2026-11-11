@@ -150,8 +150,16 @@ describe("sitemap", () => {
 
   it("is null while the shop does not serve", async () => {
     const off: StorefrontDeps = { enabled: false, store, secret: null, business: async () => "Alpha" };
-    expect(await shopSitemap(SLUG, HOME, ["/"], off)).toBeNull();
-    expect(await shopSitemap(SLUG, HOME, ["/"], { ...off, enabled: true })).toContain("/shop/p/");
+    expect(await shopSitemap(SLUG, HOME, ["/"], true, off)).toBeNull();
+    expect(await shopSitemap(SLUG, HOME, ["/"], true, { ...off, enabled: true })).toContain("/shop/p/");
+  });
+
+  it("is null for a site that is not indexable, with the shop on and products visible (#41)", async () => {
+    const on: StorefrontDeps = { enabled: true, store, secret: null, business: async () => "Alpha" };
+    expect(await shopSitemap(SLUG, HOME, ["/", "/about"], false, on)).toBeNull();
+    // The catalog is not even read for a noindex site.
+    const unread: CatalogStore = { ...store, catalog: async () => { throw new Error("read"); } };
+    expect(await shopSitemap(SLUG, HOME, ["/"], false, { ...on, store: unread })).toBeNull();
   });
 });
 

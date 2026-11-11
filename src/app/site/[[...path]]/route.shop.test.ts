@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { saveSubscription } from "@/app/_lib/billing/store";
+import { publishSite } from "@/app/_lib/publish/publish";
+import { confirmReview } from "@/app/_lib/publish/review";
+import { INDEXABLE_HEADER } from "@/middleware";
+import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { hoodieDraft } from "@/app/_lib/shop/testing";
 import { setStorefrontDepsForTests, type StorefrontDeps } from "@/app/_lib/shop/storefront-serve";
 import { CART_COOKIE, encodeCart } from "@/app/_lib/shop/cart";
@@ -276,5 +281,46 @@ describe("the shop with JavaScript off (issue #176)", () => {
     const product = await page(A, `/shop/p/${hoodie.id}`);
     expect((await POST(post(A, serialize(product.html), undefined, { origin: "https://evil.example" }))).status).toBe(404);
     expect((await POST(post(A, serialize(product.html), undefined, { origin: `http://${hostOf(A)}`, "sec-fetch-site": "cross-site" }))).status).toBe(404);
+  });
+});
+
+describe("the shop sitemap on a published host (issue #176 review, #41)", () => {
+  const AT = new Date("2026-10-17T21:00:00.000Z");
+
+  beforeEach(async () => {
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+    process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+    await saveSubscription(activePlan(A));
+    expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
+    expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
+  });
+
+  afterEach(() => {
+    for (const k of ["NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR"]) delete process.env[k];
+  });
+
+  const published = (path: string) => {
+    const host = hostOf(A);
+    return new NextRequest(new URL(`http://${host}${path}`), {
+      headers: new Headers({ host, "x-northlight-host": host, "x-northlight-slug": A, [INDEXABLE_HEADER]: "1" }),
+    });
+  };
+
+  it("serves no sitemap for a site that is not indexable, shop on and products visible: the ordinary 404", async () => {
+    // The committed flag: no published site is indexable yet.
+    expect(PUBLIC_SITES_INDEXABLE).toBe(false);
+    const res = await GET(published("/sitemap.xml"), params("/sitemap.xml"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("content-type")).toContain("text/html");
+    const body = await res.text();
+    expect(body).not.toContain("<urlset");
+    expect(body).not.toContain(hoodie.id);
+  });
+
+  it("still serves the shop pages on that host, noindex, so only the sitemap is withheld", async () => {
+    const res = await GET(published("/shop"), params("/shop"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow">');
   });
 });
