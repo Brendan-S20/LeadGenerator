@@ -321,6 +321,7 @@ const ATTENTION_CATEGORIES: ReadonlyArray<{ key: keyof Omit<NeedsAttentionView, 
   { key: "factCorrections", title: "Owner fact reports", unmodeled: "owner fact reports (no fact tables)" },
   { key: "noPhone", title: "No phone on file", unmodeled: "phone on file" },
   { key: "changeRequestsDue", title: "Change requests due or late", unmodeled: "change requests" },
+  { key: "takedownsOverdue", title: "Take-down requests past 1 business day", unmodeled: "take-down requests" },
   { key: "unnotified", title: "Action log unnotified past 36 hours", unmodeled: "the 36-hour check" },
 ];
 
@@ -420,6 +421,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           title="Change requests due or late"
           group={needsAttention.changeRequestsDue}
           note="Open owner change requests one business day or less from due, or past it. Growth is due in 3 business days, Command in 2, Foundation in 5, skipping Saturday and Sunday. The full queue is at /ops/change-requests."
+        />
+      ) : null}
+      {needsAttention.takedownsOverdue ? (
+        <AttentionTable
+          id="attn-takedowns"
+          title="Take-down requests past 1 business day"
+          group={needsAttention.takedownsOverdue}
+          note="A business asked us to take its site down and the request is still open past the 1 business day the prospect notice promises (issue #41). The site went noindex the moment the request was logged; removal is Take offline on the prospect page, with the business's request as the reason. The full queue is at /ops/takedowns."
         />
       ) : null}
       <AttentionTable

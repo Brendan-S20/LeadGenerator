@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalUrl, isTenantCrawlPath, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "./crawl";
+import { canonicalUrl, isTenantCrawlPath, storedOrigin, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "./crawl";
 
 /** Issue #41: a tenant host's robots.txt, sitemap.xml and canonical, from the approval verdict. */
 
@@ -31,5 +31,21 @@ describe("tenant crawl files", () => {
     expect(withCanonical(doc, true, "https://a.example", "/p")).toBe('<head>\n<link rel="canonical" href="https://a.example/p">\n<title>x</title></head>');
     expect(withCanonical(doc, false, "https://a.example", "/p")).toBe("<head>\n<title>x</title></head>");
     expect(withCanonical("<head><title>x</title></head>", true, "https://a.example", "/p")).toBe("<head><title>x</title></head>");
+  });
+
+  it("withCanonical moves the JSON-LD URLs (LocalBusiness url, breadcrumb items) to the canonical origin, and nothing outside the scripts", () => {
+    const doc =
+      '<head>\n<link rel="canonical" href="https://a.customerready.app/p">\n' +
+      '<script type="application/ld+json">{"@type":"RoofingContractor","url":"https://a.customerready.app","name":"A"}</script>\n' +
+      '<script type="application/ld+json">{"@type":"BreadcrumbList","itemListElement":[{"item":"https://a.customerready.app/p"}]}</script>\n' +
+      '</head><body><a href="https://a.customerready.app/p">here</a></body>';
+    const out = withCanonical(doc, true, "https://a.example", "/p");
+    expect(out).toContain('"url":"https://a.example"');
+    expect(out).toContain('{"item":"https://a.example/p"}');
+    expect(out).toContain('<a href="https://a.customerready.app/p">here</a>');
+    // Same origin: the scripts are untouched.
+    expect(withCanonical(doc, true, "https://a.customerready.app", "/p")).toBe(doc.replace("\n<title>", "\n<title>"));
+    expect(storedOrigin(doc)).toBe("https://a.customerready.app");
+    expect(storedOrigin("<head></head>")).toBeNull();
   });
 });

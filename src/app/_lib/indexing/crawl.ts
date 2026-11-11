@@ -30,15 +30,38 @@ export function canonicalUrl(origin: string, path: string): string {
   return path === "/" ? origin : `${origin}${path}`;
 }
 
-const CANONICAL_LINK = /<link rel="canonical" href="[^"]*">\n?/;
+const CANONICAL_LINK = /<link rel="canonical" href="([^"]*)">\n?/;
+const JSON_LD_SCRIPT = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 
 /**
  * The served document's canonical link: on an approved page, this path on
  * the canonical origin (the custom domain once one is verified, else the
  * public subdomain); on a noindex page, no canonical at all, since a page
  * that is not to be indexed must not name a canonical for search.
+ *
+ * On an approved page the structured data follows: every URL the renderer
+ * built on the site's stored origin (the LocalBusiness `url`, the breadcrumb
+ * items, a product's offer URL) is moved to the canonical origin, so search
+ * reads one host everywhere. Only the JSON-LD scripts are touched, and only
+ * the stored origin the canonical link named.
  */
 export function withCanonical(html: string, indexable: boolean, origin: string, path: string): string {
   if (!indexable) return html.replace(CANONICAL_LINK, "");
-  return html.replace(CANONICAL_LINK, `<link rel="canonical" href="${esc(canonicalUrl(origin, path))}">\n`);
+  const stored = storedOrigin(html);
+  const canonicalized = html.replace(CANONICAL_LINK, `<link rel="canonical" href="${esc(canonicalUrl(origin, path))}">\n`);
+  if (stored === null || stored === origin) return canonicalized;
+  const quoted = JSON.stringify(stored).slice(1, -1);
+  const target = JSON.stringify(origin).slice(1, -1);
+  return canonicalized.replace(JSON_LD_SCRIPT, (script) => script.split(`"${quoted}`).join(`"${target}`));
+}
+
+/** The origin the renderer wrote its canonical link on, or null when the document carries none. */
+export function storedOrigin(html: string): string | null {
+  const href = CANONICAL_LINK.exec(html)?.[1];
+  if (!href) return null;
+  try {
+    return new URL(href.replace(/&amp;/g, "&")).origin;
+  } catch {
+    return null;
+  }
 }

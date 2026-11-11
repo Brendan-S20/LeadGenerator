@@ -195,6 +195,11 @@ describe("an owned (paid, owner-reviewed) site", () => {
     expect(moved.headers.get("location")).toBe(`https://${CUSTOM}/roof-repair?x=1`);
     const onDomain = await expectIndex("/roof-repair", CUSTOM);
     expect(onDomain).toContain(`<link rel="canonical" href="https://${CUSTOM}/roof-repair">`);
+    // The structured data follows the canonical host: LocalBusiness url and the breadcrumb items.
+    const scripts = [...onDomain.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1] as string);
+    expect(scripts.length).toBeGreaterThan(1);
+    for (const script of scripts) expect(script).not.toContain(HOST);
+    expect(scripts[0]).toContain(`"url":"https://${CUSTOM}"`);
     expect(await (await published("/sitemap.xml", CUSTOM)).text()).toContain(`<loc>https://${CUSTOM}/roof-repair</loc>`);
   });
 

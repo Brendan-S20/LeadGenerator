@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { filesIndexingStore } from "@/app/_lib/indexing/store";
+import { DbError } from "@/lib/providers/db/errors";
 import type { IndexingTable, UnpublishRevokeInput } from "@/lib/providers/db/indexing";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
@@ -324,14 +325,23 @@ describe("unpublishTenant and the index approval (issue #41, ADR-0055)", () => {
     expect((await files.events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "owner:acct_alpha", reason: "republish" });
   });
 
-  it("a publish with no approval on the tenant writes no revoke row, and a state read that throws (0057 not applied) does not block the publish", async () => {
+  it("a publish with no approval writes no revoke row; only the missing-column error (0057 not applied) lets a publish through an unreadable approval", async () => {
     const { store, deps } = setup();
     await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
     const files = filesIndexingStore({ indexingRoot: indexingDir() });
     expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: files }))).toMatchObject({ ok: true });
     expect(await files.events(SLUG)).toEqual([]);
     await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
-    const unreadable: IndexingTable = { ...files, state: async () => Promise.reject(new Error("no such column")) };
-    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: unreadable }))).toMatchObject({ ok: true });
+    for (const code of ["42703", "PGRST204"]) {
+      const missing: IndexingTable = { ...files, state: async () => Promise.reject(new DbError("invalid_request", "indexing.state", { code, status: 400 })) };
+      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: missing })), code).toMatchObject({ ok: true });
+      await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
+    }
+    // Any other read failure could hide a stale approval: the publish refuses.
+    for (const err of [new Error("down"), new DbError("timeout", "indexing.state"), new DbError("invalid_request", "indexing.state", { code: "22P02", status: 400 })]) {
+      const unreadable: IndexingTable = { ...files, state: async () => Promise.reject(err) };
+      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: unreadable }))).toEqual({ ok: false, reason: "unavailable", rules: [] });
+    }
+    expect((await store.state(SLUG)).status).toBe("paused");
   });
 });

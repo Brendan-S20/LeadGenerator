@@ -11,6 +11,7 @@ import { defaultPublishSource, gatePublishable, readPublishable } from "./pages"
 import { publishStore, type PublishStore } from "./store";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
 import { indexingStore } from "@/app/_lib/indexing/store";
+import { DbError } from "@/lib/providers/db/errors";
 import type { IndexRevokeOutcome } from "@/app/_lib/indexing/approve";
 import type { IndexingTable } from "@/lib/providers/db/indexing";
 
@@ -301,16 +302,20 @@ async function revokeIndexQuietly(indexing: IndexingTable, slug: string, actor: 
  * The backstop before a site goes from not live to live (issue #41): any
  * index approval still on it is revoked with reason `republish`, so the
  * returning site is noindex until Brendan approves it again. A state read
- * that throws (0057 not applied: there is no approval column to be stale)
- * is `none`. An approval that is there and cannot be revoked is `failed`,
- * which the publish turns into a refusal, with the alert sent here.
+ * that fails because the column is not there (0057 not applied, Postgres
+ * 42703 or PostgREST's PGRST204: there is no approval to be stale) is
+ * `none`; any other read failure is `failed`, since an approval may be there
+ * and unseen. An approval that is there and cannot be revoked is `failed`.
+ * `failed` turns the publish into a refusal, with the alert sent here.
  */
 export async function clearIndexApprovalOnPublish(indexing: IndexingTable, slug: string, actor: string, at: Date): Promise<"cleared" | "none" | "failed"> {
   let approved: boolean;
   try {
     approved = (await indexing.state(slug)).approvedAt !== null;
-  } catch {
-    return "none";
+  } catch (err) {
+    if (isMissingIndexColumn(err)) return "none";
+    await alertProductionError({ failure: "publish", route: "/publish/index-clear", slug, error: err });
+    return "failed";
   }
   if (!approved) return "none";
   try {
@@ -320,4 +325,9 @@ export async function clearIndexApprovalOnPublish(indexing: IndexingTable, slug:
     await alertProductionError({ failure: "publish", route: "/publish/index-clear", slug, error: err });
     return "failed";
   }
+}
+
+/** Postgres `undefined_column` (42703), or PostgREST's schema-cache miss for a column (PGRST204): 0057 is not applied. */
+export function isMissingIndexColumn(err: unknown): boolean {
+  return err instanceof DbError && (err.code === "42703" || err.code === "PGRST204");
 }
