@@ -75,6 +75,8 @@ describe("leadForm per pack (ADR-0028 decision 1)", () => {
       auto_marine: [...LEAD_BASE_FIELDS, "vehicle"],
       professional_b2b: [...LEAD_BASE_FIELDS],
       medical_dental: null,
+      // Issue #176: custom order intake is #178, with its own form and review.
+      apparel_print: null,
     });
     for (const id of PACK_IDS) {
       const decl = PACKS[id].leadForm;

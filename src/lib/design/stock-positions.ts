@@ -79,6 +79,10 @@ export const STOCK_POSITIONS: Record<PackId, readonly StockPosition[]> = {
      with CSS order; faq, the band and cta all keep order 0, so the band stays
      between them. */
   medical_dental: [{ id: "md-home-faq", kind: "atmosphere", page: "/", after: "faq" }],
+
+  /* Issue #176: none. The catalog band carries the shop's own product photos,
+     and a stock frame beside them reads as merchandise the shop does not sell. */
+  apparel_print: [],
 };
 
 /** Never before the third section: the band's `after` section is at index 2 or later. */
