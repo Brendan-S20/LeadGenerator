@@ -91,6 +91,8 @@ import { ownerConnectView, type OwnerConnectView } from "@/app/_lib/shop/views";
 import { appConnectProvider, appConnectStore } from "@/app/_lib/shop/wiring";
 import { ShopConnectSection, shopMessage } from "./shop-connect";
 import { connectStripeAction } from "./shop-actions";
+import { shopEnabled } from "@/app/_lib/shop/flag";
+import { ShopCatalogLink } from "./shop-catalog-link";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -399,6 +401,8 @@ export default async function AccountPage({
           />
           <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={gbpMessage(q.gbp)} />
           <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
+          {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
+          <ShopCatalogLink enabled={shopEnabled()} />
         </>
       }
     />

@@ -126,6 +126,13 @@ const FACTS_ACT_ROUTE = join(OPS_ROUTES, "facts/act/route.ts");
  * review with the booking and refresh email wording (ADR-0043).
  */
 const COMMAND_ACT_ROUTE = join(OPS_ROUTES, "command/act/route.ts");
+/**
+ * Issue #175 (Shop 2 of 8): an operator's edits to a tenant's product
+ * catalog for onboarding help, one route (`shop/catalog/act/route.ts`), dark
+ * behind SHOP_ENABLED. A clause 5 allowlist addition, held for this office's
+ * review on the PR.
+ */
+const SHOP_CATALOG_ACT_ROUTE = join(OPS_ROUTES, "shop/catalog/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -138,6 +145,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   PUBLISHING_ACT_ROUTE,
   FACTS_ACT_ROUTE,
   COMMAND_ACT_ROUTE,
+  SHOP_CATALOG_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -178,6 +186,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/publishing/act",
   "/ops/facts/act",
   "/ops/command/act",
+  "/ops/shop/catalog/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);
