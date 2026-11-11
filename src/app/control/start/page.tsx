@@ -8,6 +8,7 @@ import { submitStartAction } from "./actions";
 import { START_TITLE } from "./copy";
 import { START_CSS } from "./start-css";
 import { StartForm } from "./start-form";
+import { claimRequestNote } from "./claim-request";
 import { StartSent } from "./start-form-view";
 
 /**
@@ -25,13 +26,6 @@ export const metadata: Metadata = {
   title: START_TITLE,
   robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
 };
-
-/** Issue #41: a prospect site's "Claim it" link arrives as `?site=<slug>` (a plain slug, never a token) and prefills the note so ops can match the request. */
-const SITE_SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
-
-export function claimRequestNote(site: string | undefined): string | null {
-  return typeof site === "string" && SITE_SLUG.test(site) ? `About the site CustomerReady made at https://${site}.customerready.app` : null;
-}
 
 export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string; site?: string }> }) {
   if (!startFormServesNow()) notFound();
