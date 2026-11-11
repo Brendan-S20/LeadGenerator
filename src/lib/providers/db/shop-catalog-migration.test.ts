@@ -35,7 +35,8 @@ function table(name: string): string {
 describe("0056_shop_catalog.sql", () => {
   it("is the only 0056, says it is not applied, names the issue, and leaves 0052 alone", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0056_"))).toEqual(["0056_shop_catalog.sql"]);
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0052_"))).toEqual([]);
+    // 0052 belongs to #68's growth SMS alerts (PR #157); the shop catalog never takes it.
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0052_") && f !== "0052_growth_sms_alerts.sql")).toEqual([]);
     expect(SQL).toMatch(/^-- 0056: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #175/);
