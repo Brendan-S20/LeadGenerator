@@ -10,6 +10,7 @@
  */
 
 import { LEAD_EXTRA_FIELDS, LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
+import { CUSTOM_ORDER_EXTRA_MAX_BYTES, CUSTOM_ORDER_FIELD_SPECS, CUSTOM_ORDER_FILE_COUNT_KEY, CUSTOM_ORDER_MAX_FILES, type CustomOrderFieldKey } from "@/lib/schemas/custom-order";
 import { DbError } from "./errors";
 import { isValidInstant, SHA256_HEX } from "./rules";
 import { SITE_LEAD_MAX_NOTIFY_ATTEMPTS, SITE_LEAD_PACKS, SITE_LEAD_RETENTION_MS, type SiteLeadInsert } from "./types";
@@ -50,13 +51,25 @@ export function validSiteLead(op: string, lead: SiteLeadInsert): ValidSiteLead {
   for (const [key, value] of Object.entries(extra as Record<string, unknown>)) {
     // The pack's extra fields only, each within the form's own limit: well
     // inside 0025's 1 KB jsonb cap, so the cap is never the thing that refuses.
-    if (!(LEAD_EXTRA_FIELDS as readonly string[]).includes(key)) refuse("extra");
-    const spec = LEAD_FIELD_SPECS[key as (typeof LEAD_EXTRA_FIELDS)[number]];
-    if (typeof value !== "string" || hasNul(value) || chars(value) > spec.maxLength) refuse("extra");
+    // An apparel_print request (issue #178) carries the custom order fields
+    // and nothing else; every other pack carries LEAD_EXTRA_FIELDS only.
+    const max = extraLimit(lead.pack, key);
+    if (max === null) refuse("extra");
+    if (typeof value !== "string" || hasNul(value) || chars(value) > (max as number)) refuse("extra");
     copied[key] = value as string;
   }
+  if (lead.pack === "apparel_print" && Buffer.byteLength(JSON.stringify(copied), "utf8") > CUSTOM_ORDER_EXTRA_MAX_BYTES) refuse("extra");
   if (!(lead.receivedAt instanceof Date) || !isValidInstant(lead.receivedAt)) refuse("receivedAt");
   return { ...lead, extra: copied, purgeAfter: new Date(lead.receivedAt.getTime() + SITE_LEAD_RETENTION_MS) };
+}
+
+/** The longest value `key` may hold in `extra` for this pack, or null when the pack carries no such key. */
+function extraLimit(pack: string, key: string): number | null {
+  if (pack === "apparel_print") {
+    if (key === CUSTOM_ORDER_FILE_COUNT_KEY) return String(CUSTOM_ORDER_MAX_FILES).length;
+    return Object.prototype.hasOwnProperty.call(CUSTOM_ORDER_FIELD_SPECS, key) ? CUSTOM_ORDER_FIELD_SPECS[key as CustomOrderFieldKey].maxLength : null;
+  }
+  return (LEAD_EXTRA_FIELDS as readonly string[]).includes(key) ? LEAD_FIELD_SPECS[key as (typeof LEAD_EXTRA_FIELDS)[number]].maxLength : null;
 }
 
 /** A time argument, or `invalid_request` naming it. */

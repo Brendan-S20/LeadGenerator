@@ -1809,8 +1809,14 @@ export interface FactCorrectionsTable {
 // email, and `listForTenant`, the owner's own list (INV-27). LF7 fences every
 // module outside the readers from these names.
 
-/** 0025's pack CHECK: every pack but medical_dental (LF4). */
-export const SITE_LEAD_PACKS = ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b"] as const;
+/**
+ * The pack CHECK: every pack but medical_dental (LF4). 0025 set the first
+ * five; 0061 (issue #178) adds apparel_print for custom order requests, whose
+ * `extra` carries the order fields (`CUSTOM_ORDER_EXTRA_KEYS`). Until 0061 is
+ * applied the database refuses an apparel_print row, and the endpoint answers
+ * "not sent", so nothing is half stored.
+ */
+export const SITE_LEAD_PACKS = ["trades_emergency", "trades_replacement", "showroom_retail", "auto_marine", "professional_b2b", "apparel_print"] as const;
 
 /** 180 days, 0025's default and ceiling for `purge_after` after receipt. */
 export const SITE_LEAD_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
@@ -1823,7 +1829,7 @@ export interface SiteLeadInsert {
   readonly phone: string;
   readonly email: string | null;
   readonly message: string | null;
-  /** The pack's optional extra field, by its `LEAD_EXTRA_FIELDS` key. */
+  /** The pack's optional extra field, by its `LEAD_EXTRA_FIELDS` key; for apparel_print, the order fields (`CUSTOM_ORDER_EXTRA_KEYS`). */
   readonly extra: Readonly<Record<string, string>>;
   readonly receivedAt: Date;
 }
