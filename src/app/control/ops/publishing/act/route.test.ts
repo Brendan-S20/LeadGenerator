@@ -53,6 +53,7 @@ import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, builtServed, ownerSuppliedProof, stubSource, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@/app/_lib/takedown/memory";
+import { filesIndexingStore, type IndexingTable } from "@/app/_lib/indexing/store";
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import type { ProofFeed } from "@/lib/schemas/site";
 
@@ -66,10 +67,12 @@ const saved = {
   NORTHLIGHT_SUBSCRIPTIONS_DIR: process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR,
   NORTHLIGHT_PROSPECTS_DIR: process.env.NORTHLIGHT_PROSPECTS_DIR,
   NORTHLIGHT_SITES_DIR: process.env.NORTHLIGHT_SITES_DIR,
+  NORTHLIGHT_INDEXING_DIR: process.env.NORTHLIGHT_INDEXING_DIR,
 };
 
 let dir: string;
 let store: PublishStore;
+let indexing: IndexingTable;
 let auditRows: OpsAuditEntry[];
 let writeCookie: string;
 let operatorId: string;
@@ -106,7 +109,9 @@ beforeEach(async () => {
   process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
   process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
+  process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
   store = filesPublishStore({ publishRoot: join(dir, "publish") });
+  indexing = filesIndexingStore({ indexingRoot: join(dir, "indexing") });
   installMemoryTakedownRequestsForTests(null);
 
   const base = inMemoryOpsAccounts();
@@ -274,14 +279,17 @@ describe("Take offline", () => {
     shared.cookie = writeCookie;
   });
 
-  it("takes a live site to paused and leaves the subscription record byte for byte untouched", async () => {
+  it("takes a live site to paused, revokes its index approval (issue #41), and leaves the subscription record byte for byte untouched", async () => {
     await saveSubscription(activePlan(SLUG));
     const before = subscriptionBytes();
     await goLive();
+    await indexing.approve(SLUG, { actor: "operator:brendan", paths: ["/"], at: new Date("2026-10-28T12:30:00.000Z") });
     const res = await POST(actReq(writeCookie, { action: "take_offline", cause: "operator_hold", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }));
     expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=offline_operator_hold`);
     expect((await store.state(SLUG)).status).toBe("paused");
     expect(await store.latestEvent(SLUG, "unpublish")).toMatchObject({ result: "operator_hold", actor: `operator:${operatorId}` });
+    expect(await indexing.state(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await indexing.events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: `operator:${operatorId}`, reason: "operator_hold" });
     expect(subscriptionBytes()).toBe(before);
     expect(auditRows).toEqual([
       expect.objectContaining({ action: PUBLISH_AUDIT.takeOffline, target: SLUG, detail: { slug: SLUG, cause: "operator_hold", outcome: "unpublished", requestsClosed: 0 } }),

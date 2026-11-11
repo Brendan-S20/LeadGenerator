@@ -4,19 +4,23 @@ import { applyPublishWrite, defaultPublishWriteDeps, PUBLISH_AUDIT, type Publish
 import { opsCsrfToken } from "./csrf";
 import { hashOperatorSecret, mintWriteSession, OPS_SESSION_COOKIE, OPS_SESSION_MAX_AGE_SECONDS } from "./gate";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry, type ResolvedOpsSession } from "./accounts-db";
+import { OPS_INDEX_APPROVER_ID_ENV } from "@/app/_lib/indexing/approver";
 import type { IndexApproveOutcome, IndexRevokeOutcome, IndexRevokeReason } from "@/app/_lib/indexing/approve";
 
 /**
  * Issue #41: Approve indexing and Revoke indexing on the publishing write
- * path, and the revoke a Take offline carries. The verbs themselves are
- * stubbed; what is proven here is the confirm, the redirect, the audit row
- * (who, when, action, page list) and the argument each stub receives.
+ * path. The verbs themselves are stubbed; what is proven here is the
+ * approver gate (Brendan's operator id only), the confirm, the redirect, the
+ * audit row (who, when, action, page list) and the argument each stub
+ * receives. The revoke a Take offline carries lives in `unpublishTenant`
+ * (publish.test.ts and the act route test), not here.
  */
 
 const SLUG = "alpha-roofing";
 const SECRET = "z".repeat(40);
 const AT = new Date("2026-11-10T20:00:00.000Z");
 const saved = process.env.OPS_SESSION_SIGNING_SECRET;
+const savedApprover = process.env[OPS_INDEX_APPROVER_ID_ENV];
 
 let gate: ResolvedOpsSession;
 let cookie: string;
@@ -31,12 +35,16 @@ beforeEach(async () => {
   cookie = (mintWriteSession({ sessionId: session.id, expiresAt: new Date(session.expiresAt) }) as { value: string }).value;
   auditRows = [];
   installOpsAccounts({ ...base, appendAudit: async (e) => { auditRows.push(e); } });
+  // This operator is the configured approver unless a test says otherwise.
+  process.env[OPS_INDEX_APPROVER_ID_ENV] = operator.id;
 });
 
 afterEach(() => {
   installOpsAccounts(null);
   if (saved === undefined) delete process.env.OPS_SESSION_SIGNING_SECRET;
   else process.env.OPS_SESSION_SIGNING_SECRET = saved;
+  if (savedApprover === undefined) delete process.env[OPS_INDEX_APPROVER_ID_ENV];
+  else process.env[OPS_INDEX_APPROVER_ID_ENV] = savedApprover;
 });
 
 function req(fields: Record<string, string>): NextRequest {
@@ -109,6 +117,23 @@ describe("approve_indexing", () => {
     expect(auditRows[0]?.detail).toEqual({ slug: SLUG, action: "approve", outcome: "refused", reason: "qa_blocked", rules: ["INV-9"] });
   });
 
+  it("Brendan only: another write operator, or no configured approver, is the 404 and nothing runs; revoke still works for them", async () => {
+    const other = deps({});
+    process.env[OPS_INDEX_APPROVER_ID_ENV] = "someone-else";
+    expect((await applyPublishWrite(req({ action: "approve_indexing", typedSlug: SLUG }), gate, other)).status).toBe(404);
+    delete process.env[OPS_INDEX_APPROVER_ID_ENV];
+    expect((await applyPublishWrite(req({ action: "approve_indexing", typedSlug: SLUG }), gate, other)).status).toBe(404);
+    process.env[OPS_INDEX_APPROVER_ID_ENV] = " ";
+    expect((await applyPublishWrite(req({ action: "approve_indexing", typedSlug: SLUG }), gate, other)).status).toBe(404);
+    expect(other.calls.approve).toEqual([]);
+    expect(auditRows).toEqual([]);
+    expect(location(await applyPublishWrite(req({ action: "revoke_indexing" }), gate, other))).toBe(`/ops/indexing/${SLUG}?idx=revoked`);
+    expect(other.calls.revoke).toHaveLength(1);
+    // The dependency form of the gate, for a caller that resolves the approver itself.
+    const injected = deps({ approver: () => false });
+    expect((await applyPublishWrite(req({ action: "approve_indexing", typedSlug: SLUG }), gate, injected)).status).toBe(404);
+  });
+
   it("a cross-origin post or a bad token is the 404 and nothing runs", async () => {
     const d = deps({});
     const bad = new NextRequest("http://localhost/control/ops/publishing/act", {
@@ -143,17 +168,11 @@ describe("revoke_indexing", () => {
 });
 
 describe("take_offline", () => {
-  it("revokes indexing with the cause as the reason, and the audit row says whether it landed", async () => {
+  it("leaves the revoke to unpublishTenant: the handler calls no revoke of its own and the audit row keeps its shape", async () => {
     const d = deps({});
     const res = await applyPublishWrite(req({ action: "take_offline", cause: "owner_takedown_request", typedSlug: SLUG }), gate, d);
     expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=offline_owner_takedown_request`);
-    expect(d.calls.revoke).toEqual([[SLUG, `operator:${gate.operator.id}`, "owner_takedown_request"]]);
-    expect(auditRows[0]?.detail).toMatchObject({ cause: "owner_takedown_request", outcome: "unpublished", indexRevoked: "revoked" });
-  });
-
-  it("a site that was not live revokes nothing", async () => {
-    const d = deps({ unpublish: async () => "not_live" });
-    await applyPublishWrite(req({ action: "take_offline", cause: "operator_hold", typedSlug: SLUG }), gate, d);
     expect(d.calls.revoke).toEqual([]);
+    expect(auditRows[0]?.detail).toEqual({ slug: SLUG, cause: "owner_takedown_request", outcome: "unpublished", requestsClosed: 0 });
   });
 });

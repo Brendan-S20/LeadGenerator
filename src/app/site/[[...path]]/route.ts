@@ -232,7 +232,17 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
     if (!approved) return htmlResponse(pageNotFoundHtml(), 404);
     return textResponse(tenantSitemapXml(canonical.origin, read.site.index.map((p) => p.path)), "application/xml; charset=utf-8");
   }
-  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], approved);
+  // Issue #98: an outreach site (published before the business bought it)
+  // carries the take-down notice on every page, added here and never stored.
+  // Issue #41: once Brendan has approved it and PROSPECT_SITES_PUBLIC is on,
+  // the approved prospect notice at the top of every page takes its place.
+  // Every page includes /privacy and /terms (`legalPage` below).
+  const name = read.site.record.facts.displayName;
+  const notice = (html: string): string => {
+    if (!outreach) return html;
+    return approval.approvedAt !== null && PROSPECT_SITES_PUBLIC ? withProspectNotice(html, name, prospectNoticeLinks(slug)) : withOutreachNotice(html, name, slug);
+  };
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], approved, notice);
   if (legal !== undefined) return legal;
   // Issue #70: a landing page is noindex whatever the approval says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
@@ -240,19 +250,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
-  const name = read.site.record.facts.displayName;
-  // Issue #98: an outreach site (published before the business bought it)
-  // carries the take-down notice on every page, added here and never stored.
-  // Issue #41: once Brendan has approved it and PROSPECT_SITES_PUBLIC is on,
-  // the approved prospect notice at the top of every page takes its place.
-  let noticed = served.html;
-  if (outreach) {
-    noticed =
-      approval.approvedAt !== null && PROSPECT_SITES_PUBLIC
-        ? withProspectNotice(served.html, name, await prospectNoticeLinks(slug))
-        : withOutreachNotice(served.html, name, slug);
-  }
-  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
@@ -316,9 +314,17 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
  * published host the page is public, as Twilio's reviewer needs it to be.
  * `indexable` is undefined on the preview branch, whose home page already
  * carries the preview's robots meta. No quote form is ever drawn on these
- * pages, so the CSP keeps `form-action 'none'`.
+ * pages, so the CSP keeps `form-action 'none'`. `decorate` is the published
+ * branch's notice for an outreach site (issue #41: every page, these too).
  */
-async function legalPage(req: NextRequest, slug: string, activePath: string, home: string | undefined, indexable?: boolean): Promise<NextResponse | undefined> {
+async function legalPage(
+  req: NextRequest,
+  slug: string,
+  activePath: string,
+  home: string | undefined,
+  indexable?: boolean,
+  decorate: (html: string) => string = (html) => html,
+): Promise<NextResponse | undefined> {
   const kind = tenantLegalKindOf(activePath);
   if (kind === null) return undefined;
   if (home === undefined) return htmlResponse(pageNotFoundHtml(), 404);
@@ -330,7 +336,7 @@ async function legalPage(req: NextRequest, slug: string, activePath: string, hom
     return htmlResponse(retryLaterPageHtml(), 503);
   }
   if (html === null) return htmlResponse(pageNotFoundHtml(), 404);
-  const linked = await serveWithOfferBanner(withTermsLink(html, slug), slug);
+  const linked = await serveWithOfferBanner(withTermsLink(decorate(html), slug), slug);
   if (indexable === undefined) return htmlResponse(linked, 200);
   return htmlResponse(withRobotsMeta(linked, indexable), 200, undefined, indexable);
 }

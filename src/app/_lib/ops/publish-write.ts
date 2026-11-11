@@ -5,6 +5,7 @@ import { readPublishable } from "@/app/_lib/publish/pages";
 import { OPERATOR_UNPUBLISH_CAUSES, publishSite, unpublishTenant, type OperatorUnpublishCause, type PublishOutcome, type UnpublishOutcome } from "@/app/_lib/publish/publish";
 import { takedownStore } from "@/app/_lib/takedown/store";
 import { approveIndexing, revokeIndexing, type IndexApproveOutcome, type IndexRevokeOutcome, type IndexRevokeReason } from "@/app/_lib/indexing/approve";
+import { isIndexApprover } from "@/app/_lib/indexing/approver";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
@@ -40,15 +41,19 @@ import { recordOpsAudit, withAuditFlag } from "./write-audit";
  *                 honored this way closes the slug's open requests.
  *
  *   approve_indexing  Issue #41, ADR-0055: Brendan's per-site index
- *                 approval, `approveIndexing`. Typed-slug confirm, since it
- *                 changes what search engines see. Refused unless the site
- *                 is live, its pages exist and the QA gate passes.
+ *                 approval, `approveIndexing`. Only the configured approver
+ *                 (`isIndexApprover`, Brendan's operator id) reaches it; any
+ *                 other write operator gets the ops 404 before the body is
+ *                 read further. Typed-slug confirm, since it changes what
+ *                 search engines see. Refused unless the site is live, its
+ *                 pages exist and the QA gate passes.
  *
- *   revoke_indexing  One click, no typed confirm: `revokeIndexing` with the
- *                 reason `operator`, and the public host is noindex on its
- *                 next request. A Take offline (either cause) also revokes,
- *                 with its cause as the reason, so a site that comes back
- *                 later is noindex until Brendan approves it again.
+ *   revoke_indexing  One click, no typed confirm, open to every write
+ *                 operator: `revokeIndexing` with the reason `operator`, and
+ *                 the public host is noindex on its next request. A Take
+ *                 offline also revokes, inside `unpublishTenant`, with its
+ *                 cause as the reason, so a site that comes back later is
+ *                 noindex until Brendan approves it again.
  *
  * One `ops_audit` row per publish attempt that reached the publish step
  * (published or refused, since a refusal writes its own ledger row), per
@@ -83,6 +88,8 @@ export interface PublishWriteDeps {
   /** Issue #41: Brendan's index approval and its revoke. */
   readonly approveIndex: (slug: string, actor: string) => Promise<IndexApproveOutcome>;
   readonly revokeIndex: (slug: string, actor: string, reason: IndexRevokeReason) => Promise<IndexRevokeOutcome>;
+  /** Omitted, `isIndexApprover` over `OPS_INDEX_APPROVER_ID`. */
+  readonly approver?: (operatorId: string) => boolean;
   readonly now?: () => Date;
 }
 
@@ -158,6 +165,8 @@ export async function applyPublishWrite(req: NextRequest, gate: ResolvedOpsSessi
 
   if (action === "revoke_indexing") return revokeIndex(req, slug, gate, deps);
   if (action === "approve_indexing") {
+    // Brendan only (ADR-0055 decision 1). The same 404 as every other refusal.
+    if (!(deps.approver ?? isIndexApprover)(gate.operator.id)) return publishWriteRefusal();
     if (body.get("typedSlug") !== slug) return seeOther(req, `/ops/indexing/${slug}?idx=confirm_mismatch`);
     return approveIndex(req, slug, gate, deps);
   }
@@ -211,13 +220,13 @@ async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpubl
       requestsClosed = "failed";
     }
   }
-  // Issue #41: a site that left live is noindex until Brendan approves it again.
-  const indexRevoked = await deps.revokeIndex(slug, actor, cause).catch((): IndexRevokeOutcome => "failed");
+  // Issue #41: `unpublishTenant` revoked the index approval with this cause,
+  // so a site that comes back later is noindex until Brendan approves again.
   const audited = await recordOpsAudit({
     operatorId: gate.operator.id,
     action: PUBLISH_AUDIT.takeOffline,
     target: slug,
-    detail: { slug, cause, outcome, requestsClosed, indexRevoked },
+    detail: { slug, cause, outcome, requestsClosed },
   });
   const closed = requestsClosed === "failed" ? "&requests=failed" : "";
   return seeOther(req, withAuditFlag(`${base}?pub=offline_${cause}${closed}`, audited));

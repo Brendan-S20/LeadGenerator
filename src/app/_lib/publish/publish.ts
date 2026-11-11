@@ -10,6 +10,8 @@ import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
 import { publishStore, type PublishStore } from "./store";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
+import { indexingStore } from "@/app/_lib/indexing/store";
+import type { IndexingTable } from "@/lib/providers/db/indexing";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -46,6 +48,16 @@ import { alertProductionError } from "@/app/_lib/ops/error-alert";
  * an active subscription, so a cancel stops serving even if this write
  * fails; a pause keeps the subscription active, so the pause path reports a
  * failed write.
+ *
+ * Issue #41, ADR-0055: every unpublish also revokes Brendan's index approval
+ * (`indexingStore().revoke`), with the operator's cause as the reason or
+ * `billing_unpublish` for a pause, cancel or offboarding (Brendan, Nov 11
+ * 2026: "yes, revoke indexing approval on billing pause or cancel"). A site
+ * that comes back stays noindex until he approves it again through the ops
+ * control; nothing restores an approval on its own. The revoke is a second
+ * write after the status write, like the ledger row; it never decides the
+ * outcome, and a revoke that fails is retried by the next unpublish or
+ * revoke.
  */
 
 export type PublishRefusal =
@@ -173,6 +185,15 @@ export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
 
 export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
 
+/** The `index_approval_events.reason` an unpublish writes: billing causes share one code. */
+export const INDEX_REVOKE_REASON_FOR: Readonly<Record<UnpublishCause, "billing_unpublish" | "operator_hold" | "owner_takedown_request">> = {
+  paused: "billing_unpublish",
+  canceled: "billing_unpublish",
+  offboarding: "billing_unpublish",
+  operator_hold: "operator_hold",
+  owner_takedown_request: "owner_takedown_request",
+};
+
 const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = {
   paused: "paused",
   canceled: "offboarding",
@@ -185,7 +206,7 @@ export async function unpublishTenant(
   slug: string,
   cause: UnpublishCause,
   actor: string,
-  deps: { readonly store?: PublishStore; readonly now?: () => Date } = {},
+  deps: { readonly store?: PublishStore; readonly indexing?: IndexingTable; readonly now?: () => Date } = {},
 ): Promise<UnpublishOutcome> {
   if (isSampleSlug(slug)) return "not_live";
   const store = deps.store ?? publishStore();
@@ -195,6 +216,7 @@ export async function unpublishTenant(
     if (state.status !== "live" && state.status !== "publishing") return "not_live";
     await store.setState(slug, { status: STATUS_FOR[cause] });
     await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
+    await revokeIndexQuietly(deps.indexing ?? indexingStore(), slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
     return "unpublished";
   } catch (err) {
     await alertProductionError({ failure: "unpublish", route: "/publish/unpublish", slug, error: err });
@@ -215,4 +237,14 @@ export function servesPlanState(state: SubscriptionRecord["state"]): boolean {
 /** Whether the tenant reads as live to the owner: status live, published, on a plan the site is served on. */
 export function isLiveForOwner(state: { status: TenantStatus; publishedAt: string | null }, sub: Pick<SubscriptionRecord, "state">): boolean {
   return state.status === "live" && state.publishedAt !== null && servesPlanState(sub.state);
+}
+
+/** Clears the index approval if one is set. Never throws, never decides the unpublish. */
+async function revokeIndexQuietly(indexing: IndexingTable, slug: string, actor: string, reason: string, at: Date): Promise<void> {
+  try {
+    if ((await indexing.state(slug)).approvedAt === null) return;
+    await indexing.revoke(slug, { actor, reason, at });
+  } catch {
+    // ADR-0024's posture: a ledger or column write that fails never turns an unpublish into an error.
+  }
 }

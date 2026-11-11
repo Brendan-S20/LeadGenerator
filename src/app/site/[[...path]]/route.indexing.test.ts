@@ -18,6 +18,8 @@ import { prospectNoticeText } from "@/app/_lib/indexing/prospect-notice";
 import { submitTakedown } from "@/app/_lib/takedown/store";
 import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@/app/_lib/takedown/memory";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
+import { handleBillingEvent } from "@/app/_lib/billing/webhook";
+import type { BillingEvent } from "@/lib/providers/billing";
 import { sitemapPaths } from "@/app/_lib/crawl";
 import type { ProofFeed } from "@/lib/schemas/site";
 import type { TenantDomainRow } from "@/lib/providers/db/types";
@@ -209,6 +211,51 @@ describe("an owned (paid, owner-reviewed) site", () => {
   });
 });
 
+describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpublish)", () => {
+  const approve = async () => {
+    expect(await approveIndexing(SLUG, "operator:brendan", { now: () => AT })).toMatchObject({ ok: true });
+    await expectIndex("/");
+  };
+  const resume = async () => {
+    // The site comes back through the owner's publish path: the review still matches the version.
+    expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
+    const res = await published("/");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+    expect((await published("/sitemap.xml")).status).toBe(404);
+  };
+
+  it("a pause revokes the approval with reason billing_unpublish; resuming stays noindex until Brendan approves again", async () => {
+    await seedOwned();
+    await approve();
+    expect(await unpublishTenant(SLUG, "paused", "billing", { now: () => AT })).toBe("unpublished");
+    expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "billing", reason: "billing_unpublish", paths: [] });
+    await resume();
+    await approve();
+  });
+
+  it("a cancel from the billing webhook revokes the approval the same way, and nothing restores it on its own", async () => {
+    await seedOwned();
+    await approve();
+    const event = { type: "subscription.canceled", sessionId: "cs_live_alpha", tenantSlug: SLUG, tier: "foundation", occurredAt: AT, test: false } as BillingEvent;
+    expect((await handleBillingEvent(event)).record.state).toBe("canceled");
+    expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "billing", reason: "billing_unpublish" });
+    expect((await published("/")).status).toBe(404);
+    // Bought again: an active plan and a fresh publish still serve noindex.
+    await saveSubscription(activePlan(SLUG));
+    await resume();
+  });
+
+  it("an unpublish of a site that was never approved writes no revoke row", async () => {
+    await seedOwned();
+    expect(await unpublishTenant(SLUG, "paused", "billing", { now: () => AT })).toBe("unpublished");
+    expect(await indexingStore().events(SLUG)).toEqual([]);
+  });
+});
+
 describe("a prospect (unclaimed, outreach) site", () => {
   it("index-approved but with PROSPECT_SITES_PUBLIC off: exactly today's serve, noindex with the take-down note at the bottom", async () => {
     await seedProspect();
@@ -218,6 +265,10 @@ describe("a prospect (unclaimed, outreach) site", () => {
     expect(html).toContain(OUTREACH_NOTICE_COPY.ask);
     expect(html).not.toContain("cr-prospect-note");
     expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+    // Every page: the legal pages carry the note too.
+    const privacy = await published("/privacy");
+    expect(privacy.status).toBe(200);
+    expect(await privacy.text()).toContain('<aside class="outreach-note"');
   });
 
   it("a logged take-down request makes the site noindex at once; Take offline then removes it (404)", async () => {

@@ -9,7 +9,8 @@
  * page's CSS:
  *
  *   list        two sites, one approved
- *   unapproved  a live site, QA passed, Approve enabled
+ *   unapproved  a live site, QA passed, Approve enabled; read only; and a
+ *               write operator who is not the approver
  *   blocked     the recorded fixture (invented composite reviews), QA
  *               blocked, Approve disabled
  *   approved    after Approve, Revoke enabled
@@ -33,7 +34,8 @@ import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { OPS_CSS } from "@/app/control/ops/_components/ops-surface";
 import { IndexingDetail, IndexingList } from "@/app/control/ops/indexing/view";
 import { indexingBanner } from "@/app/control/ops/indexing/copy";
-import { approveIndexing, indexingReview, revokeIndexing } from "@/app/_lib/indexing/approve";
+import { approveIndexing, revokeIndexing } from "@/app/_lib/indexing/approve";
+import { indexingReview } from "@/app/_lib/ops/indexing-review";
 import { filesIndexingStore } from "@/app/_lib/indexing/store";
 import { prospectNoticeLinks, withProspectNotice } from "@/app/_lib/indexing/prospect-notice";
 import { publishOutreach, type OutreachDeps } from "@/app/_lib/publish/outreach";
@@ -73,16 +75,17 @@ async function main(): Promise<void> {
   if (!out.ok) throw new Error(`outreach publish refused: ${out.reason}`);
   const deps = { store: indexing, publish, source, now: () => AT, factsGate: async () => ({ kind: "off" as const }) };
 
-  const detail = async (banner: string | null, write = true) =>
-    opsDoc("Indexing", renderToStaticMarkup(<IndexingDetail review={await indexingReview(SLUG, deps)} write={write ? { csrf: CSRF } : null} banner={banner} />));
+  const detail = async (banner: string | null, write = true, approver = true) =>
+    opsDoc("Indexing", renderToStaticMarkup(<IndexingDetail review={await indexingReview(SLUG, deps)} write={write ? { csrf: CSRF } : null} approver={approver} banner={banner} />));
 
   save("02-unapproved", await detail(null));
   save("02b-unapproved-readonly", await detail(null, false));
+  save("02c-unapproved-not-approver", await detail(null, true, false));
 
   // Blocked: the recorded fixture carries invented composite reviews, which the publish gate refuses.
   const recorded = { slug: SLUG, facts: vandenbergFacts(), proof: vandenbergProof() };
   const recordedSource = stubSource({ record: recorded, served: await builtServed(SLUG, recorded) });
-  save("03-blocked", opsDoc("Indexing blocked", renderToStaticMarkup(<IndexingDetail review={await indexingReview(SLUG, { ...deps, source: recordedSource })} write={{ csrf: CSRF }} banner={indexingBanner("refused_qa_blocked")} />)));
+  save("03-blocked", opsDoc("Indexing blocked", renderToStaticMarkup(<IndexingDetail review={await indexingReview(SLUG, { ...deps, source: recordedSource })} write={{ csrf: CSRF }} approver banner={indexingBanner("refused_qa_blocked")} />)));
 
   const approved = await approveIndexing(SLUG, "operator:op_dana", deps);
   if (!approved.ok) throw new Error(`approve refused: ${approved.reason}`);
@@ -108,8 +111,7 @@ async function main(): Promise<void> {
   // The prospect site's home page with the approved notice at the top (the flag on, in this script only).
   const read = await readPublishable(SLUG, source);
   if (!read.ok) throw new Error("no publishable site");
-  process.env.PREVIEW_SHARE_SECRET ??= "0123456789abcdef0123456789abcdef";
-  save("06-prospect-notice", withProspectNotice(read.site.pages["/"] as string, clean.facts.displayName, await prospectNoticeLinks(SLUG)));
+  save("06-prospect-notice", withProspectNotice(read.site.pages["/"] as string, clean.facts.displayName, prospectNoticeLinks(SLUG)));
 
   if ((await revokeIndexing(SLUG, "operator:op_dana", "operator", deps)) !== "revoked") throw new Error("revoke failed");
   save("05-revoked", await detail(indexingBanner("revoked")));

@@ -1,4 +1,4 @@
-import type { IndexingReview } from "@/app/_lib/indexing/approve";
+import type { IndexingReview } from "@/app/_lib/ops/indexing-review";
 import type { IndexingListRow } from "@/app/_lib/ops/indexing-list";
 import { opsSiteHref } from "@/app/_lib/ops/site-view";
 import type { WriteControlsContext } from "../prospects/[slug]/generation-controls";
@@ -12,7 +12,9 @@ import { REVOKE_MANUAL_STEPS } from "./copy";
  * and the approve and revoke forms (write-capable session only). Both forms
  * post to `/ops/publishing/act`; Approve takes the typed slug, Revoke is one
  * click. Approve is disabled while any QA blocker is open or the site is not
- * live.
+ * live, and drawn only for the configured approver (Brendan's operator,
+ * `OPS_INDEX_APPROVER_ID`); every other write operator sees why and keeps
+ * Revoke.
  */
 
 export const INDEXING_CSS = `
@@ -100,16 +102,21 @@ const FACTS_REVIEW_TEXT: Readonly<Record<IndexingReview["factsReview"]["facts"],
   off: "the confirm step is off",
 };
 
+export const NOT_APPROVER_LINE = "Only Brendan's operator account can approve indexing (OPS_INDEX_APPROVER_ID). This session can revoke.";
+
 export function IndexingDetail({
   review,
   write,
   banner,
   auditNote = null,
+  approver = false,
 }: {
   review: IndexingReview;
   write: WriteControlsContext | null;
   banner: string | null;
   auditNote?: string | null;
+  /** Whether the signed-in operator is the configured approver. */
+  approver?: boolean;
 }) {
   const approved = review.approval.approvedAt !== null;
   const qa = review.qa;
@@ -204,21 +211,30 @@ export function IndexingDetail({
           </p>
         ) : (
           <div className="ops-idx-forms">
-            <form action="/ops/publishing/act" method="post">
-              <h3>Approve indexing</h3>
-              <p className="ops-note">
-                Every page above sends index, follow, robots.txt allows crawling and sitemap.xml lists them. Disabled while the site is not
-                live or any QA blocker is open.
-              </p>
-              <input type="hidden" name="action" value="approve_indexing" />
-              <input type="hidden" name="slug" value={review.slug} />
-              <input type="hidden" name="csrf" value={write.csrf} />
-              <label htmlFor="idx-typed">Type {review.slug} to confirm</label>
-              <input id="idx-typed" type="text" name="typedSlug" autoComplete="off" spellCheck={false} required disabled={!review.canApprove} />
-              <button type="submit" disabled={!review.canApprove}>
-                Approve indexing
-              </button>
-            </form>
+            {approver ? (
+              <form action="/ops/publishing/act" method="post">
+                <h3>Approve indexing</h3>
+                <p className="ops-note">
+                  Every page above sends index, follow, robots.txt allows crawling and sitemap.xml lists them. Disabled while the site is not
+                  live or any QA blocker is open.
+                </p>
+                <input type="hidden" name="action" value="approve_indexing" />
+                <input type="hidden" name="slug" value={review.slug} />
+                <input type="hidden" name="csrf" value={write.csrf} />
+                <label htmlFor="idx-typed">Type {review.slug} to confirm</label>
+                <input id="idx-typed" type="text" name="typedSlug" autoComplete="off" spellCheck={false} required disabled={!review.canApprove} />
+                <button type="submit" disabled={!review.canApprove}>
+                  Approve indexing
+                </button>
+              </form>
+            ) : (
+              <div>
+                <h3>Approve indexing</h3>
+                <p className="ops-note" style={{ margin: 0 }}>
+                  {NOT_APPROVER_LINE}
+                </p>
+              </div>
+            )}
             <form action="/ops/publishing/act" method="post">
               <h3>Revoke indexing</h3>
               <p className="ops-note">One click. Every page is noindex on its next request. Then, by hand:</p>

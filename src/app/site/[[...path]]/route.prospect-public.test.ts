@@ -90,11 +90,20 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
       expect(text).toBe(
         `CustomerReady made this site for ${name} from public info. ${name} doesn't run it. Own this business? Claim it, or ask us to remove it. We take it down within 1 business day.`,
       );
-      expect(notice?.[1]).toMatch(new RegExp(`<a href="https://customerready\\.app/claim/${SLUG}\\?k=[A-Za-z0-9_.-]+" rel="nofollow">Claim it</a>`));
+      // No credential on a public page (Product blocker 2): Claim it is the request form, never /claim with a share token.
+      expect(notice?.[1]).toContain('<a href="https://customerready.app/start" rel="nofollow">Claim it</a>');
+      expect(html).not.toMatch(/[?&]k=/);
+      expect(html).not.toContain("/claim/");
       expect(notice?.[1]).toContain(`<a href="https://customerready.app/takedown/${SLUG}" rel="nofollow">ask us to remove it</a>`);
       // Outside the business's branding: its own style, none of the theme's variables.
       expect(html).toContain("<style>.cr-prospect-note{font-family:system-ui");
     }
+    // Every page includes the legal pages (Product blocker 4).
+    const privacy = await published("/privacy");
+    expect(privacy.status).toBe(200);
+    expect(privacy.headers.get("x-robots-tag")).toBe("index, follow");
+    const legalHtml = await privacy.text();
+    expect(NOTICE.exec(legalHtml.slice(legalHtml.indexOf("<body")))).not.toBeNull();
     // The site's lead form stays off (LEAD_CAPTURE_LIVE): no form-action grant on the response.
     expect((await published("/")).headers.get("content-security-policy")).toContain("form-action 'none'");
     expect(await (await published("/robots.txt")).text()).toBe(`User-agent: *\nAllow: /\n\nSitemap: https://${HOST}/sitemap.xml\n`);

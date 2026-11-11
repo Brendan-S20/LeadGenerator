@@ -1,6 +1,4 @@
-import { claimPath } from "@/app/_lib/accounts/claim-access";
 import { controlDomainOf, type OriginEnv } from "@/app/_lib/origin";
-import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { takedownHref } from "@/app/_lib/publish/outreach-notice";
 
 /**
@@ -15,11 +13,16 @@ import { takedownHref } from "@/app/_lib/publish/outreach-notice";
  * CSP), so there is nothing to dismiss it with. Outside the business's
  * branding: its own system font and neutral colors, none of the theme's.
  *
- * "Claim it" is the claim flow. The claim page admits the holder of the
- * slug's share token (security review H1); on a site that is already public
- * the token guards nothing more, so the link carries a freshly minted one.
- * "ask us to remove it" is the removal request form, whose row is the G1
- * ledger entry; the moment it is logged the site is noindex
+ * "Claim it" is the site request form at /start, which is logged for ops
+ * (`trade_intake_requests`, /ops/intake, the intake_received alert) and
+ * grants nothing: ops checks the request is the business's and sends the
+ * share-token claim link by hand. It is NOT `/claim/<slug>` with a token:
+ * the share token is the only gate on the claim page (security review H1),
+ * and `requestMagicLink` lets any address claim an unclaimed prospect, so a
+ * token on a public, indexed page would let any visitor claim a real
+ * business's site (Product blocker 2 on PR #185). A test holds the notice
+ * free of `k=`. "ask us to remove it" is the removal request form, whose
+ * row is the G1 ledger entry; the moment it is logged the site is noindex
  * (`submitTakedown`), and ops removes it within 1 business day.
  */
 
@@ -44,16 +47,12 @@ export interface ProspectNoticeLinks {
   readonly takedownHref: string;
 }
 
-/** The two links for a slug. A token that cannot be minted leaves the claim link bare, never breaks the page. */
-export async function prospectNoticeLinks(slug: string, env: OriginEnv = process.env): Promise<ProspectNoticeLinks> {
-  const control = `https://${controlDomainOf(env)}`;
-  let claimHref = `${control}/claim/${encodeURIComponent(slug)}`;
-  try {
-    claimHref = `${control}${claimPath(slug, await mintPreviewToken(slug))}`;
-  } catch {
-    // No share secret in this process: the bare path, which the claim gate refuses.
-  }
-  return { claimHref, takedownHref: takedownHref(slug, env) };
+/** The request form's path on the control host. No slug and no token: the form carries nothing that admits anyone. */
+export const CLAIM_REQUEST_PATH = "/start";
+
+/** The two links for a slug. Neither carries a credential. */
+export function prospectNoticeLinks(slug: string, env: OriginEnv = process.env): ProspectNoticeLinks {
+  return { claimHref: `https://${controlDomainOf(env)}${CLAIM_REQUEST_PATH}`, takedownHref: takedownHref(slug, env) };
 }
 
 /** The notice as markup. Stripping its tags gives `prospectNoticeText(name)` exactly. */

@@ -1,10 +1,10 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import type { IndexingReview } from "@/app/_lib/indexing/approve";
+import type { IndexingReview } from "@/app/_lib/ops/indexing-review";
 import { OPS_NAV } from "../_components/ops-nav";
 import { indexingBanner, INDEX_REFUSAL_TEXT } from "./copy";
-import { IndexingDetail, IndexingList } from "./view";
+import { IndexingDetail, IndexingList, NOT_APPROVER_LINE } from "./view";
 
 /** Issue #41: the approval screens render, and Approve is disabled while a QA blocker is open or the site is not live. */
 
@@ -41,8 +41,8 @@ function review(patch: Partial<IndexingReview> = {}): IndexingReview {
 const WRITE = { csrf: "PLACEHOLDER_CSRF_TOKEN" };
 
 describe("IndexingDetail", () => {
-  it("lists the exact pages, the QA result, the facts and both forms for a write session; Approve is enabled when it may run", () => {
-    const html = renderToStaticMarkup(createElement(IndexingDetail, { review: review(), write: WRITE, banner: null }));
+  it("lists the exact pages, the QA result, the facts and both forms for the approver's session; Approve is enabled when it may run", () => {
+    const html = renderToStaticMarkup(createElement(IndexingDetail, { review: review(), write: WRITE, approver: true, banner: null }));
     expect(html).toContain("Not approved.");
     expect(html).toContain("noindex, nofollow");
     expect(html).toContain("<code>/roof-repair</code>");
@@ -57,11 +57,20 @@ describe("IndexingDetail", () => {
   });
 
   it("Approve is disabled while any QA blocker is open, and while the site is not live; the blockers are named", () => {
-    const blocked = renderToStaticMarkup(createElement(IndexingDetail, { review: review({ qa: { passed: false, rules: ["INV-9"] }, canApprove: false }), write: WRITE, banner: null }));
+    const blocked = renderToStaticMarkup(
+      createElement(IndexingDetail, { review: review({ qa: { passed: false, rules: ["INV-9"] }, canApprove: false }), write: WRITE, approver: true, banner: null }),
+    );
     expect(blocked).toMatch(/<button type="submit" disabled="">\s*Approve indexing/);
     expect(blocked).toContain("blocked: INV-9");
-    const preview = renderToStaticMarkup(createElement(IndexingDetail, { review: review({ status: "preview", canApprove: false }), write: WRITE, banner: null }));
+    const preview = renderToStaticMarkup(createElement(IndexingDetail, { review: review({ status: "preview", canApprove: false }), write: WRITE, approver: true, banner: null }));
     expect(preview).toMatch(/<button type="submit" disabled="">\s*Approve indexing/);
+  });
+
+  it("a write operator who is not the approver gets no Approve form, only the reason, and keeps Revoke", () => {
+    const html = renderToStaticMarkup(createElement(IndexingDetail, { review: review({ approval: { approvedAt: AT, approvedBy: "operator:op_1" } }), write: WRITE, banner: null }));
+    expect(html).not.toContain('value="approve_indexing"');
+    expect(html).toContain(NOT_APPROVER_LINE.split("'")[1] as string);
+    expect(html).toContain('value="revoke_indexing"');
   });
 
   it("an approved site shows who and when, the index verdict, the history and an enabled Revoke with the manual Search Console steps", () => {
@@ -73,6 +82,7 @@ describe("IndexingDetail", () => {
           events: [{ slug: "alpha-roofing", action: "approve", actor: "operator:op_1", paths: ["/", "/roof-repair"], reason: null, at: AT }],
         }),
         write: WRITE,
+        approver: true,
         banner: indexingBanner("approved"),
       }),
     );

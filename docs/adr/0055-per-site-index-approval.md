@@ -22,18 +22,23 @@ for a legal gate. Brendan cleared the notice wording and the take-down time on 2
 PM ET, and the prospect flag still ships off.
 
 ## Decision
-1. **One approval per site, ops only.** `tenants.index_approved_at` and `index_approved_by`
-   (migration 0057), set by `approveIndexing` from the ops console and nowhere else. No owner
+1. **One approval per site, Brendan only.** `tenants.index_approved_at` and `index_approved_by`
+   (migration 0057), set by `approveIndexing` from the ops console and nowhere else, and only by
+   the operator whose id is `OPS_INDEX_APPROVER_ID` (Brendan's `ops_operators.id`; unset, nobody
+   can approve). Any other write operator gets the ops 404 and sees no Approve form. No owner
    surface writes them. There is no bulk action and no auto-approve. Approve refuses a site that
    is not live, whose publishable pages do not exist for the current facts, or whose QA gate has
    any blocker; the console disables the button in those states.
-2. **Revoke is one click, and the system revokes on its own in three cases.** The operator's
-   Revoke (reason `operator`); a logged take-down request (`submitTakedown`, reason
+2. **Revoke is one click for every write operator, and the system revokes on its own.** The
+   operator's Revoke (reason `operator`); a logged take-down request (`submitTakedown`, reason
    `takedown_request`, actor `takedown:<request id>`), so the site is noindex the moment the
-   request is on record whoever sent it; and the operator's Take offline (reason is its cause),
-   so a site that comes back later is noindex until Brendan approves it again. Billing
-   unpublishes (pause, cancel) do not touch the approval: the site is not served while it is off
-   live, and the approval was Brendan's.
+   request is on record whoever sent it; and every unpublish, inside `unpublishTenant`: the
+   operator's Take offline (reason is its cause) and a billing pause, cancel or offboarding
+   (reason `billing_unpublish`, actor `billing`). Brendan, Nov 11 2026 12:30 AM ET: "yes, revoke
+   indexing approval on billing pause or cancel". A site that comes back from any of these stays
+   noindex until he approves it again; nothing restores an approval on its own. The revoke is a
+   second write after the status write (the same posture as the publish ledger row), never a
+   decision on the unpublish itself.
 3. **An audit row per approve and revoke.** `index_approval_events` (append-only, like 0032's
    ledger) holds who, when, the action, the page paths an approval covered and a revoke's
    reason. The console write also records an `ops_audit` row with the same detail.
@@ -59,16 +64,27 @@ PM ET, and the prospect flag still ships off.
    Brendan's approved notice at the top of every page, outside the business's branding, not
    dismissible (no script runs on a site document): "CustomerReady made this site for {Business
    name} from public info. {Business name} doesn't run it. Own this business? Claim it, or ask us
-   to remove it. We take it down within 1 business day." "Claim it" is the claim flow with a minted
-   share token (the site is already public, so the token guards nothing more); "ask us to remove
-   it" is the removal form whose row is the G1 ledger entry. Phone and directions are the
-   business's own confirmed facts, as on every page. The lead form stays off
-   (`LEAD_CAPTURE_LIVE`). Take-down time: noindex the moment the request is logged, removed by
-   the operator's Take offline within 1 business day.
+   to remove it. We take it down within 1 business day." "Claim it" is the site request form at
+   `/start`, logged for ops, which grants nothing; ops checks the request is the business's and
+   sends the share-token claim link by hand. It is never `/claim/<slug>` with a token: the share
+   token is the only gate on the claim page and any address can claim an unclaimed prospect with
+   it, so a token on a public page would let any visitor claim the business's site (Product
+   blocker 2 on PR #185; a test holds the notice free of `k=`). "ask us to remove it" is the
+   removal form whose row is the G1 ledger entry. The notice is on every page, `/privacy` and
+   `/terms` included. Phone and directions are the business's own confirmed facts, as on every
+   page. The lead form stays off (`LEAD_CAPTURE_LIVE`). Take-down time: noindex the moment the
+   request is logged, removed by the operator's Take offline within 1 business day.
 9. **No `Db` member.** `types.ts` is owned by open PRs, so the postgres adapter for the new
    columns is reached through `pgHelpersOf(db)` on the shared adapter's own helpers. In postgres
    mode with any other `Db` (the fake), reads throw and serving reads not approved. Fold it into
    `Db` once those PRs merge.
+10. **The ops read stays off the serving path.** The approval screen's loader
+   (`app/_lib/ops/indexing-review.ts`) reads the owner's fact confirmation gate, so it is listed
+   in the attestation import rule as a read-only ops view; the serving verdict
+   (`app/_lib/indexing/approve.ts`) imports nothing from that store.
+11. **Composition with #184.** The shop pages and the shop sitemap, when they land, go through
+   `siteIndexable` and this one per-tenant `sitemap.xml`; whichever PR merges second routes the
+   other's pages through this verdict.
 
 ## Consequences
 - Nothing is indexed by this change: both approval columns are null on every tenant and the
@@ -77,5 +93,8 @@ PM ET, and the prospect flag still ships off.
 - A take-down request from anyone, verified or not, makes a site noindex at once. That is the
   safe side, and the operator can approve again after checking the request.
 - Removing a sitemap from Search Console is manual; the page lists the steps beside Revoke.
+- `OPS_INDEX_APPROVER_ID` must be set in the deployed environment before the first approval;
+  `.env.example` documents it once the PR that owns that file merges.
 - Open: the 1 business day removal is an operator action, not a timer; the LocalBusiness `url`
-  still names the subdomain on a custom domain; billing unpublishes keep the approval.
+  still names the subdomain on a custom domain; a slug-keyed claim request form (instead of the
+  general `/start` form) before `PROSPECT_SITES_PUBLIC` flips.
