@@ -184,7 +184,7 @@ describe("EmailMessage template union", () => {
     expect(requiresReplyTo("stock_photo_removed")).toBe(true);
   });
 
-  it("isEmailTemplateName recognizes the eleven names and rejects everything else at runtime", () => {
+  it("isEmailTemplateName recognizes the names and rejects everything else at runtime", () => {
     for (const name of [
       "magic_link",
       "receipt",
@@ -196,6 +196,7 @@ describe("EmailMessage template union", () => {
       "subscription_canceled_by_operator",
       "stock_photo_removed",
       "lead_received",
+      "shop_order_paid",
       "ops_alert",
     ]) {
       expect(isEmailTemplateName(name), name).toBe(true);

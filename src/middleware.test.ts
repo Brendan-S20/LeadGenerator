@@ -297,6 +297,23 @@ describe("unknown hosts", () => {
  * so it passes the same preview gate as a page and is rewritten into the
  * same `/site` tree; the control host and unknown hosts refuse it.
  */
+describe("/_checkout (issue #177), like /_cart: tenant hosts only, refused on the control host", () => {
+  it("refuses /_checkout on the control host, never rewriting it into /control", async () => {
+    const res = await middleware(request("customerready.app", "/_checkout"));
+    expect(res.status).toBe(404);
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
+  it("refuses /_checkout on a preview host without the cookie, and admits it on the tenant's cookie into /site/_checkout", async () => {
+    const host = "vandenberg-roofing.customerready.app";
+    expect((await middleware(request(host, "/_checkout"))).status).toBe(404);
+    const token = await mintPreviewToken("vandenberg-roofing");
+    const res = await middleware(request(host, "/_checkout", { cookie: `${PREVIEW_COOKIE}=${token}` }));
+    expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname).toBe("/site/_checkout");
+    expect(res.headers.get("x-middleware-request-x-northlight-slug")).toBe("vandenberg-roofing");
+  });
+});
+
 describe("/_media behind the preview gate", () => {
   const host = "vandenberg-roofing.customerready.app";
   const path = "/_media/3f2c1d0e-9b8a-4c7d-8e6f-5a4b3c2d1e0f/1280.webp";

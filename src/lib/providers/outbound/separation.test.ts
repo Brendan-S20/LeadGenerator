@@ -155,7 +155,7 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the fifteen INV-8 names, fourteen customer-facing and one internal", () => {
+  it("the transactional union is exactly the sixteen INV-8 names, fifteen customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
       "lead_received",
       "magic_link",
@@ -171,6 +171,9 @@ describe("INV-8: no template crosses", () => {
       // Issue #69: the owner's digest of new review reply drafts. Pending this office's INV-8 amendment:
       // every send refuses with notice_unapproved while REVIEW_REPLY_DIGEST_APPROVED is false.
       "review_reply_drafts",
+      // Issue #177: the owner's paid-order email. Pending this office's INV-8 amendment:
+      // every send refuses with notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
+      "shop_order_paid",
       "site_rebuilt",
       "stock_photo_removed",
       "subscription_canceled",
@@ -182,6 +185,12 @@ describe("INV-8: no template crosses", () => {
   it("preview_link both ways: not an outbound name, and never a literal in providers/outbound (the cold preview is preview_invite)", () => {
     expect(outbound).not.toContain("preview_link");
     const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("preview_link"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+  });
+
+  it("shop_order_paid both ways: not an outbound name, and never a literal in providers/outbound", () => {
+    expect(outbound).not.toContain("shop_order_paid");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("shop_order_paid"));
     expect(hits.map((f) => relative(REPO, f))).toEqual([]);
   });
 

@@ -32,8 +32,8 @@
 --                      phase (ADR-0051 decision 6).
 --   shop_order_lines   what was bought, named as at checkout time, so the
 --                      order reads the same after the product changes or
---                      goes. product_id and variant_id are set null when the
---                      product is removed; the names stay.
+--                      goes. product_id and variant_id are set null together
+--                      when the product is removed; the names stay.
 --   shop_order_events  the id of every Connect webhook event applied to an
 --                      order (checkout.session.completed, charge.refunded),
 --                      so a replay changes nothing. The account events keep
@@ -169,6 +169,11 @@ create index shop_orders_payment_idx on shop_orders (account_id, payment_intent_
 comment on table shop_orders is
   'Issue #177: one paid Checkout Session on the tenant''s connected account. Test mode only (livemode = false). Service role only.';
 
+-- 0056 declares (tenant_id, product_id, id) nowhere as a key; the line's
+-- variant reference below needs one, so a line can never name a variant of
+-- another product or tenant.
+alter table shop_product_variants add constraint shop_product_variants_tenant_product_id_key unique (tenant_id, product_id, id);
+
 create table shop_order_lines (
   id               uuid primary key default gen_random_uuid(),
   tenant_id        uuid not null,
@@ -184,10 +189,12 @@ create table shop_order_lines (
   position         integer not null default 0 check (position >= 0),
   constraint shop_order_lines_order_fk foreign key (tenant_id, order_id)
     references shop_orders (tenant_id, id) on delete cascade,
-  constraint shop_order_lines_product_fk foreign key (tenant_id, product_id)
-    references shop_products (tenant_id, id) on delete set null (product_id),
+  -- One key for the product and the variant together: a removed product
+  -- cascades to its variants, and that clears both ids on the line at once,
+  -- so neither can dangle. A line names a product and a variant, or neither.
   constraint shop_order_lines_variant_fk foreign key (tenant_id, product_id, variant_id)
-    references shop_product_variants (tenant_id, product_id, id) on delete set null (variant_id),
+    references shop_product_variants (tenant_id, product_id, id) on delete set null (product_id, variant_id),
+  constraint shop_order_lines_ids_together check ((product_id is null) = (variant_id is null)),
   constraint shop_order_lines_total check (total_cents = unit_cents * qty)
 );
 
@@ -207,11 +214,6 @@ create index shop_order_events_account_idx on shop_order_events (account_id, rec
 
 comment on table shop_order_events is
   'Issue #177: Connect webhook event ids already applied to an order, so a replay changes nothing. Service role only.';
-
--- 0056 declares (tenant_id, product_id, id) nowhere as a key; the line's
--- variant reference above needs one, so a line can never name a variant of
--- another product or tenant.
-alter table shop_product_variants add constraint shop_product_variants_tenant_product_id_key unique (tenant_id, product_id, id);
 
 create function shop_apply_order_stock(p_order uuid, p_at timestamptz) returns text
 language plpgsql
