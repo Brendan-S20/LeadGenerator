@@ -6,7 +6,7 @@
  * so a body signed under the platform secret is refused here, and the two
  * secrets must differ or nothing verifies.
  *
- * Event types acted on in this phase:
+ * Event types acted on:
  *
  *   Stripe `type`                       ours                read from
  *   account.updated                     account.updated     envelope `account`, the
@@ -14,10 +14,21 @@
  *                                                           charges, payouts and
  *                                                           details flags
  *   account.application.deauthorized    account.disconnected  envelope `account`
+ *   checkout.session.completed          order.paid          (issue #177) the session's
+ *                                                           id, payment mode, paid
+ *                                                           status, amounts, our slug
+ *                                                           and metadata, the buyer's
+ *                                                           name and email, the
+ *                                                           shipping address when one
+ *                                                           was collected
+ *   charge.refunded                     order.refunded      (issue #177) the charge's
+ *                                                           payment intent, amount
+ *                                                           refunded, whether fully
  *
- * Any other type verifies and changes nothing. Only the capability flags are
+ * Any other type verifies and changes nothing. Only the fields named are
  * kept: zod strips the business's name, email, address, bank and identity
- * fields from the account object before anything sees them.
+ * fields from the account object, and the card, payment method and customer
+ * objects from a session or charge, before anything sees them.
  */
 
 import { z } from "zod";
@@ -28,7 +39,91 @@ import type { BillingEnv } from "./lifecycle";
 
 export const STRIPE_CONNECT_WEBHOOK_SECRET_ENV = "STRIPE_CONNECT_WEBHOOK_SECRET";
 
-export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized"] as const);
+export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized", "checkout.session.completed", "charge.refunded"] as const);
+
+const CHECKOUT_SESSION_ID = /^cs_(test|live)_[A-Za-z0-9_]{1,200}$/;
+const PAYMENT_INTENT_ID = /^pi_[A-Za-z0-9_]{1,200}$/;
+const CHARGE_ID = /^ch_[A-Za-z0-9_]{1,200}$/;
+const idRef = (pattern: RegExp) => z.union([z.string().regex(pattern), z.object({ id: z.string().regex(pattern) })]);
+const idOf = (v: string | { id: string } | null | undefined): string | null => (v === null || v === undefined ? null : typeof v === "string" ? v : v.id);
+
+const Address = z
+  .object({
+    line1: z.string().max(200).nullable().optional(),
+    line2: z.string().max(200).nullable().optional(),
+    city: z.string().max(200).nullable().optional(),
+    state: z.string().max(200).nullable().optional(),
+    postal_code: z.string().max(200).nullable().optional(),
+    country: z.string().max(200).nullable().optional(),
+  })
+  .passthrough();
+const ShippingDetails = z.object({ name: z.string().max(200).nullable().optional(), address: Address.nullable().optional() }).passthrough();
+
+/** Only what the order needs. Everything else on the session (payment method, customer, card) is dropped here. */
+export const CheckoutSessionObject = z.object({
+  id: z.string().regex(CHECKOUT_SESSION_ID),
+  object: z.literal("checkout.session"),
+  mode: z.string(),
+  status: z.string().nullable().optional(),
+  payment_status: z.string(),
+  livemode: z.boolean().optional(),
+  client_reference_id: z.string().max(200).nullable().optional(),
+  payment_intent: idRef(PAYMENT_INTENT_ID).nullable().optional(),
+  currency: z.string().nullable().optional(),
+  amount_subtotal: z.number().int().nonnegative().nullable().optional(),
+  amount_total: z.number().int().nonnegative().nullable().optional(),
+  total_details: z.object({ amount_shipping: z.number().int().nonnegative().nullable().optional(), amount_tax: z.number().int().nonnegative().nullable().optional() }).passthrough().nullable().optional(),
+  metadata: z.record(z.string(), z.string()).nullable().optional(),
+  customer_details: z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(254).nullable().optional() }).passthrough().nullable().optional(),
+  collected_information: z.object({ shipping_details: ShippingDetails.nullable().optional() }).passthrough().nullable().optional(),
+  shipping_details: ShippingDetails.nullable().optional(),
+});
+
+export const ChargeObject = z.object({
+  id: z.string().regex(CHARGE_ID),
+  object: z.literal("charge"),
+  livemode: z.boolean().optional(),
+  payment_intent: idRef(PAYMENT_INTENT_ID).nullable().optional(),
+  amount_refunded: z.number().int().nonnegative(),
+  refunded: z.boolean(),
+});
+
+export interface PaidSession {
+  readonly sessionId: string;
+  readonly paymentIntentId: string | null;
+  readonly tenantSlug: string | null;
+  readonly currency: string;
+  readonly subtotalCents: number;
+  readonly shippingCents: number;
+  readonly taxCents: number;
+  readonly totalCents: number;
+  readonly metadata: Readonly<Record<string, string>>;
+  readonly buyerName: string | null;
+  readonly buyerEmail: string | null;
+  readonly shipping: { readonly name: string; readonly line1: string; readonly line2: string | null; readonly city: string; readonly state: string; readonly postalCode: string; readonly country: string } | null;
+}
+
+export function paidSessionOf(raw: z.infer<typeof CheckoutSessionObject>): PaidSession {
+  const details = raw.collected_information?.shipping_details ?? raw.shipping_details ?? null;
+  const a = details?.address ?? null;
+  return {
+    sessionId: raw.id,
+    paymentIntentId: idOf(raw.payment_intent),
+    tenantSlug: raw.client_reference_id ?? null,
+    currency: (raw.currency ?? "usd").toLowerCase(),
+    subtotalCents: raw.amount_subtotal ?? 0,
+    shippingCents: raw.total_details?.amount_shipping ?? 0,
+    taxCents: raw.total_details?.amount_tax ?? 0,
+    totalCents: raw.amount_total ?? 0,
+    metadata: raw.metadata ?? {},
+    buyerName: raw.customer_details?.name ?? null,
+    buyerEmail: raw.customer_details?.email ?? null,
+    shipping:
+      a && a.line1
+        ? { name: details?.name ?? "", line1: a.line1, line2: a.line2 ?? null, city: a.city ?? "", state: a.state ?? "", postalCode: a.postal_code ?? "", country: a.country ?? "" }
+        : null,
+  };
+}
 
 const ConnectEnvelope = z.object({
   id: z.string().regex(STRIPE_EVENT_ID),
@@ -40,7 +135,7 @@ const ConnectEnvelope = z.object({
   data: z.object({ object: z.record(z.string(), z.unknown()) }),
 });
 
-export type ConnectEvent =
+export type AccountEvent =
   | {
       readonly type: "account.updated";
       readonly eventId: string;
@@ -49,6 +144,24 @@ export type ConnectEvent =
       readonly snapshot: ConnectedAccountSnapshot;
     }
   | { readonly type: "account.disconnected"; readonly eventId: string; readonly accountId: string; readonly occurredAt: Date };
+
+/** Issue #177: a paid goods checkout, or a refund, on a connected account. */
+export type OrderEvent =
+  | { readonly type: "order.paid"; readonly eventId: string; readonly accountId: string; readonly occurredAt: Date; readonly session: PaidSession }
+  | {
+      readonly type: "order.refunded";
+      readonly eventId: string;
+      readonly accountId: string;
+      readonly occurredAt: Date;
+      readonly chargeId: string;
+      readonly paymentIntentId: string | null;
+      readonly refundCents: number;
+      readonly fully: boolean;
+    };
+
+export type ConnectEvent = AccountEvent | OrderEvent;
+
+export const isOrderEvent = (event: ConnectEvent): event is OrderEvent => event.type === "order.paid" || event.type === "order.refunded";
 
 export type ConnectWebhookResult =
   | { readonly outcome: "refused"; readonly problem: WebhookSignatureProblem | "same_secret" | "not_an_event" | "live_mode" }
@@ -95,6 +208,33 @@ export function readConnectWebhook(args: { readonly rawBody: Uint8Array | string
     const account = StripeAccountObject.safeParse(e.data.object);
     if (!account.success || !e.account || account.data.id !== e.account) return { outcome: "refused", problem: "not_an_event" };
     return { outcome: "event", event: { type: "account.updated", eventId: e.id, accountId: e.account, occurredAt, snapshot: snapshotOf(account.data, e.livemode) } };
+  }
+  if (e.type === "checkout.session.completed") {
+    const session = CheckoutSessionObject.safeParse(e.data.object);
+    if (!session.success || !e.account) return { outcome: "refused", problem: "not_an_event" };
+    // A subscription checkout, or a session not yet paid (a delayed payment
+    // method), is not an order: answered 200, nothing written.
+    if (session.data.mode !== "payment" || session.data.payment_status !== "paid") return { outcome: "ignored", eventId: e.id, type: e.type };
+    if (session.data.livemode === true) return { outcome: "refused", problem: "live_mode" };
+    return { outcome: "event", event: { type: "order.paid", eventId: e.id, accountId: e.account, occurredAt, session: paidSessionOf(session.data) } };
+  }
+  if (e.type === "charge.refunded") {
+    const charge = ChargeObject.safeParse(e.data.object);
+    if (!charge.success || !e.account) return { outcome: "refused", problem: "not_an_event" };
+    if (charge.data.livemode === true) return { outcome: "refused", problem: "live_mode" };
+    return {
+      outcome: "event",
+      event: {
+        type: "order.refunded",
+        eventId: e.id,
+        accountId: e.account,
+        occurredAt,
+        chargeId: charge.data.id,
+        paymentIntentId: idOf(charge.data.payment_intent),
+        refundCents: charge.data.amount_refunded,
+        fully: charge.data.refunded,
+      },
+    };
   }
   return { outcome: "ignored", eventId: e.id, type: e.type };
 }

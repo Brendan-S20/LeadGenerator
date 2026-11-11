@@ -193,7 +193,13 @@ export type CartNotice =
   | "full"
   | "gone"
   | "invalid"
-  | "unavailable";
+  | "unavailable"
+  // Issue #177, from /_checkout and Stripe's cancel return.
+  | "checkout_closed"
+  | "choose_delivery"
+  | "nothing_buyable"
+  | "checkout_failed"
+  | "checkout_canceled";
 
 export interface CartOutcome {
   readonly cart: Cart;

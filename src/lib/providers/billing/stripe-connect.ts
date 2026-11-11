@@ -153,67 +153,67 @@ export function assertAccountId(value: unknown): string {
   return value;
 }
 
-export function stripeConnectProvider(options: StripeConnectOptions = {}): StripeConnectProvider {
+/** One call to Stripe under the Connect rules: a test key, the pinned API version, an idempotency key on every POST, one retry on a transient failure. */
+export type ConnectCall = { method: "GET" | "POST"; path: string; params?: URLSearchParams; account?: string; idempotencyKey?: string };
+
+export async function connectRequest<T>(options: StripeConnectOptions, op: string, call: ConnectCall, parse: z.ZodType<T>): Promise<T> {
   const doFetch = options.fetchImpl ?? fetch;
-  const env = (): BillingEnv => options.env ?? process.env;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const sleep = options.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-
-  async function request<T>(
-    op: string,
-    call: { method: "GET" | "POST"; path: string; params?: URLSearchParams; account?: string; idempotencyKey?: string },
-    parse: z.ZodType<T>,
-  ): Promise<T> {
-    const key = testKey(env());
-    const headers: Record<string, string> = { Authorization: `Bearer ${key}`, "Stripe-Version": STRIPE_API_VERSION };
-    if (call.account) headers["Stripe-Account"] = assertAccountId(call.account);
-    if (call.method === "POST") {
-      headers["Content-Type"] = "application/x-www-form-urlencoded";
-      // Every POST carries a key, so the one retry below can never make a second object.
-      headers["Idempotency-Key"] = call.idempotencyKey ?? globalThis.crypto.randomUUID();
-    }
-    for (let attempt = 1; ; attempt += 1) {
-      try {
-        const res = await doFetch(`${STRIPE_API}${call.path}`, {
-          method: call.method,
-          headers,
-          ...(call.method === "POST" ? { body: (call.params ?? new URLSearchParams()).toString() } : {}),
-          cache: "no-store",
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        if (!res.ok) {
-          let code: string | undefined;
-          try {
-            const body = StripeErrorBody.safeParse(await res.json());
-            if (body.success && body.data.error.code && /^[a-z_]{1,64}$/.test(body.data.error.code)) code = body.data.error.code;
-          } catch {
-            // Not JSON. The status is enough.
-          }
-          throw new BillingError(statusKind(res.status), `Stripe ${op} answered ${res.status}${code ? ` (${code})` : ""}.`, { status: res.status, attempts: attempt });
-        }
-        let body: unknown;
+  const key = testKey(options.env ?? process.env);
+  const headers: Record<string, string> = { Authorization: `Bearer ${key}`, "Stripe-Version": STRIPE_API_VERSION };
+  if (call.account) headers["Stripe-Account"] = assertAccountId(call.account);
+  if (call.method === "POST") {
+    headers["Content-Type"] = "application/x-www-form-urlencoded";
+    // Every POST carries a key, so the one retry below can never make a second object.
+    headers["Idempotency-Key"] = call.idempotencyKey ?? globalThis.crypto.randomUUID();
+  }
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const res = await doFetch(`${STRIPE_API}${call.path}`, {
+        method: call.method,
+        headers,
+        ...(call.method === "POST" ? { body: (call.params ?? new URLSearchParams()).toString() } : {}),
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!res.ok) {
+        let code: string | undefined;
         try {
-          body = await res.json();
-        } catch (cause) {
-          throw new BillingError("malformed_response", `Stripe ${op} returned a body that is not JSON.`, { attempts: attempt, cause });
+          const body = StripeErrorBody.safeParse(await res.json());
+          if (body.success && body.data.error.code && /^[a-z_]{1,64}$/.test(body.data.error.code)) code = body.data.error.code;
+        } catch {
+          // Not JSON. The status is enough.
         }
-        const parsed = parse.safeParse(body);
-        if (!parsed.success) throw new BillingError("malformed_response", `Stripe ${op} returned a body that is not the shape asked for.`, { attempts: attempt });
-        return parsed.data;
-      } catch (raw) {
-        const name = (raw as { name?: unknown } | null)?.name;
-        const error =
-          raw instanceof BillingError
-            ? raw
-            : name === "TimeoutError" || name === "AbortError"
-              ? new BillingError("timeout", `Stripe ${op} exceeded its ${timeoutMs} ms deadline.`, { attempts: attempt })
-              : new BillingError("transport", `Stripe ${op} could not complete its request.`, { attempts: attempt, cause: raw });
-        const retryable = error.kind === "upstream" || error.kind === "rate_limited" || error.kind === "timeout" || error.kind === "transport";
-        if (!retryable || attempt >= MAX_ATTEMPTS) throw error;
-        await sleep(250 * attempt);
+        throw new BillingError(statusKind(res.status), `Stripe ${op} answered ${res.status}${code ? ` (${code})` : ""}.`, { status: res.status, attempts: attempt });
       }
+      let body: unknown;
+      try {
+        body = await res.json();
+      } catch (cause) {
+        throw new BillingError("malformed_response", `Stripe ${op} returned a body that is not JSON.`, { attempts: attempt, cause });
+      }
+      const parsed = parse.safeParse(body);
+      if (!parsed.success) throw new BillingError("malformed_response", `Stripe ${op} returned a body that is not the shape asked for.`, { attempts: attempt });
+      return parsed.data;
+    } catch (raw) {
+      const name = (raw as { name?: unknown } | null)?.name;
+      const error =
+        raw instanceof BillingError
+          ? raw
+          : name === "TimeoutError" || name === "AbortError"
+            ? new BillingError("timeout", `Stripe ${op} exceeded its ${timeoutMs} ms deadline.`, { attempts: attempt })
+            : new BillingError("transport", `Stripe ${op} could not complete its request.`, { attempts: attempt, cause: raw });
+      const retryable = error.kind === "upstream" || error.kind === "rate_limited" || error.kind === "timeout" || error.kind === "transport";
+      if (!retryable || attempt >= MAX_ATTEMPTS) throw error;
+      await sleep(250 * attempt);
     }
   }
+}
+
+export function stripeConnectProvider(options: StripeConnectOptions = {}): StripeConnectProvider {
+  const env = (): BillingEnv => options.env ?? process.env;
+  const request = <T>(op: string, call: ConnectCall, parse: z.ZodType<T>): Promise<T> => connectRequest(options, op, call, parse);
 
   function testOnly(snapshot: ConnectedAccountSnapshot, op: string): ConnectedAccountSnapshot {
     if (snapshot.livemode) throw new BillingError("malformed_response", `Stripe ${op} answered with a live-mode account under a test key.`);

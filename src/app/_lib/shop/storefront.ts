@@ -8,7 +8,30 @@ import {
   type ProductOption,
   type ProductVariant,
 } from "@/lib/providers/db/shop-catalog";
+import type { Order } from "@/lib/providers/db/shop-orders";
 import { CART_LIMITS, CART_PAGE_PATH, CART_PATH, cartCount, productPath, type Cart, type CartLineView, type CartNotice, type CartView } from "./cart";
+import { CANCELED_PATH, CHECKOUT_PATH, THANKS_PATH } from "./checkout";
+import {
+  BACK_TO_CART,
+  BACK_TO_SHOP,
+  CANCELED_LINE,
+  CANCELED_TITLE,
+  CART_CHECKOUT_CLOSED,
+  CART_CHECKOUT_OPEN_TAX_OFF,
+  CART_CHECKOUT_OPEN_TAX_ON,
+  CART_DELIVERY_LEGEND,
+  CART_PAY_BUTTON,
+  CART_PAY_NOTE,
+  CART_PICKUP_LABEL,
+  CART_SHIP_LABEL,
+  THANKS_PAID,
+  THANKS_PENDING,
+  THANKS_PICKUP_HEADING,
+  THANKS_REFERENCE,
+  THANKS_SHIP_LINE,
+  THANKS_TITLE,
+} from "./order-copy";
+import type { CheckoutOffer } from "./settings";
 
 /**
  * Issue #176, Shop 3 of 8: the storefront on a tenant site. Shop, category,
@@ -27,8 +50,10 @@ import { CART_LIMITS, CART_PAGE_PATH, CART_PATH, cartCount, productPath, type Ca
  * stock of zero. A hidden product is absent everywhere, its own URL included.
  * A sold-out one may show, marked sold out, with no add-to-cart form.
  *
- * Checkout, Stripe Tax, shipping and orders are #177. The cart page says
- * checkout is not open yet and links nowhere.
+ * Checkout (issue #177): the cart page carries one more form, posting to
+ * `/_checkout`, only while `checkoutReadiness` says the shop may take an
+ * order; otherwise it says checkout is not open and links nowhere. The
+ * thank-you and canceled pages are Stripe's return paths on the tenant host.
  */
 
 export const SHOP_PATH = "/shop";
@@ -37,7 +62,9 @@ export type ShopRoute =
   | { readonly kind: "shop" }
   | { readonly kind: "category"; readonly slug: string }
   | { readonly kind: "product"; readonly id: string }
-  | { readonly kind: "cart" };
+  | { readonly kind: "cart" }
+  | { readonly kind: "thanks" }
+  | { readonly kind: "canceled" };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -46,6 +73,8 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export function shopRouteOf(path: string): ShopRoute | null {
   if (path === SHOP_PATH) return { kind: "shop" };
   if (path === CART_PAGE_PATH) return { kind: "cart" };
+  if (path === THANKS_PATH) return { kind: "thanks" };
+  if (path === CANCELED_PATH) return { kind: "canceled" };
   const c = /^\/shop\/c\/([^/]+)$/.exec(path);
   if (c && SLUG.test(c[1] as string) && (c[1] as string).length <= 80) return { kind: "category", slug: c[1] as string };
   const p = /^\/shop\/p\/([^/]+)$/.exec(path);
@@ -199,6 +228,11 @@ const NOTICE_COPY: Readonly<Record<CartNotice, string>> = {
   gone: "That product is no longer in the shop.",
   invalid: "The cart changed in another tab. Here it is as it stands now.",
   unavailable: "The cart is not available right now. Try again shortly.",
+  checkout_closed: "Online checkout is not open right now. Nothing was charged.",
+  choose_delivery: "Pick shipping or pickup, then pay.",
+  nothing_buyable: "Nothing in your cart can be bought right now. Check the items marked above.",
+  checkout_failed: "Stripe did not answer. Nothing was charged. Please try again in a minute.",
+  checkout_canceled: CANCELED_LINE,
 };
 
 export function noticeOf(value: string | null): CartNotice | null {
@@ -207,7 +241,7 @@ export function noticeOf(value: string | null): CartNotice | null {
 
 function noticeHtml(notice: CartNotice | null): string {
   if (notice === null) return "";
-  const bad = !["added", "updated", "removed"].includes(notice);
+  const bad = !["added", "updated", "removed", "checkout_canceled"].includes(notice);
   return `<p class="shop-notice${bad ? " bad" : ""}" role="status">${esc(NOTICE_COPY[notice])}</p>`;
 }
 
@@ -284,6 +318,8 @@ export interface ShopPage {
   readonly jsonLd?: Record<string, unknown>;
   /** True when the page carries a form that posts to /_cart. */
   readonly form: boolean;
+  /** True when the page carries the checkout form (issue #177): its CSP names Stripe's checkout origin. */
+  readonly checkout?: boolean;
 }
 
 export interface ShopInput {
@@ -378,19 +414,84 @@ function cartLineHtml(l: CartLineView): string {
 <form method="post" action="${CART_PATH}" class="upd"><input type="hidden" name="op" value="update"><input type="hidden" name="line" value="${l.index}"><input type="hidden" name="variant" value="${l.line.variantId}">${lineOptions(l, "size", "Size")}${lineOptions(l, "color", "Color")}<p class="field qty"><label for="l${l.index}-qty">Quantity</label><input type="number" id="l${l.index}-qty" name="qty" value="${l.line.qty}" min="0" max="${CART_LIMITS.qtyPerLine}" inputmode="numeric"></p><button class="btn ghost" type="submit"><span>Update</span></button></form>${remove}</div><p class="cl-total">${l.state === "ok" ? esc(money(l.totalCents)) : ""}</p></li>`;
 }
 
-export function cartPage(input: ShopInput, view: CartView): ShopPage {
+/** The delivery choice and the pay button, or the closed line. Only "ok" lines are paid for, as only they are counted. */
+function checkoutHtml(view: CartView, offer: CheckoutOffer | null): string {
+  if (offer === null || view.buyableCount === 0) return `<p class="sum-note">${esc(CART_CHECKOUT_CLOSED)}</p>`;
+  const ship = offer.shipping.length > 0;
+  const pickup = offer.pickup !== null;
+  const rates = offer.shipping.map((o) => `${esc(o.label)} ${esc(money(o.cents))}`).join(", ");
+  let delivery = "";
+  if (ship && pickup) {
+    delivery = `<fieldset class="pick pick-delivery"><legend>${esc(CART_DELIVERY_LEGEND)}</legend><div class="chips">
+<input type="radio" id="f-ship" name="fulfillment" value="ship" required><label for="f-ship">${esc(CART_SHIP_LABEL)}<span class="rate"> (${rates})</span></label>
+<input type="radio" id="f-pickup" name="fulfillment" value="pickup" required><label for="f-pickup">${esc(CART_PICKUP_LABEL)}</label></div></fieldset>`;
+  } else if (ship) {
+    delivery = `<input type="hidden" name="fulfillment" value="ship"><p class="sum-note">${esc(CART_SHIP_LABEL)}: ${rates}.</p>`;
+  } else {
+    delivery = `<input type="hidden" name="fulfillment" value="pickup"><p class="sum-note">${esc(CART_PICKUP_LABEL)}.</p>`;
+  }
+  return `<p class="sum-note">${esc(offer.tax === "on" ? CART_CHECKOUT_OPEN_TAX_ON : CART_CHECKOUT_OPEN_TAX_OFF)}</p>
+<form method="post" action="${CHECKOUT_PATH}" class="checkout">${delivery}<button class="btn solid" type="submit"><span>${esc(CART_PAY_BUTTON)}</span></button><p class="sum-note pay-note">${esc(CART_PAY_NOTE)}</p></form>`;
+}
+
+export function cartPage(input: ShopInput, view: CartView, offer: CheckoutOffer | null = null): ShopPage {
   const { cart, business } = input;
+  const open = offer !== null && view.buyableCount > 0;
   const body =
     view.lines.length === 0
-      ? `<p class="cart-empty">Your cart is empty.</p><p><a class="btn solid" href="${SHOP_PATH}"><span>Back to the Shop</span></a></p>`
+      ? `<p class="cart-empty">Your cart is empty.</p><p><a class="btn solid" href="${SHOP_PATH}"><span>${esc(BACK_TO_SHOP)}</span></a></p>`
       : `<ul class="cartlines">${view.lines.map(cartLineHtml).join("")}</ul>
-<div class="cart-sum"><p class="sub"><span>Subtotal</span><strong>${esc(money(view.subtotalCents))}</strong></p><p class="sum-note">Tax and shipping are worked out at checkout. Online checkout is not open yet.</p><p><a class="btn ghost" href="${SHOP_PATH}"><span>Keep Shopping</span></a></p></div>`;
+<div class="cart-sum"><p class="sub"><span>Subtotal</span><strong>${esc(money(view.subtotalCents))}</strong></p>${checkoutHtml(view, offer)}<p><a class="btn ghost" href="${SHOP_PATH}"><span>Keep Shopping</span></a></p></div>`;
   return {
     title: clip(`Your cart | ${business}`, 70),
     description: clip(`Your cart at ${business}.`, 160),
     path: CART_PAGE_PATH,
     form: view.lines.length > 0,
+    checkout: open,
     main: `<section class="shop"><div class="wrap">${shopBar(cart, [{ href: SHOP_PATH, label: "Shop" }, { label: "Cart" }])}${noticeHtml(input.notice)}<h1>Your cart</h1>${body}</div></section>`,
+  };
+}
+
+/**
+ * Stripe's return after payment (issue #177). With the order already
+ * recorded by the webhook, its reference, lines and the pickup instructions
+ * it was placed under; before the webhook lands, a plain thank-you. Never
+ * indexable, never a form. Nothing here reads Stripe.
+ */
+export function thanksPage(input: ShopInput, order: Order | null): ShopPage {
+  const { business } = input;
+  let detail = `<p>${esc(THANKS_PENDING)}</p>`;
+  if (order) {
+    const ref = order.id.slice(0, 8).toUpperCase();
+    const lines = order.lines
+      .map((l) => `<li>${l.qty} x ${esc(l.productName)}${l.variantLabel ? ` (${esc(l.variantLabel)})` : ""}${l.personalization ? `, ${esc(l.personalization)}` : ""} <span class="cl-total">${esc(money(l.totalCents))}</span></li>`)
+      .join("");
+    const how =
+      order.fulfillment === "pickup"
+        ? `<h2>${esc(THANKS_PICKUP_HEADING)}</h2>${order.pickupInstructions ? order.pickupInstructions.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("") : ""}`
+        : `<p>${esc(THANKS_SHIP_LINE)}</p>`;
+    detail = `<p>${esc(THANKS_PAID)}</p><p class="order-ref">${esc(THANKS_REFERENCE.replace("{ref}", ref))}</p><ul class="order-lines">${lines}</ul><p class="sub"><span>Total paid</span><strong>${esc(money(order.totalCents))}</strong></p>${how}`;
+  }
+  return {
+    title: clip(`${THANKS_TITLE} | ${business}`, 70),
+    description: clip(`Your order at ${business}.`, 160),
+    path: THANKS_PATH,
+    form: false,
+    main: `<section class="shop"><div class="wrap">${shopBar(EMPTY_BAR_CART, [{ href: SHOP_PATH, label: "Shop" }, { label: THANKS_TITLE }])}<h1>${esc(THANKS_TITLE)}</h1><div class="thanks">${detail}</div><p><a class="btn ghost" href="${SHOP_PATH}"><span>${esc(BACK_TO_SHOP)}</span></a></p></div></section>`,
+  };
+}
+
+const EMPTY_BAR_CART: Cart = { lines: [] };
+
+/** Stripe's return when the buyer backs out. The cart is untouched. */
+export function canceledPage(input: ShopInput): ShopPage {
+  const { business, cart } = input;
+  return {
+    title: clip(`${CANCELED_TITLE} | ${business}`, 70),
+    description: clip(`Checkout at ${business} was canceled.`, 160),
+    path: CANCELED_PATH,
+    form: false,
+    main: `<section class="shop"><div class="wrap">${shopBar(cart, [{ href: SHOP_PATH, label: "Shop" }, { label: CANCELED_TITLE }])}<h1>${esc(CANCELED_TITLE)}</h1><p>${esc(CANCELED_LINE)}</p><p><a class="btn solid" href="${CART_PAGE_PATH}"><span>${esc(BACK_TO_CART)}</span></a></p></div></section>`,
   };
 }
 
@@ -434,6 +535,7 @@ export const SHOP_CSS =
   ".cl-total{margin:0;font-weight:700;grid-column:2}@media(min-width:760px){.cl-total{grid-column:3;grid-row:1;text-align:right}}" +
   ".upd{display:flex;flex-wrap:wrap;gap:0 12px;align-items:flex-end;margin-top:10px}.upd .field{margin-bottom:10px}.upd .btn{margin-bottom:10px}" +
   ".rm{margin:0}.linkbtn{font:inherit;background:none;border:0;padding:10px 0;min-height:44px;color:var(--ink);text-decoration:underline;cursor:pointer}" +
+  ".checkout{margin:0 0 16px}.checkout .pick{margin-bottom:12px}.checkout .rate{color:var(--ink-muted)}.pay-note{margin-top:10px}.thanks{max-width:560px;margin:0 0 20px}.thanks h2{font-size:var(--f-h3,1.2em);margin:18px 0 8px}.order-ref{font-weight:700}.order-lines{list-style:none;margin:0 0 12px;padding:0}.order-lines li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.thanks .sub{display:flex;justify-content:space-between;font-size:1.1em;margin:0 0 12px}" +
   ".cart-sum{max-width:420px;margin-left:auto}.cart-sum .sub{display:flex;justify-content:space-between;font-size:1.2em;margin:0 0 8px}.sum-note{color:var(--ink-muted);margin:0 0 16px}.cart-empty{margin:0 0 16px}" +
   ".featured .pgrid{margin-bottom:20px}";
 

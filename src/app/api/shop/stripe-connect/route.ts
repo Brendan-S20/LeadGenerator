@@ -1,7 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { readConnectWebhook } from "@/lib/providers/billing/stripe-connect-webhook";
+import { isOrderEvent, readConnectWebhook } from "@/lib/providers/billing/stripe-connect-webhook";
 import { handleConnectEvent } from "@/app/_lib/shop/connect";
 import { shopEnabled } from "@/app/_lib/shop/flag";
+import { defaultOrderDeps, handleOrderEvent } from "@/app/_lib/shop/orders";
+import { appOrderStore } from "@/app/_lib/shop/orders-wiring";
 import { appConnectStore } from "@/app/_lib/shop/wiring";
 
 /**
@@ -23,7 +25,10 @@ import { appConnectStore } from "@/app/_lib/shop/wiring";
  *                     this phase does not act on.
  *   500, empty body   no store wired, or a write that failed. Stripe retries.
  *
- * Event types acted on: account.updated and account.application.deauthorized.
+ * Event types acted on: account.updated and account.application.deauthorized
+ * (issue #174), and checkout.session.completed and charge.refunded on a
+ * connected account (issue #177: the paid order and the refund mirror). A
+ * paid order is applied whatever SHOP_ENABLED says: money moved.
  */
 
 export const runtime = "nodejs";
@@ -48,10 +53,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (read.outcome === "refused") return refused();
   if (read.outcome === "ignored") return NextResponse.json({ received: true });
 
-  // With the shop off no account was made, so an update has nothing to change.
-  if (read.event.type === "account.updated" && !shopEnabled()) return NextResponse.json({ received: true });
   const store = appConnectStore();
   if (!store) return new NextResponse(null, { status: 500 });
+  if (isOrderEvent(read.event)) {
+    try {
+      await handleOrderEvent(read.event, defaultOrderDeps({ orders: appOrderStore(), connect: store }));
+    } catch {
+      return new NextResponse(null, { status: 500 });
+    }
+    return NextResponse.json({ received: true });
+  }
+  // With the shop off no account was made, so an update has nothing to change.
+  if (read.event.type === "account.updated" && !shopEnabled()) return NextResponse.json({ received: true });
   try {
     await handleConnectEvent(read.event, { store });
   } catch {

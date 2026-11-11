@@ -17,6 +17,7 @@ import type { EmailErrorKind } from "./errors";
 import { isAccountLinkOnly, LEAD_RECEIVED_APPROVED, leadReceivedCopy, leadReceivedFactsProblem, requesterReplyTo } from "./lead-received";
 import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
+import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
@@ -108,6 +109,18 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
       return {
         kind: "notice_unapproved",
         message: "The review_reply_drafts email is not approved to send yet (REVIEW_REPLY_DIGEST_APPROVED is false, issue #69).",
+      };
+    }
+  }
+
+  if (message.template === "shop_order_paid") {
+    // Payload first, then the gate, as for the lead email.
+    const problem = shopOrderProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+    if (!SHOP_ORDER_EMAIL_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The shop_order_paid email is not approved to send yet (SHOP_ORDER_EMAIL_APPROVED is false, issue #177).",
       };
     }
   }
@@ -436,8 +449,10 @@ export function replyToProblemOf(message: EmailMessage): string | null {
   const replyTo = (message as { replyTo?: unknown }).replyTo;
   // LF3: lead_received's Reply-To is optional and is the requester's own
   // address; `leadReceivedProblemOf` holds it to exactly that.
-  if (message.template === "lead_received") {
-    if (replyTo !== undefined && !isSingleAddress(replyTo)) return "The lead_received template's reply-to is one plain address when present.";
+  // Issue #177: shop_order_paid's Reply-To is likewise the buyer's own address,
+  // optional; `shopOrderProblemOf` holds it to exactly that.
+  if (message.template === "lead_received" || message.template === "shop_order_paid") {
+    if (replyTo !== undefined && !isSingleAddress(replyTo)) return `The ${message.template} template's reply-to is one plain address when present.`;
   } else if (!requiresReplyTo(message.template)) {
     if (replyTo !== undefined) return `The ${message.template} template carries no reply-to.`;
   } else if (!isSingleAddress(replyTo)) {

@@ -26,6 +26,7 @@
  * copy module composed from, kept for the outbox record; nothing renders them.
  */
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
+import type { ShopOrderPaidEmailData } from "./shop-order";
 
 export interface MagicLinkData {
   readonly businessName: string;
@@ -728,6 +729,11 @@ export type EmailMessage =
   | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_refresh"; readonly data: QuarterlyRefreshEmailData }
   /** Issue #69: to the owner's account address; Reply-To is `NORTHLIGHT_REPLY_TO` exactly. Sends only once `REVIEW_REPLY_DIGEST_APPROVED` (`./review-reply-drafts.ts`). */
   | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_drafts"; readonly data: ReviewReplyDraftsEmailData }
+  // Issue #177: the owner's paid-order email. Reply-To is the buyer's email
+  // exactly when it is one plain address (`./shop-order.ts`). Pending the
+  // compliance office's INV-8 amendment: every send refuses with
+  // notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
+  | { readonly to: string; readonly replyTo?: string; readonly template: "shop_order_paid"; readonly data: ShopOrderPaidEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -751,6 +757,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "quarterly_call",
   "quarterly_refresh",
   "review_reply_drafts",
+  "shop_order_paid",
   "ops_alert",
 ]);
 

@@ -1,0 +1,390 @@
+/**
+ * The shop's checkout settings and orders per tenant (issue #177, Shop 4 of
+ * 8, migration 0061). Two stores over four tables:
+ *
+ *   shop_settings      one row per tenant: the Stripe Tax choice (on or off,
+ *                      or not yet made), who made it and when; up to two
+ *                      flat-rate shipping options; local pickup with its
+ *                      instructions.
+ *   shop_orders        one row per paid Checkout Session on the tenant's
+ *                      connected account, with the amounts Stripe charged,
+ *                      the buyer's name and email, the shipping address when
+ *                      shipping was chosen, and the status.
+ *   shop_order_lines   what was bought, as named at checkout time.
+ *   shop_order_events  every Connect webhook event id applied to an order,
+ *                      so a replay changes nothing.
+ *
+ * Every method is keyed by tenant slug (ADR-0017), except the two webhook
+ * writes, which are keyed by the connected account and the session or payment
+ * the event names: those never carry a tenant from the request.
+ *
+ * Brendan's decisions (Nov 10 2026, relayed by Helm): "Let each shop choose
+ * Stripe Tax" (2:37 PM). The choice is explicit, neither answer preselected,
+ * and checkout does not open until one is recorded. "$79 a month for the
+ * store add-on" (2:30 PM), "no sales cut" (2:28 PM): nothing here holds a
+ * fee, a percentage or a share.
+ *
+ * Stock. A paid order lowers a tracked variant's stock exactly once
+ * (`applyStock`), floored at zero; a repeated webhook finds it applied and
+ * changes nothing. The limits below are kept in step with 0061 by
+ * shop-orders-migration.test.ts.
+ */
+
+import type { CatalogStore } from "./shop-catalog";
+
+export const SHOP_SETTINGS_TABLE = "shop_settings";
+export const SHOP_ORDERS_TABLE = "shop_orders";
+export const SHOP_ORDER_LINES_TABLE = "shop_order_lines";
+export const SHOP_ORDER_EVENTS_TABLE = "shop_order_events";
+/** The Postgres function that lowers stock for one order once (0061). */
+export const SHOP_APPLY_ORDER_STOCK_RPC = "shop_apply_order_stock";
+
+export const ORDER_LIMITS = Object.freeze({
+  shippingOptions: 2,
+  shippingLabel: 60,
+  /** $500.00 */
+  maxShippingCents: 50_000,
+  pickupInstructions: 500,
+  /** Matches CART_LIMITS.lines. */
+  linesPerOrder: 12,
+  /** Matches CART_LIMITS.qtyPerLine. */
+  qtyPerLine: 20,
+  productName: 120,
+  variantLabel: 100,
+  personalization: 100,
+  /** 12 lines of 20 at $100,000 each, plus shipping and tax, is under this. */
+  maxAmountCents: 100_000_000,
+  buyerName: 200,
+  buyerEmail: 254,
+  addressLine: 200,
+  actor: 128,
+});
+
+export type TaxChoice = "on" | "off";
+export const TAX_CHOICES: readonly TaxChoice[] = Object.freeze(["on", "off"]);
+export const isTaxChoice = (v: unknown): v is TaxChoice => v === "on" || v === "off";
+
+export interface ShippingOption {
+  readonly label: string;
+  readonly cents: number;
+}
+
+export interface TaxDecision {
+  readonly choice: TaxChoice;
+  readonly chosenBy: string;
+  readonly chosenAt: Date;
+}
+
+export interface ShopSettings {
+  readonly tenantSlug: string;
+  /** Null until the owner picks. Neither answer is ever a default. */
+  readonly tax: TaxDecision | null;
+  /** Zero to two flat-rate options, in the owner's order. */
+  readonly shipping: readonly ShippingOption[];
+  /** Local pickup, a $0 option, with the instructions the buyer is shown. Null: not offered. */
+  readonly pickup: { readonly instructions: string } | null;
+  readonly updatedBy: string;
+  readonly updatedAt: Date;
+}
+
+export interface DeliveryDraft {
+  readonly shipping: readonly ShippingOption[];
+  readonly pickup: { readonly instructions: string } | null;
+}
+
+export interface OrderAct {
+  readonly by: string;
+  readonly at: Date;
+}
+
+export type OrderProblem = "shipping_label" | "shipping_price" | "too_many_shipping" | "pickup_instructions" | "tax_choice" | "not_found" | "status";
+
+export class OrderError extends Error {
+  constructor(readonly problem: OrderProblem) {
+    super(`shop orders: ${problem}`);
+    this.name = "OrderError";
+  }
+}
+
+export function isOrderError(value: unknown): value is OrderError {
+  return value instanceof OrderError;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const isOrderId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
+
+export const CHECKOUT_SESSION_ID = /^cs_test_[A-Za-z0-9_]{1,200}$/;
+export const PAYMENT_INTENT_ID = /^pi_[A-Za-z0-9_]{1,200}$/;
+
+function oneLine(value: string, max: number): boolean {
+  const t = value.trim();
+  return t.length >= 1 && t.length <= max && !/[\0\r\n]/.test(t);
+}
+
+/** The delivery draft as stored, or an `OrderError` naming the first problem. Pure: both stores and the form call it. */
+export function validDeliveryDraft(draft: DeliveryDraft): DeliveryDraft {
+  if (draft.shipping.length > ORDER_LIMITS.shippingOptions) throw new OrderError("too_many_shipping");
+  const shipping = draft.shipping.map((o): ShippingOption => {
+    if (!oneLine(o.label, ORDER_LIMITS.shippingLabel)) throw new OrderError("shipping_label");
+    if (!Number.isInteger(o.cents) || o.cents < 0 || o.cents > ORDER_LIMITS.maxShippingCents) throw new OrderError("shipping_price");
+    return { label: o.label.trim().replace(/\s+/g, " "), cents: o.cents };
+  });
+  let pickup: DeliveryDraft["pickup"] = null;
+  if (draft.pickup) {
+    const text = draft.pickup.instructions.replace(/\r\n?/g, "\n").trim();
+    if (text.length < 1 || text.length > ORDER_LIMITS.pickupInstructions || text.includes("\0")) throw new OrderError("pickup_instructions");
+    pickup = { instructions: text };
+  }
+  return { shipping, pickup };
+}
+
+export function validOrderAct(act: OrderAct): OrderAct {
+  if (!oneLine(act.by, ORDER_LIMITS.actor) || !(act.at instanceof Date) || Number.isNaN(act.at.getTime())) throw new Error("shop orders: bad actor");
+  return { by: act.by.trim(), at: act.at };
+}
+
+export interface ShopSettingsStore {
+  /** The tenant's settings, or null when nothing was ever saved. */
+  settings(tenantSlug: string): Promise<ShopSettings | null>;
+  /** Record the Stripe Tax choice, with who made it and when. May be changed later. */
+  chooseTax(tenantSlug: string, choice: TaxChoice, act: OrderAct): Promise<ShopSettings>;
+  /** Replace the shipping options and pickup together. */
+  saveDelivery(tenantSlug: string, draft: DeliveryDraft, act: OrderAct): Promise<ShopSettings>;
+}
+
+// ------------------------------------------------------------------ orders
+
+export type OrderStatus = "paid" | "fulfilled" | "picked_up" | "refunded";
+export const ORDER_STATUSES: readonly OrderStatus[] = Object.freeze(["paid", "fulfilled", "picked_up", "refunded"]);
+
+export type Fulfillment = "ship" | "pickup";
+export const isFulfillment = (v: unknown): v is Fulfillment => v === "ship" || v === "pickup";
+
+export interface OrderLine {
+  /** The catalog product, or null once it is removed from the shop. */
+  readonly productId: string | null;
+  readonly productName: string;
+  readonly variantId: string | null;
+  /** "Size M, Color Navy", or "" for a product with neither. */
+  readonly variantLabel: string;
+  readonly personalization: string | null;
+  readonly qty: number;
+  readonly unitCents: number;
+  readonly totalCents: number;
+}
+
+export interface OrderAddress {
+  readonly name: string;
+  readonly line1: string;
+  readonly line2: string | null;
+  readonly city: string;
+  readonly state: string;
+  readonly postalCode: string;
+  readonly country: string;
+}
+
+export interface Order {
+  readonly id: string;
+  readonly tenantSlug: string;
+  readonly checkoutSessionId: string;
+  readonly paymentIntentId: string | null;
+  readonly accountId: string;
+  readonly status: OrderStatus;
+  readonly fulfillment: Fulfillment;
+  /** The chosen shipping option's label, null for pickup. */
+  readonly shippingLabel: string | null;
+  readonly shippingCents: number;
+  readonly subtotalCents: number;
+  readonly taxCents: number;
+  readonly totalCents: number;
+  /** The tax choice in force when the session was made. */
+  readonly taxChoice: TaxChoice;
+  readonly buyerName: string | null;
+  readonly buyerEmail: string | null;
+  readonly address: OrderAddress | null;
+  /** The pickup instructions the buyer was shown, kept with the order. */
+  readonly pickupInstructions: string | null;
+  readonly lines: readonly OrderLine[];
+  readonly paidAt: Date;
+  readonly fulfilledAt: Date | null;
+  readonly pickedUpAt: Date | null;
+  readonly refundedAt: Date | null;
+  /** Cents refunded so far, from `charge.refunded`. */
+  readonly refundCents: number;
+  readonly ownerNotifiedAt: Date | null;
+  readonly notifyAttempts: number;
+  readonly stockAppliedAt: Date | null;
+}
+
+export type PaidOrderInput = Omit<
+  Order,
+  "id" | "status" | "fulfilledAt" | "pickedUpAt" | "refundedAt" | "refundCents" | "ownerNotifiedAt" | "notifyAttempts" | "stockAppliedAt"
+>;
+
+export type RecordPaidOutcome =
+  /** First sight of this session: the order and its lines are written. */
+  | { readonly outcome: "created"; readonly order: Order }
+  /** This event id was applied before. */
+  | { readonly outcome: "duplicate_event"; readonly order: Order | null }
+  /** Another event already recorded this session (a retry under a new id). */
+  | { readonly outcome: "already_recorded"; readonly order: Order };
+
+export type RefundInput = {
+  readonly accountId: string;
+  readonly paymentIntentId: string;
+  readonly refundCents: number;
+  /** Stripe's `refunded`: the whole charge is refunded. */
+  readonly fully: boolean;
+  readonly at: Date;
+};
+
+export type ApplyStockOutcome = "applied" | "already" | "not_found";
+
+export interface ShopOrderStore {
+  /** From the signed `checkout.session.completed`. Dedupes by event id, then by session id. */
+  recordPaid(eventId: string, input: PaidOrderInput): Promise<RecordPaidOutcome>;
+  /** From the signed `charge.refunded`. Finds the order by connected account and payment intent. */
+  applyRefund(eventId: string, refund: RefundInput): Promise<"applied" | "duplicate" | "unknown_order">;
+  /** Lower every tracked variant's stock for the order, once. */
+  applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
+  recordNotify(tenantSlug: string, orderId: string, sent: boolean, at: Date): Promise<void>;
+  /** `fulfilled` for a shipped order, `picked_up` for a pickup order, from `paid` only. */
+  setStatus(tenantSlug: string, orderId: string, status: "fulfilled" | "picked_up", act: OrderAct): Promise<Order>;
+  /** Every order of the tenant, newest paid first. */
+  forTenant(tenantSlug: string): Promise<Order[]>;
+  order(tenantSlug: string, orderId: string): Promise<Order | null>;
+  /** The order a Checkout Session made, for the thank-you page on the tenant's own host. */
+  bySession(tenantSlug: string, checkoutSessionId: string): Promise<Order | null>;
+}
+
+/** The status change a mark allows: fulfilled only for a shipped order, picked up only for pickup, and only from paid. */
+export function statusChangeAllowed(order: Pick<Order, "status" | "fulfillment">, status: "fulfilled" | "picked_up"): boolean {
+  if (order.status !== "paid") return false;
+  return status === "fulfilled" ? order.fulfillment === "ship" : order.fulfillment === "pickup";
+}
+
+/** The short reference the owner and the buyer see: the first eight characters of the id, upper case. */
+export function orderReference(orderId: string): string {
+  return orderId.slice(0, 8).toUpperCase();
+}
+
+// ------------------------------------------------------------- in memory
+
+export function memorySettingsStore(): ShopSettingsStore {
+  const rows = new Map<string, ShopSettings>();
+  const base = (slug: string, act: OrderAct): ShopSettings =>
+    rows.get(slug) ?? { tenantSlug: slug, tax: null, shipping: [], pickup: null, updatedBy: act.by, updatedAt: act.at };
+  return {
+    async settings(slug) {
+      return rows.get(slug) ?? null;
+    },
+    async chooseTax(slug, choice, rawAct) {
+      const act = validOrderAct(rawAct);
+      if (!isTaxChoice(choice)) throw new OrderError("tax_choice");
+      const row: ShopSettings = { ...base(slug, act), tax: { choice, chosenBy: act.by, chosenAt: act.at }, updatedBy: act.by, updatedAt: act.at };
+      rows.set(slug, row);
+      return row;
+    },
+    async saveDelivery(slug, draft, rawAct) {
+      const act = validOrderAct(rawAct);
+      const valid = validDeliveryDraft(draft);
+      const row: ShopSettings = { ...base(slug, act), shipping: valid.shipping, pickup: valid.pickup, updatedBy: act.by, updatedAt: act.at };
+      rows.set(slug, row);
+      return row;
+    },
+  };
+}
+
+/**
+ * The in-memory order store: files mode and tests. `catalog` is the store
+ * whose stock `applyStock` lowers; the Postgres adapter does the same inside
+ * one function (0061's `shop_apply_order_stock`).
+ */
+export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string }): ShopOrderStore {
+  const orders = new Map<string, Order>();
+  const seen = new Set<string>();
+  const newId = options.newId ?? (() => crypto.randomUUID());
+  const find = (slug: string, id: string): Order | null => {
+    const o = isOrderId(id) ? orders.get(id) : undefined;
+    return o && o.tenantSlug === slug ? o : null;
+  };
+  const put = (o: Order): Order => {
+    orders.set(o.id, o);
+    return o;
+  };
+
+  return {
+    async recordPaid(eventId, input) {
+      if (seen.has(eventId)) {
+        return { outcome: "duplicate_event", order: [...orders.values()].find((o) => o.checkoutSessionId === input.checkoutSessionId) ?? null };
+      }
+      seen.add(eventId);
+      const existing = [...orders.values()].find((o) => o.checkoutSessionId === input.checkoutSessionId);
+      if (existing) return { outcome: "already_recorded", order: existing };
+      const order: Order = {
+        ...input,
+        id: newId(),
+        status: "paid",
+        fulfilledAt: null,
+        pickedUpAt: null,
+        refundedAt: null,
+        refundCents: 0,
+        ownerNotifiedAt: null,
+        notifyAttempts: 0,
+        stockAppliedAt: null,
+      };
+      return { outcome: "created", order: put(order) };
+    },
+
+    async applyRefund(eventId, refund) {
+      if (seen.has(eventId)) return "duplicate";
+      seen.add(eventId);
+      const order = [...orders.values()].find((o) => o.accountId === refund.accountId && o.paymentIntentId === refund.paymentIntentId);
+      if (!order) return "unknown_order";
+      put({
+        ...order,
+        refundCents: Math.max(order.refundCents, refund.refundCents),
+        ...(refund.fully ? { status: "refunded" as const, refundedAt: order.refundedAt ?? refund.at } : {}),
+      });
+      return "applied";
+    },
+
+    async applyStock(slug, orderId, at) {
+      const order = find(slug, orderId);
+      if (!order) return "not_found";
+      if (order.stockAppliedAt !== null) return "already";
+      put({ ...order, stockAppliedAt: at });
+      await options.catalog.lowerStock(
+        slug,
+        order.lines.filter((l): l is OrderLine & { variantId: string } => l.variantId !== null).map((l) => ({ variantId: l.variantId, qty: l.qty })),
+      );
+      return "applied";
+    },
+
+    async recordNotify(slug, orderId, sent, at) {
+      const order = find(slug, orderId);
+      if (!order) throw new OrderError("not_found");
+      put({ ...order, notifyAttempts: order.notifyAttempts + 1, ownerNotifiedAt: sent ? (order.ownerNotifiedAt ?? at) : order.ownerNotifiedAt });
+    },
+
+    async setStatus(slug, orderId, status, rawAct) {
+      const act = validOrderAct(rawAct);
+      const order = find(slug, orderId);
+      if (!order) throw new OrderError("not_found");
+      if (!statusChangeAllowed(order, status)) throw new OrderError("status");
+      return put({ ...order, status, ...(status === "fulfilled" ? { fulfilledAt: act.at } : { pickedUpAt: act.at }) });
+    },
+
+    async forTenant(slug) {
+      return [...orders.values()].filter((o) => o.tenantSlug === slug).sort((a, b) => b.paidAt.getTime() - a.paidAt.getTime());
+    },
+
+    async order(slug, orderId) {
+      return find(slug, orderId);
+    },
+
+    async bySession(slug, sessionId) {
+      return [...orders.values()].find((o) => o.tenantSlug === slug && o.checkoutSessionId === sessionId) ?? null;
+    },
+  };
+}

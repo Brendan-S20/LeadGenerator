@@ -87,6 +87,21 @@ export {
   type LeadReceivedInput,
 } from "./lead-received";
 
+export {
+  SHOP_ORDER_EMAIL_APPROVED,
+  SHOP_ORDER_LINES,
+  SHOP_ORDER_VERSION,
+  buildShopOrderEmail,
+  isOrderLinkOnly,
+  sendShopOrderEmail,
+  shopOrderFactsProblem,
+  shopOrderPaidCopy,
+  shopOrderProblemOf,
+  type ShopOrderFacts,
+  type ShopOrderInput,
+  type ShopOrderMessage,
+} from "./shop-order";
+
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";
 
 export {
