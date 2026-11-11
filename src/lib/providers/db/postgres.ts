@@ -33,7 +33,7 @@ import { PURGE_ALLOWLISTED_FIXTURES_RPC, fixturePurgeArgs, fixturePurgeRowsFrom 
 import { withdrawReasonColumn } from "./stock-withdraw-reason";
 import { DbError, fromPostgrest, type UpstreamError } from "./errors";
 import { defaultDbLogger, type DbLogger } from "./log";
-import { postgresPhotoTables } from "./photos-postgres";
+import { postgresPhotoTables, type PgHelpers } from "./photos-postgres";
 import { postgresFactConfirmTables } from "./fact-confirm-postgres";
 import { postgresSiteLeads } from "./site-leads-postgres";
 import { postgresChangeRequests } from "./change-requests-postgres";
@@ -680,6 +680,20 @@ interface Result {
   error: UpstreamError | null;
   status: number;
   count?: number | null;
+}
+
+/**
+ * The helpers each adapter built here shares (`PgHelpers`), by the `Db` they
+ * belong to. For a table that `Db` does not list (issue #41's index approval,
+ * whose `types.ts` change waits on the open PRs that own that file), the app
+ * store asks for the helpers of the `Db` it already holds and builds the
+ * table on the same client. Null for any other `Db` (the fake, a test stub),
+ * which a caller treats as "unavailable".
+ */
+const helpersByDb = new WeakMap<Db, PgHelpers>();
+
+export function pgHelpersOf(db: Db): PgHelpers | null {
+  return helpersByDb.get(db) ?? null;
 }
 
 export function postgresDb(options: PostgresDbOptions = {}): Db {
@@ -1359,7 +1373,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
 
   // ---- the interface
 
-  return {
+  const db: Db = {
     kind: "postgres",
 
     organizations: {
@@ -2249,6 +2263,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     commandService,
     takedownRequests,
   };
+  helpersByDb.set(db, { client, run, exec, rows, one, pageAll, tenantIdFor });
+  return db;
 }
 
 /** The tenant row a library photo becomes: the record copied whole, the slot and a null grant fixed here. */

@@ -117,3 +117,11 @@ Open, each blocking the `SOCIAL_POSTING_LIVE` flip:
 - **Stuck posts.** Each run first sweeps posts left in `publishing` for 15 minutes. With tries
   left (Meta) a post goes back to a retry due now, protected by the lookup. With none left, or
   on Google, it fails as `uncertain` and is raised.
+
+## #185 landed (main 5c87066), 2026-11-11
+The blog now takes #185's real answers on the published branch: `approved` (`siteIndexable`),
+`notice` (outreach or prospect notice) and `canonical.origin`, with `withCanonical`. Its paths
+join #185's one sitemap beside the shop's. The interim stand-ins are gone: the local
+`outreachDecorator`, the old `sitemapResponse`, and the use of `PUBLIC_SITES_INDEXABLE`. Tested on an
+approved site: index, the canonical on the served host, and the sitemap listing.
+

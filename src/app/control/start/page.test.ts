@@ -41,10 +41,22 @@ async function loadPage(backend: "files" | "postgres") {
   return (await import("./page")).default;
 }
 
-async function renderPage(backend: "files" | "postgres", query: { sent?: string } = {}): Promise<string> {
+async function renderPage(backend: "files" | "postgres", query: { sent?: string; site?: string } = {}): Promise<string> {
   const StartPage = await loadPage(backend);
   return renderToStaticMarkup(await StartPage({ searchParams: Promise.resolve(query) }));
 }
+
+describe("/start from a prospect site's Claim it link (issue #41)", () => {
+  it("?site=<slug> prefills the note so ops can match the request; anything else is ignored", async () => {
+    const html = await renderPage("files", { site: "alpha-roofing" });
+    expect(html).toContain("About the site CustomerReady made at https://alpha-roofing.customerready.app");
+    const bare = await renderPage("files");
+    expect(bare).not.toContain("About the site CustomerReady made at");
+    const bad = await renderPage("files", { site: "../etc" });
+    expect(bad).not.toContain("About the site CustomerReady made at");
+    expect(bad).not.toContain("../etc");
+  });
+});
 
 describe("/start gate", () => {
   it("serves in postgres mode now that START_FORM_LIVE is on", async () => {

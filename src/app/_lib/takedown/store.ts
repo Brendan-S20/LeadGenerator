@@ -2,6 +2,7 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { ThrottleRule, ThrottleVerdict } from "@/app/_lib/accounts/throttle";
 import type { TakedownRelationship, TakedownRequestsTable } from "@/lib/providers/db";
 import { TAKEDOWN_EMAIL_MAX, TAKEDOWN_MESSAGE_MAX, TAKEDOWN_NAME_MAX, TAKEDOWN_RELATIONSHIPS } from "@/lib/providers/db/takedown-requests";
+import { revokeIndexing } from "@/app/_lib/indexing/approve";
 import { memoryTakedownRequests } from "./memory";
 
 /**
@@ -14,6 +15,12 @@ import { memoryTakedownRequests } from "./memory";
  * throttled per client and per address, carries a honeypot, and says the same
  * thing whether or not the slug is a real outreach site, so it cannot be used
  * to learn which businesses we have built.
+ *
+ * Issue #41, ADR-0055: the moment a request is stored, the site's index
+ * approval is revoked (`noindex`, reason `takedown_request`, actor
+ * `takedown:<request id>`), whoever sent it. Removal itself stays the
+ * operator's Take offline, within 1 business day. The revoke never decides
+ * the form's answer: the request is on record either way.
  */
 
 export function takedownStore(): TakedownRequestsTable {
@@ -44,6 +51,8 @@ export interface TakedownSubmitDeps {
   readonly client: string;
   /** Whether the slug names a tenant we hold. A request for any other slug is answered "sent" and stored nowhere. */
   readonly known: (slug: string) => Promise<boolean>;
+  /** Omitted, `revokeIndexing` with reason `takedown_request`. Runs once the row is stored. */
+  readonly noindex?: (slug: string, requestId: string, at: Date) => Promise<unknown>;
   readonly now?: Date;
 }
 
@@ -81,18 +90,27 @@ export async function submitTakedown(slug: string, form: FormData, deps: Takedow
   const verdict = await deps.throttle(takedownThrottleRules(deps.client, email));
   if (!verdict.ok) return { status: "limited" };
 
+  const at = deps.now ?? new Date();
+  let requestId: string;
   try {
     if (!(await deps.known(slug))) return { status: "sent" };
-    await deps.store().insert(slug, {
-      requesterName: name,
-      requesterEmail: email,
-      relationship: relationship as TakedownRelationship,
-      message: message === "" ? null : message,
-      at: deps.now ?? new Date(),
-    });
+    requestId = (
+      await deps.store().insert(slug, {
+        requesterName: name,
+        requesterEmail: email,
+        relationship: relationship as TakedownRelationship,
+        message: message === "" ? null : message,
+        at,
+      })
+    ).id;
   } catch {
     return { status: "failed" };
   }
-  console.log(`[takedown] ${(deps.now ?? new Date()).toISOString()}`);
+  try {
+    await (deps.noindex ?? ((s, id, when) => revokeIndexing(s, `takedown:${id}`, "takedown_request", { now: () => when })))(slug, requestId, at);
+  } catch {
+    // The request is stored; the revoke is retried by Take offline, which revokes again.
+  }
+  console.log(`[takedown] ${at.toISOString()}`);
   return { status: "sent" };
 }

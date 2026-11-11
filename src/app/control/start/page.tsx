@@ -8,6 +8,7 @@ import { submitStartAction } from "./actions";
 import { START_TITLE } from "./copy";
 import { START_CSS } from "./start-css";
 import { StartForm } from "./start-form";
+import { claimRequestNote } from "./claim-request";
 import { StartSent } from "./start-form-view";
 
 /**
@@ -26,10 +27,11 @@ export const metadata: Metadata = {
   robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
 };
 
-export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string; site?: string }> }) {
   if (!startFormServesNow()) notFound();
   const q = await searchParams;
   const sent = q.sent === "1";
+  const note = claimRequestNote(q.site);
   return (
     <>
       <SiteHeader />
@@ -38,7 +40,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           {sent ? (
             <StartSent />
           ) : (
-            <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />
+            <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} {...(note ? { initial: { notes: note } } : {})} />
           )}
         </div>
       </main>

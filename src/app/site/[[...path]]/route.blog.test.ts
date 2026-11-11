@@ -13,6 +13,7 @@ import { setBlogServeDepsForTests, blogSitemapPaths, serveBlogPage, type BlogSer
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { OUTREACH_NOTICE_COPY } from "@/app/_lib/publish/outreach-notice";
 import type { ProofFeed } from "@/lib/schemas/site";
+import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { memoryBlogStore, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { GET } from "./route";
 
@@ -59,7 +60,7 @@ beforeEach(async () => {
 afterEach(() => {
   setBlogServeDepsForTests(undefined);
   rmSync(dir, { recursive: true, force: true });
-  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR"]) delete process.env[k];
+  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR", "NORTHLIGHT_INDEXING_DIR"]) delete process.env[k];
 });
 
 describe("the blog on the preview host", () => {
@@ -153,3 +154,34 @@ describe("the blog through the published branch's per-site answers (issue #41 sh
     expect(html).toContain(`"url":"https://alpharoofing.example/blog/${post.slug}"`);
   });
 });
+
+describe("the blog on a site Brendan approved for indexing (issue #41, #185)", () => {
+  it("indexes the blog pages with the canonical on the served host, and lists them in the one sitemap", async () => {
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+    process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+    process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
+    await saveSubscription(activePlan(A));
+    expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
+    expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
+    // Before approval: noindex, no canonical, and no sitemap.
+    const before = await GET(get(A, `/blog/${post.slug}`, true), params(`/blog/${post.slug}`));
+    expect(before.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await before.text()).not.toContain('rel="canonical"');
+    expect(await approveIndexing(A, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    for (const path of ["/blog", `/blog/${post.slug}`]) {
+      const res = await GET(get(A, path, true), params(path));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-robots-tag")).toBe("index, follow");
+      const html = await res.text();
+      expect(html).not.toContain('name="robots"');
+      expect(html).toContain(`<link rel="canonical" href="https://${hostOf(A)}${path}">`);
+    }
+    const sitemap = await GET(get(A, "/sitemap.xml", true), params("/sitemap.xml"));
+    expect(sitemap.status).toBe(200);
+    const xml = await sitemap.text();
+    expect(xml).toContain(`<loc>https://${hostOf(A)}/blog</loc>`);
+    expect(xml).toContain(`<loc>https://${hostOf(A)}/blog/${post.slug}</loc>`);
+    expect(xml).not.toContain("coming-next-week");
+  });
+});
+

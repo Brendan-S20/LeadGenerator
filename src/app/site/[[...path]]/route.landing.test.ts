@@ -9,6 +9,7 @@ import { saveSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { installMemoryCommandServiceForTests, memoryCommandService } from "@/app/_lib/command-service/memory";
 import { GET } from "./route";
 
@@ -40,13 +41,14 @@ beforeEach(() => {
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
   process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
   process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+  process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
   installMemoryCommandServiceForTests(null);
   useFixtureModels();
 });
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
-  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR"]) delete process.env[k];
+  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR", "NORTHLIGHT_INDEXING_DIR"]) delete process.env[k];
 });
 
 function request(path: string, headers: Record<string, string> = {}): NextRequest {
@@ -77,10 +79,11 @@ describe("/site: an ad landing page", () => {
     }
   });
 
-  it("on a published host it serves the publish render and stays noindex while public indexing is on", async () => {
+  it("on a published host it serves the publish render and stays noindex while the site is index-approved (issue #41)", async () => {
     await seed();
     expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
     const home = await GET(request("/", { [INDEXABLE_HEADER]: "1" }), params("/"));
     expect(home.headers.get("x-robots-tag")).toBe("index, follow");
     const res = await GET(request(PATH, { [INDEXABLE_HEADER]: "1" }), params(PATH));

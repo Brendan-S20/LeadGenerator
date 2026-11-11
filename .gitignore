@@ -36,6 +36,11 @@ out/
 /data/publish/*
 !/data/publish/README.md
 
+# Index approval records (ADR-0055, files mode): who approved a site for
+# search and when, and the approve/revoke ledger.
+/data/indexing/*
+!/data/indexing/README.md
+
 # Interest capture (sprint 2026-09-21-f). Front-house landing page submissions,
 # real names and email addresses. Neither committed; README stays tracked.
 /data/interest/*
