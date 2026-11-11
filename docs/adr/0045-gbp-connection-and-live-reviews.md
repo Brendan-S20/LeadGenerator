@@ -2,6 +2,11 @@
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration,
   approval: visual). Migration 0046 is NOT applied. `GBP_ENABLED` is false.
+- Follow-up note 2026-11-11 (issue #179): **Google Business Profile API access is approved** for Cloud
+  project 4023184502 (case 5-3458000042388), per Helm. The Context below is kept as written on
+  2026-11-09; the consent screen verification for `business.manage` and the rest of the flag's
+  conditions in `src/app/_lib/gbp/flag.ts` still stand. `createPost` gains a photo, a button and the
+  offer and event kinds in ADR-0056; nothing calls it.
 - Date: 2026-11-09
 - Related: issues #64, #65, #71, ADR-0005, ADR-0011, ADR-0042, INV-1, INV-2, INV-3, INV-4, INV-5, INV-6,
   INV-8, INV-21, INV-22.

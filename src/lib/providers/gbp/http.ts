@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReplyTarget, GbpReview, GbpReviewPage } from "../types";
+import { GBP_POST_ACTION_TYPES, GBP_POST_TOPICS, type GbpLocation, type GbpLocationRef, type GbpPostInput, type GbpPostMoment, type GbpProfilePatch, type GbpProvider, type GbpReplyTarget, type GbpReview, type GbpReviewPage } from "../types";
 import { GbpError, kindForStatus } from "./errors";
 import { hoursToPeriods, normalizeHours, periodsToHours } from "./hours";
 
@@ -186,15 +186,10 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       await call(`${legacyUrl(ref)}/reviews/${reviewId}/reply`, z.unknown(), { method: "PUT", body: { comment } });
     },
 
-    async createPost({ ref, body, consentGrantId }) {
-      checkConsent(consentGrantId);
-      checkRef(ref);
-      const summary = body.trim();
-      if (summary.length < 1 || summary.length > 1500) throw new GbpError("invalid_request", "a post is 1 to 1500 characters");
-      const post = await call(`${legacyUrl(ref)}/localPosts`, PostBody, {
-        method: "POST",
-        body: { languageCode: "en-US", summary, topicType: "STANDARD" },
-      });
+    async createPost(input) {
+      checkConsent(input.consentGrantId);
+      checkRef(input.ref);
+      const post = await call(`${legacyUrl(input.ref)}/localPosts`, PostBody, { method: "POST", body: localPostBody(input) });
       return { name: post.name };
     },
 
@@ -231,6 +226,116 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
         .map((field) => ({ field }));
     },
   };
+}
+
+/** Google's limits on a local post, from the v4 LocalPost reference. */
+export const POST_LIMITS = { summary: 1500, eventTitle: 58, couponCode: 58, terms: 5000, url: 2048 } as const;
+
+const DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const TIME = /^(\d{2}):(\d{2})$/;
+
+function httpsUrl(value: string, what: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new GbpError("invalid_request", `${what} must be an absolute URL`);
+  }
+  if (url.protocol !== "https:") throw new GbpError("invalid_request", `${what} must be https`);
+  if (url.toString().length > POST_LIMITS.url) throw new GbpError("invalid_request", `${what} is too long`);
+  return url.toString();
+}
+
+function moment(m: GbpPostMoment, what: string): { date: { year: number; month: number; day: number }; time?: { hours: number; minutes: number } } {
+  const d = DATE.exec(m.date);
+  if (!d) throw new GbpError("invalid_request", `${what} date must be YYYY-MM-DD`);
+  const [year, month, day] = [Number(d[1]), Number(d[2]), Number(d[3])];
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== day) throw new GbpError("invalid_request", `${what} date is not a calendar date`);
+  const out: ReturnType<typeof moment> = { date: { year, month, day } };
+  if (m.time !== undefined) {
+    const t = TIME.exec(m.time);
+    const hours = t ? Number(t[1]) : -1;
+    const minutes = t ? Number(t[2]) : -1;
+    if (!t || hours > 23 || minutes > 59) throw new GbpError("invalid_request", `${what} time must be HH:MM`);
+    out.time = { hours, minutes };
+  }
+  return out;
+}
+
+function momentKey(m: ReturnType<typeof moment>): number {
+  return Date.UTC(m.date.year, m.date.month - 1, m.date.day, m.time?.hours ?? 0, m.time?.minutes ?? 0);
+}
+
+/**
+ * A post input to Google's v4 `LocalPost` body. Exported for the tests and
+ * the fake. Refuses before any request: a body outside 1 to 1500
+ * characters, a photo or link that is not https, a `CALL` button with a url
+ * or any other button without one, an event or offer block on a standard
+ * post, an offer or event without its event block, an end before its start,
+ * a title over 58 characters, a button on an offer (Google draws its own),
+ * and a coupon or terms over Google's limits.
+ */
+export function localPostBody(input: GbpPostInput): Record<string, unknown> {
+  const summary = input.body.trim();
+  if (summary.length < 1 || summary.length > POST_LIMITS.summary) throw new GbpError("invalid_request", `a post is 1 to ${POST_LIMITS.summary} characters`);
+  const topic = input.topic ?? "standard";
+  if (!GBP_POST_TOPICS.includes(topic)) throw new GbpError("invalid_request", "topic must be standard, offer or event");
+  const body: Record<string, unknown> = { languageCode: "en-US", summary, topicType: topic.toUpperCase() };
+
+  if (input.photoUrl !== undefined) body.media = [{ mediaFormat: "PHOTO", sourceUrl: httpsUrl(input.photoUrl, "photoUrl") }];
+
+  if (input.callToAction !== undefined) {
+    if (topic === "offer") throw new GbpError("invalid_request", "an offer post takes no call-to-action button");
+    const { actionType, url } = input.callToAction;
+    if (!GBP_POST_ACTION_TYPES.includes(actionType)) throw new GbpError("invalid_request", "callToAction.actionType is not one Google offers");
+    if (actionType === "CALL") {
+      if (url !== undefined) throw new GbpError("invalid_request", "a CALL button uses the profile's phone and takes no url");
+      body.callToAction = { actionType };
+    } else {
+      if (url === undefined) throw new GbpError("invalid_request", `a ${actionType} button needs a url`);
+      body.callToAction = { actionType, url: httpsUrl(url, "callToAction.url") };
+    }
+  }
+
+  if (topic === "standard") {
+    if (input.event !== undefined || input.offer !== undefined) throw new GbpError("invalid_request", "a standard post carries no event or offer block");
+    return body;
+  }
+  if (input.event === undefined) throw new GbpError("invalid_request", `an ${topic} post needs its event block`);
+  const title = input.event.title.trim();
+  if (title.length < 1 || title.length > POST_LIMITS.eventTitle) throw new GbpError("invalid_request", `an event title is 1 to ${POST_LIMITS.eventTitle} characters`);
+  const start = moment(input.event.start, "event.start");
+  const end = moment(input.event.end, "event.end");
+  if (momentKey(end) < momentKey(start)) throw new GbpError("invalid_request", "event.end is before event.start");
+  body.event = {
+    title,
+    schedule: {
+      startDate: start.date,
+      ...(start.time ? { startTime: start.time } : {}),
+      endDate: end.date,
+      ...(end.time ? { endTime: end.time } : {}),
+    },
+  };
+
+  if (topic === "event") {
+    if (input.offer !== undefined) throw new GbpError("invalid_request", "an event post carries no offer block");
+    return body;
+  }
+  const offer: Record<string, string> = {};
+  if (input.offer?.couponCode !== undefined) {
+    const code = input.offer.couponCode.trim();
+    if (code.length < 1 || code.length > POST_LIMITS.couponCode) throw new GbpError("invalid_request", `a coupon code is 1 to ${POST_LIMITS.couponCode} characters`);
+    offer.couponCode = code;
+  }
+  if (input.offer?.redeemOnlineUrl !== undefined) offer.redeemOnlineUrl = httpsUrl(input.offer.redeemOnlineUrl, "offer.redeemOnlineUrl");
+  if (input.offer?.termsConditions !== undefined) {
+    const terms = input.offer.termsConditions.trim();
+    if (terms.length < 1 || terms.length > POST_LIMITS.terms) throw new GbpError("invalid_request", `offer terms are 1 to ${POST_LIMITS.terms} characters`);
+    offer.termsConditions = terms;
+  }
+  if (Object.keys(offer).length > 0) body.offer = offer;
+  return body;
 }
 
 /**

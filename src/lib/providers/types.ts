@@ -135,11 +135,49 @@ export interface GbpProfilePatch {
  */
 export type GbpReplyTarget = { readonly ref: GbpLocationRef } | { readonly locationId: string };
 
+/** The call-to-action buttons a Business Profile post may carry. `CALL` uses the profile's phone and takes no url. */
+export const GBP_POST_ACTION_TYPES = ["BOOK", "ORDER", "SHOP", "LEARN_MORE", "SIGN_UP", "CALL"] as const;
+export type GbpPostActionType = (typeof GBP_POST_ACTION_TYPES)[number];
+
+/** The post kinds this product writes. `offer` and `event` both carry an event block; `offer` adds the coupon fields. */
+export const GBP_POST_TOPICS = ["standard", "offer", "event"] as const;
+export type GbpPostTopic = (typeof GBP_POST_TOPICS)[number];
+
+/**
+ * A date and optional time in the location's own zone, as Google's post
+ * schedule takes them (`YYYY-MM-DD`, `HH:MM`). Strings, so no zone
+ * conversion happens on the way to Google.
+ */
+export interface GbpPostMoment {
+  readonly date: string;
+  readonly time?: string;
+}
+
+/**
+ * One Business Profile post (issue #179 extends #64's text-only post). The
+ * body and the consent grant are required for every kind; the rest is
+ * optional and checked by the adapter before any request.
+ */
+export interface GbpPostInput {
+  readonly ref: GbpLocationRef;
+  readonly body: string;
+  readonly consentGrantId: string;
+  /** Default `standard`. */
+  readonly topic?: GbpPostTopic;
+  /** One photo by https URL. Google fetches it; the owner supplied it (INV-14). */
+  readonly photoUrl?: string;
+  readonly callToAction?: { readonly actionType: GbpPostActionType; readonly url?: string };
+  /** Required for `offer` and `event`; refused on `standard`. */
+  readonly event?: { readonly title: string; readonly start: GbpPostMoment; readonly end: GbpPostMoment };
+  /** `offer` only. Each field optional; an offer with none is a dated post. */
+  readonly offer?: { readonly couponCode?: string; readonly redeemOnlineUrl?: string; readonly termsConditions?: string };
+}
+
 export interface GbpProvider {
   getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
   listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
   replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }): Promise<void>;
-  createPost(args: { ref: GbpLocationRef; body: string; consentGrantId: string }): Promise<{ name: string }>;
+  createPost(args: GbpPostInput): Promise<{ name: string }>;
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */
   listSuggestedEdits(ref: GbpLocationRef): Promise<Array<{ field: string }>>;
