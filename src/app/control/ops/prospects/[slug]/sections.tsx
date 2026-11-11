@@ -57,7 +57,7 @@ export function ProspectSummary({ row }: { row: ProspectRow | null }) {
             <KV label="ms">{row.ms === null ? none() : row.ms}</KV>
             <KV label="Pages">{row.pageCount === null ? none() : row.pageCount}</KV>
             <KV label="QA">{row.qaPassed === null ? none() : row.qaPassed ? "pass" : <span className="ops-err">fail</span>}</KV>
-            <KV label="Subscription">{row.subscriptionState}</KV>
+            <KV label="Plan state (stored)">{row.subscriptionState}</KV>
             <KV label="Preview">
               <Preview link={row.previewLink} />
             </KV>
@@ -385,8 +385,8 @@ export function PublishingBlock({ extras }: { extras: TenantExtras }) {
         <p className="ops-err">The publish record could not be read (0032 not applied, or a read failed).</p>
       ) : (
         <dl className="ops-kv">
-          <KV label="Status">{p.status}</KV>
-          <KV label="Live since">{p.status === "live" && p.publishedAt ? day(p.publishedAt) : none()}</KV>
+          <KV label="Stored status">{p.status}</KV>
+          <KV label="Public since">{p.status === "live" && p.publishedAt ? day(p.publishedAt) : none()}</KV>
           <KV label="Owner review">
             {p.review ? `${p.review.ownerEmail} (${p.review.accountId}), ${day(p.review.confirmedAt)}, version ${p.review.siteRef}` : none("not reviewed")}
           </KV>

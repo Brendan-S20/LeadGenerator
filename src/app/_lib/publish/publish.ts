@@ -10,6 +10,10 @@ import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
 import { publishStore, type PublishStore } from "./store";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
+import { indexingStore, IndexingUnavailableError } from "@/app/_lib/indexing/store";
+import { DbError } from "@/lib/providers/db/errors";
+import type { IndexRevokeOutcome } from "@/app/_lib/indexing/approve";
+import type { IndexingTable } from "@/lib/providers/db/indexing";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -39,6 +43,15 @@ import { alertProductionError } from "@/app/_lib/ops/error-alert";
  * `refused` row with its code, best effort: a ledger that cannot be written
  * never turns a refusal into a publish, or a publish into an error.
  *
+ * Issue #41, ADR-0055: a site going from not live to live first clears any
+ * index approval still on it (`clearIndexApprovalOnPublish`, reason
+ * `republish`). An unpublish revokes the approval too, but that revoke is a
+ * separate write, so a revoke that failed, or an unpublish the webhook never
+ * managed, would otherwise leave Brendan's old approval on a site that
+ * comes back. The clear runs BEFORE the status writes: if an approval is
+ * there and cannot be cleared, the publish refuses (`unavailable`), so a
+ * stale approval can never ride a resume. Nothing restores an approval.
+ *
  * `unpublishTenant` moves a live (or half published) tenant off `live`:
  * pause to `paused`, cancel and offboarding to `offboarding`. The edge rule
  * reads `status = 'live'`, so the public host returns to the share-token
@@ -46,6 +59,23 @@ import { alertProductionError } from "@/app/_lib/ops/error-alert";
  * an active subscription, so a cancel stops serving even if this write
  * fails; a pause keeps the subscription active, so the pause path reports a
  * failed write.
+ *
+ * Issue #41, ADR-0055: every unpublish also revokes Brendan's index approval,
+ * with the operator's cause as the reason or `billing_unpublish` for a
+ * pause, cancel or offboarding (Brendan, Nov 11 2026: "yes, revoke indexing
+ * approval on billing pause or cancel"). A site that comes back stays
+ * noindex until he approves it again through the ops control; nothing
+ * restores an approval on its own.
+ *
+ * In postgres mode with 0059 applied, the status write, the ledger row and
+ * the revoke are ONE transaction (`indexing.unpublishAndRevoke`, the SQL
+ * function `unpublish_tenant_revoke_index`), so the status and the approval
+ * can never disagree. Before 0059 is applied, and in files mode, the writes
+ * are separate: the revoke follows the status write and never decides the
+ * outcome, and a revoke that fails is reported two ways, a production error
+ * alert to ops and `onIndexRevoke("failed")` for the caller's audit row.
+ * The backstop either way is `clearIndexApprovalOnPublish`: the site cannot
+ * go live again while that approval is still on it.
  */
 
 export type PublishRefusal =
@@ -80,6 +110,8 @@ export interface PublishDeps {
   readonly pause?: (slug: string) => Promise<PauseRead>;
   /** Omitted, `tenantHasPhone` over the confirmed facts (issue #54). */
   readonly hasPhone?: (slug: string) => Promise<boolean>;
+  /** Omitted, `indexingStore()`. */
+  readonly indexing?: IndexingTable;
   readonly now?: () => Date;
 }
 
@@ -144,6 +176,9 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     const qa = await gatePublishable(slug, site, source);
     if (!qa.passed) return refuse("qa_blocked", qa.rules);
 
+    // Issue #41: no stale approval rides a resume (see the module comment).
+    if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
+
     // Every check passed. The two writes, then the ledger row.
     const publishedAt = now.toISOString();
     await store.setState(slug, { status: "publishing" });
@@ -173,7 +208,16 @@ export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
 
 export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
 
-const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = {
+/** The `index_approval_events.reason` an unpublish writes: billing causes share one code. */
+export const INDEX_REVOKE_REASON_FOR: Readonly<Record<UnpublishCause, "billing_unpublish" | "operator_hold" | "owner_takedown_request">> = {
+  paused: "billing_unpublish",
+  canceled: "billing_unpublish",
+  offboarding: "billing_unpublish",
+  operator_hold: "operator_hold",
+  owner_takedown_request: "owner_takedown_request",
+};
+
+const STATUS_FOR: Readonly<Record<UnpublishCause, "paused" | "offboarding">> = {
   paused: "paused",
   canceled: "offboarding",
   offboarding: "offboarding",
@@ -185,16 +229,35 @@ export async function unpublishTenant(
   slug: string,
   cause: UnpublishCause,
   actor: string,
-  deps: { readonly store?: PublishStore; readonly now?: () => Date } = {},
+  deps: {
+    readonly store?: PublishStore;
+    readonly indexing?: IndexingTable;
+    /** Told how the index revoke went, for the caller's audit row. */
+    readonly onIndexRevoke?: (outcome: IndexRevokeOutcome) => void;
+    readonly now?: () => Date;
+  } = {},
 ): Promise<UnpublishOutcome> {
   if (isSampleSlug(slug)) return "not_live";
   const store = deps.store ?? publishStore();
   const now = (deps.now ?? (() => new Date()))();
+  const indexing = deps.indexing ?? indexingStore();
   try {
+    // 0059: one transaction when the backend offers it.
+    if (indexing.unpublishAndRevoke) {
+      const one = await indexing.unpublishAndRevoke(slug, { status: STATUS_FOR[cause], cause, actor, reason: INDEX_REVOKE_REASON_FOR[cause], at: now });
+      if (one !== null) {
+        if (one.outcome === "not_live") return "not_live";
+        deps.onIndexRevoke?.(one.revoked ? "revoked" : "not_approved");
+        return "unpublished";
+      }
+      // Null: the function is not applied yet. The separate writes below.
+    }
     const state = await store.state(slug);
     if (state.status !== "live" && state.status !== "publishing") return "not_live";
     await store.setState(slug, { status: STATUS_FOR[cause] });
     await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
+    const revoked = await revokeIndexQuietly(indexing, slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
+    deps.onIndexRevoke?.(revoked);
     return "unpublished";
   } catch (err) {
     await alertProductionError({ failure: "unpublish", route: "/publish/unpublish", slug, error: err });
@@ -215,4 +278,62 @@ export function servesPlanState(state: SubscriptionRecord["state"]): boolean {
 /** Whether the tenant reads as live to the owner: status live, published, on a plan the site is served on. */
 export function isLiveForOwner(state: { status: TenantStatus; publishedAt: string | null }, sub: Pick<SubscriptionRecord, "state">): boolean {
   return state.status === "live" && state.publishedAt !== null && servesPlanState(sub.state);
+}
+
+/**
+ * Clears the index approval if one is set. Never throws and never decides
+ * the unpublish (ADR-0024's posture), but a failure is not silent: ops gets
+ * the production error alert (at most once an hour) and the caller gets
+ * `failed` for its audit row. `clearIndexApprovalOnPublish` then refuses to
+ * put the site back live while the approval is still there.
+ */
+async function revokeIndexQuietly(indexing: IndexingTable, slug: string, actor: string, reason: string, at: Date): Promise<IndexRevokeOutcome> {
+  try {
+    if ((await indexing.state(slug)).approvedAt === null) return "not_approved";
+    await indexing.revoke(slug, { actor, reason, at });
+    return "revoked";
+  } catch (err) {
+    await alertProductionError({ failure: "unpublish", route: "/publish/unpublish/index-revoke", slug, error: err });
+    return "failed";
+  }
+}
+
+/**
+ * The backstop before a site goes from not live to live (issue #41): any
+ * index approval still on it is revoked with reason `republish`, so the
+ * returning site is noindex until Brendan approves it again. A state read
+ * that fails because the column is not there (0057 not applied, Postgres
+ * 42703 or PostgREST's PGRST204, or a `Db` with no approval columns at all:
+ * there is no approval to be stale) is `none`; any other read failure is
+ * `failed`, since an approval may be there and unseen. An approval that is
+ * there and cannot be revoked is `failed`. `failed` turns the publish into a
+ * refusal, with the alert sent here.
+ */
+export async function clearIndexApprovalOnPublish(indexing: IndexingTable, slug: string, actor: string, at: Date): Promise<"cleared" | "none" | "failed"> {
+  let approved: boolean;
+  try {
+    approved = (await indexing.state(slug)).approvedAt !== null;
+  } catch (err) {
+    if (isMissingIndexColumn(err)) return "none";
+    await alertProductionError({ failure: "publish", route: "/publish/index-clear", slug, error: err });
+    return "failed";
+  }
+  if (!approved) return "none";
+  try {
+    await indexing.revoke(slug, { actor, reason: "republish", at });
+    return "cleared";
+  } catch (err) {
+    await alertProductionError({ failure: "publish", route: "/publish/index-clear", slug, error: err });
+    return "failed";
+  }
+}
+
+/**
+ * Postgres `undefined_column` (42703), PostgREST's schema-cache miss for a
+ * column (PGRST204), both meaning 0057 is not applied, or a `Db` that has no
+ * approval columns at all (`IndexingUnavailableError`).
+ */
+export function isMissingIndexColumn(err: unknown): boolean {
+  if (err instanceof IndexingUnavailableError) return true;
+  return err instanceof DbError && (err.code === "42703" || err.code === "PGRST204");
 }

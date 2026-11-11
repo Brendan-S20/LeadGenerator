@@ -9,8 +9,10 @@ import { PUBLISH_LIVE, PUBLISH_TEST_MODE_ALLOWED } from "@/app/control/_componen
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable, type PublishableSite } from "./pages";
-import { planRefusal, PUBLISHABLE_FROM } from "./publish";
+import { clearIndexApprovalOnPublish, planRefusal, PUBLISHABLE_FROM } from "./publish";
 import { publishStore, type PublishStore } from "./store";
+import { indexingStore } from "@/app/_lib/indexing/store";
+import type { IndexingTable } from "@/lib/providers/db/indexing";
 
 /**
  * Outreach publishing (issue #98, the ADR-0034 amendment). We publish a
@@ -130,6 +132,8 @@ export interface OutreachDeps {
   readonly subscription?: (slug: string) => Promise<SubscriptionRecord>;
   readonly factsGate?: (slug: string) => Promise<FactsGate>;
   readonly pause?: (slug: string) => Promise<PauseRead>;
+  /** Omitted, `indexingStore()`. Issue #41: the stale-approval clear before going live. */
+  readonly indexing?: IndexingTable;
   readonly now?: () => Date;
 }
 
@@ -286,6 +290,9 @@ export async function publishOutreach(slug: string, actor: string, deps: Outreac
 
     const qa = await gatePublishable(slug, site, source);
     if (!qa.passed) return refuse("qa_blocked", qa.rules);
+
+    // Issue #41: no stale index approval rides a republish (publish.ts).
+    if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
 
     const publishedAt = now.toISOString();
     await store.setState(slug, { status: "publishing" });

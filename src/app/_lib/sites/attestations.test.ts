@@ -366,6 +366,16 @@ describe("no page is built from this store", () => {
     "app/_lib/ops/fact-edit-write.ts",
     "app/_lib/ops/fact-edit-view.ts",
     "app/_lib/ops/fact-edit-store.ts",
+    // Issue #168: the status model's stage reads the step's gate kind (a
+    // claimed business is ready to subscribe only once confirmed); the list
+    // reads it for claimed rows only. No row is shown and no page is built.
+    "app/_lib/ops/prospect-status.ts",
+    // Issue #41, ADR-0055: the ops index approval screen's read-only loader
+    // reads the step's gate to say whether the owner confirmed the facts the
+    // LocalBusiness markup is built from. It builds no page and reads no
+    // note; the serving verdict (`app/_lib/indexing/approve.ts`) imports
+    // nothing from this store.
+    "app/_lib/ops/indexing-review.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {

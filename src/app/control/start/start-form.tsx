@@ -20,10 +20,12 @@ const IDLE: IntakeState = { status: "idle" };
 export function StartForm({
   action,
   links,
+  initial,
 }: {
   action: (prev: IntakeState, form: FormData) => Promise<IntakeState>;
   links: StartFormViewProps["links"];
+  initial?: StartFormViewProps["initial"];
 }) {
   const [state, formAction] = useActionState(action, IDLE);
-  return <StartFormView state={state} action={formAction} links={links} />;
+  return <StartFormView state={state} action={formAction} links={links} {...(initial ? { initial } : {})} />;
 }

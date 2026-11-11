@@ -1,15 +1,21 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { listProspects } from "@/app/_lib/ops/prospects";
 import { loadSiteStatuses, publishFilterOf } from "@/app/_lib/ops/site-status";
+import { loadFactsKind, prospectStageOf } from "@/app/_lib/ops/prospect-status";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
+import { currentWriteSession } from "@/app/_lib/ops/write-session";
+import { AccessNote } from "../_components/access-note";
 import { TableRegion } from "../_components/table-region";
 import { bucketCounts, PROSPECTS_CSS, ProspectsTable, StatusFilter, type ProspectListRow } from "./prospects-table";
 
 /**
  * /ops/prospects. Every directory in the prospect store, with what the site
  * store, the publish record, the domain table and the subscription store say
- * about it. `?status=live|offline|preview` narrows the list (issue #97).
+ * about it, in the status model's words (issue #168). `?status=outreach|
+ * customer_live|offline|private_draft` narrows the list (issue #97). The
+ * stage of a claimed business needs the confirm step's gate, read for those
+ * rows only. This page draws no action.
  *
  * Cost and duration are shown only where a generation record holds them.
  * Nothing is averaged and nothing is projected: the live model run is still
@@ -23,8 +29,14 @@ export default async function OpsProspectsPage({ searchParams }: { searchParams:
   const statuses = await loadSiteStatuses(prospects.map((p) => p.slug));
   const source = currentOpsSourceLabels();
   const filter = publishFilterOf((await searchParams).status);
+  const write = await currentWriteSession();
 
-  const all: ProspectListRow[] = prospects.map((p) => ({ ...p, site: statuses.bySlug.get(p.slug) ?? null }));
+  const all: ProspectListRow[] = [];
+  for (const p of prospects) {
+    const site = statuses.bySlug.get(p.slug) ?? null;
+    const facts = p.subscriptionState === "claimed" ? await loadFactsKind(p.slug) : null;
+    all.push({ ...p, site, stage: prospectStageOf(p, site, facts) });
+  }
   const rows = filter ? all.filter((r) => (r.site?.publish.bucket ?? "unread") === filter) : all;
 
   return (
@@ -35,6 +47,7 @@ export default async function OpsProspectsPage({ searchParams }: { searchParams:
         <span className="ops-note" style={{ margin: 0 }}>
           {filter ? `${rows.length} of ${all.length}` : all.length} record{all.length === 1 ? "" : "s"}
         </span>
+        <AccessNote write={write} pageHasActions={false} />
       </div>
       {all.length === 0 ? (
         <>
@@ -47,15 +60,17 @@ export default async function OpsProspectsPage({ searchParams }: { searchParams:
         <>
           <StatusFilter current={filter} counts={bucketCounts(all)} />
           {rows.length === 0 ? (
-            <p className="ops-empty">No {filter} sites.</p>
+            <p className="ops-empty">No sites in this group.</p>
           ) : (
             <TableRegion
               id="prospects"
               note={
                 <>
-                  <SourceText line={source.prospectsSource} /> Live means the stored record says the public host
-                  serves the site: published, and a plan that serves. A pause is read from the tenant status, not
-                  from Stripe. Preview links are minted live and expire. Vertical reads &quot;not recorded&quot;
+                  <SourceText line={source.prospectsSource} /> Site says what a visitor to the public address gets:
+                  an outreach site is public and unpaid, with the unreviewed notice; a customer-approved live site is
+                  served by a paid plan. Billing is the subscription record&apos;s own words, never read from
+                  publication. A pause is read from the tenant status, not from Stripe. Preview links are minted
+                  on request and expire. Vertical reads &quot;not recorded&quot;
                   for every prospect until the industry pack is persisted: it is chosen at PLAN time and the
                   generation record does not carry it.
                 </>

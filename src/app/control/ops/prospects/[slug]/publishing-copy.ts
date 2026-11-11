@@ -11,7 +11,7 @@ import type { OperatorUnpublishCause } from "@/app/_lib/publish/publish";
 export const READINESS_TEXT: Readonly<Record<ReadinessCode, string>> = {
   sample: "This is a sample site. Samples never publish.",
   launch_hold: "Launch hold is on. PUBLISH_LIVE is false, so nothing publishes.",
-  already_live: "The site is already live.",
+  already_live: "The site is already public.",
   unavailable: "The tenant is closed, or its status, plan or pause could not be read.",
   owner_claimed: "An owner has claimed this business. Only the owner's own review can publish it now.",
   takedown_requested: "The business asked us to take this site down. It does not go back up unless the owner buys it.",

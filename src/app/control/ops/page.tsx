@@ -3,10 +3,13 @@ import { shopEnabled } from "@/app/_lib/shop/flag";
 import { collectDashboard } from "@/app/_lib/ops/dashboard";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
-import { ActivityFeed, DASHBOARD_CSS, KpiTiles, NeedsAttention } from "./_components/dashboard-sections";
+import { ActivityFeed, DASHBOARD_CSS, KpiTiles, NeedsAttention, ServiceHealth } from "./_components/dashboard-sections";
 import { TableRegion } from "./_components/table-region";
 import { OpsLeadCounts } from "./_components/lead-counts";
 import { loadOpsLeadView } from "@/app/_lib/leads/counts";
+import { serviceHealthFromEnv } from "@/app/_lib/ops/service-health";
+import { currentWriteSession } from "@/app/_lib/ops/write-session";
+import { AccessNote } from "./_components/access-note";
 
 /**
  * /ops. The operator dashboard (ADR-0022 slice 1, read only): live KPI tiles,
@@ -19,6 +22,11 @@ import { loadOpsLeadView } from "@/app/_lib/leads/counts";
  * lead, a subscription marked TEST is not revenue, and a metric a store does not
  * model yet is labeled as such rather than shown as a zero. This page adds no
  * POST, action or form (INV-28 clause 5).
+ *
+ * Issue #168: service health first (alert delivery, transactional email, every
+ * visitor form), read from the environment and the code flags; the site tiles
+ * count outreach and customer sites apart; the access line says what this
+ * session can do, which on this page is look.
  */
 
 export default async function OpsOverviewPage() {
@@ -26,6 +34,8 @@ export default async function OpsOverviewPage() {
   const view = await collectDashboard();
   const source = currentOpsSourceLabels();
   const leads = await loadOpsLeadView();
+  const health = serviceHealthFromEnv();
+  const write = await currentWriteSession();
 
   return (
     <main>
@@ -35,6 +45,7 @@ export default async function OpsOverviewPage() {
         <span className="ops-note" style={{ margin: 0 }}>
           {source.overviewBadge}
         </span>
+        <AccessNote write={write} pageHasActions={false} />
       </div>
       <p className="ops-note">
         <SourceText line={source.overviewCounts} /> A prospect record is operator input, not a lead. A subscription
@@ -63,6 +74,7 @@ export default async function OpsOverviewPage() {
         ) : null}
       </p>
 
+      <ServiceHealth view={health} />
       <KpiTiles view={view} />
       <NeedsAttention view={view} />
       <ActivityFeed view={view} />

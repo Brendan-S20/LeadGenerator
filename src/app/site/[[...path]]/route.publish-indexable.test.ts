@@ -11,7 +11,13 @@ import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { GET } from "./route";
 
-/** ADR-0034: with PUBLIC_SITES_INDEXABLE flipped here only (never in committed code), a published page indexes. */
+/**
+ * Issue #41, ADR-0055: `PUBLIC_SITES_INDEXABLE` was ADR-0034's one switch
+ * for every site. Brendan's decision is one approval per site, so the switch
+ * no longer indexes anything: flipped here only (never in committed code), a
+ * published page with no approval is still noindex. The approved path is
+ * `route.indexing.test.ts`.
+ */
 
 vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
@@ -29,36 +35,35 @@ beforeEach(() => {
   process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
   process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
   process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+  process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
   useFixtureModels();
 });
 
 afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
-  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR"]) delete process.env[k];
+  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR", "NORTHLIGHT_INDEXING_DIR"]) delete process.env[k];
 });
 
 function request(path: string, headers: Record<string, string> = {}): NextRequest {
   return new NextRequest(new URL(`http://${HOST}${path}`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG, ...headers }) });
 }
 
-describe("PUBLIC_SITES_INDEXABLE on", () => {
-  it("a published page sends index, follow and no robots meta; the preview and the review stay noindex", async () => {
+describe("PUBLIC_SITES_INDEXABLE on, no per-site approval", () => {
+  it("a published page is still noindex: the global switch indexes nothing by itself", async () => {
     await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
     await GET(request("/"), { params: Promise.resolve({}) });
     await saveSubscription(activePlan(SLUG));
     await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" });
-    // PUBLISH_LIVE is mocked on, so the committed default path is the one that publishes.
     expect(await publishSite(SLUG, "owner:acct_alpha", { factsGate: async () => ({ kind: "off" }), pause: async () => null })).toMatchObject({ ok: true });
 
     const live = await GET(request("/", { [INDEXABLE_HEADER]: "1" }), { params: Promise.resolve({}) });
     expect(live.status).toBe(200);
-    expect(live.headers.get("x-robots-tag")).toBe("index, follow");
-    expect(await live.text()).not.toContain('name="robots"');
+    expect(live.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await live.text()).toContain('<meta name="robots" content="noindex, nofollow">');
 
     const preview = await GET(request("/"), { params: Promise.resolve({}) });
     expect(preview.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     const review = await GET(request("/?view=publish"), { params: Promise.resolve({}) });
     expect(review.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(await review.text()).toContain('<meta name="robots" content="noindex, nofollow">');
   });
 });
