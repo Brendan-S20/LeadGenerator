@@ -3,7 +3,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import { isE164 } from "@/lib/providers/telephony";
 import { CALL_TRACKING_LIVE } from "./flag";
-import { callTrackingAllows } from "./gate";
+import { trackingNumberAllows } from "./gate";
 import { callTrackingStore } from "./wiring";
 
 /**
@@ -56,6 +56,8 @@ export function withTrackingNumber(html: string, ownerPhone: string | null | und
 
 export interface TrackingServeDeps {
   readonly live?: boolean;
+  /** GROWTH_SMS_ALERTS_LIVE (issue #68): Growth's one number shows on its site too. */
+  readonly growthLive?: boolean;
   readonly store: () => CallTrackingStore;
   readonly subscription: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "tier">>;
   readonly ownerPhone: (slug: string) => Promise<string | null>;
@@ -73,7 +75,7 @@ export async function serveWithTrackingNumber(html: string, slug: string, deps: 
     // The flag first, so a page view reads nothing while call tracking is dark.
     const live = deps.live ?? CALL_TRACKING_LIVE;
     if (!live) return html;
-    if (!callTrackingAllows(await deps.subscription(slug), live)) return html;
+    if (!trackingNumberAllows(await deps.subscription(slug), live, deps.growthLive)) return html;
     const number = await deps.store().activeNumber(slug, "site");
     if (!number) return html;
     return withTrackingNumber(html, await deps.ownerPhone(slug), number.e164);
