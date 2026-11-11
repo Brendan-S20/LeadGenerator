@@ -10,7 +10,7 @@ import { prospectNoticeHtml, prospectNoticeLinks, prospectNoticeText, withProspe
 
 const APPROVED = "CustomerReady made this site for {Business name} from public info. {Business name} doesn't run it. Own this business? Claim it, or ask us to remove it. We take it down within 1 business day.";
 
-const LINKS = { claimHref: "https://customerready.app/start", takedownHref: "https://customerready.app/takedown/alpha-roofing" };
+const LINKS = { claimHref: "https://customerready.app/start?site=alpha-roofing", takedownHref: "https://customerready.app/takedown/alpha-roofing" };
 
 afterEach(() => {
   delete process.env.PREVIEW_SHARE_SECRET;
@@ -46,7 +46,7 @@ describe("the prospect-site notice", () => {
   it("the links carry no credential: Claim it is the request form, never /claim with a share token, even with a share secret in the process", () => {
     process.env.PREVIEW_SHARE_SECRET = "0123456789abcdef0123456789abcdef";
     const links = prospectNoticeLinks("alpha-roofing");
-    expect(links.claimHref).toBe("https://customerready.app/start");
+    expect(links.claimHref).toBe("https://customerready.app/start?site=alpha-roofing");
     expect(links.takedownHref).toBe("https://customerready.app/takedown/alpha-roofing");
     const html = withProspectNotice('<html><head></head><body><main></main></body></html>', "Alpha Roofing", links);
     expect(html).not.toMatch(/[?&]k=/);

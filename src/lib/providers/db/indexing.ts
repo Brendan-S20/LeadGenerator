@@ -15,6 +15,10 @@ import { isValidInstant } from "./rules";
 
 export const INDEX_APPROVAL_EVENTS_TABLE = "index_approval_events";
 
+/** 0059: the one-transaction unpublish and revoke. Argument order and result keys are the migration's. */
+export const UNPUBLISH_REVOKE_INDEX_RPC = "unpublish_tenant_revoke_index";
+export const UNPUBLISH_REVOKE_INDEX_ARGS = ["p_slug", "p_status", "p_cause", "p_actor", "p_reason", "p_at"] as const;
+
 export type IndexApprovalAction = "approve" | "revoke";
 export const INDEX_APPROVAL_ACTIONS: readonly IndexApprovalAction[] = ["approve", "revoke"];
 
@@ -49,9 +53,34 @@ export interface IndexApprovalEventRow {
   readonly at: string;
 }
 
+export interface UnpublishRevokeInput {
+  readonly status: "paused" | "offboarding";
+  /** The `publish_events.result` code (the unpublish cause). */
+  readonly cause: string;
+  readonly actor: string;
+  /** The `index_approval_events.reason` code. */
+  readonly reason: string;
+  readonly at: Date;
+}
+
+export interface UnpublishRevokeResult {
+  readonly outcome: "unpublished" | "not_live";
+  /** Whether an approval was set and is now revoked. */
+  readonly revoked: boolean;
+}
+
 export interface IndexingTable {
   /** The approval columns, `NOT_APPROVED` for a slug with no row. */
   state(slug: string): Promise<IndexApprovalState>;
+  /**
+   * 0059: in ONE transaction, moves a live tenant to `status`, clears both
+   * approval columns, writes the publish ledger's `unpublish` row and, when
+   * an approval was set, the `revoke` row. Null when the backend cannot do
+   * it in one transaction (the files store has no such method; the postgres
+   * adapter answers null while 0059 is not applied), so the caller falls
+   * back to its separate writes.
+   */
+  unpublishAndRevoke?(slug: string, input: UnpublishRevokeInput): Promise<UnpublishRevokeResult | null>;
   /** Sets both columns and writes one `approve` row. */
   approve(slug: string, event: Omit<IndexApprovalEventInput, "action" | "reason">): Promise<void>;
   /** Clears both columns and writes one `revoke` row. */

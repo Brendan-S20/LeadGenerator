@@ -59,17 +59,22 @@ import type { IndexingTable } from "@/lib/providers/db/indexing";
  * fails; a pause keeps the subscription active, so the pause path reports a
  * failed write.
  *
- * Issue #41, ADR-0055: every unpublish also revokes Brendan's index approval
- * (`indexingStore().revoke`), with the operator's cause as the reason or
- * `billing_unpublish` for a pause, cancel or offboarding (Brendan, Nov 11
- * 2026: "yes, revoke indexing approval on billing pause or cancel"). A site
- * that comes back stays noindex until he approves it again through the ops
- * control; nothing restores an approval on its own. The revoke is a second
- * write after the status write, like the ledger row, and it never decides
- * the outcome. A revoke that fails is reported two ways: a production error
- * alert to ops, and `onIndexRevoke("failed")` for the caller's audit row.
- * The backstop is `clearIndexApprovalOnPublish`: the site cannot go live
- * again while that approval is still on it.
+ * Issue #41, ADR-0055: every unpublish also revokes Brendan's index approval,
+ * with the operator's cause as the reason or `billing_unpublish` for a
+ * pause, cancel or offboarding (Brendan, Nov 11 2026: "yes, revoke indexing
+ * approval on billing pause or cancel"). A site that comes back stays
+ * noindex until he approves it again through the ops control; nothing
+ * restores an approval on its own.
+ *
+ * In postgres mode with 0059 applied, the status write, the ledger row and
+ * the revoke are ONE transaction (`indexing.unpublishAndRevoke`, the SQL
+ * function `unpublish_tenant_revoke_index`), so the status and the approval
+ * can never disagree. Before 0059 is applied, and in files mode, the writes
+ * are separate: the revoke follows the status write and never decides the
+ * outcome, and a revoke that fails is reported two ways, a production error
+ * alert to ops and `onIndexRevoke("failed")` for the caller's audit row.
+ * The backstop either way is `clearIndexApprovalOnPublish`: the site cannot
+ * go live again while that approval is still on it.
  */
 
 export type PublishRefusal =
@@ -211,7 +216,7 @@ export const INDEX_REVOKE_REASON_FOR: Readonly<Record<UnpublishCause, "billing_u
   owner_takedown_request: "owner_takedown_request",
 };
 
-const STATUS_FOR: Readonly<Record<UnpublishCause, TenantStatus>> = {
+const STATUS_FOR: Readonly<Record<UnpublishCause, "paused" | "offboarding">> = {
   paused: "paused",
   canceled: "offboarding",
   offboarding: "offboarding",
@@ -234,12 +239,23 @@ export async function unpublishTenant(
   if (isSampleSlug(slug)) return "not_live";
   const store = deps.store ?? publishStore();
   const now = (deps.now ?? (() => new Date()))();
+  const indexing = deps.indexing ?? indexingStore();
   try {
+    // 0059: one transaction when the backend offers it.
+    if (indexing.unpublishAndRevoke) {
+      const one = await indexing.unpublishAndRevoke(slug, { status: STATUS_FOR[cause], cause, actor, reason: INDEX_REVOKE_REASON_FOR[cause], at: now });
+      if (one !== null) {
+        if (one.outcome === "not_live") return "not_live";
+        deps.onIndexRevoke?.(one.revoked ? "revoked" : "not_approved");
+        return "unpublished";
+      }
+      // Null: the function is not applied yet. The separate writes below.
+    }
     const state = await store.state(slug);
     if (state.status !== "live" && state.status !== "publishing") return "not_live";
     await store.setState(slug, { status: STATUS_FOR[cause] });
     await logQuietly(store, slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
-    const revoked = await revokeIndexQuietly(deps.indexing ?? indexingStore(), slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
+    const revoked = await revokeIndexQuietly(indexing, slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
     deps.onIndexRevoke?.(revoked);
     return "unpublished";
   } catch (err) {

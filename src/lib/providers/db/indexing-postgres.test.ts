@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDbClient } from "./client";
 import { DbError } from "./errors";
 import { fakeDb } from "./fake";
-import { INDEX_APPROVAL_EVENTS_TABLE, NOT_APPROVED } from "./indexing";
+import { INDEX_APPROVAL_EVENTS_TABLE, NOT_APPROVED, UNPUBLISH_REVOKE_INDEX_RPC } from "./indexing";
 import { postgresIndexing } from "./indexing-postgres";
 import { pgHelpersOf, postgresDb } from "./postgres";
 
@@ -108,5 +108,38 @@ describe("postgresIndexing", () => {
     expect(h.requests[1]?.params.get("order")).toContain("at.asc");
     const none = harness((req) => (req.table === "tenants" ? json([]) : json([])));
     expect(await none.table.events("nobody")).toEqual([]);
+  });
+});
+
+describe("postgresIndexing.unpublishAndRevoke (0059)", () => {
+  const input = { status: "paused" as const, cause: "paused", actor: "billing", reason: "billing_unpublish", at: AT };
+
+  it("is one POST to the function with the migration's argument names, and reads its jsonb answer", async () => {
+    const h = harness((req) => (req.table === `rpc/${UNPUBLISH_REVOKE_INDEX_RPC}` ? json({ outcome: "unpublished", revoked: true }) : json(null, 404)));
+    expect(await h.table.unpublishAndRevoke!("alpha-roofing", input)).toEqual({ outcome: "unpublished", revoked: true });
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0]).toMatchObject({
+      method: "POST",
+      table: `rpc/${UNPUBLISH_REVOKE_INDEX_RPC}`,
+      body: { p_slug: "alpha-roofing", p_status: "paused", p_cause: "paused", p_actor: "billing", p_reason: "billing_unpublish", p_at: AT.toISOString() },
+    });
+    const none = harness(() => json({ outcome: "not_live", revoked: false }));
+    expect(await none.table.unpublishAndRevoke!("nobody", input)).toEqual({ outcome: "not_live", revoked: false });
+  });
+
+  it("answers null while the function is not applied (PostgREST 404, PGRST202), so the caller falls back to its separate writes", async () => {
+    const h = harness(() => json({ code: "PGRST202", message: "Could not find the function", details: null, hint: null }, 404));
+    expect(await h.table.unpublishAndRevoke!("alpha-roofing", input)).toBeNull();
+  });
+
+  it("refuses a bad input before any request, and a malformed answer is malformed_response", async () => {
+    const h = harness(() => json({ outcome: "whatever" }));
+    await expect(h.table.unpublishAndRevoke!("alpha-roofing", { ...input, status: "closed" as never })).rejects.toBeInstanceOf(DbError);
+    await expect(h.table.unpublishAndRevoke!("alpha-roofing", { ...input, cause: "Bad Cause" })).rejects.toBeInstanceOf(DbError);
+    await expect(h.table.unpublishAndRevoke!("alpha-roofing", { ...input, actor: " " })).rejects.toBeInstanceOf(DbError);
+    expect(h.requests).toHaveLength(0);
+    const err = await h.table.unpublishAndRevoke!("alpha-roofing", input).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(DbError);
+    expect((err as DbError).kind).toBe("malformed_response");
   });
 });

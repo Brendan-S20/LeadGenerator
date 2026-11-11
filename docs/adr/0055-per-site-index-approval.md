@@ -1,7 +1,8 @@
 # ADR-0055: Per-site index approval, and the prospect-site public branch
 
-- Status: **Proposed** 2026-11-11, pending Brendan on the PR (label needs-brendan). Migration 0057
-  is NOT APPLIED. `PROSPECT_SITES_PUBLIC` is false. `PUBLIC_SITES_INDEXABLE` is unchanged (false).
+- Status: **Proposed** 2026-11-11, pending Brendan on the PR (label needs-brendan). Migrations 0057
+  and 0059 are NOT APPLIED (0059 after 0057). `PROSPECT_SITES_PUBLIC` is false.
+  `PUBLIC_SITES_INDEXABLE` is unchanged (false).
 - Date: 2026-11-11
 - Related: issue #41 (comments 6777939319 and 6778079097), ADR-0034 (publishing) and its #98
   amendment (outreach publish, take-down requests), ADR-0030 (custom domains), INV-9, INV-10,
@@ -36,9 +37,14 @@ PM ET, and the prospect flag still ships off.
    operator's Take offline (reason is its cause) and a billing pause, cancel or offboarding
    (reason `billing_unpublish`, actor `billing`). Brendan, Nov 11 2026 12:30 AM ET: "yes, revoke
    indexing approval on billing pause or cancel". A site that comes back from any of these stays
-   noindex until he approves it again; nothing restores an approval on its own. The revoke is a
-   second write after the status write (the same posture as the publish ledger row), never a
-   decision on the unpublish itself.
+   noindex until he approves it again; nothing restores an approval on its own. With migration
+   0059 applied, the status write, the publish ledger row and the revoke are one SQL transaction
+   (`unpublish_tenant_revoke_index`, through `IndexingTable.unpublishAndRevoke`), so the status
+   and the approval can never disagree. Before 0059 is applied, and in files mode, the revoke is a
+   separate write after the status write; a failure sends the production error alert and reaches
+   the Take offline audit row as `indexRevoked: "failed"`. Either way the backstop holds: a site
+   going from not live to live first clears any approval still on it (`clearIndexApprovalOnPublish`,
+   reason `republish`) and refuses to go live if it cannot, so a missed revoke never rides a resume.
 3. **An audit row per approve and revoke.** `index_approval_events` (append-only, like 0032's
    ledger) holds who, when, the action, the page paths an approval covered and a revoke's
    reason. The console write also records an `ops_audit` row with the same detail.
@@ -65,8 +71,9 @@ PM ET, and the prospect flag still ships off.
    dismissible (no script runs on a site document): "CustomerReady made this site for {Business
    name} from public info. {Business name} doesn't run it. Own this business? Claim it, or ask us
    to remove it. We take it down within 1 business day." "Claim it" is the site request form at
-   `/start`, logged for ops, which grants nothing; ops checks the request is the business's and
-   sends the share-token claim link by hand. It is never `/claim/<slug>` with a token: the share
+   `/start?site=<slug>` (a plain slug, which prefills the request's note so ops can match it),
+   logged for ops, which grants nothing; ops checks the request is the business's and sends the
+   share-token claim link by hand. It is never `/claim/<slug>` with a token: the share
    token is the only gate on the claim page and any address can claim an unclaimed prospect with
    it, so a token on a public page would let any visitor claim the business's site (Product
    blocker 2 on PR #185; a test holds the notice free of `k=`). "ask us to remove it" is the
@@ -82,9 +89,10 @@ PM ET, and the prospect flag still ships off.
    (`app/_lib/ops/indexing-review.ts`) reads the owner's fact confirmation gate, so it is listed
    in the attestation import rule as a read-only ops view; the serving verdict
    (`app/_lib/indexing/approve.ts`) imports nothing from that store.
-11. **Composition with #184.** The shop pages and the shop sitemap, when they land, go through
-   `siteIndexable` and this one per-tenant `sitemap.xml`; whichever PR merges second routes the
-   other's pages through this verdict.
+11. **Composition with #184.** #184 merged first, so this PR routes the shop through the verdict:
+   a shop page indexes only with the site's approval (the cart never), its canonical is the
+   canonical origin, a prospect site's shop pages carry the notice, and the shop's paths ride the
+   one per-tenant `sitemap.xml` only for an approved site (`shopSitemapPathsFor`).
 
 ## Consequences
 - Nothing is indexed by this change: both approval columns are null on every tenant and the

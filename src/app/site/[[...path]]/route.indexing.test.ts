@@ -20,6 +20,10 @@ import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import type { BillingEvent } from "@/lib/providers/billing";
+import { filesIndexingStore } from "@/app/_lib/indexing/store";
+import { hoodieDraft } from "@/app/_lib/shop/testing";
+import { setStorefrontDepsForTests } from "@/app/_lib/shop/storefront-serve";
+import { memoryCatalogStore } from "@/lib/providers/db/shop-catalog";
 import { sitemapPaths } from "@/app/_lib/crawl";
 import type { ProofFeed } from "@/lib/schemas/site";
 import type { TenantDomainRow } from "@/lib/providers/db/types";
@@ -67,6 +71,7 @@ afterEach(() => {
     delete process.env[k];
   }
   installMemoryTakedownRequestsForTests(null);
+  setStorefrontDepsForTests(undefined);
 });
 
 function request(path: string, host = HOST, headers: Record<string, string> = {}): NextRequest {
@@ -253,6 +258,64 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     await seedOwned();
     expect(await unpublishTenant(SLUG, "paused", "billing", { now: () => AT })).toBe("unpublished");
     expect(await indexingStore().events(SLUG)).toEqual([]);
+  });
+
+  it("a cancel whose revoke FAILS, then a resume: the site comes back noindex, robots.txt disallows and the sitemap is the 404", async () => {
+    await seedOwned();
+    await approve();
+    const real = filesIndexingStore({ indexingRoot: process.env.NORTHLIGHT_INDEXING_DIR as string });
+    const broken = { ...real, revoke: async () => Promise.reject(new Error("down")) };
+    const reported: string[] = [];
+    expect(await unpublishTenant(SLUG, "canceled", "billing", { indexing: broken, now: () => AT, onIndexRevoke: (o) => reported.push(o) })).toBe("unpublished");
+    expect(reported).toEqual(["failed"]);
+    // The old approval is still on the record: that is the gap the resume must close.
+    expect(await indexApproval(SLUG)).toMatchObject({ approvedBy: "operator:brendan" });
+    expect((await published("/")).status).toBe(404);
+    await saveSubscription(activePlan(SLUG));
+    await resume();
+    expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "owner:acct_alpha", reason: "republish" });
+    await approve();
+  });
+});
+
+describe("the shop through the per-site approval (issue #176 and #41, this PR lands after #184)", () => {
+  const shopOn = async () => {
+    const store = memoryCatalogStore();
+    const hoodie = await store.saveProduct(SLUG, hoodieDraft(), { by: "owner:test", at: AT });
+    setStorefrontDepsForTests({ enabled: true, store, secret: "c".repeat(40), business: async () => "Alpha Shirts" });
+    return hoodie;
+  };
+
+  it("unapproved: the shop pages serve noindex with no canonical, and the sitemap is the 404", async () => {
+    await seedOwned();
+    await shopOn();
+    await expectNoindex("/shop");
+    await expectNoindex("/cart");
+    expect((await published("/sitemap.xml")).status).toBe(404);
+  });
+
+  it("approved: the shop pages index on the canonical origin, the cart never does, and the sitemap lists the shop beside the site's pages", async () => {
+    await seedOwned();
+    const hoodie = await shopOn();
+    expect(await approveIndexing(SLUG, "operator:brendan", { now: () => AT })).toMatchObject({ ok: true });
+    const shop = await expectIndex("/shop");
+    expect(shop).toContain(hoodie.name);
+    const product = await expectIndex(`/shop/p/${hoodie.id}`);
+    expect(product).toContain(`<link rel="canonical" href="https://${HOST}/shop/p/${hoodie.id}">`);
+    const cart = await published("/cart");
+    expect(cart.status).toBe(200);
+    expect(cart.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const xml = await (await published("/sitemap.xml")).text();
+    expect(xml).toContain(`<loc>https://${HOST}/roof-repair</loc>`);
+    expect(xml).toContain(`<loc>https://${HOST}/shop</loc>`);
+    expect(xml).toContain(`<loc>https://${HOST}/shop/p/${hoodie.id}</loc>`);
+    expect(xml).not.toContain("/cart");
+    // With the shop off, the same sitemap lists the site's pages only.
+    setStorefrontDepsForTests({ enabled: false, store: null, secret: null, business: async () => null });
+    const plain = await (await published("/sitemap.xml")).text();
+    expect(plain).toContain(`<loc>https://${HOST}/roof-repair</loc>`);
+    expect(plain).not.toContain("/shop");
   });
 });
 

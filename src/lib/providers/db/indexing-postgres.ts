@@ -1,7 +1,17 @@
 import { z } from "zod";
 import { DbError } from "./errors";
 import type { PgHelpers } from "./photos-postgres";
-import { INDEX_APPROVAL_ACTIONS, INDEX_APPROVAL_EVENTS_TABLE, NOT_APPROVED, validIndexEvent, type IndexApprovalAction, type IndexApprovalEventRow, type IndexingTable } from "./indexing";
+import {
+  INDEX_APPROVAL_ACTIONS,
+  INDEX_APPROVAL_EVENTS_TABLE,
+  NOT_APPROVED,
+  UNPUBLISH_REVOKE_INDEX_RPC,
+  validIndexEvent,
+  type IndexApprovalAction,
+  type IndexApprovalEventRow,
+  type IndexingTable,
+  type UnpublishRevokeResult,
+} from "./indexing";
 
 /**
  * Issue #41: the index approval columns on `tenants` and the 0057 ledger,
@@ -17,6 +27,10 @@ const STATE_COLS = "index_approved_at, index_approved_by";
 const RawState = z.object({ index_approved_at: Timestamp.nullable(), index_approved_by: z.string().nullable() });
 
 const EVENT_COLS = "action, actor, paths, reason, at";
+const RawUnpublish = z.object({ outcome: z.enum(["unpublished", "not_live"]), revoked: z.boolean() });
+
+/** PostgREST's answer for a function that is not there: 404 with PGRST202. */
+const missingFunction = (error: unknown): boolean => error instanceof DbError && error.status === 404 && error.code === "PGRST202";
 const RawEvent = z.object({
   action: z.enum(INDEX_APPROVAL_ACTIONS as [IndexApprovalAction, ...IndexApprovalAction[]]),
   actor: z.string(),
@@ -82,6 +96,37 @@ export function postgresIndexing(h: PgHelpers): IndexingTable {
           { action: "revoke", actor: event.actor, paths: [], reason: event.reason, at: event.at },
         ),
       ),
+
+    unpublishAndRevoke: (slug, input) =>
+      run("indexing.unpublishAndRevoke", async () => {
+        const op = "indexing.unpublishAndRevoke";
+        // The event checks hold the actor and the reason to 0057's shapes before the call.
+        const e = validIndexEvent(op, { action: "revoke", actor: input.actor, paths: [], reason: input.reason, at: input.at });
+        if (input.status !== "paused" && input.status !== "offboarding") throw new DbError("invalid_request", op, {}, "status must be paused or offboarding.");
+        if (!/^[a-z][a-z_]{0,39}$/.test(input.cause)) throw new DbError("invalid_request", op, {}, "cause is not a code.");
+        let data: unknown;
+        try {
+          // One POST to /rpc, never retried by the fetch layer: a repeat after a
+          // landed write would read as not_live, which is the right answer anyway.
+          ({ data } = await exec(
+            op,
+            client.rpc(UNPUBLISH_REVOKE_INDEX_RPC, {
+              p_slug: slug,
+              p_status: input.status,
+              p_cause: input.cause,
+              p_actor: e.actor,
+              p_reason: e.reason,
+              p_at: e.at.toISOString(),
+            }),
+          ));
+        } catch (error) {
+          if (missingFunction(error)) return null;
+          throw error;
+        }
+        const parsed = RawUnpublish.safeParse(data);
+        if (!parsed.success) throw new DbError("malformed_response", op, {}, "The function's answer is not the shape 0059 returns.");
+        return parsed.data satisfies UnpublishRevokeResult;
+      }),
 
     events: (slug) =>
       run("indexing.events", async () => {

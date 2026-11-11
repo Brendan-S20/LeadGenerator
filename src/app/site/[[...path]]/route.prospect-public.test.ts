@@ -11,6 +11,10 @@ import { activePlan, useFixtureModels, vandenbergFacts } from "@/app/_lib/publis
 import { approveIndexing, revokeIndexing } from "@/app/_lib/indexing/approve";
 import { prospectNoticeText } from "@/app/_lib/indexing/prospect-notice";
 import type { ProofFeed } from "@/lib/schemas/site";
+import { TEXTING_PROGRAM_TENANTS } from "@/lib/compliance/texting";
+import { hoodieDraft } from "@/app/_lib/shop/testing";
+import { setStorefrontDepsForTests } from "@/app/_lib/shop/storefront-serve";
+import { memoryCatalogStore } from "@/lib/providers/db/shop-catalog";
 import { GET } from "./route";
 
 /**
@@ -39,6 +43,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  (TEXTING_PROGRAM_TENANTS as Set<string>).delete(SLUG);
+  setStorefrontDepsForTests(undefined);
   rmSync(dir, { recursive: true, force: true });
   for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR", "NORTHLIGHT_INDEXING_DIR", "PREVIEW_SHARE_SECRET"]) {
     delete process.env[k];
@@ -90,20 +96,35 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
       expect(text).toBe(
         `CustomerReady made this site for ${name} from public info. ${name} doesn't run it. Own this business? Claim it, or ask us to remove it. We take it down within 1 business day.`,
       );
-      // No credential on a public page (Product blocker 2): Claim it is the request form, never /claim with a share token.
-      expect(notice?.[1]).toContain('<a href="https://customerready.app/start" rel="nofollow">Claim it</a>');
+      // No credential on a public page (Product blocker 2): Claim it is the request form with the plain slug, never /claim with a share token.
+      expect(notice?.[1]).toContain(`<a href="https://customerready.app/start?site=${SLUG}" rel="nofollow">Claim it</a>`);
       expect(html).not.toMatch(/[?&]k=/);
       expect(html).not.toContain("/claim/");
       expect(notice?.[1]).toContain(`<a href="https://customerready.app/takedown/${SLUG}" rel="nofollow">ask us to remove it</a>`);
       // Outside the business's branding: its own style, none of the theme's variables.
       expect(html).toContain("<style>.cr-prospect-note{font-family:system-ui");
     }
-    // Every page includes the legal pages (Product blocker 4).
-    const privacy = await published("/privacy");
-    expect(privacy.status).toBe(200);
-    expect(privacy.headers.get("x-robots-tag")).toBe("index, follow");
-    const legalHtml = await privacy.text();
-    expect(NOTICE.exec(legalHtml.slice(legalHtml.indexOf("<body")))).not.toBeNull();
+    // Every page includes the legal pages (Product blocker 4): /privacy, and /terms once the texting program serves it.
+    (TEXTING_PROGRAM_TENANTS as Set<string>).add(SLUG);
+    for (const path of ["/privacy", "/terms"]) {
+      const legal = await published(path);
+      expect(legal.status, path).toBe(200);
+      expect(legal.headers.get("x-robots-tag"), path).toBe("index, follow");
+      const legalHtml = await legal.text();
+      expect(NOTICE.exec(legalHtml.slice(legalHtml.indexOf("<body"))), path).not.toBeNull();
+    }
+    // And the shop pages (issue #176, this PR lands after #184): the notice, index on the shop, never on the cart.
+    const catalog = memoryCatalogStore();
+    const hoodie = await catalog.saveProduct(SLUG, hoodieDraft(), { by: "owner:test", at: AT });
+    setStorefrontDepsForTests({ enabled: true, store: catalog, secret: "c".repeat(40), business: async () => name });
+    for (const path of ["/shop", `/shop/p/${hoodie.id}`, "/cart"]) {
+      const shop = await published(path);
+      expect(shop.status, path).toBe(200);
+      expect(shop.headers.get("x-robots-tag"), path).toBe(path === "/cart" ? "noindex, nofollow" : "index, follow");
+      const shopHtml = await shop.text();
+      expect(NOTICE.exec(shopHtml.slice(shopHtml.indexOf("<body"))), path).not.toBeNull();
+      expect(shopHtml).not.toMatch(/[?&]k=/);
+    }
     // The site's lead form stays off (LEAD_CAPTURE_LIVE): no form-action grant on the response.
     expect((await published("/")).headers.get("content-security-policy")).toContain("form-action 'none'");
     expect(await (await published("/robots.txt")).text()).toBe(`User-agent: *\nAllow: /\n\nSitemap: https://${HOST}/sitemap.xml\n`);

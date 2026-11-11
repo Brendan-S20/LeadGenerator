@@ -292,7 +292,11 @@ describe("Take offline", () => {
     expect((await indexing.events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: `operator:${operatorId}`, reason: "operator_hold" });
     expect(subscriptionBytes()).toBe(before);
     expect(auditRows).toEqual([
-      expect.objectContaining({ action: PUBLISH_AUDIT.takeOffline, target: SLUG, detail: { slug: SLUG, cause: "operator_hold", outcome: "unpublished", requestsClosed: 0 } }),
+      expect.objectContaining({
+        action: PUBLISH_AUDIT.takeOffline,
+        target: SLUG,
+        detail: { slug: SLUG, cause: "operator_hold", outcome: "unpublished", requestsClosed: 0, indexRevoked: "revoked" },
+      }),
     ]);
   });
 

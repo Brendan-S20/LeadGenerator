@@ -168,11 +168,23 @@ describe("revoke_indexing", () => {
 });
 
 describe("take_offline", () => {
-  it("leaves the revoke to unpublishTenant: the handler calls no revoke of its own and the audit row keeps its shape", async () => {
+  it("leaves the revoke to unpublishTenant and records what it reported in the audit row; not_run when it never reported", async () => {
     const d = deps({});
     const res = await applyPublishWrite(req({ action: "take_offline", cause: "owner_takedown_request", typedSlug: SLUG }), gate, d);
     expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=offline_owner_takedown_request`);
     expect(d.calls.revoke).toEqual([]);
-    expect(auditRows[0]?.detail).toEqual({ slug: SLUG, cause: "owner_takedown_request", outcome: "unpublished", requestsClosed: 0 });
+    expect(auditRows[0]?.detail).toEqual({ slug: SLUG, cause: "owner_takedown_request", outcome: "unpublished", requestsClosed: 0, indexRevoked: "not_run" });
+
+    for (const reported of ["revoked", "failed"] as const) {
+      auditRows = [];
+      const reporting = deps({
+        unpublish: async (_slug, _cause, _actor, onIndexRevoke) => {
+          onIndexRevoke?.(reported);
+          return "unpublished";
+        },
+      });
+      await applyPublishWrite(req({ action: "take_offline", cause: "operator_hold", typedSlug: SLUG }), gate, reporting);
+      expect(auditRows[0]?.detail).toMatchObject({ cause: "operator_hold", indexRevoked: reported });
+    }
   });
 });
