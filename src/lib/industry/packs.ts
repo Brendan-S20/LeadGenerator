@@ -393,8 +393,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
   // Issue #176, Shop 3 of 8. The one pack whose site sells online: the home
   // page leads with the shop's own products, filled per request from the
   // catalog (the `catalog` band, `src/app/_lib/shop/storefront.ts`), never
-  // from model copy. Custom order intake is #178; until it ships the custom
-  // order section points at the phone and the shop.
+  // from model copy. Custom order intake (#178, ADR-0059) is its own page,
+  // /shop/custom-order, served per request while the shop is on; until intake
+  // is approved and live, its form is drawn inert with the phone.
   apparel_print: {
     id: "apparel_print",
     label: "Apparel and custom print shops",
@@ -422,8 +423,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "No trademarked team or brand logos in product photos without the owner's written statement that they are licensed",
     ],
     bannedCopy: ["premium quality", "high quality", "best prices", "fast turnaround"],
-    // Custom order intake is #178, with its own form and review. Until then no
-    // quote form, so no site_leads row can carry this pack (0025's CHECK).
+    // No quote form in the site's bands. Custom orders are their own form on
+    // /shop/custom-order (#178, ADR-0059), stored as site_leads rows with this
+    // pack once migration 0061 widens the CHECK.
     leadForm: null,
     requiredData: [
       { field: "hours", why: "Local pickup and custom order drop-off are how most of these shops hand over an order. When to come in is the first question after the price." },

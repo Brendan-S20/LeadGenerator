@@ -56,7 +56,7 @@ export const CUSTOM_ORDER_BASE_FIELDS = LEAD_BASE_FIELDS;
 
 export const CUSTOM_ORDER_COPY = {
   title: "Custom orders",
-  intro: "Tell {business} what you want made and attach your artwork or logo. This request goes to {business}, who will contact you about price and timing.",
+  intro: "Tell {business} what you want made and attach your artwork or logo. They will contact you about price and timing.",
   labels: {
     name: "Name",
     phone: "Phone",
