@@ -113,7 +113,7 @@ const HEADERS = {
 const html = (body: string, status: number) => new Response(body, { status, headers: HEADERS });
 const refuse = () => html(refusalBody(), 404);
 
-function expectedOrigin(req: Request): string | null {
+export function expectedOrigin(req: Request): string | null {
   const host = req.headers.get("host");
   if (!host) return null;
   const forwarded = req.headers.get("x-forwarded-proto");
@@ -148,7 +148,7 @@ async function readForm(req: Request): Promise<URLSearchParams | null> {
   return new URLSearchParams(new TextDecoder().decode(Buffer.concat(chunks)));
 }
 
-function visitorKey(req: Request, secret: string): string {
+export function visitorKey(req: Request, secret: string): string {
   const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0]?.trim() || req.headers.get("x-real-ip")?.trim() || "unknown";
   return createHmac("sha256", secret).update(`nl-lead-visitor/v1/${ip}`).digest("hex").slice(0, 32);
 }
@@ -210,7 +210,7 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   return html(sentPageHtml(business), 200);
 }
 
-async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean> {
+export async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean> {
   try {
     return (await store.countAllSince(new Date(now.getTime() - DAY_S * 1000))) < LEAD_DEPLOYMENT_LIMIT_PER_DAY;
   } catch {
