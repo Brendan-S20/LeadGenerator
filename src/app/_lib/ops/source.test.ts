@@ -18,7 +18,7 @@ const text = (labels: OpsSourceLabels): string =>
 describe("ops source labels", () => {
   it("files mode keeps today's wording", () => {
     const files = opsSourceLabels("files");
-    expect(files.overviewBadge).toBe("Read only. Phase 1 file stores.");
+    expect(files.overviewBadge).toBe("Phase 1 file stores.");
     expect(sourceText(files.overviewCounts)).toBe("Every number here counts files in data/, nothing more.");
     expect(sourceText(files.prospectsEmptySource)).toBe("Source: data/prospects/.");
     expect(sourceText(files.prospectsSource)).toBe(

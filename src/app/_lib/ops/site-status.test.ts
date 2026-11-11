@@ -16,9 +16,15 @@ import {
   publishFilterOf,
   publishStatusOf,
   summarizeSiteStatuses,
+  type PublishBucket as PublishBucketOf,
 } from "./site-status";
 
-/** Issue #97: publish status, live domain and plan state across the list, and the overview counts. */
+/**
+ * Issue #97: site status, owner domain and plan state across the list, and the
+ * overview counts. Issue #168: the words are the status model's, so an
+ * outreach site and a customer-approved live site are never one bucket, and
+ * the plan column is the billing dimension with its own Test marker.
+ */
 
 const AT = "2026-10-20T12:00:00.000Z";
 const state = (status: TenantStatus, publishedAt: string | null = null): PublishState => ({ status, publishedAt });
@@ -30,27 +36,34 @@ function domain(slug: string, d: string, status: TenantDomainRow["status"]): Ten
 }
 
 describe("publishStatusOf", () => {
-  it("reads preview as preview", () => {
-    expect(publishStatusOf(state("preview"), plan("none"), null)).toEqual({ bucket: "preview", cause: null, publishedAt: null });
+  it("reads preview as a private draft", () => {
+    expect(publishStatusOf(state("preview"), plan("none"), null)).toEqual({
+      bucket: "private_draft",
+      visibility: "private_draft",
+      cause: null,
+      publishedAt: null,
+      tenantStatus: "preview",
+      lastUnpublishResult: null,
+    });
   });
 
-  it("reads live only when published and the plan serves", () => {
-    expect(publishStatusOf(state("live", AT), plan("active"), null).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), plan("past_due"), null).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), plan("canceled"), null)).toEqual({ bucket: "offline", cause: "not served: plan canceled", publishedAt: AT });
+  it("reads customer live only when published and a paid plan serves", () => {
+    expect(publishStatusOf(state("live", AT), plan("active"), null).bucket).toBe("customer_live");
+    expect(publishStatusOf(state("live", AT), plan("past_due"), null).bucket).toBe("customer_live");
+    expect(publishStatusOf(state("live", AT), plan("canceled"), null)).toMatchObject({ bucket: "offline", cause: "not served: plan canceled", publishedAt: AT });
     expect(publishStatusOf(state("live", null), plan("active"), null)).toMatchObject({ bucket: "offline", cause: "no publish date" });
   });
 
   it("reads a paid plan with an unknown mode as offline, as 0035 and 0039 serve nothing then", () => {
-    expect(publishStatusOf(state("live", AT), plan("active", true), null).bucket).toBe("live");
-    expect(publishStatusOf(state("live", AT), plan("active", null), null)).toEqual({ bucket: "offline", cause: "not served: plan mode unknown", publishedAt: AT });
+    expect(publishStatusOf(state("live", AT), plan("active", true), null).bucket).toBe("customer_live");
+    expect(publishStatusOf(state("live", AT), plan("active", null), null)).toMatchObject({ bucket: "offline", cause: "not served: plan mode unknown", publishedAt: AT });
     expect(publishStatusOf(state("live", AT), plan("past_due", null), null).bucket).toBe("offline");
     expect(publishStatusOf(state("live", AT), plan("active", null), null, { result: "outreach" }).bucket).toBe("offline");
   });
 
-  it("reads an unbought outreach publish as live, and a bought-then-canceled one as offline", () => {
-    expect(publishStatusOf(state("live", AT), plan("none"), null, { result: "outreach" })).toEqual({ bucket: "live", cause: "outreach, not bought", publishedAt: AT });
-    expect(publishStatusOf(state("live", AT), plan("claimed"), null, { result: "outreach" }).bucket).toBe("live");
+  it("reads an unbought outreach publish as an outreach site, never customer live, and a bought-then-canceled one as offline", () => {
+    expect(publishStatusOf(state("live", AT), plan("none"), null, { result: "outreach" })).toMatchObject({ bucket: "outreach", cause: "not bought", publishedAt: AT });
+    expect(publishStatusOf(state("live", AT), plan("claimed"), null, { result: "outreach" }).bucket).toBe("outreach");
     expect(publishStatusOf(state("live", AT), plan("canceled"), null, { result: "outreach" }).bucket).toBe("offline");
     expect(publishStatusOf(state("live", AT), plan("none"), null, null).cause).toBe("not served: plan none");
   });
@@ -67,17 +80,17 @@ describe("publishStatusOf", () => {
 });
 
 describe("planStatusOf", () => {
-  it("labels TEST and live money from the record, and nothing when unknown", () => {
-    expect(planStatusOf({ state: "active", live: false }, "live")).toEqual({ label: "active", mode: "TEST" });
-    expect(planStatusOf({ state: "active", live: true }, "live")).toEqual({ label: "active", mode: "live" });
-    expect(planStatusOf({ state: "claimed", live: null }, "preview")).toEqual({ label: "claimed", mode: null });
-    expect(planStatusOf({ state: "none", live: null }, "preview")).toEqual({ label: "none", mode: null });
+  it("marks test and live money from the record, and nothing when unknown", () => {
+    expect(planStatusOf({ state: "active", live: false }, "live")).toEqual({ status: "active", test: true, mode: "test", paused: false });
+    expect(planStatusOf({ state: "active", live: true }, "live")).toEqual({ status: "active", test: false, mode: "live", paused: false });
+    expect(planStatusOf({ state: "claimed", live: null }, "preview")).toEqual({ status: "checkout_pending", test: false, mode: null, paused: false });
+    expect(planStatusOf({ state: "none", live: null }, "preview")).toEqual({ status: "no_plan", test: false, mode: null, paused: false });
   });
 
-  it("reads a paused tenant on an active plan as paused", () => {
-    expect(planStatusOf({ state: "active", live: false }, "paused")).toEqual({ label: "paused", mode: "TEST" });
-    expect(planStatusOf({ state: "active", live: false }, "paused", { result: "operator_hold" }).label).toBe("active");
-    expect(planStatusOf({ state: "past_due", live: true }, "live").label).toBe("past due");
+  it("reads a paused tenant on an active plan as collection paused", () => {
+    expect(planStatusOf({ state: "active", live: false }, "paused")).toMatchObject({ status: "active", paused: true, mode: "test" });
+    expect(planStatusOf({ state: "active", live: false }, "paused", { result: "operator_hold" }).paused).toBe(false);
+    expect(planStatusOf({ state: "past_due", live: true }, "live").status).toBe("past_due");
   });
 });
 
@@ -121,13 +134,14 @@ describe("loadSiteStatuses", () => {
       domains: async () => [domain("a", "a-roofing.com", "verified"), domain("c", "c.com", "pending")],
     });
     expect(read.bySlug.get("a")).toEqual({
-      publish: { bucket: "live", cause: null, publishedAt: AT },
-      plan: { label: "active", mode: "TEST" },
+      publish: { bucket: "customer_live", visibility: "customer_live", cause: null, publishedAt: AT, tenantStatus: "live", lastUnpublishResult: null },
+      plan: { status: "active", test: true, mode: "test", paused: false },
       domain: { kind: "set", domain: "a-roofing.com", status: "verified" },
     });
-    expect(read.bySlug.get("b")?.publish).toMatchObject({ bucket: "offline", cause: "plan canceled" });
+    expect(read.bySlug.get("b")?.publish).toMatchObject({ bucket: "offline", cause: "plan canceled", lastUnpublishResult: "canceled" });
     expect(read.bySlug.get("d")?.publish.bucket).toBe("unread");
-    expect(read.summary).toEqual({ live: 1, offline: 1, preview: 1, unread: 1, domains: { total: 2, verified: 1 }, domainsUnread: false });
+    expect(read.bySlug.get("d")?.plan.status).toBe("unread");
+    expect(read.summary).toEqual({ outreach: 0, customerLive: 1, offline: 1, privateDraft: 1, unread: 1, domains: { total: 2, verified: 1 }, domainsUnread: false });
   });
 
   it("reads a failed domain read as unread, not as none", async () => {
@@ -145,9 +159,13 @@ describe("loadSiteStatuses", () => {
 });
 
 describe("publishFilterOf", () => {
-  it("accepts the four buckets and ignores anything else", () => {
-    expect(publishFilterOf("live")).toBe("live");
-    expect(publishFilterOf(["offline", "live"])).toBe("offline");
+  it("accepts the five buckets and ignores anything else, the retired live and preview included", () => {
+    expect(publishFilterOf("outreach")).toBe("outreach");
+    expect(publishFilterOf("customer_live")).toBe("customer_live");
+    expect(publishFilterOf("private_draft")).toBe("private_draft");
+    expect(publishFilterOf(["offline", "outreach"])).toBe("offline");
+    expect(publishFilterOf("live")).toBeNull();
+    expect(publishFilterOf("preview")).toBeNull();
     expect(publishFilterOf("everything")).toBeNull();
     expect(publishFilterOf(undefined)).toBeNull();
   });
@@ -174,26 +192,71 @@ describe("the list and the tiles", () => {
     error: null,
   };
 
-  it("renders publish status with its cause, the domain and the plan mode", () => {
+  const publish = (bucket: Exclude<PublishBucketOf, "unread">, cause: string | null, publishedAt: string | null, tenantStatus: TenantStatus, lastUnpublishResult: string | null = null) =>
+    ({ bucket, visibility: bucket, cause, publishedAt, tenantStatus, lastUnpublishResult }) as const;
+
+  it("renders the stage, the site with its note, the billing words with the Test marker, and the domain", () => {
     const rows: ProspectListRow[] = [
-      { ...base, site: { publish: { bucket: "offline", cause: "paused", publishedAt: AT }, plan: { label: "paused", mode: "TEST" }, domain: { kind: "set", domain: "a.com", status: "verified" } } },
-      { ...base, slug: "b", site: { publish: { bucket: "preview", cause: null, publishedAt: null }, plan: { label: "none", mode: null }, domain: { kind: "none" } } },
+      {
+        ...base,
+        stage: "paused_or_canceled",
+        site: {
+          publish: publish("offline", "paused", AT, "paused", "paused"),
+          plan: { status: "active", test: true, mode: "test", paused: true },
+          domain: { kind: "set", domain: "a.com", status: "verified" },
+        },
+      },
+      {
+        ...base,
+        slug: "b",
+        subscriptionState: "none",
+        stage: "draft_ready",
+        site: { publish: publish("private_draft", null, null, "preview"), plan: { status: "no_plan", test: false, mode: null, paused: false }, domain: { kind: "none" } },
+      },
     ];
     const html = renderToStaticMarkup(createElement(ProspectsTable, { rows }));
-    expect(html).toContain("Publish status");
-    expect(html).toContain("offline");
-    expect(html).toContain("paused");
+    expect(html).toContain(">Stage<");
+    expect(html).toContain(">Site<");
+    expect(html).toContain(">Billing<");
+    expect(html).toContain("Paused or canceled");
+    expect(html).toContain("Offline");
+    expect(html).toContain("Active, collection paused (Test)");
+    expect(html).toContain("Private draft");
+    expect(html).toContain("Draft ready");
+    expect(html).toContain("No plan");
     expect(html).toContain("a.com");
-    expect(html).toContain("TEST");
     expect(html).toContain(">none<");
     expect(html).not.toMatch(/<form|<button/);
 
     const filter = renderToStaticMarkup(createElement(StatusFilter, { current: "offline", counts: bucketCounts(rows) }));
-    expect(filter).toContain('href="/ops/prospects?status=live"');
+    expect(filter).toContain('href="/ops/prospects?status=outreach"');
+    expect(filter).toContain('href="/ops/prospects?status=customer_live"');
+    expect(filter).not.toContain("status=live");
     expect(filter).toMatch(/aria-current="page">Offline<span class="ops-count">1</);
   });
 
-  it("shows the live, offline and domain tiles, and not read without a summary", () => {
+  it("issue #168: an outreach site with no subscription never reads as Live or Paid on the list", () => {
+    const rows: ProspectListRow[] = [
+      {
+        ...base,
+        subscriptionState: "none",
+        stage: "draft_ready",
+        site: { publish: publish("outreach", "not bought", AT, "live"), plan: { status: "no_plan", test: false, mode: null, paused: false }, domain: { kind: "none" } },
+      },
+    ];
+    const html = renderToStaticMarkup(createElement(ProspectsTable, { rows }));
+    const cells = html.match(/<td[^>]*>.*?<\/td>/g) ?? [];
+    expect(cells.length).toBeGreaterThan(3);
+    // The stage, site and billing cells, after the slug.
+    const status = cells.slice(1, 4).join(" ");
+    expect(status).toContain("Outreach site");
+    expect(status).toContain("public, with the unreviewed notice; not bought");
+    expect(status).toContain("No plan");
+    expect(status).not.toMatch(/\blive\b/i);
+    expect(status).not.toMatch(/\bpaid\b/i);
+  });
+
+  it("counts outreach and customer sites apart on the tiles, and not read without a summary", () => {
     const view = {
       overview: { prospects: 2, generatedSites: 1, generationByState: { none: 1, generating: 0, ready: 1, failed: 0 }, subscriptions: 0, subscriptionsByState: { none: 0, claimed: 0, active: 0, past_due: 0, canceled: 0 }, subscriptionsMarkedTest: 0, interestSubmissions: 0, outboxMessages: 0 },
       activeSubscriptions: 0,
@@ -204,9 +267,13 @@ describe("the list and the tiles", () => {
       siteStatus: summarizeSiteStatuses([], [domain("a", "a.com", "verified")]),
     } as unknown as DashboardView;
     const html = renderToStaticMarkup(createElement(KpiTiles, { view }));
-    expect(html).toContain("Published / live");
+    expect(html).not.toContain("Published / live");
+    expect(html).toContain("Outreach sites");
+    expect(html).toContain("Customer-approved live sites");
     expect(html).toContain("Taken offline");
     expect(html).toContain("Owner domains");
+    expect(html).toContain('href="/ops/prospects?status=outreach"');
+    expect(html).toContain('href="/ops/prospects?status=customer_live"');
     expect(html).toContain('href="/ops/prospects?status=offline"');
 
     const bare = renderToStaticMarkup(createElement(KpiTiles, { view: { ...view, siteStatus: undefined } }));

@@ -366,6 +366,10 @@ describe("no page is built from this store", () => {
     "app/_lib/ops/fact-edit-write.ts",
     "app/_lib/ops/fact-edit-view.ts",
     "app/_lib/ops/fact-edit-store.ts",
+    // Issue #168: the status model's stage reads the step's gate kind (a
+    // claimed business is ready to subscribe only once confirmed); the list
+    // reads it for claimed rows only. No row is shown and no page is built.
+    "app/_lib/ops/prospect-status.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {
