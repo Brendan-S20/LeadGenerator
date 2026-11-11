@@ -63,7 +63,10 @@ PM ET, and the prospect flag still ships off.
    subdomain with no canonical and no redirect.
 7. **LocalBusiness JSON-LD** stays what the renderer already builds from `business_facts`
    (`localBusinessJsonLd`): name, phone, address, service area, hours. A route test checks the
-   served markup against the facts. Nothing is invented.
+   served markup against the facts. Nothing is invented. On an approved page served on the
+   canonical host, every URL the renderer wrote on the stored origin inside the JSON-LD (the
+   LocalBusiness `url`, breadcrumb items, a product's offer) is moved to the canonical origin
+   (`withCanonical`), so search reads one host.
 8. **Prospect sites, behind `PROSPECT_SITES_PUBLIC` (false).** An outreach site that Brendan has
    approved serves, while the flag is off, exactly as today: noindex with the #98 take-down note
    at the bottom. With the flag on and the approval set, it sends `index, follow` and carries
@@ -77,10 +80,14 @@ PM ET, and the prospect flag still ships off.
    token is the only gate on the claim page and any address can claim an unclaimed prospect with
    it, so a token on a public page would let any visitor claim the business's site (Product
    blocker 2 on PR #185; a test holds the notice free of `k=`). "ask us to remove it" is the
-   removal form whose row is the G1 ledger entry. The notice is on every page, `/privacy` and
-   `/terms` included. Phone and directions are the business's own confirmed facts, as on every
-   page. The lead form stays off (`LEAD_CAPTURE_LIVE`). Take-down time: noindex the moment the
-   request is logged, removed by the operator's Take offline within 1 business day.
+   removal form whose row is the G1 ledger entry. The notice is on every page, `/privacy`,
+   `/terms` and the shop pages included. Phone and directions are the business's own confirmed
+   facts, as on every page. The lead form stays off (`LEAD_CAPTURE_LIVE`). Take-down time:
+   noindex the moment the request is logged, removed by the operator's Take offline within 1
+   business day (`takedownDueAt`, business days skip the weekend). An open request past that
+   deadline is marked overdue on /ops/takedowns and listed in the overview's needs-attention
+   queue (`takedownsOverdueGroup`), so the promise is visible before `PROSPECT_SITES_PUBLIC`
+   can flip.
 9. **No `Db` member.** `types.ts` is owned by open PRs, so the postgres adapter for the new
    columns is reached through `pgHelpersOf(db)` on the shared adapter's own helpers. In postgres
    mode with any other `Db` (the fake), reads throw and serving reads not approved. Fold it into
@@ -103,6 +110,7 @@ PM ET, and the prospect flag still ships off.
 - Removing a sitemap from Search Console is manual; the page lists the steps beside Revoke.
 - `OPS_INDEX_APPROVER_ID` must be set in the deployed environment before the first approval;
   `.env.example` documents it once the PR that owns that file merges.
-- Open: the 1 business day removal is an operator action, not a timer; the LocalBusiness `url`
-  still names the subdomain on a custom domain; a slug-keyed claim request form (instead of the
-  general `/start` form) before `PROSPECT_SITES_PUBLIC` flips.
+- `clearIndexApprovalOnPublish` lets a publish through an unreadable approval only on the
+  missing-column error (0057 not applied); any other read failure alerts ops and refuses.
+- Open: the 1 business day removal stays an operator action, with the overdue mark as the alert;
+  a slug-keyed claim request form (instead of `/start?site=`) is a follow-up.
