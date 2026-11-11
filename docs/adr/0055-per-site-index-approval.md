@@ -1,0 +1,81 @@
+# ADR-0055: Per-site index approval, and the prospect-site public branch
+
+- Status: **Proposed** 2026-11-11, pending Brendan on the PR (label needs-brendan). Migration 0057
+  is NOT APPLIED. `PROSPECT_SITES_PUBLIC` is false. `PUBLIC_SITES_INDEXABLE` is unchanged (false).
+- Date: 2026-11-11
+- Related: issue #41 (comments 6777939319 and 6778079097), ADR-0034 (publishing) and its #98
+  amendment (outreach publish, take-down requests), ADR-0030 (custom domains), INV-9, INV-10,
+  docs/08-seo-standard.md.
+- Numbering: 0055 is the next unused ADR number on origin/main at 74a8bbf. 0054 is open PR #184's
+  and 0056 is held by another session; neither is reused.
+
+## Context
+Every published site serves `noindex, nofollow` today. ADR-0034 decision 8 made indexing one
+switch for every site, `PUBLIC_SITES_INDEXABLE`. On 2026-11-10 Brendan decided differently, in
+his words: "I want it to be approved by me first and then yes". One approval per site, from the
+ops console, covering paid owner-reviewed sites and the prospect sites we build ahead, whose
+purpose is to outrank the business's current site so the owner takes it over.
+
+Product flagged the prospect half as the riskiest item on the board (trademark and passing-off
+claims, misdirected customers, spam or impersonation signals against customerready.app) and asked
+for a legal gate. Brendan cleared the notice wording and the take-down time on 2026-11-10 at 3:10
+PM ET, and the prospect flag still ships off.
+
+## Decision
+1. **One approval per site, ops only.** `tenants.index_approved_at` and `index_approved_by`
+   (migration 0057), set by `approveIndexing` from the ops console and nowhere else. No owner
+   surface writes them. There is no bulk action and no auto-approve. Approve refuses a site that
+   is not live, whose publishable pages do not exist for the current facts, or whose QA gate has
+   any blocker; the console disables the button in those states.
+2. **Revoke is one click, and the system revokes on its own in three cases.** The operator's
+   Revoke (reason `operator`); a logged take-down request (`submitTakedown`, reason
+   `takedown_request`, actor `takedown:<request id>`), so the site is noindex the moment the
+   request is on record whoever sent it; and the operator's Take offline (reason is its cause),
+   so a site that comes back later is noindex until Brendan approves it again. Billing
+   unpublishes (pause, cancel) do not touch the approval: the site is not served while it is off
+   live, and the approval was Brendan's.
+3. **An audit row per approve and revoke.** `index_approval_events` (append-only, like 0032's
+   ledger) holds who, when, the action, the page paths an approval covered and a revoke's
+   reason. The console write also records an `ops_audit` row with the same detail.
+4. **Approval decides four things at serve time and nothing else.** On a published host
+   (`servePublished`): `x-robots-tag` and the robots meta; the canonical link; `/robots.txt`
+   (`Allow: /` plus the sitemap when approved, `Disallow: /` otherwise); and `/sitemap.xml`
+   (the approved pages on the canonical origin, else the page 404). The root
+   customerready.app sitemap lists no tenant host at all. Approval never decides whether a host
+   serves: `resolve_published_tenant` and `resolve_custom_domain` are untouched.
+5. **`PUBLIC_SITES_INDEXABLE` no longer indexes anything.** It stays in `launch-flags.ts` (an
+   open PR owns that file) at false, unread by the site route. A test pins that flipping it alone
+   still serves noindex. Its comment should be retired once #183 and #184 merge.
+6. **The canonical host.** The request's own host, except on the tenant's subdomain once a
+   verified custom domain exists: then the domain is canonical and an approved page on the
+   subdomain answers a 301 to the same path there. Unapproved sites keep serving on the
+   subdomain with no canonical and no redirect.
+7. **LocalBusiness JSON-LD** stays what the renderer already builds from `business_facts`
+   (`localBusinessJsonLd`): name, phone, address, service area, hours. A route test checks the
+   served markup against the facts. Nothing is invented.
+8. **Prospect sites, behind `PROSPECT_SITES_PUBLIC` (false).** An outreach site that Brendan has
+   approved serves, while the flag is off, exactly as today: noindex with the #98 take-down note
+   at the bottom. With the flag on and the approval set, it sends `index, follow` and carries
+   Brendan's approved notice at the top of every page, outside the business's branding, not
+   dismissible (no script runs on a site document): "CustomerReady made this site for {Business
+   name} from public info. {Business name} doesn't run it. Own this business? Claim it, or ask us
+   to remove it. We take it down within 1 business day." "Claim it" is the claim flow with a minted
+   share token (the site is already public, so the token guards nothing more); "ask us to remove
+   it" is the removal form whose row is the G1 ledger entry. Phone and directions are the
+   business's own confirmed facts, as on every page. The lead form stays off
+   (`LEAD_CAPTURE_LIVE`). Take-down time: noindex the moment the request is logged, removed by
+   the operator's Take offline within 1 business day.
+9. **No `Db` member.** `types.ts` is owned by open PRs, so the postgres adapter for the new
+   columns is reached through `pgHelpersOf(db)` on the shared adapter's own helpers. In postgres
+   mode with any other `Db` (the fake), reads throw and serving reads not approved. Fold it into
+   `Db` once those PRs merge.
+
+## Consequences
+- Nothing is indexed by this change: both approval columns are null on every tenant and the
+  prospect flag is off. The ops page at /ops/indexing is the only way to change that, one site at
+  a time.
+- A take-down request from anyone, verified or not, makes a site noindex at once. That is the
+  safe side, and the operator can approve again after checking the request.
+- Removing a sitemap from Search Console is manual; the page lists the steps beside Revoke.
+- Open: the 1 business day removal is an operator action, not a timer; the LocalBusiness `url`
+  still names the subdomain on a custom domain; billing unpublishes keep the approval.

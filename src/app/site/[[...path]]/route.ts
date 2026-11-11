@@ -15,7 +15,12 @@ import { publishStore } from "@/app/_lib/publish/store";
 import { servesAsOutreach } from "@/app/_lib/publish/outreach";
 import { withOutreachNotice } from "@/app/_lib/publish/outreach-notice";
 import { customDomainStillServes } from "@/app/_lib/domains/serving";
-import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
+import { tenantDomainForOps } from "@/app/_lib/ops/domains";
+import { isOwnDomain } from "@/lib/domains/host";
+import { indexApproval, siteIndexable } from "@/app/_lib/indexing/approve";
+import { PROSPECT_SITES_PUBLIC } from "@/app/_lib/indexing/flag";
+import { isTenantCrawlPath, TENANT_ROBOTS_PATH, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "@/app/_lib/indexing/crawl";
+import { prospectNoticeLinks, withProspectNotice } from "@/app/_lib/indexing/prospect-notice";
 import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
 import { textingProgramOn } from "@/lib/compliance/texting";
@@ -84,8 +89,9 @@ function htmlResponse(
       // Second lock on the same door as the middleware's own header and the
       // `<meta name="robots">` tag. INV-10. `indexable` is true only for a
       // published page (the middleware's published flag, which only its
-      // SQL-resolved branches set) while `PUBLIC_SITES_INDEXABLE` is on
-      // (ADR-0034). Every preview, error and pending page is noindex.
+      // SQL-resolved branches set) that Brendan has index-approved
+      // (`siteIndexable`, issue #41, ADR-0055). Every preview, error and
+      // pending page is noindex.
       "x-robots-tag": indexable ? "index, follow" : "noindex, nofollow",
       // Security review M1: a site document runs no script, so none may run.
       // On every answer, the pending, retry and 404 pages included. `../csp.ts`.
@@ -124,6 +130,10 @@ export async function GET(
   // (a resolved custom domain, a published subdomain) and replaces or removes
   // any value a visitor sent.
   if (req.headers.get(INDEXABLE_HEADER) === "1") return servePublished(req, slug, activePath);
+
+  // Issue #41: a preview host's robots.txt disallows everything; its sitemap
+  // is the page 404 it always was. Answered before any store read.
+  if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(false, ""), "text/plain; charset=utf-8");
 
   // The owner's review (ADR-0034 decision 3): on the preview host, behind the
   // share token the middleware already verified, `?view=publish` shows a page
@@ -189,33 +199,100 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Second lock: the tenant's own status, beside the middleware's SQL rule.
   // A store error here or in the domain check answers the retry page.
   let liveRef: string | null;
+  const host = (req.headers.get("x-northlight-host") ?? req.headers.get("host") ?? "").toLowerCase();
   try {
     const store = publishStore();
     if ((await store.state(slug)).status !== "live") return htmlResponse(refusalBody(), 404);
     // On a custom domain, also the domain row: still this host's and still
     // verified, whatever the middleware cached (ADR-0035).
-    const host = req.headers.get("x-northlight-host") ?? req.headers.get("host");
     if ((await customDomainStillServes(slug, host)) !== "serve") return htmlResponse(refusalBody(), 404);
     liveRef = (await store.latestEvent(slug, "publish"))?.siteRef ?? null;
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }
+  // Issue #41, ADR-0055: Brendan's per-site index approval decides robots,
+  // the canonical, robots.txt and sitemap.xml. An outreach (prospect) site
+  // also needs PROSPECT_SITES_PUBLIC; while that is false it serves exactly
+  // as before, noindex with the take-down note at the bottom.
+  const outreach = await servesAsOutreach(slug);
+  const approval = await indexApproval(slug);
+  const approved = siteIndexable(approval, { outreach });
+  const canonical = await canonicalOrigin(slug, host);
+  // Once a custom domain is verified it is the canonical host: an approved
+  // page on the subdomain sends its visitor there (301), so one address is
+  // in search. A noindex site keeps serving on its subdomain untouched.
+  if (approved && canonical.redirect) return permanentRedirect(canonical.origin, activePath, req.nextUrl.search);
+  if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(approved, canonical.origin), "text/plain; charset=utf-8");
   const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
-  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
+  if (isTenantCrawlPath(activePath)) {
+    // The sitemap: the approved pages on the canonical origin. An unapproved
+    // site lists nothing, and answers the page 404 it always did.
+    if (!approved) return htmlResponse(pageNotFoundHtml(), 404);
+    return textResponse(tenantSitemapXml(canonical.origin, read.site.index.map((p) => p.path)), "application/xml; charset=utf-8");
+  }
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], approved);
   if (legal !== undefined) return legal;
-  // Issue #70: a landing page is noindex whatever PUBLIC_SITES_INDEXABLE says, while LANDING_PAGES_INDEXABLE is false.
+  // Issue #70: a landing page is noindex whatever the approval says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
   const page = read.site.pages[activePath] ?? landing ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const indexable = PUBLIC_SITES_INDEXABLE && (landing === null || LANDING_PAGES_INDEXABLE);
+  const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
+  const name = read.site.record.facts.displayName;
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
-  const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
+  // Issue #41: once Brendan has approved it and PROSPECT_SITES_PUBLIC is on,
+  // the approved prospect notice at the top of every page takes its place.
+  let noticed = served.html;
+  if (outreach) {
+    noticed =
+      approval.approvedAt !== null && PROSPECT_SITES_PUBLIC
+        ? withProspectNotice(served.html, name, await prospectNoticeLinks(slug))
+        : withOutreachNotice(served.html, name, slug);
+  }
   const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug);
-  return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
+  return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+}
+
+/**
+ * The origin an approved page is canonical on: the request's own host, or,
+ * on the tenant's subdomain with a verified custom domain, that domain (and
+ * `redirect`, so the subdomain sends visitors there). A domain read that
+ * fails, or files mode, keeps the request's host.
+ */
+async function canonicalOrigin(slug: string, host: string): Promise<{ readonly origin: string; readonly redirect: boolean }> {
+  const own = `https://${host}`;
+  if (host === "" || !isOwnDomain(host)) return { origin: own, redirect: false };
+  try {
+    const row = await tenantDomainForOps(slug);
+    if (row !== null && row.status === "verified") return { origin: `https://${row.domain}`, redirect: true };
+  } catch {
+    // Unread: the subdomain stays canonical for this response.
+  }
+  return { origin: own, redirect: false };
+}
+
+function permanentRedirect(origin: string, path: string, search: string): NextResponse {
+  const target = new URL(origin);
+  target.pathname = path;
+  target.search = search;
+  const res = NextResponse.redirect(target, 301);
+  res.headers.set("cache-control", "no-store, private");
+  return res;
+}
+
+function textResponse(body: string, contentType: string): NextResponse {
+  return new NextResponse(body, {
+    status: 200,
+    headers: {
+      "content-type": contentType,
+      "cache-control": "no-store, private",
+      "x-content-type-options": "nosniff",
+    },
+  });
 }
 
 /** The owner's review of one page as it will publish: the same bytes, on the preview host, never indexable. */
