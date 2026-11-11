@@ -2,7 +2,7 @@ import type { SocialStatus } from "@/lib/providers/db/social-connections";
 
 /**
  * Fixed copy for /account/social (issue #179). Nothing here promises a
- * post: posting is a later phase. Every line names what the owner's own
+ * post: posting is the composer's (issue #180). Every line names what the owner's own
  * Facebook settings can undo, so the connection never reads as a handover.
  */
 
@@ -25,7 +25,7 @@ export const SOCIAL_STATUS_LABEL: Readonly<Record<SocialStatus, string>> = {
 
 export const SOCIAL_STATUS_LINE: Readonly<Record<SocialStatus, string>> = {
   not_connected: "No Facebook Page is connected yet. Connecting takes about a minute on Facebook's own pages.",
-  connected: "Your Page is connected. Nothing is posted until you ask for it.",
+  connected: "Your Page is connected. Nothing is posted until you allow posting on the Social posts page.",
   reconnect_needed: "Facebook no longer accepts the permission you gave. This happens when a password changes, when the Page's admins change, or when the permission is removed in Facebook settings. Connect again to continue.",
   disconnected: "Your Page is no longer connected. Connect again whenever you like.",
 };
@@ -50,6 +50,8 @@ export const SOCIAL_CHOOSE_NO_IG_LINE = "no Instagram account linked";
 
 export const SOCIAL_UNAVAILABLE_LINE = "Connecting social accounts is not available right now. Please try again later.";
 export const SOCIAL_BACK = "Back to your account";
+/** Issue #180: the way to the post composer. */
+export const SOCIAL_POSTS_LINK = "Social posts";
 
 export const SOCIAL_MESSAGES: Readonly<Record<string, { readonly tone: "ok" | "error"; readonly line: string }>> = {
   connected: { tone: "ok", line: "Connected. Your accounts are below." },

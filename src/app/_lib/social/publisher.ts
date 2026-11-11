@@ -1,0 +1,188 @@
+import { ConsentError, ConsentRecordError, withConsent } from "@/lib/consent";
+import { consentStoreOf } from "@/app/_lib/gbp/sync";
+import type { GbpStore } from "@/app/_lib/gbp/store";
+import { GbpError } from "@/lib/providers/gbp";
+import type { GbpProvider } from "@/lib/providers/types";
+import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } from "@/lib/providers/meta";
+import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
+import type { SocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
+import { claimPost, markPostFailed, markPostPublished, postDue, PostStateError, type PostFailure, type SocialPost } from "@/lib/social/post-state";
+import type { PostDeps } from "./posts";
+import { socialPostingLive } from "./flag";
+
+/**
+ * The publishing job (issue #180) on the Postgres job queue (ADR-0006): the
+ * cron route leases due `social_post` jobs, and each one posts one approved
+ * post to its channel. Order, for every post:
+ *
+ *   1. `claimPost` refuses anything not approved, changed since approval, or
+ *      no longer passing every check. No outside call.
+ *   2. The channel must still be connected.
+ *   3. `withConsent` refuses without a live `posts` grant (INV-1) and writes
+ *      the `action_log` row that drives the 48-hour notice (INV-2).
+ *   4. Only then is the post marked posted, with the channel's id and link.
+ *
+ * A throttle or an outage is tried again later, with backoff, up to the
+ * job's attempts; then the post shows failed with the reason and a retry
+ * button. A token Meta no longer accepts marks the connection "reconnect
+ * needed" and fails the post at once. A post that went out but whose
+ * `action_log` row did not save is failed as `unrecorded`, never retried,
+ * and raised to the operator.
+ *
+ * Nothing here runs while SOCIAL_POSTING_LIVE is off. Tests pass fakes for
+ * Meta and Google; nothing reaches either.
+ */
+
+export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now" | "enabled"> {
+  readonly posts: SocialPostsStore | null;
+  readonly social: SocialStore | null;
+  readonly gbp: GbpStore | null;
+  readonly meta: MetaProvider;
+  /** The Business Profile poster, or null while GBP_ENABLED is off. */
+  readonly google: Pick<GbpProvider, "createPost"> | null;
+  /** The Page token sealing key, or null while unset. */
+  readonly key: Buffer | null;
+  readonly batch?: number;
+  readonly alert?: (line: Record<string, string>) => void;
+}
+
+export type PublishRunOutcome =
+  | { readonly status: "disabled" | "not_configured" }
+  | { readonly status: "ran"; readonly published: number; readonly retrying: number; readonly failed: number; readonly skipped: number };
+
+/** Backoff after the nth failed attempt: 2, 8, 32, 128 minutes. */
+export function retryDelayMs(attempt: number): number {
+  return 2 * 60_000 * 4 ** Math.max(0, attempt - 1);
+}
+
+/** The photo's public address on the business's own site, which Meta and Google fetch. */
+export function photoUrlOf(origin: string, mediaId: string): string {
+  return `${origin.replace(/\/+$/, "")}/_media/${mediaId}/1280.webp`;
+}
+
+class ChannelError extends Error {
+  constructor(
+    readonly failure: PostFailure,
+    readonly retryable: boolean,
+  ) {
+    super(failure);
+  }
+}
+
+function channelErrorOf(error: unknown): ChannelError {
+  if (error instanceof ChannelError) return error;
+  if (error instanceof ConsentError) return new ChannelError("no_consent", false);
+  const kind = isMetaError(error) ? error.kind : error instanceof GbpError ? error.kind : null;
+  if (kind === "unauthorized") return new ChannelError("reconnect_needed", false);
+  if (kind === "rate_limited") return new ChannelError("rate_limited", true);
+  if (kind === "unavailable") return new ChannelError("unavailable", true);
+  if (kind === "no_consent") return new ChannelError("no_consent", false);
+  if (kind === "invalid_request" || kind === "bad_response" || kind === "not_found") return new ChannelError("rejected", false);
+  return new ChannelError("unavailable", true);
+}
+
+async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null): Promise<MetaPublished> {
+  const photoUrl = post.photoMediaId && origin ? photoUrlOf(origin, post.photoMediaId) : undefined;
+  if (post.channel === "google") {
+    if (!deps.google || !deps.gbp) throw new ChannelError("not_connected", false);
+    const connection = (await deps.gbp.connections(post.tenantSlug)).find((c) => !c.revokedAt);
+    if (!connection) throw new ChannelError("not_connected", false);
+    const out = await deps.google.createPost({
+      ref: connection.ref,
+      body: post.text,
+      consentGrantId: grantId,
+      ...(photoUrl ? { photoUrl } : {}),
+      ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
+    });
+    return { id: out.name, url: null };
+  }
+  if (!deps.social || !deps.key) throw new ChannelError("not_connected", false);
+  const row = await deps.social.forTenant(post.tenantSlug);
+  if (!row || socialStatusOf(row) !== "connected") throw new ChannelError(row && socialStatusOf(row) === "reconnect_needed" ? "reconnect_needed" : "not_connected", false);
+  const sealed = await deps.social.pageTokenCiphertext(row.id);
+  if (!sealed) throw new ChannelError("not_connected", false);
+  const pageToken = openPageToken(sealed, deps.key);
+  try {
+    if (post.channel === "facebook") {
+      return await deps.meta.publishPagePost({ pageToken, pageId: row.pageId, message: post.text, ...(post.linkUrl ? { link: post.linkUrl } : {}), ...(photoUrl ? { photoUrl } : {}) });
+    }
+    if (!row.igAccountId) throw new ChannelError("not_connected", false);
+    if (!photoUrl) throw new ChannelError("checks", false);
+    return await deps.meta.publishInstagramPhoto({ pageToken, igAccountId: row.igAccountId, caption: post.text, photoUrl });
+  } catch (error) {
+    if (isMetaError(error) && error.kind === "unauthorized") await deps.social.markReconnectNeeded(row.id, (deps.now ?? (() => new Date()))(), "token_invalid");
+    throw error;
+  }
+}
+
+async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialPostsStore; gbp: GbpStore }, now: Date): Promise<"published" | "retrying" | "failed" | "skipped"> {
+  const post = await deps.posts.get(job.tenantSlug, job.postId);
+  // Edited, skipped, already posted, or not due yet: the job has nothing to do.
+  if (!post || !postDue(post, now)) {
+    await deps.posts.finishJob(job.id, { status: "done" });
+    return "skipped";
+  }
+  const record = await deps.record(post.tenantSlug);
+  let claimed: SocialPost;
+  try {
+    claimed = claimPost(post, { facts: record?.facts ?? null, ...(record?.packId ? { packId: record.packId } : {}), now });
+  } catch (error) {
+    if (!(error instanceof PostStateError)) throw error;
+    await deps.posts.save({ ...post, status: "failed", failure: "checks", failedAt: now, updatedAt: now });
+    await deps.posts.finishJob(job.id, { status: "failed", error: "checks" });
+    return "failed";
+  }
+  await deps.posts.save(claimed);
+  const origin = await deps.origin(post.tenantSlug);
+  const consent = consentStoreOf(deps.gbp, () => now);
+  try {
+    let grantId = "";
+    const published = await withConsent(
+      consent,
+      { tenantId: post.tenantSlug, class: "posts", action: `social.${post.channel}.post`, target: post.id, payload: (out: MetaPublished) => ({ channel: post.channel, source: post.source, externalId: out.id }) },
+      (grant) => {
+        grantId = grant.id;
+        return postToChannel(claimed, grantId, deps, origin);
+      },
+    );
+    const actionLogId = consent.lastId();
+    if (!actionLogId) throw new ConsentRecordError(post.tenantSlug, "posts", `social.${post.channel}.post`, grantId);
+    await deps.posts.save(markPostPublished(claimed, { externalId: published.id, externalUrl: published.url, actionLogId }, now));
+    await deps.posts.finishJob(job.id, { status: "done" });
+    return "published";
+  } catch (error) {
+    if (error instanceof ConsentRecordError) {
+      await deps.posts.save(markPostFailed(claimed, "unrecorded", now, null));
+      await deps.posts.finishJob(job.id, { status: "dead", error: "unrecorded" });
+      (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({ event: "social.post.unrecorded", tenantSlug: post.tenantSlug, postId: post.id, channel: post.channel });
+      return "failed";
+    }
+    const failure = channelErrorOf(error);
+    if (failure.retryable && job.attempts < job.maxAttempts) {
+      const at = new Date(now.getTime() + retryDelayMs(job.attempts));
+      await deps.posts.save(markPostFailed(claimed, failure.failure, now, at));
+      await deps.posts.retryJob(job.id, at, failure.failure);
+      return "retrying";
+    }
+    await deps.posts.save(markPostFailed(claimed, failure.failure, now, null));
+    await deps.posts.finishJob(job.id, { status: failure.retryable ? "dead" : "failed", error: failure.failure });
+    return "failed";
+  }
+}
+
+export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishRunOutcome> {
+  if (!(deps.enabled ?? socialPostingLive())) return { status: "disabled" };
+  if (!deps.posts || !deps.gbp) return { status: "not_configured" };
+  const now = (deps.now ?? (() => new Date()))();
+  const counts = { published: 0, retrying: 0, failed: 0, skipped: 0 };
+  const ready = { ...deps, posts: deps.posts, gbp: deps.gbp };
+  for (const job of await deps.posts.claimDue(now, deps.batch ?? 25)) {
+    try {
+      counts[await runOne(job, ready, now)] += 1;
+    } catch {
+      // A store error leaves the job for its lease to lapse; the run goes on.
+      counts.failed += 1;
+    }
+  }
+  return { status: "ran", ...counts };
+}

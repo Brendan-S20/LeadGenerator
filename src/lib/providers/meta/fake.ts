@@ -15,8 +15,18 @@ export interface FakeMetaPage {
   readonly instagram: { readonly id: string; readonly username: string } | null;
 }
 
+export interface FakeMetaPost {
+  readonly kind: "page" | "instagram";
+  readonly target: string;
+  readonly text: string;
+  readonly link: string | null;
+  readonly photoUrl: string | null;
+}
+
 export interface FakeMeta extends MetaProvider {
   readonly calls: string[];
+  /** Every post the fake accepted, in order. Nothing leaves the process. */
+  readonly posts: FakeMetaPost[];
   /** Takes the app's access to this Page away, as the owner would at Facebook. */
   revokePage(pageId: string): void;
   /** Makes the next call fail with this kind, once. */
@@ -31,6 +41,7 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
   const permissions = [...(options.permissions ?? META_REQUESTED_PERMISSIONS)];
   const revoked = new Set<string>();
   const calls: string[] = [];
+  const posts: FakeMetaPost[] = [];
   let pending: MetaErrorKind | null = null;
   let seq = 0;
 
@@ -47,8 +58,11 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
     if (!/^EAAfakeUser\d+$|^EAAfakeLong\d+$/.test(t)) throw new MetaError("unauthorized", "fake Meta: unknown user token");
   };
 
+  const pageOfToken = (pageToken: string) => pages.find((p) => token(p.pageId) === pageToken && !revoked.has(p.pageId)) ?? null;
+
   return {
     calls,
+    posts,
     revokePage(pageId) {
       revoked.add(pageId);
     },
@@ -86,6 +100,25 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
     async checkPageToken(pageToken, pageId) {
       gate("checkPageToken");
       if (revoked.has(pageId) || pageToken !== token(pageId)) throw new MetaError("unauthorized", "fake Meta: the Page token no longer works", 400);
+    },
+    async publishPagePost(args) {
+      gate("publishPagePost");
+      if (revoked.has(args.pageId) || args.pageToken !== token(args.pageId)) throw new MetaError("unauthorized", "fake Meta: the Page token no longer works", 400);
+      if (!args.message.trim()) throw new MetaError("invalid_request", "fake Meta: empty message");
+      posts.push({ kind: "page", target: args.pageId, text: args.message, link: args.link ?? null, photoUrl: args.photoUrl ?? null });
+      seq += 1;
+      const id = `${args.pageId}_${9000 + seq}`;
+      return { id, url: `https://www.facebook.com/${id}` };
+    },
+    async publishInstagramPhoto(args) {
+      gate("publishInstagramPhoto");
+      const page = pageOfToken(args.pageToken);
+      if (!page || page.instagram?.id !== args.igAccountId) throw new MetaError("unauthorized", "fake Meta: the Page token does not reach that Instagram account", 400);
+      if (!args.photoUrl) throw new MetaError("invalid_request", "fake Meta: Instagram needs a photo");
+      posts.push({ kind: "instagram", target: args.igAccountId, text: args.caption, link: null, photoUrl: args.photoUrl });
+      seq += 1;
+      const id = `1790000000${seq}`;
+      return { id, url: `https://www.instagram.com/p/fake${seq}/` };
     },
   };
 }

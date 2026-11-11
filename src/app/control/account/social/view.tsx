@@ -16,6 +16,7 @@ import {
   SOCIAL_INSTAGRAM_NONE_LINE,
   SOCIAL_INTRO,
   SOCIAL_MESSAGES,
+  SOCIAL_POSTS_LINK,
   SOCIAL_SETTINGS_LINK,
   SOCIAL_STATUS_LABEL,
   SOCIAL_STATUS_LINE,
@@ -100,6 +101,13 @@ export function SocialAccountsView({
         {view.kind !== "ready" ? <p className="social-note">{SOCIAL_UNAVAILABLE_LINE}</p> : <Body view={view} connectAction={connectAction} chooseAction={chooseAction} disconnectAction={disconnectAction} />}
       </section>
       <p className="social-links">
+        {view.kind === "ready" ? (
+          <>
+            <a href="/account/social/posts" className="np-btn np-btn-primary" data-social-posts-link="">
+              {SOCIAL_POSTS_LINK}
+            </a>{" "}
+          </>
+        ) : null}
         <a href="/account" className="np-btn np-btn-ghost">
           {SOCIAL_BACK}
         </a>

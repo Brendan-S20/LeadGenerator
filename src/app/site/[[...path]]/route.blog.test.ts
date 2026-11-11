@@ -1,0 +1,123 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { NextRequest } from "next/server";
+import { saveProspect } from "@/app/_lib/sites/store";
+import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { saveSubscription } from "@/app/_lib/billing/store";
+import { publishSite } from "@/app/_lib/publish/publish";
+import { confirmReview } from "@/app/_lib/publish/review";
+import { INDEXABLE_HEADER } from "@/middleware";
+import { setBlogServeDepsForTests, blogSitemapPaths, type BlogServeDeps } from "@/app/_lib/blog/serve";
+import { memoryBlogStore, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
+import { GET } from "./route";
+
+/**
+ * Issue #180: the blog on a tenant site, files mode end to end through the
+ * tenant route. The list and post pages sit in the site's own chrome with
+ * no script; a future-dated post is not served; another tenant's post is a
+ * 404; with SOCIAL_POSTING_LIVE off every /blog path is the ordinary 404 and
+ * no page grows a Blog link.
+ */
+
+const A = "alpha-roofing";
+const B = "bravo-roofing";
+const AT = new Date("2026-11-11T12:00:00Z");
+let dir: string;
+let store: BlogStore;
+let post: BlogPost;
+let enabled = true;
+
+const hostOf = (slug: string) => `${slug}.customerready.app`;
+const deps = (): BlogServeDeps => ({ enabled, store, business: async (slug) => ({ name: slug === A ? "Alpha Roofing" : "Bravo Roofing", today: "2026-11-11" }) });
+const params = (path: string) => ({ params: Promise.resolve({ path: path === "/" ? undefined : path.slice(1).split("/") }) });
+function get(slug: string, path: string, published = false): NextRequest {
+  const host = hostOf(slug);
+  return new NextRequest(new URL(`http://${host}${path}`), { headers: new Headers({ host, "x-northlight-host": host, "x-northlight-slug": slug, ...(published ? { [INDEXABLE_HEADER]: "1" } : {}) }) });
+}
+
+beforeEach(async () => {
+  dir = mkdtempSync(join(tmpdir(), "northlight-blog-route-"));
+  process.env.NORTHLIGHT_PROSPECTS_DIR = join(dir, "prospects");
+  process.env.NORTHLIGHT_SITES_DIR = join(dir, "sites");
+  useFixtureModels();
+  enabled = true;
+  store = memoryBlogStore();
+  post = (await store.save(A, { title: "How to spot hail damage", body: "Look for dark spots on the shingles after a storm.\n\nCall us if you see granules in the gutters.", photoMediaId: null, publishOn: "2026-11-10" }, "acct_a", AT)).post;
+  await store.save(A, { title: "Coming next week", body: "Not yet.", photoMediaId: null, publishOn: "2026-11-20" }, "acct_a", AT);
+  setBlogServeDepsForTests(deps());
+  for (const slug of [A, B]) {
+    await saveProspect({ slug, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
+    expect((await GET(get(slug, "/"), params("/"))).status).toBe(200);
+  }
+});
+
+afterEach(() => {
+  setBlogServeDepsForTests(undefined);
+  rmSync(dir, { recursive: true, force: true });
+  for (const k of ["NORTHLIGHT_PROSPECTS_DIR", "NORTHLIGHT_SITES_DIR", "NORTHLIGHT_SUBSCRIPTIONS_DIR", "NORTHLIGHT_PUBLISH_DIR"]) delete process.env[k];
+});
+
+describe("the blog on the preview host", () => {
+  it("lists the posts showing today, newest first, inside the site's chrome, with no script", async () => {
+    const res = await GET(get(A, "/blog"), params("/blog"));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("script-src 'none'");
+    const html = await res.text();
+    expect(html).toContain("<h1>Blog</h1>");
+    expect(html).toContain(`href="/blog/${post.slug}"`);
+    expect(html).not.toContain("Coming next week");
+    expect(html).toMatch(/<a href="\/blog" aria-current="page">Blog<\/a>/);
+    expect(html).toContain("<title>Blog | Alpha Roofing</title>");
+    expect(html).not.toMatch(/<script(?! type="application\/ld\+json")/);
+  });
+
+  it("a post page has its title, date, paragraphs and BlogPosting data, and its canonical path", async () => {
+    const res = await GET(get(A, `/blog/${post.slug}`), params(`/blog/${post.slug}`));
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("<h1>How to spot hail damage</h1>");
+    expect(html).toContain('<time datetime="2026-11-10">November 10, 2026</time>');
+    expect(html).toContain("<p>Call us if you see granules in the gutters.</p>");
+    expect(html).toContain('"@type":"BlogPosting"');
+    expect(html).toMatch(new RegExp(`<link rel="canonical" href="[^"]*/blog/${post.slug}">`));
+  });
+
+  it("the home page gains the Blog link; a future post, an unknown slug and another tenant's post are 404", async () => {
+    expect(await (await GET(get(A, "/"), params("/"))).text()).toContain('<a href="/blog">Blog</a>');
+    expect((await GET(get(A, "/blog/coming-next-week"), params("/blog/coming-next-week"))).status).toBe(404);
+    expect((await GET(get(A, "/blog/nope"), params("/blog/nope"))).status).toBe(404);
+    expect((await GET(get(B, `/blog/${post.slug}`), params(`/blog/${post.slug}`))).status).toBe(404);
+    expect(await (await GET(get(B, "/"), params("/"))).text()).not.toContain('href="/blog"');
+  });
+
+  it("with SOCIAL_POSTING_LIVE off, /blog is the ordinary 404 and no page has a Blog link", async () => {
+    enabled = false;
+    setBlogServeDepsForTests(deps());
+    expect((await GET(get(A, "/blog"), params("/blog"))).status).toBe(404);
+    expect((await GET(get(A, `/blog/${post.slug}`), params(`/blog/${post.slug}`))).status).toBe(404);
+    expect(await (await GET(get(A, "/"), params("/"))).text()).not.toContain('href="/blog"');
+    expect(await blogSitemapPaths(A, deps())).toEqual([]);
+  });
+
+  it("the sitemap paths are the list and each post showing today", async () => {
+    expect(await blogSitemapPaths(A, deps())).toEqual(["/blog", `/blog/${post.slug}`]);
+    expect(await blogSitemapPaths(B, deps())).toEqual([]);
+  });
+});
+
+describe("the blog on a published host", () => {
+  it("serves the pages noindex while the site is not indexable, and no sitemap", async () => {
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+    process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+    await saveSubscription(activePlan(A));
+    expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
+    expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
+    const res = await GET(get(A, `/blog/${post.slug}`, true), params(`/blog/${post.slug}`));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect((await GET(get(A, "/sitemap.xml", true), params("/sitemap.xml"))).status).toBe(404);
+  });
+});

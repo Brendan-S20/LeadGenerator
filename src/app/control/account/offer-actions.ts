@@ -7,6 +7,7 @@ import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { dayIn, offerBannerAvailable, saveOwnerOffer, siteOfferStore } from "@/app/_lib/site-offers/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
+import { onOfferSaved } from "@/app/_lib/social/triggers";
 import { OFFER_DRAFT_FIELDS } from "./offer-banner";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
@@ -50,6 +51,8 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
     for (const [key, field, max] of OFFER_DRAFT_FIELDS) back.set(key, String(formData.get(field) ?? "").slice(0, max));
     redirect(publicPath(`/account?${back.toString()}#offer`));
   }
+  // Issue #180: a new or changed offer gets a draft social post per connected account. Never fails the save.
+  await onOfferSaved(session.slug, result.row);
   redirect(publicPath("/account?offer=saved#offer"));
 }
 

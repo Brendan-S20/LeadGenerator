@@ -24,6 +24,13 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 | Product domain registered | Brendan | not started | Phase 1 preview hosting |
 | Outbound sending domains, separate from transactional | Brendan | not started | Phase 1 outbound test |
 
+## Social posting (issue #173 phases)
+
+| Phase | Status |
+|---|---|
+| 6/8 Facebook and Instagram connection (#179) | merged as #186, dark; migration 0058 not applied |
+| 7/8 Composer, approve-first or auto-post per business, simple blog (#180) | draft PR, dark behind SOCIAL_POSTING_LIVE; migration 0060 not applied; ADR-0057 |
+
 ## Current sprint
 
 **No sprint open (2026-10-01).** Sprints kk through mm2 are closed and pushed; the last is mm2,

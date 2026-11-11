@@ -1,0 +1,270 @@
+import { describe, expect, it } from "vitest";
+import { composerView, createDrafts, ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode } from "./posts";
+import { RETRYABLE_FAILURES, POSTS_CONSENT_WORDING } from "./post-copy";
+import { runSocialPublishing } from "./publisher";
+import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
+import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
+import { socialStatusOf } from "@/lib/providers/db/social-connections";
+
+/**
+ * Issue #180 end to end on the fakes: the triggers, the composer's owner
+ * acts, the approve or auto-post choice with its audit rows, and the
+ * publishing job. Meta and Google are fakes; nothing leaves the process.
+ */
+
+describe("drafts from the four triggers", () => {
+  it("adding a product makes a draft for Google, Facebook and Instagram, with the photo and a link to its page", async () => {
+    const h = await postsHarness();
+    const out = await onProductCreated(SLUG, PRODUCT, h.deps);
+    expect(out).toEqual({ kind: "drafted", created: 3, autoApproved: 0 });
+    const rows = await h.posts.list(SLUG);
+    expect(rows.map((r) => r.channel).sort()).toEqual(["facebook", "google", "instagram"]);
+    for (const r of rows) {
+      expect(r).toMatchObject({ status: "drafted", source: "product", sourceId: PRODUCT.id, photoMediaId: PHOTO, linkUrl: `https://woodward-plumbing.customerready.app/shop/p/${PRODUCT.id}` });
+    }
+    expect(rows.find((r) => r.channel === "google")!.text).not.toContain("https://");
+    expect(rows.find((r) => r.channel === "facebook")!.text).toContain(`/shop/p/${PRODUCT.id}`);
+    expect(rows.find((r) => r.channel === "instagram")!.text).toContain("More at woodward-plumbing.customerready.app");
+  });
+
+  it("a trigger that fires twice drafts once; a changed offer drafts again, an unchanged one does not", async () => {
+    const h = await postsHarness();
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    expect(await onProductCreated(SLUG, PRODUCT, h.deps)).toEqual({ kind: "drafted", created: 0, autoApproved: 0 });
+    await onOfferSaved(SLUG, { offerText: "$50 off a drain cleaning", terms: "One per home.", endsOn: "2026-12-24" }, h.deps);
+    await onOfferSaved(SLUG, { offerText: "$50 off a drain cleaning", terms: "One per home.", endsOn: "2026-12-24" }, h.deps);
+    await onOfferSaved(SLUG, { offerText: "$60 off a drain cleaning", terms: "One per home.", endsOn: "2026-12-24" }, h.deps);
+    const promos = (await h.posts.list(SLUG)).filter((r) => r.source === "promo");
+    expect(promos).toHaveLength(6);
+    expect(promos.find((r) => r.channel === "facebook" && r.text.startsWith("$60"))!.text).toContain("Ends December 24.");
+  });
+
+  it("only connected channels get a draft; nothing connected drafts nothing", async () => {
+    const noIg = await postsHarness({ instagram: false, google: false });
+    await onProductCreated(SLUG, PRODUCT, noIg.deps);
+    expect((await noIg.posts.list(SLUG)).map((r) => r.channel)).toEqual(["facebook"]);
+    const none = await postsHarness({ facebook: false, google: false });
+    expect(await onProductCreated(SLUG, PRODUCT, none.deps)).toEqual({ kind: "no_channels" });
+  });
+
+  it("a hidden product drafts nothing, and with SOCIAL_POSTING_LIVE off no trigger reads anything", async () => {
+    const h = await postsHarness();
+    expect(await onProductCreated(SLUG, { ...PRODUCT, hidden: true }, h.deps)).toBeNull();
+    const off = { ...h.deps, enabled: false, posts: null };
+    expect(await createDrafts(SLUG, { subject: { source: "product", name: "x" }, sourceId: "x", path: "/", photoMediaId: null }, off)).toEqual({ kind: "disabled" });
+    expect(await onProductCreated(SLUG, PRODUCT)).toEqual({ kind: "disabled" });
+    expect(await h.posts.list(SLUG)).toHaveLength(0);
+  });
+
+  it("services: the first look records what exists; only a service new to the record drafts", async () => {
+    const h = await postsHarness({ google: false });
+    expect(await syncServiceDrafts(SLUG, FACTS, false, h.deps)).toBe(0);
+    expect(await syncServiceDrafts(SLUG, FACTS, false, h.deps)).toBe(0);
+    const added = { services: [...FACTS.services, { name: "Sump pump install", description: "Same week in most of Detroit" }] };
+    expect(await syncServiceDrafts(SLUG, added, true, h.deps)).toBe(2);
+    expect(await syncServiceDrafts(SLUG, added, true, h.deps)).toBe(0);
+    const fb = (await h.posts.list(SLUG)).find((r) => r.channel === "facebook")!;
+    expect(fb.text).toBe("We now offer Sump pump install. Same week in most of Detroit.\n\nDetails: https://woodward-plumbing.customerready.app/services");
+  });
+
+  it("a blog post drafts on its day, not before, with its photo and page", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    const post = { id: "9a2b3c4d-0000-4000-8000-000000000001", tenantSlug: SLUG, slug: "winter-pipes", title: "Keep pipes from freezing", body: "Open the cabinet doors under sinks on cold nights.\n\nSecond paragraph.", photoMediaId: PHOTO, publishOn: "2026-11-20", createdBy: OWNER, createdAt: h.now(), updatedAt: h.now() };
+    expect(await syncBlogDrafts(SLUG, [post], "2026-11-11", h.deps)).toBe(0);
+    expect(await syncBlogDrafts(SLUG, [post], "2026-11-20", h.deps)).toBe(1);
+    const [fb] = await h.posts.list(SLUG);
+    expect(fb).toMatchObject({ source: "blog", photoMediaId: PHOTO, linkUrl: "https://woodward-plumbing.customerready.app/blog/winter-pipes" });
+    expect(fb!.text).toBe("Keep pipes from freezing\n\nOpen the cabinet doors under sinks on cold nights.\n\nRead the full post: https://woodward-plumbing.customerready.app/blog/winter-pipes");
+    expect(await onBlogPostCreated(SLUG, post, h.deps)).toEqual({ kind: "drafted", created: 0, autoApproved: 0 });
+  });
+});
+
+describe("approve or auto-post, per business", () => {
+  it("a new business starts on approve-first, with no audit row", async () => {
+    const h = await postsHarness();
+    expect(await h.posts.postingMode(SLUG)).toEqual({ mode: "approve", changeId: null, changedAt: null });
+    expect(await h.posts.modeChanges(SLUG)).toEqual([]);
+  });
+
+  it("each switch writes an audit row with who made it and when; saving the same choice writes none", async () => {
+    const h = await postsHarness();
+    const first = await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    expect(first.ok && first.change).toMatchObject({ tenantSlug: SLUG, fromMode: "approve", toMode: "auto", changedBy: OWNER, changedByKind: "owner", changedAt: h.now() });
+    h.advance(60_000);
+    expect(await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps)).toEqual({ ok: true, change: null });
+    h.advance(60_000);
+    await setPostingMode(SLUG, { mode: "approve", by: { id: "op_7", kind: "operator" } }, h.deps);
+    const changes = await h.posts.modeChanges(SLUG);
+    expect(changes.map((c) => [c.fromMode, c.toMode, c.changedBy, c.changedByKind, c.changedAt.toISOString()])).toEqual([
+      ["auto", "approve", "op_7", "operator", "2026-11-11T15:02:00.000Z"],
+      ["approve", "auto", OWNER, "owner", "2026-11-11T15:00:00.000Z"],
+    ]);
+    const state = await h.posts.postingMode(SLUG);
+    expect(state).toMatchObject({ mode: "approve", changeId: changes[0]!.id });
+  });
+
+  it("auto-post needs posting allowed; approve-first never does, and works with the flag off", async () => {
+    const h = await postsHarness({ consent: false });
+    expect(await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps)).toEqual({ ok: false, code: "consent_needed" });
+    expect(await h.posts.modeChanges(SLUG)).toEqual([]);
+    expect(await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, { ...h.deps, enabled: false })).toEqual({ ok: false, code: "unavailable" });
+    expect((await setPostingMode(SLUG, { mode: "approve", by: { id: OWNER, kind: "owner" } }, { ...h.deps, enabled: false })).ok).toBe(true);
+  });
+
+  it("with auto-post on, a draft that passes every check is approved by the setting and queued; one that fails waits for the owner", async () => {
+    const h = await postsHarness();
+    const set = await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    const changeId = set.ok ? set.change!.id : "";
+    // Instagram's draft has the photo; the product name keeps every check clean.
+    expect(await onProductCreated(SLUG, PRODUCT, h.deps)).toEqual({ kind: "drafted", created: 3, autoApproved: 3 });
+    for (const r of await h.posts.list(SLUG)) expect(r).toMatchObject({ status: "approved", approvalKind: "auto", approvedBy: changeId });
+    expect(await h.posts.jobs(SLUG)).toHaveLength(3);
+    // A product with no photo: Instagram's draft fails its check and waits; the other two go.
+    const out = await onProductCreated(SLUG, { id: "7d1e2c55-1111-4a2b-9c3d-000000000002", name: "Pipe wrap", photos: [], hidden: false }, h.deps);
+    expect(out).toEqual({ kind: "drafted", created: 3, autoApproved: 2 });
+    const ig = (await h.posts.list(SLUG)).find((r) => r.sourceId.endsWith("02") && r.channel === "instagram")!;
+    expect(ig.status).toBe("drafted");
+    const view = await composerView(SLUG, h.deps);
+    expect(view.kind === "ready" && view.drafts[0]!.violations).toEqual(["photo_required"]);
+  });
+
+  it("turning posting off revokes the grant and puts an auto-post business back on approve-first, with its audit row", async () => {
+    const h = await postsHarness();
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    h.advance(1000);
+    expect(await ownerStopPosting(SLUG, { userId: OWNER }, { ...h.deps, enabled: false })).toEqual({ ok: true, code: "consent_off" });
+    expect(await h.gbp.activeGrant(SLUG, "posts")).toBeNull();
+    expect((await h.posts.postingMode(SLUG)).mode).toBe("approve");
+    expect((await h.posts.modeChanges(SLUG))[0]).toMatchObject({ fromMode: "auto", toMode: "approve", changedBy: OWNER });
+    // Turning posting on again needs the box ticked, and stores the exact wording.
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: false }, h.deps)).toEqual({ ok: false, code: "consent_box" });
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps)).toEqual({ ok: true, code: "consent_on" });
+    expect((await h.gbp.activeGrant(SLUG, "posts"))?.evidence).toBe(POSTS_CONSENT_WORDING);
+    expect((await h.posts.postingMode(SLUG)).mode).toBe("approve");
+  });
+});
+
+describe("the publishing job", () => {
+  it("approving the product's three drafts posts all three, each with an action_log row, a link and the photo", async () => {
+    const h = await postsHarness();
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    for (const r of await h.posts.list(SLUG)) expect(await ownerApprovePost(SLUG, { postId: r.id, userId: OWNER, scheduledFor: null }, h.deps)).toEqual({ ok: true, code: "approved" });
+    expect(await runSocialPublishing(h.publisher)).toEqual({ status: "ran", published: 3, retrying: 0, failed: 0, skipped: 0 });
+    const rows = await h.posts.list(SLUG);
+    expect(rows.every((r) => r.status === "published" && r.actionLogId && r.externalId)).toBe(true);
+    expect(h.meta.posts.map((p) => p.kind).sort()).toEqual(["instagram", "page"]);
+    expect(h.meta.posts.every((p) => p.photoUrl === `https://woodward-plumbing.customerready.app/_media/${PHOTO}/1280.webp`)).toBe(true);
+    const google = h.google.writes.filter((w) => w.kind === "createPost");
+    expect(google).toHaveLength(1);
+    expect(google[0]!.post).toMatchObject({ callToAction: { actionType: "SHOP" } });
+    const log = await h.gbp.actions(SLUG);
+    expect(log.filter((a) => a.class === "posts").map((a) => a.action).sort()).toEqual(["social.facebook.post", "social.google.post", "social.instagram.post"]);
+    expect(rows.find((r) => r.channel === "facebook")!.externalUrl).toMatch(/^https:\/\/www\.facebook\.com\//);
+  });
+
+  it("nothing posts without an approval: drafts, skipped posts and an edit after approval never reach Meta or Google", async () => {
+    const h = await postsHarness();
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [a, b] = await h.posts.list(SLUG);
+    // Even a job queued by hand for an unapproved draft does nothing.
+    await h.posts.enqueue(SLUG, a!.id, h.now());
+    await ownerApprovePost(SLUG, { postId: b!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    await ownerEditPost(SLUG, { postId: b!.id, userId: OWNER, text: "Changed after approval.", photoMediaId: PHOTO }, h.deps);
+    const out = await runSocialPublishing(h.publisher);
+    expect(out).toMatchObject({ status: "ran", published: 0 });
+    expect(h.meta.posts).toEqual([]);
+    expect(h.google.writes.filter((w) => w.kind === "createPost")).toEqual([]);
+    expect((await h.gbp.actions(SLUG)).filter((x) => x.class === "posts")).toEqual([]);
+  });
+
+  it("a scheduled post waits for its time", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    expect(await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: new Date(h.now().getTime() + 3600_000) }, h.deps)).toEqual({ ok: true, code: "scheduled" });
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 0 });
+    h.advance(3600_000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+  });
+
+  it("an outage is retried with backoff; after the last try the post shows failed with the reason, and the owner's retry posts it", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    for (let i = 0; i < 4; i += 1) {
+      h.meta.failNext("unavailable");
+      expect(await runSocialPublishing(h.publisher)).toMatchObject({ retrying: 1 });
+      expect((await h.posts.get(SLUG, fb!.id))!.status).toBe("approved");
+      h.advance(3 * 3600_000);
+    }
+    h.meta.failNext("unavailable");
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ failed: 1 });
+    const failed = (await h.posts.get(SLUG, fb!.id))!;
+    expect(failed).toMatchObject({ status: "failed", failure: "unavailable" });
+    expect(RETRYABLE_FAILURES).toContain("unavailable");
+    const view = await composerView(SLUG, h.deps);
+    expect(view.kind === "ready" && view.history.map((p) => [p.status, p.failure])).toEqual([["failed", "unavailable"]]);
+    expect(await ownerRetryPost(SLUG, { postId: fb!.id, userId: OWNER }, h.deps, RETRYABLE_FAILURES)).toEqual({ ok: true, code: "retrying" });
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+    expect(h.meta.posts).toHaveLength(1);
+  });
+
+  it("a token Meta no longer accepts fails the post at once and marks the connection reconnect needed", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    h.meta.revokePage("100200300400500");
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ failed: 1 });
+    expect((await h.posts.get(SLUG, fb!.id))!).toMatchObject({ status: "failed", failure: "reconnect_needed" });
+    expect(socialStatusOf(await h.social.forTenant(SLUG))).toBe("reconnect_needed");
+  });
+
+  it("without a live posts grant nothing posts and the post fails as no_consent", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    await h.gbp.revokeGrants(SLUG, ["posts"], h.now());
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ failed: 1 });
+    expect((await h.posts.get(SLUG, fb!.id))!.failure).toBe("no_consent");
+    expect(h.meta.posts).toEqual([]);
+  });
+
+  it("a post that went out but whose action_log row did not save is failed as unrecorded, never retried, and raised", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    const alerts: Record<string, string>[] = [];
+    const broken = { ...h.gbp, logAction: async () => { throw new Error("insert failed"); } };
+    expect(await runSocialPublishing({ ...h.publisher, gbp: broken, alert: (l) => alerts.push(l) })).toMatchObject({ failed: 1 });
+    expect((await h.posts.get(SLUG, fb!.id))!.failure).toBe("unrecorded");
+    expect(RETRYABLE_FAILURES).not.toContain("unrecorded");
+    expect(await ownerRetryPost(SLUG, { postId: fb!.id, userId: OWNER }, h.deps, RETRYABLE_FAILURES)).toEqual({ ok: false, code: "invalid" });
+    expect(alerts).toEqual([{ event: "social.post.unrecorded", tenantSlug: SLUG, postId: fb!.id, channel: "facebook" }]);
+  });
+
+  it("with SOCIAL_POSTING_LIVE off the job answers disabled and claims nothing", async () => {
+    const h = await postsHarness();
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    for (const r of await h.posts.list(SLUG)) await ownerApprovePost(SLUG, { postId: r.id, userId: OWNER, scheduledFor: null }, h.deps);
+    expect(await runSocialPublishing({ ...h.publisher, enabled: undefined })).toEqual({ status: "disabled" });
+    expect((await h.posts.jobs(SLUG)).every((j) => j.status === "pending")).toBe(true);
+    expect(h.meta.posts).toEqual([]);
+  });
+});
+
+describe("the owner's acts are scoped to their tenant", () => {
+  it("another tenant's post id is not found; skip and edit refuse after skip", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    expect(await ownerApprovePost("other-tenant", { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps)).toEqual({ ok: false, code: "not_found" });
+    expect(await ownerSkipPost(SLUG, { postId: fb!.id, userId: OWNER }, h.deps)).toEqual({ ok: true, code: "skipped" });
+    expect(await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps)).toEqual({ ok: false, code: "invalid" });
+    expect(await ownerEditPost(SLUG, { postId: fb!.id, userId: OWNER, text: "x", photoMediaId: "not-a-photo" }, h.deps)).toEqual({ ok: false, code: "photo" });
+    expect(KEY).toHaveLength(32);
+  });
+});

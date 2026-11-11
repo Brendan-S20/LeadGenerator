@@ -26,6 +26,8 @@ import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-ser
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
 import { serveShopPage, serveWithShop, shopSitemap } from "@/app/_lib/shop/storefront-serve";
+import { canonicalOrigin, tenantSitemapXml } from "@/app/_lib/shop/storefront";
+import { blogSitemapPaths, serveBlogPage, serveWithBlog } from "@/app/_lib/blog/serve";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -145,6 +147,8 @@ export async function GET(
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, outcome.pages["/"]);
   if (shop !== undefined) return shop;
+  const blog = await blogPageResponse(slug, activePath, outcome.pages["/"]);
+  if (blog !== undefined) return blog;
   // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
   const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
@@ -163,7 +167,8 @@ export async function GET(
   // Issue #11: a Command tenant's tracking number in place of the owner's, per response and never stored.
   const tracked = await serveWithTrackingNumber(served.html, slug);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  return htmlResponse(await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), 200, {
+  // Issue #180: with posts showing, the Blog link in the menu, per response.
+  return htmlResponse(await serveWithOfferBanner(await serveWithBlog(await serveWithShop(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -212,6 +217,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
   if (shop !== undefined) return shop;
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
+  if (blog !== undefined) return blog;
   // Issue #176 review: the shop sitemap only for an indexable site, decided by
   // the same answer its pages get. A noindex site keeps today's 404.
   if (activePath === "/sitemap.xml") {
@@ -227,7 +234,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
   const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
-  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 
@@ -239,10 +246,12 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], false);
   if (shop !== undefined) return shop;
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], false);
+  if (blog !== undefined) return blog;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
@@ -265,11 +274,28 @@ async function shopPageResponse(req: NextRequest, slug: string, activePath: stri
   if (shop === null) return undefined;
   if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
-  const html = await serveWithOfferBanner(withTermsLink(shop.html, slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(withTermsLink(shop.html, slug), slug), slug);
   const policy = { csp: shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
   if (indexable === undefined) return htmlResponse(html, 200, policy);
   const index = indexable && activePath !== CART_PAGE_PATH;
   return htmlResponse(withRobotsMeta(html, index), 200, policy, index);
+}
+
+/**
+ * Issue #180: a blog page (`/blog`, `/blog/<post>`), built per request from
+ * the tenant's posts inside the home page's chrome, or undefined when the
+ * path is not a blog path or no post shows, so the caller carries on as
+ * before. No form, so the ordinary CSP.
+ */
+async function blogPageResponse(slug: string, activePath: string, home: string | undefined, indexable?: boolean): Promise<NextResponse | undefined> {
+  if (home === undefined) return undefined;
+  const blog = await serveBlogPage(slug, activePath, home);
+  if (blog === null) return undefined;
+  if (blog.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
+  if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  const html = await serveWithOfferBanner(await serveWithShop(withTermsLink(blog.html, slug), slug), slug);
+  if (indexable === undefined) return htmlResponse(html, 200);
+  return htmlResponse(withRobotsMeta(html, indexable), 200, undefined, indexable);
 }
 
 /**
@@ -282,7 +308,12 @@ async function sitemapResponse(slug: string, pages: Readonly<Record<string, stri
   if (home === undefined) return undefined;
   let xml: string | null;
   try {
-    xml = await shopSitemap(slug, home, Object.keys(pages), indexable);
+    // Issue #180: the blog's list and posts ride along; with no shop, the blog alone opens the sitemap.
+    const blogPaths = indexable ? await blogSitemapPaths(slug) : [];
+    const paths = [...Object.keys(pages), ...blogPaths];
+    xml = await shopSitemap(slug, home, paths, indexable);
+    const origin = canonicalOrigin(home);
+    if (xml === null && blogPaths.length > 0 && origin !== null) xml = tenantSitemapXml(origin, paths);
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }

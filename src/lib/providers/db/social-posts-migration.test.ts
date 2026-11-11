@@ -1,0 +1,65 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { POST_FAILURES, POST_SOURCES, POST_STATUSES } from "@/lib/social/post-state";
+import { SOCIAL_CHANNELS } from "@/lib/social/post-rules";
+import { POSTING_MODES } from "@/lib/social/posting-mode";
+
+/**
+ * Migration 0060 (issue #180) checked as a file, without a database. Not
+ * applied; no scratch-cluster run. The enums in the file match the code's,
+ * nothing can be approved without an approval, auto-post is only on behind
+ * a recorded switch, and every table is service role only.
+ */
+
+const DIR = join(process.cwd(), "supabase/migrations");
+const SQL = readFileSync(join(DIR, "0060_social_posts_and_blog.sql"), "utf8");
+const CODE = SQL.split("\n")
+  .map((line) => line.replace(/--.*$/, ""))
+  .join("\n");
+const TABLES = ["social_posting_mode_changes", "social_posting_settings", "blog_posts", "social_posts"];
+const list = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(", ");
+
+describe("0060_social_posts_and_blog.sql", () => {
+  it("is the only 0060, numbered after main's 0058 and #185's 0059, says it is not applied, and carries a down", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0060_"))).toEqual(["0060_social_posts_and_blog.sql"]);
+    expect(SQL).toMatch(/^-- 0060: /);
+    expect(SQL).toMatch(/NOT APPLIED/);
+    expect(SQL).toMatch(/issue #180/);
+    expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
+    for (const t of TABLES) expect(SQL).toMatch(new RegExp(`--\\s+drop table if exists public\\.${t};`));
+    expect(SQL).toMatch(/--\s+delete from public\.jobs where type = 'social_post';/);
+  });
+
+  it("the enums match the code", () => {
+    expect(CODE).toContain(`channel           text not null check (channel in (${list(SOCIAL_CHANNELS)}))`);
+    expect(CODE).toContain(`source            text not null check (source in (${list(POST_SOURCES)}))`);
+    expect(CODE).toContain(`status in (${list(POST_STATUSES)})`);
+    expect(CODE).toContain(`failure in (${list(POST_FAILURES)})`);
+    expect(CODE).toContain(`mode              text not null default 'approve' check (mode in (${list(POSTING_MODES)}))`);
+  });
+
+  it("approve-first by default; auto only behind a recorded switch; every switch records who, which kind, and when", () => {
+    expect(CODE).toMatch(/check \(mode = 'approve' or mode_change_id is not null\)/);
+    expect(CODE).toMatch(/changed_by\s+text not null/);
+    expect(CODE).toMatch(/changed_by_kind\s+text not null check \(changed_by_kind in \('owner', 'operator'\)\)/);
+    expect(CODE).toMatch(/changed_at\s+timestamptz not null default now\(\)/);
+    expect(CODE).toMatch(/grant select, insert on table social_posting_mode_changes to service_role;/);
+  });
+
+  it("nothing reaches approved, posting or posted without a whole approval; a posted row carries its action_log row", () => {
+    expect(CODE).toMatch(/status not in \('approved', 'publishing', 'published'\) or approval_kind is not null/);
+    expect(CODE).toMatch(/approval_kind is null and approved_by is null and approved_at is null and approved_hash is null/);
+    expect(CODE).toMatch(/status <> 'published' or \(action_log_id is not null and external_id is not null\)/);
+    expect(CODE).toMatch(/action_log_id\s+uuid references action_log \(id\)/);
+    expect(CODE).toMatch(/constraint social_posts_once unique \(tenant_id, channel, source, source_id, source_version\)/);
+  });
+
+  it("service role only: RLS on, no policy, no client grant, no token column", () => {
+    for (const t of TABLES) expect(CODE).toMatch(new RegExp(`alter table ${t} enable row level security;`));
+    expect(CODE).toMatch(/revoke all on table social_posting_mode_changes, social_posting_settings, blog_posts, social_posts from public, anon, authenticated, service_role;/);
+    expect(CODE).not.toMatch(/create policy/i);
+    expect(CODE).not.toMatch(/grant [^;]* to [^;]*\b(anon|authenticated|public)\b/i);
+    expect(CODE).not.toMatch(/token|secret|password/i);
+  });
+});

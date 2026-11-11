@@ -1,0 +1,77 @@
+# ADR-0057: Social posts: the composer, approve-first or auto-post per business, and a simple blog
+
+- Status: **Proposed** 2026-11-11, pending Brendan on the PR (labels approval: migration, approval:
+  legal, approval: visual, needs-brendan). Migration 0060 is NOT APPLIED. `SOCIAL_POSTING_LIVE` is
+  unset (false). `GBP_ENABLED` is false. The cron route is not in `vercel.json`.
+- Date: 2026-11-11
+- Related: issue #180 (Social 7 of 8), parent #173 (decision 4), ADR-0056 (the Page connection),
+  ADR-0047 (review reply approval, the pattern reused), ADR-0006 (the Postgres job queue), ADR-0019
+  (owner photos), ADR-0005 (provider adapters), INV-1, INV-2, INV-5, INV-9.
+- Numbering: 0055 is open PR #185's; 0057 is the next free ADR number. Migration 0060: main's last
+  is 0058, and #185 holds 0057 and 0059.
+
+## Context
+Connected accounts post nothing. Issue #180 asks for drafts from four triggers (a new blog post,
+service or product, and a new or changed offer), a composer in /account, a publishing job with
+retries and a failed state, a post history, and the smallest blog. The issue said approve-first only;
+Brendan then decided on Nov 10 2026 at 2:30 PM ET, relayed by Helm, in his words: "Let each business
+choose approve or auto-post". Both ship in v1, a new business starts on approve-first, and each
+switch is recorded with who made it and when. Auto-post still runs the same content and platform
+checks.
+
+## Decision
+1. **One state machine for every post** (`src/lib/social/post-state.ts`): drafted, approved,
+   publishing, published, failed, skipped. Approval stores a sha256 of the exact text and photo;
+   publishing refuses on any mismatch (the ADR-0047 rule). Only two things can approve: an owner
+   actor, or the business's auto-post setting, named by the audit row that turned it on. There is no
+   other system actor.
+2. **The mode is per business, approve-first by default, every switch an audit row.**
+   `social_posting_settings` holds the mode and the id of the `social_posting_mode_changes` row that
+   set it; the file refuses `auto` without one. A change row records from, to, who (account id), the
+   kind of actor (owner or operator), and when. Saving the same choice writes nothing. Choosing auto
+   needs a live `posts` grant; choosing approve-first never waits on the flag or the grant.
+3. **Auto-post runs the same checks** (`checkPost`): the house copy rules and INV-9's offer rule
+   against the confirmed record, then each channel's limits (Google 1500 characters and no phone
+   number in the text, Instagram 2200 characters, 30 hashtags and a photo, https links). A draft that
+   fails waits for the owner with the reason shown. The checks run again when the job claims a post,
+   so a rule that changed after approval still blocks.
+4. **Consent.** Posting needs a `consent_grants` row of class `posts` (the 0001 enum), granted by an
+   unticked box whose words are stored as evidence (`POSTS_CONSENT_WORDING`, draft pending
+   compliance). Every post goes through `withConsent` and writes an `action_log` row, which drives
+   the 48-hour notice (INV-2). Turning posting off revokes the grant at once, is not behind the flag
+   (INV-5), and puts an auto-post business back on approve-first with its own audit row, so turning
+   posting on again never quietly resumes auto-posting.
+5. **The job is on 0001's `jobs` table** (ADR-0006): type `social_post`, period the post id, so a
+   double fire cannot queue a post twice. Throttles and outages retry at 2, 8, 32 and 128 minutes,
+   then the post shows failed with the reason and a retry button. A token Meta refuses marks the
+   connection "reconnect needed" and fails the post at once. A post that went out but whose
+   `action_log` row did not save is failed as `unrecorded`, raised to the operator, and has no retry
+   button, because it may already be live.
+6. **Drafts are templates, never model copy**, built from the owner's own words and the confirmed
+   record, so a draft states nothing new (INV-9). Google's draft carries no link in the text (the
+   button carries it); Facebook's ends with the link; Instagram's names the site in words, since a
+   caption link is not clickable.
+7. **Triggers never fail the save they follow.** Product: the catalog's save op, a new visible
+   product only. Offer: the owner's save; the offer text, terms and end date hash to a version, so a
+   changed offer drafts again and an unchanged one does not. Service: on each publish and composer
+   visit, compared with the services already seen; the first look only records them. Blog: a post
+   drafts on its publish day, within 14 days, so no post points at a page not yet up.
+8. **The blog** is owner-written: title, plain paragraphs, one approved owner photo, a publish date
+   in the business's zone. `/blog` and `/blog/<slug>` are built per request in the site's chrome
+   with no script, the Blog link joins the main menu once a post shows, and the sitemap lists the
+   blog only while the site is indexable. The body passes the offer banner's copy rules.
+9. **Dark.** `SOCIAL_POSTING_LIVE` gates every entry point. While off: both /account pages answer
+   404, every trigger returns before any read, `/blog` is the ordinary 404, and the cron route
+   answers `disabled`. Stores are memory in files mode and null in postgres mode until 0060 is
+   applied; the `posts` grant lives in the Business Profile store, which is null until 0046 and
+   0051 are applied.
+
+## Consequences
+- Instagram's publish API accepts JPEG only, and `/_media` serves AVIF and WebP. The photo URL is
+  built in one place (`photoUrlOf`); a JPEG variant is needed before the Instagram test run. Facebook
+  photo posts should be checked with WebP on the same run.
+- A network failure after Meta accepted a post could be retried as a second post. The window is one
+  request; the history shows both and the owner can delete one on Facebook. Revisit if seen.
+- To go live, in order: apply 0058 and 0060 (and 0046, 0051 for the grant store), land the postgres
+  adapters, compliance approves the consent wording and flips `POSTS_CONSENT_STATUS`, add the cron to
+  `vercel.json` (every 15 minutes), add a JPEG variant, then the Meta test-mode run and App Review.
