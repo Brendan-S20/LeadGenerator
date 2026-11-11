@@ -15,8 +15,10 @@
 A business cannot connect its social accounts, so nothing can be posted for it. Brendan decided on
 Nov 10 2026 at 2:31 PM ET, relayed by Helm, in his words: "Yes, start Meta verification now". The
 CustomerReady Meta app exists (App ID 1681049443552293, unpublished, test mode, under The North
-Consulting's verified business portfolio). Becoming a Tech Provider, the app's domain and contact
-settings, and App Review are Brendan's steps. Google's side: Business Profile API access is approved
+Consulting's verified business portfolio). On Nov 10 the app's Tech Provider registration, its
+privacy and Terms URLs, its app domain (customerready.app) and its contact email
+(support@customerready.app) were already done; App Review is Brendan's step once the connect flow
+works in test mode. Google's side: Business Profile API access is approved
 for Cloud project 4023184502 (recorded in ADR-0045's follow-up note), and `createPost` existed as a
 text-only call nothing used.
 
@@ -117,10 +119,15 @@ server only. We store no user token and no profile data of the person who signed
 disconnect from `/account/social` at any time, which deletes the token, or remove the app in
 Facebook's settings. Nothing is posted in this phase.
 
-Still Brendan's: Become a Tech Provider; add the Instagram content-publishing use case; set the
-privacy policy and Terms URLs and the app domain (customerready.app); change the contact email from
-support@houndstack.com to support@customerready.app; domain verification for customerready.app (DNS
-TXT); App Review itself once the screencast is recorded.
+Still Brendan's, on app 1681049443552293 (Product's list of Nov 11, review 5852605045 on the PR;
+Tech Provider registration, the privacy and Terms URLs, the app domain and the contact email were
+done on Nov 10, and DNS domain verification is not needed for now):
+1. the 1024x1024 app icon;
+2. the use-case customization: Facebook Login for Business, and the Instagram use case;
+3. registering the redirect URI `https://customerready.app/account/social/callback` as a Valid
+   OAuth Redirect URI;
+4. the test-mode run (the screencast above);
+5. App Review, after the test-mode run.
 
 ## Consequences
 - A business can connect a Page and see both accounts, once 0058 is applied, the three env values
