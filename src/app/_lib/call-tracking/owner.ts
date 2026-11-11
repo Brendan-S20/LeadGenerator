@@ -4,7 +4,7 @@ import type { CallRow, CallTrackingStore, CallerIdMode, RecordingGrant, Tracking
 import { CALLER_ID_MODES } from "@/lib/providers/db/call-tracking";
 import { toE164, type TelephonyProvider } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE, recordingConsentStatement } from "./copy";
-import { callTrackingAllows } from "./gate";
+import { callTrackingAllows, trackingNumberAllows } from "./gate";
 import { filterCalls, type CallFilter } from "./log";
 import { WEBHOOK_PATH } from "./wiring";
 
@@ -23,6 +23,8 @@ export interface OwnerDeps {
   readonly store: CallTrackingStore;
   readonly telephony?: TelephonyProvider;
   readonly live?: boolean;
+  /** GROWTH_SMS_ALERTS_LIVE (issue #68): lets a Growth tenant provision its one number. */
+  readonly growthLive?: boolean;
   readonly now?: () => Date;
   /** CALL_TRACKING_WEBHOOK_ORIGIN, resolved. Null refuses provisioning: a number must never point at nowhere. */
   readonly origin?: string | null;
@@ -99,7 +101,7 @@ export async function provisionSiteNumber(
   owner: { readonly phone: string | null | undefined },
   deps: OwnerDeps,
 ): Promise<OwnerCallOutcome> {
-  if (!callTrackingAllows(subscription, deps.live)) return "off";
+  if (!trackingNumberAllows(subscription, deps.live, deps.growthLive)) return "off";
   const forwardTo = toE164(owner.phone ?? null);
   if (!forwardTo) return "no_phone";
   if (!deps.telephony || !deps.origin) return "failed";

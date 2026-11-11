@@ -37,11 +37,11 @@ describe("the provider's siteLeads is the app's LeadStore, over 0025", () => {
     expect(SITE_LEAD_RETENTION_MS).toBe(LEAD_RETENTION_MS);
   });
 
-  it("the pack list is exactly 0025's CHECK: every pack but medical_dental (LF4)", () => {
+  it("the pack list is exactly 0025's CHECK: every pack but medical_dental (LF4) and apparel_print (no form until #178)", () => {
     const check = /site_leads_pack_check check \(pack in \(([^)]*)\)\)/.exec(sql);
     expect(check).not.toBeNull();
     expect([...check![1]!.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1])).toEqual([...SITE_LEAD_PACKS]);
-    expect(PACK_IDS.filter((p) => !(SITE_LEAD_PACKS as readonly string[]).includes(p))).toEqual(["medical_dental"]);
+    expect(PACK_IDS.filter((p) => !(SITE_LEAD_PACKS as readonly string[]).includes(p))).toEqual(["medical_dental", "apparel_print"]);
   });
 
   it("the bounds the validator applies are 0025's, and the retention is its 180 days", () => {

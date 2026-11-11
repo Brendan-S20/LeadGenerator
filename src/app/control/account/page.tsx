@@ -73,6 +73,11 @@ import { parseCallFilter } from "@/app/_lib/call-tracking/log";
 import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
 import { CallTrackingSection, callTrackingMessage } from "./call-tracking";
 import { callerIdAction, provisionNumberAction, recordingOffAction, recordingOnAction } from "./call-tracking-actions";
+import { growthSmsAllows } from "@/app/_lib/growth-sms/gate";
+import { ownerAlertsView } from "@/app/_lib/growth-sms/owner";
+import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
+import { OwnerAlertsSection, ownerAlertsMessage } from "./owner-alerts";
+import { alertsOffAction, alertsOnAction, growthNumberAction } from "./owner-alerts-actions";
 import { smsAllows } from "@/app/_lib/sms/gate";
 import { ownerSmsView } from "@/app/_lib/sms/owner";
 import { smsStore } from "@/app/_lib/sms/wiring";
@@ -91,6 +96,8 @@ import { ownerConnectView, type OwnerConnectView } from "@/app/_lib/shop/views";
 import { appConnectProvider, appConnectStore } from "@/app/_lib/shop/wiring";
 import { ShopConnectSection, shopMessage } from "./shop-connect";
 import { connectStripeAction } from "./shop-actions";
+import { shopEnabled } from "@/app/_lib/shop/flag";
+import { ShopCatalogLink } from "./shop-catalog-link";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -110,7 +117,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; gbp?: string; replies?: string; texts?: string; shop?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -233,6 +240,10 @@ export default async function AccountPage({
         parseCallFilter({ from: q.c_from, to: q.c_to, source: q.c_source }),
         { store: callTrackingStore() },
       ).catch(() => null)
+    : null;
+  // Issue #68: text alerts, Growth and Command, hidden while GROWTH_SMS_ALERTS_LIVE is false; reads nothing then.
+  const alertsView = growthSmsAllows(subscription)
+    ? await ownerAlertsView(session.slug, subscription, { businessName, phone: prospect?.facts.phone ?? null }, { ...growthSmsDeps(), numbers: callTrackingStore() }).catch(() => null)
     : null;
   // Issue #12: texting, Command only, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
   const smsView = smsAllows(subscription)
@@ -383,6 +394,14 @@ export default async function AccountPage({
             recordingOffAction={recordingOffAction}
             message={callTrackingMessage(q.calls)}
           />
+          <OwnerAlertsSection
+            view={alertsView}
+            timeZone={timeZone}
+            onAction={alertsOnAction}
+            offAction={alertsOffAction}
+            numberAction={growthNumberAction}
+            message={ownerAlertsMessage(q.alerts)}
+          />
           <SmsSection
             view={smsView}
             timeZone={timeZone}
@@ -399,6 +418,8 @@ export default async function AccountPage({
           />
           <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={gbpMessage(q.gbp)} />
           <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
+          {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
+          <ShopCatalogLink enabled={shopEnabled()} />
         </>
       }
     />

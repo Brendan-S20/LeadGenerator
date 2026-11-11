@@ -57,6 +57,8 @@ export default async function OpsOverviewPage() {
           <>
             {" · "}
             <a href="/ops/shop">Stripe Connect</a>
+            {" · "}
+            <a href="/ops/shop/catalog">Shop catalogs</a>
           </>
         ) : null}
       </p>

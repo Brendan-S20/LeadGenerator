@@ -23,6 +23,7 @@ export const PACK_IDS = [
   "auto_marine",
   "professional_b2b",
   "medical_dental",
+  "apparel_print",
 ] as const;
 export type PackId = (typeof PACK_IDS)[number];
 
@@ -385,6 +386,47 @@ export const PACKS: Record<PackId, IndustryPack> = {
     requiredData: [
       { field: "insuranceAccepted", why: "A hard qualification gate. Five of six leaders fail to answer it on the homepage and a patient whose plan is not taken is not a lead at any price." },
       { field: "people", why: "This category is chosen on comfort, and the comfort decision is made on the doctor's face and credentials." },
+    ],
+  },
+
+  /* ------------------------------------------------------------------ */
+  // Issue #176, Shop 3 of 8. The one pack whose site sells online: the home
+  // page leads with the shop's own products, filled per request from the
+  // catalog (the `catalog` band, `src/app/_lib/shop/storefront.ts`), never
+  // from model copy. Custom order intake is #178; until it ships the custom
+  // order section points at the phone and the shop.
+  apparel_print: {
+    id: "apparel_print",
+    label: "Apparel and custom print shops",
+    coreFear: "I pay for shirts that show up late, in the wrong size, or with my logo printed badly.",
+    examples: ["Screen printing", "Embroidery", "Custom apparel", "Team and club wear", "Sign and vinyl shops"],
+    home: ["hero", "catalog", "services", "about", "reviews", "faq", "cta"],
+    cta: {
+      // A link to the shop is true of every business in the pack, and states no offer.
+      primary: "Shop Now",
+      secondary: ["Call", "See Custom Orders"],
+      banned: [...UNIVERSAL_BANNED_CTA, "Request Information", "Request a Quote"],
+    },
+    required: ["hero", "catalog", "services", "reviews"],
+    words: { min: 275, target: 420, max: 745 },
+    readingGrade: 7,
+    // harbor and heritage carry a wide hero photograph, which is where the shop's
+    // own work belongs; foundry's plain plates suit a print counter. No dispatch:
+    // its hero is a 90px strip and a reference table is the wrong frame for a shirt.
+    themes: ["harbor", "heritage", "foundry"],
+    imagery:
+      "The shop's own products, photographed flat or worn, and the press or the embroidery machine at work. Never a stock model in a blank tee.",
+    rules: [
+      "A product shows as buyable only while it is visible, not sold out, and at least one size and color combination is in stock",
+      "Turnaround times come from the record, never invented",
+      "No trademarked team or brand logos in product photos without the owner's written statement that they are licensed",
+    ],
+    bannedCopy: ["premium quality", "high quality", "best prices", "fast turnaround"],
+    // Custom order intake is #178, with its own form and review. Until then no
+    // quote form, so no site_leads row can carry this pack (0025's CHECK).
+    leadForm: null,
+    requiredData: [
+      { field: "hours", why: "Local pickup and custom order drop-off are how most of these shops hand over an order. When to come in is the first question after the price." },
     ],
   },
 };

@@ -142,10 +142,10 @@ describe("1. the middleware: every tenant request is a preview surface", () => {
 });
 
 describe("2. the packs declare forms; the surface and the store are what keep them inert today", () => {
-  it("every pack but medical_dental has a form, so the pack table is not what holds the line", () => {
+  it("every pack but medical_dental and apparel_print (no form until #178) has a form, so the pack table is not what holds the line", () => {
     for (const pack of PACK_IDS) {
       const fields = leadFieldsFor(pack, pack === "professional_b2b" ? { practiceArea: "accounting" } : {});
-      expect(fields === null, pack).toBe(pack === "medical_dental");
+      expect(fields === null, pack).toBe(pack === "medical_dental" || pack === "apparel_print");
     }
   });
 
