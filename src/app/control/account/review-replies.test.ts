@@ -76,7 +76,7 @@ describe("ReviewRepliesSection", () => {
     expect(html({ kind: "ready", pending: [broken], done: [] })).toContain("Take out the promise or refund.");
     const approved = { ...ITEM, status: "approved" as const, approvedAt: "2026-11-09T15:00:00.000Z" };
     const out = html({ kind: "ready", pending: [approved], done: [] });
-    expect(out).toContain("Approved. It goes on Google next.");
+    expect(out).toContain("Approved. Not posted to Google yet.");
     expect(out).not.toContain(">Approve<");
   });
 
@@ -92,6 +92,14 @@ describe("ReviewRepliesSection", () => {
     expect(out).toContain("Dana Kowalski: posted Nov 9, 2026.");
     expect(out).toContain("A Google user: skipped. Nothing was posted.");
     expect(out).toContain("No reviews are waiting for a reply.");
+  });
+
+  it("promises no post, no retry and no connection it cannot confirm", () => {
+    const lines = [REPLY_CONSENT_WORDING, ...Object.values(REPLY_MESSAGES).map((m) => m.line)].join("\n");
+    expect(lines).not.toMatch(/post it to Google next|We try again|Profile I connected/);
+    expect(REPLY_MESSAGES.approved.line).toBe("Approved. Nothing has been posted to Google yet.");
+    expect(REPLY_MESSAGES.post_failed.line).toMatch(/Nothing was posted/);
+    expect(REPLY_CONSENT_WORDING).toContain("Google Business Profile I give CustomerReady manager access to");
   });
 
   it("shows only fixed message lines, and ignores unknown codes", () => {

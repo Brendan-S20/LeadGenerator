@@ -45,6 +45,10 @@ trades (Mich. Admin. Code R 338.1532(1)).
 7. **The form promises a reply by hand, and no timing.** Nothing sends an automatic email yet. The
    confirmation says ops reads the request and replies by email. When an automatic email ships, its
    copy and its review come with it.
+8. **`/start` never opens checkout.** It is a build request ops reads. An owner reaches Choose
+   Foundation on `/account` only after ops creates the tenant and the owner claims it. (Added
+   2026-11-10 from the #29 review; nothing under `src/app/control/start` or `src/app/_lib/intake`
+   imports billing.)
 
 ## Consequences
 - A plumber who reaches `/start` gives ops enough to build a preview without a call.

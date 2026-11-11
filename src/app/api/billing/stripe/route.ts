@@ -32,9 +32,10 @@ import { alertProductionError } from "@/app/_lib/ops/error-alert";
  *   500, empty body   a read from Stripe or a write that failed. Stripe
  *                     retries, so a transient fault is never lost.
  *
- * Event types acted on: checkout.session.completed,
- * customer.subscription.deleted, invoice.payment_failed, invoice.paid
- * (`src/lib/providers/billing/stripe-webhook.ts`).
+ * Event types acted on: `HANDLED_STRIPE_EVENT_TYPES` in
+ * `src/lib/providers/billing/stripe-webhook.ts` (checkout.session.completed,
+ * customer.subscription.deleted, customer.subscription.updated,
+ * invoice.payment_failed, invoice.paid).
  */
 
 export const runtime = "nodejs";

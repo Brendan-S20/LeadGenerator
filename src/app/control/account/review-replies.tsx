@@ -84,7 +84,7 @@ function Pending({ item, saveAction, approveAction, skipAction, timeZone }: { it
           <span>Your reply</span>
           <textarea id={fieldId} name="text" defaultValue={item.text} maxLength={REPLY_MAX_CHARS} required />
         </label>
-        {item.status === "approved" ? <p className="rp-status">Approved. It goes on Google next. Change it to approve it again.</p> : null}
+        {item.status === "approved" ? <p className="rp-status">Approved. Not posted to Google yet. Change it to approve it again.</p> : null}
         {item.violations.length > 0 ? (
           <ul className="rp-problems" role="alert">
             {item.violations.map((v) => (

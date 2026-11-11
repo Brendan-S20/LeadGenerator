@@ -158,7 +158,7 @@ export interface GbpStore {
   revokeGrants(tenantSlug: string, classes: readonly GbpGrantClass[], at: Date): Promise<void>;
   logAction(row: Omit<ActionLogRow, "id" | "notifiedAt">): Promise<ActionLogRow>;
   actions(tenantSlug: string): Promise<ActionLogRow[]>;
-  /** Replaces the cached reviews for one connection. */
+  /** Replaces the cached reviews for one live connection. A revoked connection is left empty. */
   replaceReviews(connectionId: string, rows: readonly CachedReview[]): Promise<void>;
   reviews(connectionId: string): Promise<CachedReview[]>;
   /** INV-6: deletes every cached review fetched before `cutoff`, and nulls every snapshot fetched before it. Returns the count of reviews removed. */
@@ -265,6 +265,8 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       return [...connections.values()].find((c) => c.ref.locationId === locationId && !c.revokedAt) ?? null;
     },
     async markSynced(id, at, snapshot) {
+      // A revoked row takes no snapshot: nothing comes back after disconnect cleared it (compliance finding 10).
+      if (connections.get(id)?.revokedAt) return;
       update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
     },
     async revokeConnection(id, at) {
@@ -295,6 +297,9 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       return log.filter((r) => r.tenantSlug === tenantSlug);
     },
     async replaceReviews(id, rows) {
+      // Same rule as markSynced: no cache for a revoked or unknown connection.
+      const row = connections.get(id);
+      if (!row || row.revokedAt) return;
       cache.set(id, [...rows]);
     },
     async reviews(id) {
