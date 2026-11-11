@@ -155,6 +155,13 @@ function isLeadPath(pathname: string): boolean {
   return pathname === LEAD_PATH || pathname.startsWith(`${LEAD_PATH}/`);
 }
 
+/** The cart's endpoint (issue #176): tenant hosts only, behind the same gate as the pages. Equal to `CART_PATH`. */
+export const CART_POST_PATH = "/_cart";
+
+function isCartPath(pathname: string): boolean {
+  return pathname === CART_POST_PATH || pathname.startsWith(`${CART_POST_PATH}/`);
+}
+
 function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
 }
@@ -268,6 +275,8 @@ function controlHost(url: URL, host: string): NextResponse {
   if (isMediaPath(url.pathname)) return refuse(false);
   // The quote form posts to its own tenant host only (ADR-0028, LF6).
   if (isLeadPath(url.pathname)) return refuse(false);
+  // Issue #176: the cart posts to its own tenant host only.
+  if (isCartPath(url.pathname)) return refuse(false);
   if (isControlPublicAsset(url.pathname) || url.pathname === PRODUCT_OG_IMAGE_PATH) {
     // A `public/` file (the logo, the marketing shots, icons), or the share
     // image: served as it is. Control host only; a tenant host never reaches

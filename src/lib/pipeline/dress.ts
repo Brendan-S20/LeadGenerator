@@ -164,6 +164,7 @@ const PACK_GENERIC_TYPE: Record<PackId, string> = {
   auto_marine: "LocalBusiness",
   professional_b2b: "ProfessionalService",
   medical_dental: "MedicalBusiness",
+  apparel_print: "Store",
 };
 
 /**

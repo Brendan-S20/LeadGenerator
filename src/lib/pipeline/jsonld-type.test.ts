@@ -93,6 +93,7 @@ describe("INV-9: a subtype only when business_facts names the trade", () => {
       auto_marine: "LocalBusiness",
       professional_b2b: "ProfessionalService",
       medical_dental: "MedicalBusiness",
+      apparel_print: "Store",
     });
   });
 

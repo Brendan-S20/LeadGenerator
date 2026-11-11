@@ -6,7 +6,7 @@ import { requestSite } from "@/app/_lib/sites/generate";
 import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_lib/sites/pages";
 import { defaultEligibilityDeps, surfaceOf } from "@/app/_lib/leads/eligibility";
 import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
-import { TENANT_SITE_CSP } from "../csp";
+import { SHOP_FORM_CSP, TENANT_SITE_CSP } from "../csp";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
@@ -24,6 +24,8 @@ import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGallery } from "@/app/_lib/owner-gallery/serve";
 import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-service/landing";
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
+import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
+import { serveShopPage, serveWithShop, shopSitemap } from "@/app/_lib/shop/storefront-serve";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -141,6 +143,8 @@ export async function GET(
 
   const legal = await legalPage(req, slug, activePath, outcome.pages["/"]);
   if (legal !== undefined) return legal;
+  const shop = await shopPageResponse(req, slug, activePath, outcome.pages["/"]);
+  if (shop !== undefined) return shop;
   // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
   const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
@@ -158,7 +162,8 @@ export async function GET(
   // Issue #66: the owner's before and after gallery, the same way (ADR-0040).
   // Issue #11: a Command tenant's tracking number in place of the owner's, per response and never stored.
   const tracked = await serveWithTrackingNumber(served.html, slug);
-  return htmlResponse(await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), 200, {
+  // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
+  return htmlResponse(await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -205,6 +210,12 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   const legal = await legalPage(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
   if (legal !== undefined) return legal;
+  const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
+  if (shop !== undefined) return shop;
+  if (activePath === "/sitemap.xml") {
+    const sitemap = await sitemapResponse(slug, read.site.pages);
+    if (sitemap !== undefined) return sitemap;
+  }
   // Issue #70: a landing page is noindex whatever PUBLIC_SITES_INDEXABLE says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
   const page = read.site.pages[activePath] ?? landing ?? undefined;
@@ -214,7 +225,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
   const noticed = (await servesAsOutreach(slug)) ? withOutreachNotice(served.html, read.site.record.facts.displayName, slug) : served.html;
-  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(noticed, slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
 
@@ -224,11 +235,56 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
   const legal = await legalPage(req, slug, activePath, read.site.pages["/"], false);
   if (legal !== undefined) return legal;
+  const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], false);
+  if (shop !== undefined) return shop;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
+}
+
+/**
+ * Issue #176: a shop page (`/shop`, a category, a product, `/cart`), built per
+ * request from the live catalog inside the home page's chrome, or undefined
+ * when the path is not a shop path or the shop does not serve for this tenant
+ * (SHOP_ENABLED off, no catalog store, no visible product), so the caller
+ * carries on exactly as before. The CSP keeps `script-src 'none'` on every
+ * answer; only a page with a cart form gets `form-action 'self'`. The cart
+ * page is never indexable. `indexable` undefined is the preview branch, whose
+ * home already carries the preview's robots meta.
+ */
+async function shopPageResponse(req: NextRequest, slug: string, activePath: string, home: string | undefined, indexable?: boolean): Promise<NextResponse | undefined> {
+  if (home === undefined) return undefined;
+  const shop = await serveShopPage(slug, activePath, home, {
+    cookie: req.cookies.get(CART_COOKIE)?.value ?? null,
+    notice: req.nextUrl.searchParams.get("cart"),
+  });
+  if (shop === null) return undefined;
+  if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
+  if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  const html = await serveWithOfferBanner(withTermsLink(shop.html, slug), slug);
+  const policy = { csp: shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
+  if (indexable === undefined) return htmlResponse(html, 200, policy);
+  const index = indexable && activePath !== CART_PAGE_PATH;
+  return htmlResponse(withRobotsMeta(html, index), 200, policy, index);
+}
+
+/** Issue #176: a published tenant's `/sitemap.xml` with the shop on, its pages and the shop's. */
+async function sitemapResponse(slug: string, pages: Readonly<Record<string, string>>): Promise<NextResponse | undefined> {
+  const home = pages["/"];
+  if (home === undefined) return undefined;
+  let xml: string | null;
+  try {
+    xml = await shopSitemap(slug, home, Object.keys(pages));
+  } catch {
+    return htmlResponse(retryLaterPageHtml(), 503);
+  }
+  if (xml === null) return undefined;
+  return new NextResponse(xml, {
+    status: 200,
+    headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "no-store, private", "x-content-type-options": "nosniff" },
+  });
 }
 
 /**

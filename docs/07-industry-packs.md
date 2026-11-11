@@ -23,7 +23,7 @@ A pack is not a skin. It carries eight things:
 
 ---
 
-## The six
+## The seven
 
 | Pack | Core fear | Dominant action | Non-negotiable |
 |---|---|---|---|
@@ -33,6 +33,7 @@ A pack is not a skin. It carries eight things:
 | **auto_marine** | Sold repairs I do not need | Book appointment | Specialties, named techs, approval policy, diagnostic fee |
 | **professional_b2b** | Out of their depth, unaffordable | Consultation (free only when the record says so) | Practitioner bios, fee structure, jurisdiction disclaimers |
 | **medical_dental** | Pain, cost, wrong insurance | Request appointment | Insurance accepted, team, office interior, new patient info |
+| **apparel_print** | Late, wrong size, logo printed badly | Shop online | The shop's own products, custom orders, hours for pickup |
 
 ### trades_emergency
 Split out from replacement because the buyer is in a different state entirely. Repair and
@@ -131,6 +132,15 @@ Dental sits below the healthcare median at 4.3 percent conversion while mobile d
 times the traffic of desktop. **[M]** That gap is a measurable opportunity, not a mystery.
 
 ---
+
+### apparel_print
+Issue #176, Shop 3 of 8. The one pack whose site sells online, so the home page leads with the
+shop's own products, not a phone number: hero, the catalog band (filled per request from the live
+catalog, never from model copy), custom orders, about, reviews, FAQ, close. The primary action is
+"Shop Now". No quote form until custom order intake ships (#178). Hours are required because local
+pickup and custom order drop-off are how most of these shops hand over an order. The rules and the
+evidence behind the section order are held loosely **[I]**: no teardown of apparel shops exists yet,
+and one belongs in docs/10 before this pack is sold. Storefront and cart: ADR-0054.
 
 ## The quote request form (ADR-0028, ruling ll1 LF1 to LF10)
 
