@@ -4,6 +4,8 @@ import { hasDialablePhone, publishOutreach, type OutreachOutcome } from "@/app/_
 import { readPublishable } from "@/app/_lib/publish/pages";
 import { OPERATOR_UNPUBLISH_CAUSES, publishSite, unpublishTenant, type OperatorUnpublishCause, type PublishOutcome, type UnpublishOutcome } from "@/app/_lib/publish/publish";
 import { takedownStore } from "@/app/_lib/takedown/store";
+import { approveIndexing, revokeIndexing, type IndexApproveOutcome, type IndexRevokeOutcome, type IndexRevokeReason } from "@/app/_lib/indexing/approve";
+import { isIndexApprover } from "@/app/_lib/indexing/approver";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
@@ -38,16 +40,38 @@ import { recordOpsAudit, withAuditFlag } from "./write-audit";
  *                 goes back behind the share token. A take-down request
  *                 honored this way closes the slug's open requests.
  *
+ *   approve_indexing  Issue #41, ADR-0055: Brendan's per-site index
+ *                 approval, `approveIndexing`. Only the configured approver
+ *                 (`isIndexApprover`, Brendan's operator id) reaches it; any
+ *                 other write operator gets the ops 404 before the body is
+ *                 read further. Typed-slug confirm, since it changes what
+ *                 search engines see. Refused unless the site is live, its
+ *                 pages exist and the QA gate passes.
+ *
+ *   revoke_indexing  One click, no typed confirm, open to every write
+ *                 operator: `revokeIndexing` with the reason `operator`, and
+ *                 the public host is noindex on its next request. A Take
+ *                 offline also revokes, inside `unpublishTenant`, with its
+ *                 cause as the reason, so a site that comes back later is
+ *                 noindex until Brendan approves it again.
+ *
  * One `ops_audit` row per publish attempt that reached the publish step
- * (published or refused, since a refusal writes its own ledger row) and per
- * site taken offline. A typed-slug mismatch, a bad body and a site that was
- * not live write nothing and record nothing.
+ * (published or refused, since a refusal writes its own ledger row), per
+ * site taken offline, and per index approve and revoke (the audit row the
+ * spec asks for: who, when, action and the page list; the 0057 ledger holds
+ * the same). A typed-slug mismatch, a bad body and a site that was not live
+ * write nothing and record nothing.
  */
 
-export const PUBLISH_WRITE_ACTIONS = ["publish", "take_offline"] as const;
+export const PUBLISH_WRITE_ACTIONS = ["publish", "take_offline", "approve_indexing", "revoke_indexing"] as const;
 export type PublishWriteAction = (typeof PUBLISH_WRITE_ACTIONS)[number];
 
-export const PUBLISH_AUDIT = { publish: "site.publish", takeOffline: "site.take_offline" } as const;
+export const PUBLISH_AUDIT = {
+  publish: "site.publish",
+  takeOffline: "site.take_offline",
+  indexApprove: "site.index_approve",
+  indexRevoke: "site.index_revoke",
+} as const;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const MAX_BODY_BYTES = 4096;
@@ -58,9 +82,14 @@ export interface PublishWriteDeps {
   readonly owner: (slug: string, actor: string) => Promise<PublishOutcome>;
   /** Whether the publishable record has a dialable phone (#54), for the owner's path. */
   readonly ownerPhone: (slug: string) => Promise<boolean>;
-  readonly unpublish: (slug: string, cause: OperatorUnpublishCause, actor: string) => Promise<UnpublishOutcome>;
+  readonly unpublish: (slug: string, cause: OperatorUnpublishCause, actor: string, onIndexRevoke?: (outcome: IndexRevokeOutcome) => void) => Promise<UnpublishOutcome>;
   /** Closes the slug's open take-down requests; returns how many. */
   readonly closeRequests: (slug: string, resolvedBy: string, at: Date) => Promise<number>;
+  /** Issue #41: Brendan's index approval and its revoke. */
+  readonly approveIndex: (slug: string, actor: string) => Promise<IndexApproveOutcome>;
+  readonly revokeIndex: (slug: string, actor: string, reason: IndexRevokeReason) => Promise<IndexRevokeOutcome>;
+  /** Omitted, `isIndexApprover` over `OPS_INDEX_APPROVER_ID`. */
+  readonly approver?: (operatorId: string) => boolean;
   readonly now?: () => Date;
 }
 
@@ -72,8 +101,10 @@ export const defaultPublishWriteDeps: PublishWriteDeps = {
     const read = await readPublishable(slug);
     return read.ok && hasDialablePhone(read.site.record.facts.phone);
   },
-  unpublish: (slug, cause, actor) => unpublishTenant(slug, cause, actor),
+  unpublish: (slug, cause, actor, onIndexRevoke) => unpublishTenant(slug, cause, actor, onIndexRevoke ? { onIndexRevoke } : {}),
   closeRequests: (slug, resolvedBy, at) => takedownStore().resolveOpenForTenant(slug, { resolution: "taken_offline", resolvedBy, at }),
+  approveIndex: (slug, actor) => approveIndexing(slug, actor),
+  revokeIndex: (slug, actor, reason) => revokeIndexing(slug, actor, reason),
 };
 
 /** The standard ops refusal: a 404, never a 405 or a 401, per ADR-0008. */
@@ -132,6 +163,14 @@ export async function applyPublishWrite(req: NextRequest, gate: ResolvedOpsSessi
     return takeOffline(req, slug, cause, gate, deps);
   }
 
+  if (action === "revoke_indexing") return revokeIndex(req, slug, gate, deps);
+  if (action === "approve_indexing") {
+    // Brendan only (ADR-0055 decision 1). The same 404 as every other refusal.
+    if (!(deps.approver ?? isIndexApprover)(gate.operator.id)) return publishWriteRefusal();
+    if (body.get("typedSlug") !== slug) return seeOther(req, `/ops/indexing/${slug}?idx=confirm_mismatch`);
+    return approveIndex(req, slug, gate, deps);
+  }
+
   if (body.get("typedSlug") !== slug) return seeOther(req, `${base}?pub=confirm_mismatch`);
   return publish(req, slug, gate, deps);
 }
@@ -168,7 +207,13 @@ async function publish(req: NextRequest, slug: string, gate: ResolvedOpsSession,
 async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpublishCause, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {
   const base = `/ops/prospects/${slug}`;
   const actor = `operator:${gate.operator.id}`;
-  const outcome = await deps.unpublish(slug, cause, actor);
+  // Issue #41: `unpublishTenant` revokes the index approval with this cause and
+  // reports how it went, so the audit row below says so (`not_run` means the
+  // unpublish never reached it).
+  let indexRevoked: IndexRevokeOutcome | "not_run" = "not_run";
+  const outcome = await deps.unpublish(slug, cause, actor, (o) => {
+    indexRevoked = o;
+  });
   if (outcome === "not_live") return seeOther(req, `${base}?pub=not_live`);
   if (outcome === "failed") return seeOther(req, `${base}?pub=offline_failed`);
 
@@ -185,8 +230,34 @@ async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpubl
     operatorId: gate.operator.id,
     action: PUBLISH_AUDIT.takeOffline,
     target: slug,
-    detail: { slug, cause, outcome, requestsClosed },
+    detail: { slug, cause, outcome, requestsClosed, indexRevoked },
   });
   const closed = requestsClosed === "failed" ? "&requests=failed" : "";
   return seeOther(req, withAuditFlag(`${base}?pub=offline_${cause}${closed}`, audited));
+}
+
+async function approveIndex(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {
+  const base = `/ops/indexing/${slug}`;
+  const actor = `operator:${gate.operator.id}`;
+  const outcome = await deps.approveIndex(slug, actor);
+  const detail = outcome.ok
+    ? { slug, action: "approve", outcome: "approved", paths: outcome.paths, at: outcome.at }
+    : { slug, action: "approve", outcome: "refused", reason: outcome.reason, rules: outcome.rules };
+  const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: PUBLISH_AUDIT.indexApprove, target: slug, detail });
+  const result = outcome.ok ? "approved" : `refused_${outcome.reason}`;
+  return seeOther(req, withAuditFlag(`${base}?idx=${result}`, audited));
+}
+
+async function revokeIndex(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {
+  const base = `/ops/indexing/${slug}`;
+  const actor = `operator:${gate.operator.id}`;
+  const outcome = await deps.revokeIndex(slug, actor, "operator");
+  if (outcome === "not_approved") return seeOther(req, `${base}?idx=not_approved`);
+  const audited = await recordOpsAudit({
+    operatorId: gate.operator.id,
+    action: PUBLISH_AUDIT.indexRevoke,
+    target: slug,
+    detail: { slug, action: "revoke", outcome, reason: "operator" },
+  });
+  return seeOther(req, withAuditFlag(`${base}?idx=${outcome === "revoked" ? "revoked" : "revoke_failed"}`, audited));
 }

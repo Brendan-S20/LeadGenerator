@@ -14,6 +14,8 @@ import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
 import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-requests";
+import { takedownsOverdueGroup } from "./takedowns";
+import type { TakedownRequestRow } from "@/lib/providers/db";
 import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
 import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
@@ -125,6 +127,11 @@ export interface NeedsAttentionView {
    * (issue #63). Always set by `collectDashboard`; optional for hand-built views.
    */
   readonly changeRequestsDue?: AttentionGroup;
+  /**
+   * Issue #41: open take-down requests past the 1 business day the prospect
+   * notice promises. Always set by `collectDashboard`; optional for hand-built views.
+   */
+  readonly takedownsOverdue?: AttentionGroup;
   /** The sum of the groups' row counts, for the tile and heading. */
   readonly total: number;
 }
@@ -186,6 +193,8 @@ export interface DashboardDeps {
   readonly factCorrectionsFor?: ((slug: string) => Promise<readonly FactCorrectionRecord[]>) | null;
   /** Open change requests with due dates (issue #63). Defaults to the /ops queue's read. */
   readonly changeRequestsOpen?: (now: Date) => Promise<readonly OpsChangeRequestRow[]>;
+  /** Every take-down request (issue #41). Defaults to the /ops/takedowns read. */
+  readonly takedowns?: () => Promise<readonly TakedownRequestRow[]>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -664,6 +673,8 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
 
   const changeRequestsDue = await changeRequestsDueGroup(now, deps.changeRequestsOpen ?? ((at) => listOpenChangeRequests({ now: at })));
 
+  const takedownsOverdue = await takedownsOverdueGroup(now, deps.takedowns);
+
   const groups = [
     stockPendingGroup,
     ownerPendingGroup,
@@ -675,6 +686,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     factCorrections,
     noPhone,
     changeRequestsDue,
+    takedownsOverdue,
     unnotified,
   ];
   const needsAttention: NeedsAttentionView = {
@@ -688,6 +700,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     factCorrections,
     noPhone,
     changeRequestsDue,
+    takedownsOverdue,
     unnotified,
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };
