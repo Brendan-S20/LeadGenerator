@@ -32,7 +32,7 @@ export const POST_STATUSES = ["drafted", "approved", "publishing", "published", 
 export type PostStatus = (typeof POST_STATUSES)[number];
 
 /** Why a post failed, as identifiers. Meta's and Google's own text is never kept. */
-export const POST_FAILURES = ["reconnect_needed", "rejected", "unavailable", "rate_limited", "not_connected", "no_consent", "checks", "unrecorded"] as const;
+export const POST_FAILURES = ["reconnect_needed", "rejected", "unavailable", "rate_limited", "not_connected", "no_consent", "checks", "unrecorded", "uncertain"] as const;
 export type PostFailure = (typeof POST_FAILURES)[number];
 
 export type PostActor = { readonly kind: "owner"; readonly userId: string } | { readonly kind: "system" };
@@ -65,6 +65,14 @@ export interface SocialPost {
   readonly externalId: string | null;
   readonly externalUrl: string | null;
   readonly actionLogId: string | null;
+  /**
+   * The idempotency key of the send in flight or last tried: post, channel
+   * and the approved hash. Saved with `sendStartedAt` before the outside
+   * call, so a later attempt on the same key knows a send may already have
+   * gone out and looks for it first instead of posting twice.
+   */
+  readonly publishKey: string | null;
+  readonly sendStartedAt: Date | null;
   readonly publishedAt: Date | null;
   readonly skippedAt: Date | null;
   readonly createdAt: Date;
@@ -129,6 +137,8 @@ export function newDraft(input: NewPostInput, now: Date): SocialPost {
     externalId: null,
     externalUrl: null,
     actionLogId: null,
+    publishKey: null,
+    sendStartedAt: null,
     publishedAt: null,
     skippedAt: null,
     createdAt: now,
@@ -192,6 +202,16 @@ export function assertPublishable(post: SocialPost, ctx: PostCheckContext): void
 /** Due when approved and its scheduled time, if any, has come. */
 export function postDue(post: SocialPost, now: Date): boolean {
   return post.status === "approved" && (post.scheduledFor === null || post.scheduledFor.getTime() <= now.getTime());
+}
+
+/** One key per post, channel and approved text: a new approval is a new key. */
+export function publishKeyOf(post: Pick<SocialPost, "id" | "channel" | "approvedHash">): string {
+  return `${post.id}:${post.channel}:${post.approvedHash ?? ""}`;
+}
+
+/** True when an earlier attempt on this exact key started a send whose outcome we never learned. */
+export function sendMayHaveGone(post: SocialPost): boolean {
+  return post.sendStartedAt !== null && post.publishKey === publishKeyOf(post);
 }
 
 /** The publishing job takes the post. */

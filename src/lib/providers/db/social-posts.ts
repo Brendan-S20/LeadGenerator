@@ -40,6 +40,8 @@ export interface SocialPostsStore {
   save(post: SocialPost): Promise<void>;
   /** The tenant's posts, newest first. */
   list(tenantSlug: string): Promise<SocialPost[]>;
+  /** Every tenant's posts still in `publishing` whose last change is before `before`: a run that died mid-send. */
+  stuckPublishing(before: Date): Promise<SocialPost[]>;
 
   postingMode(tenantSlug: string): Promise<PostingModeState>;
   /** Writes the mode and its audit row in one step. Returns null, writing nothing, when the mode is already `mode`. */
@@ -89,6 +91,9 @@ export function memorySocialPostsStore(): SocialPostsStore {
     },
     async list(slug) {
       return [...posts.values()].filter((p) => p.tenantSlug === slug).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).map(copy);
+    },
+    async stuckPublishing(before) {
+      return [...posts.values()].filter((p) => p.status === "publishing" && p.updatedAt.getTime() < before.getTime()).map(copy);
     },
     async postingMode(slug) {
       return modes.get(slug) ?? DEFAULT_POSTING_MODE_STATE;

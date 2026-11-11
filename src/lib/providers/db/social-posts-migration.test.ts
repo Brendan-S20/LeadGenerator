@@ -53,6 +53,8 @@ describe("0060_social_posts_and_blog.sql", () => {
     expect(CODE).toMatch(/approval_kind is null and approved_by is null and approved_at is null and approved_hash is null/);
     expect(CODE).toMatch(/status <> 'published' or \(action_log_id is not null and external_id is not null\)/);
     expect(CODE).toMatch(/action_log_id\s+uuid references action_log \(id\)/);
+    expect(CODE).toMatch(/publish_key\s+text check/);
+    expect(CODE).toMatch(/send_started_at\s+timestamptz/);
     expect(CODE).toMatch(/constraint social_posts_once unique \(tenant_id, channel, source, source_id, source_version\)/);
   });
 

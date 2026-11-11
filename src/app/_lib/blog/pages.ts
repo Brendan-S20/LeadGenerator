@@ -91,14 +91,15 @@ export function withBlogNavLink(html: string, current: boolean): string {
 }
 
 /** A blog page inside the home page's header, footer and theme. Null when the home page is not one we can wrap. */
-export function blogDocument(home: string, page: BlogPage): string | null {
+export function blogDocument(home: string, page: BlogPage, origin?: string): string | null {
   const open = home.indexOf(MAIN_OPEN);
   const close = home.indexOf("</main>", open);
   if (open === -1 || close === -1 || !home.includes("</head>") || !/<title>[\s\S]*?<\/title>/.test(home)) return null;
   let out = `${home.slice(0, open)}${MAIN_OPEN}\n${page.main}\n</main>${home.slice(close + "</main>".length)}`;
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`);
   out = out.replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(page.description)}">`);
-  out = out.replace(/<link rel="canonical" href="([^"]*)">/, (_w, href: string) => `<link rel="canonical" href="${href.replace(/\/$/, "")}${page.path}">`);
+  // The canonical is the caller's origin when it decided one (a verified custom domain, #185), else the home page's own.
+  out = out.replace(/<link rel="canonical" href="([^"]*)">/, (_w, href: string) => `<link rel="canonical" href="${(origin ? esc(origin) : href).replace(/\/$/, "")}${page.path}">`);
   out = out.replace(/\n?<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
   out = out.replace(/\n?<aside class="ownerblock"[\s\S]*?<\/aside>/, "");
   out = withBlogNavLink(out, true);

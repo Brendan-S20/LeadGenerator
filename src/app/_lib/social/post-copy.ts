@@ -109,6 +109,7 @@ export const POST_FAILURE_LINES: Readonly<Record<PostFailure, string>> = {
   no_consent: "Posting is turned off. Allow posting, then try again.",
   checks: "The post no longer passes a check. Edit it and approve it again.",
   unrecorded: "This post may have gone out, but our record of it did not save. We are checking it. Please don't post it again.",
+  uncertain: "This post may have gone out. Check the account before you post it again. If it isn't there, edit the post and approve it again.",
 };
 
 /** Failures the owner may retry as is. `unrecorded` never: it may already be live. */

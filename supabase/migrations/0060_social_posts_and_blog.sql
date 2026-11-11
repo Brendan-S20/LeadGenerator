@@ -143,11 +143,15 @@ create table social_posts (
   approved_at       timestamptz,
   approved_hash     text check (approved_hash is null or approved_hash ~ '^[0-9a-f]{64}$'),
   attempts          int not null default 0 check (attempts >= 0),
-  failure           text check (failure is null or failure in ('reconnect_needed', 'rejected', 'unavailable', 'rate_limited', 'not_connected', 'no_consent', 'checks', 'unrecorded')),
+  failure           text check (failure is null or failure in ('reconnect_needed', 'rejected', 'unavailable', 'rate_limited', 'not_connected', 'no_consent', 'checks', 'unrecorded', 'uncertain')),
   failed_at         timestamptz,
   external_id       text check (external_id is null or length(external_id) <= 200),
   external_url      text check (external_url is null or (external_url ~ '^https://' and length(external_url) <= 2048)),
   action_log_id     uuid references action_log (id),
+  -- Idempotency: the key of the send in flight (post, channel, approved hash) and when it started.
+  -- A later attempt on the same key asks the channel first and never posts twice.
+  publish_key       text check (publish_key is null or length(publish_key) <= 200),
+  send_started_at   timestamptz,
   published_at      timestamptz,
   skipped_at        timestamptz,
   created_at        timestamptz not null default now(),
@@ -170,6 +174,8 @@ create table social_posts (
 
 create index social_posts_tenant_idx on social_posts (tenant_id, created_at desc);
 create index social_posts_due_idx on social_posts (scheduled_for) where status = 'approved';
+-- The stuck sweep: posts left in publishing by a run that died mid-send.
+create index social_posts_publishing_idx on social_posts (updated_at) where status = 'publishing';
 
 comment on table social_posts is
   'Issue #180: one draft per channel per source, its approval (owner, or the auto-post mode change row), and its outcome. Service role only.';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { composerView, createDrafts, ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode } from "./posts";
 import { RETRYABLE_FAILURES, POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_WORDING } from "./post-copy";
-import { runSocialPublishing } from "./publisher";
+import { recoverStuckPosts, runSocialPublishing, STUCK_AFTER_MS } from "./publisher";
 import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
 import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
 import { socialStatusOf } from "@/lib/providers/db/social-connections";
@@ -327,3 +327,92 @@ describe("the owner's acts are scoped to their tenant", () => {
     expect(KEY).toHaveLength(32);
   });
 });
+
+describe("no stuck posts, no double posts (Product's review on PR #189)", () => {
+  async function approvedFacebook(opts: Parameters<typeof postsHarness>[0] = { google: false, instagram: false }) {
+    const h = await postsHarness(opts);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [p] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: p!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    return { h, id: p!.id };
+  }
+
+  it("a send whose answer is lost is not posted again: the retry finds it on the Page and records it once", async () => {
+    const { h, id } = await approvedFacebook();
+    h.meta.loseNextAnswer();
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ retrying: 1 });
+    expect(h.meta.posts).toHaveLength(1);
+    const pending = (await h.posts.get(SLUG, id))!;
+    expect(pending.publishKey).toBe(`${id}:facebook:${pending.approvedHash}`);
+    expect(pending.sendStartedAt).not.toBeNull();
+    h.advance(3 * 60_000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+    expect(h.meta.posts).toHaveLength(1);
+    expect(h.meta.calls.filter((c) => c === "publishPagePost")).toHaveLength(1);
+    expect(h.meta.calls).toContain("findPagePost");
+    const done = (await h.posts.get(SLUG, id))!;
+    expect(done).toMatchObject({ status: "published", externalId: h.meta.posts[0]!.id });
+    expect((await h.gbp.actions(SLUG)).filter((a) => a.class === "posts")).toHaveLength(1);
+  });
+
+  it("a retry whose earlier send did not go out asks first, finds nothing, and posts once", async () => {
+    const { h, id } = await approvedFacebook();
+    h.meta.failNext("unavailable");
+    await runSocialPublishing(h.publisher);
+    h.advance(3 * 60_000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+    expect(h.meta.calls.filter((c) => c === "findPagePost")).toHaveLength(1);
+    expect(h.meta.posts).toHaveLength(1);
+    expect((await h.posts.get(SLUG, id))!.status).toBe("published");
+  });
+
+  it("a throttle is an answer: the retry sends without asking", async () => {
+    const { h } = await approvedFacebook();
+    h.meta.failNext("rate_limited");
+    await runSocialPublishing(h.publisher);
+    h.advance(3 * 60_000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+    expect(h.meta.calls).not.toContain("findPagePost");
+  });
+
+  it("Google cannot be asked, so an uncertain Google send fails as uncertain, is never retried, and has no retry button", async () => {
+    const { h, id } = await approvedFacebook({ facebook: false, instagram: false });
+    h.google.failNext("unavailable");
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ retrying: 1 });
+    h.advance(3 * 60_000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ failed: 1 });
+    expect((await h.posts.get(SLUG, id))!).toMatchObject({ status: "failed", failure: "uncertain" });
+    expect(RETRYABLE_FAILURES).not.toContain("uncertain");
+    expect(await ownerRetryPost(SLUG, { postId: id, userId: OWNER }, h.deps, RETRYABLE_FAILURES)).toEqual({ ok: false, code: "invalid" });
+    expect(h.google.writes.filter((w) => w.kind === "createPost")).toHaveLength(0);
+  });
+
+  it("a post stuck in Posting after a run died goes back to retry; the retry asks the Page first and posts once", async () => {
+    const { h, id } = await approvedFacebook();
+    // A run claims the job and dies mid-send: the post is left in publishing, its job running.
+    const [job] = await h.posts.claimDue(h.now(), 10);
+    const stuck = { ...(await h.posts.get(SLUG, id))!, status: "publishing" as const, attempts: 1, publishKey: `${id}:facebook:x`, sendStartedAt: h.now(), updatedAt: h.now() };
+    await h.posts.save({ ...stuck, publishKey: `${id}:facebook:${stuck.approvedHash}` });
+    expect(job!.status).toBe("running");
+    h.advance(STUCK_AFTER_MS - 1000);
+    expect(await recoverStuckPosts(h.posts, h.now(), () => {})).toBe(0);
+    h.advance(2000);
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 1 });
+    expect(h.meta.calls).toContain("findPagePost");
+    expect(h.meta.posts).toHaveLength(1);
+    expect((await h.posts.get(SLUG, id))!.status).toBe("published");
+  });
+
+  it("a stuck post with no tries left, or on Google, fails as uncertain and is raised", async () => {
+    const { h, id } = await approvedFacebook({ facebook: false, instagram: false });
+    await h.posts.claimDue(h.now(), 10);
+    const p = (await h.posts.get(SLUG, id))!;
+    await h.posts.save({ ...p, status: "publishing", publishKey: `${id}:google:${p.approvedHash}`, sendStartedAt: h.now() });
+    h.advance(STUCK_AFTER_MS + 1000);
+    const alerts: Record<string, string>[] = [];
+    expect(await recoverStuckPosts(h.posts, h.now(), (l) => alerts.push(l))).toBe(1);
+    expect((await h.posts.get(SLUG, id))!).toMatchObject({ status: "failed", failure: "uncertain" });
+    expect(alerts).toEqual([{ event: "social.post.uncertain", tenantSlug: SLUG, postId: id, channel: "google" }]);
+  });
+});
+

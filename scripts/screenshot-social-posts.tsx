@@ -97,16 +97,31 @@ async function main(): Promise<void> {
     docs.push({ name, html: doc(`Composer ${name}`, body), tenant: false });
   };
 
-  // 1. Drafts waiting: a product with no photo (Instagram blocked), posting not yet allowed.
+  // 1. Drafts waiting: a product with no photo (Instagram blocked), posting not yet allowed,
+  //    and the refusal the Allow posting button gives while the wording is a draft.
   const a = await postsHarness({ consent: false });
   await onProductCreated(SLUG, { ...PRODUCT, photos: [] }, a.deps);
-  await composer("composer-drafts", a);
+  await composer("composer-drafts", a, ["copy_not_approved"]);
+
+  // 1b. An offer tied to a review: the incentive rule blocks it (INV-4), shown on the draft and in the message.
+  const i = await postsHarness({ google: false, instagram: false });
+  await onOfferSaved(SLUG, { offerText: "10% off when you leave us a Google review", terms: "", endsOn: "2026-12-24" }, i.deps);
+  // and a Facebook post that failed because the Page took its permission back: failed, with the reason and Try again.
+  await onProductCreated(SLUG, PRODUCT, i.deps);
+  const fbProduct = (await i.posts.list(SLUG)).find((r) => r.source === "product")!;
+  await ownerApprovePost(SLUG, { postId: fbProduct.id, userId: OWNER, scheduledFor: null }, i.deps);
+  i.meta.revokePage("100200300400500");
+  await runSocialPublishing(i.publisher);
+  await composer("composer-incentive", i, ["checks", "incentive"]);
 
   // 2. Approve-first with history: posted, failed with retry, scheduled, a refusal message.
   const b = await postsHarness();
   await onProductCreated(SLUG, PRODUCT, b.deps);
   for (const r of await b.posts.list(SLUG)) await ownerApprovePost(SLUG, { postId: r.id, userId: OWNER, scheduledFor: null }, b.deps);
-  b.google.failNext("unauthorized");
+  // Google's answer is lost: the retry cannot ask Google, so the post shows as uncertain, with no retry button.
+  b.google.failNext("unavailable");
+  await runSocialPublishing(b.publisher);
+  b.advance(3 * 60_000);
   await runSocialPublishing(b.publisher);
   await syncServiceDrafts(SLUG, facts(), true, b.deps);
   await syncServiceDrafts(SLUG, { services: [...facts().services, { name: "Sump pump install" }] }, true, b.deps);

@@ -62,6 +62,14 @@ export interface MetaProvider {
    * without an image, so `photoUrl` is required.
    */
   publishInstagramPhoto(args: { pageToken: string; igAccountId: string; caption: string; photoUrl: string }): Promise<MetaPublished>;
+  /**
+   * The Page's own post with exactly this text, published at or after
+   * `since`, or null. Meta takes no idempotency key, so a retry after a send
+   * whose outcome was lost asks this first and never posts twice.
+   */
+  findPagePost(args: { pageToken: string; pageId: string; message: string; since: Date }): Promise<MetaPublished | null>;
+  /** The Instagram account's post with exactly this caption, at or after `since`, or null. */
+  findInstagramPost(args: { pageToken: string; igAccountId: string; caption: string; since: Date }): Promise<MetaPublished | null>;
 }
 
 /** What a publish returns: Meta's id for the new post, and its public address when Meta gives one. */
@@ -99,6 +107,19 @@ const Pages = z
 const PageSelf = z.object({ id: z.string() }).passthrough();
 const Created = z.object({ id: z.string().regex(/^[0-9_]{1,80}$/), post_id: z.string().regex(/^[0-9_]{1,80}$/).optional() }).passthrough();
 const Permalink = z.object({ permalink: z.string().url().optional() }).passthrough();
+const FeedPage = z
+  .object({ data: z.array(z.object({ id: z.string(), message: z.string().optional(), created_time: z.string().optional(), permalink_url: z.string().url().optional() }).passthrough()).default([]) })
+  .passthrough();
+const MediaPage = z
+  .object({ data: z.array(z.object({ id: z.string(), caption: z.string().optional(), timestamp: z.string().optional(), permalink: z.string().url().optional() }).passthrough()).default([]) })
+  .passthrough();
+/** Meta's created times ("2026-11-11T15:00:00+0000") as a Date, or null. */
+const metaTime = (t: string | undefined) => {
+  const at = t ? Date.parse(t.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) : NaN;
+  return Number.isNaN(at) ? null : at;
+};
+/** A minute of slack for the two clocks. */
+const SINCE_SLACK_MS = 60_000;
 
 /** Facebook's text limit is far above ours; these are the adapter's own ceilings, checked before any request. */
 export const META_MESSAGE_MAX = 5000;
@@ -237,6 +258,26 @@ export function httpMetaProvider(options: HttpMetaOptions): MetaProvider {
         url = null;
       }
       return { id: published.id, url };
+    },
+
+    async findPagePost(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.pageId)) throw new MetaError("invalid_request", "pageId must be numeric");
+      const since = Math.floor((args.since.getTime() - SINCE_SLACK_MS) / 1000);
+      const body = await call(`${META_GRAPH_BASE}/${args.pageId}/published_posts?fields=id,message,created_time,permalink_url&since=${since}&limit=25`, FeedPage, args.pageToken);
+      const want = args.message.trim();
+      const hit = body.data.find((p) => (p.message ?? "").trim() === want && (metaTime(p.created_time) ?? Infinity) >= since * 1000);
+      return hit ? { id: hit.id, url: hit.permalink_url ?? `https://www.facebook.com/${hit.id}` } : null;
+    },
+
+    async findInstagramPost(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.igAccountId)) throw new MetaError("invalid_request", "igAccountId must be numeric");
+      const since = args.since.getTime() - SINCE_SLACK_MS;
+      const body = await call(`${META_GRAPH_BASE}/${args.igAccountId}/media?fields=id,caption,timestamp,permalink&limit=25`, MediaPage, args.pageToken);
+      const want = args.caption.trim();
+      const hit = body.data.find((m) => (m.caption ?? "").trim() === want && (metaTime(m.timestamp) ?? -Infinity) >= since);
+      return hit ? { id: hit.id, url: hit.permalink ?? null } : null;
     },
   };
 }

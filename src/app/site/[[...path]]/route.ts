@@ -217,7 +217,12 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
   if (shop !== undefined) return shop;
-  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE);
+  // Issue #180 through issue #41's shape (#185): a blog page takes this site's
+  // index answer, the outreach notice of a prospect site, and the canonical
+  // origin, exactly as #185 passes them to the shop. When #185 lands, its
+  // `approved`, `notice` and `canonical.origin` replace these three.
+  const outreachNotice = await outreachDecorator(slug, read.site.record.facts.displayName);
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], PUBLIC_SITES_INDEXABLE, outreachNotice, canonicalOrigin(read.site.pages["/"] ?? "") ?? undefined);
   if (blog !== undefined) return blog;
   // Issue #176 review: the shop sitemap only for an indexable site, decided by
   // the same answer its pages get. A noindex site keeps today's 404.
@@ -285,15 +290,31 @@ async function shopPageResponse(req: NextRequest, slug: string, activePath: stri
  * Issue #180: a blog page (`/blog`, `/blog/<post>`), built per request from
  * the tenant's posts inside the home page's chrome, or undefined when the
  * path is not a blog path or no post shows, so the caller carries on as
- * before. No form, so the ordinary CSP.
+ * before. No form, so the ordinary CSP. On the published branch
+ * `indexable` is the site's index answer, `decorate` adds the outreach
+ * notice of a prospect site, and `origin` is the canonical origin: the
+ * parameters #185's `shopPageResponse` takes, so its per-site check
+ * (`siteIndexable`, `withProspectNotice`, the verified custom domain) drops
+ * straight in.
  */
-async function blogPageResponse(slug: string, activePath: string, home: string | undefined, indexable?: boolean): Promise<NextResponse | undefined> {
+async function outreachDecorator(slug: string, businessName: string): Promise<(html: string) => string> {
+  const outreach = await servesAsOutreach(slug);
+  return (html) => (outreach ? withOutreachNotice(html, businessName, slug) : html);
+}
+async function blogPageResponse(
+  slug: string,
+  activePath: string,
+  home: string | undefined,
+  indexable?: boolean,
+  decorate: (html: string) => string = (html) => html,
+  origin?: string,
+): Promise<NextResponse | undefined> {
   if (home === undefined) return undefined;
-  const blog = await serveBlogPage(slug, activePath, home);
+  const blog = await serveBlogPage(slug, activePath, home, undefined, origin);
   if (blog === null) return undefined;
   if (blog.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
-  const html = await serveWithOfferBanner(await serveWithShop(withTermsLink(blog.html, slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithShop(withTermsLink(decorate(blog.html), slug), slug), slug);
   if (indexable === undefined) return htmlResponse(html, 200);
   return htmlResponse(withRobotsMeta(html, indexable), 200, undefined, indexable);
 }

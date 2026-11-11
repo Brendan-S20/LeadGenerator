@@ -9,7 +9,10 @@ import { saveSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { INDEXABLE_HEADER } from "@/middleware";
-import { setBlogServeDepsForTests, blogSitemapPaths, type BlogServeDeps } from "@/app/_lib/blog/serve";
+import { setBlogServeDepsForTests, blogSitemapPaths, serveBlogPage, type BlogServeDeps } from "@/app/_lib/blog/serve";
+import { publishOutreach } from "@/app/_lib/publish/outreach";
+import { OUTREACH_NOTICE_COPY } from "@/app/_lib/publish/outreach-notice";
+import type { ProofFeed } from "@/lib/schemas/site";
 import { memoryBlogStore, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { GET } from "./route";
 
@@ -119,5 +122,34 @@ describe("the blog on a published host", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(await res.text()).toContain('<meta name="robots" content="noindex, nofollow">');
     expect((await GET(get(A, "/sitemap.xml", true), params("/sitemap.xml"))).status).toBe(404);
+  });
+});
+
+describe("the blog through the published branch's per-site answers (issue #41 shape, #185)", () => {
+  it("an outreach site's blog pages carry the take-down notice, noindex, like every other page of it", async () => {
+    process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
+    process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
+    await saveProspect({ slug: A, facts: vandenbergFacts(), proof: { reviews: [] } as ProofFeed });
+    expect((await GET(get(A, "/"), params("/"))).status).toBe(200);
+    expect(await publishOutreach(A, "operator:op1", { live: true, now: () => AT })).toMatchObject({ ok: true });
+    for (const path of ["/blog", `/blog/${post.slug}`]) {
+      const res = await GET(get(A, path, true), params(path));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+      const html = await res.text();
+      expect(html).toContain('<aside class="outreach-note"');
+      expect(html).toContain(`/takedown/${A}"`);
+      expect(html).toContain(OUTREACH_NOTICE_COPY.ask);
+    }
+    expect((await GET(get(A, "/sitemap.xml", true), params("/sitemap.xml"))).status).toBe(404);
+  });
+
+  it("takes the canonical origin the caller decides (a verified custom domain), for the canonical link and the BlogPosting url", async () => {
+    const home = await (await GET(get(A, "/"), params("/"))).text();
+    const r = await serveBlogPage(A, `/blog/${post.slug}`, home, deps(), "https://alpharoofing.example");
+    expect(r?.kind).toBe("page");
+    const html = r && r.kind === "page" ? r.html : "";
+    expect(html).toContain(`<link rel="canonical" href="https://alpharoofing.example/blog/${post.slug}">`);
+    expect(html).toContain(`"url":"https://alpharoofing.example/blog/${post.slug}"`);
   });
 });

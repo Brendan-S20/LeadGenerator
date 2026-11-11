@@ -99,3 +99,28 @@ describe("publishInstagramPhoto", () => {
     expect(seen).toHaveLength(0);
   });
 });
+
+describe("finding a post already up (the idempotency lookup)", () => {
+  const SINCE = new Date("2026-11-11T15:00:00Z");
+
+  it("findPagePost matches the exact text at or after the send, through the Authorization header", async () => {
+    const { meta, seen } = mock([
+      (s) =>
+        s.url.includes(`/${PAGE}/published_posts`)
+          ? { status: 200, body: { data: [{ id: `${PAGE}_1`, message: "Old post.", created_time: "2026-11-10T09:00:00+0000" }, { id: `${PAGE}_2`, message: "New in our shop.", created_time: "2026-11-11T15:00:05+0000", permalink_url: "https://www.facebook.com/p/2" }] } }
+          : undefined,
+    ]);
+    expect(await meta.findPagePost({ pageToken: PAGE_TOKEN, pageId: PAGE, message: "New in our shop.", since: SINCE })).toEqual({ id: `${PAGE}_2`, url: "https://www.facebook.com/p/2" });
+    expect(await meta.findPagePost({ pageToken: PAGE_TOKEN, pageId: PAGE, message: "Old post.", since: SINCE })).toBeNull();
+    expect(seen[0]!.method).toBe("GET");
+    expect(seen[0]!.auth).toBe(`Bearer ${PAGE_TOKEN}`);
+    expect(seen[0]!.url).not.toContain(PAGE_TOKEN);
+    expect(new URL(seen[0]!.url).searchParams.get("since")).toBe(String(Math.floor((SINCE.getTime() - 60_000) / 1000)));
+  });
+
+  it("findInstagramPost matches the exact caption at or after the send", async () => {
+    const { meta } = mock([(s) => (s.url.includes(`/${IG}/media?`) ? { status: 200, body: { data: [{ id: "9002", caption: "Hi", timestamp: "2026-11-11T15:00:09+0000", permalink: "https://www.instagram.com/p/abc/" }] } } : undefined)]);
+    expect(await meta.findInstagramPost({ pageToken: PAGE_TOKEN, igAccountId: IG, caption: "Hi", since: SINCE })).toEqual({ id: "9002", url: "https://www.instagram.com/p/abc/" });
+    expect(await meta.findInstagramPost({ pageToken: PAGE_TOKEN, igAccountId: IG, caption: "Hi", since: new Date("2026-11-12T00:00:00Z") })).toBeNull();
+  });
+});

@@ -49,7 +49,8 @@ async function showing(slug: string, deps: BlogServeDeps): Promise<{ posts: Blog
 
 export type BlogServe = { readonly kind: "page"; readonly html: string } | { readonly kind: "not_found" } | { readonly kind: "error" };
 
-export async function serveBlogPage(slug: string, path: string, home: string, deps: BlogServeDeps = depsOf()): Promise<BlogServe | null> {
+/** `origin` is the canonical origin the caller decided (#185's per-site check); absent, the home page's own. */
+export async function serveBlogPage(slug: string, path: string, home: string, deps: BlogServeDeps = depsOf(), canonical?: string): Promise<BlogServe | null> {
   const route = blogRouteOf(path);
   if (route === null) return null;
   let live: Awaited<ReturnType<typeof showing>>;
@@ -59,7 +60,7 @@ export async function serveBlogPage(slug: string, path: string, home: string, de
     return { kind: "error" };
   }
   if (live === null) return null;
-  const origin = canonicalOrigin(home);
+  const origin = canonical ?? canonicalOrigin(home);
   if (origin === null) return { kind: "not_found" };
   let page;
   if (route.kind === "list") page = blogListPage(live.name, live.posts);
@@ -68,7 +69,7 @@ export async function serveBlogPage(slug: string, path: string, home: string, de
     if (!post) return { kind: "not_found" };
     page = blogPostPage(live.name, origin, post);
   }
-  const html = blogDocument(home, page);
+  const html = blogDocument(home, page, origin);
   return html === null ? { kind: "not_found" } : { kind: "page", html };
 }
 

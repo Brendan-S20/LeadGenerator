@@ -98,3 +98,22 @@ Open, each blocking the `SOCIAL_POSTING_LIVE` flip:
 - **F8** Brendan's own line in the journal for decision 4.
 - **F9** the officer records the photo ruling in docs/03 once the wording is confirmed.
 - The wording itself stays `draft_pending_compliance` until the flip commit makes every sentence true.
+
+## Product review, 2026-11-11 (PR #189, review 5860853478)
+- **Blog through the per-site check.** On the published branch the blog takes the same three
+  answers #185 hands the shop: whether this site indexes, the notice decorator for a prospect
+  (outreach) site, and the canonical origin. #185 (`siteIndexable`, `withProspectNotice`,
+  `shopSitemapPathsFor`) was not on main when this landed, so the blog is built to that shape:
+  `blogPageResponse(slug, path, home, indexable, decorate, origin)` and
+  `blogSitemapPaths(slug)`. On today's main these get `PUBLIC_SITES_INDEXABLE`, the outreach
+  notice and the home page's canonical. When #185 lands, its `approved`, `notice` and
+  `canonical.origin` replace them, and `...await blogSitemapPaths(slug)` joins its one sitemap.
+- **Idempotency.** Each send has a key (post, channel, approved hash) saved with `sendStartedAt`
+  before the outside call. A later attempt on the same key first asks Meta whether the post is
+  up (`findPagePost`, `findInstagramPost`, exact text since the send). If it is there, the
+  attempt records it once; if not, it sends. A throttle clears the stamp, because Meta took
+  nothing. The Business Profile API gives no such lookup, so an uncertain Google send fails as
+  `uncertain` and is never retried by the job or the retry button.
+- **Stuck posts.** Each run first sweeps posts left in `publishing` for 15 minutes. With tries
+  left (Meta) a post goes back to a retry due now, protected by the lookup. With none left, or
+  on Google, it fails as `uncertain` and is raised.

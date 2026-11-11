@@ -6,7 +6,7 @@ import type { GbpProvider } from "@/lib/providers/types";
 import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } from "@/lib/providers/meta";
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
 import type { SocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
-import { claimPost, markPostFailed, markPostPublished, postDue, PostStateError, type PostFailure, type SocialPost } from "@/lib/social/post-state";
+import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
 import { unapproved, type PostDeps } from "./posts";
 import { socialPostingLive } from "./flag";
 
@@ -81,9 +81,24 @@ function channelErrorOf(error: unknown): ChannelError {
   return new ChannelError("unavailable", true);
 }
 
-async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null): Promise<MetaPublished> {
+/** A post in `publishing` longer than this belongs to a run that died mid-send. */
+export const STUCK_AFTER_MS = 15 * 60_000;
+
+/** The channel's answer to "is this post already up?": the post, no, or a channel that cannot be asked (Google). */
+type Lookup = MetaPublished | null | "unsupported";
+
+/**
+ * Sends the post, or with `mode` "find", looks for it on the channel
+ * instead: Meta takes no idempotency key, so a retry after a send whose
+ * answer was lost asks first and posts only when the post is not there.
+ */
+async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null): Promise<MetaPublished>;
+async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null, mode: "find"): Promise<Lookup>;
+async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null, mode: "send" | "find" = "send"): Promise<Lookup> {
   const photoUrl = post.photoMediaId && origin ? photoUrlOf(origin, post.photoMediaId) : undefined;
   if (post.channel === "google") {
+    // The Business Profile API answers no lookup we can match on; an uncertain Google send is never retried on its own.
+    if (mode === "find") return "unsupported";
     if (!deps.google || !deps.gbp) throw new ChannelError("not_connected", false);
     const connection = (await deps.gbp.connections(post.tenantSlug)).find((c) => !c.revokedAt);
     if (!connection) throw new ChannelError("not_connected", false);
@@ -103,6 +118,11 @@ async function postToChannel(post: SocialPost, grantId: string, deps: PublisherD
   if (!sealed) throw new ChannelError("not_connected", false);
   const pageToken = openPageToken(sealed, deps.key);
   try {
+    if (mode === "find") {
+      if (post.channel === "facebook") return await deps.meta.findPagePost({ pageToken, pageId: row.pageId, message: post.text, since: post.sendStartedAt ?? new Date(0) });
+      if (!row.igAccountId) throw new ChannelError("not_connected", false);
+      return await deps.meta.findInstagramPost({ pageToken, igAccountId: row.igAccountId, caption: post.text, since: post.sendStartedAt ?? new Date(0) });
+    }
     if (post.channel === "facebook") {
       return await deps.meta.publishPagePost({ pageToken, pageId: row.pageId, message: post.text, ...(post.linkUrl ? { link: post.linkUrl } : {}), ...(photoUrl ? { photoUrl } : {}) });
     }
@@ -141,6 +161,12 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
     await deps.posts.finishJob(job.id, { status: "failed", error: "checks" });
     return "failed";
   }
+  // Idempotency (Product's review on PR #189): one key per post, channel and
+  // approved text. An earlier attempt on this key that started a send whose
+  // answer never came back may have posted, so the channel is asked first.
+  const key = publishKeyOf(claimed);
+  const lookFirst = sendMayHaveGone(post);
+  claimed = { ...claimed, publishKey: key, sendStartedAt: lookFirst ? claimed.sendStartedAt : now };
   await deps.posts.save(claimed);
   const origin = await deps.origin(post.tenantSlug);
   const consent = consentStoreOf(deps.gbp, () => now);
@@ -150,8 +176,16 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
     const published = await withConsent(
       consent,
       { tenantId: post.tenantSlug, class: "posts", action: `social.${post.channel}.post`, target: post.id, payload: (out: MetaPublished) => ({ channel: post.channel, source: post.source, externalId: out.id }) },
-      (grant) => {
+      async (grant) => {
         grantId = grant.id;
+        if (lookFirst) {
+          const found = await postToChannel(claimed, grantId, deps, origin, "find");
+          if (found === "unsupported") throw new ChannelError("uncertain", false);
+          if (found) return (sent = found);
+          // Not there: this attempt sends, stamped as its own start.
+          claimed = { ...claimed, sendStartedAt: now };
+          await deps.posts.save(claimed);
+        }
         return postToChannel(claimed, grantId, deps, origin).then((out) => (sent = out));
       },
     );
@@ -170,6 +204,8 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
       return "failed";
     }
     const failure = channelErrorOf(error);
+    // A throttle is an answer: the channel took nothing, so the retry may send without asking first.
+    if (failure.failure === "rate_limited") claimed = { ...claimed, sendStartedAt: null };
     if (failure.retryable && job.attempts < job.maxAttempts) {
       const at = new Date(now.getTime() + retryDelayMs(job.attempts));
       await deps.posts.save(markPostFailed(claimed, failure.failure, now, at));
@@ -182,12 +218,38 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
   }
 }
 
+/**
+ * Posts left in `publishing` by a run that died mid-send (Product's review
+ * on PR #189). The send may or may not have gone out, so each goes back to
+ * approved with a retry due now; the retry asks the channel first
+ * (`sendMayHaveGone`) and never posts twice. One out of tries, or on Google,
+ * which cannot be asked, fails as `uncertain`, with no retry button.
+ */
+export async function recoverStuckPosts(posts: SocialPostsStore, now: Date, alert: (line: Record<string, string>) => void): Promise<number> {
+  let n = 0;
+  for (const post of await posts.stuckPublishing(new Date(now.getTime() - STUCK_AFTER_MS))) {
+    const job = (await posts.jobs(post.tenantSlug)).find((j) => j.postId === post.id);
+    const triesLeft = job !== undefined && job.attempts < job.maxAttempts;
+    if (triesLeft && post.channel !== "google") {
+      await posts.save(markPostFailed(post, "unavailable", now, now));
+      await posts.retryJob(job.id, now, "stuck");
+    } else {
+      await posts.save(markPostFailed(post, "uncertain", now, null));
+      if (job) await posts.finishJob(job.id, { status: "dead", error: "uncertain" });
+      alert({ event: "social.post.uncertain", tenantSlug: post.tenantSlug, postId: post.id, channel: post.channel });
+    }
+    n += 1;
+  }
+  return n;
+}
+
 export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishRunOutcome> {
   if (!(deps.enabled ?? socialPostingLive())) return { status: "disabled" };
   if (!deps.posts || !deps.gbp) return { status: "not_configured" };
   const now = (deps.now ?? (() => new Date()))();
   const counts = { published: 0, retrying: 0, failed: 0, skipped: 0 };
   const ready = { ...deps, posts: deps.posts, gbp: deps.gbp };
+  await recoverStuckPosts(deps.posts, now, deps.alert ?? ((l) => console.error(JSON.stringify(l))));
   for (const job of await deps.posts.claimDue(now, deps.batch ?? 25)) {
     try {
       counts[await runOne(job, ready, now)] += 1;
