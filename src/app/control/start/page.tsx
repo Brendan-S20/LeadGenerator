@@ -26,10 +26,18 @@ export const metadata: Metadata = {
   robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
 };
 
-export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string }> }) {
+/** Issue #41: a prospect site's "Claim it" link arrives as `?site=<slug>` (a plain slug, never a token) and prefills the note so ops can match the request. */
+const SITE_SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
+
+export function claimRequestNote(site: string | undefined): string | null {
+  return typeof site === "string" && SITE_SLUG.test(site) ? `About the site CustomerReady made at https://${site}.customerready.app` : null;
+}
+
+export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string; site?: string }> }) {
   if (!startFormServesNow()) notFound();
   const q = await searchParams;
   const sent = q.sent === "1";
+  const note = claimRequestNote(q.site);
   return (
     <>
       <SiteHeader />
@@ -38,7 +46,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           {sent ? (
             <StartSent />
           ) : (
-            <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />
+            <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} {...(note ? { initial: { notes: note } } : {})} />
           )}
         </div>
       </main>

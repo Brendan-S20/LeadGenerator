@@ -47,12 +47,16 @@ export interface ProspectNoticeLinks {
   readonly takedownHref: string;
 }
 
-/** The request form's path on the control host. No slug and no token: the form carries nothing that admits anyone. */
+/** The request form's path on the control host. The slug rides as a plain query (`?site=`), never a token: it prefills a note so ops can match the request, and admits nobody. */
 export const CLAIM_REQUEST_PATH = "/start";
+export const CLAIM_REQUEST_SITE_PARAM = "site";
 
 /** The two links for a slug. Neither carries a credential. */
 export function prospectNoticeLinks(slug: string, env: OriginEnv = process.env): ProspectNoticeLinks {
-  return { claimHref: `https://${controlDomainOf(env)}${CLAIM_REQUEST_PATH}`, takedownHref: takedownHref(slug, env) };
+  return {
+    claimHref: `https://${controlDomainOf(env)}${CLAIM_REQUEST_PATH}?${CLAIM_REQUEST_SITE_PARAM}=${encodeURIComponent(slug)}`,
+    takedownHref: takedownHref(slug, env),
+  };
 }
 
 /** The notice as markup. Stripping its tags gives `prospectNoticeText(name)` exactly. */

@@ -44,7 +44,7 @@ export type IndexApproveOutcome =
   | { readonly ok: true; readonly paths: readonly string[]; readonly at: string }
   | { readonly ok: false; readonly reason: IndexApproveRefusal; readonly rules: readonly string[] };
 
-export type IndexRevokeReason = "operator" | "takedown_request" | "operator_hold" | "owner_takedown_request" | "billing_unpublish";
+export type IndexRevokeReason = "operator" | "takedown_request" | "operator_hold" | "owner_takedown_request" | "billing_unpublish" | "republish";
 export type IndexRevokeOutcome = "revoked" | "not_approved" | "failed";
 
 export interface IndexingDeps {

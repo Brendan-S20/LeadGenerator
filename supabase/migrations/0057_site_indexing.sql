@@ -23,8 +23,11 @@
 --                               the action, the page paths the approval covers
 --                               (empty on a revoke) and, on a revoke, why
 --                               (`operator`, `takedown_request`,
---                               `operator_hold`, `owner_takedown_request`).
---                               Append-only, like 0032's publish ledger.
+--                               `operator_hold`, `owner_takedown_request`,
+--                               `billing_unpublish` for a pause, cancel or
+--                               offboarding, and `republish` when a site
+--                               goes live again with an approval still on
+--                               it). Append-only, like 0032's publish ledger.
 --
 -- WHAT DOES NOT CHANGE. `resolve_published_tenant` and `resolve_custom_domain`
 -- are untouched: approval decides robots, canonical, robots.txt and

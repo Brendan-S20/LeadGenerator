@@ -82,7 +82,7 @@ export interface PublishWriteDeps {
   readonly owner: (slug: string, actor: string) => Promise<PublishOutcome>;
   /** Whether the publishable record has a dialable phone (#54), for the owner's path. */
   readonly ownerPhone: (slug: string) => Promise<boolean>;
-  readonly unpublish: (slug: string, cause: OperatorUnpublishCause, actor: string) => Promise<UnpublishOutcome>;
+  readonly unpublish: (slug: string, cause: OperatorUnpublishCause, actor: string, onIndexRevoke?: (outcome: IndexRevokeOutcome) => void) => Promise<UnpublishOutcome>;
   /** Closes the slug's open take-down requests; returns how many. */
   readonly closeRequests: (slug: string, resolvedBy: string, at: Date) => Promise<number>;
   /** Issue #41: Brendan's index approval and its revoke. */
@@ -101,7 +101,7 @@ export const defaultPublishWriteDeps: PublishWriteDeps = {
     const read = await readPublishable(slug);
     return read.ok && hasDialablePhone(read.site.record.facts.phone);
   },
-  unpublish: (slug, cause, actor) => unpublishTenant(slug, cause, actor),
+  unpublish: (slug, cause, actor, onIndexRevoke) => unpublishTenant(slug, cause, actor, onIndexRevoke ? { onIndexRevoke } : {}),
   closeRequests: (slug, resolvedBy, at) => takedownStore().resolveOpenForTenant(slug, { resolution: "taken_offline", resolvedBy, at }),
   approveIndex: (slug, actor) => approveIndexing(slug, actor),
   revokeIndex: (slug, actor, reason) => revokeIndexing(slug, actor, reason),
@@ -207,7 +207,13 @@ async function publish(req: NextRequest, slug: string, gate: ResolvedOpsSession,
 async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpublishCause, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {
   const base = `/ops/prospects/${slug}`;
   const actor = `operator:${gate.operator.id}`;
-  const outcome = await deps.unpublish(slug, cause, actor);
+  // Issue #41: `unpublishTenant` revokes the index approval with this cause and
+  // reports how it went, so the audit row below says so (`not_run` means the
+  // unpublish never reached it).
+  let indexRevoked: IndexRevokeOutcome | "not_run" = "not_run";
+  const outcome = await deps.unpublish(slug, cause, actor, (o) => {
+    indexRevoked = o;
+  });
   if (outcome === "not_live") return seeOther(req, `${base}?pub=not_live`);
   if (outcome === "failed") return seeOther(req, `${base}?pub=offline_failed`);
 
@@ -220,13 +226,11 @@ async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpubl
       requestsClosed = "failed";
     }
   }
-  // Issue #41: `unpublishTenant` revoked the index approval with this cause,
-  // so a site that comes back later is noindex until Brendan approves again.
   const audited = await recordOpsAudit({
     operatorId: gate.operator.id,
     action: PUBLISH_AUDIT.takeOffline,
     target: slug,
-    detail: { slug, cause, outcome, requestsClosed },
+    detail: { slug, cause, outcome, requestsClosed, indexRevoked },
   });
   const closed = requestsClosed === "failed" ? "&requests=failed" : "";
   return seeOther(req, withAuditFlag(`${base}?pub=offline_${cause}${closed}`, audited));
