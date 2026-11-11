@@ -94,7 +94,7 @@ describe("the bearer gate, first, failing closed", () => {
   it("the right secret runs both checks: nothing late is a 200 with the status words only", async () => {
     const res = await GET(get(`Bearer ${SECRET}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
+    expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" }, takedowns: { status: "none_late" } });
     expect(res.headers.get("cache-control")).toContain("no-store");
   });
 });
@@ -155,7 +155,7 @@ describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert",
       const res = await GET(get(`Bearer ${SECRET}`));
       const body = await res.text();
       expect(res.status).toBe(200);
-      expect(JSON.parse(body)).toEqual({ status: "none_late", ownerLedger: { status: "sent", count: 1 } });
+      expect(JSON.parse(body)).toEqual({ status: "none_late", ownerLedger: { status: "sent", count: 1 }, takedowns: { status: "none_late" } });
       expect(body).not.toContain(SLUG);
       const mails = outbox();
       expect(mails).toHaveLength(1);
@@ -179,13 +179,13 @@ describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert",
       await lateUnfinishedVersion(30);
       const young = await GET(get(`Bearer ${SECRET}`));
       expect(young.status).toBe(200);
-      expect(await young.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
+      expect(await young.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" }, takedowns: { status: "none_late" } });
 
       await lateUnfinishedVersion(40);
       delete process.env.OPS_ALERT_TO;
       const res = await GET(get(`Bearer ${SECRET}`));
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "no_recipient", count: 1 } });
+      expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "no_recipient", count: 1 }, takedowns: { status: "none_late" } });
       expect(outbox()).toEqual([]);
     },
     SLOW,
