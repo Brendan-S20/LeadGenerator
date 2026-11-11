@@ -1,8 +1,14 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import { servesPlanState } from "@/app/_lib/publish/publish";
-import { OUTREACH_RESULT } from "@/app/_lib/publish/outreach";
 import { publishStore, type PublishState, type PublishStore } from "@/app/_lib/publish/store";
-import type { PublishEventRow, TenantDomainRow } from "@/lib/providers/db/types";
+import {
+  billingOf,
+  siteStandingOf,
+  SITE_VISIBILITIES,
+  type Billing,
+  type SiteStanding,
+  type SiteVisibility,
+} from "@/app/_lib/status/model";
+import type { PublishEventRow, TenantDomainRow, TenantStatus } from "@/lib/providers/db/types";
 import { listTenantDomains } from "./domains";
 import { defaultOpsRoots, type OpsRoots } from "./roots";
 
@@ -13,29 +19,28 @@ import { defaultOpsRoots, type OpsRoots } from "./roots";
  * from the tenant status `unpublishTenant` writes, not from Stripe, so a pause
  * the provider holds and the record has not caught up with does not show here.
  *
- * "live" means the stored record says the public host serves the site: status
- * `live`, `published_at` set, and a plan state the serving functions accept
- * (`servesPlanState`, migration 0035) with a known mode (`live` not null), or
- * an outreach publish nobody has bought yet (0039's outreach branch). A `live` status whose plan no longer
- * serves reads offline, with the plan as the cause, because that is what a
- * visitor gets.
+ * The words come from the status model (issue #168, `status/model.ts`): the
+ * site dimension splits what used to be one "live" bucket into an outreach
+ * site (public, unpaid, with the unreviewed notice) and a customer-approved
+ * live site (a paid plan serves it), and the plan column is the billing
+ * dimension, with its own Test marker. This module only reads the stores and
+ * hands the stored states to the model.
  */
 
-export type PublishBucket = "preview" | "live" | "offline" | "unread";
+export type PublishBucket = SiteVisibility | "unread";
 
-export interface PublishStatus {
+export interface PublishStatus extends SiteStanding {
   readonly bucket: PublishBucket;
-  /** Why it is offline, or the half-done state. Null for preview and live. */
-  readonly cause: string | null;
-  readonly publishedAt: string | null;
+  /** The stored `tenants.status` the bucket was read from, for the stage mapping. Null when unread. */
+  readonly tenantStatus: TenantStatus | null;
+  /** The last unpublish row's result, for the stage mapping. */
+  readonly lastUnpublishResult: string | null;
 }
 
-export type PlanLabel = "none" | "claimed" | "active" | "past due" | "paused" | "canceled" | "unread";
+export type PlanLabel = Billing["status"] | "unread";
 
-export interface PlanStatus {
-  readonly label: PlanLabel;
-  /** TEST or live money, from the record's own `live`. Null when not known or no plan. */
-  readonly mode: "TEST" | "live" | null;
+export interface PlanStatus extends Omit<Billing, "status"> {
+  readonly status: PlanLabel;
 }
 
 export type DomainStatus =
@@ -51,9 +56,12 @@ export interface SiteStatus {
 }
 
 export interface SiteStatusSummary {
-  readonly live: number;
+  /** Public, unpaid, with the unreviewed notice. */
+  readonly outreach: number;
+  /** A paid plan serves it. */
+  readonly customerLive: number;
   readonly offline: number;
-  readonly preview: number;
+  readonly privateDraft: number;
   readonly unread: number;
   /** Null when domains are not modeled in this backend (files mode). */
   readonly domains: { readonly total: number; readonly verified: number } | null;
@@ -61,60 +69,39 @@ export interface SiteStatusSummary {
   readonly domainsUnread: boolean;
 }
 
-export const PUBLISH_BUCKETS: readonly PublishBucket[] = ["live", "offline", "preview", "unread"];
+export const PUBLISH_BUCKETS: readonly PublishBucket[] = [...SITE_VISIBILITIES, "unread"];
 
-const OFFLINE_CAUSE: Readonly<Record<string, string>> = {
-  paused: "paused",
-  canceled: "plan canceled",
-  offboarding: "offboarding",
-  operator_hold: "operator hold",
-  owner_takedown_request: "take-down request",
-};
-
-/** The publish bucket and cause from the stored records. Pure. */
+/** The site dimension from the stored records. Pure. */
 export function publishStatusOf(
   state: PublishState,
   plan: Pick<SubscriptionRecord, "state" | "live">,
   lastUnpublish: Pick<PublishEventRow, "result"> | null,
   lastPublish: Pick<PublishEventRow, "result"> | null = null,
 ): PublishStatus {
-  const publishedAt = state.publishedAt;
-  const planState = plan.state;
-  switch (state.status) {
-    case "preview":
-      return { bucket: "preview", cause: null, publishedAt };
-    case "live":
-      if (!publishedAt) return { bucket: "offline", cause: "no publish date", publishedAt };
-      if ((planState === "none" || planState === "claimed") && lastPublish?.result === OUTREACH_RESULT) {
-        return { bucket: "live", cause: "outreach, not bought", publishedAt };
-      }
-      if (!servesPlanState(planState)) return { bucket: "offline", cause: `not served: plan ${planState.replace("_", " ")}`, publishedAt };
-      // 0035 and 0039 serve a paid plan only with a known mode (`s.live is not null`).
-      if (plan.live === null) return { bucket: "offline", cause: "not served: plan mode unknown", publishedAt };
-      return { bucket: "live", cause: null, publishedAt };
-    case "publishing":
-      return { bucket: "offline", cause: "publish did not finish", publishedAt };
-    case "paused":
-      return { bucket: "offline", cause: (lastUnpublish && OFFLINE_CAUSE[lastUnpublish.result]) ?? "paused", publishedAt };
-    case "offboarding":
-      return { bucket: "offline", cause: (lastUnpublish && OFFLINE_CAUSE[lastUnpublish.result]) ?? "offboarding", publishedAt };
-    case "closed":
-      return { bucket: "offline", cause: "closed", publishedAt };
-  }
+  const lastUnpublishResult = lastUnpublish?.result ?? null;
+  const standing = siteStandingOf({
+    tenantStatus: state.status,
+    publishedAt: state.publishedAt,
+    lastPublishResult: lastPublish?.result ?? null,
+    lastUnpublishResult,
+    subscriptionState: plan.state,
+    subscriptionLive: plan.live,
+  });
+  return { ...standing, bucket: standing.visibility, tenantStatus: state.status, lastUnpublishResult };
 }
 
-/** The plan column. A `paused` tenant status wins over an active record. Pure. */
+/** The billing dimension for the plan column. A `paused` tenant status on an active plan reads as collection paused. Pure. */
 export function planStatusOf(
   sub: Pick<SubscriptionRecord, "state" | "live">,
   tenantStatus: PublishState["status"] | null,
   lastUnpublish: Pick<PublishEventRow, "result"> | null = null,
 ): PlanStatus {
-  const mode = sub.state === "none" || sub.live === null ? null : sub.live ? "live" : "TEST";
-  // An operator hold or a take-down request also sets `paused`; that is the site, not the plan.
-  const planPaused = lastUnpublish === null || lastUnpublish.result === "paused";
-  if (tenantStatus === "paused" && sub.state === "active" && planPaused) return { label: "paused", mode };
-  const label: PlanLabel = sub.state === "past_due" ? "past due" : sub.state;
-  return { label, mode };
+  return billingOf({
+    subscriptionState: sub.state,
+    subscriptionLive: sub.live,
+    tenantStatus,
+    lastUnpublishResult: lastUnpublish?.result ?? null,
+  });
 }
 
 export function domainStatusOf(rows: readonly TenantDomainRow[] | null | "unread", slug: string): DomainStatus {
@@ -128,8 +115,15 @@ export function summarizeSiteStatuses(
   statuses: Iterable<SiteStatus>,
   domains: readonly TenantDomainRow[] | null | "unread",
 ): SiteStatusSummary {
-  const counts = { live: 0, offline: 0, preview: 0, unread: 0 };
-  for (const s of statuses) counts[s.publish.bucket] += 1;
+  const counts = { outreach: 0, customerLive: 0, offline: 0, privateDraft: 0, unread: 0 };
+  const key: Record<PublishBucket, keyof typeof counts> = {
+    outreach: "outreach",
+    customer_live: "customerLive",
+    offline: "offline",
+    private_draft: "privateDraft",
+    unread: "unread",
+  };
+  for (const s of statuses) counts[key[s.publish.bucket]] += 1;
   return {
     ...counts,
     domains:
@@ -153,8 +147,9 @@ export interface SiteStatusRead {
 
 /**
  * One status per slug. A slug whose publish or plan read fails reads
- * `unread`, never preview: a row that hides a failure as "not live" would let
- * a live site go unnoticed.
+ * `unread`, never a private draft: a row that hides a failure as "not public"
+ * would let a public site go unnoticed. (Its `visibility` field is filled only
+ * so the type holds; read `bucket`.)
  */
 export async function loadSiteStatuses(
   slugs: readonly string[],
@@ -186,7 +181,11 @@ export async function loadSiteStatuses(
         domain,
       });
     } catch {
-      bySlug.set(slug, { publish: { bucket: "unread", cause: "read failed", publishedAt: null }, plan: { label: "unread", mode: null }, domain });
+      bySlug.set(slug, {
+        publish: { bucket: "unread", visibility: "private_draft", cause: "read failed", publishedAt: null, tenantStatus: null, lastUnpublishResult: null },
+        plan: { status: "unread", test: false, mode: null, paused: false },
+        domain,
+      });
     }
   }
   return { bySlug, summary: summarizeSiteStatuses(bySlug.values(), domains) };

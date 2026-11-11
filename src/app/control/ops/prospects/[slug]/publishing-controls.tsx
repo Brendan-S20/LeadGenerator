@@ -35,7 +35,7 @@ export const PUBLISHING_CONTROLS_CSS = `
 `;
 
 function readyLine(r: Readiness): string {
-  if (r.status === "live") return "The site is live.";
+  if (r.status === "live") return "The site is public now (outreach or customer-approved; the status block above says which).";
   return (r.path === "outreach" ? r.outreachReady : r.ownerReady) ? "Ready to publish." : "Not ready.";
 }
 

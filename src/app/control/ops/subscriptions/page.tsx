@@ -4,6 +4,7 @@ import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
 import { currentWriteSession } from "@/app/_lib/ops/write-session";
 import { lifecycleNeedsAttention } from "@/app/_lib/ops/customer-write";
+import { AccessNote } from "../_components/access-note";
 import { TableRegion } from "../_components/table-region";
 import { auditFailedBanner } from "../uploads/banners";
 import { lifecycleBanner } from "./banners";
@@ -52,6 +53,7 @@ export default async function OpsSubscriptionsPage({
         <span className="ops-note" style={{ margin: 0 }}>
           {rows.length} record{rows.length === 1 ? "" : "s"}
         </span>
+        <AccessNote write={write} pageHasActions={true} />
       </div>
       {rows.length === 0 ? (
         <>
@@ -65,9 +67,10 @@ export default async function OpsSubscriptionsPage({
           id="subscriptions"
           note={
             <>
-              <SourceText line={source.subscriptionsSource} /> States and their legal
-              transitions live in src/app/_lib/billing/state.ts. TEST is read from the record
-              itself, never assumed from the environment.
+              <SourceText line={source.subscriptionsSource} /> Billing is the record&apos;s own state in the
+              status model&apos;s words (No plan, Checkout pending, Active, Past due, Canceled); nothing here is read
+              from whether a site is public. Test is read from the record itself, never assumed from the
+              environment. The stored states and their legal transitions are in src/app/_lib/billing/state.ts.
             </>
           }
         >
@@ -76,7 +79,7 @@ export default async function OpsSubscriptionsPage({
               <tr>
                 <th scope="col">Slug</th>
                 {write ? <th scope="col">Controls</th> : null}
-                <th scope="col">State</th>
+                <th scope="col">Billing</th>
                 <th scope="col">Tier</th>
                 <th scope="col" className="ops-num">
                   Price
