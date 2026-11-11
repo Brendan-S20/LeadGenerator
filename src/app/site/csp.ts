@@ -52,3 +52,14 @@ export const LIVE_LEAD_FORM_CSP = tenantSiteCsp("'self'");
  * origin) and then the same policy as the tenant host.
  */
 export const OPS_SITE_CSP = `sandbox; ${TENANT_SITE_CSP}`;
+
+/**
+ * Issue #176: a shop page that carries a cart form (a buyable product page,
+ * a cart with lines in it) posts to `/_cart` on its own origin, and nowhere
+ * else. The same policy as `LIVE_LEAD_FORM_CSP`, named apart so the two
+ * exceptions are reviewed apart. `script-src 'none'` stays: the cart works
+ * with plain form posts and no JavaScript. Every other shop page, and every
+ * page of a tenant with the shop off, keeps `form-action 'none'`. The checkout
+ * redirect to Stripe is #177; nothing here may post off the tenant's origin.
+ */
+export const SHOP_FORM_CSP = tenantSiteCsp("'self'");

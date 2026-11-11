@@ -2,13 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { handleTwilioWebhook } from "@/app/_lib/call-tracking/webhook";
 import { callTrackingStore, webhookOrigin } from "@/app/_lib/call-tracking/wiring";
+import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { TWILIO_SIGNATURE_HEADER } from "@/lib/providers/telephony";
 import { smsWebhookDeps } from "@/app/_lib/sms/route-handler";
 import { onDialEnded } from "@/app/_lib/sms/webhook";
 
 /**
  * `POST /api/telephony/twilio/{voice|dial|amd}`: Twilio's call webhooks for
- * Command call tracking (issue #11, ADR-0049). Outside the middleware, as the
+ * call tracking (issue #11, ADR-0049), which also carry issue #68's owner
+ * alerts (ADR-0052). Outside the middleware, as the
  * Stripe webhook is. 404 while CALL_TRACKING_LIVE is false; 403 for any
  * delivery whose X-Twilio-Signature does not match (`handleTwilioWebhook`).
  * Nothing about a refusal is logged but its status: no body, no number.
@@ -35,6 +37,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ eve
       store: callTrackingStore,
       // Issue #12: a missed call may be offered a text. Refuses inside while SMS_TEXT_BACK_LIVE is false.
       onDialEnded: (call, number) => onDialEnded(call, number, smsWebhookDeps()),
+      // Issue #68: owner text alerts. Refuses inside while GROWTH_SMS_ALERTS_LIVE is false.
+      sms: growthSmsDeps(),
     },
   );
   return new NextResponse(answer.body, {

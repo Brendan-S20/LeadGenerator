@@ -30,6 +30,7 @@ const SUBTYPE_BY_PACK: Record<PackId, string> = {
   auto_marine: "AutoRepair",
   professional_b2b: "ProfessionalService",
   medical_dental: "MedicalBusiness",
+  apparel_print: "Store",
 };
 
 /**

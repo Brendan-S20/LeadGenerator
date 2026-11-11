@@ -385,7 +385,7 @@ export const WHO_LEAD_V5 = "Each kind of business has its own must-haves.";
  */
 export const WHO_ROWS = [
   { kinds: "Plumbing, drains, emergency heating and cooling, locksmiths.", site: "The site has a section on when you answer calls. We don't build it without that." },
-  { kinds: "Roofing, siding, windows, concrete, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license." },
+  { kinds: "Roofing, siding, windows, concrete, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license where your state requires one." },
   { kinds: "Auto repair, collision, marine service.", site: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." },
   { kinds: "Flooring, furniture, kitchen and bath, lighting.", site: "The site shows your hours and the brands you carry." },
   { kinds: "Bookkeeping.", site: "The site names who does the work and posts your fees." },
