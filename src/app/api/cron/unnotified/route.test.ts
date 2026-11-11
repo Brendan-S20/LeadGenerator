@@ -19,6 +19,7 @@ const pinnedBackend = vi.hoisted(() => {
 });
 
 import { GET } from "./route";
+import { TAKEDOWN_ALERT_INTERVAL_HOURS } from "@/app/_lib/ops/unnotified-alert";
 import { config as middlewareConfig } from "@/middleware";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
@@ -114,6 +115,8 @@ describe("the route is reached as itself, on a schedule of at least every 6 hour
     // ll2 added the daily leads purge beside it; this path's own entry is unchanged.
     expect(vercel.crons).toContainEqual({ path: "/api/cron/unnotified", schedule: "0 */6 * * *" });
     expect(vercel.crons.filter((c) => c.path === "/api/cron/unnotified")).toHaveLength(1);
+    // Issue #41: the take-down alert's once-per-request window is this interval, so the two cannot drift apart.
+    expect(vercel.crons.find((c) => c.path === "/api/cron/unnotified")!.schedule).toBe(`0 */${TAKEDOWN_ALERT_INTERVAL_HOURS} * * *`);
   });
 });
 

@@ -570,15 +570,16 @@ export interface TakedownOverdueRow {
 
 /**
  * The overdue take-down kind (issue #41, follow-up to PR #185): open
- * requests from businesses to take their site down that are past the 1
- * business day the notice promises. Sent by the 6-hourly cron beside the
- * B3 check; the ops overview lists the same rows.
+ * requests from businesses to take their site down that went past the 1
+ * business day the notice promises since the last run. Sent by the 6-hourly
+ * cron beside the B3 check, once per request (the runner's window); the ops
+ * overview lists every request still past its deadline.
  */
 export interface TakedownOverdueAlertData {
   readonly kind: "takedown_overdue";
   /** When the check ran. */
   readonly checkedAt: Date;
-  /** How many open requests are past their deadline, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  /** How many open requests went past their deadline in this run's window, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
   readonly count: number;
   /** Oldest first. */
   readonly rows: readonly TakedownOverdueRow[];

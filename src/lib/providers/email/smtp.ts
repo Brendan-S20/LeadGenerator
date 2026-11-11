@@ -282,14 +282,14 @@ function renderTakedownOverdueAlert(data: TakedownOverdueAlertData): { subject: 
   const subject = `CustomerReady ops alert: ${requests} past the 1 business day deadline`;
   const listed = data.rows.length < data.count ? `The ${data.rows.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
   const lines = [
-    `${requests} from ${data.count === 1 ? "a business" : "businesses"} to take ${data.count === 1 ? "its" : "their"} site down ${data.count === 1 ? "is" : "are"} still open past the deadline the site's notice promises: removal within 1 business day. Each site went noindex when its request was logged; it comes down with Take offline on the prospect page, with the business's request as the reason. ${listed}`,
+    `${requests} from ${data.count === 1 ? "a business" : "businesses"} to take ${data.count === 1 ? "its" : "their"} site down ${data.count === 1 ? "has" : "have"} gone past the deadline the site's notice promises, removal within 1 business day, since the last check. Each site went noindex when its request was logged; it comes down with Take offline on the prospect page, with the business's request as the reason. This is the one alert for ${data.count === 1 ? "this request" : "these requests"}. ${listed}`,
     "",
     `Checked at ${data.checkedAt.toISOString()}.`,
     "",
     "tenant | received (UTC) | due (UTC)",
     ...data.rows.map((r) => `${r.slug} | ${r.receivedAt.toISOString()} | ${r.dueAt.toISOString()}`),
     "",
-    "The ops overview's needs-attention lists each one; the full queue is at /ops/takedowns.",
+    "The ops overview's needs-attention lists every request still past its deadline; the full queue is at /ops/takedowns.",
   ];
   return { subject, text: lines.join("\n") };
 }
