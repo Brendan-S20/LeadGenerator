@@ -74,7 +74,6 @@ async function main(): Promise<void> {
     rebuiltNotices: { modeled: false, rows: [] },
     ownerLedger: empty,
     stockTakedown: { modeled: false, rows: [] },
-    factCorrections: empty,
     noPhone: empty,
     changeRequestsDue: empty,
     takedownsOverdue,
