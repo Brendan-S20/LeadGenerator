@@ -36,6 +36,8 @@ export interface StartFormViewProps {
   state: IntakeState;
   action: FormAction;
   links: { terms: boolean; privacy: boolean };
+  /** Issue #41: values drawn into an idle form, such as the note a prospect site's "Claim it" link prefills. */
+  initial?: IntakeValues;
 }
 
 const FIELD_ID = (name: IntakeField) => `st-${name}`;
@@ -230,9 +232,9 @@ function ConsentLinks({ links }: { links: StartFormViewProps["links"] }) {
   );
 }
 
-export function StartFormView({ state, action, links }: StartFormViewProps) {
+export function StartFormView({ state, action, links, initial = {} }: StartFormViewProps) {
   const errors: IntakeErrors = state.status === "invalid" ? state.errors : {};
-  const values: IntakeValues = state.status === "invalid" || state.status === "limited" ? state.values : {};
+  const values: IntakeValues = state.status === "invalid" || state.status === "limited" ? state.values : initial;
   const common = { values, errors };
 
   return (

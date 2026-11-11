@@ -1,4 +1,10 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { filesIndexingStore, IndexingUnavailableError } from "@/app/_lib/indexing/store";
+import { DbError } from "@/lib/providers/db/errors";
+import type { IndexingTable, UnpublishRevokeInput } from "@/lib/providers/db/indexing";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import { gatePublishable, pagesDigest, readPublishable, withRobotsMeta } from "./pages";
@@ -254,5 +260,93 @@ describe("unpublishTenant", () => {
     await unpublishTenant(SLUG, "paused", "ops:op1", { store });
     expect(await publishSite(SLUG, "owner:acct_alpha", deps())).toMatchObject({ ok: true });
     expect((await store.state(SLUG)).status).toBe("live");
+  });
+});
+
+describe("unpublishTenant and the index approval (issue #41, ADR-0055)", () => {
+  const indexingDir = () => mkdtempSync(join(tmpdir(), "publish-indexing-"));
+  const approved = async (indexing: IndexingTable) => indexing.approve(SLUG, { actor: "operator:brendan", paths: ["/"], at: AT });
+
+  it("with 0059 (unpublishAndRevoke), one call does the status, the ledger and the revoke, and reports the revoke", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    await publishSite(SLUG, "owner:acct_alpha", deps());
+    const calls: Array<[string, UnpublishRevokeInput]> = [];
+    const reported: string[] = [];
+    const one: IndexingTable = {
+      ...filesIndexingStore({ indexingRoot: indexingDir() }),
+      unpublishAndRevoke: async (slug, input) => (calls.push([slug, input]), { outcome: "unpublished", revoked: true }),
+    };
+    expect(await unpublishTenant(SLUG, "canceled", "billing", { store, indexing: one, now: () => AT, onIndexRevoke: (o) => reported.push(o) })).toBe("unpublished");
+    expect(calls).toEqual([[SLUG, { status: "offboarding", cause: "canceled", actor: "billing", reason: "billing_unpublish", at: AT }]]);
+    expect(reported).toEqual(["revoked"]);
+    // The function did the status write: the store's own status is untouched by this path.
+    expect((await store.state(SLUG)).status).toBe("live");
+    const notLive: IndexingTable = { ...one, unpublishAndRevoke: async () => ({ outcome: "not_live", revoked: false }) };
+    expect(await unpublishTenant(SLUG, "paused", "billing", { store, indexing: notLive })).toBe("not_live");
+  });
+
+  it("before 0059 (unpublishAndRevoke answers null) the separate writes run: status, ledger, then the revoke row with the cause's reason", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    await publishSite(SLUG, "owner:acct_alpha", deps());
+    const files = filesIndexingStore({ indexingRoot: indexingDir() });
+    await approved(files);
+    const notYet: IndexingTable = { ...files, unpublishAndRevoke: async () => null };
+    const reported: string[] = [];
+    expect(await unpublishTenant(SLUG, "paused", "billing", { store, indexing: notYet, now: () => AT, onIndexRevoke: (o) => reported.push(o) })).toBe("unpublished");
+    expect((await store.state(SLUG)).status).toBe("paused");
+    expect(await files.state(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await files.events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "billing", reason: "billing_unpublish" });
+    expect(reported).toEqual(["revoked"]);
+  });
+
+  it("a revoke that fails is reported as failed, never hides the unpublish, and the approval cannot ride a resume: the publish clears it (republish) or refuses", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    await publishSite(SLUG, "owner:acct_alpha", deps());
+    const files = filesIndexingStore({ indexingRoot: indexingDir() });
+    await approved(files);
+    const broken: IndexingTable = { ...files, revoke: async () => Promise.reject(new Error("down")) };
+    const reported: string[] = [];
+    expect(await unpublishTenant(SLUG, "canceled", "billing", { store, indexing: broken, now: () => AT, onIndexRevoke: (o) => reported.push(o) })).toBe("unpublished");
+    expect(reported).toEqual(["failed"]);
+    expect((await store.state(SLUG)).status).toBe("offboarding");
+    expect((await files.state(SLUG)).approvedBy).toBe("operator:brendan");
+
+    // Resubscribed, the revoke still broken: the publish refuses rather than go live with the old approval.
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: broken }))).toEqual({ ok: false, reason: "unavailable", rules: [] });
+    expect((await store.state(SLUG)).status).toBe("offboarding");
+
+    // The revoke works again: the publish clears the approval first, with its own row.
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: files }))).toMatchObject({ ok: true });
+    expect((await store.state(SLUG)).status).toBe("live");
+    expect(await files.state(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
+    expect((await files.events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "owner:acct_alpha", reason: "republish" });
+  });
+
+  it("a publish with no approval writes no revoke row; only the missing-column error (0057 not applied) lets a publish through an unreadable approval", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    const files = filesIndexingStore({ indexingRoot: indexingDir() });
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: files }))).toMatchObject({ ok: true });
+    expect(await files.events(SLUG)).toEqual([]);
+    await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
+    const missingErrors = [
+      new DbError("invalid_request", "indexing.state", { code: "42703", status: 400 }),
+      new DbError("invalid_request", "indexing.state", { code: "PGRST204", status: 400 }),
+      new IndexingUnavailableError(),
+    ];
+    for (const err of missingErrors) {
+      const missing: IndexingTable = { ...files, state: async () => Promise.reject(err) };
+      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: missing })), err.name).toMatchObject({ ok: true });
+      await unpublishTenant(SLUG, "paused", "billing", { store, indexing: files });
+    }
+    // Any other read failure could hide a stale approval: the publish refuses.
+    for (const err of [new Error("down"), new DbError("timeout", "indexing.state"), new DbError("invalid_request", "indexing.state", { code: "22P02", status: 400 })]) {
+      const unreadable: IndexingTable = { ...files, state: async () => Promise.reject(err) };
+      expect(await publishSite(SLUG, "owner:acct_alpha", deps({ indexing: unreadable }))).toEqual({ ok: false, reason: "unavailable", rules: [] });
+    }
+    expect((await store.state(SLUG)).status).toBe("paused");
   });
 });

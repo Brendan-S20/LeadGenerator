@@ -136,16 +136,27 @@ export async function serveWithShop(html: string, slug: string, deps: Storefront
 }
 
 /**
+ * The shop's sitemap paths for a tenant while the shop serves (issue #41:
+ * the one per-tenant sitemap lists them beside the site's own pages, only
+ * for an index-approved site, which the tenant route decides). Empty when
+ * the shop does not serve. A catalog read error throws, so the route can
+ * answer its retry page rather than a sitemap missing half its pages.
+ */
+export async function shopSitemapPathsFor(slug: string, deps: StorefrontDeps = storefrontDeps()): Promise<string[]> {
+  const catalog = await liveCatalog(slug, deps);
+  return catalog === null ? [] : shopSitemapPaths(catalog);
+}
+
+/**
  * `/sitemap.xml` for a published tenant with the shop on: its own pages and
  * the shop's. Null, so the route keeps its 404, when the site is not
  * indexable or the shop does not serve. A site whose pages are noindex lists
  * nothing (Brendan's #41 decision: only approved sites list pages).
  *
  * `indexable` is the caller's answer for this site, the same one its pages
- * are served with: today `PUBLIC_SITES_INDEXABLE`, and once #185 lands, that
- * PR's per-site `siteIndexable`. This module never decides it, so #185 can
- * route its single per-tenant sitemap through here (or call
- * `shopSitemapPaths` itself) without a second answer to the question.
+ * are served with: #185's per-site `siteIndexable`. This module never
+ * decides it. The tenant route now builds its one sitemap from
+ * `shopSitemapPathsFor`; this stays for the storefront's own tests.
  */
 export async function shopSitemap(
   slug: string,

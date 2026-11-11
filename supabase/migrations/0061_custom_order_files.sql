@@ -37,9 +37,9 @@
 -- and delete; nobody may update. The owner reads through the signed-in
 -- account route only, keyed by the session's tenant (ADR-0017).
 --
--- NUMBERING. On origin/main 2026-11-11 the last migration is 0058; 0057 is
--- reserved (PR #185), 0059 is in PR #185, 0060 in PR #189. Renumber at merge
--- if another lands first.
+-- NUMBERING. On origin/main 5c87066 (2026-11-11) the last migration is 0059;
+-- 0060 is held by open PR #189. Renumber at merge if another lands first
+-- (the parallel #177 session may take one too).
 --
 -- MIRROR RELATIONSHIP. Names and limits are kept in step with
 -- src/lib/schemas/custom-order.ts and src/lib/providers/db/custom-order-files*.ts;
