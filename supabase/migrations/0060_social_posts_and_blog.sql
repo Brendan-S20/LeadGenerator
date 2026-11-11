@@ -82,6 +82,8 @@ create table social_posting_mode_changes (
   changed_by_kind   text not null check (changed_by_kind in ('owner', 'operator')),
   changed_at        timestamptz not null default now(),
   constraint social_posting_mode_changes_moves check (from_mode <> to_mode),
+  -- Only the business's owner may turn auto-post on; an operator may only turn it off (compliance M1, PR #189).
+  constraint social_posting_mode_changes_auto_by_owner check (to_mode = 'approve' or changed_by_kind = 'owner'),
   constraint social_posting_mode_changes_id_tenant unique (id, tenant_id)
 );
 

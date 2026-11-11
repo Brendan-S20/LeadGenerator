@@ -211,9 +211,8 @@ export function httpMetaProvider(options: HttpMetaOptions): MetaProvider {
       const link = httpsUrl(args.link, "link");
       const photo = httpsUrl(args.photoUrl, "photoUrl");
       if (photo) {
-        // A photo post carries the link in its caption: /photos takes no link field.
-        const caption = link && !message.includes(link) ? `${message}\n\n${link}` : message;
-        const body = await call(`${META_GRAPH_BASE}/${args.pageId}/photos`, Created, args.pageToken, { url: photo, caption, published: "true" });
+        // /photos takes no link field. The caption is the approved text exactly; a link is there only if the owner left it in.
+        const body = await call(`${META_GRAPH_BASE}/${args.pageId}/photos`, Created, args.pageToken, { url: photo, caption: message, published: "true" });
         const id = body.post_id ?? body.id;
         return { id, url: `https://www.facebook.com/${id}` };
       }

@@ -94,6 +94,8 @@ export function memorySocialPostsStore(): SocialPostsStore {
       return modes.get(slug) ?? DEFAULT_POSTING_MODE_STATE;
     },
     async setPostingMode(slug, mode, by, at) {
+      // 0060's social_posting_mode_changes_auto_by_owner: only an owner turns auto-post on.
+      if (mode === "auto" && by.kind !== "owner") throw new Error("social_posting_mode_changes: only the owner may turn auto-post on");
       const current = modes.get(slug) ?? DEFAULT_POSTING_MODE_STATE;
       if (current.mode === mode) return null;
       const change: PostingModeChange = { id: randomUUID(), tenantSlug: slug, fromMode: current.mode, toMode: mode, changedBy: by.id, changedByKind: by.kind, changedAt: at };

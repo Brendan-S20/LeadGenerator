@@ -14,8 +14,15 @@ import type { PostingMode } from "@/lib/social/posting-mode";
 
 export const POSTS_CONSENT_STATUS = "draft_pending_compliance" as const;
 
+/** Bumped with any change to the words; a grant on an older version does not authorize posting (INV-14, F1 on PR #189). */
+export const POSTS_CONSENT_VERSION = 1;
+
+/** The compliance officer's replacement text of 2026-11-11 (PR #189, Q2), posts wording version 1. */
 export const POSTS_CONSENT_WORDING =
-  "Let CustomerReady publish posts about my business to the Facebook Page, Instagram account and Google Business Profile I connect. Each post is one I approved, or, if I turn on auto-post, one CustomerReady made from my own blog posts, services, products or offers that passed its checks. CustomerReady will email me within 48 hours of each post. I can turn this off at any time from my account.";
+  "Let CustomerReady publish posts about my business on the Facebook Page, Instagram account and Google Business Profile I connect. Each post is one I approved or, if I turn on auto-post, one CustomerReady made from my own blog posts, services, products or offers after it passed CustomerReady's checks. A post may carry a photo I added to my site, so I will only add photos I have the right to post there, of people who agreed to be shown. CustomerReady will email me within 48 hours of each post. I can turn this off at any time from my account. Posts already up stay up until I delete them.";
+
+/** The stored evidence: the version tag, then the exact words shown. */
+export const POSTS_CONSENT_EVIDENCE = `posts v${POSTS_CONSENT_VERSION}: ${POSTS_CONSENT_WORDING}`;
 
 export const COMPOSER_TITLE = "Social posts | CustomerReady";
 export const COMPOSER_HEADING = "Social posts";
@@ -90,6 +97,7 @@ export const POST_VIOLATION_LINES: Readonly<Record<PostViolation, string>> = {
   rating: "Ratings and review counts can't go in a post.",
   placeholder: "The post still has placeholder text in it.",
   record: "Part of the post, like a free service or a warranty, isn't in your confirmed business details. Take it out, or ask us to add it first.",
+  incentive: "A post can't offer anything in return for a review or a rating.",
 };
 
 export const POST_FAILURE_LINES: Readonly<Record<PostFailure, string>> = {
@@ -120,6 +128,7 @@ export const COMPOSER_MESSAGES: Readonly<Record<string, { readonly tone: "ok" | 
   schedule: { tone: "error", line: "Pick a time in the future, or leave it empty." },
   consent_needed: { tone: "error", line: MODE_NEEDS_CONSENT },
   consent_box: { tone: "error", line: "Tick the box to agree, then press Allow posting." },
+  copy_not_approved: { tone: "error", line: "Posting can't be turned on yet. Please try again later." },
   stale: { tone: "error", line: "The post changed after it was approved. Approve it again." },
   not_found: { tone: "error", line: "That post is no longer here." },
   invalid: { tone: "error", line: "That can't be done to this post now." },

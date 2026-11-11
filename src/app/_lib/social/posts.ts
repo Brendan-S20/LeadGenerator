@@ -20,7 +20,7 @@ import {
 } from "@/lib/social/post-state";
 import type { PostingMode, PostingModeChange, PostingModeState } from "@/lib/social/posting-mode";
 import { socialPostingLive } from "./flag";
-import { POSTS_CONSENT_WORDING } from "./post-copy";
+import { POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_STATUS } from "./post-copy";
 
 /**
  * Issue #180: social drafts, the owner's composer actions, and each
@@ -54,6 +54,8 @@ export interface PostDeps {
   origin(slug: string): Promise<string | null>;
   /** True when the photo is the tenant's own approved upload under a live grant (ADR-0019). */
   photoUsable(slug: string, mediaId: string): Promise<boolean>;
+  /** Tests only: record a grant while the consent wording is still a draft (the GBP precedent, `recordInviteSent`). */
+  readonly allowDraftCopy?: boolean;
 }
 
 const nowOf = (deps: PostDeps) => (deps.now ?? (() => new Date()))();
@@ -71,8 +73,11 @@ export async function connectedChannels(slug: string, deps: PostDeps): Promise<S
   return SOCIAL_CHANNELS.filter((c) => out.includes(c));
 }
 
+/** A live `posts` grant on the current wording version. A grant on older words authorizes nothing (INV-14). */
 export async function postsConsentLive(slug: string, deps: Pick<PostDeps, "gbp">): Promise<boolean> {
-  return deps.gbp ? (await deps.gbp.activeGrant(slug, "posts")) !== null : false;
+  if (!deps.gbp) return false;
+  const grant = await deps.gbp.activeGrant(slug, "posts");
+  return grant !== null && grant.evidence === POSTS_CONSENT_EVIDENCE;
 }
 
 // --------------------------------------------------------------- drafting
@@ -131,9 +136,10 @@ export async function createDrafts(slug: string, request: DraftRequest, deps: Po
 
 /** With auto-post on and posting allowed, approves and queues a draft that passes every check. */
 async function tryAutoApprove(post: SocialPost, mode: PostingModeState, record: Awaited<ReturnType<PostDeps["record"]>>, deps: PostDeps, now: Date): Promise<boolean> {
-  if (mode.mode !== "auto" || !deps.posts || !(await postsConsentLive(post.tenantSlug, deps))) return false;
+  // No confirmed record means the INV-9 check cannot run, so the post waits for the owner (F5 on PR #189).
+  if (mode.mode !== "auto" || !deps.posts || !record || !(await postsConsentLive(post.tenantSlug, deps))) return false;
   try {
-    const approved = autoApprovePost(post, mode, { facts: record?.facts ?? null, ...(record?.packId ? { packId: record.packId } : {}), now });
+    const approved = autoApprovePost(post, mode, { facts: record.facts, ...(record.packId ? { packId: record.packId } : {}), now });
     await deps.posts.save(approved);
     await deps.posts.enqueue(post.tenantSlug, post.id, now);
     return true;
@@ -225,9 +231,13 @@ export async function ownerRetryPost(slug: string, args: { postId: string; userI
 /** INV-1: the owner turns posting on. One unticked box; the stored evidence is always `POSTS_CONSENT_WORDING`. */
 export async function ownerAllowPosting(slug: string, args: { userId: string; agreed: boolean }, deps: PostDeps): Promise<OwnerPostResult> {
   if (!live(deps) || !deps.gbp || !deps.posts) return refusal("unavailable");
+  // A grant's evidence must be words the compliance officer approved (M3 on PR #189).
+  if (POSTS_CONSENT_STATUS !== ("approved" as string) && !deps.allowDraftCopy) return refusal("copy_not_approved");
   if (!args.agreed) return refusal("consent_box");
   if (!(await postsConsentLive(slug, deps))) {
-    await deps.gbp.grant({ tenantSlug: slug, class: "posts", grantedBy: args.userId, grantedAt: nowOf(deps), method: "portal_toggle", evidence: POSTS_CONSENT_WORDING });
+    // A grant on older words is revoked first, so only the current version stands.
+    await deps.gbp.revokeGrants(slug, ["posts"], nowOf(deps));
+    await deps.gbp.grant({ tenantSlug: slug, class: "posts", grantedBy: args.userId, grantedAt: nowOf(deps), method: "portal_toggle", evidence: POSTS_CONSENT_EVIDENCE });
   }
   return { ok: true, code: "consent_on" };
 }
@@ -243,11 +253,12 @@ export async function ownerStopPosting(slug: string, args: { userId: string }, d
   await deps.gbp.revokeGrants(slug, ["posts"], now);
   if (deps.posts && (await deps.posts.postingMode(slug)).mode === "auto") {
     await deps.posts.setPostingMode(slug, "approve", { id: args.userId, kind: "owner" }, now);
+    await returnAutoApprovals(slug, deps.posts, now);
   }
   return { ok: true, code: "consent_off" };
 }
 
-export type ModeResult = { readonly ok: true; readonly change: PostingModeChange | null } | { readonly ok: false; readonly code: "unavailable" | "consent_needed" };
+export type ModeResult = { readonly ok: true; readonly change: PostingModeChange | null } | { readonly ok: false; readonly code: "unavailable" | "consent_needed" | "owner_only" };
 
 /**
  * Switches the business between approve-first and auto-post, writing the
@@ -257,11 +268,35 @@ export type ModeResult = { readonly ok: true; readonly change: PostingModeChange
 export async function setPostingMode(slug: string, args: { mode: PostingMode; by: { id: string; kind: "owner" | "operator" } }, deps: PostDeps): Promise<ModeResult> {
   if (!deps.posts) return { ok: false, code: "unavailable" };
   if (args.mode === "auto") {
+    // Only the business's own owner may turn auto-post on; an operator may only turn it off (M1 on PR #189).
+    if (args.by.kind !== "owner") return { ok: false, code: "owner_only" };
     if (!live(deps)) return { ok: false, code: "unavailable" };
     if (!(await postsConsentLive(slug, deps))) return { ok: false, code: "consent_needed" };
   }
-  const change = await deps.posts.setPostingMode(slug, args.mode, args.by, nowOf(deps));
+  const now = nowOf(deps);
+  const change = await deps.posts.setPostingMode(slug, args.mode, args.by, now);
+  if (change && args.mode === "approve") await returnAutoApprovals(slug, deps.posts, now);
   return { ok: true, change };
+}
+
+/**
+ * Back on approve-first, every post the auto-post setting approved and that
+ * has not gone out goes back to the owner as a draft (M2 on PR #189). The
+ * publishing job checks the same thing again before it posts.
+ */
+export async function returnAutoApprovals(slug: string, posts: SocialPostsStore, now: Date): Promise<number> {
+  let n = 0;
+  for (const p of await posts.list(slug)) {
+    if (p.status !== "approved" || p.approvalKind !== "auto") continue;
+    await posts.save(unapproved(p, now));
+    n += 1;
+  }
+  return n;
+}
+
+/** An approved post back to a draft, its approval cleared. */
+export function unapproved(p: SocialPost, now: Date): SocialPost {
+  return { ...p, status: "drafted", approvalKind: null, approvedBy: null, approvedAt: null, approvedHash: null, scheduledFor: null, updatedAt: now };
 }
 
 // ------------------------------------------------------------- the view

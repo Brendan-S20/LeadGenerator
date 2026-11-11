@@ -7,7 +7,7 @@ import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } fro
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
 import type { SocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, PostStateError, type PostFailure, type SocialPost } from "@/lib/social/post-state";
-import type { PostDeps } from "./posts";
+import { unapproved, type PostDeps } from "./posts";
 import { socialPostingLive } from "./flag";
 
 /**
@@ -122,6 +122,15 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
     await deps.posts.finishJob(job.id, { status: "done" });
     return "skipped";
   }
+  // An auto approval stands only while the switch that made it is still the business's setting (M2 on PR #189).
+  if (post.approvalKind === "auto") {
+    const mode = await deps.posts.postingMode(post.tenantSlug);
+    if (mode.mode !== "auto" || mode.changeId !== post.approvedBy) {
+      await deps.posts.save(unapproved(post, now));
+      await deps.posts.finishJob(job.id, { status: "done" });
+      return "skipped";
+    }
+  }
   const record = await deps.record(post.tenantSlug);
   let claimed: SocialPost;
   try {
@@ -135,14 +144,15 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
   await deps.posts.save(claimed);
   const origin = await deps.origin(post.tenantSlug);
   const consent = consentStoreOf(deps.gbp, () => now);
+  let grantId = "";
+  let sent: MetaPublished | null = null;
   try {
-    let grantId = "";
     const published = await withConsent(
       consent,
       { tenantId: post.tenantSlug, class: "posts", action: `social.${post.channel}.post`, target: post.id, payload: (out: MetaPublished) => ({ channel: post.channel, source: post.source, externalId: out.id }) },
       (grant) => {
         grantId = grant.id;
-        return postToChannel(claimed, grantId, deps, origin);
+        return postToChannel(claimed, grantId, deps, origin).then((out) => (sent = out));
       },
     );
     const actionLogId = consent.lastId();
@@ -152,9 +162,11 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
     return "published";
   } catch (error) {
     if (error instanceof ConsentRecordError) {
-      await deps.posts.save(markPostFailed(claimed, "unrecorded", now, null));
+      // The post is live: keep its id and link so the operator can find it and write the missing row (F4 on PR #189).
+      const live = sent as MetaPublished | null;
+      await deps.posts.save({ ...markPostFailed(claimed, "unrecorded", now, null), externalId: live?.id ?? null, externalUrl: live?.url ?? null });
       await deps.posts.finishJob(job.id, { status: "dead", error: "unrecorded" });
-      (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({ event: "social.post.unrecorded", tenantSlug: post.tenantSlug, postId: post.id, channel: post.channel });
+      (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({ event: "social.post.unrecorded", tenantSlug: post.tenantSlug, postId: post.id, channel: post.channel, grantId });
       return "failed";
     }
     const failure = channelErrorOf(error);

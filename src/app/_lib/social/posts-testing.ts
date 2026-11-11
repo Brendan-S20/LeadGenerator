@@ -11,6 +11,7 @@ import { memorySocialPostsStore } from "@/lib/providers/db/social-posts";
 import { fakeMetaProvider } from "@/lib/providers/meta";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { finishSocialConnect } from "./connect";
+import { POSTS_CONSENT_EVIDENCE } from "./post-copy";
 import type { PostDeps } from "./posts";
 import type { PublisherDeps } from "./publisher";
 
@@ -41,7 +42,7 @@ export async function postsHarness(opts: { instagram?: boolean; google?: boolean
     const done = await finishSocialConnect({ tenantSlug: SLUG, code: "code-1", origin: "https://customerready.app" }, { store: social, meta, key: KEY, enabled: true, log: () => {}, now: clock });
     if (!done.ok) throw new Error(`connect failed: ${done.reason}`);
   }
-  if (opts.consent !== false) await gbp.grant({ tenantSlug: SLUG, class: "posts", grantedBy: OWNER, grantedAt: now, method: "portal_toggle", evidence: "test" });
+  if (opts.consent !== false) await gbp.grant({ tenantSlug: SLUG, class: "posts", grantedBy: OWNER, grantedAt: now, method: "portal_toggle", evidence: POSTS_CONSENT_EVIDENCE });
   const posts = memorySocialPostsStore();
   const deps: PostDeps = {
     posts,
@@ -53,6 +54,7 @@ export async function postsHarness(opts: { instagram?: boolean; google?: boolean
     record: async () => ({ facts: FACTS }),
     origin: async () => ORIGIN,
     photoUsable: async (_slug, id) => id === PHOTO,
+    allowDraftCopy: true,
   };
   const publisher: PublisherDeps = { posts, social, gbp, meta, google, key: KEY, enabled: true, now: clock, record: deps.record, origin: deps.origin, alert: () => {} };
   return {

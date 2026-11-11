@@ -46,11 +46,11 @@ describe("publishPagePost", () => {
     expect(Object.fromEntries(seen[0]!.body)).toEqual({ message: "New in our shop.", link: "https://t.example/shop" });
   });
 
-  it("a photo post goes to /photos with the link in the caption", async () => {
+  it("a photo post goes to /photos with the approved text exactly as its caption, adding nothing", async () => {
     const { meta, seen } = mock([(s) => (s.url.endsWith(`/${PAGE}/photos`) ? { status: 200, body: { id: "77", post_id: `${PAGE}_77` } } : undefined)]);
     const out = await meta.publishPagePost({ pageToken: PAGE_TOKEN, pageId: PAGE, message: "New in our shop.", link: "https://t.example/shop", photoUrl: "https://t.example/_media/a/1280.webp" });
     expect(out.id).toBe(`${PAGE}_77`);
-    expect(Object.fromEntries(seen[0]!.body)).toEqual({ url: "https://t.example/_media/a/1280.webp", caption: "New in our shop.\n\nhttps://t.example/shop", published: "true" });
+    expect(Object.fromEntries(seen[0]!.body)).toEqual({ url: "https://t.example/_media/a/1280.webp", caption: "New in our shop.", published: "true" });
   });
 
   it("refuses before any request: an http link, an empty message, a bad Page id", async () => {

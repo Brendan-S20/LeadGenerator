@@ -45,6 +45,7 @@ describe("0060_social_posts_and_blog.sql", () => {
     expect(CODE).toMatch(/changed_by_kind\s+text not null check \(changed_by_kind in \('owner', 'operator'\)\)/);
     expect(CODE).toMatch(/changed_at\s+timestamptz not null default now\(\)/);
     expect(CODE).toMatch(/grant select, insert on table social_posting_mode_changes to service_role;/);
+    expect(CODE).toMatch(/check \(to_mode = 'approve' or changed_by_kind = 'owner'\)/);
   });
 
   it("nothing reaches approved, posting or posted without a whole approval; a posted row carries its action_log row", () => {

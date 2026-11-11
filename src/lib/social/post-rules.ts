@@ -33,7 +33,7 @@ export const isSocialChannel = (v: unknown): v is SocialChannel => typeof v === 
 export const CHANNEL_TEXT_MAX: Readonly<Record<SocialChannel, number>> = { google: 1500, facebook: 5000, instagram: 2200 };
 export const INSTAGRAM_HASHTAG_MAX = 30;
 
-export const POST_VIOLATIONS = ["empty", "too_long", "photo_required", "hashtags", "phone", "link", "phrase", "dash", "rating", "placeholder", "record"] as const;
+export const POST_VIOLATIONS = ["empty", "too_long", "photo_required", "hashtags", "phone", "link", "phrase", "dash", "rating", "placeholder", "record", "incentive"] as const;
 export type PostViolation = (typeof POST_VIOLATIONS)[number];
 export const isPostViolation = (v: unknown): v is PostViolation => typeof v === "string" && (POST_VIOLATIONS as readonly string[]).includes(v);
 
@@ -54,6 +54,21 @@ export interface PostCheckContext {
 // North American numbers in the forms people type them.
 const PHONE = /(?:\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/;
 const HASHTAG = /(^|\s)#[\p{L}\p{N}_]+/gu;
+
+/**
+ * INV-4: no reward tied to a review. A review, star or rating word within a
+ * few words of a value word (off, %, $, free, discount, gift, entry, raffle,
+ * coupon, prize, credit) blocks, in either order. 16 CFR 465 and Google's
+ * contribution policy. Compliance condition F3 on PR #189.
+ */
+const REVIEW_WORD = String.raw`\b(?:reviews?|reviewing|stars?|ratings?|rate us|testimonials?|feedback)\b`;
+const VALUE_WORD = String.raw`(?:\$\s?\d|\d+\s?%|\b(?:off|free|discount\w*|gifts?|gift cards?|entry|entries|raffle\w*|coupons?|prizes?|credits?|rewards?|giveaway)\b)`;
+const INCENTIVE = new RegExp(`${REVIEW_WORD}(?:\\W+\\w+){0,8}?\\W*${VALUE_WORD}|${VALUE_WORD}(?:\\W+\\w+){0,8}?\\W*${REVIEW_WORD}`, "i");
+
+/** True when the text ties something of value to a review or rating (INV-4). Also used on the owner's blog. */
+export function reviewIncentive(text: string): boolean {
+  return INCENTIVE.test(text);
+}
 
 function reasonOf(rule: string): PostViolation {
   if (rule === "style em-dash") return "dash";
@@ -76,6 +91,7 @@ export function checkPost(input: PostCheckInput, ctx: PostCheckContext): PostVio
   }
   if (input.channel === "google" && PHONE.test(text)) add("phone");
   if (input.linkUrl !== null && !/^https:\/\/[^\s"<>]+$/.test(input.linkUrl)) add("link");
+  if (reviewIncentive(text)) add("incentive");
   if (text.length > 0) {
     for (const f of standaloneCopyFindings(text, "social", ctx.packId)) add(reasonOf(f.rule));
     if (ctx.facts) {

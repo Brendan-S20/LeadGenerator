@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { composerView, createDrafts, ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode } from "./posts";
-import { RETRYABLE_FAILURES, POSTS_CONSENT_WORDING } from "./post-copy";
+import { RETRYABLE_FAILURES, POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_WORDING } from "./post-copy";
 import { runSocialPublishing } from "./publisher";
 import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
 import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
@@ -139,8 +139,66 @@ describe("approve or auto-post, per business", () => {
     // Turning posting on again needs the box ticked, and stores the exact wording.
     expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: false }, h.deps)).toEqual({ ok: false, code: "consent_box" });
     expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps)).toEqual({ ok: true, code: "consent_on" });
-    expect((await h.gbp.activeGrant(SLUG, "posts"))?.evidence).toBe(POSTS_CONSENT_WORDING);
+    expect((await h.gbp.activeGrant(SLUG, "posts"))?.evidence).toBe(POSTS_CONSENT_EVIDENCE);
+    expect(POSTS_CONSENT_EVIDENCE.endsWith(POSTS_CONSENT_WORDING)).toBe(true);
     expect((await h.posts.postingMode(SLUG)).mode).toBe("approve");
+  });
+
+  it("M1: only the owner turns auto-post on; an operator may only turn it off", async () => {
+    const h = await postsHarness();
+    expect(await setPostingMode(SLUG, { mode: "auto", by: { id: "op_7", kind: "operator" } }, h.deps)).toEqual({ ok: false, code: "owner_only" });
+    expect(await h.posts.modeChanges(SLUG)).toEqual([]);
+    await expect(h.posts.setPostingMode(SLUG, "auto", { id: "op_7", kind: "operator" }, h.now())).rejects.toThrow(/only the owner/);
+  });
+
+  it("M2: back on approve-first, auto-approved posts not yet out return to the owner, and the job never posts one", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    expect(fb!.status).toBe("approved");
+    await setPostingMode(SLUG, { mode: "approve", by: { id: OWNER, kind: "owner" } }, h.deps);
+    expect((await h.posts.get(SLUG, fb!.id))!).toMatchObject({ status: "drafted", approvalKind: null, approvedHash: null });
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 0 });
+    expect(h.meta.posts).toEqual([]);
+  });
+
+  it("M2: the job itself refuses an auto approval whose switch is no longer the setting", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    // The mode moves under the post without the sweep, as a direct store write could.
+    await h.posts.setPostingMode(SLUG, "approve", { id: "op_7", kind: "operator" }, h.now());
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 0, skipped: 1 });
+    expect((await h.posts.get(SLUG, fb!.id))!.status).toBe("drafted");
+    expect(h.meta.posts).toEqual([]);
+  });
+
+  it("M3: no grant is recorded while the consent wording is a draft; a grant on older words authorizes nothing", async () => {
+    const h = await postsHarness({ consent: false });
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, { ...h.deps, allowDraftCopy: undefined })).toEqual({ ok: false, code: "copy_not_approved" });
+    expect(await h.gbp.activeGrant(SLUG, "posts")).toBeNull();
+    await h.gbp.grant({ tenantSlug: SLUG, class: "posts", grantedBy: OWNER, grantedAt: h.now(), method: "portal_toggle", evidence: "posts v0: older words" });
+    expect(await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps)).toEqual({ ok: false, code: "consent_needed" });
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps)).toEqual({ ok: true, code: "consent_on" });
+    expect((await h.gbp.activeGrant(SLUG, "posts"))?.evidence).toBe(POSTS_CONSENT_EVIDENCE);
+  });
+
+  it("F5: with no confirmed record, auto-post waits for the owner", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    expect(await onProductCreated(SLUG, PRODUCT, { ...h.deps, record: async () => null })).toEqual({ kind: "drafted", created: 1, autoApproved: 0 });
+  });
+
+  it("F3: an offer tied to a review never auto-posts", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onOfferSaved(SLUG, { offerText: "10% off when you leave us a Google review", terms: "", endsOn: "2026-12-24" }, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    expect(fb!.status).toBe("drafted");
+    const view = await composerView(SLUG, h.deps);
+    expect(view.kind === "ready" && view.drafts[0]!.violations).toContain("incentive");
   });
 });
 
@@ -243,7 +301,8 @@ describe("the publishing job", () => {
     expect((await h.posts.get(SLUG, fb!.id))!.failure).toBe("unrecorded");
     expect(RETRYABLE_FAILURES).not.toContain("unrecorded");
     expect(await ownerRetryPost(SLUG, { postId: fb!.id, userId: OWNER }, h.deps, RETRYABLE_FAILURES)).toEqual({ ok: false, code: "invalid" });
-    expect(alerts).toEqual([{ event: "social.post.unrecorded", tenantSlug: SLUG, postId: fb!.id, channel: "facebook" }]);
+    expect(alerts).toEqual([{ event: "social.post.unrecorded", tenantSlug: SLUG, postId: fb!.id, channel: "facebook", grantId: (await h.gbp.activeGrant(SLUG, "posts"))!.id }]);
+    expect((await h.posts.get(SLUG, fb!.id))!.externalUrl).toMatch(/^https:\/\/www\.facebook\.com\//);
   });
 
   it("with SOCIAL_POSTING_LIVE off the job answers disabled and claims nothing", async () => {

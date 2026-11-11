@@ -27,6 +27,7 @@ describe("saveBlogPost", () => {
     expect(await saveBlogPost("t", form({ photoMediaId: "7d1e2c55-1111-4a2b-9c3d-000000000009" }), "a", d)).toEqual({ ok: false, reason: "photo" });
     expect(await saveBlogPost("t", form({ body: "Our roofers are second to none." }), "a", d)).toEqual({ ok: false, reason: "copy" });
     expect(await saveBlogPost("t", form({ body: "Fast \u2014 and tidy." }), "a", d)).toEqual({ ok: false, reason: "copy" });
+    expect(await saveBlogPost("t", form({ body: "Leave us a review and get $20 off your next visit." }), "a", d)).toEqual({ ok: false, reason: "copy" });
     expect(await d.store.list("t")).toEqual([]);
   });
 

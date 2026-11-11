@@ -3,6 +3,7 @@ import type { PackId } from "@/lib/industry/packs";
 import { BLOG_BODY_MAX, BLOG_TITLE_MAX, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { isCalendarDate } from "@/lib/providers/db/site-offers";
 import { socialPostingLive } from "@/app/_lib/social/flag";
+import { reviewIncentive } from "@/lib/social/post-rules";
 
 /**
  * The owner's blog (issue #180). Behind SOCIAL_POSTING_LIVE with the rest of
@@ -51,7 +52,7 @@ export async function saveBlogPost(slug: string, form: BlogForm, by: string, dep
   if (!isCalendarDate(form.publishOn)) return { ok: false, reason: "date" };
   if (form.id !== null && !UUID.test(form.id)) return { ok: false, reason: "not_found" };
   if (form.photoMediaId !== null && !(UUID.test(form.photoMediaId) && (await deps.photoUsable(slug, form.photoMediaId)))) return { ok: false, reason: "photo" };
-  if (standaloneCopyFindings(`${title}\n${body}`, "blog", deps.packId).length > 0) return { ok: false, reason: "copy" };
+  if (standaloneCopyFindings(`${title}\n${body}`, "blog", deps.packId).length > 0 || reviewIncentive(`${title}\n${body}`)) return { ok: false, reason: "copy" };
   if (form.id !== null && !(await deps.store.get(slug, form.id))) return { ok: false, reason: "not_found" };
   const { post, created } = await deps.store.save(slug, { ...(form.id ? { id: form.id } : {}), title, body, photoMediaId: form.photoMediaId, publishOn: form.publishOn }, by, (deps.now ?? (() => new Date()))());
   return { ok: true, post, created };

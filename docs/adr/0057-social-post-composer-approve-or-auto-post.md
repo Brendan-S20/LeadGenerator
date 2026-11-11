@@ -75,3 +75,26 @@ checks.
 - To go live, in order: apply 0058 and 0060 (and 0046, 0051 for the grant store), land the postgres
   adapters, compliance approves the consent wording and flips `POSTS_CONSENT_STATUS`, add the cron to
   `vercel.json` (every 15 minutes), add a JPEG variant, then the Meta test-mode run and App Review.
+
+## Compliance ruling, 2026-11-11 (PR #189): PASS WITH CONDITIONS
+Landed on this branch, the three that blocked merging dark, and four of the flip conditions:
+- **M1** only the owner turns auto-post on (`setPostingMode` refuses `owner_only`; 0060
+  `social_posting_mode_changes_auto_by_owner`; the memory store mirrors it). An operator may only
+  turn it off.
+- **M2** back on approve-first, auto-approved posts not yet out return to drafts, and the job
+  refuses any auto approval whose switch is no longer the setting.
+- **M3** no `posts` grant is recorded while `POSTS_CONSENT_STATUS` is not `approved`.
+- **F1 (part)** the officer's replacement wording is in, as posts wording version 1; a grant counts
+  only when its evidence is the current version (`POSTS_CONSENT_EVIDENCE`).
+- **F3** an `incentive` rule (a review or rating word near a value word) on posts and the blog.
+- **F5** auto-post refuses when no confirmed record loads.
+- **F6** the Facebook adapter posts the approved text exactly, adding no link to a photo caption.
+- **F4 (part)** an `unrecorded` post keeps its live id and link, and the alert names the grant.
+
+Open, each blocking the `SOCIAL_POSTING_LIVE` flip:
+- **F2** the 48-hour post notice, a new INV-8 template, and the 36-hour alert shown to cover `posts` rows.
+- **F4 (rest)** an `ops_alert`, a needs-attention listing, and an operator command that writes the missing `action_log` row.
+- **F7** cancellation and offboarding revoke the `posts` grant and reset to approve-first, by test.
+- **F8** Brendan's own line in the journal for decision 4.
+- **F9** the officer records the photo ruling in docs/03 once the wording is confirmed.
+- The wording itself stays `draft_pending_compliance` until the flip commit makes every sentence true.
