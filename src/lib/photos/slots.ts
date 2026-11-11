@@ -92,6 +92,14 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "room", kind: "interior", ask: "A treatment room", coach: "Clean, nothing personal on the counters, no charts or screens visible.", required: true },
     { id: "exterior", kind: "exterior", ask: "The outside with your sign", coach: "Parking and the door, if you can get both.", required: false },
   ],
+
+  apparel_print: [
+    { id: "work1", kind: "product", ask: "Something you printed or stitched, laid flat", coach: "Daylight, a plain table or floor, the whole garment in frame.", required: true },
+    { id: "work2", kind: "product", ask: "A second piece, ideally a different garment", coach: "A hoodie, a hat, a jersey. Variety shows what you can do.", required: true },
+    { id: "press", kind: "interior", ask: "The press or the machine running", coach: "Mid-job, lights on. This is the proof the work happens here.", required: false },
+    { id: "exterior", kind: "exterior", ask: "The outside with your sign and the door", coach: "For people picking up an order.", required: false },
+    OWNER,
+  ],
 };
 
 export function slotsFor(packId: PackId): PhotoSlot[] {

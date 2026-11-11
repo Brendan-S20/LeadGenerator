@@ -18,7 +18,7 @@ export {
   type GbpManagerProvider,
 } from "./account-management";
 export { fakeGbpManagerProvider, type FakeGbpManager } from "./fake-manager";
-export { httpGbpProvider, profilePatchBody, ANONYMOUS_REVIEWER, LOCATION_READ_MASK, REVIEW_PAGE_SIZE, type HttpGbpOptions } from "./http";
+export { httpGbpProvider, localPostBody, profilePatchBody, ANONYMOUS_REVIEWER, LOCATION_READ_MASK, POST_LIMITS, REVIEW_PAGE_SIZE, type HttpGbpOptions } from "./http";
 export { fakeGbpProvider, type FakeGbp, type FakeGbpWrite } from "./fake";
 export { GbpError, isGbpError, type GbpErrorKind } from "./errors";
 export { normalizeHours, hoursToPeriods, periodsToHours } from "./hours";

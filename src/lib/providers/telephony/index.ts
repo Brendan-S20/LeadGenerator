@@ -23,3 +23,14 @@ export {
   type TwilioSignatureProblem,
   type TwilioSignatureResult,
 } from "./signature";
+export {
+  unwiredSmsSender,
+  fakeSmsSender,
+  checkSmsRequest,
+  SMS_BODY_MAX,
+  MESSAGE_SID_SHAPE,
+  type SmsChannel,
+  type SmsSender,
+  type SmsSendRequest,
+  type SmsSendResult,
+} from "./sms";

@@ -12,8 +12,10 @@ import {
   type E164,
 } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE } from "./copy";
-import { callTrackingAllows } from "./gate";
+import { trackingNumberAllows } from "./gate";
 import { passThroughForward, realBusinessNumber } from "./pass-through";
+import { alertOnMissedCall } from "@/app/_lib/growth-sms/alerts";
+import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "./wiring";
 
 /**
@@ -26,6 +28,13 @@ import { WEBHOOK_PATH } from "./wiring";
  *   dial   the forward ended: DialCallStatus, DialCallDuration, and a
  *          RecordingSid when the dial recorded.
  *   amd    machine detection on the owner's leg: AnsweredBy.
+ *
+ * Issue #68 rides on the dial and amd callbacks: once a call's status is
+ * missed or voicemail the owner alert is considered (`alertOnMissedCall`,
+ * once per call however many callbacks see it). It is skipped unless `sms`
+ * is given and GROWTH_SMS_ALERTS_LIVE is on, and it cannot fail the call:
+ * an error there answers as #11 did. The missed-call "press 1" text to the
+ * caller is #158's (see the TODO in the dial branch).
  *
  * Every delivery is checked first: the flag (404, nothing read), then the
  * signature over the exact public URL with the account's own token (403 on
@@ -46,6 +55,8 @@ export interface WebhookDeps {
   /** The business's confirmed phone now, for an untracked forward. */
   readonly ownerPhone?: (slug: string) => Promise<string | null>;
   readonly now?: () => Date;
+  /** Issue #68. Absent, or with `live` false, no owner alert is considered and Growth gets no tracked forward. */
+  readonly sms?: GrowthSmsDeps;
   /**
    * Issue #12: called when a dial ends, with the merged call row and its
    * number. It may answer with TwiML that offers a missed caller a text;
@@ -77,6 +88,7 @@ export async function handleTwilioWebhook(
 ): Promise<WebhookAnswer> {
   if (!deps.live) return plain(404, "Not found");
   if (!(WEBHOOK_EVENTS as readonly string[]).includes(event)) return plain(404, "Not found");
+  const sms = deps.sms?.live ? deps.sms : null;
   if (!deps.origin) return plain(403, "Forbidden");
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
   const url = `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`;
@@ -103,7 +115,7 @@ export async function handleTwilioWebhook(
       knownPhone = ownerPhone;
       // Downgraded, canceled, unreadable, or a delivery with no call SID:
       // still put the caller through, untracked (#154's shared pass-through).
-      if (!callSid || !plan || !callTrackingAllows(plan, deps.live)) {
+      if (!callSid || !plan || !trackingNumberAllows(plan, deps.live, sms !== null)) {
         return xml(passThroughForward(number, { from, ownerPhone }));
       }
       // A failed log write still forwards: the caller reaching the owner matters more than the row.
@@ -128,6 +140,7 @@ export async function handleTwilioWebhook(
         ...(Number.isInteger(duration) && duration >= 0 ? { durationSeconds: duration } : {}),
         recorded: field("RecordingSid") !== null,
       });
+      if (sms && row) await alertOnMissedCall(row, sms).catch(() => null);
       // Issue #12's missed-call offer. #68 (PR #157) calls its owner alert (`alertOnMissedCall`) beside this, on the same row.
       if (row && deps.onDialEnded) {
         const to = field("To");
@@ -135,11 +148,16 @@ export async function handleTwilioWebhook(
         const offer = number && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
         if (offer) return xml(offer);
       }
+      // TODO(#68): Growth's press-1 offer is #158's `onDialEnded`; to give it to Growth, widen
+      // #158's `smsAllows` gate. Do not rebuild the prompt, the keypress consent or the send here.
       return xml(hangupTwiml());
     }
     // amd: the owner's leg reports with its own CallSid; ParentCallSid is the caller's call we logged.
     const answeredBy = field("AnsweredBy");
-    if (answeredBy) await store.applyCallEvent(field("ParentCallSid") ?? callSid, { answeredBy: answeredBy.slice(0, 32) });
+    if (answeredBy) {
+      const row = await store.applyCallEvent(field("ParentCallSid") ?? callSid, { answeredBy: answeredBy.slice(0, 32) });
+      if (sms && row) await alertOnMissedCall(row, sms).catch(() => null);
+    }
     return xml(emptyTwiml());
   } catch {
     // A voice delivery whose number was read is forwarded plainly, whatever

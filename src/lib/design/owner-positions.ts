@@ -112,6 +112,13 @@ const TEAM_BANDS: readonly SectionKind[] = ["team", "bios"];
 const PLACE_BANDS: readonly SectionKind[] = ["contact", "showroom", "office"];
 
 export const OWNER_POSITIONS: Record<PackId, OwnerPositions> = {
+  /* Issue #176: the press or the counter leads; product photos belong to the
+     catalog band, where each is named by its own product. */
+  apparel_print: {
+    hero: ["hero", "interior", "exterior"],
+    team: { in: TEAM_BANDS, kinds: ["crew"] },
+    place: { in: PLACE_BANDS, kinds: ["exterior", "interior"] },
+  },
   /* The hero asks for the crew on a job; no pack slot asks for a hero shot. */
   trades_replacement: {
     hero: ["hero", "crew"],

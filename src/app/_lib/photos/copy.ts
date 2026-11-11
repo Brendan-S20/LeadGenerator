@@ -120,6 +120,7 @@ const PACK_LINES: Readonly<Record<PackId, string>> = {
   showroom_retail: "The showroom floor, the front door, and you.",
   professional_b2b: "The people clients meet, and the room where you meet them.",
   medical_dental: "The doctor, the team, and the rooms patients see. No patients in any photo.",
+  apparel_print: "Your printed work, the press or machine running, the counter, and you.",
 };
 
 export const askLine = (pack: PackId) => `Photos only you have: ${PACK_LINES[pack]} Straight from your camera roll is fine.`;

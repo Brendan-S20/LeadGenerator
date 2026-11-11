@@ -196,7 +196,7 @@ export const UNIVERSAL_BARRED_TERMS: readonly string[] = [
   "trusted", "licensed", "certified", "guaranteed",
 ];
 
-export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
+const BY_PACK: Record<Exclude<PackId, "apparel_print">, PackStockAllowlist> = {
   /* ------------------------------------------------------------------ */
   trades_emergency: {
     mood: "Steady and awake at any hour. The weather outside, never the damage inside.",
@@ -832,6 +832,14 @@ export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = {
     ],
   },
 };
+
+/**
+ * The apparel and print pack (issue #176) shares the showroom allowlist: a sky,
+ * clouds, a cardboard edge and leaves name nothing a print shop sells, and the
+ * showroom's barred terms already refuse fabric, linen and leather, the frames
+ * that would pass for the shop's own goods.
+ */
+export const STOCK_SUBJECTS: Record<PackId, PackStockAllowlist> = { ...BY_PACK, apparel_print: BY_PACK.showroom_retail };
 
 export function stockSubjectsFor(id: PackId): readonly StockSubject[] {
   return STOCK_SUBJECTS[id].subjects;

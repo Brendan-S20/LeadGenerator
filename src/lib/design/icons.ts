@@ -166,6 +166,10 @@ const TABLES: Record<PackId, { rules: readonly Rule[]; fallback: IconId }> = {
     ],
     fallback: "cross",
   },
+  apparel_print: {
+    rules: [],
+    fallback: "tag",
+  },
 };
 
 function firstRule(pack: PackId, text: string): Rule | undefined {
