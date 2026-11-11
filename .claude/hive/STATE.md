@@ -20,7 +20,7 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 
 | Item | Owner | Status | Blocks |
 |---|---|---|---|
-| Google Business Profile API access application | Brendan | **not started** | all of Phase 3 |
+| Google Business Profile API access application | Brendan | **approved** for Cloud project 4023184502 (recorded 2026-11-11, ADR-0045 note); consent screen verification still open | all of Phase 3 |
 | Product domain registered | Brendan | not started | Phase 1 preview hosting |
 | Outbound sending domains, separate from transactional | Brendan | not started | Phase 1 outbound test |
 

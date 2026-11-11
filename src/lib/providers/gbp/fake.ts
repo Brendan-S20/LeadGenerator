@@ -1,7 +1,7 @@
 import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReviewPage } from "../types";
 import { GbpError } from "./errors";
 import { normalizeHours } from "./hours";
-import { profilePatchBody, replyTargetRef } from "./http";
+import { localPostBody, profilePatchBody, replyTargetRef } from "./http";
 
 /**
  * An in-memory Business Profile for tests and files mode (issue #64). It holds
@@ -16,7 +16,7 @@ import { profilePatchBody, replyTargetRef } from "./http";
 
 export type FakeGbpWrite =
   | { kind: "updateInfo"; ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }
-  | { kind: "createPost"; ref: GbpLocationRef; body: string; consentGrantId: string }
+  | { kind: "createPost"; ref: GbpLocationRef; body: string; consentGrantId: string; post: Record<string, unknown> }
   | { kind: "replyToReview"; ref: GbpLocationRef; reviewId: string; body: string; consentGrantId: string };
 
 export interface FakeGbp extends GbpProvider {
@@ -75,9 +75,12 @@ export function fakeGbpProvider(
       gate(ref, consentGrantId);
       writes.push({ kind: "replyToReview", ref, reviewId, body, consentGrantId });
     },
-    async createPost({ ref, body, consentGrantId }) {
+    async createPost(input) {
+      const { ref, body, consentGrantId } = input;
       gate(ref, consentGrantId);
-      writes.push({ kind: "createPost", ref, body, consentGrantId });
+      // The same checks as the live adapter, so a bad post fails here too.
+      const post = localPostBody(input);
+      writes.push({ kind: "createPost", ref, body, consentGrantId, post });
       return { name: `accounts/${ref.accountId}/locations/${ref.locationId}/localPosts/${writes.length}` };
     },
     async updateInfo({ ref, patch, consentGrantId }) {

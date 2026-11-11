@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANONYMOUS_REVIEWER, httpGbpProvider, profilePatchBody } from "./http";
+import { ANONYMOUS_REVIEWER, httpGbpProvider, localPostBody, profilePatchBody } from "./http";
 import { isGbpError, type GbpErrorKind } from "./errors";
 import { GRANT, REF, locationBody, mockFetch, reviewsBody, type Route } from "./mock-google";
 
@@ -75,6 +75,84 @@ describe("httpGbpProvider (issue #64), mocked Google", () => {
     expect(JSON.parse(calls[0]!.body!)).toEqual({ languageCode: "en-US", summary: "Open this Saturday.", topicType: "STANDARD" });
     await gbp.replyToReview({ ref: REF, reviewId: "AbFvOqm1", body: "Thanks", consentGrantId: GRANT });
     expect(JSON.parse(calls[1]!.body!)).toEqual({ comment: "Thanks" });
+  });
+
+  describe("issue #179: a post with a photo, a button, and the offer and event kinds", () => {
+    const ok = () => provider([(c) => (c.method === "POST" && c.url.endsWith("/localPosts") ? { status: 200, body: { name: "accounts/1/locations/2/localPosts/9" } } : undefined)]);
+    const event = { title: "Fall furnace tune-up", start: { date: "2026-10-01", time: "08:00" }, end: { date: "2026-10-31", time: "17:30" } };
+
+    it("standard: photo and a LEARN_MORE button, both https", async () => {
+      const { gbp, calls } = ok();
+      await gbp.createPost({ ref: REF, body: "New photos of the shop.", consentGrantId: GRANT, photoUrl: "https://woodwardplumbing.test/p/shop.jpg", callToAction: { actionType: "LEARN_MORE", url: "https://woodwardplumbing.test/about" } });
+      expect(JSON.parse(calls[0]!.body!)).toEqual({
+        languageCode: "en-US",
+        summary: "New photos of the shop.",
+        topicType: "STANDARD",
+        media: [{ mediaFormat: "PHOTO", sourceUrl: "https://woodwardplumbing.test/p/shop.jpg" }],
+        callToAction: { actionType: "LEARN_MORE", url: "https://woodwardplumbing.test/about" },
+      });
+    });
+
+    it("a CALL button takes no url; every other button needs one; http is refused", () => {
+      expect(localPostBody({ ref: REF, body: "Call us", consentGrantId: GRANT, callToAction: { actionType: "CALL" } }).callToAction).toEqual({ actionType: "CALL" });
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, callToAction: { actionType: "CALL", url: "https://a.test" } })).toThrow(/takes no url/);
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, callToAction: { actionType: "BOOK" } })).toThrow(/needs a url/);
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, callToAction: { actionType: "BOOK", url: "http://a.test" } })).toThrow(/https/);
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, photoUrl: "http://a.test/p.jpg" })).toThrow(/https/);
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, photoUrl: "not a url" })).toThrow(/absolute URL/);
+    });
+
+    it("event: the title and the schedule as Google's date and time parts", async () => {
+      const { gbp, calls } = ok();
+      await gbp.createPost({ ref: REF, body: "Tune-ups all month.", consentGrantId: GRANT, topic: "event", event });
+      const body = JSON.parse(calls[0]!.body!);
+      expect(body.topicType).toBe("EVENT");
+      expect(body.event).toEqual({
+        title: "Fall furnace tune-up",
+        schedule: { startDate: { year: 2026, month: 10, day: 1 }, startTime: { hours: 8, minutes: 0 }, endDate: { year: 2026, month: 10, day: 31 }, endTime: { hours: 17, minutes: 30 } },
+      });
+      expect(body.offer).toBeUndefined();
+    });
+
+    it("offer: the event block plus coupon, link and terms; no button", async () => {
+      const { gbp, calls } = ok();
+      await gbp.createPost({
+        ref: REF,
+        body: "Ten percent off a tune-up.",
+        consentGrantId: GRANT,
+        topic: "offer",
+        event: { title: "October offer", start: { date: "2026-10-01" }, end: { date: "2026-10-31" } },
+        offer: { couponCode: "TUNEUP10", redeemOnlineUrl: "https://woodwardplumbing.test/book", termsConditions: "One per household." },
+      });
+      const body = JSON.parse(calls[0]!.body!);
+      expect(body.topicType).toBe("OFFER");
+      expect(body.event.schedule).toEqual({ startDate: { year: 2026, month: 10, day: 1 }, endDate: { year: 2026, month: 10, day: 31 } });
+      expect(body.offer).toEqual({ couponCode: "TUNEUP10", redeemOnlineUrl: "https://woodwardplumbing.test/book", termsConditions: "One per household." });
+      expect(() => localPostBody({ ref: REF, body: "x", consentGrantId: GRANT, topic: "offer", event, callToAction: { actionType: "CALL" } })).toThrow(/offer post takes no call-to-action/);
+    });
+
+    it("refuses the mismatched shapes before any request", async () => {
+      const { gbp, calls } = ok();
+      const bad: Array<[Record<string, unknown>, RegExp]> = [
+        [{ topic: "event" }, /needs its event block/],
+        [{ topic: "offer" }, /needs its event block/],
+        [{ event }, /standard post carries no event/],
+        [{ offer: { couponCode: "X" } }, /standard post carries no event or offer/],
+        [{ topic: "event", event, offer: { couponCode: "X" } }, /event post carries no offer/],
+        [{ topic: "event", event: { ...event, end: { date: "2026-09-30" } } }, /end is before/],
+        [{ topic: "event", event: { ...event, start: { date: "2026-02-30" } } }, /calendar date/],
+        [{ topic: "event", event: { ...event, start: { date: "2026-10-01", time: "25:00" } } }, /HH:MM/],
+        [{ topic: "event", event: { ...event, title: "t".repeat(59) } }, /1 to 58/],
+        [{ topic: "offer", event, offer: { couponCode: "c".repeat(59) } }, /1 to 58/],
+        [{ topic: "offer", event, offer: { redeemOnlineUrl: "ftp://x.test" } }, /https/],
+        [{ topic: "weekly" }, /standard, offer or event/],
+        [{ body: "" }, /1 to 1500/],
+      ];
+      for (const [over, re] of bad) {
+        await expect(gbp.createPost({ ref: REF, body: "x", consentGrantId: GRANT, ...over } as never)).rejects.toThrow(re);
+      }
+      expect(calls).toHaveLength(0);
+    });
   });
 
   it("accepts #143's { locationId } form only as the full v4 resource name", async () => {
