@@ -57,7 +57,7 @@ export function ChangeRequestQueue({
       <PageHead
         current="/ops/work"
         title="Change requests"
-        purpose="Owner-submitted site changes with a due date each, soonest first. Make the change, then mark it done."
+        purpose="Owner-submitted site changes, soonest due first. Make the change, then mark it done. This view sends no email."
         aside={
           <span className="ops-note">
             {rows.length} open, {late} late
@@ -65,8 +65,7 @@ export function ChangeRequestQueue({
         }
       />
       <p className="ops-note change-ops-summary">
-        Owner-submitted site changes, soonest due first. Due dates count business days from the received date, skipping
-        Saturday and Sunday: Foundation 5, Growth 3, Command 2. This view sends no email.
+        Due dates count business days from the received date, skipping Saturday and Sunday: Foundation 5, Growth 3, Command 2.
       </p>
 
       {rows.length === 0 ? (

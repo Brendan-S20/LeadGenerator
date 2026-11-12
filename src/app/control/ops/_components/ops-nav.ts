@@ -21,6 +21,8 @@
  * caller passes `NavFlags` from the flag modules so this module stays pure.
  */
 
+import type { Route } from "next";
+
 export type DestinationId = "home" | "requests" | "businesses" | "work" | "media" | "settings";
 
 /** A code flag a sub-page is listed behind. */
@@ -182,7 +184,7 @@ type Query = Readonly<Record<string, string | readonly string[] | undefined>>;
  * result banner (`?audit=failed`, `?life=paused`) a write route sent back to
  * the old path still reaches the page that explains it.
  */
-export function movedTo(oldPath: string, query: Query = {}): string {
+export function movedTo(oldPath: string, query: Query = {}): Route {
   const target = MOVED[oldPath];
   if (!target) throw new Error(`${oldPath} did not move`);
   const params = new URLSearchParams();
@@ -191,7 +193,8 @@ export function movedTo(oldPath: string, query: Query = {}): string {
     for (const v of Array.isArray(value) ? value : [value as string]) params.append(key, v);
   }
   const qs = params.toString();
-  return qs ? `${target}?${qs}` : target;
+  // `typedRoutes` wants a literal route type; the targets are the static paths this module lists, checked by ops-nav.test.ts against the tree.
+  return (qs ? `${target}?${qs}` : target) as Route;
 }
 
 /**

@@ -34,7 +34,7 @@ export const OPS_CSS = `
 .ops-brand-tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--np-ink-muted);
   padding-left:10px;border-left:1px solid var(--np-edge);line-height:1}
 .ops-signout{margin:0}
-.ops-signout button{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--np-edge);
+.ops-signout button{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;white-space:nowrap;border:1px solid var(--np-edge);
   border-radius:var(--np-radius-s);background:transparent;color:var(--np-ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .ops-signout button:hover{background:var(--np-accent-tint)}
 .ops-signout button:active{transform:translateY(1px)}
@@ -43,7 +43,7 @@ export const OPS_CSS = `
   font-size:14px;font-weight:700;text-decoration:none;color:var(--np-ink);border:1px solid transparent}
 .ops-nav a:hover{background:var(--np-accent-tint)}
 .ops-nav a[aria-current="page"]{background:var(--np-accent);color:var(--np-accent-ink)}
-@media (max-width:480px){.ops-brand img{height:20px}.ops-nav a{padding:0 12px;font-size:13px}}
+@media (max-width:480px){.ops-brand img{height:20px}.ops-brand-tag{display:none}.ops-nav a{padding:0 12px;font-size:13px}}
 
 /* Sub-page tabs under a destination, then the page head: a heading, a
    one-line purpose and the primary action beside it. */
@@ -80,7 +80,7 @@ export const OPS_CSS = `
    with its labels shown, so the action button is reached with no sideways
    scroll at 390. */
 .ops-actions{margin:0 0 8px;padding:0;list-style:none;border:1px solid var(--np-line);border-radius:var(--np-radius-m);overflow:hidden;background:var(--np-surface)}
-.ops-actions li{display:grid;grid-template-columns:minmax(140px,1.1fr) minmax(220px,2fr) 84px 150px 110px auto;gap:8px 14px;align-items:center;
+.ops-actions li{display:grid;grid-template-columns:200px minmax(0,1fr) 72px 168px 90px 160px;gap:8px 14px;align-items:center;
   padding:12px 14px;border-bottom:1px solid var(--np-line);font-size:13px;line-height:1.45}
 .ops-actions li:last-child{border-bottom:none}
 .ops-actions li.overdue{box-shadow:inset 4px 0 0 var(--np-danger)}

@@ -34,7 +34,7 @@ export const DASHBOARD_CSS = `
 .ops-feed li:last-child{border-bottom:none}
 .ops-feed .ops-when{font-variant-numeric:tabular-nums;color:var(--np-ink-muted);font-size:12px}
 .ops-feed .ops-kind{font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--np-ink-muted)}
-.ops-feed .ops-detail{color:var(--np-ink-muted);font-size:12px;margin-top:2px}
+.ops-feed .ops-detail{display:block;color:var(--np-ink-muted);font-size:12px;margin-top:2px}
 @media (max-width:640px){.ops-feed li{grid-template-columns:1fr}}
 .ops-health{margin:0 0 24px;padding:0;list-style:none;border:1px solid var(--np-line);border-radius:var(--np-radius-m);overflow:hidden}
 .ops-health li{display:grid;grid-template-columns:200px 130px 1fr;gap:12px;padding:12px 14px;border-bottom:1px solid var(--np-line);font-size:13px;line-height:1.5;align-items:start}

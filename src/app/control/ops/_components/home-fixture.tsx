@@ -42,7 +42,7 @@ export function fixtureAttention(kind: "items" | "empty"): NeedsAttentionView {
     rebuiltNotices: empty(),
     ownerLedger: empty(),
     stockTakedown: empty(),
-    factCorrections: empty(),
+    // No owner fact reports here: the report reader fence (KK22-T1) pins who may name them, and this fixture is not a reader.
     noPhone: empty(),
     changeRequestsDue: empty(),
     takedownsOverdue: empty(),
