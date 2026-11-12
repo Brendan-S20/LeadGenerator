@@ -120,8 +120,30 @@ editor, and telling the queen so it goes in the journal.
 
 ## 3. Google Workspace for transactional email
 
+**Issue #83, which sender is live.** The app has two transactional adapters and one switch,
+`TRANSACTIONAL_EMAIL_PROVIDER`. Unset or `smtp` (the default) sends through the Workspace SMTP set up
+in this section, exactly as before. `resend` sends through Resend's HTTP API
+(`src/lib/providers/email/resend.ts`) with `RESEND_API_KEY`. The key on its own changes nothing, and
+`resend` with a missing or malformed key means no sender at all, never a silent fallback. Every
+transactional email moves together when the switch moves: sign-in and claim links, receipts, every
+customer and operator notice, the photo emails, quote request delivery, the Command service emails,
+the review reply digest and the ops alerts. Review requests do not: they stay on the outbound
+provider and its own domain (INV-8, ADR-0042).
+
+Before the switch is set to `resend` in Production, all of these are needed, each its own card: the
+`customerready.app` sending domain added and verified in Resend (SPF, DKIM, a return-path on the
+product domain), open and click tracking left off on that domain, a key scoped to sending on that
+domain only, inbox placement checked at an outside Gmail and an outside Outlook address, and the
+Privacy subprocessor rows (Resend sends our account email, Google hosts the support mailbox) live.
+Until then this section is the live path. Rolling back is setting the switch to `smtp`; keep the
+`NORTHLIGHT_SMTP_*` values below in place for at least one release after the cutover. Every send,
+through either adapter, goes From `CustomerReady <hello@customerready.app>` with Reply-To
+`support@customerready.app`, except the internal ops alert, which has no Reply-To.
+
+Workspace stays the mailbox host either way: mail to `support@` and `hello@` lands here.
+
 This is the sender for sign-in links, receipts, cancel confirmations, owner-photo notices, and the
-"your site was rebuilt" notice. It is transactional only (compliance INV-8): cold prospecting never
+"your site was rebuilt" notice while the switch is `smtp`. It is transactional only (compliance INV-8): cold prospecting never
 goes through this account or this domain, because Google suspends a Workspace account used for
 unsolicited mail and that would take every customer's sign-in link down with it.
 
