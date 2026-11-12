@@ -12,6 +12,118 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-11-12 (issue #177, PR #193): shop checkout, orders and buyer PII
+
+**Verdict:** PASS WITH CONDITIONS. PR #193 may merge as a dark build. Migration 0061 may not be applied until S1 to S4 hold, and `SHOP_ENABLED` and `SHOP_ORDER_EMAIL_APPROVED` may not flip until the conditions named for each hold.
+
+**Reviewed.** I read the working tree at 255dd4f (branch merged with main d383e21) against INV-1, INV-6, INV-8, INV-10 (E5) and ll1 Part 2 LF1 to LF10, plus ADR-0051, ADR-0058 and every file the gate named. I ran nothing and edited nothing.
+
+**The four questions.**
+- (1) There is one INV-1 gap, and it is not a Google one. See F3.
+- (2) Nothing here asks for a review, branches on sentiment, offers an incentive or drafts review text.
+- (3) No Places, Business Profile or Yelp data is stored or rendered. The Stripe data here belongs to the business, held through its own Stripe account, so INV-6 does not apply. Our own copy of the buyer's details has no retention rule. See F1.
+- (4) Nothing is cold. `shop_order_paid` goes only to the owner's own account address.
+
+**Findings, most severe first**
+
+- **F1 (INV-10 E5 and ll1 retention pattern; Privacy "How long we keep it"). `supabase/migrations/0061_shop_orders.sql:133-142` and `:185`; `src/lib/providers/db/shop-orders.ts` has no delete or scrub method.**
+  - Effect: a buyer's name, email and home address, and personalization text such as a child's name on a monogram, stay in our database forever. That includes after the business leaves, as long as the tenant row exists.
+  - Our Privacy page cannot state a retention period for this data. A breach would expose every buyer the platform has ever had.
+  - Fix: S1 to S4, landed in 0061 itself before it is applied. It has never been applied, so editing it in place is allowed.
+- **F2 (LF1 and LF8, CalOPPA as already ruled). `src/app/_lib/shop/storefront.ts:418-434`; `src/app/_lib/leads/notice-page.ts` (serves only while a lead form is live); `docs/legal/privacy.md:137-153`.**
+  - Effect: a buyer pays on a tenant site that links no notice saying who keeps their details or for how long. Neither our Privacy page nor any tenant notice mentions store buyers.
+  - Fix: S5 and S6.
+- **F3 (INV-1, hard rule 2). `src/lib/providers/billing/stripe-goods-checkout.ts:165-181` and `src/app/_lib/shop/settings.ts` (`chooseTax`).**
+  - Effect: we create Checkout Sessions on the business's own Stripe account. When the tax choice is on, we also start Stripe Tax charges on that account. No `consent_grants` row covers either.
+  - The tax choice records who chose and when, but not the words they were shown.
+  - This is the same gap the 2026-11-10 SMS ruling closed for sending authority, and the one the social connect journal deferred to its acting phase. This PR is the shop's acting phase.
+  - Fix: S8.
+- **F4 (truthfulness of fixed copy). `src/app/_lib/shop/order-copy.ts:113`, `:116`, `:117` and `src/lib/providers/email/shop-order.ts:49`.**
+  - "Your receipt comes from Stripe", "Stripe has emailed your receipt", "Stripe is emailing your receipt" and "Stripe sent the buyer a receipt" are not guaranteed true.
+  - Stripe sends a Checkout receipt only when the business has customer receipt emails turned on, and never in test mode. A buyer waits for a receipt that never comes, and the owner is told one was sent.
+  - Fix: S9 and S10.
+- **F5 (truthfulness). `src/lib/providers/email/shop-order.ts:45`.** "The buyer was shown your pickup instructions" is false in two cases:
+  - when the webhook lands after the thank-you page loads, that page shows `THANKS_PENDING` and no instructions;
+  - the cart page shows only "Local pickup, free", so the buyer never sees the instructions before paying.
+  - Fix: S9.
+- **F6 (LF3 precedent). `src/lib/providers/email/outbox.ts:77`.**
+  - Effect: once the gate flips, the dev outbox writes the buyer's name, email, address and personalization, plus the buyer Reply-To, to disk in full. `lead_received`'s data is withheld there.
+  - Fix: S9.
+- **F7 (data minimization). `src/lib/providers/billing/stripe-connect-webhook.ts:59-60`, `:77-78`, and the header comment at `:28-31`.**
+  - `.passthrough()` on `customer_details`, the address and the shipping details keeps the buyer's phone, billing address and tax ids in the parsed object.
+  - Today `paidSessionOf` drops them. But the comment says zod drops them, and a future spread of that object would carry them into storage or a log.
+  - Fix: S11.
+
+**Rulings on the six questions**
+
+1. **Retention: yes, a rule is required.** S1 to S5 are the rule. The window must shorten when the plan ends. The Privacy page and a tenant notice must exist before any outside buyer can reach checkout.
+2. **The owner email is transactional under INV-8: yes.** It goes to the owner's own account address, about an order on the owner's own store, carries nothing promotional, and never goes to the buyer. Defanging, one tokenless link and Reply-To set only when the buyer gave one plain address all hold. Conditions are in S9.
+3. **The webhook mapping: accepted.** It keeps the session, payment intent and account ids, the amounts, our metadata, the buyer's name and email, and the shipping name and address. That is the minimum needed to fulfil the order. Recording a paid order whatever `SHOP_ENABLED` says is accepted: money moved, which is INV-5's disconnect posture. It holds on S11, and on S2's scrub running whatever the flag says.
+4. **The thank-you page: acceptable as built.** It is tenant-scoped, the session id cannot be guessed, it is `noindex` and `no-store`, and it shows no buyer name, email or address. The scrub removes personalization from it automatically. S10 binds what it may ever show.
+5. **Metadata sent to Stripe: acceptable.** It goes to the business's own merchant record on its own account. Nothing in it is card or account data. That copy is the business's under its Stripe agreement and is beyond our scrub, and S5 makes the Privacy page say so.
+6. **The tax-off note and the cart lines: no invariant applies, and nothing in them is false as worded.** This office pins none of it. Their legal sufficiency belongs to legal (see "Not in scope here").
+
+**Conditions**
+
+- **S1. The retention rule.**
+  - `shop_orders.buyer_purge_after` is the earliest of three dates:
+    - `paid_at` plus 365 days;
+    - 180 days after the order closes, where the close is the first of `fulfilled_at`, `picked_up_at` or `refunded_at` to be set;
+    - 30 days after the business's plan ends.
+  - At that date the scrub nulls `buyer_name`, `buyer_email`, `address_name`, `address_line1`, `address_line2`, `address_city`, `address_postal_code` and every line's `personalization`, and stamps `buyer_scrubbed_at`.
+  - It keeps `address_state`, `address_country`, the amounts, status, times, product names, option labels, the pickup instructions (the business's own words) and the `cs_`, `pi_` and `acct_` ids. These are the owner's bookkeeping, and state totals feed the owner's own sales-tax nexus record.
+- **S2.** The columns and a trigger that can only move `buyer_purge_after` earlier are in 0061 before it is applied. A daily scrub cron behind `CRON_SECRET` runs whatever `SHOP_ENABLED` says. A failed run, or any row more than 7 days past `buyer_purge_after`, reaches the operator through `ops_alert` with counts only, as E5 requires.
+- **S3.** The path that ends a plan, and the path that ends the store add-on once #181 bills it, sets `buyer_purge_after` to the earlier of its current value and the end date plus 30 days. A test proves a canceled tenant's order is scrubbed by then.
+- **S4.** A buyer's deletion request reaching us or the owner is carried out by a CLI that runs the same scrub on named orders, journaled with counts only, before `SHOP_ENABLED` flips. An owner-side "remove buyer details" control on the order page exists before `CONNECT_LIVE_ALLOWED` is true.
+- **S5.** Before `SHOP_ENABLED` is true on any deployment where someone other than Brendan or The North can reach a tenant's checkout, `docs/legal/privacy.md` must carry:
+  - a section for people who buy from a store we run for a business: the fields kept, that Stripe takes the card on the business's account and we never see it, and who receives the details;
+  - the S1 window as a row in "How long we keep it";
+  - that the business's Stripe account and an email already delivered to the business are beyond our deletion;
+  - a moved effective date.
+  - Brendan's own test-mode run with his own details may go first if journaled.
+- **S6.** Before the same moment, a tenant-site store notice, a fixed template pinned here, is served whenever checkout is open and linked beside the pay button and on the thank-you page. It states:
+  - that the business is the seller and CustomerReady runs the store for it;
+  - the fields;
+  - the purpose (fulfilling and answering about the order);
+  - the processors, Stripe included;
+  - the S1 window;
+  - how to ask for deletion;
+  - the effective date.
+- **S7.** The ADR-0051 Terms store section, which legal must approve before live billing of the add-on, adds two things. The owner uses buyer details only to fulfil and answer about the order, and answers the buyer's own requests. CustomerReady deletes its copy on the S1 schedule.
+- **S8. INV-1 amendment, a `shop_checkout` class, accepted by Brendan in writing before `SHOP_ENABLED` flips.**
+  - The class is recorded with the exact words shown when the owner connects Stripe or opens checkout. Those words name three things: we create checkout pages on your Stripe account for your buyers; we read paid orders and refunds; we never refund, move money or take a fee.
+  - The tax choice also records the version of the words shown with it.
+  - `checkoutReadiness` lists `no_grant` as a blocker until the grant exists.
+  - Checkout sessions are buyer-initiated under the grant and are recorded in `shop_orders`, not `action_log`.
+- **S9. Before `SHOP_ORDER_EMAIL_APPROVED` flips:**
+  - the line at `shop-order.ts:49` reads "Refunds are done in your Stripe dashboard.";
+  - the line at `:45` becomes true, either by rendering the pickup instructions beside the pickup choice on the cart page or by cutting the line to "Local pickup.";
+  - the outbox withholds this template's buyer fields and Reply-To as it does for `lead_received`;
+  - the commit restates INV-8's closed-union count with `shop_order_paid` in it;
+  - the composed text matches this ruling character for character.
+- **S10.** Before `SHOP_ENABLED` flips:
+  - `CART_PAY_NOTE` reads "You pay on Stripe's secure page.";
+  - `THANKS_PAID` reads "Your order is paid.";
+  - `THANKS_PENDING` reads "Your payment went through. Your order will show here in a moment.";
+  - a test pins that the thank-you page never renders buyer name, email, address or any payment detail.
+- **S11.** The three `.passthrough()` calls in `stripe-connect-webhook.ts` are removed so zod strips everything undeclared. The header comment then becomes true, and a test feeds a session carrying phone, billing address and tax ids and finds none in the parsed result.
+
+**Not in scope here**
+
+For legal:
+- whether the tax-off note's "collecting and paying" is the right statement of the business's duty;
+- whether Stripe Tax sources local-pickup orders correctly with no shipping address;
+- the ADR-0051 Terms store section as a whole;
+- whether the business needs its own posted privacy policy beyond S6's notice.
+
+For Brendan:
+- accepting S8 in writing;
+- the settings page stating the $79 add-on price while `SHOP_ADDON_BILLED` is false (#181);
+- whether store orders join the INV-27 owner export;
+- the Grace's Stitchery test run under S5's carve-out.
+
+**Status 2026-11-12, applied on PR #193 after the ruling (platform-engineer, recorded for the officer's re-check).** In the working tree: S1 and S2 (0061 gains `buyer_purge_after` with the earlier-only trigger, `buyer_scrubbed_at`, and `shop_scrub_order_buyer`; the daily cron `/api/cron/shop-buyer-scrub` behind `CRON_SECRET`, run whatever the flag says, answers 500 on a failed run or a row more than 7 days past its date, which `withCronAlert` turns into the counts-only production_error ops alert); S3's plan-end shortening through the same ended-plan read the lead purge uses, with a test (the add-on's own end waits on #181); S4's CLI `npm run shop:buyer-delete` (the owner-side control waits, before `CONNECT_LIVE_ALLOWED`); S9's two lines, the outbox withholding and the union count below (the gate stays false; the words await the officer's character check); S10's three lines and the thank-you pin; S11 in full. Open: S5, S6 and S7 (legal), S8 (Brendan, in writing).
+
 ## Ruling 2026-10-01 (sprint mm2): landing v6 build
 
 **Reviewed:** bc3c5b6 (`landing.tsx`, `landing-copy.ts`, `landing-conditions.ts`, the new `sample-shots.ts`, `page.test.ts`). Also reviewed: the screenshots in the scratchpad `mm2-landing/shots/` and `mm2-landing/gated/`, at 390 and 1280, and `report.json`.
@@ -2656,6 +2768,8 @@ union. It is solicited, not cold. It still carries INV-25's duties apart from th
 and it goes out only under conditions R1 to R8 of the ruling at the end of INV-25. It is the only
 exception to "a prospect send never touches this account". Nothing else sent to an unsigned address
 qualifies.
+
+**Amendment 2026-11-12, `shop_order_paid` joins the closed union (issue #177, ruling above).** The owner's paid-order email: it goes only to the tenant owner's own account address, about an order placed on the owner's own store, with Reply-To the buyer's address exactly when it is one plain address, and nothing is ever sent to the buyer. Gated by `SHOP_ORDER_EMAIL_APPROVED`, false until the ruling's S9 holds. The union is now sixteen templates: fifteen customer-facing and one internal. The 2026-09-27 standing conditions bind all sixteen.
 
 ## INV-9: Generated copy may not state a fact that is not in `business_facts`
 

@@ -4,6 +4,7 @@ import { DbError, fromPostgrest } from "./errors";
 import {
   OrderError,
   SHOP_APPLY_ORDER_STOCK_RPC,
+  SHOP_SCRUB_ORDER_BUYER_RPC,
   SHOP_ORDERS_TABLE,
   SHOP_ORDER_EVENTS_TABLE,
   SHOP_ORDER_LINES_TABLE,
@@ -93,10 +94,12 @@ const OrderRaw = z.object({
   owner_notified_at: Timestamp.nullable(),
   notify_attempts: z.number().int(),
   stock_applied_at: Timestamp.nullable(),
+  buyer_purge_after: Timestamp,
+  buyer_scrubbed_at: Timestamp.nullable(),
   tenants: Tenants,
 });
 const ORDER_COLS =
-  "id, checkout_session_id, payment_intent_id, account_id, status, fulfillment, shipping_label, shipping_cents, subtotal_cents, tax_cents, total_cents, tax_choice, buyer_name, buyer_email, address_name, address_line1, address_line2, address_city, address_state, address_postal_code, address_country, pickup_instructions, paid_at, fulfilled_at, picked_up_at, refunded_at, refund_cents, owner_notified_at, notify_attempts, stock_applied_at, tenants!inner(slug)";
+  "id, checkout_session_id, payment_intent_id, account_id, status, fulfillment, shipping_label, shipping_cents, subtotal_cents, tax_cents, total_cents, tax_choice, buyer_name, buyer_email, address_name, address_line1, address_line2, address_city, address_state, address_postal_code, address_country, pickup_instructions, paid_at, fulfilled_at, picked_up_at, refunded_at, refund_cents, owner_notified_at, notify_attempts, stock_applied_at, buyer_purge_after, buyer_scrubbed_at, tenants!inner(slug)";
 
 const LineRaw = z.object({
   order_id: z.string(),
@@ -186,6 +189,8 @@ function toOrder(raw: z.infer<typeof OrderRaw>, lines: readonly z.infer<typeof L
     ownerNotifiedAt: at(raw.owner_notified_at),
     notifyAttempts: raw.notify_attempts,
     stockAppliedAt: at(raw.stock_applied_at),
+    buyerPurgeAfter: new Date(raw.buyer_purge_after),
+    buyerScrubbedAt: at(raw.buyer_scrubbed_at),
   };
 }
 
@@ -446,6 +451,55 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       const op = "shopOrders.bySession";
       const tenant = await mustTenant(op, slug);
       return one(op, (q) => q.eq("tenant_id", tenant).eq("checkout_session_id", sessionId).maybeSingle());
+    },
+
+    async shortenBuyerRetention(slug, purgeAfter) {
+      const op = "shopOrders.shortenBuyerRetention";
+      const tenant = await mustTenant(op, slug);
+      // 0061's trigger refuses a later date; this only asks for earlier ones.
+      const { data } = await exec(
+        op,
+        client.from(SHOP_ORDERS_TABLE).update({ buyer_purge_after: purgeAfter.toISOString() }).eq("tenant_id", tenant).gt("buyer_purge_after", purgeAfter.toISOString()).select("id"),
+      );
+      return Array.isArray(data) ? data.length : 0;
+    },
+
+    async scrubExpired(now) {
+      const op = "shopOrders.scrubExpired";
+      const { data } = await exec(
+        op,
+        client.from(SHOP_ORDERS_TABLE).select("id").is("buyer_scrubbed_at", null).lte("buyer_purge_after", now.toISOString()).order("buyer_purge_after", { ascending: true }).limit(500),
+      );
+      let scrubbed = 0;
+      for (const row of parse(op, z.array(IdRow), data ?? [])) {
+        const { data: outcome } = await exec(op, client.rpc(SHOP_SCRUB_ORDER_BUYER_RPC, { p_order: row.id, p_at: now.toISOString() }));
+        if (parse(op, z.enum(["scrubbed", "already", "not_found"]), outcome) === "scrubbed") scrubbed += 1;
+      }
+      return scrubbed;
+    },
+
+    async scrubOrders(slug, orderIds, at) {
+      const op = "shopOrders.scrubOrders";
+      let scrubbed = 0;
+      for (const id of orderIds) {
+        const order = await mine(op, slug, id);
+        if (!order) continue;
+        const { data: outcome } = await exec(op, client.rpc(SHOP_SCRUB_ORDER_BUYER_RPC, { p_order: order.id, p_at: at.toISOString() }));
+        if (parse(op, z.enum(["scrubbed", "already", "not_found"]), outcome) === "scrubbed") scrubbed += 1;
+      }
+      return scrubbed;
+    },
+
+    async scrubCounts(now, graceDays) {
+      const op = "shopOrders.scrubCounts";
+      const grace = new Date(now.getTime() - graceDays * 24 * 60 * 60 * 1000).toISOString();
+      const count = async (q: PromiseLike<unknown>) => {
+        const { data } = await exec(op, q);
+        return Array.isArray(data) ? data.length : 0;
+      };
+      const pastPurge = await count(client.from(SHOP_ORDERS_TABLE).select("id").is("buyer_scrubbed_at", null).lte("buyer_purge_after", now.toISOString()).limit(10_000));
+      const overdue = await count(client.from(SHOP_ORDERS_TABLE).select("id").is("buyer_scrubbed_at", null).lte("buyer_purge_after", grace).limit(10_000));
+      return { pastPurge, overdue };
     },
   };
 }

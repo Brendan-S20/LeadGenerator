@@ -110,3 +110,30 @@ Charging $79 for the add-on (#181); custom order requests (#178); an /ops view o
 test-mode run on a connected account; applying 0061; registering `checkout.session.completed` and
 `charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
 (ADR-0051's draft wording, pending legal).
+
+## Addendum 2026-11-12: the compliance ruling and buyer-detail retention
+The rule-6 review (docs/03, "Ruling 2026-11-12 (issue #177, PR #193)") passed with conditions. The
+ones built here, before 0061 is applied:
+
+11. **Buyer details are kept for a bounded time (S1).** `shop_orders.buyer_purge_after` is the
+    earliest of paid plus 365 days, 180 days after the order closes (fulfilled, picked up or
+    refunded), and 30 days after the business's plan ends. 0061's trigger sets it, moves it earlier
+    when a close time lands, and refuses any later value. At that date `shop_scrub_order_buyer`
+    nulls the buyer's name, email, address name and lines, city and postal code, and every line's
+    personalization, and stamps `buyer_scrubbed_at`; nothing may unscrub a row. The state and
+    country, amounts, status, times, product names, option labels, pickup instructions and Stripe
+    ids stay: the owner's bookkeeping.
+12. **The daily scrub (S2, S3).** `/api/cron/shop-buyer-scrub` behind `CRON_SECRET`, run whatever
+    `SHOP_ENABLED` says: shorten for ended plans, scrub what is due, re-count. A failed run or a row
+    more than 7 days past its date is a 500, which `withCronAlert` turns into the operator's
+    counts-only production_error alert; no new alert kind.
+13. **A buyer's deletion request (S4).** `npm run shop:buyer-delete -- --slug <tenant> --order
+    <id>` runs the same scrub on named orders and prints counts only. The owner-side control on the
+    order page is owed before `CONNECT_LIVE_ALLOWED`.
+14. **Truthful lines and strict parsing (S9 to S11).** No line promises a Stripe receipt; the
+    pickup line is "Local pickup."; the dev outbox withholds the buyer's fields and Reply-To; the
+    webhook schemas strip every undeclared field.
+
+Still open, by owner: S5, S6 and S7 (legal: the Privacy section and row, the tenant store notice,
+the Terms store section), S8 (Brendan, in writing: an INV-1 `shop_checkout` class, with
+`no_grant` then joining `checkoutReadiness`), and the gate flips themselves.

@@ -87,6 +87,7 @@ export const MARK_PICKED_UP = "Mark picked up";
 export const REFUND_NOTE = "To refund, open the payment in your Stripe dashboard. The order shows as refunded here once Stripe tells us.";
 export const PARTLY_REFUNDED_LINE = "Partly refunded: {amount}.";
 export const OWNER_EMAIL_PENDING = "Email to you: not sent yet.";
+export const BUYER_SCRUBBED_LINE = "Buyer details removed on {when} under the retention rule. The amounts, items and Stripe record stay.";
 export const OWNER_EMAIL_SENT = "Email to you: sent {when}.";
 
 export const ORDER_SAVED: Readonly<Record<string, string>> = {
@@ -110,11 +111,11 @@ export const CART_DELIVERY_LEGEND = "Delivery";
 export const CART_SHIP_LABEL = "Ship to me";
 export const CART_PICKUP_LABEL = "Local pickup, free";
 export const CART_PAY_BUTTON = "Pay with Stripe";
-export const CART_PAY_NOTE = "You pay on Stripe's secure page. Your receipt comes from Stripe.";
+export const CART_PAY_NOTE = "You pay on Stripe's secure page.";
 
 export const THANKS_TITLE = "Thank you";
-export const THANKS_PAID = "Your order is paid. Stripe has emailed your receipt.";
-export const THANKS_PENDING = "Your payment went through. Stripe is emailing your receipt, and the order will show here in a moment.";
+export const THANKS_PAID = "Your order is paid.";
+export const THANKS_PENDING = "Your payment went through. Your order will show here in a moment.";
 export const THANKS_REFERENCE = "Order reference: {ref}";
 export const THANKS_PICKUP_HEADING = "Pickup";
 export const THANKS_SHIP_LINE = "We will ship it to the address you gave.";

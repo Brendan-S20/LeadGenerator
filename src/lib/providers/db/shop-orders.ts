@@ -28,7 +28,42 @@
  * (`applyStock`), floored at zero; a repeated webhook finds it applied and
  * changes nothing. The limits below are kept in step with 0061 by
  * shop-orders-migration.test.ts.
+ *
+ * Retention (compliance ruling 2026-11-12, issue #177, S1 to S3). Every
+ * order carries `buyerPurgeAfter`: the earliest of paid plus 365 days, 180
+ * days after the order closes (fulfilled, picked up or refunded), and 30 days
+ * after the business's plan ends. It only ever moves earlier. At that date
+ * the scrub nulls the buyer's name, email, address name and lines, city and
+ * postal code, and every line's personalization, and stamps
+ * `buyerScrubbedAt`. The state and country, the amounts, status, times,
+ * product names, option labels, pickup instructions and Stripe ids stay: the
+ * owner's own bookkeeping.
  */
+
+export const BUYER_RETENTION_DAYS = 365;
+export const BUYER_RETENTION_AFTER_CLOSE_DAYS = 180;
+export const BUYER_RETENTION_AFTER_PLAN_END_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** S1: the retention date for an order as it stands, never later than the ceiling. */
+export function buyerPurgeCeiling(order: Pick<Order, "paidAt" | "fulfilledAt" | "pickedUpAt" | "refundedAt">): Date {
+  let at = order.paidAt.getTime() + BUYER_RETENTION_DAYS * DAY_MS;
+  const closes = [order.fulfilledAt, order.pickedUpAt, order.refundedAt].filter((d): d is Date => d !== null).map((d) => d.getTime());
+  if (closes.length > 0) at = Math.min(at, Math.min(...closes) + BUYER_RETENTION_AFTER_CLOSE_DAYS * DAY_MS);
+  return new Date(at);
+}
+
+/** The order with its buyer details removed (S1): what the scrub writes, and what every read after it returns. */
+export function scrubbedOrder(order: Order, at: Date): Order {
+  return {
+    ...order,
+    buyerName: null,
+    buyerEmail: null,
+    address: order.address ? { name: "", line1: "", line2: null, city: "", state: order.address.state, postalCode: "", country: order.address.country } : null,
+    lines: order.lines.map((l) => ({ ...l, personalization: null })),
+    buyerScrubbedAt: order.buyerScrubbedAt ?? at,
+  };
+}
 
 import type { CatalogStore } from "./shop-catalog";
 
@@ -38,6 +73,8 @@ export const SHOP_ORDER_LINES_TABLE = "shop_order_lines";
 export const SHOP_ORDER_EVENTS_TABLE = "shop_order_events";
 /** The Postgres function that lowers stock for one order once (0061). */
 export const SHOP_APPLY_ORDER_STOCK_RPC = "shop_apply_order_stock";
+/** The Postgres function that removes one order's buyer details once (0061, ruling 2026-11-12 S1). */
+export const SHOP_SCRUB_ORDER_BUYER_RPC = "shop_scrub_order_buyer";
 
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
@@ -214,11 +251,15 @@ export interface Order {
   readonly ownerNotifiedAt: Date | null;
   readonly notifyAttempts: number;
   readonly stockAppliedAt: Date | null;
+  /** S1: when the buyer's details come out. Only ever moves earlier. */
+  readonly buyerPurgeAfter: Date;
+  /** Set once the scrub ran; the buyer fields above are null from then on. */
+  readonly buyerScrubbedAt: Date | null;
 }
 
 export type PaidOrderInput = Omit<
   Order,
-  "id" | "status" | "fulfilledAt" | "pickedUpAt" | "refundedAt" | "refundCents" | "ownerNotifiedAt" | "notifyAttempts" | "stockAppliedAt"
+  "id" | "status" | "fulfilledAt" | "pickedUpAt" | "refundedAt" | "refundCents" | "ownerNotifiedAt" | "notifyAttempts" | "stockAppliedAt" | "buyerPurgeAfter" | "buyerScrubbedAt"
 >;
 
 export type RecordPaidOutcome =
@@ -255,6 +296,14 @@ export interface ShopOrderStore {
   order(tenantSlug: string, orderId: string): Promise<Order | null>;
   /** The order a Checkout Session made, for the thank-you page on the tenant's own host. */
   bySession(tenantSlug: string, checkoutSessionId: string): Promise<Order | null>;
+  /** S3: move the tenant's orders' retention date to `purgeAfter` where that is earlier; never later. Returns rows changed. */
+  shortenBuyerRetention(tenantSlug: string, purgeAfter: Date): Promise<number>;
+  /** S2: scrub every unscrubbed order at or past its retention date. Returns orders scrubbed. */
+  scrubExpired(now: Date): Promise<number>;
+  /** S4: scrub the named orders of one tenant now (a buyer's deletion request). Returns orders scrubbed. */
+  scrubOrders(tenantSlug: string, orderIds: readonly string[], at: Date): Promise<number>;
+  /** Across tenants, COUNTS ONLY, for the cron's E5 check: unscrubbed rows past their date, and how many of those by more than `graceDays`. */
+  scrubCounts(now: Date, graceDays: number): Promise<{ pastPurge: number; overdue: number }>;
 }
 
 /** The status change a mark allows: fulfilled only for a shipped order, picked up only for pickup, and only from paid. */
@@ -332,6 +381,8 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         ownerNotifiedAt: null,
         notifyAttempts: 0,
         stockAppliedAt: null,
+        buyerPurgeAfter: new Date(input.paidAt.getTime() + BUYER_RETENTION_DAYS * DAY_MS),
+        buyerScrubbedAt: null,
       };
       return { outcome: "created", order: put(order) };
     },
@@ -341,11 +392,12 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       seen.add(eventId);
       const order = [...orders.values()].find((o) => o.accountId === refund.accountId && o.paymentIntentId === refund.paymentIntentId);
       if (!order) return "unknown_order";
-      put({
+      const next: Order = {
         ...order,
         refundCents: Math.max(order.refundCents, refund.refundCents),
         ...(refund.fully ? { status: "refunded" as const, refundedAt: order.refundedAt ?? refund.at } : {}),
-      });
+      };
+      put(withCeiling(next));
       return "applied";
     },
 
@@ -372,7 +424,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       const order = find(slug, orderId);
       if (!order) throw new OrderError("not_found");
       if (!statusChangeAllowed(order, status)) throw new OrderError("status");
-      return put({ ...order, status, ...(status === "fulfilled" ? { fulfilledAt: act.at } : { pickedUpAt: act.at }) });
+      return put(withCeiling({ ...order, status, ...(status === "fulfilled" ? { fulfilledAt: act.at } : { pickedUpAt: act.at }) }));
     },
 
     async forTenant(slug) {
@@ -386,5 +438,47 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
     async bySession(slug, sessionId) {
       return [...orders.values()].find((o) => o.tenantSlug === slug && o.checkoutSessionId === sessionId) ?? null;
     },
+
+    async shortenBuyerRetention(slug, purgeAfter) {
+      let changed = 0;
+      for (const o of orders.values()) {
+        if (o.tenantSlug !== slug || o.buyerPurgeAfter.getTime() <= purgeAfter.getTime()) continue;
+        put({ ...o, buyerPurgeAfter: purgeAfter });
+        changed += 1;
+      }
+      return changed;
+    },
+
+    async scrubExpired(now) {
+      let scrubbed = 0;
+      for (const o of orders.values()) {
+        if (o.buyerScrubbedAt !== null || o.buyerPurgeAfter.getTime() > now.getTime()) continue;
+        put(scrubbedOrder(o, now));
+        scrubbed += 1;
+      }
+      return scrubbed;
+    },
+
+    async scrubOrders(slug, orderIds, at) {
+      let scrubbed = 0;
+      for (const id of orderIds) {
+        const o = find(slug, id);
+        if (!o || o.buyerScrubbedAt !== null) continue;
+        put(scrubbedOrder(o, at));
+        scrubbed += 1;
+      }
+      return scrubbed;
+    },
+
+    async scrubCounts(now, graceDays) {
+      const live = [...orders.values()].filter((o) => o.buyerScrubbedAt === null && o.buyerPurgeAfter.getTime() <= now.getTime());
+      return { pastPurge: live.length, overdue: live.filter((o) => o.buyerPurgeAfter.getTime() + graceDays * DAY_MS <= now.getTime()).length };
+    },
   };
+}
+
+/** The retention date after a close time was set: the ceiling, or the current date when that is earlier. */
+function withCeiling(order: Order): Order {
+  const ceiling = buyerPurgeCeiling(order);
+  return ceiling.getTime() < order.buyerPurgeAfter.getTime() ? { ...order, buyerPurgeAfter: ceiling } : order;
 }

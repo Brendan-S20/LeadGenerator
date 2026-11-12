@@ -17,7 +17,10 @@
 #   4. The hoodie order: two lines, stock lowered once by shop_apply_order_stock
 #      (5 to 3, the untracked variant untouched), a second call answers
 #      'already', a refund can set refunded.
-#   5. The DOWN block, extracted from the file, restores the schema exactly
+#   5. Retention (ruling 2026-11-12 S1, S2): buyer_purge_after starts at paid
+#      plus 365 days, drops to 180 days after a close, only moves earlier, and
+#      shop_scrub_order_buyer removes exactly the buyer fields once.
+#   6. The DOWN block, extracted from the file, restores the schema exactly
 #      (pg_dump --schema-only before 0061 and after DOWN are identical).
 #
 #   bash scripts/shop-orders-scratch-proof.sh
@@ -232,6 +235,33 @@ refused "refunded needs refunded_at" "status_times" "update shop_orders set stat
 left="$("${PSQL[@]}" "${DB[@]}" -c "select count(*) || ':' || count(product_id) || ':' || count(variant_id) || ':' || min(product_name) from shop_order_lines where order_id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d'")"
 if [ "$left" = "2:0:0:Club hoodie" ]; then pass "a removed product leaves its order lines, named, with no ids"; else fail "product delete: $left"; fi
 
+
+# Retention (ruling 2026-11-12, S1 and S2): the date, the earlier-only trigger, the scrub.
+"${PSQL[@]}" "${DB[@]}" >/dev/null <<SQL
+set role service_role;
+insert into shop_orders (id, tenant_id, checkout_session_id, account_id, fulfillment, subtotal_cents, total_cents, tax_choice, pickup_instructions, paid_at, buyer_purge_after)
+  values ('0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4f', $A, 'cs_test_a3', 'acct_1TESTalpha', 'pickup', 100, 100, 'off', 'Side door.', now() - interval '10 days', now() + interval '900 days');
+SQL
+purge="$("${PSQL[@]}" "${DB[@]}" -c "select (buyer_purge_after = paid_at + interval '365 days') from shop_orders where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4f'")"
+if [ "$purge" = "t" ]; then pass "a new order's buyer_purge_after is paid_at plus 365 days, whatever the insert asked for"; else fail "buyer_purge_after at insert: $purge"; fi
+closed="$("${PSQL[@]}" "${DB[@]}" -c "select (buyer_purge_after = picked_up_at + interval '180 days') from shop_orders where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4e'")"
+if [ "$closed" = "t" ]; then pass "marking picked up pulls buyer_purge_after to 180 days after the close"; else fail "buyer_purge_after after close: $closed"; fi
+refused "buyer_purge_after cannot move later" "only move earlier" \
+  "update shop_orders set buyer_purge_after = buyer_purge_after + interval '1 day' where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4e';"
+"${PSQL[@]}" "${DB[@]}" -c "set role service_role; update shop_orders set buyer_purge_after = now() - interval '1 day' where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4e';" >/dev/null && pass "buyer_purge_after can move earlier (an ended plan)"
+refused "a scrubbed stamp needs the buyer fields null" "scrubbed_is_clean" \
+  "set role service_role; update shop_orders set buyer_scrubbed_at = now() where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d';"
+s1="$("${PSQL[@]}" "${DB[@]}" -c "set role service_role; select shop_scrub_order_buyer('0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d', now());")"
+s2="$("${PSQL[@]}" "${DB[@]}" -c "set role service_role; select shop_scrub_order_buyer('0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d', now());")"
+kept="$("${PSQL[@]}" "${DB[@]}" -c "select coalesce(buyer_name, '-') || '|' || coalesce(buyer_email, '-') || '|' || coalesce(address_line1, '-') || '|' || coalesce(address_city, '-') || '|' || coalesce(address_postal_code, '-') || '|' || coalesce(address_state, '-') || '|' || coalesce(address_country, '-') || '|' || total_cents || '|' || status || '|' || (buyer_scrubbed_at is not null) || '|' || (select count(*) filter (where personalization is not null) from shop_order_lines where order_id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d') from shop_orders where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d'")"
+if [ "$s1" = "scrubbed" ] && [ "$s2" = "already" ] && [ "$kept" = "-|-|-|-|-|MI|US|13108|refunded|true|0" ]; then
+  pass "shop_scrub_order_buyer: scrubbed once then already; name, email, address lines, city, postal code and personalization gone; state, country, total and status kept"
+else
+  fail "scrub: $s1/$s2 kept=$kept"
+fi
+refused "a scrub cannot be undone" "stays scrubbed" \
+  "set role service_role; update shop_orders set buyer_scrubbed_at = null where id = '0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d';"
+
 TABLES=(shop_settings shop_orders shop_order_lines shop_order_events)
 for role in anon authenticated; do
   for t in "${TABLES[@]}"; do
@@ -253,7 +283,7 @@ SQL
   total="$(head -1 <<<"$out")"
   case "$t" in
     shop_settings) want="1/1" ;;
-    shop_orders) want="2/2" ;;
+    shop_orders) want="3/3" ;;
     shop_order_lines) want="3/3" ;;
   esac
   a_only="$(cut -d/ -f2 <<<"$total")"

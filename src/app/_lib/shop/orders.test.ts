@@ -164,7 +164,7 @@ describe("a test-mode order with two items, flat shipping and tax, end to end", 
     expect(order!.pickupInstructions).toBe("Side door, 9 to 5.");
     const text = (sent[0]!.data as { text: string }).text;
     expect(text).toContain("Pickup: $0.00");
-    expect(text).toContain("Local pickup. The buyer was shown your pickup instructions.");
+    expect(text).toContain("\nLocal pickup.\n");
     expect(text).not.toContain("Ship to:");
   });
 

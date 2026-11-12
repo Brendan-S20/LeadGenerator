@@ -175,6 +175,8 @@ describe("checkout on the tenant site (issue #177)", () => {
     expect(cart.html).toContain('name="fulfillment" value="ship"');
     expect(cart.html).toContain('name="fulfillment" value="pickup"');
     expect(cart.html).toContain("Pay with Stripe");
+    expect(cart.html).toContain("You pay on Stripe&#39;s secure page.");
+    expect(cart.html).not.toMatch(/receipt/i);
     expect(cart.html).toContain("Shipping and sales tax are added at checkout.");
     expect(cart.csp).toBe("default-src 'none'; script-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self' https://checkout.stripe.com; frame-ancestors 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'");
     // Neither delivery radio is checked: the buyer picks.
@@ -214,7 +216,8 @@ describe("checkout on the tenant site (issue #177)", () => {
     const pending = await page(A, "/shop/thanks?session=cs_test_route1");
     expect(pending.status).toBe(200);
     expect(pending.html).toContain("Thank you");
-    expect(pending.html).toContain("will show here in a moment");
+    expect(pending.html).toContain("Your payment went through. Your order will show here in a moment.");
+    expect(pending.html).not.toMatch(/receipt/i);
     expect(pending.robots).toBe("noindex, nofollow");
     expect(pending.csp).toContain("form-action 'none'");
 
@@ -231,8 +234,8 @@ describe("checkout on the tenant site (issue #177)", () => {
       taxCents: 0,
       totalCents: 7600,
       taxChoice: "off",
-      buyerName: "Pat",
-      buyerEmail: null,
+      buyerName: "Zelda Qwertz",
+      buyerEmail: "zelda.qwertz@buyer.test",
       address: null,
       pickupInstructions: "Side door, 9 to 5.",
       lines: [{ productId: hoodie.id, productName: "Club hoodie", variantId: sBlack.id, variantLabel: "Size S, Color Black", personalization: "Sam", qty: 2, unitCents: 3800, totalCents: 7600 }],
@@ -240,10 +243,13 @@ describe("checkout on the tenant site (issue #177)", () => {
     });
     const thanks = await page(A, "/shop/thanks?session=cs_test_route1");
     expect(thanks.html).toContain("Your order is paid.");
+    expect(thanks.html).not.toMatch(/receipt/i);
     expect(thanks.html).toContain("Order reference: ");
     expect(thanks.html).toContain("2 x Club hoodie (Size S, Color Black), Sam");
     expect(thanks.html).toContain("Side door, 9 to 5.");
     expect(thanks.html).not.toContain("<form");
+    // S10 (ruling 2026-11-12): never the buyer's name, email, address or any payment detail.
+    expect(thanks.html).not.toMatch(/Zelda|Qwertz|qwertz@|pi_1\b|cs_test_route1|acct_1TESTalpha|\*\*\*\*/);
     // Another tenant's host never shows it.
     expect((await page(B, "/shop/thanks?session=cs_test_route1")).html).not.toContain("Club hoodie");
 

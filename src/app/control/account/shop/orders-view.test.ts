@@ -43,6 +43,8 @@ function order(over: Partial<Order> = {}): Order {
     ownerNotifiedAt: null,
     notifyAttempts: 0,
     stockAppliedAt: null,
+    buyerPurgeAfter: new Date("2027-11-11T15:05:00Z"),
+    buyerScrubbedAt: null,
     ...over,
   };
 }

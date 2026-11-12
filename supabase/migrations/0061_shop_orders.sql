@@ -43,6 +43,22 @@
 --                      lines, floored at zero, and stamps stock_applied_at,
 --                      in one statement under a row lock, so a repeated
 --                      webhook finds it applied and changes nothing.
+--   shop_scrub_order_buyer(order, at)
+--                      the buyer-detail scrub (compliance ruling 2026-11-12,
+--                      issue #177, S1): nulls the buyer's name, email,
+--                      address name and lines, city and postal code, and
+--                      every line's personalization, and stamps
+--                      buyer_scrubbed_at. Keeps the state and country, the
+--                      amounts, status, times, product names, option labels,
+--                      the pickup instructions and the Stripe ids: the
+--                      owner's own bookkeeping.
+--
+-- RETENTION (S1, S2). buyer_purge_after is the earliest of paid_at plus 365
+-- days, 180 days after the order closes (the first of fulfilled_at,
+-- picked_up_at or refunded_at), and 30 days after the business's plan ends.
+-- The trigger sets it at insert and moves it earlier when a close time is
+-- set, and refuses any move later. The daily cron (/api/cron/shop-buyer-scrub)
+-- scrubs every row at or past it and pulls it earlier for ended plans.
 --
 -- RULES HELD HERE, beside the application's (src/lib/providers/db/shop-orders.ts).
 --
@@ -148,12 +164,22 @@ create table shop_orders (
   owner_notified_at    timestamptz,
   notify_attempts      integer not null default 0 check (notify_attempts >= 0),
   stock_applied_at     timestamptz,
+  -- The buyer-detail retention date (S1) and the scrub stamp. Set by the
+  -- trigger below; a write may only move the date earlier.
+  buyer_purge_after    timestamptz not null default now() + interval '365 days',
+  buyer_scrubbed_at    timestamptz,
   created_at           timestamptz not null default now(),
   constraint shop_orders_tenant_id_key unique (tenant_id, id),
   constraint shop_orders_total check (total_cents = subtotal_cents + shipping_cents + tax_cents),
   constraint shop_orders_shipping_label_only_when_shipped check (fulfillment = 'ship' or shipping_label is null),
   constraint shop_orders_address_only_when_shipped check (fulfillment = 'ship' or address_line1 is null),
   constraint shop_orders_pickup_only_when_picked_up check (fulfillment = 'pickup' or pickup_instructions is null),
+  constraint shop_orders_buyer_purge_ceiling check (buyer_purge_after <= paid_at + interval '365 days'),
+  constraint shop_orders_scrubbed_is_clean check (
+    buyer_scrubbed_at is null
+    or (buyer_name is null and buyer_email is null and address_name is null and address_line1 is null
+        and address_line2 is null and address_city is null and address_postal_code is null)
+  ),
   constraint shop_orders_status_times check (
     (status <> 'fulfilled' or fulfilled_at is not null)
     and (status <> 'picked_up' or picked_up_at is not null)
@@ -164,6 +190,7 @@ create table shop_orders (
 );
 
 create index shop_orders_tenant_paid_idx on shop_orders (tenant_id, paid_at desc);
+create index shop_orders_buyer_purge_idx on shop_orders (buyer_purge_after) where buyer_scrubbed_at is null;
 create index shop_orders_payment_idx on shop_orders (account_id, payment_intent_id);
 
 comment on table shop_orders is
@@ -245,6 +272,65 @@ end $$;
 comment on function shop_apply_order_stock(uuid, timestamptz) is
   'Issue #177: lower tracked stock for a paid order once, floored at zero. Service role only.';
 
+-- S1 and S2: the retention date is the earliest of paid_at plus 365 days and
+-- 180 days after the order closes; it never moves later, and nothing may
+-- unscrub a row.
+create function shop_orders_buyer_purge_guard() returns trigger
+language plpgsql
+set search_path = public
+as $$
+declare
+  closed_at timestamptz;
+  ceiling_at timestamptz;
+begin
+  closed_at := least(new.fulfilled_at, new.picked_up_at, new.refunded_at);
+  ceiling_at := new.paid_at + interval '365 days';
+  if closed_at is not null then
+    ceiling_at := least(ceiling_at, closed_at + interval '180 days');
+  end if;
+  if tg_op = 'INSERT' then
+    new.buyer_purge_after := least(coalesce(new.buyer_purge_after, ceiling_at), ceiling_at);
+    return new;
+  end if;
+  if new.buyer_purge_after > old.buyer_purge_after then
+    raise exception '0061: buyer_purge_after may only move earlier';
+  end if;
+  new.buyer_purge_after := least(new.buyer_purge_after, ceiling_at);
+  if old.buyer_scrubbed_at is not null and new.buyer_scrubbed_at is distinct from old.buyer_scrubbed_at then
+    raise exception '0061: a scrubbed order stays scrubbed';
+  end if;
+  return new;
+end $$;
+
+create trigger shop_orders_buyer_purge_guard before insert or update on shop_orders
+  for each row execute function shop_orders_buyer_purge_guard();
+
+create function shop_scrub_order_buyer(p_order uuid, p_at timestamptz) returns text
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  o public.shop_orders%rowtype;
+begin
+  select * into o from public.shop_orders where id = p_order for update;
+  if not found then
+    return 'not_found';
+  end if;
+  if o.buyer_scrubbed_at is not null then
+    return 'already';
+  end if;
+  update public.shop_order_lines set personalization = null where order_id = p_order and tenant_id = o.tenant_id;
+  update public.shop_orders
+     set buyer_name = null, buyer_email = null, address_name = null, address_line1 = null, address_line2 = null,
+         address_city = null, address_postal_code = null, buyer_scrubbed_at = p_at
+   where id = p_order;
+  return 'scrubbed';
+end $$;
+
+comment on function shop_scrub_order_buyer(uuid, timestamptz) is
+  'Issue #177, ruling 2026-11-12 S1: remove the buyer''s details from one order once; the bookkeeping stays. Service role only.';
+
 -- -------------------------------------------------------------------- access
 
 alter table shop_settings enable row level security;
@@ -265,6 +351,9 @@ grant select, insert, update, delete on table shop_settings, shop_orders, shop_o
 grant select, insert on table shop_order_events to service_role;
 revoke all on function shop_apply_order_stock(uuid, timestamptz) from public, anon, authenticated;
 grant execute on function shop_apply_order_stock(uuid, timestamptz) to service_role;
+revoke all on function shop_scrub_order_buyer(uuid, timestamptz) from public, anon, authenticated;
+grant execute on function shop_scrub_order_buyer(uuid, timestamptz) to service_role;
+revoke all on function shop_orders_buyer_purge_guard() from public, anon, authenticated;
 
 do $$
 declare
@@ -279,6 +368,10 @@ begin
      or has_function_privilege('authenticated', 'public.shop_apply_order_stock(uuid, timestamptz)', 'EXECUTE') then
     raise exception '0061: shop_apply_order_stock is executable by a client role';
   end if;
+  if has_function_privilege('anon', 'public.shop_scrub_order_buyer(uuid, timestamptz)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.shop_scrub_order_buyer(uuid, timestamptz)', 'EXECUTE') then
+    raise exception '0061: shop_scrub_order_buyer is executable by a client role';
+  end if;
 end $$;
 
 -- DOWN (by hand). Every table and the function are new, and the one added
@@ -286,9 +379,11 @@ end $$;
 -- exactly. Each line below starting "--   " is one line of the down script;
 -- shop-orders-migration.test.ts and scripts/shop-orders-scratch-proof.sh
 -- extract and run it.
+--   drop function if exists public.shop_scrub_order_buyer(uuid, timestamptz);
 --   drop function if exists public.shop_apply_order_stock(uuid, timestamptz);
 --   drop table if exists public.shop_order_events;
 --   drop table if exists public.shop_order_lines;
 --   drop table if exists public.shop_orders;
 --   drop table if exists public.shop_settings;
+--   drop function if exists public.shop_orders_buyer_purge_guard();
 --   alter table public.shop_product_variants drop constraint if exists shop_product_variants_tenant_product_id_key;

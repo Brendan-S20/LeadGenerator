@@ -47,17 +47,18 @@ const CHARGE_ID = /^ch_[A-Za-z0-9_]{1,200}$/;
 const idRef = (pattern: RegExp) => z.union([z.string().regex(pattern), z.object({ id: z.string().regex(pattern) })]);
 const idOf = (v: string | { id: string } | null | undefined): string | null => (v === null || v === undefined ? null : typeof v === "string" ? v : v.id);
 
-const Address = z
-  .object({
-    line1: z.string().max(200).nullable().optional(),
-    line2: z.string().max(200).nullable().optional(),
-    city: z.string().max(200).nullable().optional(),
-    state: z.string().max(200).nullable().optional(),
-    postal_code: z.string().max(200).nullable().optional(),
-    country: z.string().max(200).nullable().optional(),
-  })
-  .passthrough();
-const ShippingDetails = z.object({ name: z.string().max(200).nullable().optional(), address: Address.nullable().optional() }).passthrough();
+// Strict on purpose (compliance ruling 2026-11-12, S11): zod strips every
+// undeclared field, so the buyer's phone, billing address and tax ids never
+// reach the parsed object, and a future spread cannot carry them anywhere.
+const Address = z.object({
+  line1: z.string().max(200).nullable().optional(),
+  line2: z.string().max(200).nullable().optional(),
+  city: z.string().max(200).nullable().optional(),
+  state: z.string().max(200).nullable().optional(),
+  postal_code: z.string().max(200).nullable().optional(),
+  country: z.string().max(200).nullable().optional(),
+});
+const ShippingDetails = z.object({ name: z.string().max(200).nullable().optional(), address: Address.nullable().optional() });
 
 /** Only what the order needs. Everything else on the session (payment method, customer, card) is dropped here. */
 export const CheckoutSessionObject = z.object({
@@ -72,10 +73,10 @@ export const CheckoutSessionObject = z.object({
   currency: z.string().nullable().optional(),
   amount_subtotal: z.number().int().nonnegative().nullable().optional(),
   amount_total: z.number().int().nonnegative().nullable().optional(),
-  total_details: z.object({ amount_shipping: z.number().int().nonnegative().nullable().optional(), amount_tax: z.number().int().nonnegative().nullable().optional() }).passthrough().nullable().optional(),
+  total_details: z.object({ amount_shipping: z.number().int().nonnegative().nullable().optional(), amount_tax: z.number().int().nonnegative().nullable().optional() }).nullable().optional(),
   metadata: z.record(z.string(), z.string()).nullable().optional(),
-  customer_details: z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(254).nullable().optional() }).passthrough().nullable().optional(),
-  collected_information: z.object({ shipping_details: ShippingDetails.nullable().optional() }).passthrough().nullable().optional(),
+  customer_details: z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(254).nullable().optional() }).nullable().optional(),
+  collected_information: z.object({ shipping_details: ShippingDetails.nullable().optional() }).nullable().optional(),
   shipping_details: ShippingDetails.nullable().optional(),
 });
 

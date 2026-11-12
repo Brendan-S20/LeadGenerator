@@ -17,6 +17,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderMailHtml } from "./smtp";
 import type { EmailMessage, LeadReceivedEmailData } from "./templates";
+import type { ShopOrderPaidEmailData } from "./shop-order";
 
 export const DEFAULT_OUTBOX_DIR = join(process.cwd(), "data", "outbox");
 
@@ -61,6 +62,20 @@ function leadReceivedOutboxData(data: LeadReceivedEmailData): EmailMessage["data
   } as unknown as EmailMessage["data"];
 }
 
+/** What the outbox keeps of a shop_order_paid email (ruling 2026-11-12, S9): the order's reference and totals, never the buyer. */
+function shopOrderOutboxData(data: ShopOrderPaidEmailData): EmailMessage["data"] {
+  return {
+    tenantSlug: data.tenantSlug,
+    orderReference: data.orderReference,
+    fulfillment: data.fulfillment,
+    totalCents: data.totalCents,
+    paidAt: data.paidAt,
+    orderUrl: data.orderUrl,
+    subject: data.subject,
+    withheld: "the buyer's details are not written to disk",
+  } as unknown as EmailMessage["data"];
+}
+
 /** Writes one message as a JSON file and returns the path written. Throws on a write failure; never swallows one. */
 export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}): string {
   const dir = options.dir ?? DEFAULT_OUTBOX_DIR;
@@ -74,12 +89,14 @@ export function writeOutbox(message: EmailMessage, options: OutboxOptions = {}):
   // development. The outbox keeps that a lead_received email was sent, to
   // whom, when and for which tenant, and withholds the request and its
   // Reply-To (the requester's own address).
-  const withheld = message.template === "lead_received";
+  // Issue #177 (ruling 2026-11-12, S9): the buyer's details in the owner's
+  // order email are withheld the same way, with the buyer's Reply-To.
+  const withheld = message.template === "lead_received" || message.template === "shop_order_paid";
   const record: OutboxRecord = {
     to: message.to,
     replyTo: withheld ? null : "replyTo" in message ? (message.replyTo ?? null) : null,
     template: message.template,
-    data: withheld ? leadReceivedOutboxData(message.data) : message.data,
+    data: message.template === "lead_received" ? leadReceivedOutboxData(message.data) : message.template === "shop_order_paid" ? shopOrderOutboxData(message.data) : message.data,
     sentAt: stamp.toISOString(),
     marker: "TEST",
     ...(withheld ? {} : { html: renderMailHtml(message) }),

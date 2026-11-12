@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { dollars, dollarsInput } from "@/app/_lib/shop/catalog-copy";
 import {
   BLOCKER_LINE,
+  BUYER_SCRUBBED_LINE,
   DELIVERY_HEADING,
   DELIVERY_INTRO,
   FULFILLMENT_LABEL,
@@ -336,11 +337,17 @@ export function OrderDetailView({ view, markAction, message, timeZone }: { view:
         <h2 className="np-h2" id="ord-buyer-h">
           {o.fulfillment === "ship" ? "Ship to" : "Pickup"}
         </h2>
-        <p className="ord-note">
-          Buyer: {o.buyerName ?? "no name given"}
-          {o.buyerEmail ? `, ${o.buyerEmail}` : ""}
-        </p>
-        {o.fulfillment === "ship" && o.address ? (
+        {o.buyerScrubbedAt ? (
+          <p className="ord-note" data-buyer-scrubbed="">
+            {BUYER_SCRUBBED_LINE.replace("{when}", whenText(o.buyerScrubbedAt, timeZone))}
+          </p>
+        ) : (
+          <p className="ord-note">
+            Buyer: {o.buyerName ?? "no name given"}
+            {o.buyerEmail ? `, ${o.buyerEmail}` : ""}
+          </p>
+        )}
+        {o.fulfillment === "ship" && o.address && !o.buyerScrubbedAt ? (
           <p className="ord-addr" data-address="">
             {[o.address.name, o.address.line1, o.address.line2, `${o.address.city}, ${o.address.state} ${o.address.postalCode}`.trim(), o.address.country].filter((x) => x && x.trim()).join("\n")}
           </p>

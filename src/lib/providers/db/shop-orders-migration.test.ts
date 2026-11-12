@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ORDER_LIMITS, SHOP_APPLY_ORDER_STOCK_RPC, SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, SHOP_SETTINGS_TABLE } from "./shop-orders";
+import { ORDER_LIMITS, SHOP_APPLY_ORDER_STOCK_RPC, SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, SHOP_SCRUB_ORDER_BUYER_RPC, SHOP_SETTINGS_TABLE } from "./shop-orders";
 
 /**
  * Migration 0061 (issue #177) checked as a file, without a database: the
@@ -41,11 +41,13 @@ describe("0061_shop_orders.sql", () => {
       .filter((l) => l.startsWith("--   "))
       .map((l) => l.slice(5));
     expect(down).toEqual([
+      "drop function if exists public.shop_scrub_order_buyer(uuid, timestamptz);",
       "drop function if exists public.shop_apply_order_stock(uuid, timestamptz);",
       "drop table if exists public.shop_order_events;",
       "drop table if exists public.shop_order_lines;",
       "drop table if exists public.shop_orders;",
       "drop table if exists public.shop_settings;",
+      "drop function if exists public.shop_orders_buyer_purge_guard();",
       "alter table public.shop_product_variants drop constraint if exists shop_product_variants_tenant_product_id_key;",
     ]);
     const created = [...CODE.matchAll(/create (?:table|function) (\w+)/g)].map((m) => m[1]);
@@ -91,6 +93,30 @@ describe("0061_shop_orders.sql", () => {
     expect(CODE).toMatch(/grant execute on function shop_apply_order_stock\(uuid, timestamptz\) to service_role;/);
   });
 
+  it("retention (ruling 2026-11-12 S1, S2): the date is capped at paid plus 365 days, only moves earlier, the scrub nulls exactly the buyer fields, and a scrubbed row stays scrubbed", () => {
+    const o = table(SHOP_ORDERS_TABLE);
+    expect(o).toMatch(/buyer_purge_after\s+timestamptz not null default now\(\) \+ interval '365 days'/);
+    expect(o).toMatch(/buyer_scrubbed_at\s+timestamptz/);
+    expect(o).toMatch(/buyer_purge_after <= paid_at \+ interval '365 days'/);
+    expect(o).toMatch(/buyer_scrubbed_at is null\s+or \(buyer_name is null and buyer_email is null and address_name is null and address_line1 is null\s+and address_line2 is null and address_city is null and address_postal_code is null\)/);
+    const guard = CODE.slice(CODE.indexOf("create function shop_orders_buyer_purge_guard"), CODE.indexOf("create trigger shop_orders_buyer_purge_guard"));
+    expect(guard).toMatch(/least\(new\.fulfilled_at, new\.picked_up_at, new\.refunded_at\)/);
+    expect(guard).toMatch(/closed_at \+ interval '180 days'/);
+    expect(guard).toMatch(/if new\.buyer_purge_after > old\.buyer_purge_after then\s+raise exception/);
+    expect(guard).toMatch(/a scrubbed order stays scrubbed/);
+    const scrub = CODE.slice(CODE.indexOf(`create function ${SHOP_SCRUB_ORDER_BUYER_RPC}`), CODE.indexOf("end $$;", CODE.indexOf(`create function ${SHOP_SCRUB_ORDER_BUYER_RPC}`)));
+    expect(scrub).toMatch(/security definer/);
+    expect(scrub).toMatch(/set search_path = ''/);
+    expect(scrub).toMatch(/for update/);
+    expect(scrub).toMatch(/set personalization = null/);
+    expect(scrub).toMatch(/set buyer_name = null, buyer_email = null, address_name = null, address_line1 = null, address_line2 = null,\s+address_city = null, address_postal_code = null, buyer_scrubbed_at = p_at/);
+    // State and country stay: the scrub names neither.
+    expect(scrub).not.toMatch(/address_state|address_country|shipping_label|pickup_instructions|total_cents/);
+    expect(CODE).toMatch(/revoke all on function shop_scrub_order_buyer\(uuid, timestamptz\) from public, anon, authenticated;/);
+    expect(CODE).toMatch(/grant execute on function shop_scrub_order_buyer\(uuid, timestamptz\) to service_role;/);
+    expect(ADAPTER).toContain("client.rpc(SHOP_SCRUB_ORDER_BUYER_RPC");
+  });
+
   it("tenant scoped: RLS on, owns_tenant on the tenant tables, no client grant, service role only", () => {
     for (const t of TABLES) expect(CODE).toMatch(new RegExp(`alter table ${t} enable row level security;`));
     for (const t of [SHOP_SETTINGS_TABLE, SHOP_ORDERS_TABLE, SHOP_ORDER_LINES_TABLE]) {
@@ -123,6 +149,7 @@ describe("0061_shop_orders.sql", () => {
       "status", "fulfillment", "shipping_label", "shipping_cents", "subtotal_cents", "tax_cents", "total_cents", "buyer_name", "buyer_email",
       "address_name", "address_line1", "address_line2", "address_city", "address_state", "address_postal_code", "address_country", "paid_at",
       "fulfilled_at", "picked_up_at", "refunded_at", "refund_cents", "owner_notified_at", "notify_attempts", "stock_applied_at",
+      "buyer_purge_after", "buyer_scrubbed_at",
       "order_id", "product_id", "product_name", "variant_id", "variant_label", "personalization", "qty", "unit_cents", "position", "event_id",
     ];
     for (const column of columns) {

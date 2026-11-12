@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readConnectWebhook, type ConnectEvent } from "./stripe-connect-webhook";
+import { CheckoutSessionObject, readConnectWebhook, type ConnectEvent } from "./stripe-connect-webhook";
 import { stripeSignatureHeader } from "./webhook-signature";
 
 /**
@@ -76,6 +76,17 @@ describe("checkout.session.completed", () => {
     });
     // Nothing of the card, the customer id or the phone survives.
     expect(JSON.stringify(event)).not.toMatch(/cus_123|\+1555|card/);
+  });
+
+  it("S11 (ruling 2026-11-12): the parsed session carries no phone, billing address or tax id, even where Stripe sends them", () => {
+    const parsed = CheckoutSessionObject.parse(
+      completed({
+        customer_details: { name: "Pat", email: "pat@buyer.test", phone: "+15555550100", tax_ids: [{ type: "us_ein", value: "12-3456789" }], address: { line1: "9 Billing Rd", postal_code: "48000" } },
+        collected_information: { shipping_details: { name: "Pat", address: { line1: "1 Main St", city: "Lansing", state: "MI", postal_code: "48901", country: "US", extra: "x" }, phone: "+15555550100" }, tax_ids: ["x"] },
+        total_details: { amount_shipping: 600, amount_tax: 708, breakdown: { taxes: [{ rate: "txr_1" }] } },
+      }).data.object,
+    );
+    expect(JSON.stringify(parsed)).not.toMatch(/\+1555|us_ein|12-3456789|Billing Rd|48000|txr_1|"extra"/);
   });
 
   it("reads the older shipping_details shape too, and a pickup session has no address", () => {

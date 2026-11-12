@@ -42,11 +42,11 @@ export const SHOP_ORDER_LINES = Object.freeze({
   business: "{business} got a paid order, reference {ref}.",
   items: "Items:",
   shipTo: "Ship to:",
-  pickup: "Local pickup. The buyer was shown your pickup instructions.",
+  pickup: "Local pickup.",
   buyer: "Buyer: {buyer}",
   replyGiven: "If you reply to this email, your reply goes to the buyer's email address.",
   replyNone: "The buyer did not give an email address we can reply to.",
-  receipt: "Stripe sent the buyer a receipt. Refunds are done in your Stripe dashboard.",
+  receipt: "Refunds are done in your Stripe dashboard.",
   account: "See the order in your account:",
 });
 

@@ -85,4 +85,35 @@ describe("writeOutbox", () => {
     writeOutbox(receipt, { dir, idFactory: () => "b" });
     expect(readdirSync(dir)).toHaveLength(2);
   });
+
+  it("withholds the buyer's details and Reply-To of a shop_order_paid email (ruling 2026-11-12, S9), keeping the reference and totals", async () => {
+    const { buildShopOrderEmail } = await import("./shop-order");
+    const message = buildShopOrderEmail({
+      ownerAccountEmail: "owner@alpha.test",
+      tenantSlug: "alpha-apparel",
+      businessName: "Alpha Shirts",
+      orderReference: "0A1B2C3D",
+      fulfillment: "ship",
+      lines: [{ name: "Club hoodie", label: "Size S, Color Black", qty: 1, personalization: "Sam", totalCents: 3800 }],
+      subtotalCents: 3800,
+      shippingLabel: "Standard",
+      shippingCents: 600,
+      taxCents: 0,
+      totalCents: 4400,
+      buyerName: "Pat Buyer",
+      buyerEmail: "pat@buyer.test",
+      address: { name: "Pat Buyer", line1: "1 Main St", line2: null, city: "Lansing", state: "MI", postalCode: "48901", country: "US" },
+      paidAt: new Date("2026-11-11T15:05:00Z"),
+      orderUrl: "https://customerready.app/account/shop/orders/0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d",
+    });
+    const path = writeOutbox(message, { dir, now: () => new Date("2026-11-11T15:06:00.000Z"), idFactory: () => "fixed" });
+    const raw = readFileSync(path, "utf8");
+    const record = JSON.parse(raw) as OutboxRecord;
+    expect(record.template).toBe("shop_order_paid");
+    expect(record.to).toBe("owner@alpha.test");
+    expect(record.replyTo).toBeNull();
+    expect(record.data).toMatchObject({ tenantSlug: "alpha-apparel", orderReference: "0A1B2C3D", totalCents: 4400, withheld: "the buyer's details are not written to disk" });
+    expect(raw).not.toMatch(/Pat Buyer|pat@buyer|Main St|48901|Lansing|Sam/);
+    expect(record).not.toHaveProperty("html");
+  });
 });

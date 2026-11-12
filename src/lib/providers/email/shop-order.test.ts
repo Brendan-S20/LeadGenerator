@@ -65,7 +65,7 @@ describe("the words", () => {
         "Buyer: Pat Buyer, pat@buyer[.]test",
         "If you reply to this email, your reply goes to the buyer's email address.",
         "",
-        "Stripe sent the buyer a receipt. Refunds are done in your Stripe dashboard.",
+        "Refunds are done in your Stripe dashboard.",
         "",
         "See the order in your account:",
         `https://customerready.app/account/shop/orders/${ORDER_ID}`,
@@ -76,7 +76,9 @@ describe("the words", () => {
   it("a pickup order says pickup and carries no address; a buyer with no plain email gets the no-reply line", () => {
     const { text } = shopOrderPaidCopy(facts({ fulfillment: "pickup", shippingLabel: null, shippingCents: 0, totalCents: 12508, address: null, buyerEmail: null }));
     expect(text).toContain("Pickup: $0.00");
-    expect(text).toContain("Local pickup. The buyer was shown your pickup instructions.");
+    expect(text).toContain("\nLocal pickup.\n");
+    expect(text).not.toContain("shown your pickup instructions");
+    expect(text).not.toMatch(/receipt/i);
     expect(text).not.toContain("Ship to:");
     expect(text).toContain("The buyer did not give an email address we can reply to.");
   });
