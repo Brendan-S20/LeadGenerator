@@ -54,7 +54,7 @@ describe("ops change request queue (issue #63)", () => {
       ["bravo-plumbing", "Late: Older command change (command, due 2026-10-15)"],
       ["bravo-plumbing", "Due within 1 business day: Command change (command, due 2026-10-20)"],
     ]);
-    expect(group.rows.every((r) => r.href === "/ops/change-requests")).toBe(true);
+    expect(group.rows.every((r) => r.href === "/ops/work")).toBe(true);
   });
 
   it("says the read failed rather than showing an empty alert", async () => {

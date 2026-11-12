@@ -5,7 +5,7 @@ import type { SubscriptionState } from "@/app/_lib/billing/state";
 import type { PublishState, PublishStore } from "@/app/_lib/publish/store";
 import type { PublishEventRow, TenantDomainRow, TenantStatus } from "@/lib/providers/db/types";
 import { KpiTiles } from "@/app/control/ops/_components/dashboard-sections";
-import { OPS_NAV } from "@/app/control/ops/_components/ops-nav";
+import { MOVED, navPages } from "@/app/control/ops/_components/ops-nav";
 import { ProspectsTable, StatusFilter, bucketCounts, type ProspectListRow } from "@/app/control/ops/prospects/prospects-table";
 import type { DashboardView } from "./dashboard";
 import type { ProspectRow } from "./prospects";
@@ -229,8 +229,8 @@ describe("the list and the tiles", () => {
     expect(html).not.toMatch(/<form|<button/);
 
     const filter = renderToStaticMarkup(createElement(StatusFilter, { current: "offline", counts: bucketCounts(rows) }));
-    expect(filter).toContain('href="/ops/prospects?status=outreach"');
-    expect(filter).toContain('href="/ops/prospects?status=customer_live"');
+    expect(filter).toContain('href="/ops/businesses?status=outreach"');
+    expect(filter).toContain('href="/ops/businesses?status=customer_live"');
     expect(filter).not.toContain("status=live");
     expect(filter).toMatch(/aria-current="page">Offline<span class="ops-count">1</);
   });
@@ -272,16 +272,17 @@ describe("the list and the tiles", () => {
     expect(html).toContain("Customer-approved live sites");
     expect(html).toContain("Taken offline");
     expect(html).toContain("Owner domains");
-    expect(html).toContain('href="/ops/prospects?status=outreach"');
-    expect(html).toContain('href="/ops/prospects?status=customer_live"');
-    expect(html).toContain('href="/ops/prospects?status=offline"');
+    expect(html).toContain('href="/ops/businesses?status=outreach"');
+    expect(html).toContain('href="/ops/businesses?status=customer_live"');
+    expect(html).toContain('href="/ops/businesses?status=offline"');
 
     const bare = renderToStaticMarkup(createElement(KpiTiles, { view: { ...view, siteStatus: undefined } }));
     expect(bare).toContain("not read");
   });
 
-  it("puts Domains, Change requests and Intake in the nav", () => {
-    const hrefs = OPS_NAV.map((n) => n.href);
-    expect(hrefs).toEqual(expect.arrayContaining(["/ops/domains", "/ops/change-requests", "/ops/intake"]));
+  it("keeps Domains, Change requests and Intake reachable under their destinations, with the old paths redirecting", () => {
+    const hrefs = navPages().map((n) => n.href);
+    expect(hrefs).toEqual(expect.arrayContaining(["/ops/businesses/domains", "/ops/work", "/ops/requests"]));
+    expect([MOVED["/ops/domains"], MOVED["/ops/change-requests"], MOVED["/ops/intake"]]).toEqual(["/ops/businesses/domains", "/ops/work", "/ops/requests"]);
   });
 });

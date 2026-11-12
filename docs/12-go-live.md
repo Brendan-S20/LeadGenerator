@@ -96,7 +96,7 @@ Then one of these two, using your real address:
 - Not containing the part of your email before the @, or the word customerready.
 
 Redeploy on Vercel so the signing secret is live, open `https://customerready.app/ops/enter`, and
-sign in with your email and that password. The page at `/ops/account` shows your name and email,
+sign in with your email and that password. The page at `/ops/settings` (the old `/ops/account` still redirects there) shows your name and email,
 and is where you change the password later. Changing it there signs out every other session you
 have.
 

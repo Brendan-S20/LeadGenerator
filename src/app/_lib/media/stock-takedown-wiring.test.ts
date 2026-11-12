@@ -182,6 +182,6 @@ describe("SR6: the needs-attention group for /ops", () => {
   });
 
   it("a takedown that threw before its tenants were known lists with no slug", () => {
-    expect(attentionView({ stockPhotoId: PHOTO, slug: null, kind: "redress", state: "tenants_unknown", at: "t" })).toMatchObject({ slug: null, primary: "stock photo 5b0a7c1e", href: "/ops/stock" });
+    expect(attentionView({ stockPhotoId: PHOTO, slug: null, kind: "redress", state: "tenants_unknown", at: "t" })).toMatchObject({ slug: null, primary: "stock photo 5b0a7c1e", href: "/ops/media" });
   });
 });

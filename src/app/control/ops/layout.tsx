@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { OPS_CSS } from "./_components/ops-surface";
-import { OPS_NAV } from "./_components/ops-nav";
 
 /**
- * The back house. Read only and operator gated, reading the stores behind
- * `DATA_BACKEND` (ADR-0017).
+ * The back house. Operator gated, reading the stores behind `DATA_BACKEND`
+ * (ADR-0017). Six destinations (issue #169, `_components/ops-nav.ts`).
  *
  * Nothing under here writes business data. But do NOT reason about the
  * gate's required strength from "read only": the outbox page lists
@@ -35,25 +34,14 @@ export const metadata: Metadata = {
 
 export default async function OpsLayout({ children }: { children: ReactNode }) {
   await requireOperator();
+  // The shell (wordmark, six destinations, sign out) is drawn by each
+  // destination's own layout with its id, so the active destination carries
+  // aria-current; this layout cannot see the path it wraps. See
+  // `_components/shell.tsx` and ADR-0057.
   return (
-    <div className="ops">
+    <>
       <style>{OPS_CSS}</style>
-      <div className="ops-bar">
-        <nav aria-label="Back house">
-          <ul className="ops-nav">
-            {OPS_NAV.map((item) => (
-              <li key={item.href}>
-                <a href={item.href}>{item.label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        {/* Plain HTML POST, no client JavaScript. See sign-out/route.ts. */}
-        <form method="post" action="/ops/sign-out" className="ops-signout">
-          <button type="submit">Sign out</button>
-        </form>
-      </div>
       {children}
-    </div>
+    </>
   );
 }

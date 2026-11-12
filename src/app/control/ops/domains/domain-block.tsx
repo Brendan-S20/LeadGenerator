@@ -1,6 +1,7 @@
 import type { TenantDomainRow } from "@/lib/providers/db";
 import type { DomainWriteResult } from "@/app/_lib/ops/domain-write";
 import { GENERATION_CONTROLS_CSS, type WriteControlsContext } from "../prospects/[slug]/generation-controls";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /**
  * One tenant's domain as the operator sees it (issue #100): what Vercel last
@@ -159,14 +160,12 @@ export function DomainsView({
   return (
     <main>
       <style>{DOMAIN_BLOCK_CSS}</style>
-      <div className="ops-head">
-        <h1>Domains</h1>
-        {rows ? (
-          <span className="ops-note" style={{ margin: 0 }}>
-            {rows.length} connected or pending
-          </span>
-        ) : null}
-      </div>
+      <PageHead
+        current="/ops/businesses/domains"
+        title="Domains"
+        purpose="Every owner's own domain with what Vercel last reported. Check one again or remove it from the row."
+        aside={rows ? <span className="ops-note">{rows.length} connected or pending</span> : null}
+      />
       <p className="ops-note">
         Owner domains and what Vercel last reported. A domain serves only when it is verified and the site is live, published and paid in live mode.
         {write ? " Check again uses the owner's hourly limit of 30. Remove asks you to type the domain." : null}
@@ -210,7 +209,7 @@ const CONFIRM_CSS = `
 
 /** The Remove confirm body, pure for the screenshot script. */
 export function DomainRemoveConfirm({ row, write, from }: { row: TenantDomainRow; write: WriteControlsContext | null; from: "domains" | "prospect" }) {
-  const back = from === "prospect" ? `/ops/prospects/${row.slug}` : "/ops/domains";
+  const back = from === "prospect" ? `/ops/prospects/${row.slug}` : "/ops/businesses/domains";
   return (
     <main className="ops-confirm">
       <style>{CONFIRM_CSS}</style>

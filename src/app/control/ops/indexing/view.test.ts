@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { IndexingReview } from "@/app/_lib/ops/indexing-review";
-import { OPS_NAV } from "../_components/ops-nav";
+import { navPages } from "../_components/ops-nav";
 import { indexingBanner, INDEX_REFUSAL_TEXT } from "./copy";
 import { IndexingDetail, IndexingList, NOT_APPROVER_LINE } from "./view";
 
@@ -128,6 +128,6 @@ describe("IndexingList", () => {
     expect(html).toContain("prospect");
     expect(html).toContain("not approved");
     expect(renderToStaticMarkup(createElement(IndexingList, { rows: [], unread: false }))).toContain("No live sites.");
-    expect(OPS_NAV).toContainEqual({ href: "/ops/indexing", label: "Indexing" });
+    expect(navPages()).toContainEqual(expect.objectContaining({ href: "/ops/indexing", label: "Indexing" }));
   });
 });
