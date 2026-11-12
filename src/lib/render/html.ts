@@ -33,6 +33,7 @@ import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
 import { grainFor, grainSvg } from "@/lib/design/grain";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
 import { GBP_REVIEW_SOURCE } from "./review-source";
+import { directionCss, directionOf, OFFER_SLOT_HTML, type Direction } from "./directions";
 
 /**
  * The renderer. One component catalog, four themes, six industry packs.
@@ -406,6 +407,9 @@ function offerTermsCss(t: Theme): string {
     lift: "2px",
     frame: "1px",
     step: "var(--bw)",
+    drop: "2px",
+    flat: "1px",
+    slab: "var(--bw)",
   }[t.shape.depth];
   return `
 .offer{display:grid;gap:6px;min-width:min(100%, 19rem);margin-bottom:10px}
@@ -611,6 +615,14 @@ interface Ctx {
   sitePaths: readonly string[];
   /** Set once the form is drawn, so a page never carries two, and so its rules are emitted. */
   leadDrawn?: boolean;
+  /** Issue #196: the composition a direction theme draws; absent on the five themes that draw none. */
+  direction?: Direction;
+  /** The page's trust bar, when the direction folds it into the hero as the promise row. */
+  heroTrust?: Section;
+  /** Contract 2's template cells, so a folded trust bar sets them as the band would. */
+  templateCells: ReadonlySet<TrustSignal>;
+  /** True when this page carries a pricing band of its own, so the direction's board is not drawn. */
+  pageHasPricing: boolean;
 }
 
 /**
@@ -682,6 +694,11 @@ const HERO_SIZES: Record<Theme["layout"]["hero"], string> = {
   panel: "(min-width:820px) 780px, calc(100vw - 40px)",
   split: "(min-width:1140px) 510px, (min-width:760px) 45vw, calc(100vw - 40px)",
   card: "(min-width:940px) 900px, calc(100vw - 40px)",
+  /* Issue #196. The promise and offer photos take the narrow column of a
+     split; the bleed photo takes half the viewport at any width over 760. */
+  promise: "(min-width:1140px) 480px, (min-width:760px) 42vw, calc(100vw - 40px)",
+  bleed: "(min-width:760px) 50vw, 100vw",
+  offer: "(min-width:1140px) 480px, (min-width:760px) 42vw, calc(100vw - 40px)",
 };
 
 /**
@@ -763,6 +780,9 @@ function hero(ctx: Ctx, section: Section): string {
   const fallback: Action | undefined = facts.phone
     ? { label: `Call ${facts.phone}`, href: telHref(facts.phone), kind: "call" }
     : undefined;
+  /* Issue #196: a direction that folds the trust bar draws it here, under the
+     actions, as the promise row: the same cells the band would set. */
+  const promiseRow = ctx.heroTrust ? trustBar(ctx.heroTrust, ctx.templateCells) : "";
   const copy = `<div class="hero-copy">
     ${heroMark(facts)}
     ${eyebrow(t, section.eyebrow)}
@@ -771,6 +791,7 @@ function hero(ctx: Ctx, section: Section): string {
     ${actionsHtml(ctx, section, fallback)}
     ${takeawaysBlock(section)}
     ${proofStrip(facts, proof)}
+    ${promiseRow}
   </div>`;
 
   // The signature edge, full bleed, once per page, directly under the header.
@@ -785,6 +806,22 @@ function hero(ctx: Ctx, section: Section): string {
 
   if (t.layout.hero === "split") {
     return `<section class="hero split${lean}">${edge}<div class="wrap grid">${copy}${vis}</div></section>`;
+  }
+  /* Issue #196: the three direction heroes. The photo sits in a wrapper so a
+     badge (promise) or the offer coupon slot (offer) can sit on it; the
+     bleed hero's wrapper is the half the photo fills. The badge's words are
+     the type plate's own lookup, the trade word and the town, never copy. */
+  if (t.layout.hero === "promise" || t.layout.hero === "bleed" || t.layout.hero === "offer") {
+    const d = ctx.direction;
+    let stamp = "";
+    if (d?.stamp) {
+      const mark = tradeMark(ctx.industry.id, facts.services);
+      const word = mark.word ?? facts.displayName;
+      const town = facts.city ?? "";
+      stamp = `<span class="stamp" aria-hidden="true">${esc(word)}${town ? `<small>${esc(town)}</small>` : ""}</span>`;
+    }
+    const slot = d?.couponSlot ? OFFER_SLOT_HTML : "";
+    return `<section class="hero ${t.layout.hero}${lean}">${edge}<div class="wrap grid">${copy}<div class="vis-wrap">${vis}${stamp}${slot}</div></div></section>`;
   }
   if (t.layout.hero === "panel") {
     return `<section class="hero panel${lean}">${edge}<div class="wrap">${copy}${vis}</div></section>`;
@@ -1192,6 +1229,41 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
 }
 
 /**
+ * Issue #196: the direction's work or town photo, drawn beside the band's
+ * list where the direction names the band and an approved photo of the kind
+ * exists. Once per page, through `OwnerPhotoPage`, so the crew photo the hero
+ * took on a page with no hero photo of its own is not drawn twice. Nothing
+ * is written on or under it; the band's own heading names what it sits beside.
+ */
+function featureShot(ctx: Ctx, section: Section): string {
+  const d = ctx.direction;
+  if (!d || !ctx.photos) return "";
+  const pos = d.work.in.includes(section.kind) ? { cls: "workshot", kinds: d.work.kinds } : d.town.in.includes(section.kind) ? { cls: "townshot", kinds: d.town.kinds } : null;
+  if (!pos) return "";
+  const photo = ctx.photos.feature(pos.kinds);
+  if (!photo) return "";
+  return `<figure class="ownershot ${pos.cls}">${ownerPicture(photo, "(min-width:1040px) 460px, calc(100vw - 40px)", false)}</figure>`;
+}
+
+/**
+ * Issue #196: the price board on the home page's services band, from the
+ * record's own `priceRanges` and `priceDrivers` (INV-9: the figures and the
+ * drivers verbatim, through the same `pricingBlock` the pricing band uses).
+ * Drawn only on a direction, only on the home page, and only where the home
+ * page carries no pricing band of its own, so a pack that already prices
+ * the home page is not priced twice. "Prices" is the board's fixed label,
+ * like "What moves the number" under it.
+ */
+function priceBoard(ctx: Ctx, section: Section): string {
+  const d = ctx.direction;
+  if (!d?.board || ctx.path !== "/" || section.kind !== "services" || ctx.pageHasPricing) return "";
+  const { priceRanges, priceDrivers } = ctx.facts;
+  if (priceRanges.length === 0) return "";
+  const dark = d.hero === "promise";
+  return `<div class="priceboard${dark ? " dark" : ""}"><h3>Prices</h3>${pricingBlock({ ...section, prices: priceRanges, priceDrivers })}</div>`;
+}
+
+/**
  * Band tone, which is what gives a scroll a pulse.
  *
  * Alternating two surfaces one and a half stops apart meant a nine section home
@@ -1322,11 +1394,14 @@ function band(
       }
   }
 
-  const tail = `${inner}${actionsHtml(ctx, closeActions(ctx, section))}${leadFormAt(ctx, section)}`;
-  const side = SIDE_HEAD.has(section.kind) && tail.trim() ? " side" : "";
+  /* Issue #196: a direction's work or town photo beside the list, and its
+     price board from the record, on the bands the direction names. */
+  const shot = featureShot(ctx, section);
+  const tail = `${shot}${inner}${priceBoard(ctx, section)}${actionsHtml(ctx, closeActions(ctx, section))}${leadFormAt(ctx, section)}`;
+  const side = SIDE_HEAD.has(section.kind) && tail.trim() && !shot ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
-  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}">${grained}
+  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}${shot ? " shot" : ""}">${grained}
     <div class="wrap">
       <div class="band-head">
       ${rule}${eyebrow(t, section.eyebrow)}${mark}
@@ -1558,6 +1633,19 @@ function stylesheet(p: Presentation): string {
 .bname{letter-spacing:.02em}`,
     tab: `.bmark{background:var(--accent);color:var(--accent-ink);border-radius:0}
 .bmark::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:3px;background:var(--accent)}`,
+    /* Issue #196. disc: marquee's round badge. gable: manor's square keyline
+       with a roofline struck over the initials. split: bulletin's tile cut on
+       the diagonal, heat and cool; the initials sit in accent-ink on both
+       halves, accent and ink, both tested pairs. */
+    disc: `.bmark{background:var(--accent);color:var(--accent-ink);border-radius:50%}
+.bname{letter-spacing:-.01em}`,
+    gable: `.bmark{background:none;color:var(--accent);box-shadow:inset 0 0 0 1.5px var(--ink);border-radius:0}
+.bmark::before{content:"";position:absolute;top:6px;left:8px;right:8px;height:8px;border:1.5px solid var(--accent);border-bottom:0;transform:perspective(30px) rotateX(38deg)}
+.bmark{padding-top:8px}
+.bname{letter-spacing:.01em}
+.bsub{letter-spacing:.2em}`,
+    split: `.bmark{background:linear-gradient(135deg, var(--accent) 50%, var(--ink) 50%);color:var(--accent-ink);border-radius:10px}
+.bname{text-transform:uppercase;line-height:.98}`,
   }[t.layout.brand];
 
   /* The proof plate. Same three facts in every theme, five ways of setting them.
@@ -1593,6 +1681,20 @@ function stylesheet(p: Presentation): string {
     ticket: `.proofstrip{border-top:var(--bw) solid var(--ink)}
 .ps-item{padding:10px 0}
 .ps-item+.ps-item{border-top:1px dashed var(--line)}`,
+    /* Issue #196. badge: pills, like lift's chips. roofline: a ruled sheet.
+       coupon: a dashed ticket. */
+    badge: `.proofstrip{display:flex;flex-wrap:wrap;gap:10px}
+.ps-item{flex:1 1 auto;border:2px solid var(--line);border-radius:999px;padding:10px 18px;background:var(--surface)}
+.ps-l{max-width:22ch}
+.ps-item[data-span="row"]{order:1}
+.ps-item[data-span="row"] .ps-l{max-width:none}
+@media (max-width:759px){.ps-item[data-span="row"]{flex-basis:100%}}`,
+    roofline: `.proofstrip{border-top:1px solid var(--line)}
+.ps-item{padding:13px 0}
+.ps-item+.ps-item{border-top:1px solid var(--line)}`,
+    coupon: `.proofstrip{border:2px dashed var(--line);border-radius:var(--radius)}
+.ps-item{padding:12px 16px}
+.ps-item+.ps-item{border-top:2px dashed var(--line)}`,
   }[sig];
 
   /* The type plate in each signature. Same markup, five ways of lettering a
@@ -1625,11 +1727,15 @@ function stylesheet(p: Presentation): string {
    takes the rest of the first screen, rather than a dark wall above the name. */
 @media (max-width:759px){.hero.card.lean .visual{order:0;margin:14px 0 0}}
 .hero.card .tp-word,.hero.card .tp-word.mid,.hero.card .tp-word.long{font-size:clamp(26px, 7vw, 40px);line-height:1}`,
+    /* Issue #196. */
+    badge: `.tplate .tp-town{border-radius:999px;padding:7px 14px}`,
+    roofline: `.tplate .tp-town{align-self:stretch;background:none;color:inherit;padding:12px 0 0;border-top:1px solid color-mix(in srgb, currentColor 55%, transparent);letter-spacing:.16em}`,
+    coupon: `.tplate .tp-town{background:none;color:inherit;border:2px dashed color-mix(in srgb, currentColor 65%, transparent);padding:5px 9px}`,
   }[sig];
 
   /* Sprint kk: the components that replace the placeholder pile-up and give
      the scroll its rhythm. docs/05 sections 4.1 to 4.3, 5.4, 5.5 and 7. */
-  const round = sig === "lift" || sig === "keyline" || sig === "crest";
+  const round = sig === "lift" || sig === "keyline" || sig === "crest" || sig === "badge" || sig === "coupon";
   const cardJobs = t.layout.list === "cards";
   const kkCss = `
 /* Trade icons (5.4). Accent on the page, surface on an inverted band, accent
@@ -1767,6 +1873,14 @@ ${hugWide}
     ticket: `${inRow}
 .ps-item{padding:11px 20px 11px 0}
 .ps-item+.ps-item{border-top:0;border-left:1px dashed var(--line);padding-left:20px}`,
+    /* Issue #196. The pills already flow; the sheet and the ticket go to a row. */
+    badge: ``,
+    roofline: `${inRow}
+.ps-item{padding:14px 24px 4px 0}
+.ps-item+.ps-item{border-top:0;border-left:1px solid var(--line);padding-left:24px}`,
+    coupon: `${inRow}
+${hugWide}
+.ps-item+.ps-item{border-top:0;border-left:2px dashed var(--line)}`,
   }[sig];
 
   return `
@@ -2195,6 +2309,10 @@ ${
     lift: ``,
     frame: `.band.invert .btn.ghost{box-shadow:0 0 0 3px transparent, 0 0 0 4px var(--surface)}`,
     step: `.band.invert .btn{box-shadow:3px 3px 0 color-mix(in srgb, var(--surface) 62%, var(--ink))}`,
+    /* Issue #196. */
+    drop: `.band.invert .btn.solid{box-shadow:0 6px 0 color-mix(in srgb, var(--surface) 55%, var(--ink))}`,
+    flat: ``,
+    slab: `.band.invert .btn.solid{box-shadow:0 5px 0 color-mix(in srgb, var(--surface) 55%, var(--ink))}`,
   }[t.shape.depth]
 }
 .band.final{background:var(--accent);color:var(--accent-ink);border-bottom:0}
@@ -2400,6 +2518,20 @@ ${
 .btn:active{box-shadow:${depth.pressed};transform:translate(3px,3px)}
 .hero.card .btn.ghost{background:var(--surface)}
 .band.final .btn{box-shadow:3px 3px 0 color-mix(in srgb, var(--ink) 62%, var(--accent))}`,
+    /* Issue #196. drop: a pill on a hard drop, pressed down into it. flat: a
+       hairline ring and a darkening press, no shadow anywhere. slab: a slab
+       under a square control that sinks when pressed. */
+    drop: `.btn{border-radius:999px;box-shadow:${depth.raised}}
+.btn.ghost{box-shadow:none;border-width:2px}
+.btn:active{box-shadow:${depth.pressed};transform:translateY(4px)}
+.band.final .btn.solid{box-shadow:0 6px 0 color-mix(in srgb, var(--accent-ink) 30%, var(--accent))}`,
+    flat: `.btn.solid{box-shadow:none}
+.btn.ghost{border-width:1px}
+.btn:active{box-shadow:${depth.pressed};transform:none}`,
+    slab: `.btn{box-shadow:${depth.raised}}
+.btn.ghost{box-shadow:none}
+.btn:active{box-shadow:${depth.pressed};transform:translateY(5px)}
+.band.final .btn.solid{box-shadow:0 5px 0 color-mix(in srgb, var(--accent-ink) 30%, var(--accent))}`,
   }[t.shape.depth]
 }
 
@@ -2561,14 +2693,16 @@ function stickyBar(
   industry: ReturnType<typeof pack>,
   page: SitePage,
   pages: SitePage[],
+  direction?: Direction,
 ): string {
   if (!facts.phone) return "";
-  /* Issue #43: a sample leaves the bar out. The plans' tap-to-call line is
-     still upcoming (PHONE_EVERY_PAGE_CONFIRMED), so a demo sent to a prospect
-     does not show it as working. The page's own call buttons stay. */
-  if (facts.sample === true) return "";
+  /* Issue #43 left the bar off a sample while the plans' tap-to-call line
+     was upcoming. PHONE_EVERY_PAGE_CONFIRMED flipped on with #78, and issue
+     #196's directions carry the bar on the three demos, so a sample draws it
+     like any site: the number is the sample's own 555-01xx line. */
   const digits = facts.phone.replace(/\D/g, "").slice(-10);
-  const links: string[] = [`<a href="tel:+1${digits}">Call</a>`];
+  /* A direction's bar carries the number itself (the mockups' "Call now" bar). */
+  const links: string[] = [`<a href="tel:+1${digits}">${direction ? `Call ${esc(facts.phone)}` : "Call"}</a>`];
 
   /* The bar is the same on every page, so its section links cannot assume the
      section is on this one. "Prices" on the about page was a bare #pricing that
@@ -2659,6 +2793,10 @@ export function renderSite(input: RenderInput): string {
   const present = resolvePresentation(plan.theme, input.presentation);
   const industry = pack(plan.pack);
   const phone = facts.phone;
+  /* Issue #196: the direction, if this theme draws one, and the trust bar it
+     folds into the hero. */
+  const direction = directionOf(t);
+  const foldedTrust = direction?.foldTrustBar ? page.sections.find((s) => s.kind === "trust_bar") : undefined;
 
   const navItems = plan.pages.filter((spec) => pages.some((p) => p.path === spec.path));
   const nav = navItems
@@ -2686,6 +2824,10 @@ export function renderSite(input: RenderInput): string {
     leadForm: leadFormFor(industry.id, facts.practiceArea ? { practiceArea: facts.practiceArea } : {}),
     ...(page.sections.length > 0 ? { lastSection: page.sections[page.sections.length - 1]! } : {}),
     sitePaths: pages.map((p) => p.path),
+    templateCells,
+    pageHasPricing: page.sections.some((s) => s.kind === "pricing"),
+    ...(direction ? { direction } : {}),
+    ...(foldedTrust ? { heroTrust: foldedTrust } : {}),
     ...offerFor(industry.id, facts),
     ...(input.ownerPhotos ? { photos: new OwnerPhotoPage(OWNER_POSITIONS[industry.id], input.ownerPhotos) } : {}),
   };
@@ -2700,7 +2842,8 @@ export function renderSite(input: RenderInput): string {
   let bandIndex = 0;
   const rendered = page.sections.map((section, i) => {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
-    if (section.kind === "trust_bar") return { hero: false, html: trustBar(section, templateCells) };
+    /* A folded trust bar was drawn inside the hero; it is not a band here. */
+    if (section.kind === "trust_bar") return { hero: false, html: section === foldedTrust ? "" : trustBar(section, templateCells) };
     let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
     bandIndex += 1;
     if (stockBand && i === stockBand.afterIndex) html += `\n${atmosphereBand(stockBand)}`;
@@ -2716,11 +2859,11 @@ export function renderSite(input: RenderInput): string {
    * business has a longer licence number.
    */
   const heroHtml = rendered.filter((r) => r.hero).map((r) => r.html);
-  const tailHtml = rendered.filter((r) => !r.hero).map((r) => r.html);
+  const tailHtml = rendered.filter((r) => !r.hero && r.html !== "").map((r) => r.html);
   const body = `${heroHtml.join("\n")}
 <div class="tail">
 ${tailHtml.join("\n")}
-${stickyBar(facts, industry, page, pages)}
+${stickyBar(facts, industry, page, pages, direction)}
 </div>`;
 
   const licence = facts.licenses.find((l) => l.number);
@@ -2744,7 +2887,7 @@ ${stickyBar(facts, industry, page, pages)}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
@@ -2759,6 +2902,11 @@ ${
          hard-coded in this one string only, so a rename stays cheap. */
       `<div class="notice"><div class="wrap"><span class="notice-dot" aria-hidden="true"></span><strong>CustomerReady Preview</strong><span>${esc(PREVIEW_BANNER_LINE)}</span></div></div>`
     : ""
+}
+${
+  /* Issue #196: the direction's alert ribbon is the record's own response
+     promise, verbatim, above the header. No promise on record, no ribbon. */
+  direction?.alert && facts.responsePromise ? `<div class="alert"><div class="wrap"><p>${esc(facts.responsePromise)}</p></div></div>` : ""
 }
 <header>
   <div class="wrap hbar">

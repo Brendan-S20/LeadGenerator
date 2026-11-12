@@ -111,7 +111,7 @@ describe("themes", () => {
   it("uses every structural variant the renderer supports", () => {
     const used = (key: (t: Theme) => string) => new Set(THEME_IDS.map((id) => key(theme(id))));
     expect(used((t) => t.layout.header)).toEqual(new Set(["bar", "stacked", "split", "rail"]));
-    expect(used((t) => t.layout.hero)).toEqual(new Set(["stacked", "split", "panel", "card"]));
+    expect(used((t) => t.layout.hero)).toEqual(new Set(["stacked", "split", "panel", "card", "promise", "bleed", "offer"]));
     expect(used((t) => t.layout.list)).toEqual(
       new Set(["numbered", "rules", "cards", "ticks", "table"]),
     );

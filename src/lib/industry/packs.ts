@@ -124,7 +124,9 @@ export const PACKS: Record<PackId, IndustryPack> = {
     // dispatch leads here: a framed notice hero carries the response promise as a
     // posted notice, and the reference table puts the after-hours rate next to the
     // hour it starts. The caller is standing in water and reading one screen.
-    themes: ["dispatch", "ironwood", "foundry"],
+    // Issue #196: marquee (bold local, direction A) and bulletin (the offer
+    // hero, direction C) are built for this pack's two demos.
+    themes: ["dispatch", "ironwood", "foundry", "marquee", "bulletin"],
     imagery: "The real crew and real trucks at work. Never a model in a clean uniform.",
     rules: [
       "Availability is a stated promise from business_facts, never an implied 24/7 that is not true",
@@ -177,7 +179,8 @@ export const PACKS: Record<PackId, IndustryPack> = {
     // the licence number in the hero card's footer answers the escalation fear
     // directly. The gallery renders at 4/3 in every theme, so the before and after
     // proof is not demoted by dispatch's short hero image strip.
-    themes: ["ironwood", "heritage", "foundry", "dispatch"],
+    // Issue #196: manor (premium, trust led, direction B) is built for this pack's demo.
+    themes: ["ironwood", "heritage", "foundry", "dispatch", "manor"],
     imagery:
       "Before and after pairs from real local jobs, captioned with the town. This is the category's signature proof and stock cannot substitute for it.",
     rules: [
