@@ -3,13 +3,26 @@
  * to. INV-8 (transactional only), INV-2 (a customer is told within 48 hours,
  * and `action_log.notified_at` records when).
  *
- * The live adapter is the SMTP one (`./smtp`, nodemailer, Google Workspace
- * app-password SMTP on the transactional sending domain, never the outbound
- * one). The only other `TransactionalEmail` is `fakeTransactionalEmailProvider`,
- * which writes a JSON file to the dev outbox and delivers nothing: right for
- * development and tests, wrong for a real owner, because a send that lands in a
- * file resolves exactly like a delivered one and a caller would stamp INV-2's
+ * THERE IS NO LIVE ADAPTER YET. The only `TransactionalEmail` in this tree is
+ * `fakeTransactionalEmailProvider`, which writes a JSON file to the dev
+ * outbox and delivers nothing. That is right for development and tests and
+ * wrong for a real owner: a send that lands in a file resolves exactly like a
+ * delivered one, so a caller would print "emailed" and stamp INV-2's
  * `notified_at` on an owner who was never told. So:
+ *
+ *   DATA_BACKEND=postgres   null. The database backend is where real
+ *                           customers live (ADR-0017), and no provider here
+ *                           can reach them. Every caller already treats null
+ *                           as "no email can be sent", never as "skip it".
+ *   anything else (files)   the outbox fake, writing to NORTHLIGHT_OUTBOX_DIR
+ *                           when set (the directory `/ops/outbox` reads),
+ *                           else `data/outbox/`.
+ *
+ * The live adapter that lands here is the SMTP one (`./smtp`, nodemailer,
+ * Google Workspace app-password SMTP on the transactional sending domain,
+ * never the outbound one). It is selected the moment the `NORTHLIGHT_SMTP_*`
+ * env is fully present, in any backend, so it is drop-in the day Brendan has a
+ * Workspace mailbox. Until then the SMTP env is absent and nothing changes:
  *
  *   SMTP env complete       the SMTP adapter, sending real mail.
  *   SMTP env partial or     null. A half-set or malformed SMTP config fails

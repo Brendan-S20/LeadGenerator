@@ -56,12 +56,12 @@ const GROWTH = { state: "active" as const, tier: "growth" as const };
 
 // ------------------------------------------------------------------ the flag
 
-describe("G1: the flag is on in code", () => {
-  it("g1GalleryTakedownLedger is true, and with U2 and U7 (#66) the real-owner gate is open", () => {
+describe("G1: the flag is on in code, and only G1", () => {
+  it("g1GalleryTakedownLedger is true; U2 and U7 stay false, so the real-owner gate stays shut", () => {
     expect(REAL_OWNER_LINK_CONDITIONS.g1GalleryTakedownLedger).toBe(true);
-    expect(REAL_OWNER_LINK_CONDITIONS.u2WatchedReplyTo).toBe(true);
-    expect(REAL_OWNER_LINK_CONDITIONS.u7RecommendedLinkEmail).toBe(true);
-    expect(realOwnerConditionsMet()).toBe(true);
+    expect(REAL_OWNER_LINK_CONDITIONS.u2WatchedReplyTo).toBe(false);
+    expect(REAL_OWNER_LINK_CONDITIONS.u7RecommendedLinkEmail).toBe(false);
+    expect(realOwnerConditionsMet()).toBe(false);
   });
 });
 

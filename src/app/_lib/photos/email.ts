@@ -36,11 +36,9 @@ import { linkEmail, photosUpEmail, type EmailCopy, type PairLineHalf } from "./c
  * `replyTo` that the outbox record writes and a live adapter sends as
  * Reply-To. This file re-exports them under the same names.
  * `transactionalPhotoEmailSender` is the provider's `transactionalEmailFromEnv`:
- * the live SMTP adapter (`providers/email/smtp.ts`) whenever `NORTHLIGHT_SMTP_*`
- * is complete, null for a partial or malformed SMTP config, and with no SMTP
- * config the outbox fake in files mode and null under `DATA_BACKEND=postgres`,
- * because an outbox file is not delivery to a real owner (INV-2; see that
- * module's comment).
+ * the outbox fake in files mode, and null under `DATA_BACKEND=postgres`,
+ * because no live transactional adapter exists yet and an outbox file is not
+ * delivery to a real owner (INV-2; see that module's comment).
  */
 
 export const REPLY_TO_ENV = "NORTHLIGHT_REPLY_TO";
@@ -110,8 +108,8 @@ export function composePhotosUpEmail(args: {
 
 /**
  * The production sender: the transactional provider this process may use for
- * a customer (`transactionalEmailFromEnv`, the join point above). Under
- * `DATA_BACKEND=postgres` it is the SMTP adapter or null, and every caller
+ * a customer (`transactionalEmailFromEnv`, the join point above). Null under
+ * `DATA_BACKEND=postgres` until a live adapter exists, and every caller
  * treats null as "no email can be sent", never as "skip the email".
  */
 export function transactionalPhotoEmailSender(env: Readonly<Record<string, string | undefined>> = process.env): PhotoEmailSender | null {
