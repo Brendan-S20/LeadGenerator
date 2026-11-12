@@ -1,13 +1,9 @@
+import { redirect } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
-import { opsCsrfToken } from "@/app/_lib/ops/csrf";
-import { loadOpsCommandView } from "@/app/_lib/ops/command-service";
-import { CommandServiceOps } from "./view";
+import { movedTo } from "@/app/control/ops/_components/ops-nav";
 
-/** Issue #70: the Command refresh queue, call times and bookings, named contacts and ad landing pages. */
-export default async function OpsCommandPage() {
+/** `/ops/command` moved under its destination (issue #169, ADR-0057). The query string rides along. */
+export default async function MovedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireOperator();
-  const [view, write, cookie] = await Promise.all([loadOpsCommandView(), currentWriteSession(), opsSessionCookieValue()]);
-  const csrf = write && cookie ? opsCsrfToken(cookie) : null;
-  return <CommandServiceOps view={view} write={Boolean(write)} csrf={csrf} />;
+  redirect(movedTo("/ops/command", await searchParams));
 }
