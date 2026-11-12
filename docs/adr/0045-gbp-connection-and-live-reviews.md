@@ -7,6 +7,18 @@
   2026-11-09; the consent screen verification for `business.manage` and the rest of the flag's
   conditions in `src/app/_lib/gbp/flag.ts` still stand. `createPost` gains a photo, a button and the
   offer and event kinds in ADR-0056; nothing calls it.
+- Follow-up note 2026-11-12 (issue #64, the acceptance audit of 2026-11-10): **the postgres store, the
+  disconnect on cancellation and the purge job exist, dark.** `src/app/_lib/gbp/store-postgres.ts` is
+  `GbpStore` over 0046 and 0051 (both applied) and migration **0062 (NOT applied)**, which adds two
+  SECURITY DEFINER functions: `gbp_cache_reviews` locks the connection row and refuses a revoked row or
+  a missing live `site_reviews` grant inside the one transaction that writes the reviews and the
+  snapshot (the compliance officer's condition on PR #161), and `gbp_revoke_connection` revokes, nulls
+  the snapshot and deletes the cached reviews together (finding 10). The review sync now makes that one
+  write (`GbpStore.cacheReviews`). `appGbpStore()` selects the postgres store in postgres mode. A
+  `subscription.canceled` event runs `disconnectManager` after the record is saved
+  (`src/app/_lib/gbp/cancel.ts`, best effort, never thrown; INV-5). The nightly purge is
+  `/api/cron/gbp-purge` in `vercel.json` (0046's `purge_gbp_content` at 29 days), answering `disabled`
+  while the flag is off; the pg_cron line in 0046 stays a comment. `GBP_ENABLED` is unchanged.
 - Date: 2026-11-09
 - Related: issues #64, #65, #71, ADR-0005, ADR-0011, ADR-0042, INV-1, INV-2, INV-3, INV-4, INV-5, INV-6,
   INV-8, INV-21, INV-22.
@@ -124,7 +136,8 @@ design. Built dark in the PR that refs #147 (migration 0051, not applied):
 - Nothing runs until Brendan applies 0046 and 0051, Google grants API access, the consent screen is verified,
   compliance rules on the consent wording and the notice, and the /account connect screen and /ops view
   are built and screenshot-proven. Each is listed on the PR.
-- The store has an in-memory implementation only. The postgres adapter lands after 0046 is applied.
+- The store has an in-memory implementation and, since the 2026-11-12 note, a postgres one over 0046, 0051
+  and 0062; the compliance re-review the PR #147 conditions asked for is recorded on that PR.
 - The live adapter was built from Google's published API reference and tested against a mocked Google.
   The first real call may show a field shape the mock did not; the adapter refuses an unexpected 2xx
   body (`bad_response`) rather than returning part of it.
