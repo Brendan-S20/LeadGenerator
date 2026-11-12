@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 10, 2026**
+**Effective date: November 12, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -131,7 +131,7 @@ These terms are governed by the laws of Michigan.
 
 ## 14. Texts and calls
 
-Text alerts and texts from your site's number are not available yet. When they are, this section applies.
+This section applies if you use text alerts or texts from your site's number.
 
 **Alerts to you.** If you turn on text alerts, CustomerReady texts you about missed calls, new texts and new requests for your business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
 
@@ -144,6 +144,8 @@ Text alerts and texts from your site's number are not available yet. When they a
 - You follow the laws that cover calls and texts where you and your customers are.
 
 **What we do.** Before your number sends texts, we register your business with the carriers, keep a record of each customer's agreement and opt-out, and block texts to anyone who opted out. We can pause texts from your number if a carrier asks or if these rules are broken.
+
+How we handle mobile numbers and agreements to get texts is on our Privacy page at customerready.app/privacy, under "Texts and calls".
 
 ## 15. Contact
 

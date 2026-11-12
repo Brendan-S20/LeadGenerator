@@ -16,10 +16,10 @@
  * token lookup for webhook signatures is wired (`subaccountToken`); the
  * compliance officer has ruled on the consent and keyword wording
  * (`SMS_COPY_STATUS`) and on INV-7 as amended; Privacy and Terms carry the
- * SMS terms: #155 put Terms section 14 and the Privacy "Texts and calls"
- * section on main, and both still say texts are "not available yet", so
- * that line changes in the flip commit; and a live test proves a missed
- * call gets one text.
+ * SMS terms (#155 put Terms section 14 and the Privacy "Texts and calls"
+ * section on main; issue #12 follow-up 1 took out their "not available yet"
+ * lines before the A2P brand submit); and a live test proves a missed call
+ * gets one text.
  *
  * `as boolean` keeps both branches type-checked while the value is false.
  */
