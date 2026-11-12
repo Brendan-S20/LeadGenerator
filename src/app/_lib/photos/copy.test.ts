@@ -122,9 +122,9 @@ describe("the rest of section 9", () => {
     expect(done).toContain("We look at every photo before it goes on your site");
   });
 
-  it("U2 and U7 stay unmet until the link email ships, so real-owner minting is gated; G1 is met (#133)", () => {
-    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: true });
-    expect(copy.realOwnerConditionsMet()).toBe(false);
+  it("U2 and U7 are met on the delivered proof email (#66) and G1 by the takedown ledger (#133), so real-owner minting is open", () => {
+    expect(copy.REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: true, u7RecommendedLinkEmail: true, g1GalleryTakedownLedger: true });
+    expect(copy.realOwnerConditionsMet()).toBe(true);
   });
 
   it("no string uses an em dash, the word stock, or a time the owner will spend", () => {

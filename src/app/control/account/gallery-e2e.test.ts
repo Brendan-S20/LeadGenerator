@@ -319,9 +319,9 @@ const outboxFiles = () => (existsSync(join(dir, "outbox")) ? readdirSync(join(di
 
 // ------------------------------------------------------------------ the run
 
-describe("issue #66: the real-owner gate is untouched by this suite", () => {
-  it("U2 and U7 stay false, so a real owner's link is still refused", () => {
-    expect(realOwnerConditionsMet()).toBe(false);
+describe("issue #66: the real-owner gate this suite runs under", () => {
+  it("U2, U7 and G1 are met, so a real owner's link may be minted", () => {
+    expect(realOwnerConditionsMet()).toBe(true);
   });
 });
 

@@ -31,32 +31,33 @@ import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTO_LINK_MAX_PHOTOS, PHOTO_LINK_TTL_DAY
  * REAL OWNERS. The ruling's conditions U1 to U7 gate a link reaching a real
  * owner. U2 (the watched reply-to on the link email) and U7 (the recommended
  * link email is the one sent) are proven mechanically: the provider's closed
- * template union requires the reply-to on both photo emails, and the 9.7
- * text is pinned through the provider (`providers/email/photo-emails.test.ts`)
- * and through the mint (`cli.test.ts`). They stay FALSE here on purpose,
- * because they are about delivery being real: no live transactional adapter
- * exists (the email tree hands postgres mode no sender at all, and the dev
- * outbox delivers nothing). They flip only when one does, which is
- * Brendan-side: a provider key and a transactional sending domain. Until
- * then `REAL_OWNER_LINK_CONDITIONS` keeps the mint refused against the
- * database (`DATA_BACKEND=postgres`) unless the operator states, by flag,
- * that the link is not for a real owner; and even then the database path
- * mints only when the link email can be sent, never printing a link.
+ * template union requires the reply-to on both photo emails, the 9.7 text is
+ * pinned through the provider (`providers/email/photo-emails.test.ts`) and
+ * through the mint (`cli.test.ts`), and `proof.test.ts` runs the mint's
+ * email through the live SMTP adapter (`providers/email/smtp.ts`) and reads
+ * the Reply-To header nodemailer writes. Delivery is real: the SMTP adapter
+ * is the live transactional sender, selected whenever `NORTHLIGHT_SMTP_*` is
+ * complete, and the reply-to is `NORTHLIGHT_REPLY_TO`, the watched inbox.
+ * Issue #66: flipped to true in the commit that cites the delivered proof
+ * email's headers (`photo-link --send-proof`,
+ * `docs/runbooks/issue-66-acceptance.md`). The database path still mints only
+ * when the link email can be sent (a sender, the watched reply-to and the
+ * account address), and never prints a link.
  */
 
 /** The approved `site_photos` consent wording version, the one every new grant records. */
 export const PHOTO_CONSENT_WORDING_VERSION = 2;
 
 /**
- * The ruling's delivery conditions. Proven mechanically (see above); flipped
- * only in the commit that wires a live transactional adapter, because a
+ * The ruling's delivery conditions. Proven mechanically (see above), and
+ * flipped on the evidence of a really delivered link email, because a
  * reply-to on an email nobody receives is not a takedown channel.
  */
 export const REAL_OWNER_LINK_CONDITIONS = {
   /** U2: the link email's reply-to is a watched inbox, on an email that is really delivered. */
-  u2WatchedReplyTo: false,
+  u2WatchedReplyTo: true,
   /** U7: the recommended link email (spec 9.7) is the one really delivered. */
-  u7RecommendedLinkEmail: false,
+  u7RecommendedLinkEmail: true,
   /**
    * G1, the compliance review of #66 (finding 1): a photo that shows only
    * through the owner's gallery (`owner_gallery_pairs`, issue #66) and is
