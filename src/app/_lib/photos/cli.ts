@@ -437,6 +437,9 @@ async function runSendProof(
   io.out(`minted    1 link for ${slug}; ${outcome.superseded} older open link${outcome.superseded === 1 ? "" : "s"} superseded`);
 
   const business = (await deps.tenant.businessName(slug)) ?? slug;
+  // SG1: never mail about a made-up sample (docs/03 INV-10). `isProofTestTenant`
+  // already excludes every sample slug; this is the floor every send site keeps.
+  refuseSampleTenant(slug, "transactional_email");
   let receipt: SmtpReceipt;
   try {
     receipt = await sender.send(composeLinkEmail({ to, replyTo, businessName: business, linkUrl: `${origin}/u/${outcome.token}` }));
