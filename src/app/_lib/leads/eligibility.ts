@@ -8,7 +8,7 @@ import type { PracticeArea } from "@/lib/schemas/site";
 import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { leadFormConfig, type LeadEnv } from "./config";
-import { LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
+import { LEAD_COPY, LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
 import { SURFACE_HEADER, type LeadFieldKey } from "./contract";
 import { leadFieldsFor } from "./fields";
 import { hasDeliveryMethods, hasOwnerMethods, leadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
@@ -99,6 +99,11 @@ export function surfaceOf(headers: Headers): LeadSurface {
 
 const inert = (reason: LeadInertReason): LeadFormState => ({ live: false, reason });
 
+/** Whether the quote form notice's processor line (P10) is true for this sender. Exported for its test. */
+export function p10MatchesSender(sender: "smtp" | "resend", p10: string = LEAD_COPY.NOTICE_P10): boolean {
+  return sender === "smtp" ? p10.includes("Google Workspace sends the email") : !p10.includes("Google Workspace sends") && p10.includes("Resend");
+}
+
 export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Promise<LeadFormState> {
   const config = deps.captureLive === undefined ? leadFormConfig(deps.env) : leadFormConfig(deps.env, deps.captureLive);
   if (!config.enabled) return inert("disabled");
@@ -107,6 +112,11 @@ export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Pr
   // A live sender, SMTP or Resend, whichever the switch selects (issue #83); never the dev outbox.
   const sender = transactionalSenderStatusOf(deps.env).kind;
   if (sender !== "smtp" && sender !== "resend") return inert("no_sender");
+  // The quote form's notice names the processor that emails the request (P10,
+  // PV4). While it still says Google Workspace sends the email, a Resend
+  // sender would make that sentence false, so the form fails closed until P10
+  // is re-worded and approved for the flip (compliance review of PR #204).
+  if (sender === "resend" && !p10MatchesSender(sender)) return inert("no_sender");
   try {
     const store = deps.store();
     // No delivery, no live form: storage is not delivery (ADR-0028 decision 2).
