@@ -22,7 +22,10 @@ tier's price", and nothing in the plans said anything about a store or social po
    amount. No code path creates a Price.
 4. The add-on is sold only with SHOP_ENABLED on, and while `available` is false only where every
    tier is sold (Stripe test mode with BILLING_TEST_TIERS_OPEN). The owner ticks an unticked box
-   on the Choose form (INV-28 ROSCA (2) (c): no pre-selected add-on).
+   on the Choose form (INV-28 ROSCA (2) (c): no pre-selected add-on). Every line of add-on copy
+   (the note, the compare row, the pricing question) follows the same rule as the box
+   (`shopAddonOffered`), never SHOP_ENABLED alone, so no surface names a $79 offer the deployment
+   cannot sell (CR Product GATE on PR #205, blocker 1).
 5. The webhook accepts a completed checkout with the tier's price plus the add-on's only while
    SHOP_ENABLED is on and the session's metadata names the add-on. With the flag off it is "one
    line, the tier's price", as before.

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { compareGroups, PLAN_EXTRAS_COPY, pricingFaq, shopAddonNote, tierLineup } from "@/app/_lib/billing/copy";
 import { PricingCompare } from "@/app/control/_components/pricing-compare";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
+import { SHOP_ADDON_PLAN } from "@/lib/providers/billing";
 import { PLAN_EXTRAS_OFF, planExtrasOf, SHOP_ADDON_FIELD, shopAddonChosen, shopAddonOffered, type PlanExtras } from "./plan-extras";
 
 /**
@@ -14,6 +15,20 @@ import { PLAN_EXTRAS_OFF, planExtrasOf, SHOP_ADDON_FIELD, shopAddonChosen, shopA
  */
 
 const ON: PlanExtras = { shop: true, social: true };
+/** Stripe test mode with every tier open: the one deployment that sells the add-on while it is not `available`. */
+const SELLS_ADDON = { DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_test_51FAKEkeyForTestsOnly0123456789", BILLING_TEST_TIERS_OPEN: "true" } as const;
+/**
+ * Deployments where SHOP_ENABLED is on and the add-on still cannot be bought
+ * (`SHOP_ADDON_PLAN.available` is false): CR Product GATE on PR #205, blocker 1.
+ */
+const CANNOT_SELL: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "live key, live billing on": { DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_live_51FAKEliveKeyNeverReal0123456789", BILLING_LIVE_ENABLED: "true" },
+  "live key, live billing off": { DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_live_51FAKEliveKeyNeverReal0123456789" },
+  "test key without BILLING_TEST_TIERS_OPEN": { DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_test_51FAKEkeyForTestsOnly0123456789" },
+  "test key on Vercel production": { ...SELLS_ADDON, VERCEL: "1", VERCEL_ENV: "production" },
+  "the local fake (no add-on line)": {},
+  "no Stripe key, files mode": { DATA_BACKEND: "files" },
+};
 const noop = async () => undefined;
 
 /** The three pricing surfaces: the landing band (cards and table), the /account picker, and /claim's context ladder. */
@@ -32,8 +47,8 @@ afterEach(() => vi.unstubAllEnvs());
 describe("flags off: the pricing surfaces are what they were", () => {
   it("both flags are off by default and read only an exact true", () => {
     expect(planExtrasOf({})).toEqual(PLAN_EXTRAS_OFF);
-    expect(planExtrasOf({ SHOP_ENABLED: "TRUE", SOCIAL_POSTING_LIVE: "1" })).toEqual(PLAN_EXTRAS_OFF);
-    expect(planExtrasOf({ SHOP_ENABLED: "true", SOCIAL_POSTING_LIVE: "true" })).toEqual(ON);
+    expect(planExtrasOf({ ...SELLS_ADDON, SHOP_ENABLED: "TRUE", SOCIAL_POSTING_LIVE: "1" })).toEqual(PLAN_EXTRAS_OFF);
+    expect(planExtrasOf({ ...SELLS_ADDON, SHOP_ENABLED: "true", SOCIAL_POSTING_LIVE: "true" })).toEqual(ON);
     expect(planExtrasOf()).toEqual(PLAN_EXTRAS_OFF);
   });
 
@@ -105,10 +120,38 @@ describe("flags on (tests only): the store add-on is $79 a month everywhere", ()
     expect(compareGroups(undefined, ON).map((g) => g.title)).toEqual(["Your site", "Changes and support", "Store and social posting", "Billing"]);
   });
 
-  it("reads the flags from the env at render", () => {
+  it("reads the flags and the sale mode from the env at render", () => {
+    for (const [name, value] of Object.entries(SELLS_ADDON)) vi.stubEnv(name, value);
     vi.stubEnv("SHOP_ENABLED", "true");
     expect(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "/start", compact: true }))).toContain("$79 a month");
     vi.stubEnv("SHOP_ENABLED", "");
     expect(renderToStaticMarkup(createElement(TierLadder, { anchorTo: "/start", compact: true }))).not.toContain("$79");
   });
+});
+
+describe("SHOP_ENABLED on, but the add-on cannot be bought here: no $79 offer anywhere", () => {
+  it("the add-on is still not available, so only Stripe test mode with every tier open sells it", () => {
+    expect(SHOP_ADDON_PLAN.available).toBe(false);
+    expect(shopAddonOffered({ ...SELLS_ADDON, SHOP_ENABLED: "true" })).toBe(true);
+  });
+
+  for (const [name, env] of Object.entries(CANNOT_SELL)) {
+    it(`${name}: the extras say no store, and every surface renders exactly as with the flag off`, () => {
+      vi.unstubAllEnvs();
+      for (const [k, v] of Object.entries({ ...env, SHOP_ENABLED: "true" })) vi.stubEnv(k, v);
+      expect(process.env.SHOP_ENABLED).toBe("true");
+      expect(planExtrasOf()).toEqual(PLAN_EXTRAS_OFF);
+      expect(shopAddonOffered()).toBe(false);
+      // `surfaces()` with no extras reads the env, as the landing and /account do.
+      const rendered = surfaces(undefined, shopAddonOffered());
+      for (const html of rendered) {
+        expect(html, name).not.toContain("$79");
+        expect(html, name).not.toMatch(/addon|Store add-on|store add-on/);
+      }
+      expect(rendered).toEqual(surfaces(PLAN_EXTRAS_OFF));
+      const form = new FormData();
+      form.set(SHOP_ADDON_FIELD, "yes");
+      expect(shopAddonChosen(form)).toBe(false);
+    });
+  }
 });

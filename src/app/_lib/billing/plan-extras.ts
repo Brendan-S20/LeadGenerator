@@ -5,10 +5,13 @@
  * exactly what it rendered before #181, and `plan-extras.test.ts` holds the
  * pricing band and the account ladder to that.
  *
- *   shop    SHOP_ENABLED (`@/app/_lib/shop/flag`). The $79 a month store
- *           add-on (`SHOP_ADDON_PLAN`): a note under the cards, a row in the
- *           compare table, a pricing question, and an unticked box on each
- *           Choose form where checkout can sell it.
+ *   shop    The $79 a month store add-on (`SHOP_ADDON_PLAN`): a note under
+ *           the cards, a row in the compare table, a pricing question, and an
+ *           unticked box on each Choose form. Shown only where checkout can
+ *           sell it (`shopAddonOffered`), never on SHOP_ENABLED alone: with
+ *           the flag on and the add-on not `available`, a live deployment
+ *           sells only available items, so the page names no $79 offer it
+ *           cannot honor (CR Product GATE on PR #205, blocker 1).
  *   social  SOCIAL_POSTING_LIVE (`@/app/_lib/social/flag`). The posting line on
  *           the plans `SOCIAL_POSTING_BY_TIER` names, its compare rows and a
  *           pricing question.
@@ -27,9 +30,13 @@ export interface PlanExtras {
 
 export const PLAN_EXTRAS_OFF: PlanExtras = Object.freeze({ shop: false, social: false });
 
-/** Today's flags. Read at render, so a flip shows on the next request with no copy edit. */
+/**
+ * Today's extras. Read at render, so a flip shows on the next request with no
+ * copy edit. `shop` is the same rule as the Choose box, so the copy and the
+ * box always agree: a surface offers the add-on only where it can be bought.
+ */
 export function planExtrasOf(env: Env = process.env): PlanExtras {
-  return { shop: shopEnabled(env), social: socialPostingLive(env) };
+  return { shop: shopAddonOffered(env), social: socialPostingLive(env) };
 }
 
 /**
