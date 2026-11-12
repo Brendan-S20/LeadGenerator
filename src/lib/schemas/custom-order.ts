@@ -38,7 +38,7 @@ export interface CustomOrderFieldSpec {
 }
 
 export const CUSTOM_ORDER_FIELD_SPECS: Readonly<Record<CustomOrderFieldKey, CustomOrderFieldSpec>> = {
-  garment: { key: "garment", ownerLabel: "Garment", formLabel: "What do you want made? (shirts, hoodies, hats)", required: true, control: "text", maxLength: 80 },
+  garment: { key: "garment", ownerLabel: "Garment", formLabel: "What do you want made?", required: true, control: "text", maxLength: 80 },
   quantity: { key: "quantity", ownerLabel: "Quantity", formLabel: "How many", required: true, control: "number", maxLength: 5 },
   sizes: { key: "sizes", ownerLabel: "Sizes", formLabel: "Sizes and how many of each (optional)", required: false, control: "text", maxLength: 120 },
   colors: { key: "colors", ownerLabel: "Colors", formLabel: "Garment and ink colors (optional)", required: false, control: "text", maxLength: 120 },

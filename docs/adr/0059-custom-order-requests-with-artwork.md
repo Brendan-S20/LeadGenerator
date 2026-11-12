@@ -69,3 +69,49 @@ payment from her own Stripe dashboard; no in-app quote builder.
   row id and delete objects in the purge before the rows.
 - The PDF check is a heuristic over raw bytes; a compressed object stream can hide an action. The
   download policy (attachment, sandbox, nosniff) is the real guard.
+
+## Compliance review (hive rule 6), 2026-11-12
+
+compliance-officer, on PR #192 at the merge of main d383e21: **PASS WITH CONDITIONS.** Nothing is
+required before merge. `CUSTOM_ORDER_INTAKE_APPROVED` stays false until F1 to F7 hold.
+
+Brendan's decision, fixed: artwork originals are stored as sent and keep their EXIF metadata,
+which may include where a photo was taken. That is acceptable because the owner is the only reader
+and the requester is told (F1, F2).
+
+Rulings:
+1. **The store.** PASS (ll1 Part 2 retention, ll2 condition 5, INV-27). Access is owner-only and
+   session-keyed, ops sees counts only, and the cascade covers owner delete, requester deletion,
+   the purge and tenant deletion.
+2. **The `lead_received` lines.** PASS, no new ruling needed. These labels are approved verbatim:
+   "Garment:", "Quantity:", "Sizes:", "Colors:", "Needed by:", "Artwork files:". The email carries
+   the file count only.
+3. **The privacy notice.** The proposed sentence in decision 6 is not enough. The approved wording
+   below is rendered only on apparel_print sites:
+   - **P5c:** "If you send a custom order: what you want made, how many, the sizes, the colors, the
+     date you need it by, and any files you attach."
+   - **P5d:** "Files are kept exactly as you send them, including details saved inside them, such as
+     where and when a photo was taken. {business} can see those details when they open a file. The
+     files are kept with your request and deleted with it."
+4. **The form copy.** Two changes were required: the garment label loses "(shirts, hoodies, hats)",
+   and the intro gains "so they can". Both are done on this PR (F4).
+5. **INV-8, INV-10, third-party data, GBP, reviews, SMS.** PASS.
+6. **Dark today.** PASS, confirmed.
+
+Conditions before `CUSTOM_ORDER_INTAKE_APPROVED` flips:
+- **F1. Open.** P5c and P5d ship verbatim in `/_lead/privacy` for apparel_print. The custom order's
+  `form_version` hashes the notice actually served, and a test proves it.
+- **F2. Done on this PR.** The upload notice under the file field, inside `form_version`: "Files are
+  kept as you send them, including details such as where a photo was taken."
+- **F3. Open.** LF8: the product privacy page's PV2 lists the custom order fields and the files,
+  with the same location clause.
+- **F4. Done on this PR.** The two copy changes in item 4.
+- **F5. Open.** 0063 is applied only after the scratch proof also shows that `deleteForRequester`,
+  the purge and tenant deletion each leave zero file rows. The JOIN POINT wiring then lands in its
+  own commit.
+- **F6. Done on this PR.** A test pins that `lead_received` never carries a file name, file bytes
+  or an attachment.
+- **F7. Open.** The flipping commit returns to compliance with F1 to F6 met, plus live and inert
+  screenshots at 390 and 1280, on a deployment where every LEAD_FORM_ENABLED condition (ll5) holds.
+
+Recommended, not required: a CLI listing of a requester's files, counts only, to serve P14.

@@ -138,3 +138,45 @@ describe("serveCustomOrderPage", () => {
     expect(reads).toBe(0);
   });
 });
+
+describe("compliance #192 review: F2, F4 and F6", () => {
+  it("F4: the garment label names no product, and the intro promises no conduct on its own", async () => {
+    const { CUSTOM_ORDER_FIELD_SPECS } = await import("@/lib/schemas/custom-order");
+    const { CUSTOM_ORDER_COPY } = await import("./custom-order");
+    expect(CUSTOM_ORDER_FIELD_SPECS.garment.formLabel).toBe("What do you want made?");
+    expect(CUSTOM_ORDER_COPY.intro).toBe("Tell {business} what you want made and attach your artwork or logo, so they can contact you about price and timing.");
+  });
+
+  it("F2: the upload notice sits under the file field, verbatim, and is part of form_version", async () => {
+    const { CUSTOM_ORDER_COPY, customOrderFormVersion } = await import("./custom-order");
+    expect(CUSTOM_ORDER_COPY.filesKept).toBe("Files are kept as you send them, including details such as where a photo was taken.");
+    const page = customOrderPage({ business: "Harbor Threads", phone: null, token: null });
+    expect(page.main).toMatch(/id="co-artwork-help">[^<]*Files are kept as you send them, including details such as where a photo was taken\.<\/p>/);
+    const v = customOrderFormVersion("Harbor Threads", "n".repeat(64));
+    expect(v).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("F6: lead_received carries no file name, no file bytes and no attachment", async () => {
+    const { buildLeadReceivedEmail, leadReceivedCopy } = await import("@/lib/providers/email/lead-received");
+    const facts = {
+      tenantSlug: "harbor-threads",
+      businessName: "Harbor Threads",
+      receivedAt: new Date("2026-11-11T15:00:00Z"),
+      name: "Dana",
+      phone: "(616) 555-0177",
+      email: null,
+      message: null,
+      extra: { garment: "Hoodies", quantity: "24", artwork_files: "2" },
+      accountUrl: "https://customerready.app/account",
+    };
+    const msg = buildLeadReceivedEmail({ ...facts, ownerAccountEmail: "owner@example.com" });
+    expect(Object.keys(msg).sort()).toEqual(["data", "template", "to"]);
+    expect(Object.keys(msg.data).sort()).toEqual(["accountUrl", "businessName", "email", "extra", "message", "name", "phone", "receivedAt", "subject", "tenantSlug", "text"]);
+    expect(msg.template === "lead_received" ? msg.data.text : "").toContain("Artwork files: 2");
+    // No key can carry a file name or bytes into the email: anything outside the closed list is refused.
+    for (const key of ["filename", "artwork", "files", "attachment"]) {
+      expect(() => leadReceivedCopy({ ...facts, extra: { ...facts.extra, [key]: "logo.png" } }), key).toThrow();
+    }
+    expect(() => leadReceivedCopy({ ...facts, extra: { ...facts.extra, artwork_files: "logo.png" } })).toThrow();
+  });
+});

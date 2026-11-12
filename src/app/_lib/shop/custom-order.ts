@@ -56,7 +56,7 @@ export const CUSTOM_ORDER_BASE_FIELDS = LEAD_BASE_FIELDS;
 
 export const CUSTOM_ORDER_COPY = {
   title: "Custom orders",
-  intro: "Tell {business} what you want made and attach your artwork or logo. They will contact you about price and timing.",
+  intro: "Tell {business} what you want made and attach your artwork or logo, so they can contact you about price and timing.",
   labels: {
     name: "Name",
     phone: "Phone",
@@ -64,6 +64,8 @@ export const CUSTOM_ORDER_COPY = {
     message: "Notes (optional)",
   },
   files: "Artwork or logo files (optional)",
+  /** Compliance #192 review, F2: the notice at the point of upload, verbatim. Inside form_version. */
+  filesKept: "Files are kept as you send them, including details such as where a photo was taken.",
   filesHelp: `PNG, JPG or PDF. Up to ${CUSTOM_ORDER_MAX_FILES} files, ${CUSTOM_ORDER_MAX_FILE_BYTES / (1024 * 1024)} MB each.`,
   button: "Send Request",
   navLink: "Custom orders",
@@ -219,6 +221,7 @@ export function customOrderFormVersion(business: string, noticeVersion: string):
           ...CUSTOM_ORDER_BASE_FIELDS.map((k) => CUSTOM_ORDER_COPY.labels[k]),
           ...CUSTOM_ORDER_FIELD_KEYS.map((k) => CUSTOM_ORDER_FIELD_SPECS[k].formLabel),
           CUSTOM_ORDER_COPY.files,
+          CUSTOM_ORDER_COPY.filesKept,
         ],
         button: CUSTOM_ORDER_COPY.button,
         notice: noticeVersion,
@@ -302,7 +305,7 @@ export function customOrderPage(input: CustomOrderPageInput): { title: string; d
     `${live ? liveCustomOrderOpen(input.token as string) : CUSTOM_ORDER_INERT_OPEN}${inert}` +
     `<div class="nl-hp" aria-hidden="true"><input type="text" name="${LEAD_HONEYPOT_FIELD}" tabindex="-1" autocomplete="off"></div>` +
     `${orderControl("garment")}<div class="co-pair">${orderControl("quantity")}${orderControl("due_date")}</div>${orderControl("sizes")}${orderControl("colors")}` +
-    `<div class="nl-field"><label for="co-artwork">${esc(CUSTOM_ORDER_COPY.files)}</label><input type="file" id="co-artwork" name="${CUSTOM_ORDER_FILE_FIELD}" accept="${CUSTOM_ORDER_ACCEPT}" multiple aria-describedby="co-artwork-help"><p class="co-help" id="co-artwork-help">${esc(CUSTOM_ORDER_COPY.filesHelp)}</p></div>` +
+    `<div class="nl-field"><label for="co-artwork">${esc(CUSTOM_ORDER_COPY.files)}</label><input type="file" id="co-artwork" name="${CUSTOM_ORDER_FILE_FIELD}" accept="${CUSTOM_ORDER_ACCEPT}" multiple aria-describedby="co-artwork-help"><p class="co-help" id="co-artwork-help">${esc(CUSTOM_ORDER_COPY.filesHelp)} ${esc(CUSTOM_ORDER_COPY.filesKept)}</p></div>` +
     `${message}<div class="co-pair">${name}${phone}</div>${email}` +
     `<p class="nl-consent">${consent}</p><button type="submit" class="nl-send">${esc(CUSTOM_ORDER_COPY.button)}</button></fieldset></form>`;
   return {
