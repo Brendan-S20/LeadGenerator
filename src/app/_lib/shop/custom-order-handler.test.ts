@@ -137,7 +137,7 @@ describe("POST /_lead/custom-order: refused before the body", () => {
     expect(h.store.rows()).toHaveLength(0);
   });
 
-  it("404 with no artwork store wired (0061 unapplied)", async () => {
+  it("404 with no artwork store wired (0063 unapplied)", async () => {
     const h = harness({ files: null });
     expect((await handleCustomOrderPost(await post(form()), h.deps)).status).toBe(404);
     expect(h.reads()).toBe(0);
@@ -219,7 +219,7 @@ describe("POST /_lead/custom-order: a request with two artwork files", () => {
     expect(text).not.toContain("logo.png");
   });
 
-  it("deleting the request deletes its files (0061's cascade, mirrored)", async () => {
+  it("deleting the request deletes its files (0063's cascade, mirrored)", async () => {
     const h = harness();
     await handleCustomOrderPost(await post(form({}, [{ bytes: PNG(), name: "a.png" }])), h.deps);
     const id = h.store.rows()[0]!.id;

@@ -6,7 +6,7 @@
  * The request is a quote request like any other (ADR-0028): one `site_leads`
  * row with pack `apparel_print`, the notes in `message`, and the order fields
  * below in `extra`. The artwork is stored beside it in `site_lead_files`
- * (migration 0061), deleted with the row. ADR-0059.
+ * (migration 0063), deleted with the row. ADR-0059.
  *
  * The keys are a closed list, like `LEAD_FIELD_KEYS`: a new key is an ADR
  * change. No rating, satisfaction or review key may join it (INV-4).

@@ -14,7 +14,7 @@ import { validSiteLead } from "./site-leads";
 
 /**
  * Issue #178: the artwork store's rules, its in-memory reference, and
- * migration 0061 checked as a file. The database proof (RLS, the composite
+ * migration 0063 checked as a file. The database proof (RLS, the composite
  * key, the cascade, the DOWN block) is scripts/custom-order-scratch-proof.sh.
  */
 
@@ -56,7 +56,7 @@ describe("the artwork store (in memory, the reference)", () => {
     await expect(store.insertFiles(A, LEAD_A, [{ filename: "c.png", contentType: "image/png", bytes: png() }])).rejects.toThrow();
   });
 
-  it("drops a request's files when the request is gone (0061's cascade)", async () => {
+  it("drops a request's files when the request is gone (0063's cascade)", async () => {
     const { leads, store } = harness();
     await store.insertFiles(A, LEAD_A, [{ filename: "a.png", contentType: "image/png", bytes: png() }]);
     const [a] = await store.listForTenant(A);
@@ -106,18 +106,18 @@ describe("site_leads accepts an apparel_print request with the order fields only
   });
 });
 
-describe("0061_custom_order_files.sql", () => {
+describe("0063_custom_order_files.sql", () => {
   const DIR = join(process.cwd(), "supabase/migrations");
-  const SQL = readFileSync(join(DIR, "0061_custom_order_files.sql"), "utf8");
+  const SQL = readFileSync(join(DIR, "0063_custom_order_files.sql"), "utf8");
   const CODE = SQL.split("\n")
     .map((line) => line.replace(/--.*$/, ""))
     .join("\n");
 
-  it("is the only 0061, says it is not applied, names the issue, and takes none of the reserved numbers", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0061_"))).toEqual(["0061_custom_order_files.sql"]);
-    expect(SQL).toMatch(/^-- 0061: .*issue #178/);
+  it("is the only 0063, says it is not applied, names the issue, and takes none of the reserved numbers", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0063_"))).toEqual(["0063_custom_order_files.sql"]);
+    expect(SQL).toMatch(/^-- 0063: .*issue #178/);
     expect(SQL).toContain("NOT APPLIED");
-    for (const n of ["0057", "0059", "0060"]) expect(readdirSync(DIR).filter((f) => f.startsWith(`${n}_`) && f.includes("custom_order"))).toEqual([]);
+    for (const n of ["0057", "0059", "0060", "0061", "0062"]) expect(readdirSync(DIR).filter((f) => f.startsWith(`${n}_`) && f.includes("custom_order"))).toEqual([]);
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
   });
 

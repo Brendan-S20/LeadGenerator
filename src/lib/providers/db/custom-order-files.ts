@@ -10,7 +10,7 @@ import { DbError } from "./errors";
 
 /**
  * Issue #178: the artwork files a custom order request carries, in
- * `site_lead_files` (migration 0061, ADR-0059). One row per file, the bytes
+ * `site_lead_files` (migration 0063, ADR-0059). One row per file, the bytes
  * in the row, tenant-keyed, and a composite foreign key to its `site_leads`
  * row with ON DELETE CASCADE. So every way a request is deleted (the owner's
  * delete, a requester's deletion, the 180 day or 30 days after the end purge
@@ -23,7 +23,7 @@ import { DbError } from "./errors";
  * and delete, and nobody may update.
  *
  * The rules here are the ones both implementations apply before anything is
- * written; 0061's CHECKs are the backstop. Every refusal names at most a
+ * written; 0063's CHECKs are the backstop. Every refusal names at most a
  * field, never a value.
  */
 
@@ -70,7 +70,7 @@ export const isFileId = (value: unknown): value is string => typeof value === "s
 
 const sha256Hex = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 
-/** A file name 0061 accepts: 1 to 120 characters, no control character, no path separator. */
+/** A file name 0063 accepts: 1 to 120 characters, no control character, no path separator. */
 export function validStoredFilename(name: unknown): name is string {
   return (
     typeof name === "string" &&
@@ -120,7 +120,7 @@ const meta = ({ bytes: _bytes, ...rest }: CustomOrderFile): CustomOrderFileMeta 
 /**
  * The reference behavior and the test backing. Process-local; never
  * internet-facing. `leadOf` answers whether a request id is this tenant's
- * and still stored, which stands in for 0061's composite foreign key and its
+ * and still stored, which stands in for 0063's composite foreign key and its
  * cascade: a file whose request is gone is never listed or read, and the
  * next write drops it.
  */

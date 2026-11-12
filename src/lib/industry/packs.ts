@@ -425,7 +425,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     bannedCopy: ["premium quality", "high quality", "best prices", "fast turnaround"],
     // No quote form in the site's bands. Custom orders are their own form on
     // /shop/custom-order (#178, ADR-0059), stored as site_leads rows with this
-    // pack once migration 0061 widens the CHECK.
+    // pack once migration 0063 widens the CHECK.
     leadForm: null,
     requiredData: [
       { field: "hours", why: "Local pickup and custom order drop-off are how most of these shops hand over an order. When to come in is the first question after the price." },

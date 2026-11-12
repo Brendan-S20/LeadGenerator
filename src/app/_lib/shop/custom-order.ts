@@ -28,7 +28,7 @@ import { shopEnabled } from "./flag";
  * the buyer fills in, the parse of what they post, and the checks every
  * artwork file must pass before anything is stored. The endpoint is
  * `custom-order-handler.ts`; the stores are `site_leads` and
- * `site_lead_files` (migration 0061). ADR-0059.
+ * `site_lead_files` (migration 0063). ADR-0059.
  */
 
 /**

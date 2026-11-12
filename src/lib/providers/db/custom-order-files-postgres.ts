@@ -13,9 +13,9 @@ import {
 import { DbError, fromPostgrest } from "./errors";
 
 /**
- * `CustomOrderFileStore` over migration 0061 (issue #178, ADR-0059). Service
- * role only: 0061 grants nothing to anon or authenticated. Every query is
- * filtered by the tenant id resolved from the slug (ADR-0017), and 0061's
+ * `CustomOrderFileStore` over migration 0063 (issue #178, ADR-0059). Service
+ * role only: 0063 grants nothing to anon or authenticated. Every query is
+ * filtered by the tenant id resolved from the slug (ADR-0017), and 0063's
  * composite foreign key holds the same line in the schema: a file row can
  * only name a request of its own tenant.
  *
@@ -26,7 +26,7 @@ import { DbError, fromPostgrest } from "./errors";
  * One insert for all of a request's files: PostgREST runs a bulk insert as one
  * statement, so the files land together or not at all.
  *
- * Not wired while 0061 is unapplied (`src/app/_lib/shop/custom-order-wiring.ts`).
+ * Not wired while 0063 is unapplied (`src/app/_lib/shop/custom-order-wiring.ts`).
  */
 
 const META_COLS = "id, lead_id, position, filename, content_type, byte_size, sha256";

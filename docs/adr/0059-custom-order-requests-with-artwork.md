@@ -1,6 +1,6 @@
 # ADR-0059: Custom order requests with artwork files (Shop 5 of 8)
 
-Status: proposed, on the PR for issue #178. Migration 0061, NOT APPLIED. Built dark: SHOP_ENABLED is
+Status: proposed, on the PR for issue #178. Migration 0063, NOT APPLIED. Built dark: SHOP_ENABLED is
 unset and `CUSTOM_ORDER_INTAKE_APPROVED` is false in the tree.
 
 ## Context
@@ -20,7 +20,7 @@ payment from her own Stripe dashboard; no in-app quote builder.
    eligibility checks (public surface, paid, published, a sender, the store with delivery and the
    owner's list, the notice), the honeypot and time trap, the shared throttles, `lead_received` to
    the owner's account address, the owner's list, delete and CSV, and the 180 day or 30 days after
-   the end purge (ADR-0036). 0061 adds `apparel_print` to the pack CHECK. The keys are a closed
+   the end purge (ADR-0036). 0063 adds `apparel_print` to the pack CHECK. The keys are a closed
    list in `src/lib/schemas/custom-order.ts`; apparel_print rows may carry only those, and other
    packs may not carry them.
 2. **Artwork lives in the database, in `site_lead_files`, deleted with its request.** One row per
@@ -56,13 +56,13 @@ payment from her own Stripe dashboard; no in-app quote builder.
    Proposed sentence for compliance: "If you send a custom order, the files you attach are kept
    with your request and deleted with it." The new email lines ("Garment:", "Quantity:", "Sizes:",
    "Colors:", "Needed by:", "Artwork files:") and the page's labels go to compliance with it.
-   The artwork store is wired only once 0061 is applied (`custom-order-wiring.ts`, JOIN POINT).
+   The artwork store is wired only once 0063 is applied (`custom-order-wiring.ts`, JOIN POINT).
 
 ## Consequences
 
 - A request without files is still a request (artwork is optional): a team shirt with names only
   has no logo to send. The form says so.
-- Until 0061 is applied, the database refuses an apparel_print row; the endpoint refuses before
+- Until 0063 is applied, the database refuses an apparel_print row; the endpoint refuses before
   that anyway, because the artwork store is not wired.
 - At 4 MB per request and 30 requests per tenant per day, the worst case is about 120 MB per
   tenant per day, purged within 180 days. If that grows, move bytes to a bucket keyed by the file

@@ -208,7 +208,7 @@ export default async function AccountPage({
     ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date(), timeZone }).catch(() => null)
     : null;
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
-  // Issue #178: custom order artwork, listed under its request (null while 0061 is unapplied: no links).
+  // Issue #178: custom order artwork, listed under its request (null while 0063 is unapplied: no links).
   const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);

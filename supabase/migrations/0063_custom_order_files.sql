@@ -1,4 +1,4 @@
--- 0061: custom order requests with artwork files (issue #178, Shop 5 of 8, parent #173).
+-- 0063: custom order requests with artwork files (issue #178, Shop 5 of 8, parent #173).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run. SHOP_ENABLED stays
 -- unset (false) and CUSTOM_ORDER_INTAKE_APPROVED stays false until it is.
@@ -37,9 +37,10 @@
 -- and delete; nobody may update. The owner reads through the signed-in
 -- account route only, keyed by the session's tenant (ADR-0017).
 --
--- NUMBERING. On origin/main 5c87066 (2026-11-11) the last migration is 0059;
--- 0060 is held by open PR #189. Renumber at merge if another lands first
--- (the parallel #177 session may take one too).
+-- NUMBERING. On origin/main 381eb1a (2026-11-12) the last migration is 0059.
+-- Open PRs hold 0060 (#189), 0061 (#193, shop orders) and 0062 (#199). This
+-- file was first 0061 and moved to 0063 when #193 took that number. Renumber
+-- at merge if another lands first.
 --
 -- MIRROR RELATIONSHIP. Names and limits are kept in step with
 -- src/lib/schemas/custom-order.ts and src/lib/providers/db/custom-order-files*.ts;
@@ -50,10 +51,10 @@
 do $$
 begin
   if to_regclass('public.tenants') is null or to_regclass('public.site_leads') is null then
-    raise exception '0061: tenants or site_leads not found';
+    raise exception '0063: tenants or site_leads not found';
   end if;
   if to_regclass('public.site_lead_files') is not null then
-    raise exception '0061: site_lead_files already exists';
+    raise exception '0063: site_lead_files already exists';
   end if;
 end $$;
 
@@ -100,7 +101,7 @@ language plpgsql
 set search_path = public
 as $$
 begin
-  raise exception '0061: a stored file cannot be changed' using errcode = 'check_violation';
+  raise exception '0063: a stored file cannot be changed' using errcode = 'check_violation';
 end;
 $$;
 
@@ -119,10 +120,10 @@ revoke all on function site_lead_files_guard_update() from public, anon, authent
 do $$
 begin
   if has_table_privilege('anon', 'public.site_lead_files', 'SELECT') or has_table_privilege('authenticated', 'public.site_lead_files', 'SELECT') then
-    raise exception '0061: site_lead_files is readable by a client role';
+    raise exception '0063: site_lead_files is readable by a client role';
   end if;
   if has_table_privilege('service_role', 'public.site_lead_files', 'UPDATE') then
-    raise exception '0061: site_lead_files is updatable';
+    raise exception '0063: site_lead_files is updatable';
   end if;
 end $$;
 

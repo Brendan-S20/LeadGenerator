@@ -13,7 +13,7 @@ import { appCustomOrderFileStore } from "./custom-order-wiring";
  * sandbox policy, so a hostile PDF or image cannot act as the control host.
  *
  * Ops reads none of this: /ops keeps its counts-only view of requests
- * (INV-27, LF7). The table is service role only (0061).
+ * (INV-27, LF7). The table is service role only (0063).
  */
 
 export type FilesByLead = Readonly<Record<string, readonly CustomOrderFileMeta[]>>;

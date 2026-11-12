@@ -1811,8 +1811,8 @@ export interface FactCorrectionsTable {
 
 /**
  * The pack CHECK: every pack but medical_dental (LF4). 0025 set the first
- * five; 0061 (issue #178) adds apparel_print for custom order requests, whose
- * `extra` carries the order fields (`CUSTOM_ORDER_EXTRA_KEYS`). Until 0061 is
+ * five; 0063 (issue #178) adds apparel_print for custom order requests, whose
+ * `extra` carries the order fields (`CUSTOM_ORDER_EXTRA_KEYS`). Until 0063 is
  * applied the database refuses an apparel_print row, and the endpoint answers
  * "not sent", so nothing is half stored.
  */

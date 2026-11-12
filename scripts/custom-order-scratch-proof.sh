@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Migration 0061 (issue #178) on a throwaway local Postgres 16 cluster, with
+# Migration 0063 (issue #178) on a throwaway local Postgres 16 cluster, with
 # psql only. Never a hosted database: the cluster is made here in a temp
 # directory on a Unix socket with no TCP listener, and deleted at exit.
 #
 # What it proves:
-#   1. Every migration before 0061 applies, then 0061 applies on top.
+#   1. Every migration before 0063 applies, then 0063 applies on top.
 #   2. An apparel_print request is accepted, and its artwork files with it.
 #   3. A file cannot name another tenant's request, a size or hash that does
 #      not match its bytes, a type outside PNG, JPEG and PDF, a fifth position,
@@ -12,7 +12,7 @@
 #   4. anon and authenticated are refused outright; service_role cannot update.
 #   5. Deleting a request (the owner's delete, the purge) deletes its files.
 #   6. The DOWN block, extracted from the file, restores the schema exactly
-#      (pg_dump --schema-only before 0061 and after DOWN are identical).
+#      (pg_dump --schema-only before 0063 and after DOWN are identical).
 #
 #   bash scripts/custom-order-scratch-proof.sh
 #
@@ -71,16 +71,16 @@ SQL
 
 for f in "$MIG"/[0-9][0-9][0-9][0-9]_*.sql; do
   name="$(basename "$f")"
-  [ "$name" \< "0061_" ] || continue
+  [ "$name" \< "0063_" ] || continue
   "${PSQL[@]}" "${DB[@]}" -f "$f" >/dev/null
 done
-echo "applied every migration before 0061"
+echo "applied every migration before 0063"
 
 dump() { as_pg "$PGBIN/pg_dump" -h "$SOCK" -p "$PORT" -U postgres --schema-only --no-owner scratch_custom | grep -Ev '^\\(un)?restrict '; }
 dump > "$WORK/before.sql"
 
-"${PSQL[@]}" "${DB[@]}" -f "$MIG/0061_custom_order_files.sql" >/dev/null
-echo "applied 0061"
+"${PSQL[@]}" "${DB[@]}" -f "$MIG/0063_custom_order_files.sql" >/dev/null
+echo "applied 0063"
 
 fails=0
 pass() { echo "PASS  $1"; }
@@ -143,7 +143,7 @@ refused "medical_dental still has no requests" "site_leads_pack_check" "insert i
 n="$("${PSQL[@]}" "${DB[@]}" -c "select count(*) from site_lead_files")"
 if [ "$n" = "0" ]; then pass "deleting the request deletes its files"; else fail "$n files outlived their request"; fi
 
-sed -n '/^-- DOWN (by hand)/,$ s/^--   //p' "$MIG/0061_custom_order_files.sql" > "$WORK/down.sql"
+sed -n '/^-- DOWN (by hand)/,$ s/^--   //p' "$MIG/0063_custom_order_files.sql" > "$WORK/down.sql"
 echo "down script:"
 sed 's/^/  /' "$WORK/down.sql"
 "${PSQL[@]}" "${DB[@]}" -f "$WORK/down.sql" >/dev/null
@@ -154,7 +154,7 @@ else
   fail "DOWN left a schema difference"
   diff "$WORK/before.sql" "$WORK/after.sql" | head -40
 fi
-"${PSQL[@]}" "${DB[@]}" -f "$MIG/0061_custom_order_files.sql" >/dev/null && pass "0061 re-applies after DOWN"
+"${PSQL[@]}" "${DB[@]}" -f "$MIG/0063_custom_order_files.sql" >/dev/null && pass "0063 re-applies after DOWN"
 
 echo
 if [ "$fails" -eq 0 ]; then echo "ALL PASS"; else echo "$fails FAILED"; exit 1; fi
