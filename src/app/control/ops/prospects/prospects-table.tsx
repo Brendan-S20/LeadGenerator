@@ -48,7 +48,7 @@ export function StatusFilter({
       <ul className="ops-filter">
         {FILTERS.map((f) => (
           <li key={f.label}>
-            <a href={f.value ? `/ops/prospects?status=${f.value}` : "/ops/prospects"} aria-current={f.value === current ? "page" : undefined}>
+            <a href={f.value ? `/ops/businesses?status=${f.value}` : "/ops/businesses"} aria-current={f.value === current ? "page" : undefined}>
               {f.label}
               <span className="ops-count">{f.value ? counts[f.value] : counts.all}</span>
             </a>
@@ -56,7 +56,7 @@ export function StatusFilter({
         ))}
         {counts.unread > 0 ? (
           <li>
-            <a href="/ops/prospects?status=unread" aria-current={current === "unread" ? "page" : undefined}>
+            <a href="/ops/businesses?status=unread" aria-current={current === "unread" ? "page" : undefined}>
               Not read
               <span className="ops-count">{counts.unread}</span>
             </a>

@@ -1,5 +1,6 @@
 import { OPS_GALLERY_STATUS_TEXT, type OpsGalleryRow } from "@/app/_lib/ops/owner-gallery";
 import { TableRegion } from "../_components/table-region";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /** The existing typed-slug confirm step for an approved photo (ADR-0022); this view itself writes nothing. */
 const withdrawHref = (slug: string, mediaId: string) =>
@@ -10,12 +11,16 @@ export function OpsGalleryView({ rows }: { rows: readonly OpsGalleryRow[] }) {
   const showing = rows.filter((r) => r.status === "showing").length;
   return (
     <main>
-      <div className="ops-head">
-        <h1>Owner gallery</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {showing} of {rows.length} showing
-        </span>
-      </div>
+      <PageHead
+        current="/ops/media/gallery"
+        title="Owner gallery"
+        purpose="Before and after pairs owners made in their account, and whether a visitor sees each one now."
+        aside={
+          <span className="ops-note">
+            {showing} of {rows.length} showing
+          </span>
+        }
+      />
       <p className="ops-note">
         Before and after pairs Growth and Command owners made in /account, captioned in their own words. Showing means a visitor
         sees the pair right now: on a Growth or Command plan, both photos approved under a live grant, and the caption passing the
