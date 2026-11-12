@@ -46,6 +46,7 @@ describe("the legal pages are published from final files", () => {
     // Issue #55 added the Terms acceptance kept at checkout to Privacy on the same date.
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
     // Both moved on 2026-11-12: issue #12 follow-up 1 took "not available yet" out of Privacy "Texts and calls" and Terms 14, and the launch qualifier off the Privacy Twilio row.
+    // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
     expect(privacy).toContain(`Effective date: November 12, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
@@ -329,7 +330,18 @@ describe("issue #53: the legal pages' conditional blocks", () => {
     expect(terms).toContain("show them on your website and its private preview");
   });
 
-  it("the privacy processor table names Google as our sender", () => {
-    expect(DRAFTS.privacy).toContain("| Google | Sends our email, including sign-in links |");
+  it("the privacy processor table names Resend as our account email sender, and Google as the support mailbox, not a sender (issue #83)", () => {
+    expect(DRAFTS.privacy).toContain("| Resend | Sends our account email, including sign-in links |");
+    expect(DRAFTS.privacy).toContain("| Google | Hosts our support mailbox, where replies to our email arrive |");
+    expect(DRAFTS.privacy).toContain("| Google | Finds your business listing when you look it up |");
+    expect(DRAFTS.privacy).toContain("| Email providers | Send our other email, from addresses kept separate from our account email |");
+    expect(DRAFTS.privacy).not.toContain("| Google | Sends our email, including sign-in links |");
+    expect(DRAFTS.privacy).not.toMatch(/\| Google \| Sends/);
+    // The live /privacy page renders the same rows.
+    const page = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(page).toContain("Resend");
+    expect(page).toContain("Sends our account email, including sign-in links");
+    expect(page).toContain("Hosts our support mailbox, where replies to our email arrive");
+    expect(page).not.toContain("Sends our email, including sign-in links");
   });
 });

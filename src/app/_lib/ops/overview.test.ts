@@ -53,7 +53,7 @@ async function seed(f: OpsFixture): Promise<void> {
     f.roots,
     {
       to: "owner@testbed.example",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/x", expiresAt: new Date("2026-09-22T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/x"}` },
     },
     "2026-09-22T10:00:00.000Z",

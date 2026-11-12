@@ -37,6 +37,7 @@ import {
 import { silentEmailLogger } from "./log";
 import { writeOutbox } from "./outbox";
 import { renderMail, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
+import { supportReplyToOf, SUPPORT_INBOX } from "./support-inbox";
 import { requiresReplyTo, type EmailMessage } from "./templates";
 import { leadReceivedProblemOf, sendProblemOf } from "./validate";
 
@@ -134,10 +135,12 @@ describe("composition: plain text, the ll3 pins, escaped and defanged fields", (
     expect({ subject, text }).toEqual(leadReceivedCopy(facts));
   });
 
-  it("no email, or one that is not a plain address: no Reply-To, and the re-cut pinned line", () => {
+  it("no email, or one that is not a plain address: Reply-To is the support inbox (issue #83), and the re-cut pinned line", () => {
     for (const email of [null, "ana at example dot com", "Ana <ana@example.com>"]) {
       const message = buildLeadReceivedEmail(input({ email }));
-      expect("replyTo" in message, String(email)).toBe(false);
+      expect((message as { replyTo?: string }).replyTo, String(email)).toBe(supportReplyToOf());
+      expect(buildLeadReceivedEmail(input({ email }), {}), String(email)).toMatchObject({ replyTo: SUPPORT_INBOX });
+      expect(buildLeadReceivedEmail(input({ email }), { NORTHLIGHT_REPLY_TO: "help@northlight.example" }), String(email)).toMatchObject({ replyTo: "help@northlight.example" });
       expect(renderMail(message).text.split("\n").at(-4)).toBe("They did not give an email address we can reply to. Call or text the number above.");
     }
   });
@@ -271,7 +274,8 @@ describe("the send gate: payload first, then approval", () => {
     ["to the requester, case changed", { ...good, to: "ANA@example.com" }],
     ["a Reply-To that is not the requester", { ...good, replyTo: "someone@else.example" }],
     ["no Reply-To though the requester gave one", (({ replyTo: _r, ...rest }) => rest)(good) as EmailMessage],
-    ["a Reply-To with no requester email", { ...good, data: { ...good.data, email: null } }],
+    ["a Reply-To with no requester email that is not the support inbox", { ...good, data: { ...good.data, email: null } }],
+    ["no Reply-To at all with no requester email", (({ replyTo: _r, ...rest }) => rest)({ ...good, data: { ...good.data, email: null } }) as EmailMessage],
     ["a bcc riding along", { ...good, bcc: "x@y.example" } as unknown as EmailMessage],
     ["a field riding along", { ...good, data: { ...good.data, ip: "203.0.113.9" } } as unknown as EmailMessage],
     ["a tokened link", { ...good, data: { ...good.data, accountUrl: "https://customerready.app/account?k=abc" } }],
@@ -285,8 +289,8 @@ describe("the send gate: payload first, then approval", () => {
     });
   }
 
-  it("lead_received is not one of the templates whose Reply-To is required", () => {
-    expect(requiresReplyTo("lead_received")).toBe(false);
+  it("lead_received is one of the templates whose Reply-To is required (issue #83)", () => {
+    expect(requiresReplyTo("lead_received")).toBe(true);
   });
 });
 

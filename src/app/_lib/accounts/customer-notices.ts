@@ -1,4 +1,5 @@
 import type { EmailMessage } from "@/lib/providers/email";
+import { supportReplyToOf } from "@/lib/providers/email/support-inbox";
 import { tierById, type TierId } from "@/lib/providers/billing";
 import type { CheckoutReceiptLine, SubscriptionRecord } from "@/app/_lib/billing/store";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
@@ -79,6 +80,8 @@ export async function buildReceiptMessage(
       ok: true,
       message: {
         to: subscription.ownerEmail,
+        // Issue #83: the receipt names the support inbox, like every human-facing email.
+        replyTo: supportReplyToOf(opts.env ?? process.env),
         template: "receipt",
         data: {
           tenantSlug: subscription.slug,
@@ -151,6 +154,8 @@ export async function buildLiveCheckoutReceiptMessage(
       ok: true,
       message: {
         to: subscription.ownerEmail,
+        // Issue #83: the receipt names the support inbox, like every human-facing email.
+        replyTo: supportReplyToOf(opts.env ?? process.env),
         template: "receipt",
         data: {
           tenantSlug: subscription.slug,
