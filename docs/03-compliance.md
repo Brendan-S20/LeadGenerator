@@ -483,7 +483,7 @@ These lines are approved as plain-language terms. The terms page as a whole stil
 
 **`lead_received`.** It meets LF3:
 - it goes to one plain account address;
-- Reply-To is the requester's single plain address, only when valid, and is absent otherwise;
+- Reply-To is the requester's own email when given and one plain address, else the support inbox, support@customerready.app, pinned in code (issue #83, PR #204);
 - it is plain text, with a fixed subject and first line;
 - control and bidi characters are stripped;
 - the message is quoted line by line;
@@ -838,7 +838,7 @@ Building switched off is approved. Each LF item below is a condition before `LEA
 
 **LF3, `lead_received` joins the INV-8 union. It is transactional.**
 - **Recipient.** It goes to the account address of the tenant's owner and to no other address.
-- **Reply-To.** It is the requester's email only when given and syntactically valid, and it is never used to send.
+- **Reply-To.** It is the requester's own email when given and one plain address, else the support inbox, support@customerready.app, pinned in code (issue #83, PR #204). It is never used to send.
 - **Format.** Plain text. The fields are as entered, escaped. A fixed first line reads, in effect, "This came from the quote form on your website".
 - **Links.** One tokenless account link, and no `/u/`, `?k=` or tokened link (the B2 rule).
 - **Never** a copy to the requester, a BCC, or any send through `providers/outbound`.
