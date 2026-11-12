@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { SITE_OFFER_ACTOR_MAX, SITE_OFFER_MAX_DAYS, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX, SITE_OFFERS_TABLE } from "./site-offers";
+import { SITE_OFFER_ACTOR_MAX, SITE_OFFER_MAX_DAYS, SITE_OFFER_PRICE_MAX, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX, SITE_OFFERS_TABLE } from "./site-offers";
 
 /**
  * Migration 0037 (issue #67) against the adapter's table name and limits. The
@@ -43,5 +43,31 @@ describe("0037_site_offers.sql", () => {
     expect(CODE).toMatch(/create policy site_offers_tenant_scoped on site_offers for all/);
     expect(CODE).toMatch(/revoke all on table site_offers from public, anon, authenticated, service_role;/);
     expect(CODE).toMatch(/grant select, insert, update, delete on table site_offers to service_role;/);
+  });
+});
+
+/**
+ * Migration 0060 (issue #196): the coupon's amount line on the same row.
+ */
+describe("0060_site_offers_price.sql", () => {
+  const SQL60 = readFileSync(join(DIR, "0060_site_offers_price.sql"), "utf8");
+  const CODE60 = SQL60.split("\n")
+    .map((line) => line.replace(/--.*$/, ""))
+    .join("\n");
+
+  it("is the only 0060, says it is not applied, names the issue, and alters only site_offers", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0060_"))).toEqual(["0060_site_offers_price.sql"]);
+    expect(SQL60).toMatch(/^-- 0060: /);
+    expect(SQL60).toMatch(/NOT APPLIED/);
+    expect(SQL60).toMatch(/issue #196/);
+    expect(SQL60).toMatch(/-- DOWN \(by hand\)/);
+    expect(CODE60).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
+    expect(CODE60).not.toMatch(/alter table (?!site_offers)/);
+    expect(CODE60).not.toMatch(/create table|drop/i);
+  });
+
+  it("adds one nullable text column at the adapter's length", () => {
+    expect(CODE60).toMatch(/add column price text check \(price is null or \(length\(btrim\(price\)\) between 1 and 24/);
+    expect(SITE_OFFER_PRICE_MAX).toBe(24);
   });
 });

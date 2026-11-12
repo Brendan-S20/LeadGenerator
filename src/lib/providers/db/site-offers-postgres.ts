@@ -7,10 +7,12 @@ import type { SiteOfferRow, SiteOffersTable } from "./types";
 const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
 const Day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-const SITE_OFFER_COLS = "offer_text, terms, starts_on, ends_on, set_by, updated_at, tenants!inner(slug)";
+const SITE_OFFER_COLS = "offer_text, price, terms, starts_on, ends_on, set_by, updated_at, tenants!inner(slug)";
 
 const SiteOfferRaw = z.object({
   offer_text: z.string(),
+  /* Issue #196, 0060. Until 0060 is applied the select fails on the column and the serve path shows no offer (a failed read never fails a page). */
+  price: z.string().nullable(),
   terms: z.string().nullable(),
   starts_on: Day,
   ends_on: Day,
@@ -25,6 +27,7 @@ function toRow(raw: z.infer<typeof SiteOfferRaw>): SiteOfferRow {
   return {
     slug: raw.tenants.slug,
     offerText: raw.offer_text,
+    price: raw.price,
     terms: raw.terms,
     startsOn: raw.starts_on,
     endsOn: raw.ends_on,
@@ -69,6 +72,7 @@ export function postgresSiteOffers(h: PgHelpers): SiteOffersTable {
               {
                 tenant_id: tenantId,
                 offer_text: offer.offerText,
+                price: offer.price ?? null,
                 terms: offer.terms,
                 starts_on: offer.startsOn,
                 ends_on: offer.endsOn,

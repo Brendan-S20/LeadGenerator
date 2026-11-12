@@ -58,6 +58,15 @@ export interface Direction {
   readonly town: { readonly in: readonly SectionKind[]; readonly kinds: readonly SlotKind[] };
 }
 
+/**
+ * The two positions, for the rendered gate (`qa-rendered.ts`), which checks
+ * a served page without the theme: the union of what any direction draws.
+ * A work photo is a crew or interior photo beside a services or process list;
+ * a town photo is an exterior photo beside the service area.
+ */
+export const DIRECTION_WORK = { kinds: ["crew", "interior"] as readonly SlotKind[], sections: ["services", "process"] as readonly SectionKind[] };
+export const DIRECTION_TOWN = { kinds: ["exterior"] as readonly SlotKind[], sections: ["service_area"] as readonly SectionKind[] };
+
 const DIRECTIONS: Record<DirectionHero, Direction> = {
   promise: {
     hero: "promise",
@@ -147,7 +156,7 @@ export function directionCss(p: Presentation): string {
 .alert{background:var(--accent);color:var(--accent-ink);font-size:15px;line-height:1.4;font-weight:600;padding:9px 0;text-align:center}
 .alert p{margin:0 auto;max-width:none;color:inherit}
 /* The work and town photos beside a list. */
-.band.shot .band-body{display:grid;gap:var(--gap)}
+.band.has-shot .band-body{display:grid;gap:var(--gap)}
 .workshot,.townshot{margin:0;overflow:hidden;border-radius:var(--radius);background:var(--surface-alt);aspect-ratio:3/2}
 .workshot picture,.townshot picture{display:block;width:100%;height:100%}
 .workshot img,.townshot img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 50%}
@@ -155,14 +164,16 @@ export function directionCss(p: Presentation): string {
 /* The price board from the record (INV-9: the ranges and drivers verbatim). */
 .priceboard{margin-top:var(--gap)}
 .priceboard>h3{margin-bottom:14px}
-/* The sticky bar on a direction carries the number. */
-.callbar a{letter-spacing:.01em}
+/* The sticky bar on a direction carries the number, set a step up but on a
+   tighter line, so the bar's height, which the header must clear (6.1),
+   does not grow with it. */
+.callbar a{letter-spacing:.01em;line-height:1.3}
 @media (min-width:1040px){
-  .band.shot .band-body{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:48px;align-items:start}
-  .band.shot .workshot,.band.shot .townshot{aspect-ratio:4/5;max-height:620px}
-  .band.shot .items,.band.shot .plain,.band.shot .route{margin-top:0}
-  .band.shot .band-body>.priceboard,.band.shot .band-body>.actions,.band.shot .band-body>.nl-lead{grid-column:1/-1}
-  .band.shot .items.cards{grid-template-columns:repeat(2,1fr)}
+  .band.has-shot .band-body{grid-template-columns:minmax(0,5fr) minmax(0,7fr);column-gap:48px;align-items:start}
+  .band.has-shot .workshot,.band.has-shot .townshot{aspect-ratio:4/5;max-height:620px}
+  .band.has-shot .items,.band.has-shot .plain,.band.has-shot .route{margin-top:0}
+  .band.has-shot .band-body>.priceboard,.band.has-shot .band-body>.actions,.band.has-shot .band-body>form{grid-column:1/-1}
+  .band.has-shot .items.cards{grid-template-columns:repeat(2,1fr)}
 }
 `;
 
@@ -214,7 +225,9 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
 
   const bleed = `
 /* Manor, direction B: the photo runs to the edge beside a solid copy panel. */
-.hero.bleed{padding:0;min-height:0}
+/* The hero keeps its full screen minimum on a phone (docs/05 6.1): the bar's
+   fold clearance depends on it. Only the padding goes, the panels carry it. */
+.hero.bleed{padding:0}
 .hero.bleed>.wrap{max-width:none;padding:0;display:grid;grid-template-columns:1fr}
 .hero.bleed .hero-copy{padding:calc(var(--band-y) * .8 + var(--edge-h)) 20px var(--band-y);order:1}
 .hero.bleed .vis-wrap{order:0}
@@ -280,7 +293,8 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
 .band.alt .items.numbered li{border-bottom-color:var(--surface)}
 .band.invert .items.numbered li{border-bottom-color:color-mix(in srgb, var(--surface) 22%, transparent)}
 /* The price board as dashed offer cards, the amount set large in the accent. */
-.priceboard .prices,.priceboard .prices tbody{display:grid;grid-template-columns:1fr;gap:14px;border:0}
+.priceboard .prices{display:block;border:0}
+.priceboard .prices tbody{display:grid;grid-template-columns:1fr;gap:14px;border:0}
 .priceboard .prices tr{display:flex;flex-direction:column;padding:20px;border:2px dashed var(--line);border-radius:var(--radius);background:var(--surface)}
 .band.alt .priceboard .prices tr{background:var(--surface)}
 .band.invert .priceboard .prices tr{background:var(--surface);border-color:transparent}
@@ -298,7 +312,8 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
   .hero.offer .vis-wrap{margin-top:0;padding-bottom:40px}
   .hero.offer .visual.photo{aspect-ratio:4/5;max-height:560px}
   .hero.offer .offer-slot{position:absolute;left:-36px;right:auto;bottom:0;margin:0;width:min(380px, calc(100% + 20px))}
-  .priceboard .prices,.priceboard .prices tbody{grid-template-columns:repeat(3,1fr)}
+  .priceboard .prices{display:block}
+  .priceboard .prices tbody{grid-template-columns:repeat(3,1fr)}
   .priceboard .pricing{grid-template-columns:1fr;gap:var(--gap)}
   .priceboard .drivers .plain{grid-template-columns:repeat(3,1fr)}
 }

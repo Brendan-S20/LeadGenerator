@@ -1401,7 +1401,7 @@ function band(
   const side = SIDE_HEAD.has(section.kind) && tail.trim() && !shot ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
-  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}${shot ? " shot" : ""}">${grained}
+  return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}${shot ? " has-shot" : ""}">${grained}
     <div class="wrap">
       <div class="band-head">
       ${rule}${eyebrow(t, section.eyebrow)}${mark}

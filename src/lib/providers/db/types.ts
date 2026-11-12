@@ -2008,6 +2008,8 @@ export interface FactEditsTable {
 
 export interface SiteOfferInput {
   readonly offerText: string;
+  /** Issue #196: the amount as the owner typed it, for the hero coupon. Absent or null: no amount line. */
+  readonly price?: string | null;
   readonly terms: string | null;
   /** YYYY-MM-DD. */
   readonly startsOn: string;
@@ -2021,6 +2023,8 @@ export interface SiteOfferInput {
 export interface SiteOfferRow {
   readonly slug: string;
   readonly offerText: string;
+  /** Issue #196, migration 0060. Null until the owner types one. */
+  readonly price: string | null;
   readonly terms: string | null;
   readonly startsOn: string;
   readonly endsOn: string;

@@ -72,6 +72,16 @@ async function main(): Promise<void> {
         });
         await page.goto(`${origin}/samples/${slug}`, { waitUntil: "networkidle" });
         await page.evaluate(() => document.fonts.ready);
+        /* Walk the page so every lazy photo loads before the full-page shot, then go back to the top. */
+        await page.evaluate(async () => {
+          for (let y = 0; y < document.documentElement.scrollHeight; y += 600) {
+            window.scrollTo({ top: y, behavior: "instant" });
+            await new Promise((r) => setTimeout(r, 40));
+          }
+          window.scrollTo({ top: 0, behavior: "instant" });
+          await Promise.all(Array.from(document.images).map((img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r; }))));
+        });
+        await page.waitForLoadState("networkidle");
         const m = await page.evaluate(() => ({
           bar: document.body.firstElementChild?.classList.contains("sample-bar") ?? false,
           scrollWidth: document.documentElement.scrollWidth,
