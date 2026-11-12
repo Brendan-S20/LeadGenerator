@@ -45,10 +45,15 @@ export const REPLY_TO_ENV = "NORTHLIGHT_REPLY_TO";
 
 const ADDRESS = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/;
 
+/** One plain address, trimmed and lowercased, or null for anything else (a list, a display name, junk). */
+export function plainAddress(value: string | null | undefined): string | null {
+  const raw = value?.trim().toLowerCase() ?? "";
+  return raw.length <= 254 && ADDRESS.test(raw) ? raw : null;
+}
+
 /** The watched inbox, lowercased, or null when the variable is unset or not one address. */
 export function watchedReplyTo(env: Readonly<Record<string, string | undefined>> = process.env): string | null {
-  const raw = env[REPLY_TO_ENV]?.trim().toLowerCase() ?? "";
-  return ADDRESS.test(raw) ? raw : null;
+  return plainAddress(env[REPLY_TO_ENV]);
 }
 
 export type { PhotoLinkEmailData, PhotosUpEmailData } from "@/lib/providers/email/templates";

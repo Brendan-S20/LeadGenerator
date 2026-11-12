@@ -1,10 +1,13 @@
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { DataBackend } from "@/app/_lib/data-backend";
 import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
+import { isEmailError } from "@/lib/providers/email/errors";
+import type { SmtpReceipt } from "@/lib/providers/email/smtp";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
 import { realOwnerConditionsMet, REAL_OWNER_LINK_CONDITIONS } from "./copy";
-import { composeLinkEmail, REPLY_TO_ENV, type PhotoEmailSender } from "./email";
-import { mintPhotoLink, type TenantFacts } from "./link";
+import { composeLinkEmail, plainAddress, REPLY_TO_ENV, watchedReplyTo, type PhotoEmailMessage, type PhotoEmailSender } from "./email";
+import { mintPhotoLink, type MintOutcome, type TenantFacts } from "./link";
+import { isProofTestTenant, PROOF_TEST_TENANT_PREFIX } from "./proof";
 import { promoteOwnerPhotos, withdrawPairPartners, withdrawPartnerLine, type PromoteDeps, type PromoteOutcome } from "./promote";
 import { approvePhotos, rejectPhotos, type ReviewReport } from "./review";
 import { OwnerReviewNotWiredError, type ReviewTables } from "./review-tables";
@@ -20,6 +23,14 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  *   npm run photo-link -- <slug> --withdraw <media-id>... --operator "First Last"
  *   npm run photo-link -- <slug> --approve <media-id>... --operator "First Last"
  *   npm run photo-link -- <slug> --reject <media-id>... --operator "First Last"
+ *   npm run photo-link -- <cr-test-slug> --send-proof --to <address>
+ *
+ * Send proof (issue #66, U2 and U7): for a test tenant only (`./proof.ts`),
+ * mints a link and sends ONE spec 9.7 link email to the operator's own test
+ * inbox through the live SMTP sender, never the outbox fake, with the watched
+ * reply-to. Prints the Message-ID and the From, To, Reply-To and Subject
+ * headers as sent, for posting on the issue; never the link, never a secret.
+ * Every refusal comes before the link row is written.
  *
  * Mint: refuses a tenant with no account attached (and a canceled one),
  * stores only the token's SHA-256 with a 14-day expiry and a 24-photo cap,
@@ -90,10 +101,20 @@ export interface PhotoLinkCliDeps {
     readonly replyTo: string | null;
     readonly recipient: (slug: string) => Promise<string | null>;
   };
+  /**
+   * Issue #66: the live SMTP sender for `--send-proof`, built per run from the
+   * env (`liveSmtpEmailFromEnv`). Absent, the proof exits 3.
+   */
+  readonly proof?: () => ProofSender;
   readonly now?: () => Date;
   readonly newId?: () => string;
   readonly random?: (size: number) => Uint8Array;
 }
+
+/** The proof's sender: ready, resolving with the host's receipt, or refused with a reason that names no secret. */
+export type ProofSender =
+  | { readonly status: "ready"; send(message: PhotoEmailMessage): Promise<SmtpReceipt> }
+  | { readonly status: "refused"; readonly reason: string };
 
 export const PHOTO_LINK_USAGE = [
   "usage:",
@@ -102,6 +123,7 @@ export const PHOTO_LINK_USAGE = [
   '  photo-link <slug> --withdraw <media-id>... --operator "First Last"',
   '  photo-link <slug> --approve <media-id>... --operator "First Last"',
   '  photo-link <slug> --reject <media-id>... --operator "First Last"',
+  "  photo-link <cr-test-slug> --send-proof --to <address>",
 ].join("\n");
 
 export const CONTROL_ORIGIN_ENV = "NORTHLIGHT_CONTROL_ORIGIN";
@@ -114,8 +136,8 @@ interface Parsed {
   readonly flags: Map<string, string | true>;
 }
 
-const VALUE_FLAGS = new Set(["--origin", "--operator"]);
-const BOOLEAN_FLAGS = new Set(["--revoke", "--withdraw", "--approve", "--reject", "--not-a-real-owner"]);
+const VALUE_FLAGS = new Set(["--origin", "--operator", "--to"]);
+const BOOLEAN_FLAGS = new Set(["--revoke", "--withdraw", "--approve", "--reject", "--not-a-real-owner", "--send-proof"]);
 
 function parse(argv: readonly string[]): Parsed | string {
   const positional: string[] = [];
@@ -173,6 +195,12 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     return 2;
   }
   const now = deps.now ?? (() => new Date());
+
+  if (flags.has("--send-proof")) return runSendProof(slug, positional, flags, io, deps, now);
+  if (flags.has("--to")) {
+    io.err("usage     --to is only for --send-proof");
+    return 2;
+  }
 
   const verbs = ["--withdraw", "--approve", "--reject"].filter((f) => flags.has(f));
   if (verbs.length > 1) {
@@ -318,6 +346,14 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     ...(deps.random ? { random: deps.random } : {}),
   });
 
+  if (outcome.kind !== "minted") return printMintRefusal(io, slug, outcome);
+  io.out(`minted    1 link for ${slug}; ${outcome.superseded} older open link${outcome.superseded === 1 ? "" : "s"} superseded`);
+  io.out(`expires   ${outcome.expiresAt} (${PHOTO_LINK_TTL_DAYS} days), or at I'm done, ${outcome.maxPhotos} photos, a newer link, or a revoke`);
+  if (notRealOwner) io.out("warning   minted under --not-a-real-owner: do not send this link to a customer (INV-14 ruling, U2 and U7)");
+  return deliverLink(io, slug, `${origin}/u/${outcome.token}`, deps);
+}
+
+function printMintRefusal(io: PhotoLinkCliIo, slug: string, outcome: Exclude<MintOutcome, { kind: "minted" }>): number {
   switch (outcome.kind) {
     case "unknown_tenant":
       io.err(`refused   no tenant has the slug ${slug}`);
@@ -331,12 +367,94 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
     case "no_pack":
       io.err(`refused   ${slug} has no recorded industry pack, so there is no photo list to ask for. Generate the site first.`);
       return 1;
-    case "minted":
-      io.out(`minted    1 link for ${slug}; ${outcome.superseded} older open link${outcome.superseded === 1 ? "" : "s"} superseded`);
-      io.out(`expires   ${outcome.expiresAt} (${PHOTO_LINK_TTL_DAYS} days), or at I'm done, ${outcome.maxPhotos} photos, a newer link, or a revoke`);
-      if (notRealOwner) io.out("warning   minted under --not-a-real-owner: do not send this link to a customer (INV-14 ruling, U2 and U7)");
-      return deliverLink(io, slug, `${origin}/u/${outcome.token}`, deps);
   }
+}
+
+// ------------------------------------------------------- issue #66 proof
+
+/**
+ * `--send-proof --to <address>`: one real photo-link email to the operator's
+ * own test inbox, for a test tenant, through the live SMTP sender only. Every
+ * check runs before the mint, so a refusal leaves no link row. The link goes
+ * in the email and is never printed; the headers are printed so they can be
+ * posted on issue #66 beside the received copy's headers.
+ */
+async function runSendProof(
+  slug: string,
+  positional: readonly string[],
+  flags: ReadonlyMap<string, string | true>,
+  io: PhotoLinkCliIo,
+  deps: PhotoLinkCliDeps,
+  now: () => Date,
+): Promise<number> {
+  const others = ["--revoke", "--withdraw", "--approve", "--reject", "--not-a-real-owner", "--operator"].filter((f) => flags.has(f));
+  if (others.length > 0 || positional.length > 1) {
+    io.err(`usage     --send-proof takes no other verb or flag (got ${others.join(", ") || "extra arguments"})`);
+    return 2;
+  }
+  const rawTo = flags.get("--to");
+  if (rawTo === undefined) {
+    io.err("usage     --send-proof needs --to <address>, the operator's own test inbox");
+    return 2;
+  }
+  const to = plainAddress(typeof rawTo === "string" ? rawTo : null);
+  if (to === null) {
+    io.err("usage     --to must be one plain email address");
+    return 2;
+  }
+  const origin = controlOrigin(flags.get("--origin") as string | undefined, deps.env);
+  if (origin === null) {
+    io.err("usage     --origin must be an http(s) origin with no path, e.g. http://localhost:3000");
+    return 2;
+  }
+  if (!isProofTestTenant(slug)) {
+    io.err(`refused   --send-proof is only for a test tenant (a slug that starts with ${PROOF_TEST_TENANT_PREFIX}); ${slug} is not one. Nothing was sent or minted.`);
+    return 1;
+  }
+  if (!deps.proof) {
+    io.err("failed    the proof sender is not wired in this process. Nothing was sent or minted.");
+    return 3;
+  }
+  const sender = deps.proof();
+  if (sender.status === "refused") {
+    io.err(`refused   the proof goes only through the live SMTP sender, and it is not configured: ${sender.reason}. Nothing was sent or minted.`);
+    return 1;
+  }
+  const replyTo = watchedReplyTo(deps.env);
+  if (replyTo === null) {
+    io.err(`refused   ${REPLY_TO_ENV} is not set to a watched inbox, and U2 is that reply-to. Nothing was sent or minted.`);
+    return 1;
+  }
+
+  const outcome = await mintPhotoLink(slug, {
+    tables: deps.tables(),
+    tenant: deps.tenant,
+    now,
+    ...(deps.newId ? { newId: deps.newId } : {}),
+    ...(deps.random ? { random: deps.random } : {}),
+  });
+  if (outcome.kind !== "minted") return printMintRefusal(io, slug, outcome);
+  io.out(`minted    1 link for ${slug}; ${outcome.superseded} older open link${outcome.superseded === 1 ? "" : "s"} superseded`);
+
+  const business = (await deps.tenant.businessName(slug)) ?? slug;
+  let receipt: SmtpReceipt;
+  try {
+    receipt = await sender.send(composeLinkEmail({ to, replyTo, businessName: business, linkUrl: `${origin}/u/${outcome.token}` }));
+  } catch (err) {
+    const kind = isEmailError(err) ? err.kind : err instanceof Error ? err.name : "unknown";
+    io.err(`failed    the proof email did not send (${kind}). The link is live and was not printed; revoke it with --revoke.`);
+    return 3;
+  }
+  const h = receipt.headers;
+  io.out(`proof     sent 1 photo-link email for ${slug} through the live SMTP sender; the server accepted ${plural(receipt.accepted, "recipient")}, rejected ${receipt.rejected}`);
+  io.out("headers   paste these on issue #66 with the received copy's headers:");
+  io.out(`Message-ID: ${receipt.messageId ?? "(the transport reported none)"}`);
+  io.out(`From: ${h.from}`);
+  io.out(`To: ${h.to}`);
+  io.out(`Reply-To: ${h.replyTo ?? "(none)"}`);
+  io.out(`Subject: ${h.subject}`);
+  io.out(`link      the link inside is live for ${slug} and was not printed. Revoke it with --revoke when the proof is done.`);
+  return receipt.accepted > 0 && receipt.rejected === 0 ? 0 : 1;
 }
 
 // ------------------------------------------------------------- slice B
