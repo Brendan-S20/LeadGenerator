@@ -1,4 +1,5 @@
--- 0060: site_offers.price, the offer's amount line for the hero coupon (issue #196).
+-- 0064: site_offers.price, the offer's amount line for the hero coupon (issue #196).
+-- Numbered past 0063 because 0060 to 0063 are held by open PRs (0060 by #189).
 -- NOT APPLIED. Brendan approves it on the PR (label needs-brendan), and it is
 -- applied by hand after a BEGIN ... ROLLBACK dry run.
 --
@@ -29,13 +30,13 @@
 do $$
 begin
   if to_regclass('public.site_offers') is null then
-    raise exception '0060: site_offers not found; apply 0037 first';
+    raise exception '0064: site_offers not found; apply 0037 first';
   end if;
   if exists (
     select 1 from information_schema.columns
     where table_schema = 'public' and table_name = 'site_offers' and column_name = 'price'
   ) then
-    raise exception '0060: site_offers.price already exists';
+    raise exception '0064: site_offers.price already exists';
   end if;
 end $$;
 

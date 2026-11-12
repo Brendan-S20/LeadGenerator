@@ -49,14 +49,15 @@ export const SAMPLE_COUPON_TAG = "Sample offer · made up";
 
 export const OFFER_COUPON_CSS =
   ".coupon{position:relative;background:var(--surface);color:var(--ink);border:3px dashed var(--accent);border-radius:var(--radius);padding:24px 22px 18px;box-shadow:0 20px 50px rgba(0,0,0,.35);max-width:420px}" +
-  /* The selectors outrank the hero's own prose colour (`.hero.offer p`), so
-     the coupon's words stay ink on surface inside the ink hero. */
-  ".coupon p,.hero .coupon p,.hero .vis-wrap .coupon p{margin:0;max-width:none;color:var(--ink)}" +
-  ".coupon p.coupon-tag{position:absolute;top:-13px;left:18px;background:var(--ink);color:var(--surface);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:4px;white-space:nowrap}" +
-  ".coupon p.coupon-title{font-weight:700;font-size:19px;line-height:1.25;color:var(--accent)}" +
-  ".coupon p.coupon-price{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.02em;margin-top:8px}" +
-  ".coupon p.coupon-terms{font-size:14px;line-height:1.45;color:var(--ink-muted);margin-top:10px}" +
-  ".coupon p.coupon-end{font-size:13px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}";
+  /* Each selector is written twice, bare and under the hero's photo wrapper,
+     so the words outrank the hero's own prose colour (`.hero.offer p`) and
+     stay ink on surface inside the ink hero. */
+  ".coupon p,.hero .vis-wrap .coupon p{margin:0;max-width:none;color:var(--ink)}" +
+  ".coupon p.coupon-tag,.hero .vis-wrap .coupon p.coupon-tag{position:absolute;top:-13px;left:18px;background:var(--ink);color:var(--surface);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:4px 10px;border-radius:4px;white-space:nowrap}" +
+  ".coupon p.coupon-title,.hero .vis-wrap .coupon p.coupon-title{font-weight:700;font-size:19px;line-height:1.25;color:var(--accent)}" +
+  ".coupon p.coupon-price,.hero .vis-wrap .coupon p.coupon-price{font-size:52px;line-height:1;font-weight:800;letter-spacing:-.02em;margin-top:8px}" +
+  ".coupon p.coupon-terms,.hero .vis-wrap .coupon p.coupon-terms{font-size:14px;line-height:1.45;color:var(--ink-muted);margin-top:10px}" +
+  ".coupon p.coupon-end,.hero .vis-wrap .coupon p.coupon-end{font-size:13px;font-weight:600;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line)}";
 
 export function offerCouponHtml(offer: OfferCoupon, opts: OfferCouponOptions = {}): string {
   const price = offer.price ? `<p class="coupon-price">${esc(offer.price)}</p>` : "";

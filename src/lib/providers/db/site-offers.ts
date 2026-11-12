@@ -13,7 +13,7 @@ export const SITE_OFFERS_TABLE = "site_offers";
 
 export const SITE_OFFER_TEXT_MAX = 90;
 export const SITE_OFFER_TERMS_MAX = 160;
-/** Issue #196: the amount line of the hero coupon, "$50 off" or "from $189". Kept in step with 0060. */
+/** Issue #196: the amount line of the hero coupon, "$50 off" or "from $189". Kept in step with 0064. */
 export const SITE_OFFER_PRICE_MAX = 24;
 export const SITE_OFFER_ACTOR_MAX = 128;
 /** The longest an offer may run, start to end, inclusive of neither bound. A season, not a standing price. */

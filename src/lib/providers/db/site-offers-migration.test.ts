@@ -47,27 +47,27 @@ describe("0037_site_offers.sql", () => {
 });
 
 /**
- * Migration 0060 (issue #196): the coupon's amount line on the same row.
+ * Migration 0064 (issue #196): the coupon's amount line on the same row.
  */
-describe("0060_site_offers_price.sql", () => {
-  const SQL60 = readFileSync(join(DIR, "0060_site_offers_price.sql"), "utf8");
-  const CODE60 = SQL60.split("\n")
+describe("0064_site_offers_price.sql", () => {
+  const SQL64 = readFileSync(join(DIR, "0064_site_offers_price.sql"), "utf8");
+  const CODE64 = SQL64.split("\n")
     .map((line) => line.replace(/--.*$/, ""))
     .join("\n");
 
-  it("is the only 0060, says it is not applied, names the issue, and alters only site_offers", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0060_"))).toEqual(["0060_site_offers_price.sql"]);
-    expect(SQL60).toMatch(/^-- 0060: /);
-    expect(SQL60).toMatch(/NOT APPLIED/);
-    expect(SQL60).toMatch(/issue #196/);
-    expect(SQL60).toMatch(/-- DOWN \(by hand\)/);
-    expect(CODE60).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
-    expect(CODE60).not.toMatch(/alter table (?!site_offers)/);
-    expect(CODE60).not.toMatch(/create table|drop/i);
+  it("is the only 0064, says it is not applied, names the issue, and alters only site_offers", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0064_"))).toEqual(["0064_site_offers_price.sql"]);
+    expect(SQL64).toMatch(/^-- 0064: /);
+    expect(SQL64).toMatch(/NOT APPLIED/);
+    expect(SQL64).toMatch(/issue #196/);
+    expect(SQL64).toMatch(/-- DOWN \(by hand\)/);
+    expect(CODE64).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
+    expect(CODE64).not.toMatch(/alter table (?!site_offers)/);
+    expect(CODE64).not.toMatch(/create table|drop/i);
   });
 
   it("adds one nullable text column at the adapter's length", () => {
-    expect(CODE60).toMatch(/add column price text check \(price is null or \(length\(btrim\(price\)\) between 1 and 24/);
+    expect(CODE64).toMatch(/add column price text check \(price is null or \(length\(btrim\(price\)\) between 1 and 24/);
     expect(SITE_OFFER_PRICE_MAX).toBe(24);
   });
 });

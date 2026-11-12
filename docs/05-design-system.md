@@ -1,6 +1,7 @@
 # CustomerReady: the design standard
 
-**Version 0.6. 2026-09-29** (sprint kk: sites without photographs).
+**Version 0.7. 2026-11-12** (issue #196: the three demo directions as themes). Was 0.6, 2026-09-29
+(sprint kk: sites without photographs).
 
 Rules added here carry the evidence labels defined in `docs/06-conversion-standard.md`: **[M]**
 measured, **[C]** credible correlation, **[I]** industry consensus, **[X]** cargo cult. A rule
@@ -183,7 +184,8 @@ towns is not a route and draws nothing.
 
 ## 5. The themes
 
-Five. They differ structurally, not only by color.
+Eight: the five of the system and, since issue #196, the three direction themes of the CR #43
+demos (5.4). They differ structurally, not only by color.
 
 | Theme | For | Character |
 |---|---|---|
@@ -192,6 +194,9 @@ Five. They differ structurally, not only by color.
 | `foundry` | anything modern, the safe default | Soft. Pills, chips, layered shadow, a glow behind the headline, banded sections with rounded top corners, deep green on white. |
 | `heritage` | long established family businesses | Traditional. A double ruled crest over a centered headline, `Est.` between two rules, cream and oxblood. |
 | `dispatch` | call-out and emergency trades, service counters | Utility. Inverted header rail, a perforated edge, a framed notice, reference tables, buttons on a hard offset, petrol teal on cool paper. |
+| `marquee` | breakdown trades with a response promise and prices to post | Bold and local (direction A). A navy hero with the trust bar folded in as a promise row beside a tall photo with a rotated badge, pill buttons on a hard drop, sand bands, photo cards with the price in the footer, a dark price board, burnt orange. |
+| `manor` | considered replacement trades selling a finished house | Premium, trust led (direction B). A full bleed photo of a home beside a solid pine copy panel, a thin white trust band, serif headings on cream, hairline cards with a price footer, no shadow anywhere, bronze. |
+| `bulletin` | seasonal breakdown trades that post an offer | Offer driven (direction C). The response promise as a ribbon over the header, a navy hero with the owner's coupon over the photo, a stats strip, dashed price cards, a numbered list beside a photo, condensed headings, signal red on ice. |
 
 Adding a theme means: build the tokens, pass the contrast test, render both fixtures in it, and
 look at the screenshots. Five good themes beat twelve unreviewed ones.
@@ -251,10 +256,13 @@ and box shadows: no images, no second font, no JavaScript.
 | `foundry` | `lift` | Pill buttons, chips, a dot grid, a glow behind the headline, and banded sections with rounded top corners like a plate laid on the page. |
 | `heritage` | `crest` | A monogram in a double keyline above a centered headline, with `Est.` set between two rules. The only theme that leaves the left edge. |
 | `dispatch` | `ticket` | A perforated edge, a framed notice, and buttons on a hard offset that press into the page when tapped. |
+| `marquee` | `badge` | A rotated dashed badge on the hero photo, a scalloped awning edge, pills on a hard drop, a dark price board with dashed rows. |
+| `manor` | `roofline` | A roofline struck over the initials, one hairline lintel over the hero, hairline cards and a flat press with no shadow. |
+| `bulletin` | `coupon` | A dashed coupon over the hero photo, a solid siren band, dashed price cards, a slab under every button. |
 
-Implementation: `src/lib/design/signature.ts`. The five depth languages are `cut`, `engrave`,
-`lift`, `frame` and `step`, one per theme, because one shared soft shadow across five themes is how
-a design system starts looking like a component library.
+Implementation: `src/lib/design/signature.ts`. The depth languages are `cut`, `engrave`, `lift`,
+`frame`, `step`, and since issue #196 `drop`, `flat` and `slab`, one per theme, because one shared
+soft shadow across the themes is how a design system starts looking like a component library.
 
 ### 5.2.1 The brand lockup
 
@@ -336,7 +344,7 @@ The icon is the header monogram (5.2.1) redrawn on a 32 unit grid: the same init
 `monogram`, the theme's own brand treatment (stamp, rule, plate, crest, tab), and the tenant's
 resolved accent (8.1). Nothing in it is picked by a model or at runtime. Its glyph pair is
 `accentInk` on `accent` for the filled marks and `accent` on `surface` for harbor and heritage, and
-`checkFavicon` holds it at AA over all 135 presentations. Implementation:
+`checkFavicon` holds it at AA over every presentation (216 since issue #196). Implementation:
 `src/lib/design/favicon.ts`.
 
 **Rule: the icon is a same-origin path, `/_icon/v1/<theme>-<accent>-<initials>.svg`, not an inline
@@ -385,7 +393,8 @@ would be a turbulence raster the height of the page. No image, no request and no
 the tenant CSP, INV-30 and the rendered gate's S2 all hold without an exception; the only `url()`
 is the filter's own fragment. The grain is drawn in the text colour of its ground, so the worst
 pixel moves the ground the grain's opacity toward the text. `checkPresentation` measures every
-text pair on a grained ground at that worst pixel, at 4.5, over all 135 presentations. Measured:
+text pair on a grained ground at that worst pixel, at 4.5, over every presentation (216 since
+issue #196). Measured:
 `ironwood` at 0.14 put the safety accent at 3.87 on the grained hero and at 0.10 at 4.39, so it
 ships at 0.08; the other four are 0.08 to 0.10. Lighthouse mobile after the change: performance
 100 and accessibility 100 on both fixtures (out/kk-sites/lighthouse/).
@@ -411,19 +420,55 @@ theme, and the renderer's markup is identical across all of them: only the class
 
 | Dimension | Options | Held by |
 |---|---|---|
-| header | `bar`, `stacked`, `split`, `rail` | ironwood and foundry, heritage, harbor, dispatch |
-| hero | `stacked`, `split`, `panel`, `card` | ironwood, harbor and foundry, heritage, dispatch |
-| list | `numbered`, `rules`, `cards`, `ticks`, `table` | ironwood, harbor, foundry, heritage, dispatch |
-| section marker | `none`, `accent-bar`, `double`, `tag`, `index` | foundry, ironwood, heritage, dispatch, harbor |
-| density | `tight`, `normal`, `open` | dispatch, three themes, harbor |
-| signature | `stencil`, `keyline`, `lift`, `crest`, `ticket` | one each, never shared |
-| depth | `cut`, `engrave`, `lift`, `frame`, `step` | one each, never shared |
-| brand | `stamp`, `rule`, `plate`, `crest`, `tab` | one each, never shared |
-| hero axis | `left`, `center` | four themes, heritage |
+| header | `bar`, `stacked`, `split`, `rail` | ironwood, foundry, manor and bulletin; heritage; harbor; dispatch and marquee |
+| hero | `stacked`, `split`, `panel`, `card`, `promise`, `bleed`, `offer` | ironwood, harbor and foundry, heritage, dispatch, marquee, manor, bulletin |
+| list | `numbered`, `rules`, `cards`, `ticks`, `table` | ironwood and bulletin, harbor, foundry, marquee and manor, heritage, dispatch |
+| section marker | `none`, `accent-bar`, `double`, `tag`, `index` | foundry and manor, ironwood and marquee, heritage, dispatch and bulletin, harbor |
+| density | `tight`, `normal`, `open` | dispatch, five themes, harbor and manor |
+| signature | `stencil`, `keyline`, `lift`, `crest`, `ticket`, `badge`, `roofline`, `coupon` | one each, never shared |
+| depth | `cut`, `engrave`, `lift`, `frame`, `step`, `drop`, `flat`, `slab` | one each, never shared |
+| brand | `stamp`, `rule`, `plate`, `crest`, `tab`, `disc`, `gable`, `split` | one each, never shared |
+| hero axis | `left`, `center` | seven themes, heritage |
 
 Two files decide whether a built theme can ever be chosen, and neither belongs to the designer:
 the pack allowlists in `src/lib/industry/packs.ts` and the theme descriptions in
 `src/lib/prompts/site.ts`. A theme absent from both renders correctly and is never selected.
+
+### 5.4 The directions (issue #196)
+
+**Rule: a direction is a theme, never a page. [I], Brendan's decision Nov 11 2026 ("keep all
+three: A for plumbing, B for roofing, C for HVAC"), ADR-0061.** The three CR #43 demos each run a
+theme built from one of Product's directions, and a real owner on that theme gets the same
+composition. The theme id is still the model's whole design authority (section 1 and 8).
+
+What a direction adds is keyed off the theme's hero value, `promise`, `bleed` or `offer`, in
+`src/lib/render/directions.ts`, so the five earlier themes are byte for byte as before:
+
+- **The hero sits on `ink`.** Marks in `surface`, prose in `inverse`, the inverted band's own
+  pairs, and `checkPresentation` measures the grained hero on that ground. The solid button keeps
+  the accent and carries a `surface` keyline, so its edge clears 1.4.11 on every accent alternate
+  (the accents themselves measure 2.3 to 3.4 on `ink`).
+- **`promise` folds the trust bar into the hero** as the promise row under the actions, the same
+  cells the band would set, and draws a rotated badge on the photo: the type plate's own trade
+  word and the town, never copy.
+- **`bleed` runs the photo to the viewport edge** beside a solid copy panel from 760px, the photo
+  on top on a phone. The hero keeps its full screen minimum (6.1).
+- **`offer` leaves a coupon slot over the photo.** The serve path fills it with the owner's #67
+  offer row (ADR-0037, ADR-0061), per response, so an expired offer comes down on the next view;
+  the slot is hidden when empty. The record's `responsePromise` is a ribbon above the header.
+- **A price board** on the home page's services band, from `priceRanges` and `priceDrivers` through
+  the pricing band's own markup, only where the home page has no pricing band of its own. Its
+  label is the fixed word "Prices", like "What moves the number" under it.
+- **Two owner photo positions**, work (crew or interior, beside a services or process list) and
+  town (exterior, beside the service area), on ADR-0019 decision 7's once-per-page rule, and known
+  to the rendered gate. No new slot id.
+- **The sticky call bar carries the number** on a direction, and renders on the demos, since #78
+  confirmed the plans' tap-to-call line.
+
+The mockups' saturated accents were cut darker to read as text at AA on white and on the tinted
+bands (sunset #F26B21 to #BC4818, brass #B08D57 to #7A5A2B, alert red #D62839 to #D02A3A).
+Bulletin's headings are mixed case until Plex is measured in capitals (6.4, INV-30 B7). Proof:
+`scripts/screenshot-samples.ts` at 390, 768 and 1280, `.helm/screenshots/issue-196/`.
 
 ## 6. Non-negotiables
 
@@ -854,7 +899,8 @@ ADR-0010 at once.
 | `motif` | 3 | The composition of the first screen: where the signature edge runs, what fills an empty photo panel, where the monogram sits in it | one render at 390 and 1280 per option per theme |
 | `rhythm` | 3 | Which band flips onto `ink`, and which parity of band is tinted | the band tone rule in 4.1, plus one render |
 
-That is 27 presentations per theme and **135 in the system**, of which nine per theme are distinct
+That is 27 presentations per theme and **216 in the system** (135 before issue #196's three
+direction themes), of which nine per theme are distinct
 above the fold, since `rhythm` lives below it. Against three presentations per pack before.
 
 **Rule: an accent alternate is a single accent from the theme's own world, not a hue rotation. [I]**

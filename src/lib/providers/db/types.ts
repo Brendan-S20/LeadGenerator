@@ -2023,7 +2023,7 @@ export interface SiteOfferInput {
 export interface SiteOfferRow {
   readonly slug: string;
   readonly offerText: string;
-  /** Issue #196, migration 0060. Null until the owner types one. */
+  /** Issue #196, migration 0064. Null until the owner types one. */
   readonly price: string | null;
   readonly terms: string | null;
   readonly startsOn: string;

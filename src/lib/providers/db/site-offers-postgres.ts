@@ -11,7 +11,7 @@ const SITE_OFFER_COLS = "offer_text, price, terms, starts_on, ends_on, set_by, u
 
 const SiteOfferRaw = z.object({
   offer_text: z.string(),
-  /* Issue #196, 0060. Until 0060 is applied the select fails on the column and the serve path shows no offer (a failed read never fails a page). */
+  /* Issue #196, 0064. Until 0064 is applied the select fails on the column and the serve path shows no offer (a failed read never fails a page). */
   price: z.string().nullable(),
   terms: z.string().nullable(),
   starts_on: Day,

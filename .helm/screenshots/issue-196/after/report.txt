@@ -4,6 +4,6 @@ tessaloma-plumbing 1280: 6357px tall, phone in first viewport: true
 cobbanridge-roofing 390: 7969px tall, phone in first viewport: true
 cobbanridge-roofing 768: 7692px tall, phone in first viewport: true
 cobbanridge-roofing 1280: 7093px tall, phone in first viewport: true
-halvernook-heating-cooling 390: 7740px tall, phone in first viewport: true
+halvernook-heating-cooling 390: 7770px tall, phone in first viewport: true
 halvernook-heating-cooling 768: 6949px tall, phone in first viewport: true
 halvernook-heating-cooling 1280: 6150px tall, phone in first viewport: true
