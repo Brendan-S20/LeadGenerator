@@ -5,7 +5,7 @@ import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { PackId } from "@/lib/industry/packs";
 import type { TenantStatus } from "@/lib/providers/db/types";
 import type { PracticeArea } from "@/lib/schemas/site";
-import { readSmtpConfig } from "@/lib/providers/email/smtp";
+import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { leadFormConfig, type LeadEnv } from "./config";
 import { LEAD_NOTICE_EFFECTIVE_DATE } from "./copy";
@@ -104,7 +104,9 @@ export async function leadFormState(slug: string, deps: LeadEligibilityDeps): Pr
   if (!config.enabled) return inert("disabled");
   if (deps.surface !== "public") return inert("preview");
   if (isSampleSlug(slug)) return inert("sample");
-  if (readSmtpConfig(deps.env).status !== "complete") return inert("no_sender");
+  // A live sender, SMTP or Resend, whichever the switch selects (issue #83); never the dev outbox.
+  const sender = transactionalSenderStatusOf(deps.env).kind;
+  if (sender !== "smtp" && sender !== "resend") return inert("no_sender");
   try {
     const store = deps.store();
     // No delivery, no live form: storage is not delivery (ADR-0028 decision 2).

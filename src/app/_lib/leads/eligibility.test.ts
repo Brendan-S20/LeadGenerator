@@ -81,6 +81,14 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
     expect(await reason(deps({ env: { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: SECRET } }))).toBe("no_sender");
   });
 
+  it("the sender follows TRANSACTIONAL_EMAIL_PROVIDER (issue #83): Resend with a key counts, the key alone does not", async () => {
+    const base = { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: SECRET };
+    const key = "re_test_fake_key_not_real_0000";
+    expect(await reason(deps({ env: { ...base, RESEND_API_KEY: key } }))).toBe("no_sender");
+    expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "resend" } }))).toBe("no_sender");
+    expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key } }))).not.toBe("no_sender");
+  });
+
   it("a privacy notice that cannot render (no proven PV1 inbox, no effective date) means no live form", async () => {
     expect(await reason(deps({ noticeReady: () => false }))).toBe("no_notice");
     const { noticeReady: _n, ...production } = deps();

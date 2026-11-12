@@ -3,45 +3,58 @@
  * to. INV-8 (transactional only), INV-2 (a customer is told within 48 hours,
  * and `action_log.notified_at` records when).
  *
- * THERE IS NO LIVE ADAPTER YET. The only `TransactionalEmail` in this tree is
- * `fakeTransactionalEmailProvider`, which writes a JSON file to the dev
- * outbox and delivers nothing. That is right for development and tests and
- * wrong for a real owner: a send that lands in a file resolves exactly like a
- * delivered one, so a caller would print "emailed" and stamp INV-2's
- * `notified_at` on an owner who was never told. So:
+ * There are two live adapters and one fake:
  *
- *   DATA_BACKEND=postgres   null. The database backend is where real
- *                           customers live (ADR-0017), and no provider here
- *                           can reach them. Every caller already treats null
- *                           as "no email can be sent", never as "skip it".
- *   anything else (files)   the outbox fake, writing to NORTHLIGHT_OUTBOX_DIR
- *                           when set (the directory `/ops/outbox` reads),
- *                           else `data/outbox/`.
+ *   `./smtp`    nodemailer over SMTP (Google Workspace app-password SMTP on
+ *               the product domain). The live sender today.
+ *   `./resend`  Resend's HTTP API (`POST https://api.resend.com/emails`).
+ *               Issue #83: the planned sender, built and tested, selected
+ *               only by the explicit switch below.
+ *   `./fake`    writes a JSON file to the dev outbox and delivers nothing.
+ *               Right for development and tests, wrong for a real owner: a
+ *               send that lands in a file resolves exactly like a delivered
+ *               one, so it is never used where real customers live.
  *
- * The live adapter that lands here is the SMTP one (`./smtp`, nodemailer,
- * Google Workspace app-password SMTP on the transactional sending domain,
- * never the outbound one). It is selected the moment the `NORTHLIGHT_SMTP_*`
- * env is fully present, in any backend, so it is drop-in the day Brendan has a
- * Workspace mailbox. Until then the SMTP env is absent and nothing changes:
+ * THE SWITCH: `TRANSACTIONAL_EMAIL_PROVIDER`, `smtp` or `resend`, default
+ * `smtp` when unset or blank. `RESEND_API_KEY` alone selects nothing: that
+ * name already exists in Production, and its presence must never move live
+ * mail. Moving to Resend is setting the switch; rolling back is setting it to
+ * `smtp`, and the SMTP env is left in place for that.
  *
- *   SMTP env complete       the SMTP adapter, sending real mail.
- *   SMTP env partial or     null. A half-set or malformed SMTP config fails
- *     malformed             closed rather than swap silently to the fake's
- *                           file "delivery", which would resolve like a real
- *                           send and stamp INV-2's notified_at on an owner who
- *                           was never told. `readSmtpConfig` never throws, so a
- *                           build with a partial env still builds.
- *   SMTP env absent:
- *     DATA_BACKEND=postgres null. The database backend is where real customers
- *                           live (ADR-0017), and until SMTP is set no adapter
- *                           can reach them. Callers treat null as "no email can
- *                           be sent", never as "skip it".
- *     anything else (files) the outbox fake, writing to NORTHLIGHT_OUTBOX_DIR
- *                           when set (the directory `/ops/outbox` reads), else
- *                           `data/outbox/`.
+ *   switch = resend:
+ *     RESEND_API_KEY set and well formed   the Resend adapter, in any backend.
+ *     key missing or malformed, or         null. A selected-but-unusable
+ *       NORTHLIGHT_SMTP_FROM malformed     Resend fails closed: never the
+ *                                          SMTP adapter, never the fake.
+ *   switch = smtp, or unset (today's behavior, unchanged):
+ *     SMTP env complete                    the SMTP adapter, sending real mail.
+ *     SMTP env partial or malformed        null. A half-set or malformed SMTP
+ *                                          config fails closed rather than swap
+ *                                          silently to the fake's file
+ *                                          "delivery", which would stamp
+ *                                          INV-2's notified_at on an owner who
+ *                                          was never told.
+ *     SMTP env absent:
+ *       DATA_BACKEND=postgres              null. Real customers live there
+ *                                          (ADR-0017). Callers treat null as
+ *                                          "no email can be sent", never as
+ *                                          "skip it".
+ *       anything else (files)              the outbox fake, writing to
+ *                                          NORTHLIGHT_OUTBOX_DIR when set (the
+ *                                          directory `/ops/outbox` reads), else
+ *                                          `data/outbox/`.
+ *   switch = anything else                 null, in every backend. A typo is
+ *                                          not a choice of provider.
  *
- * With the SMTP env unset this is byte-for-byte the prior behavior. Resolved
- * per call, never at import, so a build needs no key.
+ * Every caller of this function (sign-in and claim links, receipts, the
+ * customer and operator notices, the photo emails, the site rebuilt notice,
+ * the stock photo notice, lead delivery, the Command service emails, the
+ * review reply digest and every ops alert) moves together when the switch
+ * flips; none picks its own adapter. Review requests are not here: they go
+ * through the outbound provider on their own domain (INV-8, ADR-0042).
+ *
+ * Resolved per call, never at import, and never throws, so a build needs no
+ * key.
  *
  * Deliberately not `providers().email`: the owner photo emails are composed
  * inside the promote, whose import closure must not reach the provider
@@ -50,10 +63,19 @@
 
 import type { TransactionalEmail } from "../types";
 import { fakeTransactionalEmailProvider } from "./fake";
+import { readResendConfig, resendTransactionalEmailProvider } from "./resend";
+import { transactionalEmailProviderOf, type EmailEnv } from "./sender-status";
 import { readSmtpConfig, smtpTransactionalEmailProvider } from "./smtp";
 import type { EmailLogger } from "./log";
 
-export type EmailEnv = Readonly<Record<string, string | undefined>>;
+export {
+  TRANSACTIONAL_EMAIL_PROVIDER_ENV,
+  transactionalEmailProviderOf,
+  transactionalSenderStatusOf,
+  type EmailEnv,
+  type TransactionalEmailProviderChoice,
+  type TransactionalSenderStatus,
+} from "./sender-status";
 
 export const OUTBOX_DIR_ENV = "NORTHLIGHT_OUTBOX_DIR";
 
@@ -62,6 +84,19 @@ export interface TransactionalEmailFromEnvOptions {
 }
 
 export function transactionalEmailFromEnv(env: EmailEnv = process.env, options: TransactionalEmailFromEnvOptions = {}): TransactionalEmail | null {
+  const choice = transactionalEmailProviderOf(env);
+  if (choice === null) return null;
+
+  if (choice === "resend") {
+    const resend = readResendConfig(env);
+    if (resend.status !== "complete") return null;
+    return resendTransactionalEmailProvider({
+      config: resend.config,
+      env,
+      ...(options.logger ? { logger: options.logger } : {}),
+    });
+  }
+
   const smtp = readSmtpConfig(env);
   if (smtp.status === "complete") {
     return smtpTransactionalEmailProvider({
