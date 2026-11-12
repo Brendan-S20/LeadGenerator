@@ -89,12 +89,26 @@ describe("owner settings and recording consent", () => {
     expect(w.store.log[0]).toMatchObject({ consentGrantId: view.grant!.id, action: "call_tracking.recording_on", class: "call_recording" });
   });
 
-  it("turning recording off revokes the grant and logs it, even with the flag off", async () => {
+  it("turning recording off revokes the grant and logs it, on any plan", async () => {
     const w = await ready();
     await turnRecordingOn("alpha", COMMAND, { agreed: true, businessName: "Alpha Roofing", by: "owner:acct-1" }, w.deps);
-    expect(await turnRecordingOff("alpha", { by: "owner:acct-1" }, { ...w.deps, live: false })).toBe("recording_off");
+    expect(await turnRecordingOff("alpha", { by: "owner:acct-1" }, w.deps)).toBe("recording_off");
     expect(w.store.grants[0]!.revokedAt).not.toBeNull();
     expect(w.store.log.map((r) => r.action)).toEqual(["call_tracking.recording_on", "call_tracking.recording_off"]);
+  });
+
+  it("with the flag off, turning recording off refuses before reading or writing the store (#166)", async () => {
+    const w = await ready();
+    await turnRecordingOn("alpha", COMMAND, { agreed: true, businessName: "Alpha Roofing", by: "owner:acct-1" }, w.deps);
+    const activeNumber = vi.spyOn(w.store, "activeNumber");
+    const disableRecording = vi.spyOn(w.store, "disableRecording");
+    expect(await turnRecordingOff("alpha", { by: "owner:acct-1" }, { ...w.deps, live: false })).toBe("off");
+    // No `live` given: the shipped flag decides, and it is false.
+    expect(await turnRecordingOff("alpha", { by: "owner:acct-1" }, { store: w.store, telephony: w.telephony, origin: ORIGIN })).toBe("off");
+    expect(activeNumber).not.toHaveBeenCalled();
+    expect(disableRecording).not.toHaveBeenCalled();
+    expect(w.store.grants[0]!.revokedAt).toBeNull();
+    expect(w.store.log.map((r) => r.action)).toEqual(["call_tracking.recording_on"]);
   });
 
   it("caller ID mode saves a known mode only", async () => {

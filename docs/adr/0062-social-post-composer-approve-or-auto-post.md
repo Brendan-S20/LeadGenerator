@@ -1,4 +1,4 @@
-# ADR-0057: Social posts: the composer, approve-first or auto-post per business, and a simple blog
+# ADR-0062: Social posts: the composer, approve-first or auto-post per business, and a simple blog
 
 - Status: **Proposed** 2026-11-11, pending Brendan on the PR (labels approval: migration, approval:
   legal, approval: visual, needs-brendan). Migration 0060 is NOT APPLIED. `SOCIAL_POSTING_LIVE` is
@@ -7,8 +7,8 @@
 - Related: issue #180 (Social 7 of 8), parent #173 (decision 4), ADR-0056 (the Page connection),
   ADR-0047 (review reply approval, the pattern reused), ADR-0006 (the Postgres job queue), ADR-0019
   (owner photos), ADR-0005 (provider adapters), INV-1, INV-2, INV-5, INV-9.
-- Numbering: 0055 is open PR #185's; 0057 is the next free ADR number. Migration 0060: main's last
-  is 0058, and #185 holds 0057 and 0059.
+- Numbering: renumbered from 0057 to 0062 on 2026-11-12 (Product, review 5875663076): 0057 is #203's, and 0058 to 0061 are held by open PRs (#177, #178, the shop add-on and #43 branches). Migration 0060: main's last
+  is 0059 (#185 landed), and #206's offers migration moved to 0064 on its branch.
 
 ## Context
 Connected accounts post nothing. Issue #180 asks for drafts from four triggers (a new blog post,
