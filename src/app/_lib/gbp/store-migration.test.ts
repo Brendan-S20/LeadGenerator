@@ -55,6 +55,8 @@ describe("0062_gbp_store_transactions.sql", () => {
     const lock = body.indexOf("for update");
     const revoked = body.indexOf("if conn.revoked_at is not null then");
     const consent = body.indexOf("g.class = 'site_reviews'");
+    // Compliance finding 2 on PR #199: the grant row is locked, not only read.
+    expect(body).toMatch(/perform 1 from public\.consent_grants g[\s\S]*?for share;/);
     const firstWrite = Math.min(body.indexOf("delete from public.reviews"), body.indexOf("update public.gbp_connections"));
     expect(lock).toBeGreaterThan(-1);
     expect(revoked).toBeGreaterThan(lock);

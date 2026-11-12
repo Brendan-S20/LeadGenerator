@@ -137,7 +137,8 @@ design. Built dark in the PR that refs #147 (migration 0051, not applied):
   compliance rules on the consent wording and the notice, and the /account connect screen and /ops view
   are built and screenshot-proven. Each is listed on the PR.
 - The store has an in-memory implementation and, since the 2026-11-12 note, a postgres one over 0046, 0051
-  and 0062; the compliance re-review the PR #147 conditions asked for is recorded on that PR.
+  and 0062. The compliance re-review the PR #147 conditions asked for is on PR #199: PASS WITH CONDITIONS,
+  nothing before merge; before the flag flips, 0062 applied, and a scheduled route for the removal retry.
 - The live adapter was built from Google's published API reference and tested against a mocked Google.
   The first real call may show a field shape the mock did not; the adapter refuses an unexpected 2xx
   body (`bad_response`) rather than returning part of it.

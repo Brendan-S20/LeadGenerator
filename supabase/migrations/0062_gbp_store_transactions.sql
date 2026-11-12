@@ -17,9 +17,10 @@
 -- purge_gbp_content:
 --
 --   gbp_cache_reviews(p_connection_id, p_fetched_at, p_reviews, p_snapshot)
---                     locks the connection row, and in that one transaction
---                     refuses if it is revoked ('revoked') or the tenant has
---                     no live site_reviews consent grant ('no_consent'),
+--                     locks the connection row and the tenant's live
+--                     site_reviews grant row, and in that one transaction
+--                     refuses if the connection is revoked ('revoked') or
+--                     there is no such grant ('no_consent'),
 --                     else replaces the cached reviews (p_reviews, an array;
 --                     null leaves them) and writes the sync snapshot
 --                     (p_snapshot, an object; null leaves it) dated
@@ -32,10 +33,13 @@
 --                     once). The first revoke time is kept on a repeat.
 --                     Answers whether the row exists.
 --
--- A disconnect and a cache write therefore serialize on the connection row:
--- whichever commits second sees the other, so a revoke can never be followed
--- by a cache write for that connection, and a cache write can never survive a
--- revoke.
+-- A disconnect and a cache write therefore serialize on the connection row
+-- and on the grant row: whichever commits second sees the other, so a revoke
+-- can never be followed by a cache write for that connection or that grant,
+-- and a cache write can never survive a revoke.
+--
+-- COMPLIANCE. Reviewed by the compliance officer on PR #199, 2026-11-12: PASS
+-- WITH CONDITIONS. Finding 2 (the grant row lock) is in this file.
 --
 -- THE PURGE. 0046's purge_gbp_content is unchanged and is now called nightly
 -- from the application's cron route (/api/cron/gbp-purge, vercel.json), so the
@@ -109,12 +113,15 @@ begin
   if conn.revoked_at is not null then
     return 'revoked';
   end if;
-  if not exists (
-    select 1 from public.consent_grants g
-     where g.tenant_id = conn.tenant_id
-       and g.class = 'site_reviews'
-       and g.revoked_at is null
-  ) then
+  -- The grant row is locked too (compliance finding 2 on this PR): a revoke
+  -- of the site_reviews grant that is mid-flight waits for this write to
+  -- finish, and one that already committed is seen.
+  perform 1 from public.consent_grants g
+    where g.tenant_id = conn.tenant_id
+      and g.class = 'site_reviews'
+      and g.revoked_at is null
+    for share;
+  if not found then
     return 'no_consent';
   end if;
 

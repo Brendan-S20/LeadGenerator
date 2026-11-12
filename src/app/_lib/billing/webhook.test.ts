@@ -115,25 +115,26 @@ describe("handleBillingEvent, subscription.canceled", () => {
       test: true,
     } as BillingEvent;
     const seen: Array<{ slug: string; savedState: string }> = [];
+    const noUnpublish = (async () => undefined) as never;
     const disconnectGbp = async (slug: string) => {
       seen.push({ slug, savedState: (await loadSubscription("acme-hvac", root)).state });
       return { status: "not_connected" as const };
     };
-    const result = await handleBillingEvent(event, root, { unpublish: async () => undefined, disconnectGbp });
+    const result = await handleBillingEvent(event, root, { unpublish: noUnpublish, disconnectGbp });
     expect(result.record.state).toBe("canceled");
     expect(seen).toEqual([{ slug: "acme-hvac", savedState: "canceled" }]);
 
     // A replay does not disconnect again, and no other event type does.
-    await handleBillingEvent(event, root, { unpublish: async () => undefined, disconnectGbp });
+    await handleBillingEvent(event, root, { unpublish: noUnpublish, disconnectGbp });
     expect(seen).toHaveLength(1);
     await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_2" }, root);
-    await handleBillingEvent({ ...event, type: "payment.failed", sessionId: "cs_test_2", occurredAt: new Date("2026-10-02T00:00:00.000Z") } as BillingEvent, root, { unpublish: async () => undefined, disconnectGbp });
+    await handleBillingEvent({ ...event, type: "payment.failed", sessionId: "cs_test_2", occurredAt: new Date("2026-10-02T00:00:00.000Z") } as BillingEvent, root, { unpublish: noUnpublish, disconnectGbp });
     expect(seen).toHaveLength(1);
 
     // The real hook never throws; even a thrown stand-in leaves the saved cancel in place.
     await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_3" }, root);
     const failing = { ...event, sessionId: "cs_test_3", occurredAt: new Date("2026-10-03T00:00:00.000Z") } as BillingEvent;
-    await expect(handleBillingEvent(failing, root, { unpublish: async () => undefined, disconnectGbp: async () => Promise.reject(new Error("db away")) })).rejects.toThrow("db away");
+    await expect(handleBillingEvent(failing, root, { unpublish: noUnpublish, disconnectGbp: async () => Promise.reject(new Error("db away")) })).rejects.toThrow("db away");
     expect((await loadSubscription("acme-hvac", root)).state).toBe("canceled");
   });
 

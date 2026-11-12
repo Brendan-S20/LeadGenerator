@@ -219,6 +219,29 @@ describe("postgresGbpStore: the cache write is one transaction (0062, the condit
     expect(h.requests[0]).toMatchObject({ method: "POST", table: `rpc/${GBP_REVOKE_CONNECTION_RPC}`, body: { p_connection_id: CONNECTION_ID, p_at: NOW.toISOString() } });
   });
 
+  it("before 0062 is applied, revokeConnection falls back to the two writes in order, so a disconnect still drops the Content; any other error is thrown", async () => {
+    const h = harness((req) => (req.table === `rpc/${GBP_REVOKE_CONNECTION_RPC}` ? json({ code: "PGRST202", message: "Could not find the function", details: null, hint: null }, 404) : json([])));
+    await h.store.revokeConnection(CONNECTION_ID, NOW);
+    expect(h.requests.map((r) => [r.method, r.table])).toEqual([
+      ["POST", `rpc/${GBP_REVOKE_CONNECTION_RPC}`],
+      ["PATCH", "gbp_connections"],
+      ["DELETE", "reviews"],
+    ]);
+    expect(h.requests[1]!.body).toEqual({ revoked_at: NOW.toISOString(), snapshot_fetched_at: null, new_review_uri: null, maps_uri: null, average_rating: null, total_review_count: null });
+    expect(h.requests[1]!.params.get("id")).toBe(`eq.${CONNECTION_ID}`);
+    expect(h.requests[1]!.params.get("revoked_at")).toBe("is.null");
+    expect(h.requests[2]!.params.get("connection_id")).toBe(`eq.${CONNECTION_ID}`);
+    const down = harness(() => json({ code: "57P01", message: "terminating connection", details: null, hint: null }, 500));
+    await expect(down.store.revokeConnection(CONNECTION_ID, NOW)).rejects.toBeInstanceOf(DbError);
+    expect(down.requests.every((r) => r.table === `rpc/${GBP_REVOKE_CONNECTION_RPC}`)).toBe(true);
+  });
+
+  it("replaceReviews refuses a set with mixed fetch times before any request (INV-6)", async () => {
+    const h = harness(() => json("cached"));
+    await expect(h.store.replaceReviews(CONNECTION_ID, [review, { ...review, id: "r2", fetchedAt: new Date(NOW.getTime() + 1) }])).rejects.toThrow(/same fetch time/);
+    expect(h.requests).toHaveLength(0);
+  });
+
   it("purgeBefore is one POST to 0046's purge_gbp_content with the cutoff, and answers its count", async () => {
     const h = harness((req) => (req.table === `rpc/${PURGE_GBP_CONTENT_RPC}` ? json(3) : json(null, 404)));
     const cutoff = new Date(NOW.getTime() - 29 * 86_400_000);

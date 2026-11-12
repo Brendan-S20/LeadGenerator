@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
 import { REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { connectedManager, REF, SLUG } from "@/app/_lib/gbp/testing";
@@ -64,25 +65,33 @@ async function seeded(): Promise<{ store: GbpStore; fresh: string[]; connectionI
 
 describe("gbp purge cron", () => {
   it("refuses without the bearer secret, or with CRON_SECRET unset, before building a store", async () => {
-    const d = deps({ enabled: true, store: () => memoryGbpStore() });
+    const d = deps({ store: () => memoryGbpStore() });
     expect((await handleGbpPurgeCron(null, d)).status).toBe(404);
     expect((await handleGbpPurgeCron("Bearer wrong", d)).status).toBe(404);
-    expect((await handleGbpPurgeCron(AUTH, deps({ enabled: true, env: {}, store: () => memoryGbpStore() }))).status).toBe(404);
+    const unset = deps({ env: {}, store: () => memoryGbpStore() });
+    expect((await handleGbpPurgeCron(AUTH, unset)).status).toBe(404);
+    expect(unset.stores).toBe(0);
     expect(d.stores).toBe(0);
   });
 
-  it("refuses while GBP_ENABLED is false: 200 disabled, no store built, nothing purged", async () => {
-    const { store } = await seeded();
+  it("runs whatever GBP_ENABLED says (INV-6, compliance finding 1): with the flag off in code and nothing cached, it removes nothing and never reaches Google", async () => {
+    const store = memoryGbpStore();
     const d = deps({ store: () => store });
     const res = await handleGbpPurgeCron(AUTH, d);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "disabled" });
-    expect(d.stores).toBe(0);
-    expect(await store.reviews((await store.connections(SLUG))[0]!.id)).toHaveLength(4);
+    expect(await res.json()).toEqual({ status: "purged", removed: 0, olderThanDays: REVIEW_CACHE_DAYS });
+    expect(d.stores).toBe(1);
+    expect(GBP_ENABLED).toBe(false);
+    const handler = readFileSync(join(process.cwd(), "src/app/api/cron/gbp-purge/handler.ts"), "utf8");
+    const code = handler
+      .split("\n")
+      .filter((line) => !/^\s*(\*|\/\/|\/\*)/.test(line))
+      .join("\n");
+    expect(code).not.toMatch(/GBP_ENABLED|enabled/);
   });
 
   it("files mode is a 200 that deletes nothing", async () => {
-    const d = deps({ enabled: true, backend: () => "files", store: () => memoryGbpStore() });
+    const d = deps({ backend: () => "files", store: () => memoryGbpStore() });
     const res = await handleGbpPurgeCron(AUTH, d);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "files_backend" });
@@ -91,7 +100,7 @@ describe("gbp purge cron", () => {
 
   it("removes exactly the reviews fetched more than 29 days ago and nulls only the snapshots that old", async () => {
     const { store, fresh, connectionId, oldConnectionId } = await seeded();
-    const res = await handleGbpPurgeCron(AUTH, deps({ enabled: true, store: () => store }));
+    const res = await handleGbpPurgeCron(AUTH, deps({ store: () => store }));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ status: "purged", removed: 2, olderThanDays: REVIEW_CACHE_DAYS });
     expect((await store.reviews(connectionId)).map((r) => r.id).sort()).toEqual(fresh.sort());
@@ -101,22 +110,22 @@ describe("gbp purge cron", () => {
     expect(live).toMatchObject({ snapshotFetchedAt: daysAgo(1), mapsUri: "https://maps.google.com/maps?cid=1", averageRating: 4.5 });
     expect(old).toMatchObject({ snapshotFetchedAt: null, mapsUri: null, newReviewUri: null, averageRating: null, totalReviewCount: null, revokedAt: null });
     // A second run finds nothing more to remove.
-    expect(await runGbpPurge(deps({ enabled: true, store: () => store }))).toEqual({ status: "purged", removed: 0, olderThanDays: REVIEW_CACHE_DAYS });
+    expect(await runGbpPurge(deps({ store: () => store }))).toEqual({ status: "purged", removed: 0, olderThanDays: REVIEW_CACHE_DAYS });
   });
 
   it("postgres mode with no store is a 500 no_store, and a purge that throws is a 500 failed, never a crash", async () => {
-    const none = await handleGbpPurgeCron(AUTH, deps({ enabled: true }));
+    const none = await handleGbpPurgeCron(AUTH, deps());
     expect(none.status).toBe(500);
     expect(await none.json()).toEqual({ status: "no_store" });
     const throwing: GbpStore = { ...memoryGbpStore(), purgeBefore: async () => Promise.reject(new Error("db away")) };
-    const failed = await handleGbpPurgeCron(AUTH, deps({ enabled: true, store: () => throwing }));
+    const failed = await handleGbpPurgeCron(AUTH, deps({ store: () => throwing }));
     expect(failed.status).toBe(500);
     expect(await failed.json()).toEqual({ status: "failed" });
   });
 
   it("the body never carries a tenant, an id or a review", async () => {
     const { store } = await seeded();
-    const text = await (await handleGbpPurgeCron(AUTH, deps({ enabled: true, store: () => store }))).text();
+    const text = await (await handleGbpPurgeCron(AUTH, deps({ store: () => store }))).text();
     expect(text).not.toMatch(new RegExp(SLUG));
     expect(text).not.toMatch(/r1|Dana|locations|[0-9a-f]{8}-/);
   });

@@ -279,6 +279,9 @@ function reviewJson(r: CachedReview) {
 
 const CacheOutcome = z.enum(["cached", "revoked", "no_consent", "not_found"]);
 
+/** PostgREST's answer for a function that is not there: 404 with PGRST202. */
+const missingFunction = (error: unknown): boolean => error instanceof DbError && error.status === 404 && error.code === "PGRST202";
+
 export function postgresGbpStore(h: PgHelpers): GbpStore {
   const { client, run, exec, one, rows, tenantIdFor } = h;
 
@@ -409,7 +412,22 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
 
     revokeConnection: (connectionId, when) =>
       run("gbp.revokeConnection", async () => {
-        await exec("gbp.revokeConnection", client.rpc(GBP_REVOKE_CONNECTION_RPC, { p_connection_id: connectionId, p_at: when.toISOString() }));
+        const op = "gbp.revokeConnection";
+        try {
+          await exec(op, client.rpc(GBP_REVOKE_CONNECTION_RPC, { p_connection_id: connectionId, p_at: when.toISOString() }));
+          return;
+        } catch (error) {
+          if (!missingFunction(error)) throw error;
+        }
+        // Before 0062 is applied (compliance finding 4 on PR #199): the same
+        // two writes, in order, so a disconnect still revokes and drops the
+        // cached Content rather than leaving the row live. Not one
+        // transaction; 0062 is a condition of the flag.
+        await exec(
+          op,
+          client.from(GBP_CONNECTIONS_TABLE).update({ revoked_at: when.toISOString(), snapshot_fetched_at: null, new_review_uri: null, maps_uri: null, average_rating: null, total_review_count: null }).eq("id", connectionId).is("revoked_at", null),
+        );
+        await exec(op, client.from(REVIEWS_TABLE).delete().eq("connection_id", connectionId));
       }),
 
     grant: (row) =>
@@ -503,9 +521,12 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
 
     replaceReviews: (connectionId, reviews) =>
       run("gbp.replaceReviews", async () => {
-        // Dated by the rows themselves; the newest fetch time stands for the write.
-        const when = reviews.reduce((latest, r) => (r.fetchedAt > latest ? r.fetchedAt : latest), reviews[0]?.fetchedAt ?? new Date());
-        await cache("gbp.replaceReviews", connectionId, when, reviews, null);
+        const op = "gbp.replaceReviews";
+        // One fetch, one date: a mixed set would let the newest row's date
+        // extend older Content's life (compliance finding 5 on PR #199, INV-6).
+        const when = reviews[0]?.fetchedAt ?? new Date();
+        if (reviews.some((r) => r.fetchedAt.getTime() !== when.getTime())) throw new DbError("invalid_request", op, {}, "Every cached review of one write carries the same fetch time.");
+        await cache(op, connectionId, when, reviews, null);
       }),
 
     reviews: (connectionId) =>

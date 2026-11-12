@@ -1,5 +1,4 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
-import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { purgeExpired, REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
@@ -19,8 +18,10 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * unset refuses everything with the shared 404, and the body is a status word
  * and a count, never a tenant, an id or a review.
  *
- * While `GBP_ENABLED` is false the run answers `disabled` (200) and builds no
- * store: nothing can have been cached. Files mode is a 200 that deletes
+ * NOT behind `GBP_ENABLED`, by the compliance officer's finding 1 on this
+ * PR (INV-6): a flag turned on and later off would otherwise leave Content
+ * past 30 days with no alert. Deleting nothing costs nothing, and the purge
+ * can never cache Content or act at Google. Files mode is a 200 that deletes
  * nothing. In postgres mode with no store (the `Db` is not the adapter) the
  * purge cannot run and the run answers 500 `no_store`; a thrown purge is 500
  * `failed`. Either 500 reaches ops through `withCronAlert` on the route, which
@@ -30,7 +31,6 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 const NO_STORE = { "cache-control": "no-store, private" } as const;
 
 export type GbpPurgeOutcome =
-  | { readonly status: "disabled" }
   | { readonly status: "files_backend" }
   | { readonly status: "no_store" }
   | { readonly status: "purged"; readonly removed: number; readonly olderThanDays: number }
@@ -38,8 +38,6 @@ export type GbpPurgeOutcome =
 
 export interface GbpPurgeRouteDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** Tests only: the flag in code is false. */
-  readonly enabled?: boolean;
   readonly backend: () => DataBackend;
   readonly store: () => GbpStore | null;
   readonly now: () => Date;
@@ -50,7 +48,6 @@ export function defaultGbpPurgeRouteDeps(): GbpPurgeRouteDeps {
 }
 
 export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutcome> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
   if (deps.backend() !== "postgres") return { status: "files_backend" };
   const store = deps.store();
   if (!store) return { status: "no_store" };
@@ -75,6 +72,6 @@ export async function handleGbpPurgeCron(authorization: string | null, deps: Gbp
   } catch {
     outcome = { status: "failed" };
   }
-  const ok = outcome.status === "disabled" || outcome.status === "files_backend" || outcome.status === "purged";
+  const ok = outcome.status === "files_backend" || outcome.status === "purged";
   return Response.json(outcome, { status: ok ? 200 : 500, headers: NO_STORE });
 }

@@ -10,9 +10,12 @@
  *
  * Flipping it is Brendan's call, after: Google grants Business Profile API
  * access to the Cloud project (case 5-3458000042388), the OAuth consent screen
- * is verified for business.manage, migrations 0046 and 0051 are approved and applied, the
- * compliance officer rules on the consent wording and the change notice, and
- * the /account manager steps and the /ops view are screenshot-proven and approved.
+ * is verified for business.manage, migrations 0046, 0051 and 0062 are approved and
+ * applied (0062 holds the store's transactions; a disconnect before it is
+ * applied falls back to two writes), the compliance officer rules on the
+ * consent wording and the change notice, the removal retry and the poller
+ * have a scheduled route (compliance finding 3 on PR #199), and the /account
+ * manager steps and the /ops view are screenshot-proven and approved.
  *
  * `as boolean` keeps both branches type-checked while the value is false.
  */
