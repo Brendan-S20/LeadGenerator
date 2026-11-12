@@ -17,11 +17,11 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { OPS_CSS } from "@/app/control/ops/_components/ops-surface";
-import { OPS_NAV } from "@/app/control/ops/_components/ops-nav";
+import { OpsShell } from "@/app/control/ops/_components/shell";
 import { DASHBOARD_CSS, KpiTiles } from "@/app/control/ops/_components/dashboard-sections";
 import { bucketCounts, PROSPECTS_CSS, ProspectsTable, StatusFilter, type ProspectListRow } from "@/app/control/ops/prospects/prospects-table";
 import { TableRegion } from "@/app/control/ops/_components/table-region";
@@ -97,26 +97,14 @@ function prospect(seed: Seed): ProspectRow {
 }
 
 function shell(body: React.ReactNode): string {
+  // Issue #169: the six-destination shell, Home active, the lockup inlined so a file:// page can draw it.
   return renderToStaticMarkup(
-    <div className="ops">
-      <div className="ops-bar">
-        <nav aria-label="Back house">
-          <ul className="ops-nav">
-            {OPS_NAV.map((item) => (
-              <li key={item.href}>
-                <a href={item.href}>{item.label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <form className="ops-signout">
-          <button type="button">Sign out</button>
-        </form>
-      </div>
+    <OpsShell active="home" logoSrc={LOGO_DATA_URI}>
       {body}
-    </div>,
+    </OpsShell>,
   );
 }
+const LOGO_DATA_URI = `data:image/webp;base64,${readFileSync(join(process.cwd(), "public/brand/customerready-lockup.webp")).toString("base64")}`;
 
 function doc(title: string, css: string, bodyHtml: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${PRODUCT_SURFACE_CSS}${OPS_CSS}${css}</style></head><body class="np">${bodyHtml}</body></html>`;

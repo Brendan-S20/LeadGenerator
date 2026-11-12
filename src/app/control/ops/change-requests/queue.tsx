@@ -4,6 +4,7 @@ import type { OpsChangeRequestRow, OpsDoneChangeRequestRow } from "@/app/_lib/op
 import type { FactEditRow } from "@/lib/providers/db/types";
 import { FIELD_LABELS } from "@/app/_lib/ops/fact-edit";
 import type { FactEditField } from "@/lib/providers/db/fact-edits";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
@@ -53,12 +54,16 @@ export function ChangeRequestQueue({
   return (
     <main>
       <style>{CSS}</style>
-      <div className="ops-head">
-        <h1>Change requests</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {rows.length} open, {late} late
-        </span>
-      </div>
+      <PageHead
+        current="/ops/work"
+        title="Change requests"
+        purpose="Owner-submitted site changes with a due date each, soonest first. Make the change, then mark it done."
+        aside={
+          <span className="ops-note">
+            {rows.length} open, {late} late
+          </span>
+        }
+      />
       <p className="ops-note change-ops-summary">
         Owner-submitted site changes, soonest due first. Due dates count business days from the received date, skipping
         Saturday and Sunday: Foundation 5, Growth 3, Command 2. This view sends no email.

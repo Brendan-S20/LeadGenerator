@@ -3,6 +3,7 @@ import { CONNECT_STATUS_LABEL } from "@/app/_lib/shop/copy";
 import type { OpsConnectView } from "@/app/_lib/shop/views";
 import { CONNECT_STATUSES } from "@/lib/providers/db/stripe-connect";
 import { TableRegion } from "../_components/table-region";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /**
  * /ops: connected Stripe accounts (issue #174). Read only, and pure so a test
@@ -23,9 +24,7 @@ export function ShopConnectOps({ view }: { view: OpsConnectView }): ReactElement
   return (
     <main className="shop-ops">
       <style>{CSS}</style>
-      <div className="ops-head">
-        <h1>Stripe Connect accounts</h1>
-      </div>
+      <PageHead current="/ops/shop" title="Stripe Connect accounts" purpose="Connected Stripe accounts behind the shop, by status." />
       {view.kind === "off" ? (
         <p className="ops-note">Off. SHOP_ENABLED is not true, so nothing here is read and no owner sees a Connect button.</p>
       ) : view.kind === "unavailable" ? (

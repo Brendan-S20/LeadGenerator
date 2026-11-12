@@ -135,7 +135,7 @@ function SiteStatusTiles({ view }: { view: DashboardView }) {
         sub={
           <>
             {"Public and unpaid, with the unreviewed notice; the business has not reviewed it. "}
-            <a href="/ops/prospects?status=outreach">List outreach sites</a>
+            <a href="/ops/businesses?status=outreach">List outreach sites</a>
           </>
         }
       />
@@ -145,7 +145,7 @@ function SiteStatusTiles({ view }: { view: DashboardView }) {
         sub={
           <>
             {`A paid plan serves each one. ${s ? `${s.privateDraft} private drafts.` : ""}${unreadNote} `}
-            <a href="/ops/prospects?status=customer_live">List customer sites</a>
+            <a href="/ops/businesses?status=customer_live">List customer sites</a>
           </>
         }
       />
@@ -155,7 +155,7 @@ function SiteStatusTiles({ view }: { view: DashboardView }) {
         sub={
           <>
             {"Paused, canceled, closed, or a publish that did not finish. "}
-            <a href="/ops/prospects?status=offline">List offline sites</a>
+            <a href="/ops/businesses?status=offline">List offline sites</a>
           </>
         }
       />
@@ -165,7 +165,7 @@ function SiteStatusTiles({ view }: { view: DashboardView }) {
         sub={
           <>
             {s?.domains ? `${s.domains.verified} verified. ` : s?.domainsUnread ? "The domain read failed. " : "Domains need the postgres backend. "}
-            <a href="/ops/domains">Open domains</a>
+            <a href="/ops/businesses/domains">Open domains</a>
           </>
         }
       />
