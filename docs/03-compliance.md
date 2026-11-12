@@ -2556,7 +2556,7 @@ it stands until counsel says otherwise.
 
 **Compliance officer review 2026-11-10 (PR for #12): PASS WITH CONDITIONS as a dark draft.** Fixes A (a keypress allows no reply) and B (STOP and START recorded before any other write, whatever the line state) landed with tests. Recommended, for Brendan: quiet hours start at 8 PM rather than 9 PM (Florida's FTSA uses 8 PM). Adopted: Brendan, Nov 10 2026 9:50 AM ET, now S6. Before the flip: Twilio's opt-out handling on each Messaging Service set to the approved wording with TwiML keyword answers removed, or proof the two do not both answer; an INV-1 amendment adding a non-Google consent class for the owner's registration and sending authority; the 24 hour text-back limit read by a direct query on the caller's number; Brendan's own journal line approving this amendment (the plan was relayed by Helm).
 
-**Outstanding before S1 can be met:** the consent prompt, the keyword answers and the text-back footer are drafts (`SMS_COPY_STATUS = draft_pending_legal`) awaiting this office's ruling; the Privacy and Terms SMS terms are on main from #155 (Terms section 14, Privacy "Texts and calls") and still say texts are "not available yet", which changes in the flip commit; the owner notices are recorded and not yet emailed (INV-8's closed template union needs its own reviewed change).
+**Outstanding before S1 can be met:** the consent prompt, the keyword answers and the text-back footer are drafts (`SMS_COPY_STATUS = draft_pending_legal`) awaiting this office's ruling; the Privacy and Terms SMS terms are on main from #155 (Terms section 14, Privacy "Texts and calls"), and their "not available yet" lines came out before the A2P brand submit (issue #12 follow-up 1, below); the owner notices are recorded and not yet emailed (INV-8's closed template union needs its own reviewed change).
 
 ## INV-8: Transactional and cold email never share infrastructure
 
@@ -7221,6 +7221,15 @@ verification applications go in. The terms publish and pass counsel before `BILL
   wires it. "We don't sell personal information" and "no advertising or analytics trackers" are
   allowed because INV-30 makes them true. They are withdrawn in the same commit as anything that makes
   them false.
+  - **PV4 exception, Twilio (issue #12 follow-up 1).** Brendan, Nov 11 2026 (relayed by Helm): "Fix
+    the Privacy/Terms wording before submitting the CR A2P brand". The carriers read the privacy page
+    at brand and campaign review and can reject one that says the texting program is not running
+    (error 30932), so the Twilio row is listed with no launch qualifier before texting is wired live.
+    Conditions: Twilio receives no personal data of account holders or their
+    customers from us until `SMS_TEXT_BACK_LIVE` or
+    `GROWTH_SMS_ALERTS_LIVE` is flipped in a reviewed commit (S1, S2); the row comes out in the commit that drops
+    texting from the roadmap; and no other processor gets this exception. Pending Brendan's own
+    approval on the PR (label needs-brendan), since this is legal text.
 - **PV5, cookies.** Each cookie by purpose: the account session, the preview access cookie, the
   confirm-place cookie, and the staff sign-in cookies grouped as such. All first-party, host-only and
   needed for the feature. No third-party cookies. A new cookie is added to the page in the commit that
