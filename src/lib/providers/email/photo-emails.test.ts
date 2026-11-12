@@ -5,7 +5,9 @@
  * the file it writes read back off disk. This is the evidence the INV-14
  * ruling's U2 (the reply-to is the watched inbox) and U7 (spec 9.7's
  * recommended link email is the one sent) ask for at the provider boundary.
- * Whether the app's REAL_OWNER_LINK_CONDITIONS flip is the platform's call.
+ * The app's REAL_OWNER_LINK_CONDITIONS flip (issue #66) rests on this, on
+ * `src/app/_lib/photos/proof.test.ts` (the live SMTP adapter's real Reply-To
+ * header) and on the delivered proof email's headers posted on #66.
  */
 
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
