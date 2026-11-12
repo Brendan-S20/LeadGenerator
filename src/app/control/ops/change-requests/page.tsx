@@ -1,17 +1,9 @@
+import { redirect } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
-import { opsCsrfToken } from "@/app/_lib/ops/csrf";
-import { listOpenChangeRequests, listRecentDoneChangeRequests } from "@/app/_lib/ops/change-requests";
-import { ChangeRequestQueue } from "./queue";
+import { movedTo } from "@/app/control/ops/_components/ops-nav";
 
-export default async function OpsChangeRequestsPage() {
+/** `/ops/change-requests` moved under its destination (issue #169, ADR-0057). The query string rides along. */
+export default async function MovedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireOperator();
-  const [rows, done, write, cookie] = await Promise.all([
-    listOpenChangeRequests(),
-    listRecentDoneChangeRequests(),
-    currentWriteSession(),
-    opsSessionCookieValue(),
-  ]);
-  const csrf = write && cookie ? opsCsrfToken(cookie) : null;
-  return <ChangeRequestQueue rows={rows} done={done} write={Boolean(write)} csrf={csrf} />;
+  redirect(movedTo("/ops/change-requests", await searchParams));
 }

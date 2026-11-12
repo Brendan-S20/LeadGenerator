@@ -227,7 +227,7 @@ export function attentionView(row: StockTakedownAttentionRow): StockTakedownAtte
     primary: row.slug ?? photo,
     secondary,
     at: row.at,
-    href: row.slug ? `/ops/prospects/${row.slug}` : "/ops/stock",
+    href: row.slug ? `/ops/prospects/${row.slug}` : "/ops/media",
     cli: remedy(row),
   };
 }

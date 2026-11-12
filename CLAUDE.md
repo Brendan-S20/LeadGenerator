@@ -143,6 +143,11 @@ funnel, screenshot-proven at 390 and 1280. The competitive landscape is research
 graded (docs/research/competitive-landscape.md, buyer-side-competition.md, competitive-pricing.md);
 its standing rulings, including the banned Hibu twelve-month claim and the two-sentence export
 rule, are in `.claude/hive/STATE.md` and bind all customer-facing copy.
+The operator console has one status model (#168, ADR in `src/app/_lib/status/model.ts`) and, from
+#169, a shared shell with six destinations (Home, Requests, Businesses, Work queue, Media, Settings;
+ADR-0057) and a Home that leads with today's actions; every old `/ops` path redirects. Phases 3 to 5
+of #167 (the Requests inbox and business record, the work queue and media review, the subscriber
+portal) are not yet built.
 
 The critical path item remains Brendan submitting the Google Business Profile API access
 application, which has a multi-week approval latency and blocks all of Phase 3.
