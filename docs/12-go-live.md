@@ -133,12 +133,25 @@ provider and its own domain (INV-8, ADR-0042).
 Before the switch is set to `resend` in Production, all of these are needed, each its own card: the
 `customerready.app` sending domain added and verified in Resend (SPF, DKIM, a return-path on the
 product domain), open and click tracking left off on that domain, a key scoped to sending on that
-domain only, inbox placement checked at an outside Gmail and an outside Outlook address, and the
-Privacy subprocessor rows (Resend sends our account email, Google hosts the support mailbox) live.
-Until then this section is the live path. Rolling back is setting the switch to `smtp`; keep the
-`NORTHLIGHT_SMTP_*` values below in place for at least one release after the cutover. Every send,
-through either adapter, goes From `CustomerReady <hello@customerready.app>` with Reply-To
-`support@customerready.app`, except the internal ops alert, which has no Reply-To.
+domain only, inbox placement checked at an outside Gmail and an outside Outlook address, Brendan's
+approval of the Privacy rows, and the quote form notice (P10, "Google Workspace sends the email")
+re-worded and approved for the same deploy. Until then this section is the live path. Rolling back
+is setting the switch to `smtp`; keep the `NORTHLIGHT_SMTP_*` values below in place for at least
+one release after the cutover.
+
+/privacy changes on the same deploy as the switch, never ahead of it: the subprocessor table keys
+on `resend_live` (`src/app/control/_components/legal.tsx`), which is true only when the selector
+would really send through Resend. With it off the page says Google sends our email; with it on, it
+says Resend sends our account email and Google hosts the support mailbox. The page is static, and
+a Vercel env change needs a redeploy, so the two move together. The page's effective date is a
+literal in `docs/legal/privacy.md`: change it in the flip card's own commit, since the page says
+the date changes when the page does.
+
+Under `resend`, From is pinned in code to `CustomerReady <hello@customerready.app>` and every
+support Reply-To to `support@customerready.app`; if `NORTHLIGHT_SMTP_FROM` or `NORTHLIGHT_REPLY_TO`
+is set to any other address, there is no sender at all and the ops service health row says which
+variable. The internal ops alert has no Reply-To; a quote request replies to the requester when
+one gave an email. Under `smtp`, the From address is still `NORTHLIGHT_SMTP_FROM`, unchanged.
 
 Workspace stays the mailbox host either way: mail to `support@` and `hello@` lands here.
 
