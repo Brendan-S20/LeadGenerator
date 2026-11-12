@@ -271,7 +271,7 @@ describe("needs-attention, sprint ff wave 3: lifecycle and rebuild notices owed,
     });
     const life = view.needsAttention.lifecycle;
     expect(life?.modeled).toBe(true);
-    expect(life?.rows).toMatchObject([{ slug: "a-ready", secondary: "pause notice owed (send_failed)", href: "/ops/subscriptions" }]);
+    expect(life?.rows).toMatchObject([{ slug: "a-ready", secondary: "pause notice owed (send_failed)", href: "/ops/businesses/subscriptions" }]);
     const rebuilt = view.needsAttention.rebuiltNotices?.rows ?? [];
     expect(rebuilt.map((r) => r.slug)).toEqual(["b-failed", "a-ready"]);
     expect(rebuilt[1]).toMatchObject({ href: "/ops/generation/confirm?action=resend_notice&slug=a-ready", hrefLabel: "re-send" });

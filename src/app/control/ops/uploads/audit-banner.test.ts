@@ -42,10 +42,10 @@ vi.mock("@/app/_lib/ops/stock", () => ({
   loadStockLibraryForOps: () => Promise.resolve({ state: "files", providerLink: { url: "https://www.pexels.com", label: "Photos provided by Pexels" } }),
 }));
 
-import OpsStockPage from "../stock/page";
+import OpsStockPage from "../media/page";
 import { BYTES_KEPT_BANNER, BYTES_REMOVED_BANNER, BYTES_RETRY_LINE } from "../stock/banners";
 import { APPROVE_BANNER, AUDIT_FAILED_BANNER, WITHDRAW_BANNER } from "./banners";
-import OpsUploadsPage from "./page";
+import OpsUploadsPage from "../media/uploads/page";
 
 const TOKEN = "e".repeat(OPS_TOKEN_MIN_LENGTH);
 let savedToken: string | undefined;

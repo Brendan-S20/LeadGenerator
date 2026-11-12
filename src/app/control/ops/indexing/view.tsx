@@ -4,6 +4,7 @@ import { opsSiteHref } from "@/app/_lib/ops/site-view";
 import type { WriteControlsContext } from "../prospects/[slug]/generation-controls";
 import { TableRegion } from "../_components/table-region";
 import { REVOKE_MANUAL_STEPS } from "./copy";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /**
  * Issue #41, ADR-0055: Brendan's index approval screens. The list is every
@@ -49,12 +50,12 @@ export function approvalWord(row: Pick<IndexingListRow, "approval">): string {
 export function IndexingList({ rows, unread }: { rows: readonly IndexingListRow[]; unread: boolean }) {
   return (
     <main>
-      <div className="ops-head">
-        <h1>Indexing</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {rows.filter((r) => r.approval.approvedAt !== null).length} approved
-        </span>
-      </div>
+      <PageHead
+        current="/ops/indexing"
+        title="Indexing"
+        purpose="Which published sites may be indexed. Brendan approves one site at a time; everything else stays noindex."
+        aside={<span className="ops-note">{rows.filter((r) => r.approval.approvedAt !== null).length} approved</span>}
+      />
       <p className="ops-note">
         A published site sends index, follow only after Brendan approves it here, one site at a time. Everything else is noindex. A
         prospect (unclaimed) site also waits on PROSPECT_SITES_PUBLIC.
