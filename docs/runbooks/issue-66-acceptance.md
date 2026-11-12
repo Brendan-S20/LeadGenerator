@@ -6,8 +6,9 @@ or touches production is a person's act.
 What it closes on #66 (Product, comment 6808794550):
 
 1. U2 and U7: one really delivered photo-link email whose Reply-To is the watched inbox
-   (`support@customerready.app`), with its headers posted. Then the flip commit
-   (`photos: flip U2 and U7 ...`) may merge.
+   (`support@customerready.app`), with its headers posted. Then a separate PR flips
+   `u2WatchedReplyTo` and `u7RecommendedLinkEmail` in `src/app/_lib/photos/copy.ts`, citing them
+   (the flip drafted in #202 was reverted there to wait for this).
 2. The signed-in Growth acceptance run: 2 before/after pairs from a phone, both on the site with
    captions and alt text, 1 removed and gone on the next request.
 3. A live Foundation check: no multi-pair gallery on a Foundation site.
@@ -35,6 +36,9 @@ The proof command refuses any tenant whose slug does not start with `cr-test-`
 ---
 
 ## (a) The proof send: Gmail and Outlook
+
+Order: if #204 (the From display name) is still open, run this after it merges and its change is
+merged into the branch you run from, so the posted headers show the From that production sends.
 
 Run on your own machine, from the repo at the PR's head, with the production values in
 `.env.local` (never paste them anywhere, never commit them). The command reads `DATA_BACKEND`,
@@ -137,6 +141,6 @@ Screenshot the site's photo area at both widths, and `/account` for the Foundati
 ## After all three
 
 - Product reads the three posts and comments on the PR.
-- The flip commit merges only after (a) is posted. If Brendan asks, drop that commit from the PR
-  instead and land it later.
+- The U2/U7 flip is its own PR, opened only after (a) is posted and Product has read it. #202's
+  reverted flip commit (`aa90c69`) shows the change and its before and after shots.
 - Legal sign-off on the Terms item listed in the PR body happens before the flip merges.
