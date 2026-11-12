@@ -7,7 +7,7 @@ import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } fro
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
 import type { SocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
-import { unapproved, type PostDeps } from "./posts";
+import { postsConsentLive, unapproved, type PostDeps } from "./posts";
 import { socialPostingLive } from "./flag";
 
 /**
@@ -150,6 +150,13 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
       await deps.posts.finishJob(job.id, { status: "done" });
       return "skipped";
     }
+  }
+  // The posts grant must be on the current wording version (compliance N1 on PR #189): after a
+  // wording bump, a grant on older words posts nothing, owner-approved or auto.
+  if (!(await postsConsentLive(post.tenantSlug, deps))) {
+    await deps.posts.save({ ...post, status: "failed", failure: "no_consent", failedAt: now, updatedAt: now });
+    await deps.posts.finishJob(job.id, { status: "failed", error: "no_consent" });
+    return "failed";
   }
   const record = await deps.record(post.tenantSlug);
   let claimed: SocialPost;

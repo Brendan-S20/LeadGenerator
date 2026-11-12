@@ -125,3 +125,33 @@ join #185's one sitemap beside the shop's. The interim stand-ins are gone: the l
 `outreachDecorator`, the old `sitemapResponse`, and the use of `PUBLIC_SITES_INDEXABLE`. Tested on an
 approved site: index, the canonical on the served host, and the sitemap listing.
 
+
+## Compliance re-check, 2026-11-12 (rule 6, PR #189)
+The compliance officer re-checked M1 to M3 at ed0917f: **M1-M3 CLEARED. Compliance no longer
+blocks merging while SOCIAL_POSTING_LIVE is off.** Evidence: M1 at posts.ts (`owner_only`),
+social-posts.ts (the memory store throws) and 0060 `social_posting_mode_changes_auto_by_owner`;
+M2 at `returnAutoApprovals` and the publisher's gate, which is the only way back to the job for
+retries, stuck sweeps and owner retries alike; M3 at `ownerAllowPosting` (`copy_not_approved`,
+production never sets `allowDraftCopy`). The officer ran the vitest suites (52/52) and
+`scripts/social-posts-scratch-proof.sh` (36/36).
+
+**Tenant isolation:** the scratch-Postgres proof satisfies the requirement for this merge. Every
+migration up to 0060 runs on a throwaway local Postgres 16 cluster. It shows that anon and
+authenticated are refused on all four tables, that a stray grant still shows an owner 0 rows (RLS
+with no policy), that the schema's approval rules hold, and that DOWN restores the schema exactly.
+The run is now 37/37 with the N3 check.
+
+New items from the re-check:
+- **N1, fixed here:** the publisher now checks the wording version (`postsConsentLive`) before
+  each post. A grant on older words posts nothing and fails the post as `no_consent`. Tested.
+- **N3, fixed here:** in 0060 the setting's foreign key is now `(mode_change_id, tenant_id, mode)`
+  to `(id, tenant_id, to_mode)`, so auto can only point at a switch that turned auto on, and only
+  an owner can make that switch. Checked in the scratch proof.
+- **N2, flip blocker:** a switch to approve-first that lands between the publisher's mode check
+  and the send. The postgres adapter must read the mode in the same transaction or lock as the
+  claim.
+- **Flip blocker:** a tenant isolation test for the postgres adapters through the application's
+  own service-role path. It must land before 0060 is applied.
+
+Flip blockers still open: F2, the rest of F4, F7, F8, F9, N2, and the adapter isolation test.
+`POSTS_CONSENT_STATUS` stays a draft until this office approves the wording in the flip commit.

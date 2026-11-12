@@ -416,3 +416,19 @@ describe("no stuck posts, no double posts (Product's review on PR #189)", () => 
   });
 });
 
+describe("compliance N1 on PR #189: the job checks the wording version", () => {
+  it("a grant on older words posts nothing, owner-approved or not, and fails the post as no_consent", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: fb!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    // The wording moves on: only a grant on older words is left.
+    await h.gbp.revokeGrants(SLUG, ["posts"], h.now());
+    await h.gbp.grant({ tenantSlug: SLUG, class: "posts", grantedBy: OWNER, grantedAt: h.now(), method: "portal_toggle", evidence: "posts v0: older words" });
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ failed: 1, published: 0 });
+    expect((await h.posts.get(SLUG, fb!.id))!).toMatchObject({ status: "failed", failure: "no_consent" });
+    expect(h.meta.posts).toEqual([]);
+    expect(h.meta.calls.filter((c) => c.startsWith("publish"))).toEqual([]);
+  });
+});
+

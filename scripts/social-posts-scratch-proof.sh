@@ -179,6 +179,9 @@ refused "a switch must change the mode" "social_posting_mode_changes_moves" \
   "$SR insert into social_posting_mode_changes (tenant_id, from_mode, to_mode, changed_by, changed_by_kind) select id, 'approve', 'approve', 'acct', 'owner' from tenants where slug = 'alpha-plumbing';"
 refused "a setting cannot point at another tenant's switch" "violates foreign key" \
   "$SR insert into social_posting_settings (tenant_id, mode, mode_change_id) select id, 'auto', 'c0000000-0000-4000-8000-0000000000a1' from tenants where slug = 'bravo-plumbing';"
+"${PSQL[@]}" "${DB[@]}" -c "$SR insert into social_posting_mode_changes (id, tenant_id, from_mode, to_mode, changed_by, changed_by_kind) select 'c0000000-0000-4000-8000-0000000000b2', id, 'auto', 'approve', 'op_8', 'operator' from tenants where slug = 'bravo-plumbing';" >/dev/null
+refused "auto cannot point at a switch that turned auto off (N3)" "violates foreign key" \
+  "$SR insert into social_posting_settings (tenant_id, mode, mode_change_id) select id, 'auto', 'c0000000-0000-4000-8000-0000000000b2' from tenants where slug = 'bravo-plumbing';"
 refused "no approved post without a whole approval" "social_posts_approved_carries_approval" \
   "$SR update social_posts set status = 'approved' where id = 'b0000000-0000-4000-8000-0000000000a1';"
 refused "no half approval" "social_posts_approval_whole" \

@@ -84,7 +84,9 @@ create table social_posting_mode_changes (
   constraint social_posting_mode_changes_moves check (from_mode <> to_mode),
   -- Only the business's owner may turn auto-post on; an operator may only turn it off (compliance M1, PR #189).
   constraint social_posting_mode_changes_auto_by_owner check (to_mode = 'approve' or changed_by_kind = 'owner'),
-  constraint social_posting_mode_changes_id_tenant unique (id, tenant_id)
+  constraint social_posting_mode_changes_id_tenant unique (id, tenant_id),
+  -- The setting names its switch and that switch's result together (compliance N3, PR #189).
+  constraint social_posting_mode_changes_id_tenant_mode unique (id, tenant_id, to_mode)
 );
 
 create index social_posting_mode_changes_tenant_idx on social_posting_mode_changes (tenant_id, changed_at desc);
@@ -98,7 +100,9 @@ create table social_posting_settings (
   mode_change_id    uuid,
   known_services    text[],
   updated_at        timestamptz not null default now(),
-  constraint social_posting_settings_change_fkey foreign key (mode_change_id, tenant_id) references social_posting_mode_changes (id, tenant_id),
+  -- The mode is the result of the switch it names: auto can only point at a switch to auto,
+  -- which only an owner may make (social_posting_mode_changes_auto_by_owner).
+  constraint social_posting_settings_change_fkey foreign key (mode_change_id, tenant_id, mode) references social_posting_mode_changes (id, tenant_id, to_mode),
   -- Auto-post is only ever on because a recorded switch turned it on.
   constraint social_posting_settings_auto_recorded check (mode = 'approve' or mode_change_id is not null)
 );
