@@ -4,6 +4,7 @@ import type { CallRow, CallTrackingStore, CallerIdMode, RecordingGrant, Tracking
 import { CALLER_ID_MODES } from "@/lib/providers/db/call-tracking";
 import { toE164, type TelephonyProvider } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE, recordingConsentStatement } from "./copy";
+import { CALL_TRACKING_LIVE } from "./flag";
 import { callTrackingAllows, trackingNumberAllows } from "./gate";
 import { filterCalls, type CallFilter } from "./log";
 import { WEBHOOK_PATH } from "./wiring";
@@ -172,8 +173,15 @@ export async function turnRecordingOn(
   }
 }
 
-/** Recording off works whatever the plan or flag: an owner can always stop recording. */
+/**
+ * Recording off works whatever the plan, so a downgraded or canceled owner can
+ * always stop recording. It refuses while CALL_TRACKING_LIVE is false, like
+ * every other owner action (issue #166): with the flag off the voice webhook
+ * answers 404, so no call is put through or recorded, and the store is not
+ * touched. Once the flag is on, the off switch is available on any plan.
+ */
 export async function turnRecordingOff(slug: string, input: { readonly by: string }, deps: OwnerDeps): Promise<OwnerCallOutcome> {
+  if (!(deps.live ?? CALL_TRACKING_LIVE)) return "off";
   try {
     const number = await deps.store.activeNumber(slug, "site");
     if (!number || !number.recordingEnabled) return "recording_off";
