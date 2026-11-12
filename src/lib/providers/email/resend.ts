@@ -42,7 +42,8 @@ import type { TransactionalEmail } from "../types";
 import { EmailError, type EmailErrorKind } from "./errors";
 import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
 import { SMTP_FROM_ENV, transactionalMailOf, type SmtpMail } from "./smtp";
-import { isSingleAddress, TRANSACTIONAL_FROM_ADDRESS, type EmailMessage } from "./templates";
+import { SUPPORT_INBOX } from "./support-inbox";
+import { TRANSACTIONAL_FROM_ADDRESS, WATCHED_REPLY_TO_ENV, type EmailMessage } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const RESEND_API_KEY_ENV = "RESEND_API_KEY";
@@ -54,16 +55,22 @@ const RESEND_KEY_SHAPE = /^re_[A-Za-z0-9_-]{8,}$/;
 export interface ResendConfig {
   /** Held in the adapter closure only; never logged, never in an error. */
   readonly apiKey: string;
-  /** The from-address: `NORTHLIGHT_SMTP_FROM` when set, else `TRANSACTIONAL_FROM_ADDRESS`. */
-  readonly from: string;
+  /** Always `TRANSACTIONAL_FROM_ADDRESS` (hello@customerready.app). Pinned in code; no env chooses it. */
+  readonly from: typeof TRANSACTIONAL_FROM_ADDRESS;
 }
 
 /**
  * The result of reading the Resend configuration:
  *   absent    `RESEND_API_KEY` is unset or blank.
- *   invalid   the key is not shaped like a Resend key, or `NORTHLIGHT_SMTP_FROM`
- *             is set but is not one plain address.
- *   complete  usable.
+ *   invalid   the key is not shaped like a Resend key; or `NORTHLIGHT_SMTP_FROM`
+ *             is set to anything but hello@customerready.app; or
+ *             `NORTHLIGHT_REPLY_TO` is set to anything but the support inbox.
+ *             Those two are left set for the SMTP rollback, and stored as
+ *             sensitive values nobody can read back, so the Resend path
+ *             refuses a value that disagrees with the pinned one instead of
+ *             trusting it (CR Product's gate on PR #204). Nothing sends.
+ *   complete  usable. From is always `TRANSACTIONAL_FROM_ADDRESS`, and every
+ *             support Reply-To is `SUPPORT_INBOX`, both pinned in code.
  * Pure and throw-free, like `readSmtpConfig`.
  */
 export type ResendConfigResult =
@@ -77,9 +84,15 @@ export function readResendConfig(env: EmailEnv = process.env): ResendConfigResul
   const apiKey = env[RESEND_API_KEY_ENV]?.trim() ?? "";
   if (apiKey === "") return { status: "absent" };
   if (!RESEND_KEY_SHAPE.test(apiKey)) return { status: "invalid", reason: `${RESEND_API_KEY_ENV} is not shaped like a Resend API key` };
-  const from = env[SMTP_FROM_ENV]?.trim() ?? "";
-  if (from !== "" && !isSingleAddress(from)) return { status: "invalid", reason: `${SMTP_FROM_ENV} is not one plain email address` };
-  return { status: "complete", config: { apiKey, from: from === "" ? TRANSACTIONAL_FROM_ADDRESS : from } };
+  const from = env[SMTP_FROM_ENV]?.trim().toLowerCase() ?? "";
+  if (from !== "" && from !== TRANSACTIONAL_FROM_ADDRESS) {
+    return { status: "invalid", reason: `${SMTP_FROM_ENV} is set to something other than the pinned From, ${TRANSACTIONAL_FROM_ADDRESS}` };
+  }
+  const replyTo = env[WATCHED_REPLY_TO_ENV]?.trim().toLowerCase() ?? "";
+  if (replyTo !== "" && replyTo !== SUPPORT_INBOX) {
+    return { status: "invalid", reason: `${WATCHED_REPLY_TO_ENV} is set to something other than the pinned Reply-To, ${SUPPORT_INBOX}` };
+  }
+  return { status: "complete", config: { apiKey, from: TRANSACTIONAL_FROM_ADDRESS } };
 }
 
 /**
@@ -188,6 +201,15 @@ function messageForKind(kind: EmailErrorKind, status: number | null): string {
   }
 }
 
+/** Why this wire mail breaks the pinned From or Reply-To, or null. Never quotes a value. */
+export function pinnedHeaderProblemOf(message: EmailMessage, mail: SmtpMail): string | null {
+  if (mail.from.address.toLowerCase() !== TRANSACTIONAL_FROM_ADDRESS) return `The ${message.template} email must go from ${TRANSACTIONAL_FROM_ADDRESS}.`;
+  if (mail.replyTo !== undefined && message.template !== "lead_received" && mail.replyTo.toLowerCase() !== SUPPORT_INBOX) {
+    return `The ${message.template} email must reply to ${SUPPORT_INBOX}.`;
+  }
+  return null;
+}
+
 export function resendTransactionalEmailProvider(options: ResendEmailOptions): TransactionalEmail {
   const { config } = options;
   const log = options.logger ?? defaultEmailLogger;
@@ -240,7 +262,16 @@ export function resendTransactionalEmailProvider(options: ResendEmailOptions): T
         throw new EmailError(problem.kind, problem.message);
       }
 
-      const body = JSON.stringify(resendBodyOf(transactionalMailOf(message, config.from)));
+      // Pinned headers, checked on the wire mail itself: From is hello@, and a
+      // Reply-To is the support inbox, except a quote request's, which is the
+      // requester's own address (LF3, already held to exactly that above).
+      const mail = transactionalMailOf(message, TRANSACTIONAL_FROM_ADDRESS);
+      const pinProblem = pinnedHeaderProblemOf(message, mail);
+      if (pinProblem) {
+        log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "failed", errorKind: "invalid_request" });
+        throw new EmailError("invalid_request", pinProblem);
+      }
+      const body = JSON.stringify(resendBodyOf(mail));
       const idempotencyKey = nextKey();
 
       for (let attempt = 1; ; attempt += 1) {

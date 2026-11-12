@@ -39,10 +39,10 @@ describe("buildReceiptMessage", () => {
     if (!built.ok) return;
     const { message } = built;
     expect(message.to).toBe("owner@example.com");
-    // NORTHLIGHT_REPLY_TO unset: the support inbox itself; set: the watched inbox.
     expect(message.replyTo).toBe(CONTACT_INBOX);
+    // Pinned: the support inbox whatever NORTHLIGHT_REPLY_TO says.
     const watched = await buildReceiptMessage(active(), { origin: "http://localhost:3000", siteLink, now: NOW, env: { NORTHLIGHT_REPLY_TO: "help@customerready.example" } });
-    expect(watched.ok && watched.message.replyTo).toBe("help@customerready.example");
+    expect(watched.ok && watched.message.replyTo).toBe(CONTACT_INBOX);
     expect(message.data.test).toBe(true);
     expect(message.data.amountUsd).toBe(tierById("growth").priceUsd);
     const expected = composeReceiptEmail({

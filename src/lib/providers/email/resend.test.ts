@@ -122,12 +122,40 @@ describe("readResendConfig", () => {
     for (const bad of ["sk_live_abc12345678", "re_short", "re_has space inside", "Bearer re_abcdefghijkl"]) {
       expect(readResendConfig({ RESEND_API_KEY: bad }).status, bad).toBe("invalid");
     }
-    expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_SMTP_FROM: "CustomerReady <hello@customerready.app>" }).status).toBe("invalid");
     expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY })).toEqual({ status: "complete", config: { apiKey: FAKE_KEY, from: TRANSACTIONAL_FROM_ADDRESS } });
-    expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_SMTP_FROM: "hello@customerready.example" })).toEqual({
-      status: "complete",
-      config: { apiKey: FAKE_KEY, from: "hello@customerready.example" },
-    });
+  });
+
+  it("pins From to hello@customerready.app: a different NORTHLIGHT_SMTP_FROM is refused, never used (PR #204 gate)", () => {
+    for (const from of ["hello@customerready.example", "brendan@thenorth.example", "CustomerReady <hello@customerready.app>", SUPPORT, "not-an-address"]) {
+      const result = readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_SMTP_FROM: from });
+      expect(result.status, from).toBe("invalid");
+    }
+    for (const from of ["hello@customerready.app", " Hello@CustomerReady.app ", ""]) {
+      expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_SMTP_FROM: from }), from).toEqual({ status: "complete", config: { apiKey: FAKE_KEY, from: "hello@customerready.app" } });
+    }
+  });
+
+  it("pins Reply-To to the support inbox: a different NORTHLIGHT_REPLY_TO is refused (PR #204 gate)", () => {
+    for (const replyTo of ["help@customerready.example", "brendan@thenorth.example", `a@b.example, ${SUPPORT}`]) {
+      expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_REPLY_TO: replyTo }).status, replyTo).toBe("invalid");
+    }
+    for (const replyTo of [SUPPORT, ` ${SUPPORT.toUpperCase()} `, ""]) {
+      expect(readResendConfig({ RESEND_API_KEY: FAKE_KEY, NORTHLIGHT_REPLY_TO: replyTo }).status, replyTo).toBe("complete");
+    }
+  });
+
+  it("refuses at send time any Reply-To other than support@ (except a quote request's requester), and sends nothing", async () => {
+    const { fetch, calls } = recorder();
+    const email = provider(fetch, { env: { NORTHLIGHT_REPLY_TO: "help@elsewhere.example" } });
+    const photo = {
+      to: "owner@vandenberg.example",
+      replyTo: "help@elsewhere.example",
+      template: "photo_link",
+      data: { businessName: "Vandenberg Roofing", linkUrl: "https://customerready.app/u/tok", subject: "Photos", text: "Hi https://customerready.app/u/tok" },
+    } as EmailMessage;
+    await expect(email.send(photo)).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
+    await expect(email.send({ ...magicLink(), replyTo: "help@elsewhere.example" } as EmailMessage)).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
+    expect(calls).toHaveLength(0);
   });
 
   it("never echoes the key in a reason", () => {
@@ -183,10 +211,17 @@ describe("Reply-To (issue #83)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("supportReplyToOf: the watched inbox when set, else support@", () => {
-    expect(supportReplyToOf({})).toBe(SUPPORT);
-    expect(supportReplyToOf({ NORTHLIGHT_REPLY_TO: "not an address" })).toBe(SUPPORT);
-    expect(supportReplyToOf({ NORTHLIGHT_REPLY_TO: " Help@CustomerReady.example " })).toBe("help@customerready.example");
+  it("supportReplyToOf is pinned to support@ in code: no env can move it", () => {
+    expect(SUPPORT).toBe(SUPPORT_INBOX);
+    expect(supportReplyToOf()).toBe(SUPPORT);
+    const before = process.env.NORTHLIGHT_REPLY_TO;
+    process.env.NORTHLIGHT_REPLY_TO = "help@elsewhere.example";
+    try {
+      expect(supportReplyToOf()).toBe(SUPPORT);
+    } finally {
+      if (before === undefined) delete process.env.NORTHLIGHT_REPLY_TO;
+      else process.env.NORTHLIGHT_REPLY_TO = before;
+    }
   });
 
   it("the ops alert still omits Reply-To, and refuses one", async () => {

@@ -24,8 +24,10 @@
  *   switch = resend:
  *     RESEND_API_KEY set and well formed   the Resend adapter, in any backend.
  *     key missing or malformed, or         null. A selected-but-unusable
- *       NORTHLIGHT_SMTP_FROM malformed     Resend fails closed: never the
- *                                          SMTP adapter, never the fake.
+ *       NORTHLIGHT_SMTP_FROM or            Resend fails closed: never the
+ *       NORTHLIGHT_REPLY_TO set to         SMTP adapter, never the fake.
+ *       anything but the pinned            From and Reply-To are pinned in
+ *       hello@ / support@                  code under Resend (`./resend`).
  *   switch = smtp, or unset (today's behavior, unchanged):
  *     SMTP env complete                    the SMTP adapter, sending real mail.
  *     SMTP env partial or malformed        null. A half-set or malformed SMTP

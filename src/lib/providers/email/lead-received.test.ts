@@ -139,8 +139,7 @@ describe("composition: plain text, the ll3 pins, escaped and defanged fields", (
     for (const email of [null, "ana at example dot com", "Ana <ana@example.com>"]) {
       const message = buildLeadReceivedEmail(input({ email }));
       expect((message as { replyTo?: string }).replyTo, String(email)).toBe(supportReplyToOf());
-      expect(buildLeadReceivedEmail(input({ email }), {}), String(email)).toMatchObject({ replyTo: SUPPORT_INBOX });
-      expect(buildLeadReceivedEmail(input({ email }), { NORTHLIGHT_REPLY_TO: "help@northlight.example" }), String(email)).toMatchObject({ replyTo: "help@northlight.example" });
+      expect(message, String(email)).toMatchObject({ replyTo: SUPPORT_INBOX });
       expect(renderMail(message).text.split("\n").at(-4)).toBe("They did not give an email address we can reply to. Call or text the number above.");
     }
   });

@@ -79,7 +79,7 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
   if (message.template === "lead_received") {
     // The payload first, so a malformed email is named as malformed even while
     // the gate is shut; then the gate, last.
-    const payloadProblem = leadReceivedProblemOf(message, env);
+    const payloadProblem = leadReceivedProblemOf(message);
     if (payloadProblem) return payloadProblem;
     if (!LEAD_RECEIVED_APPROVED) {
       return {
@@ -194,10 +194,7 @@ const LEAD_RECEIVED_DATA_KEYS = ["accountUrl", "businessName", "email", "extra",
  * facts, so no sentence and no link can ride in that the composer did not
  * write. Messages never quote a value.
  */
-export function leadReceivedProblemOf(
-  message: Extract<EmailMessage, { template: "lead_received" }>,
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): SendProblem | null {
+export function leadReceivedProblemOf(message: Extract<EmailMessage, { template: "lead_received" }>): SendProblem | null {
   const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The lead_received template ${why}.` });
   if (!sameKeys(message, ["data", "replyTo", "template", "to"])) return invalid("carries exactly to, replyTo, template and data");
   const to = message.to.trim();
@@ -211,7 +208,7 @@ export function leadReceivedProblemOf(
   const requester = requesterReplyTo(d.email);
   if (requester !== null && requester.toLowerCase() === to.toLowerCase()) return invalid("never goes to the requester");
   const replyTo = (message as { replyTo?: unknown }).replyTo;
-  if (replyTo !== (requester ?? supportReplyToOf(env))) return invalid("replies to the requester's own valid email when given, else to the support inbox, and to nothing else");
+  if (replyTo !== (requester ?? supportReplyToOf())) return invalid("replies to the requester's own valid email when given, else to the support inbox, and to nothing else");
   const composed = leadReceivedCopy(d);
   if (composed.subject !== d.subject || composed.text !== d.text) return invalid("carries exactly the composed words for its facts");
   return null;

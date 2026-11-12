@@ -81,7 +81,7 @@ export async function buildReceiptMessage(
       message: {
         to: subscription.ownerEmail,
         // Issue #83: the receipt names the support inbox, like every human-facing email.
-        replyTo: supportReplyToOf(opts.env ?? process.env),
+        replyTo: supportReplyToOf(),
         template: "receipt",
         data: {
           tenantSlug: subscription.slug,
@@ -155,7 +155,7 @@ export async function buildLiveCheckoutReceiptMessage(
       message: {
         to: subscription.ownerEmail,
         // Issue #83: the receipt names the support inbox, like every human-facing email.
-        replyTo: supportReplyToOf(opts.env ?? process.env),
+        replyTo: supportReplyToOf(),
         template: "receipt",
         data: {
           tenantSlug: subscription.slug,

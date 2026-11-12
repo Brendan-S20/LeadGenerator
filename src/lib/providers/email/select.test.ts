@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RESEND_API_URL, resendTransactionalEmailProvider } from "./resend";
+import { SUPPORT_INBOX } from "./support-inbox";
 import { transactionalEmailFromEnv, transactionalEmailProviderOf } from "./select";
 
 let dir: string;
@@ -116,8 +117,8 @@ describe("transactionalEmailFromEnv", () => {
       return new Response("{}", { status: 200 });
     }) as typeof fetch;
     try {
-      const email = transactionalEmailFromEnv({ ...SMTP_ENV, TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: RESEND_KEY, DATA_BACKEND: "postgres" });
-      await email!.send({ to: "owner@example.com", replyTo: "support@customerready.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
+      const email = transactionalEmailFromEnv({ ...SMTP_ENV, NORTHLIGHT_SMTP_FROM: "hello@customerready.app", TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: RESEND_KEY, DATA_BACKEND: "postgres" });
+      await email!.send({ to: "owner@example.com", replyTo: SUPPORT_INBOX, template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
     } finally {
       globalThis.fetch = realFetch;
     }
@@ -132,6 +133,9 @@ describe("transactionalEmailFromEnv", () => {
       { TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: "" },
       { TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: "not-a-resend-key" },
       { TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: RESEND_KEY, NORTHLIGHT_SMTP_FROM: "not-an-address" },
+      // Pinned From and Reply-To: a deployment value that disagrees is refused, not used.
+      { TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: RESEND_KEY, NORTHLIGHT_SMTP_FROM: "brendan@thenorth.example" },
+      { TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: RESEND_KEY, NORTHLIGHT_REPLY_TO: "help@elsewhere.example" },
     ];
     for (const env of broken) {
       for (const backend of [undefined, "files", "postgres"]) {

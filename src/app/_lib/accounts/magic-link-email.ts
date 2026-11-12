@@ -17,9 +17,8 @@ export type MagicLinkMessage = Extract<EmailMessage, { readonly template: "magic
  * provider and nowhere else. Never log the result, never write it to
  * `ops_audit`, never show it to an operator.
  *
- * Reply-To is the support inbox (`supportReplyToOf`: `NORTHLIGHT_REPLY_TO`,
- * else support@), issue #83: a reader who answers a sign-in email reaches a
- * person.
+ * Reply-To is the support inbox, pinned (`supportReplyToOf`, issue #83): a
+ * reader who answers a sign-in email reaches a person.
  *
  * Throws when the magic link secret is missing (`mintMagicLinkToken`) or a
  * fact is missing (`NoticeCompositionError`); either way nothing is sent.
@@ -32,8 +31,6 @@ export async function buildMagicLinkMessage(args: {
   /** The origin the link is built against, e.g. the request's own. */
   readonly origin: string;
   readonly now?: Date;
-  /** Where the reply-to inbox is read. Defaults to `process.env`. */
-  readonly env?: Readonly<Record<string, string | undefined>>;
 }): Promise<MagicLinkMessage> {
   const now = args.now ?? new Date();
   const token = await mintMagicLinkToken(args.email, args.slug, { now });
@@ -41,7 +38,7 @@ export async function buildMagicLinkMessage(args: {
   const copy = composeMagicLinkEmail({ businessName: args.businessName, linkUrl });
   return {
     to: args.email,
-    replyTo: supportReplyToOf(args.env ?? process.env),
+    replyTo: supportReplyToOf(),
     template: "magic_link",
     data: {
       businessName: args.businessName,
