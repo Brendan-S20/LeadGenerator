@@ -45,11 +45,12 @@ describe("the legal pages are published from final files", () => {
     // Both moved on 2026-10-23: issue #53 took the photo Coming line out of Terms and added Google to the Privacy processors as our sender; issue #52 moved Terms sections 8 and 9 to the period-end and retry rules.
     // Issue #55 added the Terms acceptance kept at checkout to Privacy on the same date.
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
-    expect(privacy).toContain(`Effective date: November 10, 2026`);
+    // Both moved on 2026-11-12: issue #12 follow-up 1 took "not available yet" out of Privacy "Texts and calls" and Terms 14, and the launch qualifier off the Privacy Twilio row.
+    expect(privacy).toContain(`Effective date: November 12, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
-    expect(terms).toContain(`Effective date: November 10, 2026`);
+    expect(terms).toContain(`Effective date: November 12, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);
@@ -78,6 +79,8 @@ describe("the legal pages are published from final files", () => {
       for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.HELP_STOP, SMS_LINES.RATES]) expect(html).toContain(amp(line));
     }
     expect(terms).toContain(SMS_LINES.CARRIERS);
+    // Issue #12 follow-up 1: the served pages carry no launch qualifier.
+    for (const html of [privacy, terms]) expect(html).not.toMatch(/not available yet|When texts and calls launch/);
   });
 
   it("with a flag flipped early, a draft still 404s when it carries brackets and draft markers", () => {

@@ -86,8 +86,11 @@ describe("the product's Privacy (issue #74 items 1 to 4)", () => {
   it("has a texts and calls section, Twilio among the processors, and the approved retention rows", () => {
     expect(md).toContain("### Texts and calls");
     expect(md).toContain("only after you tick the box that asks");
-    expect(md).toContain("| Twilio | When texts and calls launch: runs the phone numbers on our sites, connects calls, and sends and receives texts |");
-    expect(md).toContain("Text alerts and site phone numbers are not available yet.");
+    expect(md).toContain("| Twilio | Runs the phone numbers on our sites, connects calls, and sends and receives texts |");
+    expect(md).toContain("This section covers the texts CustomerReady sends you and the phone numbers on our sites.");
+    // Issue #12 follow-up 1 (Brendan, Nov 11 2026): no launch qualifier before the A2P brand is
+    // submitted; the carriers reject terms that say the program is not available (error 30932).
+    expect(md).not.toMatch(/not available yet|When texts and calls launch/);
     expect(md).toContain("| Call logs (time, length, caller number, answered or missed) | 2 years, or until you ask us to delete your account |");
     expect(md).toContain("| Call recordings, only if you turned recording on | 90 days |");
     expect(md).toContain("| Texts sent and received through your site's number | 2 years, or until you ask us to delete your account |");
@@ -107,6 +110,9 @@ describe("the product's Terms (issue #74 item 5)", () => {
     expect(md).toContain("- You do not send marketing or promotions from your site's number.");
     expect(md).toContain("- You do not turn off or work around STOP. Once someone opts out, nobody texts them from that number again.");
     expect(md).toContain("**What we do.**");
+    expect(md).toContain("This section applies if you use text alerts or texts from your site's number.");
+    expect(md).toContain('How we handle mobile numbers and agreements to get texts is on our Privacy page at customerready.app/privacy, under "Texts and calls".');
+    expect(md).not.toContain("not available yet");
     // Sections 1 to 13 keep their numbers, which other copy cites.
     for (const n of [1, 4, 8, 12]) expect(md).toMatch(new RegExp(`^## ${n}\\. `, "m"));
     expect(md).toContain("## 12. Changes to these terms");

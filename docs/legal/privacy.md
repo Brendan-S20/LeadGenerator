@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: November 10, 2026**
+**Effective date: November 12, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -87,7 +87,7 @@ We keep that list for good, even if you ask us to delete everything else. Deleti
 
 ### Texts and calls
 
-Text alerts and site phone numbers are not available yet. When they are, this is how they work.
+This section covers the texts CustomerReady sends you and the phone numbers on our sites.
 
 If you have a Growth or Command plan and turn on text alerts in your account, CustomerReady texts you about your own business: a missed call to your site's number, a new text from a customer, and a new request from your site. We text only the mobile number you give us, and only after you tick the box that asks.
 
@@ -126,7 +126,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Google | Finds your business listing when you look it up |
 | Google | Sends our email, including sign-in links |
 | Email providers | Send email about your account and our service |
-| Twilio | When texts and calls launch: runs the phone numbers on our sites, connects calls, and sends and receives texts |
+| Twilio | Runs the phone numbers on our sites, connects calls, and sends and receives texts |
 
 We also use a free photo library for some photos on sites. We download those photos to our own storage, so the library never learns who visits your site.
 
