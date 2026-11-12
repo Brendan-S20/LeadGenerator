@@ -33,10 +33,10 @@ import { memoryOwnerGallery } from "./memory";
  * the next request, with nothing to regenerate.
  *
  * REAL OWNERS. No photo of a real owner exists until the photo link may be
- * minted for one, which follows `REAL_OWNER_LINK_CONDITIONS` (U2, U7 and G1,
- * all met since issue #66). This module does not mint, send or change that
- * gate; while it is shut, a real owner's gallery has nothing to pair and
- * /account says the link is not on.
+ * minted for one, which waits on U2 and U7 (`REAL_OWNER_LINK_CONDITIONS`,
+ * issue #58: a real transactional send and a watched reply-to inbox). This
+ * module does not mint, send or change that gate; until it opens, a real
+ * owner's gallery has nothing to pair and /account says the link is not on.
  */
 
 const BACKEND = selectDataBackend();

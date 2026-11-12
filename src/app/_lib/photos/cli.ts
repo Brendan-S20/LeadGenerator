@@ -37,9 +37,8 @@ import type { OwnerBytesStore, PhotoTables } from "./tables";
  * supersedes the tenant's older open link, and prints the URL exactly once.
  * The URL is the only secret this ever prints; everything else is counts,
  * dates and the slug the operator typed. Against the database it also
- * refuses while any of the ruling's real-owner conditions is unmet
- * (`REAL_OWNER_LINK_CONDITIONS`), unless the operator states
- * `--not-a-real-owner`, and then says so.
+ * refuses while the ruling's U2 and U7 are unmet (the link email is slice B),
+ * unless the operator states `--not-a-real-owner`, and then says so.
  *
  * Revoke: every open link for the slug dies (an operator revoke).
  *
@@ -321,7 +320,8 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
       .map(([name]) => name)
       .join(", ");
     io.err(`refused   a link against the database may reach a real owner, and the INV-14 ruling's conditions are unmet: ${unmet}.`);
-    io.err("          Each is flipped in code only on its evidence (copy.ts, REAL_OWNER_LINK_CONDITIONS; issue #66).");
+    io.err("          They are met only when a live transactional adapter delivers the link email (a provider key and sending domain, Brendan-side),");
+    io.err("          and a gallery photo's takedown writes its ledger row and notice (G1, issue #66).");
     io.err("          For a test tenant, rerun with --not-a-real-owner.");
     return 1;
   }

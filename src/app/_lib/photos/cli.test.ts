@@ -63,20 +63,10 @@ describe("mint", () => {
     expect(world.state.requests).toHaveLength(0);
   });
 
-  it("against the database, with every real-owner condition met, a real owner's link is emailed and never printed", async () => {
-    const { sender, sent } = recording();
-    const code = await runPhotoLinkCli(["alpha-roofing"], io, deps({ backend: "postgres", linkMail: { sender, replyTo: REPLY_TO, recipient: async () => OWNER } }));
-    expect(code).toBe(0);
-    expect(sent).toHaveLength(1);
-    expect(sent[0]!.replyTo).toBe(REPLY_TO);
-    expect(out.join("\n")).not.toContain("--not-a-real-owner");
-    expect([...out, ...err].join("\n")).not.toContain(TOKEN);
-    expect(world.state.requests).toHaveLength(1);
-  });
-
-  it("against the database, a real owner's mint without a sender still refuses and writes nothing", async () => {
+  it("against the database, refuses while U2 and U7 are unmet, unless the operator says it is not for a real owner", async () => {
     expect(await runPhotoLinkCli(["alpha-roofing"], io, deps({ backend: "postgres" }))).toBe(1);
-    expect(err.join("\n")).toContain("never printed");
+    expect(err.join("\n")).toContain("u2WatchedReplyTo, u7RecommendedLinkEmail");
+    expect(err.join("\n")).toContain("live transactional adapter");
     expect(world.state.requests).toHaveLength(0);
   });
 
@@ -301,8 +291,8 @@ describe("the link email (U2: the watched reply-to on the send; U7: spec 9.7's r
     expect(watchedReplyTo({ NORTHLIGHT_REPLY_TO: "a@b.test, c@d.test" })).toBeNull();
   });
 
-  it("U2 and U7 are met (issue #66: the live SMTP adapter and the delivered proof), with G1 (#133)", () => {
-    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: true, u7RecommendedLinkEmail: true, g1GalleryTakedownLedger: true });
+  it("U2 and U7 stay unmet while no provider sender carries the template, so the real-owner refusal holds", () => {
+    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: true });
   });
 });
 
