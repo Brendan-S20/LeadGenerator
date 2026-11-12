@@ -8,7 +8,9 @@ import {
   GROWTH_RECOMMENDATION_LABEL,
   mayRecommend,
   openStatusLabel,
+  PLAN_EXTRAS_COPY,
   PRICING_PAGE,
+  shopAddonNote,
   tierButtonLabel,
   tierLineup,
   trustItems,
@@ -16,6 +18,7 @@ import {
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
+import { planExtrasOf, SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE, type PlanExtras } from "@/app/_lib/billing/plan-extras";
 
 /**
  * The tier ladder, a designed object: three cards on the CustomerReady
@@ -77,6 +80,8 @@ export function TierLadder({
   compact = false,
   conditions = FEATURE_CONDITIONS,
   sale = "available_only",
+  shopAddon = false,
+  extras,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
@@ -88,7 +93,13 @@ export function TierLadder({
   conditions?: FeatureConditions;
   /** Which tiers `onAction` may choose. Defaults to the available ones. */
   sale?: TierSale;
+  /** Issue #181: each Choose form carries the unticked store add-on box (`shopAddonOffered`). Needs `onAction`. */
+  shopAddon?: boolean;
+  /** Issue #181: the flagged store and social lines. Today's flags by default; tests pass their own. */
+  extras?: PlanExtras;
 }) {
+  const planExtras = extras ?? planExtrasOf();
+  const addonNote = shopAddonNote(planExtras);
   const anyRecommended = TIERS.some(mayRecommend);
   // Issue #53: the open pill reads "For sale now" only while live billing is on; #75: "Taking requests" once the start form is live.
   const billingLive = (gate ?? billingGateOf()) === "live";
@@ -102,10 +113,11 @@ export function TierLadder({
   return (
     <div className="tier-ladder">
       <style>{CSS}</style>
+      {addonNote || shopAddon ? <style>{ADDON_CSS}</style> : null}
       <ul className="tiers" style={{ "--tier-rows": rows } as CSSProperties}>
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
-          const lineup = tierLineup(tier.id, conditions);
+          const lineup = tierLineup(tier.id, conditions, planExtras);
           const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
           const testOnly = !tier.available && onAction !== undefined && !anchorTo && tierSellable(tier.id, sale);
           const classes = ["tier", recommended ? "tier-highlight" : "", tier.available || testOnly ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
@@ -136,7 +148,7 @@ export function TierLadder({
               </div>
               <p className="np-small promise">{lineup.promise}</p>
               {testOnly && onAction ? (
-                <TierChooseForm tier={tier} onAction={onAction} />
+                <TierChooseForm tier={tier} onAction={onAction} shopAddon={shopAddon} />
               ) : !tier.available ? (
                 <button type="button" className="np-btn np-btn-ghost np-btn-block tier-unavailable" disabled>
                   {TIER_NOT_FOR_SALE}
@@ -146,7 +158,7 @@ export function TierLadder({
                   {anchorLabel}
                 </a>
               ) : onAction ? (
-                <TierChooseForm tier={tier} onAction={onAction} />
+                <TierChooseForm tier={tier} onAction={onAction} shopAddon={shopAddon} />
               ) : (
                 <span className="tier-no-action" aria-hidden="true" />
               )}
@@ -172,6 +184,11 @@ export function TierLadder({
           );
         })}
       </ul>
+      {addonNote ? (
+        <p className="np-small addon-note" data-addon="shop">
+          {addonNote}
+        </p>
+      ) : null}
       {compact ? (
         <ul className="trust-row" data-compact="">
           {trustItems(conditions).map((item) => (
@@ -196,13 +213,22 @@ export function TierLadder({
 function TierChooseForm({
   tier,
   onAction,
+  shopAddon,
 }: {
   tier: Tier;
   onAction: (formData: FormData) => void | Promise<void>;
+  shopAddon: boolean;
 }) {
   return (
-    <form action={onAction}>
+    <form action={onAction} {...(shopAddon ? { className: "tier-form-addon" } : {})}>
       <input type="hidden" name="tier" value={tier.id} />
+      {shopAddon ? (
+        // Unticked by default: INV-28 ROSCA (2) (c), no pre-selected add-on.
+        <label className="addon-choice">
+          <input type="checkbox" name={SHOP_ADDON_FIELD} value={SHOP_ADDON_FIELD_VALUE} />
+          <span>{PLAN_EXTRAS_COPY.shopCheckbox}</span>
+        </label>
+      ) : null}
       <button type="submit" className="np-btn np-btn-primary np-btn-block">
         {tierButtonLabel(tier.name)}
       </button>
@@ -273,4 +299,12 @@ const CSS = `
   /* PR #161 spacing pass: the trust row stacks left at 390, so its disclosure lines up with it. */
   .trust-row[data-compact]+.np-disclosure{text-align:left}
 }
+`;
+
+/** Issue #181: only while the store add-on shows, so the ladder's markup with SHOP_ENABLED off is what it was before. */
+const ADDON_CSS = `
+.tier form.tier-form-addon{flex-wrap:wrap;gap:10px}
+.addon-choice{flex:1 0 100%;display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;font-weight:600;color:var(--np-ink);cursor:pointer}
+.addon-choice input{width:18px;height:18px;margin:0;accent-color:var(--np-accent)}
+.addon-note{margin:16px 0 0;font-size:14px;line-height:1.5;color:var(--np-ink)}
 `;

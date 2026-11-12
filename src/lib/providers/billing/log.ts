@@ -15,6 +15,7 @@ export interface BillingLogRecord {
   readonly event: BillingLogEvent;
   readonly op:
     | "createCheckoutSession"
+    | "readShopAddonPrice"
     | "deliverEvent"
     | "retrieveSession"
     | "retrieveSubscription"
