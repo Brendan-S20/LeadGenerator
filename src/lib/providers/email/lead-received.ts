@@ -41,6 +41,13 @@
  */
 
 import { LEAD_EXTRA_FIELDS, LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
+import {
+  CUSTOM_ORDER_FIELD_KEYS,
+  CUSTOM_ORDER_FIELD_SPECS,
+  CUSTOM_ORDER_FILE_COUNT_KEY,
+  CUSTOM_ORDER_FILE_COUNT_LABEL,
+  CUSTOM_ORDER_MAX_FILES,
+} from "@/lib/schemas/custom-order";
 import type { TransactionalEmail } from "../types";
 import { supportReplyToOf } from "./support-inbox";
 import { isSingleAddress, type EmailMessage, type LeadReceivedEmailData } from "./templates";
@@ -140,10 +147,24 @@ export function leadReceivedFactsProblem(f: LeadReceivedFacts): string | null {
   }
   if (f.extra === null || typeof f.extra !== "object" || Array.isArray(f.extra)) return "carries extra fields as an object";
   for (const [key, value] of Object.entries(f.extra)) {
-    if (!(LEAD_EXTRA_FIELDS as readonly string[]).includes(key)) return "carries only the pack's extra fields";
-    if (!text(value, LEAD_FIELD_SPECS[key as (typeof LEAD_EXTRA_FIELDS)[number]].maxLength, 0)) return "carries extra fields as text within their limits";
+    const max = extraMax(key);
+    if (max === null) return "carries only the pack's extra fields";
+    if (!text(value, max, 0)) return "carries extra fields as text within their limits";
   }
+  if (f.extra[CUSTOM_ORDER_FILE_COUNT_KEY] !== undefined && !/^[0-9]$/.test(f.extra[CUSTOM_ORDER_FILE_COUNT_KEY] as string)) return "carries the artwork file count as a number";
   if (!isAccountLinkOnly(f.accountUrl)) return "carries only the account link";
+  return null;
+}
+
+/**
+ * The longest value an extra key may hold, or null for a key no form has: the
+ * pack's one extra field (ADR-0028), or a custom order field and the artwork
+ * file count (issue #178, ADR-0059).
+ */
+function extraMax(key: string): number | null {
+  if ((LEAD_EXTRA_FIELDS as readonly string[]).includes(key)) return LEAD_FIELD_SPECS[key as (typeof LEAD_EXTRA_FIELDS)[number]].maxLength;
+  if ((CUSTOM_ORDER_FIELD_KEYS as readonly string[]).includes(key)) return CUSTOM_ORDER_FIELD_SPECS[key as (typeof CUSTOM_ORDER_FIELD_KEYS)[number]].maxLength;
+  if (key === CUSTOM_ORDER_FILE_COUNT_KEY) return String(CUSTOM_ORDER_MAX_FILES).length;
   return null;
 }
 
@@ -182,6 +203,15 @@ export function leadReceivedCopy(
     const value = f.extra[key];
     if (value !== undefined && oneLine(value) !== "") lines.push(`${LEAD_FIELD_SPECS[key].labelStem}: ${typed(value)}`);
   }
+  // Issue #178: a custom order's fields, then how many artwork files came with
+  // it. The files themselves never ride in the email, and neither do their
+  // names (the buyer typed those too); the owner opens them in the account.
+  for (const key of CUSTOM_ORDER_FIELD_KEYS) {
+    const value = f.extra[key];
+    if (value !== undefined && oneLine(value) !== "") lines.push(`${CUSTOM_ORDER_FIELD_SPECS[key].ownerLabel}: ${typed(value)}`);
+  }
+  const files = f.extra[CUSTOM_ORDER_FILE_COUNT_KEY];
+  if (files !== undefined && files !== "0") lines.push(`${CUSTOM_ORDER_FILE_COUNT_LABEL}: ${files}`);
   if (f.message !== null && f.message.trim() !== "") lines.push(LEAD_FIELD_SPECS.message.labelStem, ...quotedBlock(f.message).map(defang));
   lines.push("", replyTo ? LEAD_RECEIVED_LINES.replyGiven : LEAD_RECEIVED_LINES.replyNone);
   if (opts.requestList ?? LEAD_RECEIVED_REQUEST_LIST_LIVE) lines.push("", LEAD_RECEIVED_LINES.requestList, f.accountUrl);

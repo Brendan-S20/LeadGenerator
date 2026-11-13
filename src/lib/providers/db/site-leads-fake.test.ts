@@ -37,11 +37,16 @@ describe("the provider's siteLeads is the app's LeadStore, over 0025", () => {
     expect(SITE_LEAD_RETENTION_MS).toBe(LEAD_RETENTION_MS);
   });
 
-  it("the pack list is exactly 0025's CHECK: every pack but medical_dental (LF4) and apparel_print (no form until #178)", () => {
+  it("the pack list is exactly the CHECK as 0063 restates it: 0025's five, then apparel_print (#178); never medical_dental (LF4)", () => {
     const check = /site_leads_pack_check check \(pack in \(([^)]*)\)\)/.exec(sql);
     expect(check).not.toBeNull();
-    expect([...check![1]!.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1])).toEqual([...SITE_LEAD_PACKS]);
-    expect(PACK_IDS.filter((p) => !(SITE_LEAD_PACKS as readonly string[]).includes(p))).toEqual(["medical_dental", "apparel_print"]);
+    const of0025 = [...check![1]!.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+    const sql0063 = readFileSync(join(process.cwd(), "supabase/migrations/0063_custom_order_files.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+    const restated = /add constraint site_leads_pack_check check \(pack in \(([^)]*)\)\)/.exec(sql0063);
+    expect(restated).not.toBeNull();
+    expect([...restated![1]!.matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1])).toEqual([...SITE_LEAD_PACKS]);
+    expect([...SITE_LEAD_PACKS]).toEqual([...of0025, "apparel_print"]);
+    expect(PACK_IDS.filter((p) => !(SITE_LEAD_PACKS as readonly string[]).includes(p))).toEqual(["medical_dental"]);
   });
 
   it("the bounds the validator applies are 0025's, and the retention is its 180 days", () => {
