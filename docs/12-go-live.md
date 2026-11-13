@@ -131,11 +131,12 @@ the review reply digest and the ops alerts. Review requests do not: they stay on
 provider and its own domain (INV-8, ADR-0042).
 
 Before the switch is set to `resend` in Production, all of these are needed, each its own card: the
-`customerready.app` sending domain added and verified in Resend (SPF, DKIM, a return-path on the
-product domain), open and click tracking left off on that domain, a key scoped to sending on that
-domain only, inbox placement checked at an outside Gmail and an outside Outlook address, Brendan's
-approval of the Privacy rows, and the quote form notice (P10, "Google Workspace sends the email")
-re-worded and approved for the same deploy. Until then this section is the live path. Rolling back
+`customerready.app` sending domain added and verified in Resend (SPF, DKIM and DMARC, with the
+return-path `send.customerready.app` through the `send` and `rsend` CNAMEs in step 3b-R), open and
+click tracking left off on that domain, a key scoped to sending on that domain only, inbox placement
+checked at an outside Gmail and an outside Outlook address, Brendan's approval of the Privacy rows,
+and the quote form notice (P10, "Google Workspace sends the email") re-worded and approved for the
+same deploy (drafted in `docs/runbooks/resend-flip-deploy.md`). Until then this section is the live path. Rolling back
 is setting the switch to `smtp`; keep the `NORTHLIGHT_SMTP_*` values below in place for at least
 one release after the cutover.
 
@@ -172,11 +173,36 @@ Create yourself as the admin user, for example `brendan@customerready.app`.
 | MX | `@` | `smtp.google.com`, priority `1` | Mail to the domain lands in Workspace |
 | TXT | `@` | `v=spf1 include:_spf.google.com ~all` | SPF: Google may send for the domain |
 | TXT | `google._domainkey` | `v=DKIM1; k=rsa; p=...` (from Google) | DKIM signature key |
-| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:brendan@customerready.app` | DMARC, report-only to start |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:support@customerready.app` | DMARC, report-only to start |
 
 DKIM: Admin console, Apps, Google Workspace, Gmail, Authenticate email, Generate new record (2048
 bit). Add the TXT record, wait for DNS, then press Start authentication. After two weeks of clean
 DMARC reports, change `p=none` to `p=quarantine`.
+
+**3b-R. Resend sending domain and return-path (issue #83).** These rows serve the Resend adapter
+from PR #204. They change nothing while `TRANSACTIONAL_EMAIL_PROVIDER` is unset or `smtp`, and they
+do not move any mail. The return-path (the bounce, or MAIL FROM, address) is the subdomain
+`send.customerready.app`, not the root domain: Resend's bounces and its SPF live there, so the
+Google SPF record on `@` above stays exactly as it is. From stays `hello@customerready.app` on the
+root domain, and DKIM signs for `customerready.app`, which is what DMARC aligns on.
+
+The three Resend rows, `resend._domainkey`, `send` and `rsend`, were created in Vercel DNS on Nov 11,
+2026 at 8:51 PM ET. `_dmarc` is older: it dates from Oct 27, 2026 at 6:39 PM ET (recorded by
+CustomerReady Product on issue #83). Confirming them against the Resend dashboard is part of the
+Resend dashboard card, not this doc. Where a value below reads "from Resend", copy it from the
+Resend dashboard's domain page; it is not written here.
+
+| Type | Name | Value | Purpose |
+|---|---|---|---|
+| CNAME | `send` | `send.forge.rmta.net` | Return-path `send.customerready.app`: its MX and SPF resolve through this target, so bounces come back to Resend |
+| CNAME | `rsend` | `rsend.forge.rmta.net` | Resend's SPF for the sending path, resolving to `include:amazonses.com` |
+| TXT | `resend._domainkey` | `p=...` (from Resend) | Resend's DKIM signature key for `customerready.app` |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:support@customerready.app` | DMARC, report-only. The same single record as the Google table: one `_dmarc` per domain covers both senders, so do not add a second |
+
+Open and click tracking stay off on this domain in the Resend dashboard (the adapter sends no
+tracking field either). The key is send-only and scoped to `customerready.app`. Both are the
+dashboard card's steps. The `p=none` to `p=quarantine` change above waits until DMARC reports show
+both Google and Resend mail passing.
 
 **3c. Addresses.** Two addresses on your one paid seat, no extra cost:
 
