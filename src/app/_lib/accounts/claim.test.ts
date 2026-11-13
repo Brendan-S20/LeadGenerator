@@ -1,4 +1,5 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { supportReplyToOf } from "@/lib/providers/email/support-inbox";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -168,7 +169,8 @@ describe("requestMagicLink: mails a link and persists nothing about the claimant
     expect(sent.data.text).toContain(`Tap this link to sign in to ${sent.data.businessName}'s CustomerReady account:`);
     expect(sent.data.text).toContain(sent.data.linkUrl);
     expect(sent.data.text).toContain(magicLinkWorksOnceLine());
-    expect(sent.replyTo).toBeNull();
+    // Issue #83: the sign-in email names the support inbox as its reply-to.
+    expect(sent.replyTo).toBe(supportReplyToOf());
   });
 
   it("a stranger's address typed first does not lock the owner out: the owner's own request still mails", async () => {

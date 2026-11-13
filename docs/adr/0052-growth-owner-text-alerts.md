@@ -68,4 +68,6 @@ and removed it.
   flag on.
 - The postgres store for 0052 is not written. Postgres mode refuses every call, as 0049's does.
 - The quote form trigger exists behind `LEAD_CAPTURE_LIVE`.
-- The wording stays draft pending the compliance officer (`GROWTH_SMS_COPY_STATUS`).
+- The wording was approved by the compliance officer on 2026-11-13 (`GROWTH_SMS_COPY_STATUS` is
+  "approved"; docs/03-compliance.md, INV-7, issue #12 follow-up 6). A change to it returns the
+  status to draft in the same commit. Every other flip condition in `growth-sms/flag.ts` stands.

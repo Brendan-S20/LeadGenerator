@@ -37,8 +37,10 @@ The proof command refuses any tenant whose slug does not start with `cr-test-`
 
 ## (a) The proof send: Gmail and Outlook
 
-Order: if #204 (the From display name) is still open, run this after it merges and its change is
-merged into the branch you run from, so the posted headers show the From that production sends.
+Order: #204 (Resend, and the From display name "CustomerReady") is on main and merged into this
+branch. The proof sends through SMTP only: it refuses unless `TRANSACTIONAL_EMAIL_PROVIDER` is
+unset, blank or `smtp`, the sender production uses today. If production has moved to Resend by the
+time you run this, stop: an SMTP proof does not prove the Resend path, and that needs its own proof.
 
 Run on your own machine, from the repo at the PR's head, with the production values in
 `.env.local` (never paste them anywhere, never commit them). The command reads `DATA_BACKEND`,
@@ -55,13 +57,14 @@ sends ONE email, spec 9.7's recommended text, through the live SMTP sender only.
 outbox fake. It prints the Message-ID and the From, To, Reply-To and Subject it sent. It never
 prints the link, the SMTP host or the password.
 
-It refuses, and mints nothing, when: the slug does not start with `cr-test-`; any
+It refuses, and mints nothing, when: the slug does not start with `cr-test-`;
+`TRANSACTIONAL_EMAIL_PROVIDER` selects anything but SMTP; any
 `NORTHLIGHT_SMTP_*` value is missing or malformed; `NORTHLIGHT_REPLY_TO` is missing or is not one
 plain address; `--to` is not one plain address. Exit 0 means the host accepted the message.
 
 Then, in each inbox:
 
-1. Find the email, subject "Photos for your site", from "Team from CustomerReady". If it landed
+1. Find the email, subject "Photos for your site", from "CustomerReady". If it landed
    in spam or junk, say so in the post; it still counts as delivered, and it is a finding.
 2. Gmail: open it, the three-dot menu, **Show original**. Outlook on the web: the three-dot menu,
    **View**, **View message source**.

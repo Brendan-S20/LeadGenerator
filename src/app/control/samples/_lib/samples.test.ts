@@ -279,10 +279,10 @@ describe.each(SAMPLE_FIXTURES.map((s) => [s.slug] as const))("issue #43 demo %s"
     expect(html).not.toMatch(/\s(?:href|src)=["']https?:/i);
   });
 
-  it.each(pages)("%s: no review content, no star, no call bar, no text link", (_path, html) => {
+  it.each(pages)("%s: no review content, no star, no text link; the call bar rings the sample's own line (#196)", (_path, html) => {
     expect(html).not.toContain("★");
     expect(html).not.toMatch(/class="(?:review|stars|rev-summary)"/);
-    expect(html).not.toContain('<div class="callbar">');
+    expect(html).toMatch(/<div class="callbar"><a href="tel:\+1\d{3}55501\d{2}">/);
     expect(html).not.toMatch(/href="sms:/);
     expect(html).not.toContain("Nothing here yet.");
   });

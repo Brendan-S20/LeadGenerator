@@ -25,7 +25,7 @@ import { ACCENTS, everyPresentation, presentationColor, resolvePresentation } fr
 describe("favicon drawing", () => {
   it("passes AA on its glyph pair in every presentation the system can render", () => {
     const all = everyPresentation();
-    expect(all.length).toBe(135);
+    expect(all.length).toBe(THEME_IDS.length * 27);
     for (const p of all) expect(checkFavicon(p)).toEqual([]);
   });
 

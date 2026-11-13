@@ -10,7 +10,7 @@ import type { Density } from "./tokens";
  * variants and different hues, one of them should not exist.
  */
 
-export const THEME_IDS = ["ironwood", "harbor", "foundry", "heritage", "dispatch"] as const;
+export const THEME_IDS = ["ironwood", "harbor", "foundry", "heritage", "dispatch", "marquee", "manor", "bulletin"] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
 
 export interface Theme {
@@ -69,21 +69,27 @@ export interface Theme {
      * photo slot, the edge that opens the hero, and the treatment on a banded
      * section, so the same move appears three times on one scroll.
      */
-    signature: "stencil" | "keyline" | "lift" | "crest" | "ticket";
+    signature: "stencil" | "keyline" | "lift" | "crest" | "ticket" | "badge" | "roofline" | "coupon";
     /**
      * How a surface reads as raised. Five themes do not share one shadow.
      * `cut` notches corners and carries weight in borders, `engrave` is a
      * hairline with an inner highlight, `lift` is a layered soft shadow,
      * `frame` is a double keyline ring, `step` is a hard offset that presses in.
      */
-    depth: "cut" | "engrave" | "lift" | "frame" | "step";
+    depth: "cut" | "engrave" | "lift" | "frame" | "step" | "drop" | "flat" | "slab";
   };
   layout: {
     density: Density;
     /** `rail` inverts the whole header onto ink. */
     header: "bar" | "stacked" | "split" | "rail";
-    /** `card` frames the hero copy and demotes the image slot to a strip. */
-    hero: "split" | "stacked" | "panel" | "card";
+    /**
+     * `card` frames the hero copy and demotes the image slot to a strip. The
+     * three direction heroes (issue #196) sit on `ink`: `promise` folds the
+     * page's trust bar into the copy as a promise row beside a tall photo,
+     * `bleed` runs the photo to the edge beside a solid copy panel, `offer`
+     * holds the serve-time offer coupon over the photo.
+     */
+    hero: "split" | "stacked" | "panel" | "card" | "promise" | "bleed" | "offer";
     list: "cards" | "rules" | "ticks" | "numbered" | "table";
     eyebrows: boolean;
     /** Hero sits on the accent color rather than the page surface. */
@@ -93,7 +99,7 @@ export interface Theme {
      * lockup is the first thing on the first phone viewport and it decides
      * whether the page reads as a directory entry or as a business.
      */
-    brand: "stamp" | "rule" | "plate" | "crest" | "tab";
+    brand: "stamp" | "rule" | "plate" | "crest" | "tab" | "disc" | "gable" | "split";
     /** Hero alignment. A centered hero is a structural difference, not a style. */
     align: "left" | "center";
   };
@@ -283,6 +289,139 @@ export const THEMES: Record<ThemeId, Theme> = {
       eyebrows: true,
       heroInverted: false,
       brand: "tab",
+      align: "left",
+    },
+  },
+
+  /**
+   * The three directions of issue #196 (the CR #43 demo redesign, Brendan on
+   * Nov 11 2026: "keep all three"). Each is a theme like the five before it:
+   * hand built tokens, contrast tested, one webfont family already vendored
+   * (INV-30), one signature, one depth, one brand mark. What they add is a
+   * hero that sits on `ink` and a composition the renderer draws only for
+   * them, so the five earlier themes render byte for byte as before.
+   *
+   * Marquee is direction A, the bold local brand: a navy hero with the trust
+   * bar folded in as a promise row beside a tall photo with a rotated badge,
+   * sand bands, photo service cards with the price in the footer, a price
+   * board drawn from the record, and a scalloped edge.
+   */
+  marquee: {
+    id: "marquee",
+    label: "Marquee",
+    bestFor: "Breakdown trades with a response promise and prices to post: plumbing, drains, emergency HVAC",
+    color: {
+      surface: "#FFFFFF",
+      surfaceAlt: "#F8EFE2",
+      ink: "#0E1B2C",
+      inkMuted: "#3E4B5C",
+      accent: "#BC4818",
+      accentInk: "#FFFFFF",
+      line: "#E3D9C8",
+      inverse: "#B9C2CE",
+    },
+    font: {
+      webfont: { family: "Archivo", weights: [600, 800] },
+      heading: `Archivo, "marquee fallback arial", "marquee fallback roboto", ${SANS}`,
+      body: SANS,
+      headingWeight: 800,
+      headingTransform: "none",
+    },
+    shape: { radius: 18, borderWidth: 2, rule: "accent-bar", signature: "badge", depth: "drop" },
+    layout: {
+      density: "normal",
+      header: "rail",
+      hero: "promise",
+      list: "cards",
+      eyebrows: true,
+      heroInverted: false,
+      brand: "disc",
+      align: "left",
+    },
+  },
+
+  /**
+   * Manor is direction B, premium and trust led: a full bleed photo of a
+   * finished home beside a solid pine copy panel, a thin white trust band
+   * under it, serif headings, photo service cards with a price footer, the
+   * price table on the dark band, and the estimate form at the close.
+   */
+  manor: {
+    id: "manor",
+    label: "Manor",
+    bestFor: "Considered replacement trades selling a finished house: roofing, siding, windows",
+    color: {
+      surface: "#F7F3EA",
+      surfaceAlt: "#FFFFFF",
+      ink: "#1E2B25",
+      inkMuted: "#55615B",
+      accent: "#7A5A2B",
+      accentInk: "#FFFFFF",
+      line: "#E4DCCB",
+      inverse: "#B8C1B9",
+    },
+    font: {
+      webfont: { family: "Source Serif 4", weights: [400, 600], axes: "opsz" },
+      heading: `"Source Serif 4", "manor fallback times", Georgia, serif`,
+      body: SANS,
+      headingWeight: 600,
+      headingTransform: "none",
+    },
+    shape: { radius: 2, borderWidth: 1, rule: "none", signature: "roofline", depth: "flat" },
+    layout: {
+      density: "open",
+      header: "bar",
+      hero: "bleed",
+      list: "cards",
+      eyebrows: true,
+      heroInverted: false,
+      brand: "gable",
+      align: "left",
+    },
+  },
+
+  /**
+   * Bulletin is direction C, the offer driven local hero: the response
+   * promise as a ribbon above the header, a navy hero with the owner's offer
+   * as a dashed coupon over the photo, a stats strip, dashed price cards
+   * drawn from the record, a numbered services list beside a photo, and
+   * condensed headings.
+   */
+  bulletin: {
+    id: "bulletin",
+    label: "Bulletin",
+    bestFor: "Seasonal breakdown trades that run a posted offer: heating and cooling, furnace and boiler",
+    color: {
+      surface: "#FFFFFF",
+      surfaceAlt: "#EDF3F9",
+      ink: "#0B2545",
+      inkMuted: "#34506F",
+      accent: "#D02A3A",
+      accentInk: "#FFFFFF",
+      line: "#CFDCE8",
+      inverse: "#AFC3D8",
+    },
+    font: {
+      webfont: { family: "IBM Plex Sans Condensed", weights: [600, 700] },
+      heading: `"IBM Plex Sans Condensed", "bulletin fallback arial", "bulletin fallback roboto", ${SANS}`,
+      body: SANS,
+      headingWeight: 700,
+      /* The mockup sets its headings in capitals. The Plex fallback metrics
+         (INV-30 B7) are measured once per family, in the case dispatch sets,
+         and capitals are not in proportion to lowercase across faces, so
+         capitals here would move on the swap. Mixed case until Plex is
+         measured in capitals as well; the labels and the tag stay uppercase. */
+      headingTransform: "none",
+    },
+    shape: { radius: 10, borderWidth: 2, rule: "tag", signature: "coupon", depth: "slab" },
+    layout: {
+      density: "normal",
+      header: "bar",
+      hero: "offer",
+      list: "numbered",
+      eyebrows: true,
+      heroInverted: false,
+      brand: "split",
       align: "left",
     },
   },

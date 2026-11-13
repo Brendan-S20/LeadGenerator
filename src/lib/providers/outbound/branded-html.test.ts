@@ -7,9 +7,15 @@
  * byte-identical to base. One deliberate change since: on 2026-11-09 the text
  * part gained the company footer block (`companyFooterText`) after the
  * unchanged legal footer, and the snapshot was rewritten for that alone.
+ * Second deliberate change, 2026-11-11 (Brendan, issue #126): the company
+ * block's closing line now reads exactly "a product of The North Consulting",
+ * with the postal address on the next line; the snapshot was rewritten for
+ * those two lines alone.
  */
 
 import { createHmac } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { composeOutbound, type ComposeDeps } from "./compose";
@@ -61,7 +67,9 @@ describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM f
       expect(m.html).toContain('alt="CustomerReady"');
       expect(m.html).toContain(`mailto:${CONTACT_INBOX}`);
       expect(m.html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
-      expect(m.html).toContain("The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864");
+      // Issue #126 (Brendan, 2026-11-11): the footer line reads exactly "a product of The North Consulting".
+      expect(m.html).toContain(">a product of The North Consulting<br>2222 West Grand River Avenue STE A, Okemos, MI 48864</td>");
+      expect(m.html).not.toMatch(/HoundStack/i);
       expect(m.text).toContain("Websites for local trade businesses");
       const esc = (v: string) => v.replace(/&/g, "&amp;");
       const order = [
@@ -83,5 +91,14 @@ describe("issue #126: the outbound HTML part is branded and keeps the CAN-SPAM f
     const m = await composeOutbound({ template: "review_request", to: "pat@example.test", data: reviewData({ businessName: "Woodward & Sons \"Best\"" }) }, deps);
     expect(m.html).not.toMatch(/<script/i);
     expect(m.html).toContain("Woodward &amp; Sons &quot;Best&quot;");
+  });
+});
+
+/** Issue #126 previews, off by default. Set EMAIL_PREVIEW_DIR to write `<dir>/outbound-<name>.html`. */
+describe("issue #126: outbound HTML previews", () => {
+  const dir = process.env.EMAIL_PREVIEW_DIR;
+  it.runIf(Boolean(dir))("writes one preview per template", async () => {
+    mkdirSync(dir!, { recursive: true });
+    for (const [name, input] of Object.entries(FIXTURES)) writeFileSync(join(dir!, `outbound-${name}.html`), (await composeOutbound(input, deps)).html);
   });
 });

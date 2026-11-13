@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { ReactNode } from "react";
 import { billingGateOf, type BillingEnv } from "@/lib/providers/billing";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
 import { contactInbox } from "./launch-flags";
 
 /**
@@ -50,20 +51,30 @@ export function readLegal(name: LegalName): string {
 /** Where the drafts name the contact inbox. Filled only by `resolveLegal`, only while the inbox is live. */
 export const INBOX_TOKEN = "{{CONTACT_INBOX}}";
 
-/** The launch switches a legal file may key a block on (issue #53). */
-export type LegalCondition = "start_form_live" | "billing_live";
+/**
+ * The launch switches a legal file may key a block on (issue #53).
+ * `resend_live` (issue #83) is true exactly when the transactional selector
+ * would send through Resend (`TRANSACTIONAL_EMAIL_PROVIDER=resend` with a
+ * usable config), so /privacy names Resend in the same deploy that moves the
+ * mail to it, never ahead of it, and names Google as the sender until then.
+ */
+export type LegalCondition = "start_form_live" | "billing_live" | "resend_live";
 export type LegalConditions = Readonly<Record<LegalCondition, boolean>>;
 
-/** Today's switches: `START_FORM_LIVE`, and the billing gate at `live`. */
+/** Today's switches: `START_FORM_LIVE`, the billing gate at `live`, and the transactional sender at Resend. */
 export function legalConditions(env: BillingEnv = process.env): LegalConditions {
-  return { start_form_live: START_FORM_LIVE, billing_live: billingGateOf(env) === "live" };
+  return {
+    start_form_live: START_FORM_LIVE,
+    billing_live: billingGateOf(env) === "live",
+    resend_live: transactionalSenderStatusOf(env).kind === "resend",
+  };
 }
 
 const BLOCK_OPEN = /^<!-- if (not )?([a-z_]+) -->$/;
 const BLOCK_CLOSE = "<!-- end if -->";
 
 function isCondition(name: string): name is LegalCondition {
-  return name === "start_form_live" || name === "billing_live";
+  return name === "start_form_live" || name === "billing_live" || name === "resend_live";
 }
 
 /** Problems with the file's conditional blocks: unknown names, nesting, a stray or missing end. */

@@ -6,8 +6,11 @@ import {
   managerInviteEmail,
   readManagerAccount,
 } from "@/lib/providers/gbp";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import type { ManagerAdapters } from "./manager";
 import type { GbpStore } from "./store";
+import { postgresGbpStore } from "./store-postgres";
 
 /**
  * Production wiring for the Business Profile manager model. Nothing here runs
@@ -24,14 +27,23 @@ import type { GbpStore } from "./store";
  */
 
 /**
- * The app's Business Profile store. Null until the postgres adapter lands:
- * it waits on migrations 0046 and 0051 being approved and applied, and on the
- * compliance officer's re-review of the store (condition 9 on PR #147). With
- * no store the /account section shows its unavailable line and /ops shows no
- * rows; `profileManagerAccessOf` answers false.
+ * The app's Business Profile store: `postgresGbpStore` over the shared
+ * adapter in postgres mode (0046 and 0051 are applied; 0062 adds the two
+ * transactions), null in files mode or when the `Db` in hand is not the
+ * adapter (the fake, a test stub). Never throws: a misconfigured backend
+ * reads as no store, so the /account section shows its unavailable line,
+ * /ops shows no rows and `profileManagerAccessOf` answers false. The store
+ * itself is not behind the flag: every entry point refuses first, and a
+ * disconnect is never behind the flag (INV-5).
  */
 export function appGbpStore(): GbpStore | null {
-  return null;
+  try {
+    if (selectDataBackend() !== "postgres") return null;
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresGbpStore(helpers) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The address the owner invites, or null while it is not configured. Read from the environment only. */

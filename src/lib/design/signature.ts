@@ -70,6 +70,30 @@ export function depthCss(t: Theme): { plate: string; raised: string; pressed: st
         raised: "3px 3px 0 var(--ink)",
         pressed: "0 0 0 var(--ink)",
       };
+    case "drop":
+      // A hard drop straight down, in a darker cut of the accent: the button
+      // reads as a block with weight under it, the marquee letter on a stand.
+      return {
+        plate: "0 2px 0 color-mix(in srgb, var(--ink) 8%, transparent), 0 12px 28px -16px color-mix(in srgb, var(--ink) 55%, transparent)",
+        raised: "0 6px 0 color-mix(in srgb, var(--accent) 62%, var(--ink))",
+        pressed: "0 2px 0 color-mix(in srgb, var(--accent) 62%, var(--ink))",
+      };
+    case "flat":
+      // No shadow of any kind. A plate is a hairline on cream, the way an
+      // estate brochure is printed, and a pressed control only darkens.
+      return {
+        plate: "0 0 0 1px var(--line)",
+        raised: "none",
+        pressed: "inset 0 0 0 999px color-mix(in srgb, var(--ink) 12%, transparent)",
+      };
+    case "slab":
+      // A slab under the control, straight down and solid, the depth of a
+      // tear-off pad: pressed, it sinks the whole slab.
+      return {
+        plate: "0 3px 0 color-mix(in srgb, var(--ink) 10%, transparent)",
+        raised: "0 5px 0 color-mix(in srgb, var(--accent) 58%, var(--ink))",
+        pressed: "0 0 0 color-mix(in srgb, var(--accent) 58%, var(--ink))",
+      };
   }
 }
 

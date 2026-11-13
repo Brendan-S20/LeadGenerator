@@ -92,9 +92,11 @@ describe("email chrome: words in, the same words out", () => {
 });
 
 describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)", () => {
-  const LEGAL = "The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864";
+  // Issue #126 (Brendan, 2026-11-11): the footer line reads exactly this.
+  const ATTRIBUTION = "a product of The North Consulting";
+  const ADDRESS = "2222 West Grand River Avenue STE A, Okemos, MI 48864";
 
-  it("carries the PNG logo, brand, tagline, support, web and legal line, and no personal name", () => {
+  it("carries the PNG logo, brand, tagline, support, web, attribution line and address, and no personal name", () => {
     const html = companyFooterHtml();
     expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png" width="176" height="58" alt="CustomerReady"');
     expect(html).toContain('<a href="https://customerready.app" style="text-decoration:none"><img');
@@ -103,7 +105,8 @@ describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)"
     expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
     expect(html).toContain('>customerready.app</a>');
     expect(html).toContain("color:#0f766e");
-    expect(html).toContain(`CustomerReady is a product of<br>${LEGAL}`);
+    expect(html).toContain(`>${ATTRIBUTION}<br>${ADDRESS}</td>`);
+    expect(html).not.toMatch(/CustomerReady is a product of|The North Consulting LLC|HoundStack/);
     expect(html).not.toMatch(/Brendan|Founder|Schmidt/);
     expect(html).not.toMatch(/\.webp|display:\s*(flex|grid)|\u2014/);
   });
@@ -118,8 +121,9 @@ describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)"
   it("has a plain-text twin, appended once", () => {
     const block = companyFooterText();
     expect(block).toBe(
-      ["-- ", "CustomerReady", "Websites for local trade businesses", `Email: ${CONTACT_INBOX}`, "Web: https://customerready.app", "", "CustomerReady is a product of", LEGAL].join("\n"),
+      ["-- ", "CustomerReady", "Websites for local trade businesses", `Email: ${CONTACT_INBOX}`, "Web: https://customerready.app", "", ATTRIBUTION, ADDRESS].join("\n"),
     );
+    expect(block.split("\n")).toContain("a product of The North Consulting");
     const once = withCompanyFooterText("Hello.\n");
     expect(once).toBe(`Hello.\n\n${block}\n`);
     expect(withCompanyFooterText(once)).toBe(once);

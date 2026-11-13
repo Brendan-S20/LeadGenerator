@@ -8,7 +8,9 @@ import { sampleDocumentProblems } from "./document";
 import {
   SAMPLE_PHOTO_EXCEPTION_RULES,
   SAMPLE_PHOTOS,
+  sampleAllPhotos,
   sampleOwnerPhotos,
+  samplePagePhotos,
   samplePhotoFindingAllowed,
   samplePhotoMediaId,
   samplePhotoRoot,
@@ -50,8 +52,7 @@ describe("the photo set", () => {
   });
 
   it.each(SAMPLE_FIXTURES.map((f) => f.slug))("%s: every photo is a Pexels photo, used once, with a stock alt, and all six files are committed", (slug) => {
-    const set = SAMPLE_PHOTOS[slug];
-    const all = Object.values(set.heroes);
+    const all = sampleAllPhotos(slug);
     expect(new Set(all.map((p) => p.pexelsId)).size).toBe(all.length);
     for (const photo of all) {
       expect(photo.pageUrl).toMatch(new RegExp(`^https://www\\.pexels\\.com/photo/[a-z0-9-]+-${photo.pexelsId}/$`));
@@ -66,8 +67,16 @@ describe("the photo set", () => {
     }
   });
 
-  it("gives a hero map only for a listed page of a listed sample", () => {
-    expect(sampleOwnerPhotos("tessaloma-plumbing", "/").hero?.mediaId).toBe("pexels-6419128");
+  it("gives a photo map only for a listed page of a listed sample: the home page's three, a service page's hero", () => {
+    // Issue #196: the home page carries the direction's hero, work (crew slot) and town (exterior slot) photos.
+    const home = sampleOwnerPhotos("tessaloma-plumbing", "/");
+    expect(Object.keys(home).sort()).toEqual(["crew", "exterior", "hero"]);
+    expect(home.hero?.mediaId).toBe("pexels-39885416");
+    expect(home.crew?.mediaId).toBe("pexels-6419128");
+    expect(home.crew?.slot).toBe("crew");
+    expect(home.exterior?.mediaId).toBe("pexels-15504477");
+    expect(home.exterior?.slot).toBe("exterior");
+    expect(Object.keys(sampleOwnerPhotos("tessaloma-plumbing", "/water-heaters"))).toEqual(["hero"]);
     expect(sampleOwnerPhotos("tessaloma-plumbing", "/contact")).toEqual({});
     expect(sampleOwnerPhotos("test-sample-roofing", "/")).toEqual({});
     expect(sampleOwnerPhotos("vandenberg-roofing", "/")).toEqual({});
@@ -75,21 +84,36 @@ describe("the photo set", () => {
 });
 
 describe("the served samples", () => {
-  it.each(SAMPLE_FIXTURES.map((f) => f.slug))("%s: builds ready, each listed page shows its own photo from the sample's root, and no /_media path is left", (slug) => {
+  it.each(SAMPLE_FIXTURES.map((f) => f.slug))("%s: builds ready, each listed page shows exactly its own photos from the sample's root, and no /_media path is left", (slug) => {
     const sample = ready.get(slug);
     expect(sample?.status).toBe("ready");
     const set = SAMPLE_PHOTOS[slug];
     for (const [path, html] of Object.entries(sample!.pages)) {
       expect(sampleDocumentProblems(html, slug)).toEqual([]);
       expect(html).not.toContain("/_media/");
-      const hero = set.heroes[path];
+      const listed = samplePagePhotos(slug, path);
       const ids = new Set([...html.matchAll(/pexels-(\d+)/g)].map((m) => Number(m[1])));
-      expect([...ids], path).toEqual(hero ? [hero.pexelsId] : []);
+      expect([...ids].sort(), path).toEqual(listed.map((p) => p.photo.pexelsId).sort());
+      const hero = set.heroes[path];
       if (hero) {
         expect(html).toContain('<div class="visual photo">');
         expect(html).toContain(`alt="${hero.alt}"`);
         expect(html).toContain(`src="${samplePhotoRoot(slug)}${samplePhotoMediaId(hero)}/1280.webp"`);
       }
+      // Issue #196: the work photo beside the list, the town photo beside the service area, each in its own figure.
+      const feature = set.features?.[path];
+      expect(html.includes('<figure class="ownershot workshot">'), `${path} work`).toBe(Boolean(feature?.work));
+      expect(html.includes('<figure class="ownershot townshot">'), `${path} town`).toBe(Boolean(feature?.town));
+      if (feature?.work) expect(html).toContain(`alt="${feature.work.alt}"`);
+      if (feature?.town) expect(html).toContain(`alt="${feature.town.alt}"`);
+    }
+  });
+
+  it("the home page of every demo carries three different photos: the hero and two more (issue #196, acceptance 5)", () => {
+    for (const { slug } of SAMPLE_FIXTURES) {
+      const ids = samplePagePhotos(slug, "/").map((p) => p.photo.pexelsId);
+      expect(ids, slug).toHaveLength(3);
+      expect(new Set(ids).size, slug).toBe(3);
     }
   });
 
@@ -113,8 +137,8 @@ describe("the served samples", () => {
 });
 
 describe("the gate exception is narrow", () => {
-  const html = '<img src="/_media/pexels-6419128/1280.webp">';
-  it("lets through only the two INV-29 S5 position findings, on the page's own img or source, for its own photo", () => {
+  const html = '<img src="/_media/pexels-39885416/1280.webp">';
+  it("lets through only the two INV-29 S5 position findings, on the page's own img or source, for its own photos", () => {
     for (const rule of SAMPLE_PHOTO_EXCEPTION_RULES) {
       expect(samplePhotoFindingAllowed({ rule, where: "/ <img>" }, "tessaloma-plumbing", "/", html)).toBe(true);
       expect(samplePhotoFindingAllowed({ rule, where: "/ <source>" }, "tessaloma-plumbing", "/", html)).toBe(true);
@@ -127,6 +151,9 @@ describe("the gate exception is narrow", () => {
     expect(samplePhotoFindingAllowed({ rule, where: "/ <img>" }, "test-sample-roofing", "/", html)).toBe(false);
     expect(samplePhotoFindingAllowed({ rule, where: "/ <img>" }, "tessaloma-plumbing", "/", `${html}<img src="/_media/pexels-1/640.webp">`)).toBe(false);
     expect(samplePhotoFindingAllowed({ rule, where: "/ <img>" }, "tessaloma-plumbing", "/", '<img src="/_media/pexels-220612/1280.webp">')).toBe(false);
+    // The home page's own work and town photos pass; a service page's hero on the home page does not.
+    expect(samplePhotoFindingAllowed({ rule, where: "/ <img>" }, "tessaloma-plumbing", "/", `${html}<img src="/_media/pexels-6419128/640.webp"><img src="/_media/pexels-15504477/640.webp">`)).toBe(true);
+    expect(samplePhotoFindingAllowed({ rule, where: "/water-heaters <img>" }, "tessaloma-plumbing", "/water-heaters", '<img src="/_media/pexels-6419128/640.webp">')).toBe(false);
   });
 
   it("sampleDocumentProblems refuses a photo path outside the sample's own root, or another sample's", () => {

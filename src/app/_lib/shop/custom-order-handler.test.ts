@@ -1,0 +1,341 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { filesMagicLinkUseStore } from "@/app/_lib/accounts/magic-link-use";
+import { takeSlots } from "@/app/_lib/accounts/throttle";
+import { NOT_SENT_MARKER, SENT_MARKER } from "@/app/_lib/leads/copy";
+import { deliverLead, type LeadDeliveryDeps } from "@/app/_lib/leads/delivery";
+import type { LeadFormState } from "@/app/_lib/leads/eligibility";
+import { ownerRequests, ownerRequestsCsv, deleteOwnerRequest } from "@/app/_lib/leads/owner";
+import { inMemoryLeadStore } from "@/app/_lib/leads/store";
+import { issueLeadToken } from "@/app/_lib/leads/token";
+import type { EmailMessage } from "@/lib/providers/email";
+import { leadReceivedProblemOf } from "@/lib/providers/email/validate";
+import { memoryCustomOrderFileStore, type CustomOrderFileStore } from "@/lib/providers/db/custom-order-files";
+import type { TransactionalEmail } from "@/lib/providers/types";
+import { CUSTOM_ORDER_MAX_BODY_BYTES, CUSTOM_ORDER_MAX_FILE_BYTES } from "@/lib/schemas/custom-order";
+import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "@/lib/schemas/lead";
+import { customOrderEligibilityDeps, handleCustomOrderPost, type CustomOrderPostDeps } from "./custom-order-handler";
+import { ownerFileResponse, ownerFilesByLead } from "./custom-order-owner";
+
+/**
+ * Issue #178, the done-when list: a request with two artwork files reaches the
+ * owner's list and the owner's email; a wrong type or an over-cap file is
+ * refused with nothing stored; another tenant cannot read the files. Plus the
+ * quote form's contract carried over: 404 before the body while off, same
+ * origin, the bot traps, and "sent" only after both the row and the files are
+ * stored.
+ */
+
+const SECRET = "k".repeat(40);
+const SLUG = "harbor-threads";
+const OTHER = "other-print-co";
+const T0 = new Date("2026-11-11T15:00:00Z");
+const LATER = new Date(T0.getTime() + 60_000);
+
+const PNG = (n = 64) => {
+  const b = new Uint8Array(n);
+  b.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return b;
+};
+const PDF = (body = "1 0 obj << /Type /Catalog >> endobj") => new TextEncoder().encode(`%PDF-1.7\n${body}\n%%EOF`);
+
+function harness(opts: { on?: boolean; pack?: string; files?: CustomOrderFileStore | null; failFiles?: boolean } = {}) {
+  const store = inMemoryLeadStore();
+  const files =
+    opts.files === undefined
+      ? memoryCustomOrderFileStore((slug, id) => store.rows().some((r) => r.slug === slug && r.id === id))
+      : opts.files;
+  const filesUsed: CustomOrderFileStore | null =
+    files && opts.failFiles
+      ? {
+          ...files,
+          insertFiles: async () => {
+            throw new Error("boom");
+          },
+        }
+      : files;
+  const throttle = filesMagicLinkUseStore(mkdtempSync(join(tmpdir(), "nl-custom-order-throttle-")));
+  const scheduled: Array<() => Promise<void>> = [];
+  let stateReads = 0;
+  const state = (): LeadFormState => ({
+    live: true,
+    slug: SLUG,
+    pack: (opts.pack ?? "apparel_print") as "apparel_print",
+    fields: ["name", "phone", "email", "message"],
+    secret: SECRET,
+    store,
+  });
+  const deps: CustomOrderPostDeps = {
+    on: opts.on ?? true,
+    state: async () => {
+      stateReads += 1;
+      return state();
+    },
+    files: () => filesUsed,
+    now: () => LATER,
+    throttle: (rules) => takeSlots(rules, { now: LATER, store: throttle }),
+    business: async () => ({ name: "Harbor Threads", phone: "(616) 555-0190" }),
+    log: () => undefined,
+    noticeVersion: () => "n".repeat(64),
+    schedule: (task) => {
+      scheduled.push(task);
+    },
+    deliver: async () => undefined,
+  };
+  return { store, files, deps, scheduled, reads: () => stateReads };
+}
+
+function form(patch: Record<string, string> = {}, files: Array<{ bytes: Uint8Array; name: string; type?: string }> = []): FormData {
+  const f = new FormData();
+  const fields: Record<string, string> = {
+    [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, T0),
+    [LEAD_HONEYPOT_FIELD]: "",
+    name: "Dana Kowalski",
+    phone: "(616) 555-0177",
+    email: "dana@example.com",
+    message: "Left chest logo, names on the back.",
+    garment: "Hoodies",
+    quantity: "24",
+    sizes: "8 M, 10 L, 6 XL",
+    colors: "Navy, white ink",
+    due_date: "2026-12-05",
+    ...patch,
+  };
+  for (const [k, v] of Object.entries(fields)) f.set(k, v);
+  for (const file of files) f.append("artwork", new Blob([new Uint8Array(file.bytes)], { type: file.type ?? "" }), file.name);
+  return f;
+}
+
+async function post(body: FormData | string, headers: Record<string, string> = {}): Promise<Request> {
+  // Serialize the multipart body once, so its content-type carries the boundary.
+  const encoded = typeof body === "string" ? new Response(body) : new Response(body);
+  const type = typeof body === "string" ? "application/x-www-form-urlencoded" : (encoded.headers.get("content-type") as string);
+  const bytes = new Uint8Array(await encoded.arrayBuffer());
+  return new Request(`http://${SLUG}.customerready.app/_lead/custom-order`, {
+    method: "POST",
+    body: bytes,
+    headers: {
+      host: `${SLUG}.customerready.app`,
+      origin: `http://${SLUG}.customerready.app`,
+      "content-type": type,
+      "content-length": String(bytes.byteLength),
+      "x-northlight-slug": SLUG,
+      "x-forwarded-for": "203.0.113.20",
+      ...headers,
+    },
+  });
+}
+
+describe("POST /_lead/custom-order: refused before the body", () => {
+  it("404 while custom orders are off, without reading the tenant's state", async () => {
+    const h = harness({ on: false });
+    const res = await handleCustomOrderPost(await post(form()), h.deps);
+    expect(res.status).toBe(404);
+    expect(h.reads()).toBe(0);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("404 with no artwork store wired (0063 unapplied)", async () => {
+    const h = harness({ files: null });
+    expect((await handleCustomOrderPost(await post(form()), h.deps)).status).toBe(404);
+    expect(h.reads()).toBe(0);
+  });
+
+  it("404 for a live form whose pack is not apparel_print", async () => {
+    const h = harness({ pack: "trades_replacement" });
+    expect((await handleCustomOrderPost(await post(form()), h.deps)).status).toBe(404);
+  });
+
+  it("404 from another origin", async () => {
+    const h = harness();
+    expect((await handleCustomOrderPost(await post(form(), { origin: "https://evil.example" }), h.deps)).status).toBe(404);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("eligibility for the custom form: the base fields on apparel_print, no form on any other pack", () => {
+    const deps = customOrderEligibilityDeps({ fieldsFor: () => ["name"] } as never);
+    expect(deps.fieldsFor("apparel_print", undefined)).toEqual(["name", "phone", "email", "message"]);
+    expect(deps.fieldsFor("trades_replacement", undefined)).toBeNull();
+    expect(deps.fieldsFor(null, undefined)).toBeNull();
+  });
+});
+
+describe("POST /_lead/custom-order: a request with two artwork files", () => {
+  it("is stored, listed for its owner with both files, and the owner's email passes the gate", async () => {
+    const h = harness();
+    const res = await handleCustomOrderPost(
+      await post(form({}, [
+        { bytes: PNG(2048), name: "logo.png", type: "image/png" },
+        { bytes: PDF(), name: "back print.pdf", type: "application/pdf" },
+      ])),
+      h.deps,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(SENT_MARKER);
+
+    const [row] = h.store.rows();
+    expect(row?.pack).toBe("apparel_print");
+    expect(row?.message).toBe("Left chest logo, names on the back.");
+    expect(row?.extra).toEqual({ garment: "Hoodies", quantity: "24", sizes: "8 M, 10 L, 6 XL", colors: "Navy, white ink", due_date: "2026-12-05", artwork_files: "2" });
+    expect(row?.formVersion).toMatch(/^[0-9a-f]{64}$/);
+
+    // The owner's list (/account) and its files.
+    const list = await ownerRequests(SLUG, h.store);
+    expect(list).toHaveLength(1);
+    const byLead = await ownerFilesByLead(SLUG, h.files);
+    expect(byLead?.[row!.id]?.map((f) => [f.filename, f.contentType, f.position])).toEqual([
+      ["logo.png", "image/png", 0],
+      ["back print.pdf", "application/pdf", 1],
+    ]);
+    const csv = await ownerRequestsCsv(SLUG, h.store);
+    expect(csv).toContain('"Hoodies","24","8 M, 10 L, 6 XL","Navy, white ink","2026-12-05","2"');
+
+    // The owner's email: the first attempt runs after the response.
+    expect(h.scheduled).toHaveLength(1);
+    const sent: EmailMessage[] = [];
+    const sender: TransactionalEmail = { kind: "transactional", send: async (m) => void sent.push(m) };
+    const deliveryDeps: LeadDeliveryDeps = {
+      store: h.store,
+      ownerAddress: async () => "owner@example.com",
+      businessName: async () => "Harbor Threads",
+      sender: () => sender,
+      accountUrl: () => "https://customerready.app/account",
+      now: () => LATER,
+      log: () => undefined,
+    };
+    expect(await deliverLead(SLUG, row!.id, deliveryDeps)).toBe("sent");
+    expect(sent).toHaveLength(1);
+    const message = sent[0]!;
+    expect(message.to).toBe("owner@example.com");
+    expect(message.template === "lead_received" && leadReceivedProblemOf(message)).toBeNull();
+    const text = message.template === "lead_received" ? message.data.text : "";
+    expect(text).toContain("Garment: Hoodies");
+    expect(text).toContain("Quantity: 24");
+    expect(text).toContain("Needed by: 2026-12-05");
+    expect(text).toContain("Artwork files: 2");
+    // File names are the buyer's words too; they stay in the account.
+    expect(text).not.toContain("logo.png");
+  });
+
+  it("deleting the request deletes its files (0063's cascade, mirrored)", async () => {
+    const h = harness();
+    await handleCustomOrderPost(await post(form({}, [{ bytes: PNG(), name: "a.png" }])), h.deps);
+    const id = h.store.rows()[0]!.id;
+    expect(await ownerFilesByLead(SLUG, h.files)).not.toEqual({});
+    expect(await deleteOwnerRequest(SLUG, id, h.store)).toBe(true);
+    expect(await ownerFilesByLead(SLUG, h.files)).toEqual({});
+  });
+
+  it("a request with no artwork is still a request, with a count of 0", async () => {
+    const h = harness();
+    expect((await handleCustomOrderPost(await post(form()), h.deps)).status).toBe(200);
+    expect(h.store.rows()[0]?.extra.artwork_files).toBe("0");
+  });
+
+  it("when the files cannot be stored, the request is withdrawn and the visitor told it was not sent", async () => {
+    const h = harness({ failFiles: true });
+    const res = await handleCustomOrderPost(await post(form({}, [{ bytes: PNG(), name: "a.png" }])), h.deps);
+    expect(res.status).toBe(503);
+    expect(await res.text()).toContain(NOT_SENT_MARKER);
+    expect(h.store.rows()).toHaveLength(0);
+    expect(h.scheduled).toHaveLength(0);
+  });
+});
+
+describe("POST /_lead/custom-order: refused files store nothing", () => {
+  const refused = async (files: Array<{ bytes: Uint8Array; name: string; type?: string }>, status = 422) => {
+    const h = harness();
+    const res = await handleCustomOrderPost(await post(form({}, files)), h.deps);
+    expect(res.status).toBe(status);
+    expect(await res.text()).toContain(NOT_SENT_MARKER);
+    expect(h.store.rows()).toHaveLength(0);
+    expect(await ownerFilesByLead(SLUG, h.files)).toEqual({});
+  };
+
+  it("a file whose bytes are not PNG, JPEG or PDF, whatever its name says", async () => {
+    await refused([{ bytes: new TextEncoder().encode("<svg onload=alert(1)>"), name: "logo.png", type: "image/png" }]);
+    await refused([{ bytes: new TextEncoder().encode("MZ executable"), name: "logo.pdf", type: "application/pdf" }]);
+  });
+
+  it("a real PNG named as something else, or declared as another type", async () => {
+    await refused([{ bytes: PNG(), name: "logo.svg" }]);
+    await refused([{ bytes: PNG(), name: "logo.png", type: "image/svg+xml" }]);
+  });
+
+  it("a PDF that names a script or launch action", async () => {
+    await refused([{ bytes: PDF("<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>"), name: "art.pdf" }]);
+  });
+
+  it("a file over the 3 MB cap", async () => {
+    await refused([{ bytes: PNG(CUSTOM_ORDER_MAX_FILE_BYTES + 1), name: "big.png", type: "image/png" }]);
+  });
+
+  it("a fifth file", async () => {
+    await refused(Array.from({ length: 5 }, (_, i) => ({ bytes: PNG(), name: `f${i}.png` })));
+  });
+
+  it("a body over the 4 MB cap, before it is parsed", async () => {
+    const h = harness();
+    const files = [0, 1].map((i) => ({ bytes: PNG(CUSTOM_ORDER_MAX_BODY_BYTES / 2), name: `half${i}.png` }));
+    const res = await handleCustomOrderPost(await post(form({}, files)), h.deps);
+    expect(res.status).toBe(413);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("a urlencoded post", async () => {
+    const h = harness();
+    expect((await handleCustomOrderPost(await post("name=a"), h.deps)).status).toBe(413);
+  });
+
+  it("bad fields: no garment, a quantity of 0, a past due date", async () => {
+    for (const patch of <Record<string, string>[]>[{ garment: "" }, { quantity: "0" }, { quantity: "12.5" }, { due_date: "2025-01-01" }, { due_date: "2026-02-30" }, { phone: "" }]) {
+      const h = harness();
+      const res = await handleCustomOrderPost(await post(form(patch)), h.deps);
+      expect(res.status, JSON.stringify(patch)).toBe(422);
+      expect(h.store.rows()).toHaveLength(0);
+    }
+  });
+
+  it("the honeypot and a forged time-trap token", async () => {
+    for (const patch of <Record<string, string>[]>[{ [LEAD_HONEYPOT_FIELD]: "x" }, { [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, "z".repeat(40), T0) }, { [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, LATER) }]) {
+      const h = harness();
+      const res = await handleCustomOrderPost(await post(form(patch)), h.deps);
+      expect(res.status).toBe(400);
+      expect(h.store.rows()).toHaveLength(0);
+    }
+  });
+});
+
+describe("another tenant cannot read the files", () => {
+  it("the owner of another tenant gets a 404 for this tenant's file id; this tenant's owner gets the bytes as a sandboxed download", async () => {
+    const h = harness();
+    await handleCustomOrderPost(await post(form({}, [{ bytes: PNG(300), name: "logo.png" }])), h.deps);
+    const id = h.store.rows()[0]!.id;
+    const fileId = (await ownerFilesByLead(SLUG, h.files))![id]![0]!.id;
+    const deps = { visible: async () => true, store: h.files };
+
+    expect((await ownerFileResponse(OTHER, fileId, deps)).status).toBe(404);
+    expect(await h.files!.readFile(OTHER, fileId)).toBeNull();
+    expect((await ownerFilesByLead(OTHER, h.files))).toEqual({});
+    expect((await ownerFileResponse(null, fileId, deps)).status).toBe(404);
+    expect((await ownerFileResponse(SLUG, fileId, { ...deps, visible: async () => false })).status).toBe(404);
+    expect((await ownerFileResponse(SLUG, "../etc/passwd", deps)).status).toBe(404);
+
+    const ok = await ownerFileResponse(SLUG, fileId, deps);
+    expect(ok.status).toBe(200);
+    expect(ok.headers.get("content-type")).toBe("image/png");
+    expect(ok.headers.get("content-disposition")).toMatch(/^attachment; filename="logo.png"/);
+    expect(ok.headers.get("content-security-policy")).toContain("sandbox");
+    expect(ok.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(new Uint8Array(await ok.arrayBuffer())).toEqual(PNG(300));
+  });
+
+  it("a file cannot be attached to another tenant's request", async () => {
+    const h = harness();
+    await handleCustomOrderPost(await post(form()), h.deps);
+    const id = h.store.rows()[0]!.id;
+    await expect(h.files!.insertFiles(OTHER, id, [{ filename: "x.png", contentType: "image/png", bytes: PNG() }])).rejects.toThrow();
+  });
+});

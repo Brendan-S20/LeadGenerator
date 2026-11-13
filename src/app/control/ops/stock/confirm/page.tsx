@@ -124,7 +124,7 @@ export default async function OpsStockConfirmPage({
               <input type="hidden" name="csrf" value={csrf} />
               {action === "withdraw" ? <WithdrawReasonFields need={q.need === "reason"} /> : null}
               <button type="submit">Yes, {action} this photo</button>
-              <a className="ops-cancel" href="/ops/stock">
+              <a className="ops-cancel" href="/ops/media">
                 Cancel
               </a>
             </form>
@@ -132,7 +132,7 @@ export default async function OpsStockConfirmPage({
         ) : (
           <p className="ops-note" style={{ margin: "16px 0 0" }}>
             Sign in as a named operator to act. This session is read only.{" "}
-            <a href="/ops/stock">Back to the stock library</a>.
+            <a href="/ops/media">Back to the stock library</a>.
           </p>
         )}
       </div>

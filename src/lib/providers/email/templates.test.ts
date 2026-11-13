@@ -12,11 +12,13 @@ describe("EmailMessage template union", () => {
   it("accepts every real template with its own data shape", () => {
     const magicLink: EmailMessage = {
       to: "owner@example.com",
+      replyTo: "help@customerready.example",
       template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/abc", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/abc"}` },
     };
     const receipt: EmailMessage = {
       to: "owner@example.com",
+      replyTo: "help@customerready.example",
       template: "receipt",
       data: {
         tenantSlug: "woodward-plumbing",
@@ -52,7 +54,7 @@ describe("EmailMessage template union", () => {
     ]);
   });
 
-  it("the two photo emails require a reply-to, and no other template accepts one", () => {
+  it("every human-facing template requires a reply-to, the sign-in link and the receipt included (issue #83)", () => {
     const link: EmailMessage = {
       to: "owner@example.com",
       replyTo: "photos@northlight.example",
@@ -67,15 +69,18 @@ describe("EmailMessage template union", () => {
     };
     // @ts-expect-error a photo_link without replyTo does not typecheck (U2).
     const noReplyTo: EmailMessage = { to: "owner@example.com", template: "photo_link", data: link.data };
-    // @ts-expect-error a magic link carries no replyTo.
-    const stray: EmailMessage = { to: "owner@example.com", replyTo: "x@y.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "u", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"u"}` } };
+    // @ts-expect-error since issue #83 a magic link without replyTo does not typecheck.
+    const stray: EmailMessage = { to: "owner@example.com", template: "magic_link", data: { businessName: "Alpha", linkUrl: "u", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"u"}` } };
     // @ts-expect-error no photo, media id or storage path rides in a photo email's data.
     const withPhoto: EmailMessage = { ...up, data: { ...up.data, mediaId: "m" } };
     expect([link, up, noReplyTo, stray, withPhoto]).toHaveLength(5);
     expect(requiresReplyTo("photo_link")).toBe(true);
     expect(requiresReplyTo("photos_up")).toBe(true);
-    expect(requiresReplyTo("magic_link")).toBe(false);
-    expect(requiresReplyTo("receipt")).toBe(false);
+    expect(requiresReplyTo("magic_link")).toBe(true);
+    expect(requiresReplyTo("receipt")).toBe(true);
+    expect(requiresReplyTo("lead_received")).toBe(true);
+    // The internal ops alert is the one template with no reply-to.
+    expect(requiresReplyTo("ops_alert")).toBe(false);
     // The customer's own cancel notice tells him to reply (INV-28 ruling 2026-09-27 item 6).
     expect(requiresReplyTo("subscription_canceled")).toBe(true);
   });

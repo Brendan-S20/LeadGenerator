@@ -2,7 +2,7 @@ import { createTransport } from "nodemailer";
 import { beforeEach, describe, expect, it } from "vitest";
 import { silentEmailLogger } from "@/lib/providers/email/log";
 import { liveSmtpEmailFromEnv } from "@/lib/providers/email/select";
-import type { SmtpReceipt, SmtpTransport } from "@/lib/providers/email/smtp";
+import { SMTP_FROM_DISPLAY_NAME, type SmtpReceipt, type SmtpTransport } from "@/lib/providers/email/smtp";
 import { runPhotoLinkCli, type PhotoLinkCliDeps, type ProofSender } from "./cli";
 import { composeLinkEmail, transactionalPhotoEmailSender, watchedReplyTo, type PhotoEmailMessage } from "./email";
 import { isProofTestTenant, PROOF_TEST_TENANT_PREFIX } from "./proof";
@@ -129,7 +129,8 @@ describe("U2 and U7 through the live SMTP adapter, on the database path", () => 
     );
     expect(raw).toHaveLength(1);
     const headers = headersOf(raw[0]!);
-    expect(headers["From"]).toBe("Team from CustomerReady <sender@customerready.test>");
+    // The display name is the one constant every transactional send uses (#204: "CustomerReady").
+    expect(headers["From"]).toBe(`${SMTP_FROM_DISPLAY_NAME} <sender@customerready.test>`);
     expect(headers["To"]).toBe(OWNER);
     expect(headers["Reply-To"]).toBe("support@customerready.test");
     expect(headers["Subject"]).toBe("Photos for your site");
@@ -201,6 +202,16 @@ describe("fail closed: no sender, no watched reply-to, nothing minted", () => {
     expect(partial).toEqual({ status: "refused", reason: "SMTP is partly configured: NORTHLIGHT_SMTP_HOST unset" });
     const malformed = liveSmtpEmailFromEnv({ ...SMTP_ENV, NORTHLIGHT_SMTP_PORT: "x" });
     expect(malformed.status === "refused" && malformed.reason).not.toContain(SMTP_ENV.NORTHLIGHT_SMTP_PASS);
+  });
+
+  it("liveSmtpEmailFromEnv proves only the sender production would use: it refuses unless TRANSACTIONAL_EMAIL_PROVIDER selects smtp", () => {
+    expect(liveSmtpEmailFromEnv({ ...SMTP_ENV, TRANSACTIONAL_EMAIL_PROVIDER: "" }).status).toBe("ready");
+    expect(liveSmtpEmailFromEnv({ ...SMTP_ENV, TRANSACTIONAL_EMAIL_PROVIDER: "SMTP" }).status).toBe("ready");
+    expect(liveSmtpEmailFromEnv({ ...SMTP_ENV, TRANSACTIONAL_EMAIL_PROVIDER: "resend" })).toEqual({
+      status: "refused",
+      reason: "TRANSACTIONAL_EMAIL_PROVIDER selects resend, not smtp, and this proof sends through SMTP only",
+    });
+    expect(liveSmtpEmailFromEnv({ ...SMTP_ENV, TRANSACTIONAL_EMAIL_PROVIDER: "sendgrid" }).status).toBe("refused");
   });
 });
 

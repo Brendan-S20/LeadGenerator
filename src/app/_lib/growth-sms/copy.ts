@@ -11,15 +11,17 @@ import { SMS_LINES } from "@/app/_lib/legal/tenant";
  * message flow with the Terms' own frequency and keyword lines
  * (`OWNER_OPT_IN_CHECKBOX_TEXT`); its daily cap is
  * `ALERTS_MAX_PER_DAY` in `src/app/_lib/legal/tenant.ts` (copy.test.ts holds
- * them together). The texts reuse `SMS_LINES` from the same file. They stay
- * `draft_pending_compliance` until the compliance officer rules. Any change
- * to the opt-in is a new version: the hash changes, and each consent keeps
- * the version the owner agreed to.
+ * them together). The texts reuse `SMS_LINES` from the same file. The
+ * compliance officer approved the wording on 2026-11-13 (docs/03-compliance.md,
+ * INV-7, issue #12 follow-up 6): any change to these strings, or to the
+ * `SMS_LINES` they use, returns the status to `draft_pending_compliance` in
+ * the same commit. Any change to the opt-in is a new version: the hash
+ * changes, and each consent keeps the version the owner agreed to.
  *
  * The missed-call "press 1" text is #158's (product decision on PR #157):
  * its prompt, consent record and send path live there, not here.
  */
-export const GROWTH_SMS_COPY_STATUS = "draft_pending_compliance" as const;
+export const GROWTH_SMS_COPY_STATUS = "approved" as const;
 
 /** SHA-256 hex of a text, the version stored beside a consent. */
 export function versionOf(text: string): string {
