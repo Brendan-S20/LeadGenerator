@@ -216,4 +216,15 @@ export class OwnerPhotoPage {
     if (!this.positions.place.in.includes(section)) return undefined;
     return this.take(this.positions.place.kinds);
   }
+
+  /**
+   * Issue #196: a direction theme's own position (`src/lib/render/directions.ts`),
+   * the work photo beside a services or process list and the town photo
+   * beside the service area. The theme names the bands and the kinds; this
+   * only applies the once-per-page rule, so a crew photo the hero took is
+   * not drawn again two screens down.
+   */
+  feature(kinds: readonly SlotKind[]): OwnerPhotoRender | undefined {
+    return this.take(kinds);
+  }
 }

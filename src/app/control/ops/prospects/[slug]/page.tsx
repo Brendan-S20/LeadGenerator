@@ -149,7 +149,7 @@ export default async function OpsProspectDetailPage({
       <style>{SECTION_CSS}</style>
       <style>{STATUS_SUMMARY_CSS}</style>
       <p className="ops-note" style={{ marginBottom: 8 }}>
-        <a href="/ops/prospects">All prospects</a>
+        <a href="/ops/businesses">All businesses</a>
         {/* Issue #175: the tenant's product catalog, linked only while SHOP_ENABLED is on. */}
         {shopEnabled() ? (
           <>

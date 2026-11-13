@@ -47,6 +47,7 @@ import { defaultEmailLogger, domainOf, type EmailLogger } from "./log";
 import type {
   DuplicateCheckoutAlertData,
   ProductionErrorAlertData,
+  TakedownOverdueAlertData,
   EmailMessage,
   IntakePurgeAlertData,
   IntakeReceivedAlertData,
@@ -281,7 +282,26 @@ function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string 
   if (data.kind === "production_error") return renderProductionErrorAlert(data);
   if (data.kind === "intake_received") return renderIntakeReceivedAlert(data);
   if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
+  if (data.kind === "takedown_overdue") return renderTakedownOverdueAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
+}
+
+/** Issue #41. Identifiers and times only: per row the tenant slug, when the request came in and when it was due. */
+function renderTakedownOverdueAlert(data: TakedownOverdueAlertData): { subject: string; text: string } {
+  const requests = data.count === 1 ? "1 take-down request" : `${data.count} take-down requests`;
+  const subject = `CustomerReady ops alert: ${requests} past the 1 business day deadline`;
+  const listed = data.rows.length < data.count ? `The ${data.rows.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
+  const lines = [
+    `${requests} from ${data.count === 1 ? "a business" : "businesses"} to take ${data.count === 1 ? "its" : "their"} site down ${data.count === 1 ? "has" : "have"} gone past the deadline the site's notice promises, removal within 1 business day, since the last check. Each site went noindex when its request was logged; it comes down with Take offline on the prospect page, with the business's request as the reason. This is the one alert for ${data.count === 1 ? "this request" : "these requests"}. ${listed}`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "tenant | received (UTC) | due (UTC)",
+    ...data.rows.map((r) => `${r.slug} | ${r.receivedAt.toISOString()} | ${r.dueAt.toISOString()}`),
+    "",
+    "The ops overview's needs-attention lists every request still past its deadline; the full queue is at /ops/takedowns.",
+  ];
+  return { subject, text: lines.join("\n") };
 }
 
 /** What each production failure is, in words, for the subject and the first line. */

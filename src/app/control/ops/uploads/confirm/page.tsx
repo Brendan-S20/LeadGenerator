@@ -116,13 +116,13 @@ export default async function OpsUploadsConfirmPage({
               </>
             ) : null}
             <button type="submit">Yes, {action} this photo</button>
-            <a className="ops-cancel" href="/ops/uploads">
+            <a className="ops-cancel" href="/ops/media/uploads">
               Cancel
             </a>
           </form>
         ) : (
           <p className="ops-note" style={{ margin: "16px 0 0" }}>
-            Sign in as a named operator to act. This session is read only. <a href="/ops/uploads">Back to uploads</a>.
+            Sign in as a named operator to act. This session is read only. <a href="/ops/media/uploads">Back to uploads</a>.
           </p>
         )}
       </div>

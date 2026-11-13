@@ -1,0 +1,13 @@
+import type { NextRequest } from "next/server";
+import { defaultGbpPurgeRouteDeps, handleGbpPurgeCron } from "./handler";
+import { withCronAlert } from "@/app/_lib/ops/error-alert";
+
+/** `GET /api/cron/gbp-purge`: the nightly Business Profile Content purge, INV-6 (issue #64). Contract in `./handler.ts`. */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: NextRequest): Promise<Response> {
+  // Issue #57: anything but a 200 (its 404 refusal aside) reaches ops, at most once an hour.
+  return withCronAlert("/api/cron/gbp-purge", () => handleGbpPurgeCron(req.headers.get("authorization"), defaultGbpPurgeRouteDeps()));
+}

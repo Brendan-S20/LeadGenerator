@@ -19,6 +19,7 @@ const pinnedBackend = vi.hoisted(() => {
 });
 
 import { GET } from "./route";
+import { TAKEDOWN_ALERT_INTERVAL_HOURS } from "@/app/_lib/ops/unnotified-alert";
 import { config as middlewareConfig } from "@/middleware";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
@@ -94,7 +95,7 @@ describe("the bearer gate, first, failing closed", () => {
   it("the right secret runs both checks: nothing late is a 200 with the status words only", async () => {
     const res = await GET(get(`Bearer ${SECRET}`));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
+    expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" }, takedowns: { status: "none_late" } });
     expect(res.headers.get("cache-control")).toContain("no-store");
   });
 });
@@ -114,6 +115,8 @@ describe("the route is reached as itself, on a schedule of at least every 6 hour
     // ll2 added the daily leads purge beside it; this path's own entry is unchanged.
     expect(vercel.crons).toContainEqual({ path: "/api/cron/unnotified", schedule: "0 */6 * * *" });
     expect(vercel.crons.filter((c) => c.path === "/api/cron/unnotified")).toHaveLength(1);
+    // Issue #41: the take-down alert's once-per-request window is this interval, so the two cannot drift apart.
+    expect(vercel.crons.find((c) => c.path === "/api/cron/unnotified")!.schedule).toBe(`0 */${TAKEDOWN_ALERT_INTERVAL_HOURS} * * *`);
   });
 });
 
@@ -155,7 +158,7 @@ describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert",
       const res = await GET(get(`Bearer ${SECRET}`));
       const body = await res.text();
       expect(res.status).toBe(200);
-      expect(JSON.parse(body)).toEqual({ status: "none_late", ownerLedger: { status: "sent", count: 1 } });
+      expect(JSON.parse(body)).toEqual({ status: "none_late", ownerLedger: { status: "sent", count: 1 }, takedowns: { status: "none_late" } });
       expect(body).not.toContain(SLUG);
       const mails = outbox();
       expect(mails).toHaveLength(1);
@@ -179,13 +182,13 @@ describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert",
       await lateUnfinishedVersion(30);
       const young = await GET(get(`Bearer ${SECRET}`));
       expect(young.status).toBe(200);
-      expect(await young.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" } });
+      expect(await young.json()).toEqual({ status: "none_late", ownerLedger: { status: "none_late" }, takedowns: { status: "none_late" } });
 
       await lateUnfinishedVersion(40);
       delete process.env.OPS_ALERT_TO;
       const res = await GET(get(`Bearer ${SECRET}`));
       expect(res.status).toBe(500);
-      expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "no_recipient", count: 1 } });
+      expect(await res.json()).toEqual({ status: "none_late", ownerLedger: { status: "no_recipient", count: 1 }, takedowns: { status: "none_late" } });
       expect(outbox()).toEqual([]);
     },
     SLOW,

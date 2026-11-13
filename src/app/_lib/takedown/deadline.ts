@@ -8,7 +8,9 @@ import type { TakedownRequestRow } from "@/lib/providers/db";
  * still open past its deadline has to be visible. This is the deadline
  * rule, shared by /ops/takedowns and the overview's needs-attention queue.
  * Business days skip Saturday and Sunday (`addBusinessDays`), the same count
- * the change request allowance uses.
+ * the change request allowance uses. Holidays are not counted, and the
+ * weekday edges are UTC midnight (Friday 8 PM ET to Sunday 8 PM ET is the
+ * weekend), so a deadline can land early by a day; early is the safe side.
  */
 
 export const TAKEDOWN_BUSINESS_DAYS = 1;
