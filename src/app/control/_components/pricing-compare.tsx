@@ -11,6 +11,7 @@ import {
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { TIER_NOT_FOR_SALE } from "./tier-ladder";
+import { planExtrasOf, type PlanExtras } from "@/app/_lib/billing/plan-extras";
 
 /**
  * The landing band's full comparison table and pricing questions, under the
@@ -23,12 +24,16 @@ import { TIER_NOT_FOR_SALE } from "./tier-ladder";
 export function PricingCompare({
   conditions = FEATURE_CONDITIONS,
   gate,
+  extras,
 }: {
   conditions?: FeatureConditions;
+  /** Issue #181: the flagged store and social rows and questions. Today's flags by default; tests pass their own. */
+  extras?: PlanExtras;
   /** The billing gate the caller already read (issue #53: the open pill). Defaults to the env's. */
   gate?: BillingGate;
 }) {
   const openLabel = openStatusLabel((gate ?? billingGateOf()) === "live", START_FORM_LIVE);
+  const planExtras = extras ?? planExtrasOf();
   return (
     <div className="pc">
       <style>{CSS}</style>
@@ -51,7 +56,7 @@ export function PricingCompare({
               ))}
             </tr>
           </thead>
-          {compareGroups(conditions).map((group) => (
+          {compareGroups(conditions, planExtras).map((group) => (
             <tbody key={group.title}>
               <tr className="pc-group">
                 <th scope="colgroup" colSpan={TIERS.length + 1}>
@@ -77,7 +82,7 @@ export function PricingCompare({
       <div className="pc-faq">
         <h3 className="np-h2 pc-heading">{PRICING_PAGE.faqHeading}</h3>
         <div className="pc-faq-list">
-          {pricingFaq(conditions).map((item) => (
+          {pricingFaq(conditions, planExtras).map((item) => (
             <details key={item.q} className="pc-faq-item">
               <summary>
                 <span className="pc-faq-q">{item.q}</span>

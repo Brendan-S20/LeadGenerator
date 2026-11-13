@@ -104,3 +104,74 @@ export function tierById(id: TierId): Tier {
   if (!tier) throw new Error(`No tier definition for ${id}`);
   return tier;
 }
+
+// ------------------------------------------------------------ the store add-on
+
+/**
+ * The Shop add-on (issue #181, Plans 8 of 8; parent #173). Brendan, Nov 10
+ * 2026, relayed by Helm, in his words: "Yes, store is an add-on on any plan,
+ * no sales cut" (2:28 PM ET) and "$79 a month for the store add-on" (2:30 PM
+ * ET). A second recurring line on the plan's own subscription, month to
+ * month, on Foundation, Growth or Command alike. CustomerReady takes no
+ * application fee and no share of the business's sales; the business pays
+ * Stripe's processing and any Stripe Tax on its own Standard account.
+ *
+ * Here, beside `TIERS`, so the checkout, the pricing copy and the Terms draft
+ * read one number. `available` is false until the store phases (#174 to
+ * #177) ship and Brendan's billing, legal and visual gates pass; with it
+ * false the add-on is sold only where every tier is (Stripe test mode with
+ * BILLING_TEST_TIERS_OPEN, or the fake), and only while SHOP_ENABLED is on.
+ * PR #193 (#177) carries the same price in `./addons.ts`; whichever merges
+ * second makes one re-export the other.
+ */
+export interface PlanAddon {
+  readonly id: "shop";
+  readonly name: string;
+  readonly priceUsd: number;
+  readonly cadence: "month_to_month";
+  /** Sold with every tier, never only some. */
+  readonly onAnyTier: true;
+  /** CustomerReady's share of the business's sales. Always zero. */
+  readonly salesCutPercent: 0;
+  /** Whether a live checkout may sell it. Flips with Brendan's sign-off, not before. */
+  readonly available: boolean;
+}
+
+export const SHOP_ADDON_PLAN: PlanAddon = Object.freeze({
+  id: "shop",
+  name: "Store add-on",
+  priceUsd: 79,
+  cadence: "month_to_month",
+  onAnyTier: true,
+  salesCutPercent: 0,
+  available: false,
+});
+
+/** The add-on's price in Stripe's minor units: the amount a checkout's add-on Price must carry. */
+export const SHOP_ADDON_UNIT_AMOUNT_CENTS = SHOP_ADDON_PLAN.priceUsd * 100;
+
+/** "$79 a month": the one wording every surface and the Terms draft use. */
+export function shopAddonPriceLine(addon: PlanAddon = SHOP_ADDON_PLAN): string {
+  return `$${addon.priceUsd} a month`;
+}
+
+/**
+ * Whether a checkout may add the store. `shopOn` is SHOP_ENABLED, read by the
+ * caller. Off: never. On: an available add-on in any mode, an unavailable one
+ * only where every tier is sold (test mode with BILLING_TEST_TIERS_OPEN).
+ */
+export function shopAddonSellable(shopOn: boolean, sale: TierSale, addon: PlanAddon = SHOP_ADDON_PLAN): boolean {
+  return shopOn && (addon.available || sale === "every_tier");
+}
+
+/**
+ * Social posting by plan (issue #181 scope item 2, as recommended there:
+ * Google, Facebook and Instagram from Growth up). The placement waits on
+ * Brendan's sign-off on this PR; the copy reads this table, so moving it is
+ * one edit. Shown only while SOCIAL_POSTING_LIVE is on.
+ */
+export const SOCIAL_POSTING_BY_TIER: Readonly<Record<TierId, boolean>> = Object.freeze({
+  foundation: false,
+  growth: true,
+  command: true,
+});

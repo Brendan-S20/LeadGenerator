@@ -64,6 +64,8 @@ export interface AccountViewProps {
   readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string; readonly plan?: string };
   /** Issue #62: which tiers the plan buttons may choose (`checkoutTierSale`). Omitted, the available ones. */
   readonly tierSale?: TierSale;
+  /** Issue #181: the Choose forms offer the $79 a month store add-on box (`shopAddonOffered`). Omitted, no box. */
+  readonly shopAddonOffered?: boolean;
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
   readonly planTargets?: readonly Tier[];
   readonly cancelAction: FormAction;
@@ -152,6 +154,7 @@ export function AccountView({
   publicAddress,
   publish,
   tierSale,
+  shopAddonOffered,
   planTargets,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
@@ -248,7 +251,7 @@ export function AccountView({
               <TierLadder />
             </>
           ) : plansOpen ? (
-            <TierLadder onAction={chooseTierAction} sale={tierSale} />
+            <TierLadder onAction={chooseTierAction} sale={tierSale} shopAddon={shopAddonOffered === true} />
           ) : (
             <>
               {/* L10-kk2: the ladder stays informational, with no button,

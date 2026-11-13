@@ -29,6 +29,7 @@ import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
 import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
+import { shopAddonChosen } from "@/app/_lib/billing/plan-extras";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -54,6 +55,8 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   // Issue #62: a tier this deployment sells (`checkoutTierSale`): live mode
   // only an available tier, test mode every tier with BILLING_TEST_TIERS_OPEN.
   if (!tierSellable(tier, checkoutTierSale(process.env))) redirect(publicPath("/account?error=cannot_choose_tier"));
+  // Issue #181: the store add-on, only when its box was ticked and SHOP_ENABLED, Stripe and the mode all sell it.
+  const shopAddon = shopAddonChosen(formData);
 
   // PB1: no checkout for a held tenant (every professional_b2b tenant, or one
   // whose pack cannot be shown), before the facts step, the subscription or
@@ -113,7 +116,8 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
       const paid = recent.find((c) => c.paid && c.sessionId !== subscription.activeSessionId);
       const open = recent.find((c) => c.status === "open");
       if (paid) next = `/account?checkout_session=${encodeURIComponent(paid.sessionId)}`;
-      else if (open && open.tier === tier && open.hostedUrl) next = `/checkout/${encodeURIComponent(open.sessionId)}`;
+      // An open session is reused only without the add-on: it cannot have gained a line the owner just ticked (#181).
+      else if (open && open.tier === tier && open.hostedUrl && !shopAddon) next = `/checkout/${encodeURIComponent(open.sessionId)}`;
       else if (open) next = "/account?error=checkout_open";
       else {
         const opened = await stripe.createCheckoutSession({
@@ -121,6 +125,7 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
           tier,
           returnUrl: accountReturnUrl(originFromHeaders(await headers())),
           dedupeScope: subscription.activeSessionId ?? "none",
+          ...(shopAddon ? { shopAddon: true } : {}),
         });
         next = `/checkout/${encodeURIComponent(opened.sessionId)}`;
       }

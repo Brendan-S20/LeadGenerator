@@ -1,4 +1,5 @@
-import { pageCapsForTier, tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { pageCapsForTier, SHOP_ADDON_PLAN, shopAddonPriceLine, SOCIAL_POSTING_BY_TIER, tierById, type Tier, type TierId } from "@/lib/providers/billing";
+import { planExtrasOf, type PlanExtras } from "@/app/_lib/billing/plan-extras";
 import { COMMAND_SERVICE_ENABLED } from "@/app/_lib/command-service/flag";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
@@ -238,18 +239,82 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
  * while its condition is unmet. Planned stays Planned whatever the conditions,
  * and a `notBuilt` item stays Coming soon whatever the conditions.
  */
-export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS): ResolvedLineup {
+export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): ResolvedLineup {
   const lineup = TIER_LINEUPS[id];
   const until = lineup.promiseUntil;
+  const features = lineup.features.map((feature): LineupItem => ({
+    text: feature.text,
+    key: feature.key === true,
+    tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
+  }));
   return {
     promise: until && !conditions[until.liveWhen] ? until.text : lineup.promise,
     leadIn: lineup.leadIn,
-    features: lineup.features.map((feature): LineupItem => ({
-      text: feature.text,
-      key: feature.key === true,
-      tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
-    })),
+    features: [...features, ...extraLineupItems(id, extras)],
   };
+}
+
+// ------------------------------------------------ the store add-on and social posting (issue #181)
+
+/**
+ * Issue #181, dark: every line below renders only while its flag is on
+ * (`plan-extras.ts`). Prices read `SHOP_ADDON_PLAN` and `shopAddonPriceLine`,
+ * so the add-on says "$79 a month" everywhere it appears. Brendan's
+ * decisions on #173: the store is an add-on on any plan with no sales cut, at
+ * $79 a month, on the business's own Standard Stripe account; each business
+ * chooses approve-first or auto-post, and starts on approve-first. Which
+ * plans include social posting is `SOCIAL_POSTING_BY_TIER`, pending his
+ * sign-off.
+ */
+export const PLAN_EXTRAS_COPY = {
+  socialFeature: "Posts to Google, Facebook and Instagram. You approve each one, or turn on auto-post.",
+  socialRow: "Posts to Google, Facebook and Instagram",
+  socialApprovalRow: "Approve each post, or post automatically",
+  shopRow: "Store add-on, no cut of your sales",
+  shopNote: `Add a store to any plan for ${shopAddonPriceLine()}. We take no cut of your sales. Stripe bills its processing fees, and Stripe Tax if you turn it on, to your own Stripe account.`,
+  shopCheckbox: `Add the store for ${shopAddonPriceLine()}`,
+  shopFaq: {
+    q: "What does the store add-on cost?",
+    a: `${shopAddonPriceLine()} on any plan, billed with your plan. We take no cut of your sales. Payments go to your own Stripe account, and Stripe bills you its processing fees, plus Stripe Tax if you turn it on.`,
+  },
+  socialFaq: {
+    q: "Do you post to my pages without asking?",
+    a: "Not unless you choose to. Every business starts on approving each post before it goes out. You can switch to posting automatically, and back, at any time in your account.",
+  },
+} as const;
+
+/** The card items a flag adds to a tier: the posting line on the plans that include it, keyed so the landing card shows it. */
+function extraLineupItems(id: TierId, extras: PlanExtras): readonly LineupItem[] {
+  if (!extras.social || !SOCIAL_POSTING_BY_TIER[id]) return [];
+  // A plan whose lead-in already says "Everything in <a plan with posting>" does not repeat it.
+  const inherited = id === "command" && SOCIAL_POSTING_BY_TIER.growth;
+  return inherited ? [] : [{ text: PLAN_EXTRAS_COPY.socialFeature, key: true, tag: null }];
+}
+
+/** The compare group a flag adds, or none with both flags off. */
+function extraCompareGroup(extras: PlanExtras): CompareGroup | null {
+  const rows: CompareRow[] = [];
+  if (extras.social) {
+    rows.push({ label: PLAN_EXTRAS_COPY.socialRow, cells: { ...SOCIAL_POSTING_BY_TIER } });
+    rows.push({ label: PLAN_EXTRAS_COPY.socialApprovalRow, cells: { ...SOCIAL_POSTING_BY_TIER } });
+  }
+  if (extras.shop) {
+    const price = shopAddonPriceLine();
+    rows.push({ label: PLAN_EXTRAS_COPY.shopRow, cells: { foundation: price, growth: price, command: price } });
+  }
+  if (rows.length === 0) return null;
+  const title = extras.shop && extras.social ? "Store and social posting" : extras.social ? "Social posting" : "Store";
+  return { title, rows };
+}
+
+/** The pricing questions a flag adds. */
+function extraFaq(extras: PlanExtras): readonly { readonly q: string; readonly a: string }[] {
+  return [...(extras.shop ? [PLAN_EXTRAS_COPY.shopFaq] : []), ...(extras.social ? [PLAN_EXTRAS_COPY.socialFaq] : [])];
+}
+
+/** The note under the cards while SHOP_ENABLED is on, or null. */
+export function shopAddonNote(extras: PlanExtras = planExtrasOf()): string | null {
+  return extras.shop && SHOP_ADDON_PLAN.onAnyTier ? PLAN_EXTRAS_COPY.shopNote : null;
 }
 
 function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt?: boolean }, conditions: FeatureConditions): boolean {
@@ -509,8 +574,11 @@ export const PRICING_PAGE = {
  * The comparison groups a surface renders: a row whose condition is unmet, or
  * that is not built, shows Coming soon in every cell that would say included.
  */
-export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly CompareGroup[] {
-  return PRICING_PAGE.groups.map((group) => ({
+export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): readonly CompareGroup[] {
+  const extra = extraCompareGroup(extras);
+  // Issue #181: the store and social group sits above Billing, the last group; with both flags off it is absent.
+  const groups = extra === null ? PRICING_PAGE.groups : [...PRICING_PAGE.groups.slice(0, -1), extra, ...PRICING_PAGE.groups.slice(-1)];
+  return groups.map((group) => ({
     title: group.title,
     rows: group.rows.map((row): CompareRow => {
       if (!waiting(row, conditions)) return row;
@@ -528,17 +596,19 @@ export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS
  * for sale). The answers are unchanged, so a tag that returns when a switch
  * turns off (fact_confirm) is still explained.
  */
-export function pricingFaq(conditions: FeatureConditions = FEATURE_CONDITIONS): readonly { readonly q: string; readonly a: string }[] {
+export function pricingFaq(conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): readonly { readonly q: string; readonly a: string }[] {
   const shown = new Set<FeatureTag>();
-  for (const id of Object.keys(TIER_LINEUPS) as TierId[]) for (const f of tierLineup(id, conditions).features) if (f.tag) shown.add(f.tag);
-  for (const row of compareGroups(conditions).flatMap((g) => g.rows)) {
+  for (const id of Object.keys(TIER_LINEUPS) as TierId[]) for (const f of tierLineup(id, conditions, extras).features) if (f.tag) shown.add(f.tag);
+  for (const row of compareGroups(conditions, extras).flatMap((g) => g.rows)) {
     for (const cell of Object.values(row.cells)) if (cell === "planned" || cell === "coming_soon") shown.add(cell);
   }
   const tagQuestion = new Map((Object.keys(FEATURE_TAG_LABELS) as FeatureTag[]).map((tag) => [`What does ${FEATURE_TAG_LABELS[tag]} mean?`, tag]));
-  return PRICING_PAGE.faq.filter((item) => {
+  const base = PRICING_PAGE.faq.filter((item) => {
     const tag = tagQuestion.get(item.q);
     return tag === undefined || shown.has(tag);
   });
+  const added = extraFaq(extras);
+  return added.length === 0 ? base : [...base, ...added];
 }
 
 /**
