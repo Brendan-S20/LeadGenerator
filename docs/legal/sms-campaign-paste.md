@@ -47,8 +47,8 @@ For B6, replace {business} with the business name on record and {site} with the 
 
 - Use case: CUSTOMER_CARE or LOW_VOLUME (To be confirmed at the client campaign step.)
 - Opt-in type: Verbal (keypress on the call)
-- Embedded links: No
-- Embedded phone numbers: No
+- Embedded links: Yes
+- Embedded phone numbers: Yes
 - Age-gated content: No
 - Direct lending or loan arrangement: No
 

@@ -115,24 +115,25 @@ describe("the campaign paste text is the shipped strings (issue #12 follow-up 6)
       useCase: "CUSTOMER_CARE or LOW_VOLUME",
       useCaseNote: "To be confirmed at the client campaign step.",
       optInType: "Verbal (keypress on the call)",
-      embeddedLinks: "No",
-      embeddedPhoneNumbers: "No",
+      embeddedLinks: "Yes",
+      embeddedPhoneNumbers: "Yes",
       ageGated: "No",
       directLending: "No",
     });
     const doc = campaignPasteMarkdown();
-    for (const line of ["- Use case: ACCOUNT_NOTIFICATION", "- Use case: CUSTOMER_CARE or LOW_VOLUME", "- Embedded phone numbers: Yes", "- Age-gated content: No", "- Direct lending or loan arrangement: No"]) {
+    for (const line of ["- Use case: ACCOUNT_NOTIFICATION", "- Use case: CUSTOMER_CARE or LOW_VOLUME", "- Embedded phone numbers: Yes", "- Embedded links: Yes", "- Age-gated content: No", "- Direct lending or loan arrangement: No"]) {
       expect(doc, line).toContain(line);
     }
   });
 
-  it("the embedded link and phone answers are what the samples actually carry", () => {
+  it("B5's embedded link and phone answers are what its fixed strings carry; B6 says Yes to both because the owner writes freely", () => {
     const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|app|net|org|us|biz)\b/i;
     const PHONE = /\(\d{3}\) \d{3}-\d{4}|\+1\d{10}|\b\d{3}[-.]\d{3}[-.]\d{4}\b/;
-    for (const p of [B5, REAL]) {
-      expect(p.form.embeddedLinks, p.campaign).toBe(p.samples.some((m) => LINK.test(m)) ? "Yes" : "No");
-      expect(p.form.embeddedPhoneNumbers, p.campaign).toBe(p.samples.some((m) => PHONE.test(m)) ? "Yes" : "No");
-    }
+    expect(B5.form.embeddedLinks).toBe(B5.samples.some((m) => LINK.test(m)) ? "Yes" : "No");
+    expect(B5.form.embeddedPhoneNumbers).toBe(B5.samples.some((m) => PHONE.test(m)) ? "Yes" : "No");
+    // B6: an owner reply or an edited text-back may carry a link or a number; the answers are pinned as stated.
+    expect([REAL.form.embeddedLinks, REAL.form.embeddedPhoneNumbers]).toEqual(["Yes", "Yes"]);
+    expect(client.templateProblem("Call Alder Creek Plumbing at (616) 555-0142 or see https://aldercreek.example", "Alder Creek Plumbing")).toBeNull();
     // B5: the missed call and new text alerts carry the caller's number.
     expect(B5.samples.map((m) => PHONE.test(m))).toEqual([false, true, true, false]);
   });

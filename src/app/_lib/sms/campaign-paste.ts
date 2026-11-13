@@ -47,9 +47,11 @@ export const SAMPLE = {
 
 /**
  * The questions Twilio's campaign form asks beside the text (CR Product's
- * review of PR #209). Embedded links and phone numbers are what the samples
- * actually carry; `campaign-paste.test.ts` derives them from the samples and
- * pins these answers to that.
+ * review of PR #209). The answers cover everything the campaign can send,
+ * not only the samples: B5 sends fixed strings, so its answers are what the
+ * samples carry (`campaign-paste.test.ts` derives them); on B6 the owner
+ * writes replies and edits the text-back freely, so a link or a phone number
+ * can appear and both answers are Yes (compliance, 2026-11-13).
  */
 export interface CampaignFormAnswers {
   /** Twilio's use case code. B5's final type and its monthly fee are Brendan's call at the campaign step. */
@@ -77,8 +79,9 @@ export const B6_FORM: CampaignFormAnswers = {
   useCase: "CUSTOMER_CARE or LOW_VOLUME",
   useCaseNote: "To be confirmed at the client campaign step.",
   optInType: "Verbal (keypress on the call)",
-  embeddedLinks: "No",
-  embeddedPhoneNumbers: "No",
+  // The owner writes replies and edits the text-back freely: a site link or a phone number can appear.
+  embeddedLinks: "Yes",
+  embeddedPhoneNumbers: "Yes",
   ageGated: "No",
   directLending: "No",
 };
