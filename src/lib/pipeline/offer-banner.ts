@@ -24,8 +24,12 @@ import { standaloneCopyFindings } from "./qa";
  * and when it ends. Each refusal is a code with one fixed, plain sentence for
  * the owner (`OFFER_REASONS`), so a refusal can travel in a redirect.
  *
- * Ruling 2026-11-12 (#67, #196, docs/03) adds four more:
+ * Ruling 2026-11-12 (#67, #196, docs/03) adds five more, and every rule reads
+ * the folded text (`foldOfferText`, PR #207 review):
  *
+ *   - Plain characters (`characters`): no zero-width or format characters,
+ *     combining marks, compatibility forms, letters outside the Latin script
+ *     or "~~". These disguise a word from the rules or strike a price through.
  *   - The amount is an amount: "$N", "from $N", "$N off" or "N% off", nothing
  *     else (`price_form`). No "$0", no "0% off", no "free".
  *   - No reference price or comparison in any field (`comparison`): "was",
@@ -58,6 +62,8 @@ export const OFFER_REASONS = {
   comparison:
     'Leave out "was", "regular", "value", "compare at" and other price comparisons. State your own price or the amount off.',
   urgency: 'Leave out "today only", "limited time", "hurry" and the like. Your site already shows the last day.',
+  characters:
+    "Type the offer in plain letters and numbers. Look-alike letters from other alphabets, hidden characters, strikethrough and wide or styled characters can't go on your site.",
 } as const;
 
 /** The owner's attestation on every offer save, verbatim (ruling 2026-11-12). */
@@ -88,24 +94,74 @@ const DOLLARS = String.raw`\$(?:[1-9]\d{0,4}|[1-9]\d?,\d{3})(?:\.\d{2})?`;
 const PERCENT = String.raw`(?:[1-9]|[1-8]\d|90)%`;
 const PRICE_FORM = new RegExp(String.raw`^(?:(?:from\s+)?${DOLLARS}|${DOLLARS}\s+off|${PERCENT}\s+off)$`, "i");
 const PRICE_OFF = new RegExp(String.raw`^(?:${DOLLARS}|${PERCENT})\s+off$`, "i");
-const TEXT_OFF = /\d+%?\s*off\b|\bsave\s+\$?\d/i;
+/*
+ * An amount off in the offer or terms line. PR #207 review: "50 percent off",
+ * "20 dollars off", "half off" and "savings" are amounts off too.
+ */
+const TEXT_OFF =
+  /\d+\s*%\s*off\b|\d+\s*(?:percent|per\s+cent|pct|dollars?|bucks)\s+off\b|\$\s?\d[\d,]*(?:\.\d{2})?\s+off\b|\bhalf[\s-]+off\b|\bsave\s+\$?\d|\bsavings?\b/i;
 
-/** True when the amount is one of the four allowed forms. Trimmed, case-insensitive. */
-export function isAllowedPriceForm(price: string): boolean {
-  return PRICE_FORM.test(price.trim().replace(/\s+/g, " "));
+/*
+ * PR #207 review fix 1: every check reads folded text. Unicode compatibility
+ * forms (fullwidth, styled, ligatures) become plain ones, format characters
+ * (zero-width, soft hyphen) and combining marks (accents, the U+0336
+ * strikethrough) are dropped, and the Cyrillic and Greek letters that look
+ * like Latin ones become the Latin letter. Separately, `characters` refuses
+ * the raw text when folding changed what a customer would see.
+ */
+const CONFUSABLES: Readonly<Record<string, string>> = {
+  // Cyrillic
+  "\u0430": "a", "\u0432": "b", "\u0435": "e", "\u0451": "e", "\u043a": "k", "\u043c": "m", "\u043d": "h", "\u043e": "o",
+  "\u0440": "p", "\u0441": "c", "\u0442": "t", "\u0443": "y", "\u0445": "x", "\u0455": "s", "\u0456": "i", "\u0457": "i",
+  "\u0458": "j", "\u04bb": "h", "\u0501": "d", "\u051b": "q", "\u051d": "w", "\u0491": "r",
+  "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u0401": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O",
+  "\u0420": "P", "\u0421": "C", "\u0422": "T", "\u0423": "Y", "\u0425": "X", "\u0405": "S", "\u0406": "I", "\u0408": "J",
+  // Greek
+  "\u03b1": "a", "\u03b5": "e", "\u03b9": "i", "\u03ba": "k", "\u03bd": "v", "\u03bf": "o", "\u03c1": "p", "\u03c4": "t",
+  "\u03c5": "u", "\u03c7": "x", "\u03dd": "f", "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0396": "Z", "\u0397": "H",
+  "\u0399": "I", "\u039a": "K", "\u039c": "M", "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a5": "Y",
+  "\u03a7": "X", "\u03dc": "F",
+};
+const CONFUSABLE = new RegExp(`[${Object.keys(CONFUSABLES).join("")}]`, "gu");
+
+/** The text every rule reads: NFKC, no format characters or combining marks, look-alike letters as Latin, one space. */
+export function foldOfferText(text: string): string {
+  return text
+    .normalize("NFKD")
+    .replace(/[\p{Cf}\p{M}]/gu, "")
+    .normalize("NFKC")
+    .replace(CONFUSABLE, (c) => CONFUSABLES[c] ?? c)
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-/** True when the save needs the amount-off attestation: an "off" amount, or an amount off in the offer line. */
-export function offerTakesAmountOff(input: { offerText: string; price?: string | null }): boolean {
-  const price = (input.price ?? "").trim().replace(/\s+/g, " ");
-  return PRICE_OFF.test(price) || TEXT_OFF.test(input.offerText);
+/** True when the raw text holds characters that change how it reads or looks: see `foldOfferText`. */
+function disguisedCharacters(text: string): boolean {
+  const raw = text.normalize("NFC").replace(/\s+/g, " ");
+  if (/[\p{Cf}\p{M}]/u.test(raw)) return true;
+  if (raw.normalize("NFKC") !== raw) return true;
+  // Any letter outside the Latin script: Cyrillic and Greek look-alikes, and anything else a customer may misread.
+  if (/(?=\p{L})\P{Script=Latin}/u.test(raw)) return true;
+  // Markdown strikethrough.
+  return raw.includes("~~");
+}
+
+/** True when the amount is one of the four allowed forms, after folding. Case-insensitive. */
+export function isAllowedPriceForm(price: string): boolean {
+  return PRICE_FORM.test(foldOfferText(price));
+}
+
+/** True when the save needs the amount-off attestation: an "off" amount, or an amount off in the offer or terms line. */
+export function offerTakesAmountOff(input: { offerText: string; price?: string | null; terms?: string | null }): boolean {
+  if (PRICE_OFF.test(foldOfferText(input.price ?? ""))) return true;
+  return TEXT_OFF.test(foldOfferText(input.offerText)) || TEXT_OFF.test(foldOfferText(input.terms ?? ""));
 }
 
 export type OfferAttestRefusal = "attest" | "attest_off";
 
 /** The attestation the save is missing, or null. Checked on the server; the boxes are never stored. */
 export function missingOfferAttestation(
-  input: { offerText: string; price?: string | null },
+  input: { offerText: string; price?: string | null; terms?: string | null },
   boxes: { attest: boolean; attestOff: boolean },
 ): OfferAttestRefusal | null {
   if (!boxes.attest) return "attest";
@@ -114,11 +170,21 @@ export function missingOfferAttestation(
 }
 
 const COMPARISON =
-  /\b(?:was|were|reg\.?|regular(?:ly)?|retail|list(?:\s+price)?|value|valued\s+at|compared?\s+(?:at|to)|msrp|originally|half[- ]price|sale\s+price|bogo|buy\s+one,?\s+get\s+one)\b|\bwas\b[\s\S]*\bnow\b/i;
+  /\b(?:was|were|reg\.?|regular(?:ly)?|retail|list(?:\s+price)?|value|valued\s+at|compared?[\s-]+(?:at|to)|msrp|orig\.?|original(?:ly)?|usual(?:ly)?|normal(?:ly)?|half[\s-]+price|sale(?:\s+price)?|(?<!\bother\s)discount\w*|bogo|buy\s+one,?\s+get\s+one)\b|\bwas\b[\s\S]*\bnow\b|\b\d+\s*for\s*\d+\b|\d\s*(?:->|=>|-->|[\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff\u00bb])\s*\$?\s?\d/i;
 
-const URGENCY = /\b(?:today\s+only|this\s+week\s+only|limited[- ]time|ends\s+soon|last\s+chance|hurry|while\s+(?:it|they)\s+lasts?)\b/i;
+/** Two dollar amounts in one offer read as a before and an after. */
+const DOLLAR_AMOUNT = /\$\s?\d/g;
 
-const FREE_WORDING = /\b(?:free|complimentary|no[- ](?:cost|charge))\b|\$0(?:\.0+)?(?![\d.,])/i;
+const WEEKDAY = "(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?";
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const URGENCY = new RegExp(
+  String.raw`\b(?:(?:today|tonight|this\s+(?:week(?:end)?|month))[\s-]+only|limited[\s-]+time|ends?[\s-]+soon|last[\s-]+chance|hurry|act[\s-]+now|don['\u2019]?t[\s-]+miss|do\s+not\s+miss|only\s+\d+\s+left|while\s+(?:it|they)\s+lasts?)\b` +
+    String.raw`|\bends?\s+(?:on\s+|this\s+|next\s+)?(?:${WEEKDAY}\b|${MONTH}\s*\d|\d{1,2}\s*[/.-]\s*\d)`,
+  "i",
+);
+
+const FREE_WORDING =
+  /\bfree\w*|\b(?:complimentary|gratis|no[\s-]+(?:cost|charge))\b|\bon\s+the\s+house\b|\bzero\s+(?:dollars?|cost)\b|\bf[\W_]*r[\W_]*e[\W_]*e\b|\$0(?:\.0+)?(?![\d.,])/i;
 
 /**
  * Free wording left over once the free offers the record carries are taken
@@ -157,7 +223,10 @@ export function checkOfferBanner(
     if (!reasons.includes(reason)) reasons.push(reason);
   };
   /* Issue #196: the coupon's amount line is checked like the rest. */
-  const parts = [input.offerText, input.price ?? "", input.terms ?? ""].filter((t) => t.trim() !== "");
+  const raw = [input.offerText, input.price ?? "", input.terms ?? ""].filter((t) => t.trim() !== "");
+  if (raw.some(disguisedCharacters)) add("characters");
+  // PR #207 review fix 1: every rule below reads the folded text.
+  const parts = raw.map(foldOfferText).filter((t) => t !== "");
   const text = parts.join("\n");
 
   for (const part of parts) for (const f of standaloneCopyFindings(part, "offer", packId)) add(reasonFor(f.rule));
@@ -166,7 +235,7 @@ export function checkOfferBanner(
   if (UNSTATED_CONDITION.test(text)) add("condition");
   if (FINANCING.test(text)) add("financing");
   if (input.price && input.price.trim() !== "" && !isAllowedPriceForm(input.price)) add("price_form");
-  if (COMPARISON.test(text)) add("comparison");
+  if (COMPARISON.test(text) || (text.match(DOLLAR_AMOUNT) ?? []).length >= 2) add("comparison");
   if (URGENCY.test(text)) add("urgency");
 
   // Financing is never supported in the banner, so the record's own financing is left out.

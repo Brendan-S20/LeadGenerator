@@ -38,7 +38,7 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
   // Ruling 2026-11-12 (#196): the owner attests on every save, and to the regular price behind any amount off.
   // Checked here on the server, never stored: set_by and updated_at record who saved and when.
   const missing = missingOfferAttestation(
-    { offerText, price },
+    { offerText, price, terms: String(formData.get("terms") ?? "") },
     { attest: formData.get("attest") === "yes", attestOff: formData.get("attestOff") === "yes" },
   );
   if (missing) back(missing);

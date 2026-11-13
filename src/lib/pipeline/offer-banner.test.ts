@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
 import {
   checkOfferBanner,
+  foldOfferText,
   isAllowedPriceForm,
   isOfferReason,
   missingOfferAttestation,
@@ -172,5 +173,37 @@ describe("ruling 2026-11-12: the owner attestation", () => {
     expect(missingOfferAttestation(off, { attest: false, attestOff: true })).toBe("attest");
     expect(missingOfferAttestation(off, { attest: true, attestOff: false })).toBe("attest_off");
     expect(missingOfferAttestation(off, { attest: true, attestOff: true })).toBeNull();
+  });
+});
+
+describe("PR #207 review: folding, and what still passes", () => {
+  it("folds compatibility forms, format characters, combining marks and look-alike letters before any rule reads the text", () => {
+    expect(foldOfferText("\uff57\uff41\uff53")).toBe("was");
+    expect(foldOfferText("w\u200bas")).toBe("was");
+    expect(foldOfferText("Fr\u0435\u0435")).toBe("Free");
+    expect(foldOfferText("f\u0336r\u0336o\u0336m\u0336 $189")).toBe("from $189");
+    expect(foldOfferText("  l\u00ecmited \u00a0 time ")).toBe("limited time");
+  });
+
+  it("keeps refusing every amount-field probe the review tried", () => {
+    const probes = [
+      "$189 (was $269)", "WAS $269 NOW $189", "reg $269", "orig $269", "compare at $300", "50 percent off",
+      "\uff04189", "$\uff1189", "$189\u200b", "f\u0336r\u0336o\u0336m\u0336 $189", "~~$269~~ $189", "$269 $189",
+      "FREE", "\u03dcree", "$0.00", "$00", "$5O off",
+    ];
+    for (const price of probes) expect(priced(price), JSON.stringify(price)).not.toEqual([]);
+  });
+
+  it("refuses disguised characters with their own reason, in any field", () => {
+    expect(refused("Fall tune-up\u200b")).toContain("characters");
+    expect(refused("Fall \u0442une-up")).toContain("characters");
+    expect(refused("Fall tune-up", "One per household \uff01")).toContain("characters");
+    expect(priced("\uff04189")).toContain("characters");
+  });
+
+  it("still passes plain offers, accented Latin, a curly apostrophe and a no-stacking condition", () => {
+    expect(priced("from $189", "Fall furnace tune-up", "One per household. Not with other discounts.")).toEqual([]);
+    expect(priced("$189", "Caf\u00e9-area furnace tune-up", "We\u2019ll book it by the end date.")).toEqual([]);
+    expect(offerTakesAmountOff({ offerText: "Fall furnace tune-up", price: "from $189", terms: "Not with other discounts." })).toBe(false);
   });
 });
