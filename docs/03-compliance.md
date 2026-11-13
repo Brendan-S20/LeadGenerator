@@ -2665,7 +2665,7 @@ Not a legal rule from an external body, a liability rule of ours. An invented ce
 - **Before a claim** (subscription state `none`), the operator edits the preview record directly, and only facts a business publishes about itself: phone, email, address, service area, hours, services, description, year founded and licenses. Each edit names its source from a closed list: the business's own website, a public registry, or the business asking us to fix it. Never a Google value (INV-21). Proof claims (insurance, certifications, warranty, financing, response promise, diagnostic fee, specialties, brands, what sets them apart) cannot be edited before a claim, because only the owner states them.
 - **After a claim**, an edit is a recorded correction on the owner's word: the source names the owner's report, their change request, or their request by email or phone. Proof claims open here. The edit changes the facts digest, so the owner's confirmation no longer covers the facts and their account page asks them to confirm again; checkout and publish wait for that confirmation, and the owner's page review goes stale when the site is rebuilt (ADR-0034). The operator cannot confirm for the owner.
 - **The ledger** (`fact_edits`, 0040) records field names, stage, source, the operator, the report or request answered, and the facts digest before and after. Never a value.
-- **Paid-tenant fact edits — rebuild-first unpublished. Ruled 2026-10-29, Option 1 (Brendan via Helm, issue #112).** An operator may edit facts on a tenant whose subscription is `active`, `past_due` or `canceled`. The edit changes the facts digest and does not write a confirmation. The live (published) site keeps serving the last confirmed published build and never serves unconfirmed facts. After the edit, a rebuild may write a **draft / unpublished** site version from the new unconfirmed facts; KK6-F5’s confirmation gate applies to promote/publish of that draft to live, not to creating the unpublished draft. The owner confirms on `/account` against the **draft** digest. On confirm, the draft is promoted to live. If the draft rebuild fails, live stays and the owner is not asked to confirm. `past_due` tenants stay published during this flow (same as `active`). `canceled` tenants follow the same order; unlocking edits does not republish a taken-offline site. `/ops/facts/act` and `npm run facts:corrections` fact mutations use this order; resolving an owner’s report (no fact mutation) stays ungated. The prior Option A hold (2026-10-28) is lifted by this ruling.
+- **Paid-tenant fact edits: rebuild-first unpublished. Ruled 2026-10-29, Option 1 (Brendan via Helm, issue #112).** An operator may edit facts on a tenant whose subscription is `active`, `past_due` or `canceled`. The edit changes the facts digest and does not write a confirmation. The live (published) site keeps serving the last confirmed published build and never serves unconfirmed facts. After the edit, a rebuild may write a **draft / unpublished** site version from the new unconfirmed facts; KK6-F5’s confirmation gate applies to promote/publish of that draft to live, not to creating the unpublished draft. The owner confirms on `/account` against the **draft** digest. On confirm, the draft is promoted to live. If the draft rebuild fails, live stays and the owner is not asked to confirm. `past_due` tenants stay published during this flow (same as `active`). `canceled` tenants follow the same order; unlocking edits does not republish a taken-offline site. `/ops/facts/act` and `npm run facts:corrections` fact mutations use this order; resolving an owner’s report (no fact mutation) stays ungated. The prior Option A hold (2026-10-28) is lifted by this ruling.
 
 ## INV-10: Speculative previews are not public
 
@@ -7292,7 +7292,28 @@ verification applications go in. The terms publish and pass counsel before `BILL
 - **TM8, INV-9 and INV-11.** The customer confirms the facts, and we publish only confirmed facts.
   Licensing disclosures the trade requires are shown.
 - **TM9, INV-4.** We do not gate, route or reward reviews, and will not do so on request.
-- **TM10, INV-7.** No text messages.
+- **TM10, INV-7 as amended 2026-11-10.** The Terms may describe texting. Until 2026-11-12 this line
+  read "No text messages"; it changed for issue #12 follow-up 5, after Terms section 14 (from #155)
+  and the Privacy "Texts and calls" section lost their "not available yet" lines in #197 (Brendan's
+  approval of that wording, Nov 11 2026, is in the journal from #200). What the Terms may and must say:
+  - They describe the program as terms that apply when it is used ("This section applies if you use
+    text alerts or texts from your site's number"). They never say texting is live, or name a launch
+    date, while `SMS_TEXT_BACK_LIVE` and `GROWTH_SMS_ALERTS_LIVE` are false (INV-7 S1). Section 1 and
+    the plan cards list texting only once it ships (PS1, PS2).
+  - The alert program's frequency, rates, HELP and STOP lines and the carrier liability line are
+    `SMS_LINES` word for word; the frequency, rates and HELP/STOP lines also appear in Privacy, the
+    carrier line also appears on the client Terms page, and `tenant.test.ts` holds them together.
+  - Texts are never a condition of buying a plan.
+  - Texts a business sends its customers from its site's number: only about the request the customer
+    made unless they agree in writing to more, no marketing or promotions, STOP never turned off or
+    worked around, and the business's correct legal name, tax ID and contact details for carrier
+    registration (S3 and S5 for consent and STOP, S7 for no marketing; the registration details
+    follow ADR-0050).
+  - They point to Privacy "Texts and calls" for how mobile numbers and consent are handled, and never
+    allow sharing either for anyone's marketing.
+  - No fee line names the provider (issue #12, Oct 24 2026; ADR-0050).
+  - Any change to section 14 is a reviewed commit that this office rules on and Brendan approves,
+    since it is legal text and its lines feed the carrier registration.
 - **TM11.** Changes to the terms are emailed in advance and take effect no earlier than the next billing
   period, with the right to cancel first.
 
