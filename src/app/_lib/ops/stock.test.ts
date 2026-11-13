@@ -53,7 +53,7 @@ describe("loadStockLibraryForOps", () => {
 });
 
 describe("/ops/stock write controls are gated on a write-capable session (INV-28 clause 5 amendment)", () => {
-  const page = readFileSync(join(process.cwd(), "src/app/control/ops/stock/page.tsx"), "utf8");
+  const page = readFileSync(join(process.cwd(), "src/app/control/ops/media/page.tsx"), "utf8");
 
   it("gates first, and shows the prominent Pexels link and the per-photo Pexels page", () => {
     const body = page.slice(page.indexOf("export default async function"));

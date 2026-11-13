@@ -6,10 +6,12 @@
  * call, by the copy function that route calls) and the rendered text is
  * pinned in `__snapshots__/branded-mail.test.ts.snap`. That snapshot was
  * written from base `main` (1ccc1ad) BEFORE any HTML was added, so a pass
- * here proves the text part is byte-identical to base.
+ * here proves the text part is byte-identical to base. The company block
+ * appended at the wire is not part of that snapshot; its closing line is
+ * pinned below (issue #126, 2026-11-11: "a product of The North Consulting").
  */
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -106,12 +108,12 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
   const callFacts = { businessName: BIZ, when: "Tuesday, November 10 at 2:00 PM EST", minutes: 30, contact: SUPPORT };
 
   return [
-    ["magic_link", { to: OWNER, template: "magic_link", data: { businessName: BIZ, linkUrl: "https://customerready.app/auth/verify?token=abc123&next=%2Faccount", expiresAt: NOW, subject: magic.subject, text: magic.text } }],
+    ["magic_link", { to: OWNER, replyTo: "support@customerready.example", template: "magic_link", data: { businessName: BIZ, linkUrl: "https://customerready.app/auth/verify?token=abc123&next=%2Faccount", expiresAt: NOW, subject: magic.subject, text: magic.text } }],
     [
       "receipt",
       {
         to: OWNER,
-        template: "receipt",
+        replyTo: "support@customerready.example", template: "receipt",
         data: { tenantSlug: "alpha-roofing", tierName: "Starter", amountUsd: 89, paidAt: NOW, nextChargeAt: null, subject: receipt.subject, text: receipt.text, test: false },
       } as EmailMessage,
     ],
@@ -299,7 +301,9 @@ describe("issue #126: every transactional email carries a plain-text part and a 
       expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
       expect(html).toContain("Websites for local trade businesses");
       expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
-      expect(html).toContain("The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864");
+      // Issue #126 (Brendan, 2026-11-11): the footer line reads exactly "a product of The North Consulting".
+      expect(html).toContain(">a product of The North Consulting<br>2222 West Grand River Avenue STE A, Okemos, MI 48864</td>");
+      expect(html).not.toMatch(/HoundStack/i);
       expect(html).not.toContain(".webp");
       expect(html).toContain(companyFooterHtml());
       expect(companyFooterHtml()).not.toMatch(/Brendan|Founder/);
@@ -346,10 +350,14 @@ describe("issue #126: over SMTP, text unchanged, html added, headers and attachm
       expect(mail.text.startsWith(text.replace(/\s+$/, ""))).toBe(true);
       expect(mail.text.trimEnd().endsWith(companyFooterText())).toBe(true);
       expect(mail.text).toContain(`Email: ${CONTACT_INBOX}`);
+      // Issue #126 (Brendan, 2026-11-11): both parts close on the exact attribution line.
+      expect(mail.text.trimEnd().split("\n").slice(-2)).toEqual(["a product of The North Consulting", "2222 West Grand River Avenue STE A, Okemos, MI 48864"]);
+      expect(mail.html).toContain(">a product of The North Consulting<br>");
+      expect(`${mail.text}${mail.html}`).not.toMatch(/HoundStack|CustomerReady is a product of/i);
       expect(companyFooterText()).not.toMatch(/Brendan|Founder/);
       expect(mail.subject).toBe(subject);
       expect(mail.html).toBe(brandedHtmlFromText({ subject, text }));
-      expect(mail.from).toEqual({ name: "Team from CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });
+      expect(mail.from).toEqual({ name: "CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });
       expect(mail.replyTo).toBe("replyTo" in message ? message.replyTo : undefined);
       if (message.template === "quarterly_call") expect(mail.attachments?.[0]?.filename).toBe("quarterly-call.ics");
       else expect(mail.attachments).toBeUndefined();
@@ -370,5 +378,18 @@ describe("issue #126: the fake outbox keeps the html, except where the body is w
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * Issue #126 previews. Off by default; set EMAIL_PREVIEW_DIR to write each
+ * template's branded HTML part to `<dir>/<name>.html`, e.g.
+ * `EMAIL_PREVIEW_DIR=docs/email-previews/after npx vitest run src/lib/providers/email/branded-mail.test.ts`.
+ */
+describe("issue #126: HTML previews", () => {
+  const dir = process.env.EMAIL_PREVIEW_DIR;
+  it.runIf(Boolean(dir))("writes one preview per template", () => {
+    mkdirSync(dir!, { recursive: true });
+    for (const [name, message] of brandedMailFixtures()) writeFileSync(join(dir!, `${name.replace(/:/g, "-")}.html`), renderMailHtml(message));
   });
 });

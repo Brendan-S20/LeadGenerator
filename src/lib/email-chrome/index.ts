@@ -7,7 +7,8 @@
  * lockup, an accent rule (#12684C) under it, the body, and a footer. The
  * footer ends in the company signature block (`companyFooterHtml`, Brendan
  * via Customer Success, 2026-11-09): the color logo, the brand, the tagline,
- * the support address, the web address and the legal line, laid out like the
+ * the support address, the web address, the attribution line (issue #126:
+ * "a product of The North Consulting") and the postal address, laid out like the
  * Gmail signatures but company level, with no personal name. The plain-text
  * part of a message is the template's own text; a sender appends
  * `companyFooterText` to it at the wire (`withCompanyFooterText`), so the
@@ -61,8 +62,13 @@ export const COMPANY_TAGLINE = "Websites for local trade businesses";
 export const COMPANY_SUPPORT_ADDRESS = CONTACT_INBOX;
 export const COMPANY_WEB_URL = "https://customerready.app";
 export const COMPANY_WEB_LABEL = "customerready.app";
-export const COMPANY_LEGAL_LEAD = "CustomerReady is a product of";
-export const COMPANY_LEGAL_LINE = "The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864";
+/**
+ * The attribution line, exactly as Brendan decided it (issue #126, 2026-11-11):
+ * "a product of The North Consulting". Lowercase "a" is deliberate. The
+ * postal address follows on its own line, so the line itself stays exact.
+ */
+export const COMPANY_ATTRIBUTION_LINE = "a product of The North Consulting";
+export const COMPANY_POSTAL_ADDRESS = "2222 West Grand River Avenue STE A, Okemos, MI 48864";
 /** Signature accent (teal) and neutrals, from the Gmail signature source. */
 export const COMPANY_FOOTER_ACCENT = "#0f766e";
 /**
@@ -186,7 +192,7 @@ export function companyFooterHtml(input: { readonly assetOrigin?: string } = {})
     "</td></tr>",
     '<tr><td style="padding:14px 0 0 0">',
     '<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse">',
-    `<tr><td style="font-family:${SIG_FONT};font-size:10px;line-height:15px;color:#9ca3af;padding:10px 0 0 0;border-top:1px solid #e5e7eb">${escapeHtml(COMPANY_LEGAL_LEAD)}<br>${escapeHtml(COMPANY_LEGAL_LINE)}</td></tr>`,
+    `<tr><td style="font-family:${SIG_FONT};font-size:10px;line-height:15px;color:#9ca3af;padding:10px 0 0 0;border-top:1px solid #e5e7eb">${escapeHtml(COMPANY_ATTRIBUTION_LINE)}<br>${escapeHtml(COMPANY_POSTAL_ADDRESS)}</td></tr>`,
     "</table>",
     "</td></tr>",
     "</table>",
@@ -202,8 +208,8 @@ export function companyFooterText(): string {
     `Email: ${COMPANY_SUPPORT_ADDRESS}`,
     `Web: ${COMPANY_WEB_URL}`,
     "",
-    COMPANY_LEGAL_LEAD,
-    COMPANY_LEGAL_LINE,
+    COMPANY_ATTRIBUTION_LINE,
+    COMPANY_POSTAL_ADDRESS,
   ].join("\n");
 }
 

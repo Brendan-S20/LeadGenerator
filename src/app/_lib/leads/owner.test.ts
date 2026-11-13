@@ -68,7 +68,7 @@ describe("the owner's requests", () => {
     await s.insert("tenant-a", lead({ name: '=HYPERLINK("http://evil.example")', message: 'two\nlines, "quoted"' }));
     const csv = await ownerRequestsCsv("tenant-a", s);
     const lines = csv!.split("\r\n");
-    expect(lines[0]).toBe("Received (UTC),Name,Phone,Email,What they need,Town or ZIP,Year make and model,Not a request");
+    expect(lines[0]).toBe("Received (UTC),Name,Phone,Email,What they need,Town or ZIP,Year make and model,Not a request,Garment,Quantity,Sizes,Colors,Needed by,Artwork files");
     expect(csv).toContain(`"'=HYPERLINK(""http://evil.example"")"`);
     expect(csv).toContain('"two\nlines, ""quoted"""');
     expect(csv).not.toContain("tenant-b");

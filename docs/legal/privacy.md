@@ -124,8 +124,15 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Stripe | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
 | Google | Finds your business listing when you look it up |
+<!-- if resend_live -->
+| Google | Hosts our support mailbox, where replies to our email arrive |
+| Resend | Sends our account email, including sign-in links |
+| Email providers | Send our other email, from addresses kept separate from our account email |
+<!-- end if -->
+<!-- if not resend_live -->
 | Google | Sends our email, including sign-in links |
 | Email providers | Send email about your account and our service |
+<!-- end if -->
 | Twilio | Runs the phone numbers on our sites, connects calls, and sends and receives texts |
 
 We also use a free photo library for some photos on sites. We download those photos to our own storage, so the library never learns who visits your site.

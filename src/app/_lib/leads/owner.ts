@@ -1,6 +1,7 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { LeadEnv } from "./config";
 import { ownerLeadCountVisible } from "./counts";
+import { CUSTOM_ORDER_FIELD_KEYS, CUSTOM_ORDER_FIELD_SPECS, CUSTOM_ORDER_FILE_COUNT_KEY, CUSTOM_ORDER_FILE_COUNT_LABEL } from "@/lib/schemas/custom-order";
 import { hasOwnerMethods, leadStore, type LeadOwnerStore, type LeadStore, type OwnerLead } from "./store";
 
 /**
@@ -48,7 +49,19 @@ export async function setOwnerNotRequest(slug: string, id: string, notRequest: b
   return s === null ? false : s.setNotRequest(slug, id, notRequest);
 }
 
-const CSV_HEADER = ["Received (UTC)", "Name", "Phone", "Email", "What they need", "Town or ZIP", "Year make and model", "Not a request"];
+// Issue #178: a custom order's fields and its artwork file count follow, empty on every other request.
+const CSV_HEADER = [
+  "Received (UTC)",
+  "Name",
+  "Phone",
+  "Email",
+  "What they need",
+  "Town or ZIP",
+  "Year make and model",
+  "Not a request",
+  ...CUSTOM_ORDER_FIELD_KEYS.map((k) => CUSTOM_ORDER_FIELD_SPECS[k].ownerLabel),
+  CUSTOM_ORDER_FILE_COUNT_LABEL,
+];
 
 /** One CSV cell: always quoted, quotes doubled, and a leading = + - @ tab or CR defused so a spreadsheet never runs it as a formula. */
 function cell(value: string): string {
@@ -64,7 +77,20 @@ export async function ownerRequestsCsv(slug: string, store: LeadStore | null = l
   const lines = [CSV_HEADER.join(",")];
   for (const r of rows) {
     lines.push(
-      [r.receivedAt, r.name, r.phone, r.email ?? "", r.message ?? "", r.extra.town_or_zip ?? "", r.extra.vehicle ?? "", r.notRequest ? "yes" : "no"].map(cell).join(","),
+      [
+        r.receivedAt,
+        r.name,
+        r.phone,
+        r.email ?? "",
+        r.message ?? "",
+        r.extra.town_or_zip ?? "",
+        r.extra.vehicle ?? "",
+        r.notRequest ? "yes" : "no",
+        ...CUSTOM_ORDER_FIELD_KEYS.map((k) => r.extra[k] ?? ""),
+        r.extra[CUSTOM_ORDER_FILE_COUNT_KEY] ?? "",
+      ]
+        .map(cell)
+        .join(","),
     );
   }
   return lines.join("\r\n") + "\r\n";

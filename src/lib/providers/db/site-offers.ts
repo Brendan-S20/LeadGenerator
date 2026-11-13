@@ -13,6 +13,8 @@ export const SITE_OFFERS_TABLE = "site_offers";
 
 export const SITE_OFFER_TEXT_MAX = 90;
 export const SITE_OFFER_TERMS_MAX = 160;
+/** Issue #196: the amount line of the hero coupon, "$50 off" or "from $189". Kept in step with 0064. */
+export const SITE_OFFER_PRICE_MAX = 24;
 export const SITE_OFFER_ACTOR_MAX = 128;
 /** The longest an offer may run, start to end, inclusive of neither bound. A season, not a standing price. */
 export const SITE_OFFER_MAX_DAYS = 92;
@@ -52,8 +54,10 @@ export function validSiteOffer(op: string, input: SiteOfferInput): SiteOfferInpu
     throw new DbError("invalid_request", op, {}, `endsOn must fall on or after startsOn and within ${SITE_OFFER_MAX_DAYS} days of it.`);
   }
   const terms = input.terms === null || input.terms.trim() === "" ? null : oneLine(op, input.terms, "terms", SITE_OFFER_TERMS_MAX);
+  const price = input.price === undefined || input.price === null || input.price.trim() === "" ? null : oneLine(op, input.price, "price", SITE_OFFER_PRICE_MAX);
   return {
     offerText: oneLine(op, input.offerText, "offerText", SITE_OFFER_TEXT_MAX),
+    price,
     terms,
     startsOn: input.startsOn,
     endsOn: input.endsOn,

@@ -20,7 +20,7 @@ describe("writeOutbox", () => {
   it("writes one JSON file per message, marked TEST, with the recipient, template and data intact", () => {
     const message: EmailMessage = {
       to: "owner@example.com",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/abc123", expiresAt: new Date("2026-09-21T18:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/abc123"}` },
     };
 
@@ -32,7 +32,7 @@ describe("writeOutbox", () => {
 
     const record = JSON.parse(readFileSync(path, "utf8")) as OutboxRecord;
     expect(record.to).toBe("owner@example.com");
-    expect(record.replyTo).toBeNull();
+    expect(record.replyTo).toBe("support@customerready.example");
     expect(record.template).toBe("magic_link");
     expect(record.marker).toBe("TEST");
     expect(record.sentAt).toBe("2026-09-21T18:04:00.000Z");
@@ -69,7 +69,7 @@ describe("writeOutbox", () => {
   it("writes a separate file per message rather than overwriting", () => {
     const receipt: EmailMessage = {
       to: "owner@example.com",
-      template: "receipt",
+      replyTo: "support@customerready.example", template: "receipt",
       data: {
         tenantSlug: "x",
         tierName: "Growth",

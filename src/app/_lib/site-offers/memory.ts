@@ -19,6 +19,7 @@ const table: SiteOffersTable = {
     const row: SiteOfferRow = {
       slug,
       offerText: offer.offerText,
+      price: offer.price ?? null,
       terms: offer.terms,
       startsOn: offer.startsOn,
       endsOn: offer.endsOn,

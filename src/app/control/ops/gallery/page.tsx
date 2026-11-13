@@ -1,9 +1,9 @@
+import { redirect } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { listOpsGalleryPairs } from "@/app/_lib/ops/owner-gallery";
-import { OpsGalleryView } from "./view";
+import { movedTo } from "@/app/control/ops/_components/ops-nav";
 
-/** Issue #66: every owner before and after pair and whether a visitor sees it now. Read only; this view changes nothing. */
-export default async function OpsGalleryPage() {
+/** `/ops/gallery` moved under its destination (issue #169, ADR-0057). The query string rides along. */
+export default async function MovedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireOperator();
-  return <OpsGalleryView rows={await listOpsGalleryPairs()} />;
+  redirect(movedTo("/ops/gallery", await searchParams));
 }

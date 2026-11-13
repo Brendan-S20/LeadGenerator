@@ -5,7 +5,10 @@ import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { checkOfferBanner } from "@/lib/pipeline/offer-banner";
 import type { SiteOfferRow, SiteOffersTable } from "@/lib/providers/db";
 import type { BusinessFacts } from "@/lib/schemas/site";
+import { hasOfferSlot, offerDayLabel, withOfferCoupon } from "./coupon";
 import { dayIn, offerBannerAvailable, offerShowsOn, siteOfferStore } from "./store";
+
+export { offerDayLabel };
 
 /**
  * Issue #67: the offer banner, added to a page as it is served. A stored page
@@ -23,13 +26,6 @@ import { dayIn, offerBannerAvailable, offerShowsOn, siteOfferStore } from "./sto
 const ESC: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
-const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-
-/** "Nov 30", from YYYY-MM-DD. */
-export function offerDayLabel(endsOn: string): string {
-  return MONTH_DAY.format(new Date(`${endsOn}T12:00:00.000Z`));
-}
-
 /**
  * Theme tokens only (ADR-0007): the accent and its ink, the pair the call bar
  * and the brand mark already carry, so every presentation's tested contrast
@@ -44,17 +40,24 @@ export const OFFER_BANNER_CSS =
   ".offerbar .offerbar-terms{flex-basis:100%;font-size:13px}" +
   "@media (min-width:760px){.offerbar .wrap{justify-content:center;text-align:center}.offerbar .offerbar-terms{flex-basis:auto}}";
 
-export function offerBannerHtml(offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn">): string {
+export function offerBannerHtml(offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">): string {
   const terms = offer.terms ? `<span class="offerbar-terms">${esc(offer.terms)}</span>` : "";
-  return `<aside class="offerbar" aria-label="Current offer"><div class="wrap"><strong>${esc(offer.offerText)}</strong><span class="offerbar-end">Ends ${offerDayLabel(offer.endsOn)}.</span>${terms}</div></aside>`;
+  /* Issue #196: the amount, when the owner typed one, leads the line. */
+  const text = offer.price ? `${offer.price}: ${offer.offerText}` : offer.offerText;
+  return `<aside class="offerbar" aria-label="Current offer"><div class="wrap"><strong>${esc(text)}</strong><span class="offerbar-end">Ends ${offerDayLabel(offer.endsOn)}.</span>${terms}</div></aside>`;
 }
 
 /**
  * Adds the banner above the site header (after the preview notice, when the
  * page has one) and its rules at the end of the head. A document without a
  * header or a head is returned as it came.
+ *
+ * Issue #196: on a page whose hero leaves a coupon slot (a direction theme
+ * with the offer hero), the same offer is drawn as the hero coupon in that
+ * slot instead, so one offer shows in one place.
  */
-export function withOfferBanner(html: string, offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn">): string {
+export function withOfferBanner(html: string, offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">): string {
+  if (hasOfferSlot(html)) return withOfferCoupon(html, { offerText: offer.offerText, price: offer.price ?? null, terms: offer.terms, endsOn: offer.endsOn });
   const body = html.indexOf("<body");
   const header = body < 0 ? -1 : html.indexOf("<header>", body);
   const headEnd = html.indexOf("</head>");

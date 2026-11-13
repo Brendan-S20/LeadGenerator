@@ -145,6 +145,10 @@ function advance(text: string, isSerif: boolean): number {
  *   plate  a rounded accent plate at foundry's soft radius
  *   crest  the page surface in a square accent keyline, a serif set in accent
  *   tab    an accent plate with a detached accent bar under it, dispatch's tab
+ *   disc   a full accent circle, marquee's badge (issue #196)
+ *   gable  the page surface in a square keyline with a roofline over the
+ *          initials, manor's crest
+ *   split  a rounded accent tile cut on the diagonal, bulletin's heat and cool
  */
 export function faviconSvg(p: Presentation, initials: string): string {
   const t = p.theme;
@@ -157,7 +161,7 @@ export function faviconSvg(p: Presentation, initials: string): string {
   /* A wide pair (MW, WM) would run into the frame. Its width is estimated from
      bold cap advances and, only when it would overrun the mark's inner width,
      the glyphs are fitted to it. A narrow pair is never stretched. */
-  const inner = { stamp: 26, rule: 24, plate: 26, crest: 22, tab: 26 }[t.layout.brand];
+  const inner = { stamp: 26, rule: 24, plate: 26, crest: 22, tab: 26, disc: 22, gable: 22, split: 26 }[t.layout.brand];
   const wide = advance(text, serif(t)) * size;
   const fit = wide > inner ? ` textLength="${inner}" lengthAdjust="spacingAndGlyphs"` : "";
   let shape: string;
@@ -185,6 +189,21 @@ export function faviconSvg(p: Presentation, initials: string): string {
     case "tab":
       shape = `<rect width="32" height="27" fill="${ground}"/><rect y="29" width="32" height="3" fill="${edge}"/>`;
       cy = 13.5;
+      break;
+    /* Issue #196. disc is marquee's round badge; gable is manor's square
+       keyline with a roofline struck over the initials; split is bulletin's
+       tile cut on the diagonal, the heat and cool halves. */
+    case "disc":
+      shape = `<circle cx="16" cy="16" r="16" fill="${ground}"/>`;
+      break;
+    case "gable":
+      shape =
+        `<rect x="1" y="1" width="30" height="30" fill="${ground}" stroke="${edge}" stroke-width="1.5"/>` +
+        `<path d="M7 11L16 5L25 11" fill="none" stroke="${glyph}" stroke-width="1.5"/>`;
+      cy = 19;
+      break;
+    case "split":
+      shape = `<rect width="32" height="32" rx="6" fill="${ground}"/><path d="M0 32L32 0V32Z" fill="${edge}" opacity=".35"/>`;
       break;
   }
   const glyphEl = text

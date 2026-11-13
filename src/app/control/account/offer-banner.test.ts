@@ -24,6 +24,7 @@ describe("offerDraft", () => {
     expect(offerDraft({})).toBeUndefined();
     expect(offerDraft({ o_text: "Up to $200 off", o_terms: "", o_start: "2026-10-28", o_end: "not-a-date" })).toEqual({
       offerText: "Up to $200 off",
+      price: "",
       terms: "",
       startsOn: "2026-10-28",
       endsOn: "",

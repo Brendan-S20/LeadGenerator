@@ -101,7 +101,7 @@ describe("the offer banner", () => {
 
   it("sits above the header and after the preview notice, escapes the owner's text, and adds its rules to the head", () => {
     const withNotice = PAGE.replace('<header>', '<div class="notice">Preview</div>\n<header>');
-    const html = withOfferBanner(withNotice, { offerText: '<b>$50</b> off "now"', terms: "One per home & one per visit.", endsOn: "2026-11-30" });
+    const html = withOfferBanner(withNotice, { offerText: '<b>$50</b> off "now"', price: null, terms: "One per home & one per visit.", endsOn: "2026-11-30" });
     const notice = html.indexOf('class="notice"');
     const banner = html.indexOf('class="offerbar"');
     expect(notice).toBeGreaterThan(-1);
@@ -110,7 +110,7 @@ describe("the offer banner", () => {
     expect(html.indexOf(".offerbar{")).toBeLessThan(html.indexOf("</head>"));
     expect(html).toContain("&lt;b&gt;$50&lt;/b&gt; off &quot;now&quot;");
     expect(html).toContain("One per home &amp; one per visit.");
-    expect(offerBannerHtml({ offerText: "x", terms: null, endsOn: "2026-11-30" })).not.toContain("offerbar-terms");
+    expect(offerBannerHtml({ offerText: "x", price: null, terms: null, endsOn: "2026-11-30" })).not.toContain("offerbar-terms");
   });
 });
 

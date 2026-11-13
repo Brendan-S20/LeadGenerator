@@ -1,8 +1,12 @@
-import type { ReactElement } from "react";
+import { Fragment, type ReactElement } from "react";
 import { LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
 import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 import type { OwnerLead } from "@/app/_lib/leads/owner";
 import { REQUESTS_COPY } from "./lead-requests-copy";
+import { CUSTOM_ORDER_FIELD_KEYS, CUSTOM_ORDER_FIELD_SPECS, CUSTOM_ORDER_FILE_COUNT_LABEL } from "@/lib/schemas/custom-order";
+import { ownerFileHref, type FilesByLead } from "@/app/_lib/shop/custom-order-owner";
+
+const kb = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 /**
  * The owner's own requests on /account (compliance ll2 condition 5, INV-27;
@@ -33,8 +37,11 @@ export function LeadRequestsSection({
   deleteAction,
   notRequestAction,
   timeZone = DEFAULT_TIME_ZONE,
+  files = null,
 }: {
   rows: readonly OwnerLead[] | null;
+  /** Issue #178: a custom order's artwork, by request id, or null when no artwork store is wired. */
+  files?: FilesByLead | null;
   deleteAction: Action;
   notRequestAction: Action;
   timeZone?: string;
@@ -89,6 +96,31 @@ export function LeadRequestsSection({
                     <>
                       <dt>{LEAD_FIELD_SPECS.vehicle.labelStem}</dt>
                       <dd>{r.extra.vehicle}</dd>
+                    </>
+                  ) : null}
+                  {CUSTOM_ORDER_FIELD_KEYS.map((k) =>
+                    r.extra[k] ? (
+                      <Fragment key={k}>
+                        <dt>{CUSTOM_ORDER_FIELD_SPECS[k].ownerLabel}</dt>
+                        <dd>{r.extra[k]}</dd>
+                      </Fragment>
+                    ) : null,
+                  )}
+                  {files && (files[r.id]?.length ?? 0) > 0 ? (
+                    <>
+                      <dt>{CUSTOM_ORDER_FILE_COUNT_LABEL}</dt>
+                      <dd>
+                        <ul className="lead-request-files">
+                          {files[r.id]!.map((f) => (
+                            <li key={f.id}>
+                              <a href={ownerFileHref(f.id)} download>
+                                {f.filename}
+                              </a>{" "}
+                              ({kb(f.byteSize)})
+                            </li>
+                          ))}
+                        </ul>
+                      </dd>
                     </>
                   ) : null}
                 </dl>

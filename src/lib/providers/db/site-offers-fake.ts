@@ -9,6 +9,7 @@ export interface FakeSiteOffersContext {
 
 interface OfferRecord {
   readonly offerText: string;
+  readonly price: string | null;
   readonly terms: string | null;
   readonly startsOn: string;
   readonly endsOn: string;
@@ -24,6 +25,7 @@ export function fakeSiteOffers(ctx: FakeSiteOffersContext): { siteOffers: SiteOf
     return {
       slug: ctx.slugOf(tenantId),
       offerText: r.offerText,
+      price: r.price,
       terms: r.terms,
       startsOn: r.startsOn,
       endsOn: r.endsOn,
@@ -47,6 +49,7 @@ export function fakeSiteOffers(ctx: FakeSiteOffersContext): { siteOffers: SiteOf
         const tenant = ctx.tenantOrThrow(op, slug);
         const record: OfferRecord = {
           offerText: offer.offerText,
+          price: offer.price ?? null,
           terms: offer.terms,
           startsOn: offer.startsOn,
           endsOn: offer.endsOn,

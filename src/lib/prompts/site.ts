@@ -135,6 +135,18 @@ colors, type, spacing, or layout, and you cannot invent a theme.
   reference tables, deep teal, tight. Call-out and emergency trades, service
   counters, anywhere hours and response time decide the call. Within those,
   prefer it when the confirmed record is thin.
+- marquee: bold and local, a navy hero with the promise row and a tall photo,
+  burnt orange, sand bands, photo cards with the price on each. Breakdown
+  trades with a stated response promise and price ranges on record, and at
+  least one photo. Not for a thin record.
+- manor: premium and trust led, a full bleed photo of a finished home, serif
+  headings on cream, bronze, the price table on a dark band. Considered
+  replacement trades that sell a finished house: roofing, siding, windows.
+  Needs price ranges on record.
+- bulletin: offer driven, the response promise as a ribbon over a navy hero,
+  condensed uppercase headings, signal red, dashed price cards. Seasonal
+  breakdown trades that post an offer: heating and cooling. Needs a response
+  promise and price ranges on record.
 
 Choose on what the business is, not on what would look interesting. A roofer
 with a forty year history could take ironwood or heritage; pick the one whose
