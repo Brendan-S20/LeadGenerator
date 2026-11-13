@@ -226,7 +226,16 @@ import {
   type StripeEvent,
 } from "./stripe-webhook";
 import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange } from "./plan-change";
-import { tierRank, tierSellable, type TierId, type TierSale } from "./tiers";
+import {
+  SHOP_ADDON_PLAN,
+  SHOP_ADDON_UNIT_AMOUNT_CENTS,
+  shopAddonPriceLine,
+  shopAddonSellable,
+  tierRank,
+  tierSellable,
+  type TierId,
+  type TierSale,
+} from "./tiers";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeSignature, type WebhookSignatureProblem } from "./webhook-signature";
 
 /** The API version every request pins. Stripe's current version on 2026-09-27 (docs.stripe.com/api/versioning). */
@@ -343,7 +352,21 @@ export interface StripeCheckoutArgs {
    * the window gets a new session.
    */
   readonly dedupeScope?: string;
+  /**
+   * Issue #181: add the $79 a month store add-on as a second line. Only with
+   * SHOP_ENABLED on and in a mode that sells it (`shopAddonSellable`), and
+   * only once STRIPE_PRICE_SHOP_ADDON names an active monthly USD Price whose
+   * amount is `SHOP_ADDON_UNIT_AMOUNT_CENTS`; anything else refuses with
+   * nothing created. Absent or false: the request is exactly the one-line
+   * checkout it was before #181.
+   */
+  readonly shopAddon?: boolean;
 }
+
+/** SHOP_ENABLED, read here by name: the adapter does not import app code. `stripe-shop-addon.test.ts` ties it to the app's flag. */
+export const SHOP_ENABLED_ENV_NAME = "SHOP_ENABLED";
+/** The add-on's recurring Stripe Price id (issue #181). Not set anywhere in the repo; Brendan creates the test Price. */
+export const STRIPE_PRICE_SHOP_ADDON_ENV = "STRIPE_PRICE_SHOP_ADDON";
 
 /** The window one derived checkout key covers. Stripe keeps a key's answer for 24 hours, far longer. */
 export const CHECKOUT_DEDUPE_WINDOW_S = 10 * 60;
@@ -363,9 +386,13 @@ export function checkoutIdempotencyKey(args: {
   readonly returnUrl: string;
   readonly scope: string;
   readonly at: Date;
+  /** Issue #181: the add-on's Price id when the checkout carries one. Absent: the key is the one it was before. */
+  readonly addonPrice?: string;
 }): string {
   const window = Math.floor(args.at.getTime() / 1000 / CHECKOUT_DEDUPE_WINDOW_S);
-  const material = ["checkout.v1", args.tenantSlug, args.tier, args.price, args.returnUrl, args.scope, String(window)].join("\n");
+  const parts = ["checkout.v1", args.tenantSlug, args.tier, args.price, args.returnUrl, args.scope, String(window)];
+  if (args.addonPrice !== undefined) parts.push(`shop:${args.addonPrice}`);
+  const material = parts.join("\n");
   return `cr_checkout_${createHash("sha256").update(material, "utf8").digest("hex")}`;
 }
 
@@ -471,6 +498,18 @@ const CheckoutStatusBody = z.object({
 });
 
 /** The create answer: the id, the mode, the hosted page and our slug back. The url is never logged. */
+/** The add-on Price as `GET /v1/prices/:id` answers it: only what proves it charges $79 a month. */
+const AddonPriceBody = z.object({
+  id: z.string().regex(PRICE_ID),
+  object: z.literal("price"),
+  livemode: z.boolean(),
+  active: z.boolean(),
+  currency: z.string(),
+  unit_amount: z.number().int().nullable(),
+  type: z.string().optional(),
+  recurring: z.object({ interval: z.string(), interval_count: z.number().int() }).nullable(),
+});
+
 const CreatedSessionBody = z.object({
   id: z.string().regex(/^cs_(test|live)_[A-Za-z0-9_]{1,200}$/),
   livemode: z.boolean(),
@@ -957,6 +996,35 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return url.href;
   }
 
+  /**
+   * Issue #181: the store add-on's Price id, after proving it is the $79 a
+   * month in `SHOP_ADDON_PLAN`. Refuses, with nothing created, while
+   * SHOP_ENABLED is off, in a mode that does not sell the add-on, without
+   * STRIPE_PRICE_SHOP_ADDON, or when Stripe's Price is anything but an active,
+   * monthly, USD Price of that amount in the key's own mode. One read, never a
+   * write: no Price is created here.
+   */
+  async function shopAddonPrice(e: BillingEnv, key: string, mode: "test" | "live"): Promise<string> {
+    if (!shopAddonSellable(e[SHOP_ENABLED_ENV_NAME] === "true", tierSaleOf(e, mode))) {
+      throw new BillingError("invalid_request", "The store add-on cannot be bought today. No checkout was created.", { code: "addon_not_for_sale" });
+    }
+    const priceId = e[STRIPE_PRICE_SHOP_ADDON_ENV]?.trim() ?? "";
+    if (!PRICE_ID.test(priceId)) throw new BillingError("not_configured", `${STRIPE_PRICE_SHOP_ADDON_ENV} is not set to a Stripe Price id (price_). No checkout was created.`);
+    const price = await request(key, mode, { op: "readShopAddonPrice", method: "GET", path: `/v1/prices/${encodeURIComponent(priceId)}` }, AddonPriceBody);
+    const monthly = price.recurring !== null && price.recurring.interval === "month" && price.recurring.interval_count === 1;
+    const matches =
+      price.id === priceId &&
+      price.active &&
+      price.livemode === (mode === "live") &&
+      price.currency.toLowerCase() === "usd" &&
+      price.unit_amount === SHOP_ADDON_UNIT_AMOUNT_CENTS &&
+      monthly;
+    if (!matches) {
+      throw new BillingError("not_configured", `${STRIPE_PRICE_SHOP_ADDON_ENV} does not name an active ${shopAddonPriceLine()} USD Price in this mode. No checkout was created.`);
+    }
+    return priceId;
+  }
+
   async function createCheckoutSession(args: StripeCheckoutArgs): Promise<CheckoutSessionResult> {
     const e = env();
     const { key, mode } = gatedSecretKey(e, options.secretKey);
@@ -974,21 +1042,36 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (!PRICE_ID.test(price)) throw new BillingError("not_configured", `${priceEnv} is not set to a Stripe Price id (price_). No checkout was created.`);
     const controlDomain = controlDomainOf(e);
     const returnUrl = assertReturnUrl(args.returnUrl ?? `https://${controlDomain}/account`, { controlDomain, allowLocalhost: mode === "test" });
+    const addonPrice = args.shopAddon === true ? await shopAddonPrice(e, key, mode) : null;
 
     // One line, quantity 1, the tier's own recurring price. No trial, no
-    // promotion code field, no customer email and no add-on are sent (INV-28
-    // ROSCA (2) (c)). Our slug rides on the session (client_reference_id,
+    // promotion code field, no customer email and no add-on the buyer did not
+    // tick are sent (INV-28 ROSCA (2) (c): never a pre-selected add-on). The
+    // store add-on is a second line only when the owner ticked it (#181). Our slug rides on the session (client_reference_id,
     // which `invoicePaidEvent` and the webhook map back from) and on the
     // subscription's own metadata, with the tier.
     const params = new URLSearchParams([
       ["mode", "subscription"],
       ["line_items[0][price]", price],
       ["line_items[0][quantity]", "1"],
+      // Issue #181: the store add-on, a second recurring line on the same subscription, only when asked for and checked.
+      ...(addonPrice !== null
+        ? [
+            ["line_items[1][price]", addonPrice],
+            ["line_items[1][quantity]", "1"],
+          ]
+        : []),
       ["client_reference_id", tenantSlug],
       ["metadata[slug]", tenantSlug],
       ["metadata[tier]", tier],
       ["subscription_data[metadata][slug]", tenantSlug],
       ["subscription_data[metadata][tier]", tier],
+      ...(addonPrice !== null
+        ? [
+            ["metadata[addon]", SHOP_ADDON_PLAN.id],
+            ["subscription_data[metadata][addon]", SHOP_ADDON_PLAN.id],
+          ]
+        : []),
       // Stripe fills in the session id on the way back, so the account page
       // can say the payment is being confirmed (it re-reads the session from
       // Stripe; the query alone activates nothing).
@@ -999,7 +1082,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (stripeTermsUrlSet(e)) params.append("consent_collection[terms_of_service]", "required");
     const idempotencyKey =
       typeof args.dedupeScope === "string" && args.dedupeScope !== ""
-        ? checkoutIdempotencyKey({ tenantSlug, tier, price, returnUrl, scope: args.dedupeScope, at: now() })
+        ? checkoutIdempotencyKey({ tenantSlug, tier, price, returnUrl, scope: args.dedupeScope, at: now(), ...(addonPrice !== null ? { addonPrice } : {}) })
         : undefined;
     const session = await request(
       key,
@@ -1109,8 +1192,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return { sessionId, live: session.livemode, invoiceId, amountPaidCents: invoice.amount_paid, currency: invoice.currency, paidAt: new Date(paidAt * 1000), nextChargeAt };
   }
 
-  /** The one price on a completed checkout's lines, or null for none, several, or a cut-short list. */
-  async function checkoutLinePrice(e: BillingEnv, sessionId: string): Promise<string | null> {
+  /** Every line's price on a completed checkout, or null for a cut-short list or a line with no price. */
+  async function checkoutLinePrices(e: BillingEnv, sessionId: string): Promise<string[] | null> {
     const { key, mode } = gatedSecretKey(e, options.secretKey);
     const lines = await request(
       key,
@@ -1125,9 +1208,28 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       },
       CheckoutLineItems,
     );
-    if (lines.has_more || lines.data.length !== 1) return null;
-    const price = lines.data[0]!.price;
-    return price ? (typeof price === "string" ? price : price.id) : null;
+    if (lines.has_more) return null;
+    const prices: string[] = [];
+    for (const line of lines.data) {
+      if (!line.price) return null;
+      prices.push(typeof line.price === "string" ? line.price : line.price.id);
+    }
+    return prices;
+  }
+
+  /**
+   * Whether a completed checkout sold exactly the tier's own price, or (issue
+   * #181) the tier's price and the store add-on's, the second only while
+   * SHOP_ENABLED is on, the session's metadata names the add-on, and
+   * STRIPE_PRICE_SHOP_ADDON is set. Before #181 this was "one line, that
+   * price"; with the flag off it still is.
+   */
+  function soldExpectedLines(prices: readonly string[] | null, expectedPrice: string, e: BillingEnv, metadata: Readonly<Record<string, string>> | null | undefined): boolean {
+    if (prices === null) return false;
+    if (prices.length === 1) return prices[0] === expectedPrice;
+    const addonPrice = e[STRIPE_PRICE_SHOP_ADDON_ENV]?.trim() ?? "";
+    const addonAsked = e[SHOP_ENABLED_ENV_NAME] === "true" && metadata?.addon === SHOP_ADDON_PLAN.id && PRICE_ID.test(addonPrice) && addonPrice !== expectedPrice;
+    return addonAsked && prices.length === 2 && prices.includes(expectedPrice) && prices.includes(addonPrice);
   }
 
   // ------------------------------------------------------------- webhooks
@@ -1206,7 +1308,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         // cannot change it, so it is logged and answered 200.
         if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
         const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
-        if (PRICE_ID.test(expectedPrice) && (await checkoutLinePrice(e, session.id)) !== expectedPrice) return { ignore: "price_mismatch" };
+        if (PRICE_ID.test(expectedPrice) && !soldExpectedLines(await checkoutLinePrices(e, session.id), expectedPrice, e, session.metadata)) return { ignore: "price_mismatch" };
         const termsOfService = session.consent?.terms_of_service === "accepted" ? "accepted" : null;
         return {
           event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId, termsOfService },

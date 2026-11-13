@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 12, 2026**
+**Effective date: November 13, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -79,6 +79,8 @@ We do not promise rankings, calls, clicks or customers. Nobody can honestly prom
 We build your site only from facts you confirm. You are responsible for those facts being true. That includes any license number, insurance, certification or price you give us. If you tell us a fact is wrong, we fix it.
 
 We may refuse to publish a fact we think is false or that would break the law.
+
+Offers you post. An offer, amount or coupon you type in your account shows on your site in your words. You are responsible for it being true, for any regular price an amount off is measured from, and for honoring it for every customer through its last day. We may refuse an offer or take it down.
 
 ## 6. Photos you send us
 

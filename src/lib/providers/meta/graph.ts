@@ -49,6 +49,33 @@ export interface MetaProvider {
   listPages(userToken: string): Promise<MetaPageChoice[]>;
   /** Resolves when the Page token still reads its own Page; throws `unauthorized` when it no longer does. */
   checkPageToken(pageToken: string, pageId: string): Promise<void>;
+  /**
+   * Publishes one post to the Page (issue #180): a photo post with the text as
+   * its caption when `photoUrl` is given, else a text post with the link. The
+   * caller has the owner's approval (or the business's auto-post setting) and
+   * a live `posts` grant before it calls this.
+   */
+  publishPagePost(args: { pageToken: string; pageId: string; message: string; link?: string; photoUrl?: string }): Promise<MetaPublished>;
+  /**
+   * Publishes one photo post to the Page's linked Instagram professional
+   * account: a media container, then `media_publish`. Instagram takes no post
+   * without an image, so `photoUrl` is required.
+   */
+  publishInstagramPhoto(args: { pageToken: string; igAccountId: string; caption: string; photoUrl: string }): Promise<MetaPublished>;
+  /**
+   * The Page's own post with exactly this text, published at or after
+   * `since`, or null. Meta takes no idempotency key, so a retry after a send
+   * whose outcome was lost asks this first and never posts twice.
+   */
+  findPagePost(args: { pageToken: string; pageId: string; message: string; since: Date }): Promise<MetaPublished | null>;
+  /** The Instagram account's post with exactly this caption, at or after `since`, or null. */
+  findInstagramPost(args: { pageToken: string; igAccountId: string; caption: string; since: Date }): Promise<MetaPublished | null>;
+}
+
+/** What a publish returns: Meta's id for the new post, and its public address when Meta gives one. */
+export interface MetaPublished {
+  readonly id: string;
+  readonly url: string | null;
 }
 
 export interface HttpMetaOptions {
@@ -78,6 +105,37 @@ const Pages = z
   })
   .passthrough();
 const PageSelf = z.object({ id: z.string() }).passthrough();
+const Created = z.object({ id: z.string().regex(/^[0-9_]{1,80}$/), post_id: z.string().regex(/^[0-9_]{1,80}$/).optional() }).passthrough();
+const Permalink = z.object({ permalink: z.string().url().optional() }).passthrough();
+const FeedPage = z
+  .object({ data: z.array(z.object({ id: z.string(), message: z.string().optional(), created_time: z.string().optional(), permalink_url: z.string().url().optional() }).passthrough()).default([]) })
+  .passthrough();
+const MediaPage = z
+  .object({ data: z.array(z.object({ id: z.string(), caption: z.string().optional(), timestamp: z.string().optional(), permalink: z.string().url().optional() }).passthrough()).default([]) })
+  .passthrough();
+/** Meta's created times ("2026-11-11T15:00:00+0000") as a Date, or null. */
+const metaTime = (t: string | undefined) => {
+  const at = t ? Date.parse(t.replace(/([+-]\d{2})(\d{2})$/, "$1:$2")) : NaN;
+  return Number.isNaN(at) ? null : at;
+};
+/** A minute of slack for the two clocks. */
+const SINCE_SLACK_MS = 60_000;
+
+/** Facebook's text limit is far above ours; these are the adapter's own ceilings, checked before any request. */
+export const META_MESSAGE_MAX = 5000;
+export const INSTAGRAM_CAPTION_MAX = 2200;
+
+function httpsUrl(value: string | undefined, what: string): string | undefined {
+  if (value === undefined) return undefined;
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new MetaError("invalid_request", `${what} must be an https URL`);
+  }
+  if (url.protocol !== "https:") throw new MetaError("invalid_request", `${what} must be an https URL`);
+  return url.toString();
+}
 const GraphError = z.object({ error: z.object({ code: z.number().optional() }).passthrough().optional() }).passthrough();
 
 export const PAGE_LIST_FIELDS = "id,name,access_token,instagram_business_account{id,username}";
@@ -91,10 +149,13 @@ export function httpMetaProvider(options: HttpMetaOptions): MetaProvider {
     return options.config;
   }
 
-  async function call<S extends z.ZodTypeAny>(url: string, schema: S, token: string | null): Promise<z.output<S>> {
+  async function call<S extends z.ZodTypeAny>(url: string, schema: S, token: string | null, form?: Record<string, string>): Promise<z.output<S>> {
     let response: Response;
     try {
-      response = await doFetch(url, { method: "GET", headers: token ? { authorization: `Bearer ${token}` } : {} });
+      const auth: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {};
+      response = form
+        ? await doFetch(url, { method: "POST", headers: { ...auth, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(form).toString() })
+        : await doFetch(url, { method: "GET", headers: auth });
     } catch {
       throw new MetaError("unavailable", "the Graph API did not answer");
     }
@@ -161,6 +222,62 @@ export function httpMetaProvider(options: HttpMetaOptions): MetaProvider {
       if (!ID.test(pageId)) throw new MetaError("invalid_request", "pageId must be numeric");
       const body = await call(`${META_GRAPH_BASE}/${pageId}?fields=id`, PageSelf, pageToken);
       if (body.id !== pageId) throw new MetaError("bad_response", "the Page token answered for a different Page");
+    },
+
+    async publishPagePost(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.pageId)) throw new MetaError("invalid_request", "pageId must be numeric");
+      const message = args.message.trim();
+      if (!message || message.length > META_MESSAGE_MAX) throw new MetaError("invalid_request", "message is empty or too long");
+      const link = httpsUrl(args.link, "link");
+      const photo = httpsUrl(args.photoUrl, "photoUrl");
+      if (photo) {
+        // /photos takes no link field. The caption is the approved text exactly; a link is there only if the owner left it in.
+        const body = await call(`${META_GRAPH_BASE}/${args.pageId}/photos`, Created, args.pageToken, { url: photo, caption: message, published: "true" });
+        const id = body.post_id ?? body.id;
+        return { id, url: `https://www.facebook.com/${id}` };
+      }
+      const body = await call(`${META_GRAPH_BASE}/${args.pageId}/feed`, Created, args.pageToken, link ? { message, link } : { message });
+      return { id: body.id, url: `https://www.facebook.com/${body.id}` };
+    },
+
+    async publishInstagramPhoto(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.igAccountId)) throw new MetaError("invalid_request", "igAccountId must be numeric");
+      const caption = args.caption.trim();
+      if (caption.length > INSTAGRAM_CAPTION_MAX) throw new MetaError("invalid_request", "caption is too long");
+      const photo = httpsUrl(args.photoUrl, "photoUrl");
+      if (!photo) throw new MetaError("invalid_request", "Instagram needs a photo");
+      const container = await call(`${META_GRAPH_BASE}/${args.igAccountId}/media`, Created, args.pageToken, { image_url: photo, caption });
+      const published = await call(`${META_GRAPH_BASE}/${args.igAccountId}/media_publish`, Created, args.pageToken, { creation_id: container.id });
+      // The permalink is a convenience for the history list; a failed read leaves it null and the post stands.
+      let url: string | null = null;
+      try {
+        url = (await call(`${META_GRAPH_BASE}/${published.id}?fields=permalink`, Permalink, args.pageToken)).permalink ?? null;
+      } catch {
+        url = null;
+      }
+      return { id: published.id, url };
+    },
+
+    async findPagePost(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.pageId)) throw new MetaError("invalid_request", "pageId must be numeric");
+      const since = Math.floor((args.since.getTime() - SINCE_SLACK_MS) / 1000);
+      const body = await call(`${META_GRAPH_BASE}/${args.pageId}/published_posts?fields=id,message,created_time,permalink_url&since=${since}&limit=25`, FeedPage, args.pageToken);
+      const want = args.message.trim();
+      const hit = body.data.find((p) => (p.message ?? "").trim() === want && (metaTime(p.created_time) ?? Infinity) >= since * 1000);
+      return hit ? { id: hit.id, url: hit.permalink_url ?? `https://www.facebook.com/${hit.id}` } : null;
+    },
+
+    async findInstagramPost(args) {
+      if (!args.pageToken) throw new MetaError("invalid_request", "page token is missing");
+      if (!ID.test(args.igAccountId)) throw new MetaError("invalid_request", "igAccountId must be numeric");
+      const since = args.since.getTime() - SINCE_SLACK_MS;
+      const body = await call(`${META_GRAPH_BASE}/${args.igAccountId}/media?fields=id,caption,timestamp,permalink&limit=25`, MediaPage, args.pageToken);
+      const want = args.caption.trim();
+      const hit = body.data.find((m) => (m.caption ?? "").trim() === want && (metaTime(m.timestamp) ?? -Infinity) >= since);
+      return hit ? { id: hit.id, url: hit.permalink ?? null } : null;
     },
   };
 }

@@ -7,6 +7,8 @@ import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { dayIn, offerBannerAvailable, saveOwnerOffer, siteOfferStore } from "@/app/_lib/site-offers/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
+import { onOfferSaved } from "@/app/_lib/social/triggers";
+import { missingOfferAttestation } from "@/lib/pipeline/offer-banner";
 import { OFFER_DRAFT_FIELDS } from "./offer-banner";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
@@ -25,13 +27,29 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
     loadProspectVertical(session.slug),
   ]);
   if (!prospect) redirect(publicPath("/account?offer=unavailable#offer"));
+  const back = (reason: string, reasons?: readonly string[]): never => {
+    const q = new URLSearchParams({ offer: reason });
+    if (reasons && reasons.length > 0) q.set("offer_why", reasons.join(","));
+    // The owner's own entries come back to the form, so a refusal costs no retyping.
+    for (const [key, field, max] of OFFER_DRAFT_FIELDS) q.set(key, String(formData.get(field) ?? "").slice(0, max));
+    redirect(publicPath(`/account?${q.toString()}#offer`));
+  };
+  const offerText = String(formData.get("offerText") ?? "");
+  const price = String(formData.get("price") ?? "");
+  // Ruling 2026-11-12 (#196): the owner attests on every save, and to the regular price behind any amount off.
+  // Checked here on the server, never stored: set_by and updated_at record who saved and when.
+  const missing = missingOfferAttestation(
+    { offerText, price, terms: String(formData.get("terms") ?? "") },
+    { attest: formData.get("attest") === "yes", attestOff: formData.get("attestOff") === "yes" },
+  );
+  if (missing) back(missing);
   const now = new Date();
   const result = await saveOwnerOffer(
     session.slug,
     subscription,
     {
-      offerText: String(formData.get("offerText") ?? ""),
-      price: String(formData.get("price") ?? ""),
+      offerText,
+      price,
       terms: String(formData.get("terms") ?? ""),
       startsOn: String(formData.get("startsOn") ?? ""),
       endsOn: String(formData.get("endsOn") ?? ""),
@@ -44,13 +62,9 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
       now,
     },
   );
-  if (!result.ok) {
-    const back = new URLSearchParams({ offer: result.reason });
-    if (result.reasons && result.reasons.length > 0) back.set("offer_why", result.reasons.join(","));
-    // The owner's own entries come back to the form, so a refusal costs no retyping.
-    for (const [key, field, max] of OFFER_DRAFT_FIELDS) back.set(key, String(formData.get(field) ?? "").slice(0, max));
-    redirect(publicPath(`/account?${back.toString()}#offer`));
-  }
+  if (!result.ok) back(result.reason, result.reasons);
+  // Issue #180: a new or changed offer gets a draft social post per connected account. Never fails the save.
+  if (result.ok) await onOfferSaved(session.slug, result.row);
   redirect(publicPath("/account?offer=saved#offer"));
 }
 

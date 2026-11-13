@@ -51,7 +51,8 @@ describe("the legal pages are published from final files", () => {
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
-    expect(terms).toContain(`Effective date: November 12, 2026`);
+    // Terms moved alone on 2026-11-13: issue #196 added "Offers you post" to section 5, as Brendan approved it.
+    expect(terms).toContain(`Effective date: November 13, 2026`);
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
     for (const html of [privacy, terms]) {
       expect(html).toContain(OPERATOR_NAME);

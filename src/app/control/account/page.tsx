@@ -41,6 +41,7 @@ import { checkDomainAction, connectDomainAction, removeDomainAction } from "./do
 import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
 import { billingGateOf, checkoutTierSale } from "@/lib/providers/billing";
+import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
 import { planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
@@ -317,6 +318,7 @@ export default async function AccountPage({
       timeZone={timeZone}
       publicAddress={publicAddress}
       tierSale={checkoutTierSale(process.env)}
+      shopAddonOffered={shopAddonOffered(process.env)}
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
       planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}

@@ -162,10 +162,15 @@ async function race(held: Held[], stagger: boolean): Promise<Response[]> {
 
 /**
  * Deterministic jitter around each gate-state call, so requests interleave in
- * many orders: arrivals spread over about 60 ms (the sweep, each request's
- * first call) and 0 to 3 ms around every other call. With no spread at all,
- * every request inserts before any counts again and all are refused, which
- * is safe but proves nothing about the admitted ones.
+ * many orders: arrivals spread over 0 to 59 event-loop turns (the sweep, each
+ * request's first call) and 0 to 3 turns around every other call. With no
+ * spread at all, every request inserts before any counts again and all are
+ * refused, which is safe but proves nothing about the admitted ones.
+ *
+ * The pauses are seeded counts of `setImmediate` turns, not timers, so the
+ * interleavings come from the seed alone and the test's run time does not
+ * grow with machine load (PR #207: the timer version once timed out in a
+ * full parallel run).
  */
 function jittered(seed: number): (table: OpsSigninFailuresTable) => OpsSigninFailuresTable {
   let state = seed;
@@ -173,7 +178,10 @@ function jittered(seed: number): (table: OpsSigninFailuresTable) => OpsSigninFai
     state = (state * 1103515245 + 12345) % 2147483648;
     return state / 2147483648;
   };
-  const pause = (maxMs = 4) => new Promise((resolve) => setTimeout(resolve, Math.floor(next() * maxMs)));
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+  const pause = async (maxTurns = 4) => {
+    for (let n = Math.floor(next() * maxTurns); n > 0; n--) await turn();
+  };
   return (table) => ({
     countSince: async (since) => {
       await pause();

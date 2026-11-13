@@ -19,6 +19,6 @@ export {
   readMetaAppConfig,
   type MetaAppConfig,
 } from "./oauth";
-export { PAGE_LIST_FIELDS, httpMetaProvider, type HttpMetaOptions, type MetaInstagramAccount, type MetaPageChoice, type MetaProvider, type MetaUserToken } from "./graph";
-export { FAKE_APP, fakeMetaProvider, type FakeMeta, type FakeMetaPage } from "./fake";
+export { INSTAGRAM_CAPTION_MAX, META_MESSAGE_MAX, PAGE_LIST_FIELDS, httpMetaProvider, type MetaPublished, type HttpMetaOptions, type MetaInstagramAccount, type MetaPageChoice, type MetaProvider, type MetaUserToken } from "./graph";
+export { FAKE_APP, fakeMetaProvider, type FakeMeta, type FakeMetaPage, type FakeMetaPost } from "./fake";
 export { SOCIAL_TOKEN_KEY_ENV, openPageToken, readSocialTokenKey, sealPageToken } from "./token-seal";

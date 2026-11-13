@@ -12,6 +12,7 @@ import {
   type SaveDeps,
 } from "./catalog";
 import { draftFromForm, type FormLike } from "./catalog-form";
+import { onProductCreated } from "@/app/_lib/social/triggers";
 
 /**
  * One catalog act from a posted form (issue #175), shared by the owner's
@@ -89,6 +90,8 @@ export async function applyCatalogOp(slug: string, op: CatalogOp, form: FormLike
         throw error;
       }
       const result = await saveProduct(slug, draft, act, deps);
+      // Issue #180: a new product gets a draft social post per connected account. Never fails the save.
+      if (result.ok && !id) await onProductCreated(slug, result.value);
       return back(result, result.ok ? result.value.id : id || null, result.ok && !id);
     }
     case "hide":
