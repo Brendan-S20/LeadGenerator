@@ -1,4 +1,5 @@
 import type { EmailMessage } from "@/lib/providers/email";
+import { supportReplyToOf } from "@/lib/providers/email/support-inbox";
 import { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } from "./magic-link";
 import { composeMagicLinkEmail } from "./notices";
 
@@ -15,6 +16,9 @@ export type MagicLinkMessage = Extract<EmailMessage, { readonly template: "magic
  * The link is a credential: this returns it inside the message for the
  * provider and nowhere else. Never log the result, never write it to
  * `ops_audit`, never show it to an operator.
+ *
+ * Reply-To is the support inbox, pinned (`supportReplyToOf`, issue #83): a
+ * reader who answers a sign-in email reaches a person.
  *
  * Throws when the magic link secret is missing (`mintMagicLinkToken`) or a
  * fact is missing (`NoticeCompositionError`); either way nothing is sent.
@@ -34,6 +38,7 @@ export async function buildMagicLinkMessage(args: {
   const copy = composeMagicLinkEmail({ businessName: args.businessName, linkUrl });
   return {
     to: args.email,
+    replyTo: supportReplyToOf(),
     template: "magic_link",
     data: {
       businessName: args.businessName,

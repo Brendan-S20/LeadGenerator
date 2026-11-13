@@ -5,10 +5,10 @@ import { sendProblemOf } from "@/lib/providers/email/validate";
 import { renderMail } from "@/lib/providers/email/smtp";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { bookCall, cancelCall, moveCall, ownerCommandView, type CallParty } from "./calls";
-import { COMMAND_SUPPORT_ADDRESS, DEFAULT_NAMED_CONTACT } from "./contact";
+import { COMMAND_SENDER_ADDRESS, COMMAND_SUPPORT_ADDRESS, DEFAULT_NAMED_CONTACT } from "./contact";
 import { COMMAND_SERVICE_ENABLED } from "./flag";
 import { callUid } from "./ics";
-import { CONTACT_INBOX_LIVE } from "@/app/control/_components/launch-flags";
+import { CONTACT_INBOX, CONTACT_INBOX_LIVE } from "@/app/control/_components/launch-flags";
 import { commandServiceOn } from "./store";
 
 /**
@@ -110,7 +110,9 @@ describe("a Command owner", () => {
     expect(booked).toMatchObject({ ok: true, kind: "booked", emailed: 2 });
     expect(sent.map((m) => m.to)).toEqual(["owner@alpha.example", "pat@customerready.app"]);
     for (const m of sent) {
-      expect(m).toMatchObject({ from: COMMAND_SUPPORT_ADDRESS, replyTo: COMMAND_SUPPORT_ADDRESS, template: "quarterly_call" });
+      // Issue #83: From the branded hello@ address, Reply-To still the support inbox.
+      expect(m).toMatchObject({ from: COMMAND_SENDER_ADDRESS, replyTo: COMMAND_SUPPORT_ADDRESS, template: "quarterly_call" });
+      expect([(m as { from?: string }).from, (m as { replyTo?: string }).replyTo]).toEqual(["hello@customerready.app", CONTACT_INBOX]);
       if (m.template !== "quarterly_call") throw new Error("template");
       expect(m.data.ics.method).toBe("REQUEST");
       expect(m.data.ics.content).toContain("DTSTART:20261104T150000Z");

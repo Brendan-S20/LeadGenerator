@@ -66,7 +66,7 @@ function reasonFor(rule: string): OfferReason {
  * record; `packId` adds the pack's banned phrases.
  */
 export function checkOfferBanner(
-  input: { offerText: string; terms: string | null },
+  input: { offerText: string; terms: string | null; price?: string | null },
   facts: BusinessFacts,
   packId?: PackId,
   now: Date = new Date(),
@@ -75,7 +75,8 @@ export function checkOfferBanner(
   const add = (reason: OfferReason) => {
     if (!reasons.includes(reason)) reasons.push(reason);
   };
-  const parts = [input.offerText, input.terms ?? ""].filter((t) => t.trim() !== "");
+  /* Issue #196: the coupon's amount line is checked like the rest. */
+  const parts = [input.offerText, input.price ?? "", input.terms ?? ""].filter((t) => t.trim() !== "");
   const text = parts.join("\n");
 
   for (const part of parts) for (const f of standaloneCopyFindings(part, "offer", packId)) add(reasonFor(f.rule));

@@ -66,16 +66,27 @@ export function checkPresentation(p: Presentation): Finding[] {
 function grainPairs(p: Presentation, id: string): Array<[string, string, string]> {
   const c = presentationColor(p);
   const g = grainFor(p.theme).opacity;
+  /* Issue #196: the three direction heroes sit on `ink` and draw marks in
+     `surface` and prose in `inverse`, the inverted band's own pairs, so they
+     are measured on the ink ground the way the inverted band is. */
+  const onInk = p.theme.layout.hero === "promise" || p.theme.layout.hero === "bleed" || p.theme.layout.hero === "offer";
   const hero = p.theme.layout.heroInverted
     ? blend(c.accent, c.accentInk, g)
-    : blend(c.surface, c.ink, g);
+    : onInk
+      ? blend(c.ink, c.surface, g)
+      : blend(c.surface, c.ink, g);
   const heroText: Array<[string, string]> = p.theme.layout.heroInverted
     ? [[c.accentInk, "hero text on the grained accent hero"]]
-    : [
-        [c.ink, "hero text on the grained hero"],
-        [c.inkMuted, "secondary hero text on the grained hero"],
-        [c.accent, "accent marks on the grained hero"],
-      ];
+    : onInk
+      ? [
+          [c.surface, "hero text on the grained ink hero"],
+          [c.inverse, "secondary hero text on the grained ink hero"],
+        ]
+      : [
+          [c.ink, "hero text on the grained hero"],
+          [c.inkMuted, "secondary hero text on the grained hero"],
+          [c.accent, "accent marks on the grained hero"],
+        ];
   const invert = blend(c.ink, c.surface, g);
   const final = blend(c.accent, c.accentInk, g);
   return [

@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { OPS_NAV } from "../_components/ops-nav";
+import { navPages } from "../_components/ops-nav";
 import { GbpManagerOps } from "./view";
 
 const render = (view: Parameters<typeof GbpManagerOps>[0]["view"]) => renderToStaticMarkup(createElement(GbpManagerOps, { view }));
@@ -9,7 +9,8 @@ const render = (view: Parameters<typeof GbpManagerOps>[0]["view"]) => renderToSt
 describe("/ops Business Profile managers", () => {
   it("is off and dark with the flag off: one line, and not in the nav", () => {
     expect(render({ kind: "off" })).toContain("Off. GBP_ENABLED is false");
-    expect(OPS_NAV.map((n) => n.href)).not.toContain("/ops/gbp");
+    expect(navPages({ gbp: false, shop: false }).map((n) => n.href)).not.toContain("/ops/gbp");
+    expect(navPages({ gbp: true, shop: false }).map((n) => n.href)).toContain("/ops/gbp");
   });
 
   it("shows counts, failures and an overdue removal", () => {

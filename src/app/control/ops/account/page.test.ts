@@ -32,7 +32,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
-import OpsAccountPage from "./page";
+import OpsAccountPage from "../settings/page";
 import { ACCOUNT_RESULT_TEXT } from "./copy";
 
 const TOKEN = "e".repeat(OPS_TOKEN_MIN_LENGTH);

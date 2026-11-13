@@ -112,7 +112,7 @@ describe("renderMail", () => {
   it("passes a magic link's payload copy through verbatim, the link inside it", () => {
     const rendered = renderMail({
       to: "owner@example.com",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-10-01T00:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/signin?token=abc123"}` },
     });
     expect(rendered.text).toBe("Sign in:\n\nhttps://app.example/auth/signin?token=abc123");
@@ -122,7 +122,7 @@ describe("renderMail", () => {
   it("marks a test receipt and otherwise passes its payload copy through", () => {
     const rendered = renderMail({
       to: "owner@example.com",
-      template: "receipt",
+      replyTo: "support@customerready.example", template: "receipt",
       data: {
         tenantSlug: "alpha",
         tierName: "Growth",
@@ -146,27 +146,27 @@ describe("smtpTransactionalEmailProvider send", () => {
     await email.send(photoLink());
 
     expect(mails).toHaveLength(1);
-    expect(mails[0]).toMatchObject({ from: { name: "Team from CustomerReady", address: CONFIG.from }, to: "owner@alpha.example", replyTo: "photos@northlight.example" });
+    expect(mails[0]).toMatchObject({ from: { name: "CustomerReady", address: CONFIG.from }, to: "owner@alpha.example", replyTo: "photos@northlight.example" });
     const wire = sent[0] as { from: { address: string; name: string }; to: Array<{ address: string }>; replyTo: Array<{ address: string }>; subject: string; text: string };
     expect(wire.from.address).toBe("sender@northlight.example");
     // Issue #126: the display name rides in the header; the address is unchanged.
-    expect(wire.from.name).toBe("Team from CustomerReady");
+    expect(wire.from.name).toBe("CustomerReady");
     expect(wire.to[0]?.address).toBe("owner@alpha.example");
     expect(wire.replyTo[0]?.address).toBe("photos@northlight.example");
     expect(wire.subject).toBe(PHOTO_SUBJECT);
     expect(wire.text).toBe(withCompanyFooterText(PHOTO_TEXT));
   });
 
-  it("sends a magic link with no reply-to header and the link in the body", async () => {
+  it("sends a magic link with the support reply-to header (issue #83) and the link in the body", async () => {
     const { transport, mails, sent } = recordingTransport();
     const email = smtpTransactionalEmailProvider({ config: CONFIG, transport, logger: silentEmailLogger });
     await email.send({
       to: "owner@example.com",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/x?token=zzz", expiresAt: new Date("2026-10-01T00:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/x?token=zzz"}` },
     });
-    expect(mails[0]?.replyTo).toBeUndefined();
-    expect((sent[0] as { replyTo?: unknown }).replyTo).toBeUndefined();
+    expect(mails[0]?.replyTo).toBe("support@customerready.example");
+    expect((sent[0] as { replyTo?: unknown }).replyTo).toEqual([{ address: "support@customerready.example", name: "" }]);
     expect((sent[0] as { text: string }).text).toContain("https://app.example/auth/x?token=zzz");
   });
 
@@ -181,14 +181,14 @@ describe("smtpTransactionalEmailProvider send", () => {
     expect(mails).toHaveLength(0);
   });
 
-  it("refuses a reply-to smuggled onto a template that carries none", async () => {
+  it("refuses a reply-to smuggled onto the ops alert, the one template that carries none", async () => {
     const { transport, mails } = recordingTransport();
-    const email = smtpTransactionalEmailProvider({ config: CONFIG, transport, logger: silentEmailLogger });
+    const email = smtpTransactionalEmailProvider({ config: CONFIG, transport, logger: silentEmailLogger, env: { OPS_ALERT_TO: "ops@northlight.example" } });
     const smuggled = {
-      to: "owner@example.com",
+      to: "ops@northlight.example",
       replyTo: "photos@northlight.example",
-      template: "magic_link",
-      data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` },
+      template: "ops_alert",
+      data: { kind: "intake_purge_unfinished", checkedAt: new Date(), reason: "failed" },
     } as unknown as EmailMessage;
     await expect(email.send(smuggled)).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
     expect(mails).toHaveLength(0);
@@ -201,7 +201,7 @@ describe("smtpTransactionalEmailProvider send", () => {
       email.send({ to: "owner@example.com", template: "cold_outreach", data: {} } as unknown as EmailMessage),
     ).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "unknown_template");
     await expect(
-      email.send({ to: "no-at-sign", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://a/b", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://a/b"}` } }),
+      email.send({ to: "no-at-sign", replyTo: "support@customerready.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://a/b", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://a/b"}` } }),
     ).rejects.toSatisfy((e: unknown) => isEmailError(e) && e.kind === "invalid_request");
     expect(mails).toHaveLength(0);
   });

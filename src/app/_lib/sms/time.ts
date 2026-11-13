@@ -16,9 +16,10 @@ export function localHour(at: Date, timeZone: string): number {
 }
 
 /**
- * 8 PM to 8 AM local: no text that is not a reply. Brendan, Nov 10 2026
- * 9:50 AM ET: quiet hours start at 8 PM (FTSA), as the compliance review
- * recommended.
+ * 8 PM to 8 AM local: no text to a business's customer that is not a reply.
+ * Brendan, Nov 10 2026 9:50 AM ET: quiet hours start at 8 PM (FTSA), as the
+ * compliance review recommended. Owner alerts are outside S6 (Brendan, Nov
+ * 12 2026 11:01 PM ET) and never ask this.
  */
 export const QUIET_START_HOUR = 20;
 export const QUIET_END_HOUR = 8;

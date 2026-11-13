@@ -351,6 +351,17 @@ export interface LeadReceivedEmailData {
 export const WATCHED_REPLY_TO_ENV = "NORTHLIGHT_REPLY_TO";
 
 /**
+ * Issue #83 (Brendan, 2026-11-11): every transactional send goes From
+ * `CustomerReady <hello@customerready.app>`, through either adapter. The
+ * display name is this constant; the address is the adapter's configured
+ * from-address (`NORTHLIGHT_SMTP_FROM`, which is `hello@` in production), or,
+ * for the two Command service templates that name their own sender,
+ * `TRANSACTIONAL_FROM_ADDRESS` exactly (`./validate.ts`).
+ */
+export const TRANSACTIONAL_FROM_DISPLAY_NAME = "CustomerReady";
+export const TRANSACTIONAL_FROM_ADDRESS = "hello@customerready.app";
+
+/**
  * The watched inbox, lowercased, or null when unset or not one plain address.
  * The same rule as the app's `watchedReplyTo` (`src/app/_lib/photos/email.ts`),
  * restated here because that module imports this tree; a test holds the two equal.
@@ -557,6 +568,35 @@ export interface ProductionErrorAlertData {
   readonly at: Date;
 }
 
+/**
+ * One open take-down request past its deadline (issue #41, the prospect
+ * notice's "within 1 business day"): the tenant slug, when it came in and
+ * when it was due. Identifiers and times only (O2): no requester name, no
+ * address, no message.
+ */
+export interface TakedownOverdueRow {
+  readonly slug: string;
+  readonly receivedAt: Date;
+  readonly dueAt: Date;
+}
+
+/**
+ * The overdue take-down kind (issue #41, follow-up to PR #185): open
+ * requests from businesses to take their site down that went past the 1
+ * business day the notice promises since the last run. Sent by the 6-hourly
+ * cron beside the B3 check, once per request (the runner's window); the ops
+ * overview lists every request still past its deadline.
+ */
+export interface TakedownOverdueAlertData {
+  readonly kind: "takedown_overdue";
+  /** When the check ran. */
+  readonly checkedAt: Date;
+  /** How many open requests went past their deadline in this run's window, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  readonly count: number;
+  /** Oldest first. */
+  readonly rows: readonly TakedownOverdueRow[];
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
 export type OpsAlertPayload =
   | OpsAlertData
@@ -565,7 +605,8 @@ export type OpsAlertPayload =
   | DuplicateCheckoutAlertData
   | IntakeReceivedAlertData
   | IntakePurgeAlertData
-  | ProductionErrorAlertData;
+  | ProductionErrorAlertData
+  | TakedownOverdueAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -648,6 +689,16 @@ export function buildProductionErrorAlert(data: ProductionErrorAlertData, env: R
   return opsAlertTo(data, env);
 }
 
+/**
+ * The overdue take-down alert (issue #41), under the same O1 to O3 rules:
+ * the recipient is `OPS_ALERT_TO` and nowhere else, identifiers and times
+ * only, no reply-to. Null when the variable is unset or malformed. The
+ * caller is the cron route's runner in `src/app/_lib/ops`.
+ */
+export function buildTakedownOverdueAlert(data: TakedownOverdueAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
 function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string | undefined>>): EmailMessage | null {
   const to = opsAlertRecipient(env);
   return to === null ? null : { to, template: "ops_alert", data };
@@ -656,8 +707,10 @@ function opsAlertTo(data: OpsAlertPayload, env: Readonly<Record<string, string |
 /**
  * `replyTo` is REQUIRED on the photo emails, the G1 site notice, the two
  * operator lifecycle notices and the customer's own cancel notice (INV-28
- * ruling 2026-09-27 item 6: it tells the reader to reply), and absent from
- * `magic_link` and `receipt`. Every template carries payload copy. U2: until the account
+ * ruling 2026-09-27 item 6: it tells the reader to reply), and, since issue
+ * #83 (Brendan, 2026-11-11), on `magic_link`, `receipt` and `lead_received`
+ * too: every human-facing email names somewhere to reply. Only the internal
+ * `ops_alert` carries none. Every template carries payload copy. U2: until the account
  * page has a withdraw control, a reply to a photo email is the takedown
  * channel, so every one of them names the watched inbox
  * (`NORTHLIGHT_REPLY_TO`, INV-14 ruling U2). ADR-0023 decision 5 makes a
@@ -700,8 +753,10 @@ export interface QuarterlyRefreshEmailData {
 }
 
 export type EmailMessage =
-  | { readonly to: string; readonly template: "magic_link"; readonly data: MagicLinkData }
-  | { readonly to: string; readonly template: "receipt"; readonly data: ReceiptData }
+  /** Issue #83: Reply-To is required, `supportReplyToOf` (support@ in production). */
+  | { readonly to: string; readonly replyTo: string; readonly template: "magic_link"; readonly data: MagicLinkData }
+  /** Issue #83: Reply-To is required, `supportReplyToOf` (support@ in production). */
+  | { readonly to: string; readonly replyTo: string; readonly template: "receipt"; readonly data: ReceiptData }
   | { readonly to: string; readonly replyTo: string; readonly template: "subscription_canceled"; readonly data: SubscriptionCanceledData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData }
@@ -721,19 +776,22 @@ export type EmailMessage =
     }
   /** INV-29 P3: Reply-To is `NORTHLIGHT_REPLY_TO` exactly, checked at send time; sends only once `STOCK_REMOVED_NOTICE_APPROVED`. */
   | { readonly to: string; readonly replyTo: string; readonly template: "stock_photo_removed"; readonly data: StockPhotoRemovedEmailData }
-  /** LF3: to the owner's account address only; Reply-To the requester's email only when given and valid, and absent otherwise. */
-  | { readonly to: string; readonly replyTo?: string; readonly template: "lead_received"; readonly data: LeadReceivedEmailData }
-  /** Issue #70: from and reply-to `CONTACT_INBOX` exactly (`./validate.ts`), with its calendar file. */
+  /**
+   * LF3: to the owner's account address only. Reply-To is the requester's email
+   * when given and valid; otherwise, since issue #83, `supportReplyToOf`.
+   */
+  | { readonly to: string; readonly replyTo: string; readonly template: "lead_received"; readonly data: LeadReceivedEmailData }
+  /** Issue #70, amended by issue #83: from `TRANSACTIONAL_FROM_ADDRESS` and reply-to `CONTACT_INBOX` exactly (`./validate.ts`), with its calendar file. */
   | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_call"; readonly data: QuarterlyCallEmailData }
-  /** Issue #70: from and reply-to `CONTACT_INBOX` exactly (`./validate.ts`). */
+  /** Issue #70, amended by issue #83: from `TRANSACTIONAL_FROM_ADDRESS` and reply-to `CONTACT_INBOX` exactly (`./validate.ts`). */
   | { readonly to: string; readonly from: string; readonly replyTo: string; readonly template: "quarterly_refresh"; readonly data: QuarterlyRefreshEmailData }
   /** Issue #69: to the owner's account address; Reply-To is `NORTHLIGHT_REPLY_TO` exactly. Sends only once `REVIEW_REPLY_DIGEST_APPROVED` (`./review-reply-drafts.ts`). */
   | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_drafts"; readonly data: ReviewReplyDraftsEmailData }
   // Issue #177: the owner's paid-order email. Reply-To is the buyer's email
-  // exactly when it is one plain address (`./shop-order.ts`). Pending the
-  // compliance office's INV-8 amendment: every send refuses with
+  // when it is one plain address, else the support inbox, the #83 rule
+  // lead_received follows (`./shop-order.ts`). Gated: every send refuses with
   // notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
-  | { readonly to: string; readonly replyTo?: string; readonly template: "shop_order_paid"; readonly data: ShopOrderPaidEmailData }
+  | { readonly to: string; readonly replyTo: string; readonly template: "shop_order_paid"; readonly data: ShopOrderPaidEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -762,6 +820,8 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
 ]);
 
 const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["template"]>([
+  "magic_link",
+  "receipt",
   "subscription_canceled",
   "photo_link",
   "photos_up",
@@ -773,6 +833,8 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "quarterly_call",
   "quarterly_refresh",
   "review_reply_drafts",
+  "lead_received",
+  "shop_order_paid",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

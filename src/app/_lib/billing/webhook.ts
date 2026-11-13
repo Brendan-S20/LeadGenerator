@@ -2,6 +2,7 @@ import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { unpublishTenant } from "@/app/_lib/publish/publish";
+import { disconnectOnCancel } from "@/app/_lib/gbp/cancel";
 import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
@@ -134,7 +135,7 @@ function providerEventKey(event: BillingEvent): string | null {
 export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
-  publish: { readonly unpublish?: typeof unpublishTenant } = {},
+  publish: { readonly unpublish?: typeof unpublishTenant; readonly disconnectGbp?: typeof disconnectOnCancel } = {},
 ): Promise<HandleBillingEventResult> {
   // SG1: no billing event moves a made-up sample, before its record is read.
   refuseSampleTenant(event.tenantSlug, "billing");
@@ -214,7 +215,14 @@ export async function handleBillingEvent(
   // wants an active subscription, so the public host stops on the saved
   // state alone even if this write fails. The account page's cancel and the
   // Stripe webhook both arrive here.
-  if (event.type === "subscription.canceled") await (publish.unpublish ?? unpublishTenant)(event.tenantSlug, "canceled", "billing");
+  if (event.type === "subscription.canceled") {
+    await (publish.unpublish ?? unpublishTenant)(event.tenantSlug, "canceled", "billing");
+    // Issue #64: a canceled plan's Business Profile connection ends with it
+    // (INV-5): grants and the connection revoked, cached Content dropped, our
+    // manager account taken off the profile. Best effort and never thrown,
+    // like the unpublish; the outcome is logged for ops.
+    await (publish.disconnectGbp ?? disconnectOnCancel)(event.tenantSlug);
+  }
   return { applied: true, record };
 }
 

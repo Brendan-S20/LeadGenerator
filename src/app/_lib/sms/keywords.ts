@@ -11,6 +11,9 @@ const STOP = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT",
 const START = new Set(["START", "UNSTOP", "YES", "OPTIN"]);
 const HELP = new Set(["HELP", "INFO"]);
 
+/** The keyword lists, as the campaign registration lists them (`campaign-paste.ts`). */
+export const KEYWORDS: Readonly<Record<Keyword, readonly string[]>> = { stop: [...STOP], start: [...START], help: [...HELP] };
+
 export function keywordOf(body: string | null | undefined): Keyword | null {
   if (typeof body !== "string") return null;
   const word = body

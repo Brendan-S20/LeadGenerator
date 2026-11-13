@@ -28,6 +28,8 @@ export {
   isStockRemovedPositionId,
   WATCHED_REPLY_TO_ENV,
   watchedReplyToOf,
+  TRANSACTIONAL_FROM_ADDRESS,
+  TRANSACTIONAL_FROM_DISPLAY_NAME,
   type SubscriptionPausedByOperatorEmailData,
   type SubscriptionCanceledByOperatorEmailData,
   type ReplyToEmailMessage,
@@ -65,6 +67,9 @@ export {
   buildIntakeReceivedAlert,
   type IntakePurgeAlertData,
   buildIntakePurgeAlert,
+  type TakedownOverdueAlertData,
+  type TakedownOverdueRow,
+  buildTakedownOverdueAlert,
   type LeadReceivedEmailData,
   type CalendarAttachment,
   type QuarterlyCallEmailData,
@@ -117,6 +122,8 @@ export { DEFAULT_OUTBOX_DIR, writeOutbox, type OutboxOptions, type OutboxRecord 
 
 export { fakeTransactionalEmailProvider, type FakeEmailOptions } from "./fake";
 
+export { SUPPORT_INBOX, supportReplyToOf } from "./support-inbox";
+
 export { sendProblemOf, replyToProblemOf, stockPhotoRemovedProblemOf, leadReceivedProblemOf, type SendProblem } from "./validate";
 
 export {
@@ -136,6 +143,7 @@ export {
 
 export {
   smtpTransactionalEmailProvider,
+  transactionalMailOf,
   readSmtpConfig,
   renderMail,
   classifyTransportError,
@@ -153,4 +161,27 @@ export {
   type SmtpTransport,
 } from "./smtp";
 
-export { transactionalEmailFromEnv, OUTBOX_DIR_ENV, type EmailEnv, type TransactionalEmailFromEnvOptions } from "./select";
+export {
+  resendTransactionalEmailProvider,
+  readResendConfig,
+  resendBodyOf,
+  RESEND_API_KEY_ENV,
+  RESEND_API_URL,
+  type ResendConfig,
+  type ResendConfigResult,
+  type ResendEmailBody,
+  type ResendEmailOptions,
+  type ResendFetch,
+} from "./resend";
+
+export {
+  transactionalEmailFromEnv,
+  transactionalEmailProviderOf,
+  transactionalSenderStatusOf,
+  OUTBOX_DIR_ENV,
+  TRANSACTIONAL_EMAIL_PROVIDER_ENV,
+  type EmailEnv,
+  type TransactionalEmailFromEnvOptions,
+  type TransactionalEmailProviderChoice,
+  type TransactionalSenderStatus,
+} from "./select";

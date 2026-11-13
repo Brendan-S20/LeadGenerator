@@ -9,6 +9,8 @@ import { renderInputFor } from "@/app/_lib/sites/render";
 import { defaultControlUrl, renderSite } from "@/lib/render/html";
 import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import { sampleDocument, sampleDocumentProblems, SAMPLE_BASE } from "./document";
+import { withOfferCoupon } from "@/app/_lib/site-offers/coupon";
+import { sampleOfferFor } from "./offers";
 import { rewriteSamplePhotoPaths, sampleOwnerPhotos, samplePhotoFindingAllowed } from "./photos";
 import { sampleRegistry, type SampleEntry } from "./registry";
 
@@ -65,7 +67,7 @@ export function sampleSiteUrl(slug: string, controlUrl: string = defaultControlU
   return `${controlUrl.replace(/\/+$/, "")}${SAMPLE_BASE}/${slug}`;
 }
 
-export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSample {
+export function buildSample(entry: SampleEntry, controlUrl?: string, now: Date = new Date()): BuiltSample {
   const { slug } = entry;
   const refused = (reasons: string[]): BuiltSample => ({ status: "refused", slug, reasons });
   if (!SAMPLE_SLUG.test(slug)) return refused([`slug "${slug}" is not a fixture name`]);
@@ -171,8 +173,15 @@ export function buildSample(entry: SampleEntry, controlUrl?: string): BuiltSampl
   const pagePaths = new Set(Object.keys(rendered));
   const finished: Record<string, string> = {};
   const problems: string[] = [];
+  /* Issue #196: the demo's made-up offer, drawn into the home page's hero
+     coupon slot the way the serve path draws an owner's row, after the gate
+     and before the document checks, so the coupon is checked for links and
+     forms like the rest of the page. No slot (any other theme), no entry, an
+     expired entry or a refused one: nothing is drawn. */
+  const offer = sampleOfferFor(slug, facts, plan.pack, now);
   for (const [path, html] of Object.entries(rendered)) {
-    const doc = sampleDocument(rewriteSamplePhotoPaths(html, slug), { slug, pagePaths });
+    let doc = sampleDocument(rewriteSamplePhotoPaths(html, slug), { slug, pagePaths });
+    if (offer && path === "/") doc = withOfferCoupon(doc, offer, { sample: true });
     for (const p of sampleDocumentProblems(doc, slug)) problems.push(`${path}: ${p}`);
     finished[path] = doc;
   }

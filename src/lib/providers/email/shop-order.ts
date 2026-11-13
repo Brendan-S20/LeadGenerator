@@ -19,7 +19,9 @@
  * DEFANGING, as `lead_received`: in every field the buyer typed (name,
  * personalization, the address lines), `https://` becomes `hxxps://`,
  * `http://` becomes `hxxp://`, and each dot in a domain becomes `[.]`. The
- * buyer's email stays unchanged as the Reply-To header only.
+ * buyer's email stays unchanged as the Reply-To header only; when the buyer
+ * gave no plain address the Reply-To is the support inbox (issue #83's rule
+ * for every human-facing template, as `lead_received`).
  *
  * THE LINK. At most one: the order's own page in the owner's account,
  * `https://<control host>/account/shop/orders/<id>`, with no query, fragment
@@ -28,6 +30,7 @@
 
 import type { TransactionalEmail } from "../types";
 import { defang, oneLine } from "./lead-received";
+import { supportReplyToOf } from "./support-inbox";
 import { isSingleAddress, type EmailMessage } from "./templates";
 
 export const SHOP_ORDER_EMAIL_APPROVED = false as boolean;
@@ -196,8 +199,8 @@ export type ShopOrderMessage = Extract<EmailMessage, { template: "shop_order_pai
 export function buildShopOrderEmail(input: ShopOrderInput): ShopOrderMessage {
   const { ownerAccountEmail, ...facts } = input;
   const { subject, text } = shopOrderPaidCopy(facts);
-  const replyTo = buyerReplyTo(facts.buyerEmail);
-  return { to: ownerAccountEmail, ...(replyTo ? { replyTo } : {}), template: "shop_order_paid", data: { ...facts, subject, text } };
+  const replyTo = buyerReplyTo(facts.buyerEmail) ?? supportReplyToOf();
+  return { to: ownerAccountEmail, replyTo, template: "shop_order_paid", data: { ...facts, subject, text } };
 }
 
 export async function sendShopOrderEmail(sender: TransactionalEmail, input: ShopOrderInput): Promise<void> {
@@ -230,24 +233,21 @@ const sameKeys = (o: object, keys: readonly string[]) => JSON.stringify(Object.k
  * Why this message may not be delivered, ignoring the approval gate, or
  * null. Exactly the declared fields, past a cast too; `to` one plain address
  * and never the buyer's own; Reply-To the buyer's email exactly when it is
- * one plain address; the subject and text exactly the composition of the
- * facts. Never quotes a value.
+ * one plain address, else the support inbox; the subject and text exactly
+ * the composition of the facts. Never quotes a value.
  */
 export function shopOrderProblemOf(message: ShopOrderMessage): string | null {
   const invalid = (why: string) => `The shop_order_paid template ${why}.`;
-  const withReply = ["data", "replyTo", "template", "to"];
-  const withoutReply = ["data", "template", "to"];
-  if (!sameKeys(message, withReply) && !sameKeys(message, withoutReply)) return invalid("carries exactly to, template, data and, when the buyer gave an email, replyTo");
+  if (!sameKeys(message, ["data", "replyTo", "template", "to"])) return invalid("carries exactly to, replyTo, template and data");
   if (!isSingleAddress(message.to.trim())) return invalid("goes to one plain account address");
   const data = message.data as unknown;
   if (data === null || typeof data !== "object" || !sameKeys(data, DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   const d = message.data;
   const problem = shopOrderFactsProblem(d);
   if (problem) return invalid(problem);
-  const expectedReply = buyerReplyTo(d.buyerEmail);
-  if (expectedReply !== null && message.replyTo !== expectedReply) return invalid("replies to the buyer's email exactly when it is one plain address");
-  if (expectedReply === null && message.replyTo !== undefined) return invalid("carries no replyTo when the buyer gave no plain address");
-  if (expectedReply !== null && message.to.trim().toLowerCase() === expectedReply.toLowerCase()) return invalid("never goes to the buyer");
+  const buyer = buyerReplyTo(d.buyerEmail);
+  if (message.replyTo !== (buyer ?? supportReplyToOf())) return invalid("replies to the buyer's email exactly when it is one plain address, else the support inbox");
+  if (buyer !== null && message.to.trim().toLowerCase() === buyer.toLowerCase()) return invalid("never goes to the buyer");
   const composed = shopOrderPaidCopy(d);
   if (composed.subject !== d.subject || composed.text !== d.text) return invalid("carries exactly the composed words for its facts");
   return null;

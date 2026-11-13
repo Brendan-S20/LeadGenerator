@@ -1,5 +1,15 @@
 import { z } from "zod";
-import { THEME_IDS, type ThemeId } from "@/lib/design/themes";
+import type { ThemeId } from "@/lib/design/themes";
+
+/**
+ * The designs the landing's proof pass measures: the five themes the pass of
+ * 2026-10-01 loaded (`proof-<theme>.customerready.app`). The direction themes
+ * of issue #196 (marquee, manor, bulletin) serve the three demos and are not
+ * in a landing proof pass yet; they join this list with the pass that
+ * measures them, never before. The landing names no theme either way.
+ */
+export const PROOF_THEME_IDS = ["ironwood", "harbor", "foundry", "heritage", "dispatch"] as const satisfies readonly ThemeId[];
+export type ProofThemeId = (typeof PROOF_THEME_IDS)[number];
 
 /**
  * The record behind 13.5 rows 2 and 4 (docs/03 "Ruling 2026-09-29 (sprint
@@ -30,9 +40,9 @@ export interface ProofRun {
   /** Where the run files are, relative to the repo root. */
   readonly runDir: string;
   /** Lighthouse performance scores, 0 to 100, in run order, per design. */
-  readonly speed: Readonly<Record<ThemeId, readonly number[]>>;
+  readonly speed: Readonly<Record<ProofThemeId, readonly number[]>>;
   /** Designs with a sub-97 run in the previous set, read from that set's files (named in the summary). */
-  readonly priorSubBar: readonly ThemeId[];
+  readonly priorSubBar: readonly ProofThemeId[];
   /** Page loads in the C2 pass, and requests among them to any host but the page's own. */
   readonly loads: number;
   readonly offHostRequests: number;
@@ -62,7 +72,7 @@ const IsoInstant = z
 /** One load in the C2 pass, as `scripts/landing-proof-network.mjs` writes it. */
 export const NetworkLoad = z
   .object({
-    theme: z.enum(THEME_IDS),
+    theme: z.enum(PROOF_THEME_IDS),
     width: z.number().int().positive(),
     path: z.string().startsWith("/"),
     /** The origin the page loaded (its final URL), port explicit. */
@@ -108,7 +118,7 @@ export function checkNetworkLog(run: ProofRun, raw: unknown): { ok: true; loads:
       if (at.slice(0, 10) !== run.date) problems.push(`${i}: ${at} is not on ${run.date}`);
     }
   });
-  for (const id of THEME_IDS) if (!loads.some((l) => l.theme === id)) problems.push(`no load of ${id}`);
+  for (const id of PROOF_THEME_IDS) if (!loads.some((l) => l.theme === id)) problems.push(`no load of ${id}`);
   if (loads.length > run.loads) problems.push(`${loads.length} loads logged, the record says ${run.loads}`);
   const off = loads.reduce((n, l) => n + l.offHost.length, 0);
   if (off > run.offHostRequests) problems.push(`${off} outside requests logged, the record says ${run.offHostRequests}`);
@@ -150,16 +160,16 @@ export function meetsF1(runs: readonly number[]): boolean {
 }
 
 /** Whether one design meets the bar in this run, the consecutive-set clause included. */
-export function designMeetsBar(run: ProofRun, id: ThemeId): boolean {
+export function designMeetsBar(run: ProofRun, id: ProofThemeId): boolean {
   const runs = run.speed[id] ?? [];
   return meetsF1(runs) && !(run.priorSubBar.includes(id) && runs.some((r) => r < 97));
 }
 
 /** Row 2's per-design medians, or null when the run is missing, short, or any design misses the bar. */
-export function speedRow(run: ProofRun | null = LANDING_PROOF_RUN): { theme: ThemeId; median: number }[] | null {
+export function speedRow(run: ProofRun | null = LANDING_PROOF_RUN): { theme: ProofThemeId; median: number }[] | null {
   if (!run) return null;
-  if (!THEME_IDS.every((id) => designMeetsBar(run, id))) return null;
-  return THEME_IDS.map((theme) => ({ theme, median: median(run.speed[theme]) }));
+  if (!PROOF_THEME_IDS.every((id) => designMeetsBar(run, id))) return null;
+  return PROOF_THEME_IDS.map((theme) => ({ theme, median: median(run.speed[theme]) }));
 }
 
 /** Row 2's figure: one number when every median is equal, else the lowest to the highest. */

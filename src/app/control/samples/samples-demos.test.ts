@@ -143,12 +143,14 @@ describe.each(DEMOS)("issue #43: $slug through the route", (demo) => {
     expect(html).not.toMatch(new RegExp(`${demo.slug}\\.customerready\\.app`));
   });
 
-  it.each(paths)(`${demo.slug} %s: no review, star, tenure, job count, licence or call bar`, async (path) => {
+  it.each(paths)(`${demo.slug} %s: no review, star, tenure, job count or licence; the call bar rings the sample's own line`, async (path) => {
     const html = await (await get(demo.slug, path === "/" ? [] : path.slice(1).split("/"))).text();
     const text = visibleText(html);
     expect(html).not.toContain("★");
     expect(html).not.toMatch(/class="(?:review|stars|rev-summary)"/);
-    expect(html).not.toContain('<div class="callbar">');
+    // Issue #196 (acceptance 2): the sticky call bar at 390, on the demo's 555-01xx line. #78 confirmed the plans' line.
+    expect(html).toContain('<div class="callbar">');
+    expect(html).toContain(`<div class="callbar"><a href="${demo.tel}">Call ${demo.phone}</a>`);
     expect(html).not.toContain("Nothing here yet.");
     expect(text).not.toMatch(/\bsince (?:19|20)\d{2}\b|years in business|\d+\+? years\b|jobs (?:done|completed)/i);
     expect(text).not.toMatch(/SAMPLE-\d+|licen[cs]ed|licen[cs]e (?:#|number|no\.)|\bROC\b|insured|bonded|certified|award/i);

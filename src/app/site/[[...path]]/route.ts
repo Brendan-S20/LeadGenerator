@@ -32,6 +32,7 @@ import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
 import { CANCELED_PATH, THANKS_PATH } from "@/app/_lib/shop/checkout";
 import { serveShopPage, serveWithShop, shopSitemapPathsFor } from "@/app/_lib/shop/storefront-serve";
+import { serveCustomOrderPage, serveWithCustomOrderLink } from "@/app/_lib/shop/custom-order-serve";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -174,7 +175,7 @@ export async function GET(
   // Issue #11: a Command tenant's tracking number in place of the owner's, per response and never stored.
   const tracked = await serveWithTrackingNumber(served.html, slug);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  return htmlResponse(await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), 200, {
+  return htmlResponse(await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -270,9 +271,14 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+}
+
+/** Issue #176 and #178: the Shop menu link and featured products, then the Custom orders link, per response. */
+async function withShopLinks(html: string, slug: string): Promise<string> {
+  return serveWithCustomOrderLink(await serveWithShop(html, slug), slug);
 }
 
 /**
@@ -324,7 +330,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(await serveWithShop(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
@@ -352,6 +358,17 @@ async function shopPageResponse(
   origin?: string,
 ): Promise<NextResponse | undefined> {
   if (home === undefined) return undefined;
+  // Issue #178: the custom order page on an apparel_print site with the shop on.
+  // Its form posts only when live; the page is never indexable.
+  const custom = await serveCustomOrderPage(slug, activePath, home, surfaceOf(req.headers));
+  if (custom !== null) {
+    if (custom.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
+    const page = await serveWithOfferBanner(withTermsLink(decorate(custom.html), slug), slug);
+    const policy = { csp: custom.live ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: custom.live ? "private, no-cache" : "no-store, private" };
+    if (indexable === undefined) return htmlResponse(page, 200, policy);
+    const canonicalized = origin === undefined ? page : withCanonical(page, false, origin, activePath);
+    return htmlResponse(withRobotsMeta(canonicalized, false), 200, policy, false);
+  }
   const shop = await serveShopPage(slug, activePath, home, {
     cookie: req.cookies.get(CART_COOKIE)?.value ?? null,
     notice: req.nextUrl.searchParams.get("cart"),
@@ -360,7 +377,7 @@ async function shopPageResponse(
   if (shop === null) return undefined;
   if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
-  const html = await serveWithOfferBanner(withTermsLink(decorate(shop.html), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithCustomOrderLink(withTermsLink(decorate(shop.html), slug), slug), slug);
   // Issue #177: the cart page with checkout open may send its form to Stripe's origin and nowhere else.
   const policy = { csp: shop.checkout ? SHOP_CHECKOUT_CSP : shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
   if (indexable === undefined) return htmlResponse(html, 200, policy);

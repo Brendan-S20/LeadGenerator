@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
 import { SHOP_ORDER_EMAIL_APPROVED, buildShopOrderEmail, isOrderLinkOnly, shopOrderPaidCopy, shopOrderProblemOf, type ShopOrderFacts } from "./shop-order";
+import { SUPPORT_INBOX } from "./support-inbox";
 import { sendProblemOf } from "./validate";
 
 /**
@@ -112,9 +113,13 @@ describe("the message and the gate", () => {
     expect(shopOrderProblemOf(extra)).toMatch(/declared fields/);
     const toBuyer = { ...message, to: "pat@buyer.test" };
     expect(shopOrderProblemOf(toBuyer)).toMatch(/never goes to the buyer/);
+    // No plain buyer address: Reply-To is the support inbox, the #83 rule lead_received follows.
     const noReply = buildShopOrderEmail({ ...facts({ buyerEmail: "not an address" }), ownerAccountEmail: "owner@alpha.test" });
-    expect(noReply.replyTo).toBeUndefined();
+    expect(noReply.replyTo).toBe(SUPPORT_INBOX);
     expect(shopOrderProblemOf(noReply)).toBeNull();
+    const dropped = (({ replyTo: _r, ...rest }) => rest)(message) as unknown as typeof message;
+    expect(shopOrderProblemOf(dropped)).toMatch(/exactly to, replyTo, template and data/);
+    expect(shopOrderProblemOf({ ...message, replyTo: "someone@else.example" })).toMatch(/else the support inbox/);
   });
 
   it("every send refuses with notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false, in the gate and in the fake provider", async () => {
