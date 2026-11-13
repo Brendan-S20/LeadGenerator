@@ -164,7 +164,7 @@ describe("the coupon renders only from the owner's own row", () => {
       { offerText: "Fall furnace tune-up", price: "up to $200 off", terms: "", startsOn: "2026-11-01", endsOn: "2026-11-30", setBy: "acct_1" },
       { facts: FACTS, packId: "trades_emergency", today: dayIn("America/Detroit", TODAY), now: TODAY, store: db.siteOffers },
     );
-    expect(result).toEqual({ ok: false, reason: "claims", reasons: ["up_to"] });
+    expect(result).toEqual({ ok: false, reason: "claims", reasons: ["up_to", "price_form"] });
     const long = await saveOwnerOffer(
       "test-heating",
       GROWTH,
