@@ -9,8 +9,9 @@ import type { TakedownRequestRow } from "@/lib/providers/db";
  * rule, shared by /ops/takedowns and the overview's needs-attention queue.
  * Business days skip Saturday and Sunday (`addBusinessDays`), the same count
  * the change request allowance uses. Holidays are not counted, and the
- * weekday edges are UTC midnight (Friday 8 PM ET to Sunday 8 PM ET is the
- * weekend), so a deadline can land early by a day; early is the safe side.
+ * weekday edges are midnight UTC, which is 7 PM ET in winter (EST) and 8 PM
+ * ET in summer (EDT), so the weekend runs Friday evening to Sunday evening
+ * ET and a deadline can land early by a day; early is the safe side.
  */
 
 export const TAKEDOWN_BUSINESS_DAYS = 1;
