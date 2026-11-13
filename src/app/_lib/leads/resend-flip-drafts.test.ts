@@ -19,7 +19,7 @@ const COMPLIANCE = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "u
 const LIVE_P10 =
   "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site.";
 const DRAFT_P10 =
-  "These companies handle it for CustomerReady: Resend sends the email, Supabase stores it, and Vercel hosts the site.";
+  "These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site.";
 
 const DRAFT_PV4_ROWS = [
   "| Google | Hosts our support mailbox, where replies to our email arrive |",
@@ -28,9 +28,12 @@ const DRAFT_PV4_ROWS = [
 ];
 
 describe("Resend flip-deploy drafts (issue #83)", () => {
-  it("the live P10 still names Google Workspace; the draft swaps only the sender", () => {
+  it("the live P10 still names Google Workspace; the draft names Resend and keeps Google as the support mailbox", () => {
     expect(LEAD_COPY.NOTICE_P10).toBe(LIVE_P10);
-    expect(DRAFT_P10).toBe(LIVE_P10.replace("Google Workspace sends", "Resend sends"));
+    expect(DRAFT_P10).toBe(
+      LIVE_P10.replace("Google Workspace sends the email,", "Resend sends the email, Google hosts our support mailbox,"),
+    );
+    expect(COMPLIANCE).toContain(`Drafted for the flip deploy, not yet approved: "${DRAFT_P10}"`);
     expect(RUNBOOK).toContain(`> ${LIVE_P10}`);
     expect(RUNBOOK).toContain(`> ${DRAFT_P10}`);
   });

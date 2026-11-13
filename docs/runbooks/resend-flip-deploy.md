@@ -19,7 +19,14 @@ binds the flip deploy as a whole.
   `customerready.app` verified with open and click tracking off, a send-only key scoped to
   `customerready.app`, and Brendan's journal statement that the shared team sends no cold,
   purchased-list or scraped mail.
-- Inbox placement checked at an outside Gmail and an outside Outlook address.
+- Inbox placement checked at an outside Gmail and an outside Outlook address, with SPF, DKIM and
+  DMARC passing.
+- The `RESEND_API_KEY` value already in Production (its scope is unknown) is replaced by the
+  send-only key scoped to `customerready.app`, never reused (INV-8 RS2).
+- The Production values of `NORTHLIGHT_SMTP_FROM` and `NORTHLIGHT_REPLY_TO` are confirmed, or
+  re-entered, as `hello@customerready.app` and `support@customerready.app`. Vercel stores them as
+  sensitive, so they cannot be read back, and if either names another address the Resend path
+  starts no sender at all.
 
 ## F1. The quote form notice, P10
 
@@ -31,13 +38,15 @@ Today, approved and live:
 
 > These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site.
 
-Draft for the flip deploy:
+Draft for the flip deploy, as ruled by the compliance office (INV-8 amendment 2026-11-13, F1):
 
-> These companies handle it for CustomerReady: Resend sends the email, Supabase stores it, and Vercel hosts the site.
+> These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site.
 
-Google is not named here on purpose. The request travels Resend to the business's own inbox. It
-reaches the support mailbox Google hosts only if the requester gave no email and the business
-replies, and then it is the business's reply, not the requester's request.
+Google stays named. Under PR #204, a request sent with no requester email carries Reply-To
+`support@customerready.app` (`lead-received.ts`), and common mail clients quote the original in a
+reply, so the requester's name, phone and message can land in the support mailbox Google hosts.
+The office's alternative was to give a no-email request no Reply-To; that changes #204's code and
+is not taken here.
 
 In the flip commit, change three things together, and nothing else for P10:
 1. `NOTICE_P10` in `src/app/_lib/leads/copy.ts`.
@@ -90,12 +99,21 @@ which is still a date the page changed on. Roll back the date only with its own 
 
 ## Order on the day
 
-1. The flip commit: F1, F2 is already in place from #204, F3. Brendan's approval recorded.
-2. Set `TRANSACTIONAL_EMAIL_PROVIDER=resend` and `RESEND_API_KEY` in Vercel Production.
-3. Redeploy, so /privacy (static) and the switch go live together.
-4. Check: /privacy names Resend, `/_lead/privacy` names Resend, a sign-in link arrives from
-   `hello@customerready.app` with DKIM passing for `customerready.app` and the return-path on
-   `send.customerready.app`.
+Vercel applies an env change only to the next deployment, so the env goes first and the flip
+commit's own deploy carries both. Merging the flip commit first would put the Resend wording live
+while SMTP still sends.
 
-Rollback: set the switch to `smtp` and redeploy. P10 then names Resend while Google sends, so the
-rollback also reverts F1 in its own commit, the same day.
+1. Brendan's approval of F1 to F3 recorded. The flip commit is ready: F1, F3 (F2 is already in
+   place from #204 and moves on `resend_live`).
+2. Set the scoped `RESEND_API_KEY` and `TRANSACTIONAL_EMAIL_PROVIDER=resend` in Vercel Production.
+   Do not redeploy on their own.
+3. Merge the flip commit, with no other deploy between steps 2 and 3. Its deploy is the one that
+   moves the mail, /privacy (static) and `/_lead/privacy` together.
+4. Check: the ops service health row reads `resend`; /privacy and `/_lead/privacy` name Resend; a
+   sign-in link arrives from `hello@customerready.app` with SPF, DKIM and DMARC passing, DKIM for
+   `customerready.app` and the return-path on `send.customerready.app`; the received link's href is
+   exactly the minted URL, not a redirect, which is the only proof that open and click tracking is
+   off on the domain (INV-8 RS3).
+
+Rollback works the same way: set the switch to `smtp`, then one deploy that carries the commit
+reverting F1 (and F3 if wanted). P10 must not name Resend while Google sends.
