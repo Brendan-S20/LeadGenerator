@@ -87,7 +87,10 @@ PM ET, and the prospect flag still ships off.
    business day (`takedownDueAt`, business days skip the weekend). An open request past that
    deadline is marked overdue on /ops/takedowns and listed in the overview's needs-attention
    queue (`takedownsOverdueGroup`), so the promise is visible before `PROSPECT_SITES_PUBLIC`
-   can flip.
+   can flip. Holidays are not counted and the weekday edges are UTC midnight, so a deadline can
+   land a day early; early is the safe side for an internal mark. PR #191 adds the push side: the
+   6-hourly cron emails `OPS_ALERT_TO` once per request, on the run whose slot on the UTC grid
+   covers the deadline (`takedownAlertWindow`), with nothing stored and no digest.
 9. **No `Db` member.** `types.ts` is owned by open PRs, so the postgres adapter for the new
    columns is reached through `pgHelpersOf(db)` on the shared adapter's own helpers. In postgres
    mode with any other `Db` (the fake), reads throw and serving reads not approved. Fold it into

@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import {
   buildOpsAlert,
   buildOwnerLedgerAlert,
+  buildTakedownOverdueAlert,
   OPS_ALERT_MAX_ROWS,
   opsAlertRecipient,
   transactionalEmailFromEnv,
@@ -9,7 +10,11 @@ import {
   type OpsAlertRow,
   type OwnerLedgerAlertData,
   type OwnerLedgerAlertVersion,
+  type TakedownOverdueRow,
 } from "@/lib/providers/email";
+import { overdueTakedowns, takedownDueAt } from "@/app/_lib/takedown/deadline";
+import { listOpsTakedowns } from "./takedowns";
+import type { TakedownRequestRow } from "@/lib/providers/db";
 import {
   loadUnfinishedOwnerChangesForOps,
   loadUnnotifiedForOps,
@@ -55,6 +60,8 @@ export interface UnnotifiedAlertDeps {
   readonly log: (line: string) => void;
   /** GP5. Omitted, the backend's reader (`defaultUnfinishedOwnerChangeReader`). */
   readonly readUnfinished?: UnfinishedOwnerChangeReader;
+  /** Issue #41: every take-down request. Omitted, the /ops/takedowns read. */
+  readonly readTakedowns?: () => Promise<readonly TakedownRequestRow[]>;
 }
 
 export function defaultUnnotifiedAlertDeps(): UnnotifiedAlertDeps {
@@ -226,4 +233,101 @@ export async function runOwnerLedgerAlert(deps: UnnotifiedAlertDeps): Promise<Ow
 /** The HTTP status for a GP5 outcome, as `statusOf` for the row check. */
 export function ownerLedgerStatusOf(outcome: OwnerLedgerAlertOutcome): number {
   return outcome.status === "none_late" || outcome.status === "sent" ? 200 : 500;
+}
+
+// ------------------------------------------------------- take-downs overdue
+
+/**
+ * Issue #41, a follow-up to PR #185: the prospect notice promises removal
+ * within 1 business day of a take-down request. The ops overview and
+ * /ops/takedowns show an open request past that deadline, but nothing
+ * reached an operator who was not looking. This runs beside the B3 check on
+ * the same 6-hourly cron, under the same rules: one `ops_alert` to
+ * `OPS_ALERT_TO`, identifiers and times only (slug, received, due), nothing
+ * written, and every failure logged by class and answered as a failed run.
+ * With no request newly past its deadline it sends nothing, so it stays dark
+ * until a prospect site exists and a business asks for it to come down.
+ *
+ * ONCE PER REQUEST, with nothing stored (Product gate 5865540735, option b).
+ * A run alerts only the requests whose deadline fell in the 6-hour slot
+ * before its own on the cron's grid (`takedownAlertWindow`): the 12:00 run
+ * covers deadlines in [06:00, 12:00), the 18:00 run [12:00, 18:00), and so
+ * on. The slot comes from the grid, not from the run's own clock, so a run
+ * that fires minutes late neither repeats the previous run's rows nor skips
+ * the ones due in between. A run repeated inside its slot (a retry after a
+ * failed send) resends the same rows, which is the retry wanted; a run that
+ * never fires drops its slot's alerts, and the overview still lists them.
+ * There is no digest: a request still open after its one alert stays on the
+ * overview and /ops/takedowns until Take offline.
+ *
+ * HOLIDAYS are not counted: `takedownDueAt` skips Saturday and Sunday only,
+ * in UTC, so a US holiday is a business day and the weekend runs from
+ * Saturday 00:00 UTC (Friday 8 PM ET) to Monday 00:00 UTC. An early alert
+ * is the safe direction for an internal one.
+ */
+export type TakedownOverdueAlertOutcome = UnnotifiedAlertOutcome;
+
+/** The cron's interval: `0 *\/6 * * *` in `vercel.json` (its test pins the two together). */
+export const TAKEDOWN_ALERT_INTERVAL_HOURS = 6;
+
+/**
+ * The deadlines one run alerts: the interval before the run's slot on the
+ * UTC grid, `[slot - interval, slot)`, where the slot is `now` floored to
+ * the interval. Consecutive runs get adjoining, disjoint windows.
+ */
+export function takedownAlertWindow(now: Date): { readonly from: Date; readonly to: Date } {
+  const interval = TAKEDOWN_ALERT_INTERVAL_HOURS * HOUR_MS;
+  const slot = Math.floor(now.getTime() / interval) * interval;
+  return { from: new Date(slot - interval), to: new Date(slot) };
+}
+
+/** The open requests whose deadline fell in this run's window, oldest first: each is alerted on this run and no other. */
+export function takedownsToAlert<T extends Pick<TakedownRequestRow, "receivedAt" | "resolvedAt">>(rows: readonly T[], now: Date): T[] {
+  const { from, to } = takedownAlertWindow(now);
+  return overdueTakedowns(rows, now).filter((r) => {
+    const due = takedownDueAt(new Date(r.receivedAt)).getTime();
+    return due >= from.getTime() && due < to.getTime();
+  });
+}
+
+export async function runTakedownOverdueAlert(deps: UnnotifiedAlertDeps): Promise<TakedownOverdueAlertOutcome> {
+  const checkedAt = deps.now();
+  let rows: readonly TakedownRequestRow[];
+  try {
+    rows = await (deps.readTakedowns ?? listOpsTakedowns)();
+  } catch (err) {
+    const error = thrownKind(err);
+    deps.log(`[cron] take-down check failed: ${error}`);
+    return { status: "check_failed", error };
+  }
+  const overdue = takedownsToAlert(rows, checkedAt);
+  if (overdue.length === 0) return { status: "none_late" };
+  const count = overdue.length;
+  const listed: TakedownOverdueRow[] = overdue.slice(0, OPS_ALERT_MAX_ROWS).map((r) => {
+    const receivedAt = new Date(r.receivedAt);
+    return { slug: r.slug, receivedAt, dueAt: takedownDueAt(receivedAt) };
+  });
+  const message = buildTakedownOverdueAlert({ kind: "takedown_overdue", checkedAt, count, rows: listed }, deps.env);
+  if (message === null) {
+    deps.log(`[cron] take-down alert not sent: OPS_ALERT_TO is not set (${count} newly overdue)`);
+    return { status: "no_recipient", count };
+  }
+  const sender = deps.sender(deps.env);
+  if (sender === null) {
+    deps.log(`[cron] take-down alert not sent: no transactional sender (${count} newly overdue)`);
+    return { status: "no_sender", count };
+  }
+  try {
+    await sender.send(message);
+  } catch (err) {
+    const error = thrownKind(err);
+    deps.log(`[cron] take-down alert send failed: ${error} (${count} newly overdue)`);
+    return { status: "send_failed", count, error };
+  }
+  return { status: "sent", count };
+}
+
+/** The HTTP status for a take-down outcome, as `statusOf` for the row check. */
+export function takedownOverdueStatusOf(outcome: TakedownOverdueAlertOutcome): number {
+  return statusOf(outcome);
 }

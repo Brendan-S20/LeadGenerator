@@ -259,6 +259,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (kind === "intake_received") return intakeReceivedAlertProblemOf(data, invalid);
   if (kind === "intake_purge_unfinished") return intakePurgeAlertProblemOf(data, invalid);
   if (kind === "production_error") return productionErrorAlertProblemOf(data, invalid);
+  if (kind === "takedown_overdue") return takedownOverdueAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -364,6 +365,32 @@ function intakePurgeAlertProblemOf(data: object, invalid: (why: string) => SendP
   const d = data as { checkedAt: unknown; reason: unknown };
   if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
   if (d.reason !== "no_delete_grant" && d.reason !== "failed") return invalid("needs a known reason");
+  return null;
+}
+
+const TAKEDOWN_OVERDUE_KEYS = ["checkedAt", "count", "kind", "rows"];
+const TAKEDOWN_OVERDUE_ROW_KEYS = ["dueAt", "receivedAt", "slug"];
+
+/**
+ * The overdue take-down kind (issue #41): identifiers and times only. Exactly
+ * its four keys; a time; between 1 and OPS_ALERT_MAX_ROWS rows; a whole count
+ * at least the rows listed; each row exactly a tenant slug, a receipt time
+ * and a due time after it. A requester's name, address or message has no key
+ * to ride in.
+ */
+function takedownOverdueAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, TAKEDOWN_OVERDUE_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { checkedAt: unknown; count: unknown; rows: unknown };
+  if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
+  if (!Array.isArray(d.rows) || d.rows.length === 0 || d.rows.length > OPS_ALERT_MAX_ROWS) return invalid(`lists between 1 and ${OPS_ALERT_MAX_ROWS} rows`);
+  if (!isCount(d.count) || d.count < d.rows.length) return invalid("needs a whole count at least the number of rows listed");
+  for (const row of d.rows as readonly unknown[]) {
+    if (row === null || typeof row !== "object" || !sameKeys(row, TAKEDOWN_OVERDUE_ROW_KEYS)) return invalid("rows carry exactly a slug, a receipt time and a due time");
+    const r = row as { slug: unknown; receivedAt: unknown; dueAt: unknown };
+    if (typeof r.slug !== "string" || !SLUG.test(r.slug)) return invalid("row slugs are tenant slugs");
+    if (!isDate(r.receivedAt) || !isDate(r.dueAt)) return invalid("row times are valid times");
+    if ((r.dueAt as Date).getTime() <= (r.receivedAt as Date).getTime()) return invalid("a row is due after it was received");
+  }
   return null;
 }
 

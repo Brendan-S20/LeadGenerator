@@ -556,6 +556,35 @@ export interface ProductionErrorAlertData {
   readonly at: Date;
 }
 
+/**
+ * One open take-down request past its deadline (issue #41, the prospect
+ * notice's "within 1 business day"): the tenant slug, when it came in and
+ * when it was due. Identifiers and times only (O2): no requester name, no
+ * address, no message.
+ */
+export interface TakedownOverdueRow {
+  readonly slug: string;
+  readonly receivedAt: Date;
+  readonly dueAt: Date;
+}
+
+/**
+ * The overdue take-down kind (issue #41, follow-up to PR #185): open
+ * requests from businesses to take their site down that went past the 1
+ * business day the notice promises since the last run. Sent by the 6-hourly
+ * cron beside the B3 check, once per request (the runner's window); the ops
+ * overview lists every request still past its deadline.
+ */
+export interface TakedownOverdueAlertData {
+  readonly kind: "takedown_overdue";
+  /** When the check ran. */
+  readonly checkedAt: Date;
+  /** How many open requests went past their deadline in this run's window, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  readonly count: number;
+  /** Oldest first. */
+  readonly rows: readonly TakedownOverdueRow[];
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
 export type OpsAlertPayload =
   | OpsAlertData
@@ -564,7 +593,8 @@ export type OpsAlertPayload =
   | DuplicateCheckoutAlertData
   | IntakeReceivedAlertData
   | IntakePurgeAlertData
-  | ProductionErrorAlertData;
+  | ProductionErrorAlertData
+  | TakedownOverdueAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -644,6 +674,16 @@ export function buildIntakePurgeAlert(data: IntakePurgeAlertData, env: Readonly<
  * `src/app/_lib/ops`.
  */
 export function buildProductionErrorAlert(data: ProductionErrorAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The overdue take-down alert (issue #41), under the same O1 to O3 rules:
+ * the recipient is `OPS_ALERT_TO` and nowhere else, identifiers and times
+ * only, no reply-to. Null when the variable is unset or malformed. The
+ * caller is the cron route's runner in `src/app/_lib/ops`.
+ */
+export function buildTakedownOverdueAlert(data: TakedownOverdueAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 
