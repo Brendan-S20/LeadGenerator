@@ -131,11 +131,12 @@ the review reply digest and the ops alerts. Review requests do not: they stay on
 provider and its own domain (INV-8, ADR-0042).
 
 Before the switch is set to `resend` in Production, all of these are needed, each its own card: the
-`customerready.app` sending domain added and verified in Resend (SPF, DKIM, a return-path on the
-product domain), open and click tracking left off on that domain, a key scoped to sending on that
-domain only, inbox placement checked at an outside Gmail and an outside Outlook address, Brendan's
-approval of the Privacy rows, and the quote form notice (P10, "Google Workspace sends the email")
-re-worded and approved for the same deploy. Until then this section is the live path. Rolling back
+`customerready.app` sending domain added and verified in Resend (SPF, DKIM and DMARC, with the
+return-path `send.customerready.app` through the `send` and `rsend` CNAMEs in step 3b-R), open and
+click tracking left off on that domain, a key scoped to sending on that domain only, inbox placement
+checked at an outside Gmail and an outside Outlook address, Brendan's approval of the Privacy rows,
+and the quote form notice (P10, "Google Workspace sends the email") re-worded and approved for the
+same deploy (drafted in `docs/runbooks/resend-flip-deploy.md`). Until then this section is the live path. Rolling back
 is setting the switch to `smtp`; keep the `NORTHLIGHT_SMTP_*` values below in place for at least
 one release after the cutover.
 
