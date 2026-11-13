@@ -1,6 +1,7 @@
 import { overdueLabel, takedownDueAt, takedownUrgency } from "@/app/_lib/takedown/deadline";
 import type { TakedownRequestRow } from "@/lib/providers/db";
 import { TableRegion } from "../_components/table-region";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /**
  * The take-down queue's markup (issue #98, item 5; issue #41 for the
@@ -23,12 +24,16 @@ export function OpsTakedownsView({ rows: read, now }: { rows: { rows: TakedownRe
 
   return (
     <main>
-      <div className="ops-head">
-        <h1>Take-down requests</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {open} open{overdue > 0 ? `, ${overdue} overdue` : ""}
-        </span>
-      </div>
+      <PageHead
+        current="/ops/work/takedowns"
+        title="Take-down requests"
+        purpose="Businesses that asked us to take their outreach site down. Each is due within 1 business day."
+        aside={
+          <span className="ops-note">
+            {open} open{overdue > 0 ? `, ${overdue} overdue` : ""}
+          </span>
+        }
+      />
       <p className="ops-note">
         Sent from the link at the bottom of an outreach site. To honor one, open the business, check the request is from the business,
         and use Take offline with &ldquo;The business asked us to take it down&rdquo;. That closes every open request for it. The site is

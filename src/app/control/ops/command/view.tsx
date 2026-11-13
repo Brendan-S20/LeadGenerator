@@ -4,6 +4,7 @@ import type { OpsCommandView } from "@/app/_lib/ops/command-service";
 import { OPS_TIME_ZONE } from "@/app/_lib/ops/command-service-write";
 import { REFRESH_INTERVAL_DAYS, REFRESH_LEAD_DAYS, type RefreshStatus } from "@/app/_lib/command-service/refresh";
 import { CALL_MINUTES_MAX, CALL_MINUTES_MIN, LANDING_NAME_MAX, LANDING_NOTE_MAX, REFRESH_CHANGES_MAX, SEASON_NOTE_MAX } from "@/lib/providers/db/command-service";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: OPS_TIME_ZONE });
 const TIME = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: OPS_TIME_ZONE, timeZoneName: "short" });
@@ -45,12 +46,16 @@ export function CommandServiceOps({ view, write, csrf }: { view: OpsCommandView;
   return (
     <main className="cmd-ops">
       <style>{CSS}</style>
-      <div className="ops-head">
-        <h1>Command service</h1>
-        <span className="ops-note" style={{ margin: 0 }}>
-          {view.queue.length} Command tenants, {due} due or in progress
-        </span>
-      </div>
+      <PageHead
+        current="/ops/businesses/command"
+        title="Command service"
+        purpose="The quarterly refresh, the quarterly call and ad landing pages owed to Command plans."
+        aside={
+          <span className="ops-note">
+            {view.queue.length} Command tenants, {due} due or in progress
+          </span>
+        }
+      />
       <p className="ops-note">
         The quarterly refresh, the quarterly call and ad landing pages for Command plans. Times are Eastern ({OPS_TIME_ZONE}). The runbook is
         docs/runbooks/command-service.md. Owner email from this page goes only while COMMAND_SERVICE_ENABLED is on.

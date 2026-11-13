@@ -64,9 +64,9 @@ describe("grain", () => {
     expect(Object.keys(GRAINS).sort()).toEqual(THEME_IDS.map((id) => THEMES[id].shape.signature).sort());
   });
 
-  it("holds every text pair on a grained ground at AA at the worst pixel, over all 135 presentations", () => {
+  it("holds every text pair on a grained ground at AA at the worst pixel, over every presentation", () => {
     const all = everyPresentation();
-    expect(all).toHaveLength(135);
+    expect(all).toHaveLength(THEME_IDS.length * 27);
     expect(all.flatMap(checkPresentation)).toEqual([]);
   });
 

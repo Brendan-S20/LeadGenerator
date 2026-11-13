@@ -1,4 +1,5 @@
 import type { OwnerPhotoMap, OwnerPhotoRender } from "@/lib/photos/owner";
+import type { SlotKind } from "@/lib/photos/slots";
 import { ownerMediaPath, OWNER_VARIANT_FORMATS, OWNER_VARIANT_WIDTHS } from "@/lib/photos/owner";
 import type { ServedSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { Finding } from "@/lib/pipeline/qa";
@@ -45,20 +46,35 @@ export interface SamplePhoto {
 export interface SamplePhotoSet {
   /** Hero photo by page path; a page not listed keeps its plate. */
   readonly heroes: Readonly<Record<string, SamplePhoto>>;
+  /**
+   * Issue #196: the direction themes' two further positions on a page
+   * (`src/lib/render/directions.ts`): the work photo beside the services or
+   * process list, drawn through the `crew` owner slot, and the town photo
+   * beside the service area, through the `exterior` slot. Existing slot
+   * kinds, no new slot id; a page not listed draws neither.
+   */
+  readonly features?: Readonly<Record<string, { readonly work?: SamplePhoto; readonly town?: SamplePhoto }>>;
 }
 
 const RYAN = "Ryan Stephens";
 const JOSE = "José Andrés Pacheco Cortes";
 const MOBO = "МОБО Модульные Котельные";
 
+/**
+ * Issue #196: the home page of each demo carries its direction's three
+ * photos, the hero plus a work photo and a town photo, each a Pexels photo
+ * from Product's mockup set (`.helm/design/issue-196/credits.md`), each used
+ * once on the sample. Photos with a visible brand or product mark, a logo on
+ * clothing or a close face were rejected there and are not here.
+ */
 export const SAMPLE_PHOTOS: Readonly<Record<ServedSampleSlug, SamplePhotoSet>> = {
   "tessaloma-plumbing": {
     heroes: {
       "/": {
-        pexelsId: 6419128,
-        photographer: "Anıl Karakaya",
-        pageUrl: "https://www.pexels.com/photo/plumber-installs-pipe-fittings-6419128/",
-        alt: "Stock photo: hands tightening a fitting on a steel water pipe",
+        pexelsId: 39885416,
+        photographer: "Yudi Ding",
+        pageUrl: "https://www.pexels.com/photo/close-up-of-plumber-working-with-copper-pipe-39885416/",
+        alt: "Stock photo: hands working a copper pipe held in a vise",
       },
       "/clogged-drains": {
         pexelsId: 220612,
@@ -79,14 +95,30 @@ export const SAMPLE_PHOTOS: Readonly<Record<ServedSampleSlug, SamplePhotoSet>> =
         alt: "Stock photo: a technician working on a wall-mounted water heating unit",
       },
     },
+    features: {
+      "/": {
+        work: {
+          pexelsId: 6419128,
+          photographer: "Anıl Karakaya",
+          pageUrl: "https://www.pexels.com/photo/plumber-installs-pipe-fittings-6419128/",
+          alt: "Stock photo: hands tightening a fitting on a steel water pipe",
+        },
+        town: {
+          pexelsId: 15504477,
+          photographer: "George Njukeng",
+          pageUrl: "https://www.pexels.com/photo/facades-of-suburban-houses-15504477/",
+          alt: "Stock photo: stucco houses on a sunny suburban street",
+        },
+      },
+    },
   },
   "cobbanridge-roofing": {
     heroes: {
       "/": {
-        pexelsId: 33404248,
-        photographer: RYAN,
-        pageUrl: "https://www.pexels.com/photo/professional-roofer-installing-shingles-on-new-roof-33404248/",
-        alt: "Stock photo: a roofer nailing down asphalt shingles",
+        pexelsId: 39775746,
+        photographer: "A G",
+        pageUrl: "https://www.pexels.com/photo/elegant-southern-home-in-beaufort-nc-39775746/",
+        alt: "Stock photo: a white two-story house with a wide front porch",
       },
       "/roof-replacement": {
         pexelsId: 37677476,
@@ -107,14 +139,30 @@ export const SAMPLE_PHOTOS: Readonly<Record<ServedSampleSlug, SamplePhotoSet>> =
         alt: "Stock photo: rain running off the edge of a gutter",
       },
     },
+    features: {
+      "/": {
+        work: {
+          pexelsId: 37704251,
+          photographer: "Bulat843",
+          pageUrl: "https://www.pexels.com/photo/professional-roofer-working-safely-on-a-building-roof-37704251/",
+          alt: "Stock photo: a roofer in a helmet working on a sloped roof",
+        },
+        town: {
+          pexelsId: 40289098,
+          photographer: "John Robertson",
+          pageUrl: "https://www.pexels.com/photo/charming-brick-home-with-festive-fall-decor-40289098/",
+          alt: "Stock photo: the brick front of a house with a green door",
+        },
+      },
+    },
   },
   "halvernook-heating-cooling": {
     heroes: {
       "/": {
-        pexelsId: 5463575,
-        photographer: JOSE,
-        pageUrl: "https://www.pexels.com/photo/man-checking-an-air-conditioner-5463575/",
-        alt: "Stock photo: a technician reading gauges at an outdoor cooling unit",
+        pexelsId: 29968664,
+        photographer: "Francesco Ungaro",
+        pageUrl: "https://www.pexels.com/photo/scenic-winter-landscape-with-red-house-at-dusk-29968664/",
+        alt: "Stock photo: a red house in deep snow at dusk",
       },
       "/furnace-and-boiler-repair": {
         pexelsId: 34938442,
@@ -133,6 +181,22 @@ export const SAMPLE_PHOTOS: Readonly<Record<ServedSampleSlug, SamplePhotoSet>> =
         photographer: JOSE,
         pageUrl: "https://www.pexels.com/photo/close-up-shot-of-a-man-working-6471914/",
         alt: "Stock photo: a technician setting up refrigerant gauges",
+      },
+    },
+    features: {
+      "/": {
+        work: {
+          pexelsId: 5463580,
+          photographer: JOSE,
+          pageUrl: "https://www.pexels.com/photo/man-repairing-an-aircon-5463580/",
+          alt: "Stock photo: a technician repairing an outdoor air conditioning unit",
+        },
+        town: {
+          pexelsId: 6900529,
+          photographer: "Lalada .",
+          pageUrl: "https://www.pexels.com/photo/residential-houses-in-winter-on-a-sunny-day-6900529/",
+          alt: "Stock photo: houses and bare trees after a snowfall",
+        },
       },
     },
   },
@@ -154,39 +218,65 @@ export function samplePhotoRoot(slug: string): string {
   return `/marketing/samples/${slug}/stock/`;
 }
 
-/** The photo as the renderer's owner hero input, on `/_media` paths. */
-function asOwnerHero(photo: SamplePhoto): OwnerPhotoRender {
+/** The photo as the renderer's owner photo input for a slot, on `/_media` paths. */
+function asOwnerPhoto(photo: SamplePhoto, slot: SlotKind): OwnerPhotoRender {
   const mediaId = samplePhotoMediaId(photo);
   const set = (format: (typeof OWNER_VARIANT_FORMATS)[number]) =>
     Object.fromEntries(OWNER_VARIANT_WIDTHS.map((w) => [w, ownerMediaPath(mediaId, w, format)]));
-  return { mediaId, slot: "hero", variants: { avif: set("avif"), webp: set("webp") }, ...SAMPLE_PHOTO_SIZE, alt: photo.alt };
+  return { mediaId, slot, variants: { avif: set("avif"), webp: set("webp") }, ...SAMPLE_PHOTO_SIZE, alt: photo.alt };
 }
 
-/** The owner photo map one page of a sample renders with: its own hero photo, or nothing. */
+/** Every listed photo of a page: the hero, then the work and town photos, each with the slot it fills. */
+export function samplePagePhotos(slug: string, path: string): Array<{ photo: SamplePhoto; slot: SlotKind }> {
+  const set = samplePhotoSet(slug);
+  if (!set) return [];
+  const out: Array<{ photo: SamplePhoto; slot: SlotKind }> = [];
+  const hero = set.heroes[path];
+  if (hero) out.push({ photo: hero, slot: "hero" });
+  const feature = set.features?.[path];
+  if (feature?.work) out.push({ photo: feature.work, slot: "crew" });
+  if (feature?.town) out.push({ photo: feature.town, slot: "exterior" });
+  return out;
+}
+
+/** Every listed photo of a sample, every page. */
+export function sampleAllPhotos(slug: string): SamplePhoto[] {
+  const set = samplePhotoSet(slug);
+  if (!set) return [];
+  return [...Object.values(set.heroes), ...Object.values(set.features ?? {}).flatMap((f) => [f.work, f.town].filter((p): p is SamplePhoto => Boolean(p)))];
+}
+
+/**
+ * The owner photo map one page of a sample renders with: its own hero photo
+ * in the hero slot and, on a direction theme's listed page, the work photo
+ * in the crew slot and the town photo in the exterior slot, or nothing.
+ */
 export function sampleOwnerPhotos(slug: string, path: string): OwnerPhotoMap {
-  const hero = samplePhotoSet(slug)?.heroes[path];
-  return hero ? { hero: asOwnerHero(hero) } : {};
+  const map: Partial<Record<SlotKind, OwnerPhotoRender>> = {};
+  for (const { photo, slot } of samplePagePhotos(slug, path)) map[slot] = asOwnerPhoto(photo, slot);
+  return map;
 }
 
 /**
  * The served-bytes gate's findings the #82 exception causes by design: a
  * stock photo (the gate reads "pexels" in the path as stock, correctly) in
- * the hero section, outside an atmosphere band. INV-29 S5 bars that for a
- * real tenant, and still does; issue #82 allows it on these three samples'
- * listed hero photos only. A finding is let through only when its rule is
- * one of those two, it is on this page's `<img>` or `<source>`, and every
- * stock reference the page makes is this page's own listed hero photo.
- * Anything else, including any other photo, stays a blocker.
+ * a section, outside an atmosphere band. INV-29 S5 bars that for a real
+ * tenant, and still does; issue #82 allows it on these three samples' listed
+ * hero photos, and issue #196 on the home page's listed work and town photos
+ * too. A finding is let through only when its rule is one of those two, it
+ * is on this page's `<img>` or `<source>`, and every stock reference the page
+ * makes is one of this page's own listed photos. Anything else, including
+ * any other photo, stays a blocker.
  */
 export const SAMPLE_PHOTO_EXCEPTION_RULES: readonly string[] = ["INV-29 S5 stock-inside-section", "INV-29 S5 stock-outside-band"];
 
 export function samplePhotoFindingAllowed(finding: Pick<Finding, "rule" | "where">, slug: string, path: string, html: string): boolean {
-  const hero = samplePhotoSet(slug)?.heroes[path];
-  if (!hero) return false;
+  const listed = new Set(samplePagePhotos(slug, path).map((p) => p.photo.pexelsId));
+  if (listed.size === 0) return false;
   if (!SAMPLE_PHOTO_EXCEPTION_RULES.includes(finding.rule)) return false;
   if (finding.where !== `${path} <img>` && finding.where !== `${path} <source>`) return false;
   const ids = new Set([...html.matchAll(/pexels-(\d+)/gi)].map((m) => Number(m[1])));
-  return ids.size === 1 && ids.has(hero.pexelsId);
+  return ids.size >= 1 && [...ids].every((id) => listed.has(id));
 }
 
 /**
@@ -198,7 +288,7 @@ export function rewriteSamplePhotoPaths(html: string, slug: string): string {
   const set = samplePhotoSet(slug);
   if (!set) return html;
   let out = html;
-  for (const photo of Object.values(set.heroes)) {
+  for (const photo of sampleAllPhotos(slug)) {
     out = out.split(`/_media/${samplePhotoMediaId(photo)}/`).join(`${samplePhotoRoot(slug)}${samplePhotoMediaId(photo)}/`);
   }
   return out;

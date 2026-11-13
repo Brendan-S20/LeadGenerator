@@ -105,7 +105,7 @@ const canceled = (over: Partial<{ replyTo: string | undefined; text: string }> =
 
 const magicLink = (text: string): EmailMessage => ({
   to: "owner@alpha.example",
-  template: "magic_link",
+  replyTo: "support@customerready.example", template: "magic_link",
   data: {
     businessName: "Alpha",
     linkUrl: "https://app.example/account/verify?token=abc",
@@ -117,7 +117,7 @@ const magicLink = (text: string): EmailMessage => ({
 
 const receipt = (subject: string): EmailMessage => ({
   to: "owner@alpha.example",
-  template: "receipt",
+  replyTo: "support@customerready.example", template: "receipt",
   data: {
     tenantSlug: "alpha",
     tierName: "Growth",
@@ -250,8 +250,9 @@ describe("the customer's own three notices carry payload copy", () => {
       "Your CustomerReady sign-in link",
     ]);
     expect(wire[0]?.text).toBe(withCompanyFooterText("Thanks. Here's your receipt."));
-    expect(wire[0]?.replyTo).toBeUndefined();
+    // Issue #83: the receipt and the sign-in link name a reply-to too.
+    expect(wire[0]?.replyTo).toBe("support@customerready.example");
     expect(wire[1]?.replyTo).toBe(REPLY_TO);
-    expect(wire[2]?.replyTo).toBeUndefined();
+    expect(wire[2]?.replyTo).toBe("support@customerready.example");
   });
 });

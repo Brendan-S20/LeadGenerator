@@ -31,6 +31,7 @@ import { ownerLeadCountVisible, ownerWeeklyCounts } from "@/app/_lib/leads/count
 import { ownerControlsAvailable, ownerRequests } from "@/app/_lib/leads/owner";
 import { LeadCountSection } from "./lead-counts";
 import { LeadRequestsSection } from "./lead-requests";
+import { ownerFilesByLead } from "@/app/_lib/shop/custom-order-owner";
 import { deleteLeadAction, notRequestLeadAction } from "./lead-actions";
 import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE } from "@/app/_lib/change-requests/store";
 import { ChangeRequestsSection } from "./change-requests";
@@ -208,6 +209,8 @@ export default async function AccountPage({
     ? await ownerWeeklyCounts(session.slug, { publishedAt: subscription.publishedAt, now: new Date(), timeZone }).catch(() => null)
     : null;
   const leadRows = leadsVisible ? await ownerRequests(session.slug).catch(() => null) : null;
+  // Issue #178: custom order artwork, listed under its request (null while 0063 is unapplied: no links).
+  const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
@@ -322,7 +325,7 @@ export default async function AccountPage({
       leadCounts={
         <>
           <LeadCountSection weeks={leadWeeks} notRequestControl={notRequestControl} />
-          <LeadRequestsSection rows={leadRows} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} timeZone={timeZone} />
+          <LeadRequestsSection rows={leadRows} files={leadFiles} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} timeZone={timeZone} />
         </>
       }
       changeRequests={

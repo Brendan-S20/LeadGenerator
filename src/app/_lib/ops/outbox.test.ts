@@ -25,7 +25,7 @@ describe("listOutbox", () => {
       fixture.roots,
       {
         to: "owner@testbed.example",
-        template: "magic_link",
+        replyTo: "support@customerready.example", template: "magic_link",
         data: { businessName: "Alpha", linkUrl: "https://app.example/account/verify?token=abc", expiresAt: new Date("2026-09-22T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/account/verify?token=abc"}` },
       },
       "2026-09-22T10:00:00.000Z",
@@ -35,7 +35,7 @@ describe("listOutbox", () => {
       fixture.roots,
       {
         to: "owner@testbed.example",
-        template: "receipt",
+        replyTo: "support@customerready.example", template: "receipt",
         data: {
           tenantSlug: "testbed-roofing",
           tierName: "Growth",
@@ -63,7 +63,7 @@ describe("listOutbox", () => {
       fixture.roots,
       {
         to: "owner@testbed.example",
-        template: "magic_link",
+        replyTo: "support@customerready.example", template: "magic_link",
         data: { businessName: "Alpha", linkUrl: "https://app.example/account/verify?token=abc123", expiresAt: new Date("2026-09-22T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/account/verify?token=abc123"}` },
       },
       "2026-09-22T10:00:00.000Z",
@@ -108,7 +108,7 @@ describe("listOutbox", () => {
     );
     writeOutboxMessage(
       fixture.roots,
-      { to: "owner@testbed.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: magic, expiresAt: new Date("2026-09-25T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${magic}` } },
+      { to: "owner@testbed.example", replyTo: "support@customerready.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: magic, expiresAt: new Date("2026-09-25T11:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${magic}` } },
       "2026-09-25T10:00:01.000Z",
       "dddddddd",
     );

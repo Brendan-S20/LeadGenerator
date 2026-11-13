@@ -22,6 +22,10 @@ import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedow
 import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
 import { redactLiveLinks } from "./outbox";
 import { loadSiteStatuses, type SiteStatusDeps, type SiteStatusSummary } from "./site-status";
+import { loadFactsKind, prospectStageOf } from "./prospect-status";
+import { loadIntakeView } from "./intake";
+import { pipelineOf, type PipelineView } from "./pipeline";
+import type { FactsGateKind } from "@/app/_lib/status/model";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -162,6 +166,14 @@ export interface DashboardView {
    * set by `collectDashboard`; optional only so a hand-built view still compiles.
    */
   readonly siteStatus?: SiteStatusSummary;
+  /**
+   * Issue #169: Home's pipeline, the stage of every prospect counted with the
+   * site summary and the start requests. Always set by `collectDashboard`;
+   * optional for hand-built views.
+   */
+  readonly pipeline?: PipelineView;
+  /** Slug to business name, for Home's action rows. Always set by `collectDashboard`; optional for hand-built views. */
+  readonly businessNames?: ReadonlyMap<string, string>;
 }
 
 export interface DashboardDeps {
@@ -195,6 +207,10 @@ export interface DashboardDeps {
   readonly changeRequestsOpen?: (now: Date) => Promise<readonly OpsChangeRequestRow[]>;
   /** Every take-down request (issue #41). Defaults to the /ops/takedowns read. */
   readonly takedowns?: () => Promise<readonly TakedownRequestRow[]>;
+  /** The confirm step's gate kind for a claimed slug (issue #169, the stage). Defaults to the step's read. */
+  readonly factsKindFor?: (slug: string) => Promise<FactsGateKind | null>;
+  /** Start requests held, or null when unreadable (issue #169). Defaults to the /ops/requests read. */
+  readonly intakeCount?: () => Promise<number | null>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -215,7 +231,7 @@ function stockRows(view: StockLibraryView): AttentionGroup {
           primary: `${pack.label}: ${subject.query}`,
           secondary: `refuse if: ${subject.rejectIf}`,
           at: null,
-          href: "/ops/stock",
+          href: "/ops/media",
           cli: `npm run stock -- approve ${photo.id} --operator "First Last" --attest`,
         });
       }
@@ -296,7 +312,7 @@ async function lifecycleGroup(ledger: LifecycleLedger | null): Promise<Attention
       primary: item.slug,
       secondary: `${item.kind} notice owed (${item.notice})`,
       at: item.at,
-      href: "/ops/subscriptions",
+      href: "/ops/businesses/subscriptions",
       cli: `repeat the same ${item.kind} from /ops/subscriptions; it sends the owed notice`,
     })),
   };
@@ -561,7 +577,7 @@ export async function changeRequestsDueGroup(
         primary: row.request.slug,
         secondary: `${row.urgency === "late" ? "Late" : "Due within 1 business day"}: ${row.request.summary} (${row.tier}, due ${row.dueAt.slice(0, 10)})`,
         at: row.dueAt,
-        href: "/ops/change-requests",
+        href: "/ops/work",
         cli: "make the change, then Mark done in /ops/change-requests",
       })),
   };
@@ -705,12 +721,36 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     total: groups.reduce((sum, g) => sum + g.rows.length, 0),
   };
 
-  const siteStatus = (await loadSiteStatuses(prospects.map((p) => p.slug), roots, deps.siteStatus ?? {})).summary;
+  const siteRead = await loadSiteStatuses(prospects.map((p) => p.slug), roots, deps.siteStatus ?? {});
+  const siteStatus = siteRead.summary;
+
+  // Issue #169: the stage of every prospect, exactly as the Businesses list
+  // derives it (the confirm step's gate read for claimed rows only), and the
+  // start requests, for Home's pipeline.
+  const factsKindFor = deps.factsKindFor ?? loadFactsKind;
+  const stages = await Promise.all(
+    prospects.map(async (p) => {
+      const site = siteRead.bySlug.get(p.slug) ?? null;
+      const facts = p.subscriptionState === "claimed" ? await factsKindFor(p.slug) : null;
+      return prospectStageOf(p, site, facts);
+    }),
+  );
+  const intakeCount = deps.intakeCount ?? (async () => (await loadIntakeView()).rows.length);
+  let newRequests: number | null;
+  try {
+    newRequests = await intakeCount();
+  } catch {
+    newRequests = null;
+  }
+  const pipeline = pipelineOf(stages, siteStatus, newRequests);
+  const businessNames = new Map(prospects.filter((p) => p.businessName).map((p) => [p.slug, p.businessName as string]));
 
   return {
     backend,
     overview,
     siteStatus,
+    pipeline,
+    businessNames,
     activeSubscriptions: overview.subscriptionsByState.active,
     revenue: revenueFrom(subscriptions),
     outbound,

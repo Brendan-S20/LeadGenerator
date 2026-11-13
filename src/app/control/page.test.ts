@@ -112,6 +112,7 @@ import {
   proofDateLabel,
   speedFigure,
   speedRow,
+  PROOF_THEME_IDS,
   type ProofRun,
 } from "./_components/landing-proof";
 import { SITE_CHROME_CSS } from "./_components/site-chrome";
@@ -2427,7 +2428,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(summary.loads).toBe(run.loads);
     expect(summary.offHostRequests).toBe(run.offHostRequests);
     expect([...summary.priorSubBar].sort()).toEqual([...run.priorSubBar].sort());
-    for (const id of THEME_IDS) {
+    for (const id of PROOF_THEME_IDS) {
       expect(summary.speed[id], id).toEqual([...run.speed[id]]);
       // And each number is the one in its Lighthouse file.
       const files = summary.runs.filter((r) => r.theme === id);

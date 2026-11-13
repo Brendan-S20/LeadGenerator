@@ -4,7 +4,7 @@ import { checkOfferBanner, type OfferReason } from "@/lib/pipeline/offer-banner"
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
 import type { SiteOfferRow, SiteOffersTable } from "@/lib/providers/db";
-import { daysBetween, isCalendarDate, SITE_OFFER_MAX_DAYS, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX } from "@/lib/providers/db/site-offers";
+import { daysBetween, isCalendarDate, SITE_OFFER_MAX_DAYS, SITE_OFFER_PRICE_MAX, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX } from "@/lib/providers/db/site-offers";
 import { memorySiteOffers } from "./memory";
 
 /**
@@ -45,6 +45,8 @@ export type SaveOfferResult = { ok: true; row: SiteOfferRow } | { ok: false; rea
 
 export interface SaveOfferInput {
   readonly offerText: string;
+  /** Issue #196: the amount line of the hero coupon, optional. */
+  readonly price?: string;
   readonly terms: string;
   readonly startsOn: string;
   readonly endsOn: string;
@@ -64,7 +66,14 @@ export async function saveOwnerOffer(
   if (!offerBannerAvailable(subscription)) return { ok: false, reason: "unavailable" };
   const offerText = input.offerText.trim();
   const terms = input.terms.trim();
-  if (offerText.length < 1 || offerText.length > SITE_OFFER_TEXT_MAX || terms.length > SITE_OFFER_TERMS_MAX || /[\r\n]/.test(offerText + terms)) {
+  const price = (input.price ?? "").trim();
+  if (
+    offerText.length < 1 ||
+    offerText.length > SITE_OFFER_TEXT_MAX ||
+    terms.length > SITE_OFFER_TERMS_MAX ||
+    price.length > SITE_OFFER_PRICE_MAX ||
+    /[\r\n]/.test(offerText + terms + price)
+  ) {
     return { ok: false, reason: "length" };
   }
   const { startsOn, endsOn } = input;
@@ -78,9 +87,9 @@ export async function saveOwnerOffer(
     return { ok: false, reason: "dates" };
   }
   const now = ctx.now ?? new Date();
-  const check = checkOfferBanner({ offerText, terms: terms || null }, ctx.facts, ctx.packId, now);
+  const check = checkOfferBanner({ offerText, terms: terms || null, price: price || null }, ctx.facts, ctx.packId, now);
   if (!check.ok) return { ok: false, reason: "claims", reasons: check.reasons };
-  const row = await (ctx.store ?? siteOfferStore()).put(slug, { offerText, terms: terms || null, startsOn, endsOn, setBy: input.setBy, at: now });
+  const row = await (ctx.store ?? siteOfferStore()).put(slug, { offerText, price: price || null, terms: terms || null, startsOn, endsOn, setBy: input.setBy, at: now });
   return { ok: true, row };
 }
 

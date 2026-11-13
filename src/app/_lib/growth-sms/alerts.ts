@@ -93,6 +93,9 @@ export async function alertOwner(
 /**
  * The approved-campaign check and the send itself, shared with the opt-in
  * confirmation. The row is already claimed.
+ * No quiet-hours check, by decision: S6 binds texts to a business's
+ * customers, and an alert the owner asked for sends at any hour (Brendan,
+ * Nov 12 2026 11:01 PM ET; `sms/quiet-hours-scope.test.ts`).
  */
 async function sendToOwner(slug: string, rowId: string, setting: OwnerAlertSetting, body: string, deps: GrowthSmsDeps): Promise<OwnerAlertLogRow> {
   // INV-10 SG1: a sample tenant is never texted. Throws before any send.

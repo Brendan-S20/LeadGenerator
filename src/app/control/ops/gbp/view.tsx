@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import type { OpsManagerRow, OpsManagerView } from "@/app/_lib/gbp/views";
 import { TableRegion } from "../_components/table-region";
+import { PageHead } from "@/app/control/ops/_components/page-head";
 
 /**
  * /ops: Business Profile manager invitations and acceptance (finding 4 on PR
@@ -40,9 +41,7 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
   return (
     <main className="gbp-ops">
       <style>{CSS}</style>
-      <div className="ops-head">
-        <h1>Business Profile managers</h1>
-      </div>
+      <PageHead current="/ops/gbp" title="Business Profile managers" purpose="Manager invitations from owners' Google Business Profiles and their state." />
       {view.kind === "off" ? (
         <p className="ops-note">Off. GBP_ENABLED is false, so nothing here is read and no invitation is accepted.</p>
       ) : view.kind === "unavailable" ? (

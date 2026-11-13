@@ -115,7 +115,7 @@ async function seed(f: OpsFixture): Promise<void> {
   await writeSubscription(f.roots, { slug: "a-ready", state: "active", tier: "growth", activeSessionId: "cs_test_1" });
   writeOutboxMessage(
     f.roots,
-    { to: "owner@testbed.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/x?t=secret", expiresAt: NOW, subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/x?t=secret"}` } },
+    { to: "owner@testbed.example", replyTo: "support@customerready.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/x?t=secret", expiresAt: NOW, subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/x?t=secret"}` } },
     "2026-09-26T10:00:00.000Z",
     "aaaaaaaa",
   );
@@ -271,7 +271,7 @@ describe("needs-attention, sprint ff wave 3: lifecycle and rebuild notices owed,
     });
     const life = view.needsAttention.lifecycle;
     expect(life?.modeled).toBe(true);
-    expect(life?.rows).toMatchObject([{ slug: "a-ready", secondary: "pause notice owed (send_failed)", href: "/ops/subscriptions" }]);
+    expect(life?.rows).toMatchObject([{ slug: "a-ready", secondary: "pause notice owed (send_failed)", href: "/ops/businesses/subscriptions" }]);
     const rebuilt = view.needsAttention.rebuiltNotices?.rows ?? [];
     expect(rebuilt.map((r) => r.slug)).toEqual(["b-failed", "a-ready"]);
     expect(rebuilt[1]).toMatchObject({ href: "/ops/generation/confirm?action=resend_notice&slug=a-ready", hrefLabel: "re-send" });

@@ -1,4 +1,4 @@
-import { readSmtpConfig } from "@/lib/providers/email/smtp";
+import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
 import { opsAlertRecipient } from "@/lib/providers/email/templates";
 import { CRON_SECRET_ENV } from "./unnotified-alert";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
@@ -67,7 +67,7 @@ export interface ServiceHealthView {
   readonly problems: number;
 }
 
-export type SenderKind = "smtp" | "dev_outbox" | "invalid" | "none";
+export type SenderKind = "smtp" | "resend" | "dev_outbox" | "invalid" | "none";
 
 export interface HealthInput {
   readonly backend: DataBackend;
@@ -75,7 +75,7 @@ export interface HealthInput {
   readonly alertRecipient: boolean;
   readonly cronSecret: boolean;
   readonly sender: SenderKind;
-  /** The reason an SMTP config is invalid, when it is. */
+  /** The reason the sender config (the switch, Resend or SMTP) is invalid, when it is. */
   readonly senderReason?: string;
   /** `/start` serves on this process. */
   readonly startFormServes: boolean;
@@ -135,13 +135,15 @@ function emailRow(input: HealthInput): HealthRow {
   switch (input.sender) {
     case "smtp":
       return { id: "email", title, status: "ok", summary: "SMTP is configured. Sign-in links, receipts and customer notices send.", action: null };
+    case "resend":
+      return { id: "email", title, status: "ok", summary: "Resend is configured. Sign-in links, receipts and customer notices send through Resend.", action: null };
     case "invalid":
       return {
         id: "email",
         title,
         status: "problem",
         summary: `${input.senderReason ?? "SMTP is partly configured"}. Nothing sends until it is complete: no sign-in links, receipts or notices.`,
-        action: `Set all of ${SMTP_VARS} together, or unset all of them.`,
+        action: `Set TRANSACTIONAL_EMAIL_PROVIDER to smtp (or unset it) with all of ${SMTP_VARS} together, or to resend with RESEND_API_KEY.`,
       };
     case "none":
       return {
@@ -196,7 +198,7 @@ export function customerForms(input: HealthInput): FormItem[] {
         }).`,
       };
   const claim: FormItem =
-    input.sender === "smtp" || input.sender === "dev_outbox"
+    input.sender === "smtp" || input.sender === "resend" || input.sender === "dev_outbox"
       ? { name: "Claim sign-in form", where: "/claim/<slug> (share link only)", delivery: "delivers", detail: "Emails a sign-in link to the address on the share link's record." }
       : {
           name: "Claim sign-in form",
@@ -250,9 +252,9 @@ export type HealthEnv = Readonly<Record<string, string | undefined>>;
 
 /** What the sender selector would pick for this env (`transactionalEmailFromEnv`), as a kind. */
 export function senderKindOf(env: HealthEnv, backend: DataBackend): { kind: SenderKind; reason?: string } {
-  const smtp = readSmtpConfig(env);
-  if (smtp.status === "complete") return { kind: "smtp" };
-  if (smtp.status === "invalid") return { kind: "invalid", reason: smtp.reason };
+  const status = transactionalSenderStatusOf(env);
+  if (status.kind === "smtp" || status.kind === "resend") return { kind: status.kind };
+  if (status.kind === "invalid") return { kind: "invalid", reason: status.reason };
   return { kind: backend === "postgres" ? "none" : "dev_outbox" };
 }
 

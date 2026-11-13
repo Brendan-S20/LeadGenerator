@@ -127,10 +127,13 @@ describe("SHOP_ENABLED off: no Connect button anywhere", () => {
     const html = renderToStaticMarkup(ShopConnectOps({ view: await opsConnectView({ store: memoryConnectStore() }) }));
     expect(html).toContain("Off. SHOP_ENABLED is not true");
     expect(html).not.toContain("<table");
-    const { readFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const overview = readFileSync(join(process.cwd(), "src/app/control/ops/page.tsx"), "utf8");
-    expect(overview).toMatch(/\{shopEnabled\(\) \? \(\s*<>\s*\{" · "\}\s*<a href="\/ops\/shop">/);
+    // Issue #169: the shop pages are listed under Businesses only while the flag is on; the layout reads it through navFlags.
+    const { navPages } = await import("@/app/control/ops/_components/ops-nav");
+    const { navFlags } = await import("@/app/control/ops/_components/nav-flags");
+    expect(navPages({ gbp: false, shop: false }).map((p) => p.href)).not.toContain("/ops/shop");
+    expect(navPages({ gbp: false, shop: true }).map((p) => p.href)).toEqual(expect.arrayContaining(["/ops/shop", "/ops/shop/catalog"]));
+    expect(navFlags({}).shop).toBe(false);
+    expect(navFlags({ SHOP_ENABLED: "true" }).shop).toBe(true);
   });
 
   it("no env file in the repo turns the shop on", async () => {

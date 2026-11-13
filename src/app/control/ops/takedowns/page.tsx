@@ -1,19 +1,9 @@
+import { redirect } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { listOpsTakedowns } from "@/app/_lib/ops/takedowns";
-import { OpsTakedownsView } from "./view";
+import { movedTo } from "@/app/control/ops/_components/ops-nav";
 
-export const dynamic = "force-dynamic";
-
-/**
- * Issue #98, item 5: requests from businesses to take their outreach site
- * down. Read only. A request is honored from the prospect's page with Take
- * offline and the "owner asked" reason, which closes it here.
- *
- * Issue #41: each open request shows its deadline (1 business day after it
- * came in, the prospect notice's promise) and is marked overdue past it;
- * the overview's needs-attention queue lists the same rows.
- */
-export default async function OpsTakedownsPage() {
+/** `/ops/takedowns` moved under its destination (issue #169, ADR-0057). The query string rides along. */
+export default async function MovedPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireOperator();
-  return <OpsTakedownsView rows={await listOpsTakedowns().then((r) => ({ rows: r, unread: false })).catch(() => ({ rows: [], unread: true }))} now={new Date()} />;
+  redirect(movedTo("/ops/takedowns", await searchParams));
 }

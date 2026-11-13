@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import type { OwnerOfferView, OfferStatus } from "@/app/_lib/site-offers/store";
 import { isOfferReason, OFFER_REASONS, type OfferReason } from "@/lib/pipeline/offer-banner";
-import { SITE_OFFER_MAX_DAYS, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX } from "@/lib/providers/db/site-offers";
+import { SITE_OFFER_MAX_DAYS, SITE_OFFER_PRICE_MAX, SITE_OFFER_TERMS_MAX, SITE_OFFER_TEXT_MAX } from "@/lib/providers/db/site-offers";
 import { offerDayLabel } from "@/app/_lib/site-offers/banner";
 
 type Action = (formData: FormData) => Promise<void>;
@@ -23,7 +23,7 @@ export function offerMessage(value: string | undefined, why: string | undefined)
   if (value === "removed") return { tone: "ok", lines: ["Offer taken down. Your site no longer shows it."] };
   if (value === "unavailable") return { tone: "error", lines: ["The offer banner comes with the Growth and Command plans."] };
   if (value === "length") {
-    return { tone: "error", lines: [`Keep the offer to ${SITE_OFFER_TEXT_MAX} characters and the terms to ${SITE_OFFER_TERMS_MAX}, each on one line.`] };
+    return { tone: "error", lines: [`Keep the offer to ${SITE_OFFER_TEXT_MAX} characters, the amount to ${SITE_OFFER_PRICE_MAX} and the terms to ${SITE_OFFER_TERMS_MAX}, each on one line.`] };
   }
   if (value === "dates") {
     return { tone: "error", lines: [`Pick an end date that is today or later, on or after the start date, and within ${SITE_OFFER_MAX_DAYS} days of it.`] };
@@ -39,6 +39,7 @@ export function offerMessage(value: string | undefined, why: string | undefined)
 /** The query keys a refusal sends the owner's entries back in: key, form field, longest kept. */
 export const OFFER_DRAFT_FIELDS = [
   ["o_text", "offerText", SITE_OFFER_TEXT_MAX],
+  ["o_price", "price", SITE_OFFER_PRICE_MAX],
   ["o_terms", "terms", SITE_OFFER_TERMS_MAX],
   ["o_start", "startsOn", 10],
   ["o_end", "endsOn", 10],
@@ -46,6 +47,7 @@ export const OFFER_DRAFT_FIELDS = [
 
 export interface OfferDraft {
   readonly offerText: string;
+  readonly price: string;
   readonly terms: string;
   readonly startsOn: string;
   readonly endsOn: string;
@@ -57,6 +59,7 @@ export function offerDraft(q: Readonly<Record<string, string | undefined>>): Off
   const day = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : "");
   return {
     offerText: (q.o_text ?? "").slice(0, SITE_OFFER_TEXT_MAX),
+    price: (q.o_price ?? "").slice(0, SITE_OFFER_PRICE_MAX),
     terms: (q.o_terms ?? "").slice(0, SITE_OFFER_TERMS_MAX),
     startsOn: day(q.o_start),
     endsOn: day(q.o_end),
@@ -127,6 +130,7 @@ export function OfferBannerSection({
         <div className="offer-current">
           <span className={`offer-status offer-status-${view.status}`}>{STATUS_LABEL[view.status]}</span>
           <p className="offer-text">{offer.offerText}</p>
+          {offer.price ? <p className="np-small">Amount: {offer.price}</p> : null}
           {offer.terms ? <p className="np-small">{offer.terms}</p> : null}
           <p className="np-small">
             {offerDayLabel(offer.startsOn)} through {offerDayLabel(offer.endsOn)}
@@ -145,6 +149,10 @@ export function OfferBannerSection({
         <label className="offer-wide">
           <span>{offer ? "New offer (replaces the one above)" : "Your offer"}</span>
           <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="$50 off a furnace tune-up" defaultValue={draft?.offerText} />
+        </label>
+        <label className="offer-wide">
+          <span>Amount (optional)</span>
+          <input name="price" maxLength={SITE_OFFER_PRICE_MAX} placeholder="from $189" defaultValue={draft?.price} />
         </label>
         <label className="offer-wide">
           <span>Terms (optional)</span>

@@ -72,6 +72,29 @@ export const GRAINS: Record<Theme["shape"]["signature"], Grain> = {
     seed: 17,
     opacity: 0.1,
   },
+  badge: {
+    note: "Poster stock. A coarse, open fleck like a screen print on billboard paper.",
+    frequency: "0.7",
+    octaves: 2,
+    seed: 41,
+    /* Lighter than the five: the burnt orange close is 5.15 with white on
+       it, and 0.09 of white in the worst pixel took it under 4.5. */
+    opacity: 0.06,
+  },
+  roofline: {
+    note: "Linen. A fine crossed weave, the texture of a cloth-bound estate brochure.",
+    frequency: "0.9 0.9",
+    octaves: 3,
+    seed: 53,
+    opacity: 0.08,
+  },
+  coupon: {
+    note: "Newsprint. A tight, even speck like the flyer in the Sunday paper.",
+    frequency: "1.25",
+    octaves: 1,
+    seed: 67,
+    opacity: 0.07,
+  },
 };
 
 export function grainFor(t: Theme): Grain {

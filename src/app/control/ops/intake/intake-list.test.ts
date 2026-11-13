@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { destinationById, MOVED } from "../_components/ops-nav";
 import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -103,16 +104,16 @@ describe("IntakeList", () => {
   });
 });
 
-describe("/ops/intake page", () => {
-  const source = readFileSync(join(process.cwd(), "src/app/control/ops/intake/page.tsx"), "utf8");
+describe("/ops/requests page (was /ops/intake)", () => {
+  const source = readFileSync(join(process.cwd(), "src/app/control/ops/requests/page.tsx"), "utf8");
 
   it("starts with the operator gate, like its siblings", () => {
     // Issue #56: the page reads ?create= for its refusal line; the gate is still the first statement.
     expect(source).toMatch(/export default async function OpsIntakePage\([\s\S]*?\) \{\n {2}await requireOperator\(\);/);
   });
 
-  it("is linked from the ops overview", () => {
-    const overview = readFileSync(join(process.cwd(), "src/app/control/ops/page.tsx"), "utf8");
-    expect(overview).toContain('<a href="/ops/intake">Start requests</a>');
+  it("is the Requests destination's first page, and the old path redirects to it", () => {
+    expect(destinationById("requests").pages[0]).toEqual({ href: "/ops/requests", label: "Start requests" });
+    expect(MOVED["/ops/intake"]).toBe("/ops/requests");
   });
 });

@@ -11,7 +11,7 @@ const TELLS = /\u2014|seamless|robust|elevate|unlock|delve|not just/i;
 const LONG_NAME = "Northern Michigan Heating and Cooling Company";
 
 describe("growth SMS copy", () => {
-  it("has no em dashes or filler, and is marked pending compliance", () => {
+  it("has no em dashes or filler, and is marked approved by compliance (ruling 2026-11-13)", () => {
     const strings = Object.values(copy).filter((v): v is string => typeof v === "string");
     const built = [
       copy.ownerOptInStatement(),
@@ -19,7 +19,7 @@ describe("growth SMS copy", () => {
       copy.missedCallAlertText({ businessName: LONG_NAME, caller: "(248) 555-0111", time: "10:00 AM" }),
     ];
     for (const s of [...strings, ...built]) expect(s).not.toMatch(TELLS);
-    expect(copy.GROWTH_SMS_COPY_STATUS).toBe("draft_pending_compliance");
+    expect(copy.GROWTH_SMS_COPY_STATUS).toBe("approved");
   });
 
   it("carries none of the missed-call press-1 wording, which is #158's", () => {
