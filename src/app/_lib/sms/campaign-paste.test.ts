@@ -7,6 +7,8 @@ import * as client from "./copy";
 import { KEYWORDS, keywordOf } from "./keywords";
 import { SMS_BODY_MAX } from "@/lib/providers/telephony";
 import {
+  B5_FORM,
+  B6_FORM,
   B6_TEMPLATE_BUSINESS,
   B6_TEMPLATE_ORIGIN,
   campaignPasteMarkdown,
@@ -95,6 +97,51 @@ describe("the campaign paste text is the shipped strings (issue #12 follow-up 6)
       expect(doc, gone).not.toContain(gone);
     }
     expect(doc).not.toContain(String.fromCharCode(0x2014));
+  });
+
+  it("the form answers: B5 is ACCOUNT_NOTIFICATION by web form, B6 is CUSTOMER_CARE or LOW_VOLUME by keypress, neither age-gated nor lending", () => {
+    expect(B5.form).toBe(B5_FORM);
+    expect(B6.form).toBe(B6_FORM);
+    expect(B5_FORM).toEqual({
+      useCase: "ACCOUNT_NOTIFICATION",
+      useCaseNote: "The final type and its monthly fee are Brendan's call at the campaign step.",
+      optInType: "Web form",
+      embeddedLinks: "No",
+      embeddedPhoneNumbers: "Yes",
+      ageGated: "No",
+      directLending: "No",
+    });
+    expect(B6_FORM).toEqual({
+      useCase: "CUSTOMER_CARE or LOW_VOLUME",
+      useCaseNote: "To be confirmed at the client campaign step.",
+      optInType: "Verbal (keypress on the call)",
+      embeddedLinks: "No",
+      embeddedPhoneNumbers: "No",
+      ageGated: "No",
+      directLending: "No",
+    });
+    const doc = campaignPasteMarkdown();
+    for (const line of ["- Use case: ACCOUNT_NOTIFICATION", "- Use case: CUSTOMER_CARE or LOW_VOLUME", "- Embedded phone numbers: Yes", "- Age-gated content: No", "- Direct lending or loan arrangement: No"]) {
+      expect(doc, line).toContain(line);
+    }
+  });
+
+  it("the embedded link and phone answers are what the samples actually carry", () => {
+    const LINK = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|app|net|org|us|biz)\b/i;
+    const PHONE = /\(\d{3}\) \d{3}-\d{4}|\+1\d{10}|\b\d{3}[-.]\d{3}[-.]\d{4}\b/;
+    for (const p of [B5, REAL]) {
+      expect(p.form.embeddedLinks, p.campaign).toBe(p.samples.some((m) => LINK.test(m)) ? "Yes" : "No");
+      expect(p.form.embeddedPhoneNumbers, p.campaign).toBe(p.samples.some((m) => PHONE.test(m)) ? "Yes" : "No");
+    }
+    // B5: the missed call and new text alerts carry the caller's number.
+    expect(B5.samples.map((m) => PHONE.test(m))).toEqual([false, true, true, false]);
+  });
+
+  it("the opt-in flow does not read as forced consent, and makes no quiet-hours claim (S6 as narrowed 2026-11-12)", () => {
+    expect(B5.messageFlow).not.toMatch(/\brequired\b/i);
+    expect(B5.messageFlow).toContain("an unticked checkbox, which must be ticked to turn alerts on");
+    expect(B5.messageFlow).toContain("Texts are not a condition of buying a plan.");
+    for (const p of [B5, B6]) expect(`${p.description} ${p.messageFlow}`).not.toMatch(/quiet hours|8 PM|8 AM|night/i);
   });
 
   it("every sample fits two segments with a long business name", () => {

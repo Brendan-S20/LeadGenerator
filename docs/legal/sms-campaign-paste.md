@@ -6,13 +6,22 @@ Sample values are fictional (Alder Creek Plumbing, (616) 555-0142).
 
 ## B5: CustomerReady owner alerts (The North Consulting LLC)
 
+### Campaign form answers
+
+- Use case: ACCOUNT_NOTIFICATION (The final type and its monthly fee are Brendan's call at the campaign step.)
+- Opt-in type: Web form
+- Embedded links: No
+- Embedded phone numbers: Yes
+- Age-gated content: No
+- Direct lending or loan arrangement: No
+
 ### Campaign description
 
 CustomerReady, a product of The North Consulting LLC, builds and runs websites for local service businesses. A business owner on a plan that includes text alerts can turn them on in their signed-in account. Alerts go only to the mobile number the owner enters, and tell them about a missed call, a new text or a new quote request for their own business. Up to 20 texts a day. No marketing or promotional texts are sent on this campaign.
 
 ### Message flow
 
-The business owner opts in on the Text alerts section of their CustomerReady account page (https://customerready.app/account, behind sign-in). They enter their mobile number and tick an unticked, required checkbox whose text reads: "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy" Then they press "Turn on text alerts". We record the number, the time and the exact checkbox text. One confirmation text is sent: "CustomerReady: Text alerts are on for Alder Creek Plumbing. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out." Texts are not a condition of buying a plan. Screenshot of the opt-in screen: https://customerready.app/marketing/sms/owner-alerts-opt-in.png Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy
+The business owner opts in on the Text alerts section of their CustomerReady account page (https://customerready.app/account, behind sign-in). They enter their mobile number and tick an unticked checkbox, which must be ticked to turn alerts on. Its text reads: "Text me alerts from CustomerReady about missed calls, new texts and new requests for my business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy" Then they press "Turn on text alerts". We record the number, the time and the exact checkbox text. One confirmation text is sent: "CustomerReady: Text alerts are on for Alder Creek Plumbing. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out." Texts are not a condition of buying a plan. Screenshot of the opt-in screen: https://customerready.app/marketing/sms/owner-alerts-opt-in.png Terms: https://customerready.app/terms Privacy: https://customerready.app/privacy
 
 ### Sample messages
 
@@ -33,6 +42,15 @@ The business owner opts in on the Text alerts section of their CustomerReady acc
 For B6, replace {business} with the business name on record and {site} with the client site's host.
 
 ## B6: {business} missed-call text-back
+
+### Campaign form answers
+
+- Use case: CUSTOMER_CARE or LOW_VOLUME (To be confirmed at the client campaign step.)
+- Opt-in type: Verbal (keypress on the call)
+- Embedded links: No
+- Embedded phone numbers: No
+- Age-gated content: No
+- Direct lending or loan arrangement: No
 
 ### Campaign description
 
