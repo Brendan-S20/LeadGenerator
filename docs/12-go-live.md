@@ -96,7 +96,7 @@ Then one of these two, using your real address:
 - Not containing the part of your email before the @, or the word customerready.
 
 Redeploy on Vercel so the signing secret is live, open `https://customerready.app/ops/enter`, and
-sign in with your email and that password. The page at `/ops/account` shows your name and email,
+sign in with your email and that password. The page at `/ops/settings` (the old `/ops/account` still redirects there) shows your name and email,
 and is where you change the password later. Changing it there signs out every other session you
 have.
 
@@ -120,8 +120,43 @@ editor, and telling the queen so it goes in the journal.
 
 ## 3. Google Workspace for transactional email
 
+**Issue #83, which sender is live.** The app has two transactional adapters and one switch,
+`TRANSACTIONAL_EMAIL_PROVIDER`. Unset or `smtp` (the default) sends through the Workspace SMTP set up
+in this section, exactly as before. `resend` sends through Resend's HTTP API
+(`src/lib/providers/email/resend.ts`) with `RESEND_API_KEY`. The key on its own changes nothing, and
+`resend` with a missing or malformed key means no sender at all, never a silent fallback. Every
+transactional email moves together when the switch moves: sign-in and claim links, receipts, every
+customer and operator notice, the photo emails, quote request delivery, the Command service emails,
+the review reply digest and the ops alerts. Review requests do not: they stay on the outbound
+provider and its own domain (INV-8, ADR-0042).
+
+Before the switch is set to `resend` in Production, all of these are needed, each its own card: the
+`customerready.app` sending domain added and verified in Resend (SPF, DKIM, a return-path on the
+product domain), open and click tracking left off on that domain, a key scoped to sending on that
+domain only, inbox placement checked at an outside Gmail and an outside Outlook address, Brendan's
+approval of the Privacy rows, and the quote form notice (P10, "Google Workspace sends the email")
+re-worded and approved for the same deploy. Until then this section is the live path. Rolling back
+is setting the switch to `smtp`; keep the `NORTHLIGHT_SMTP_*` values below in place for at least
+one release after the cutover.
+
+/privacy changes on the same deploy as the switch, never ahead of it: the subprocessor table keys
+on `resend_live` (`src/app/control/_components/legal.tsx`), which is true only when the selector
+would really send through Resend. With it off the page says Google sends our email; with it on, it
+says Resend sends our account email and Google hosts the support mailbox. The page is static, and
+a Vercel env change needs a redeploy, so the two move together. The page's effective date is a
+literal in `docs/legal/privacy.md`: change it in the flip card's own commit, since the page says
+the date changes when the page does.
+
+Under `resend`, From is pinned in code to `CustomerReady <hello@customerready.app>` and every
+support Reply-To to `support@customerready.app`; if `NORTHLIGHT_SMTP_FROM` or `NORTHLIGHT_REPLY_TO`
+is set to any other address, there is no sender at all and the ops service health row says which
+variable. The internal ops alert has no Reply-To; a quote request replies to the requester when
+one gave an email. Under `smtp`, the From address is still `NORTHLIGHT_SMTP_FROM`, unchanged.
+
+Workspace stays the mailbox host either way: mail to `support@` and `hello@` lands here.
+
 This is the sender for sign-in links, receipts, cancel confirmations, owner-photo notices, and the
-"your site was rebuilt" notice. It is transactional only (compliance INV-8): cold prospecting never
+"your site was rebuilt" notice while the switch is `smtp`. It is transactional only (compliance INV-8): cold prospecting never
 goes through this account or this domain, because Google suspends a Workspace account used for
 unsolicited mail and that would take every customer's sign-in link down with it.
 

@@ -32,6 +32,7 @@ import {
   buildLeadPurgeAlert,
   buildOpsAlert,
   buildOwnerLedgerAlert,
+  buildTakedownOverdueAlert,
   OPS_ALERT_TO_ENV,
   opsAlertRecipient,
   requiresReplyTo,
@@ -186,7 +187,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
   const NAMES =
-    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bbuildTakedownOverdueAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];
@@ -215,6 +216,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
     expect(NAMES.test('import { buildDuplicateCheckoutAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildIntakeReceivedAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildIntakePurgeAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildTakedownOverdueAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('const t = "ops_alert";')).toBe(true);
     expect(NAMES.test("const opsAlertCount = 1;")).toBe(false);
   });
@@ -386,6 +388,75 @@ describe("lead purge kind: buildLeadPurgeAlert, O1 to O3, counts only (ruling ll
 
   it("any other `to` is refused, a reply-to is refused, and unset is not_configured", async () => {
     const message = buildLeadPurgeAlert({ failed: true, pastPurge: null, checkedAt: CHECKED }, ENV)!;
+    await refusedByBoth({ ...message, to: "owner@alpha.example" }, ENV, "invalid_request", "a customer address");
+    await refusedByBoth({ ...message, replyTo: INBOX } as unknown as EmailMessage, ENV, "invalid_request", "a reply-to");
+    await refusedByBoth(message, {}, "not_configured", "unset");
+  });
+});
+
+// ------------------------------------------------------------ takedown_overdue (issue #41)
+
+const OVEROVERDUE_DUE_RECEIVED = new Date("2026-11-13T15:00:00.000Z");
+const OVERDUE_DUE = new Date("2026-11-16T15:00:00.000Z");
+const overdueData = (over: Record<string, unknown> = {}) => ({
+  kind: "takedown_overdue" as const,
+  checkedAt: CHECKED,
+  count: 1,
+  rows: [{ slug: "alpha-roofing", receivedAt: OVEROVERDUE_DUE_RECEIVED, dueAt: OVERDUE_DUE }],
+  ...over,
+});
+
+describe("overdue take-down kind: buildTakedownOverdueAlert, O1 to O3, identifiers and times only (issue #41)", () => {
+  it("builds the ops_alert template to OPS_ALERT_TO only, and nothing when unset or malformed", () => {
+    expect(buildTakedownOverdueAlert(overdueData(), ENV)).toEqual({ to: INBOX, template: "ops_alert", data: overdueData() });
+    expect(buildTakedownOverdueAlert(overdueData(), {})).toBeNull();
+    expect(buildTakedownOverdueAlert(overdueData(), { [OPS_ALERT_TO_ENV]: "a@b.example, c@d.example" })).toBeNull();
+  });
+
+  it("sends through both adapters to the configured inbox, with no reply-to", async () => {
+    const { smtp, fake, mails } = adapters(ENV);
+    const message = buildTakedownOverdueAlert(overdueData({ count: 3 }), ENV)!;
+    await fake.send(message);
+    await smtp.send(message);
+    expect(mails.map((m) => [m.to, m.replyTo])).toEqual([[INBOX, undefined]]);
+    expect(readdirSync(dir)).toHaveLength(1);
+  });
+
+  it("renders the slug, the receipt and due times and the counts; no requester, no address, no message, no link", () => {
+    const one = renderMail(buildTakedownOverdueAlert(overdueData(), ENV)!);
+    expect(one.subject).toBe("CustomerReady ops alert: 1 take-down request past the 1 business day deadline");
+    expect(one.text).toContain("alpha-roofing | 2026-11-13T15:00:00.000Z | 2026-11-16T15:00:00.000Z");
+    expect(one.text).toContain("It is listed below.");
+    expect(one.text).toContain("Checked at 2026-10-02T04:30:00.000Z.");
+    const capped = renderMail(buildTakedownOverdueAlert(overdueData({ count: 5 }), ENV)!);
+    expect(capped.subject).toBe("CustomerReady ops alert: 5 take-down requests past the 1 business day deadline");
+    expect(capped.text).toContain("The 1 oldest are listed below.");
+    for (const { subject, text } of [one, capped]) {
+      expect(`${subject}\n${text}`).not.toMatch(/https?:|@|[0-9a-f]{8}-[0-9a-f]{4}-|\u2014/);
+    }
+  });
+
+  const msg = (data: Record<string, unknown>): EmailMessage => ({ to: INBOX, template: "ops_alert", data } as unknown as EmailMessage);
+  const widened: Array<[string, EmailMessage]> = [
+    ["a requester's email riding along", msg(overdueData({ requesterEmail: "pat@alpha.example" }))],
+    ["a message riding along", msg(overdueData({ message: "please" }))],
+    ["a row with the requester's name", msg(overdueData({ rows: [{ slug: "alpha-roofing", receivedAt: OVEROVERDUE_DUE_RECEIVED, dueAt: OVERDUE_DUE, requesterName: "Pat" }] }))],
+    ["no rows", msg(overdueData({ rows: [] }))],
+    ["a count below the rows listed", msg(overdueData({ count: 0 }))],
+    ["a fractional count", msg(overdueData({ count: 1.5 }))],
+    ["due before received", msg(overdueData({ rows: [{ slug: "alpha-roofing", receivedAt: OVERDUE_DUE, dueAt: OVEROVERDUE_DUE_RECEIVED }] }))],
+    ["a row slug that is not a slug", msg(overdueData({ rows: [{ slug: "Alpha Roofing!", receivedAt: OVEROVERDUE_DUE_RECEIVED, dueAt: OVERDUE_DUE }] }))],
+    ["no time", msg(overdueData({ checkedAt: "today" }))],
+    ["a missing key", msg({ kind: "takedown_overdue", checkedAt: CHECKED, count: 1 })],
+  ];
+  for (const [label, message] of widened) {
+    it(`refused by both adapters: ${label}`, async () => {
+      await refusedByBoth(message, ENV, "invalid_request", label);
+    });
+  }
+
+  it("any other `to` is refused, a reply-to is refused, and unset is not_configured", async () => {
+    const message = buildTakedownOverdueAlert(overdueData(), ENV)!;
     await refusedByBoth({ ...message, to: "owner@alpha.example" }, ENV, "invalid_request", "a customer address");
     await refusedByBoth({ ...message, replyTo: INBOX } as unknown as EmailMessage, ENV, "invalid_request", "a reply-to");
     await refusedByBoth(message, {}, "not_configured", "unset");

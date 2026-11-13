@@ -303,7 +303,7 @@ The same page carries a "Regenerate site" button (typed-slug confirm, `ops_audit
   nothing.
 - **Claimed tenants (subscription state not `none`):** before any model call it refuses by name,
   writing nothing, when the rebuild notice cannot be sent: `no_email_sender` (no transactional
-  sender; postgres mode until the Workspace SMTP env is set), `no_reply_to` (`NORTHLIGHT_REPLY_TO`
+  sender; postgres mode until the Workspace SMTP env is set, or until `TRANSACTIONAL_EMAIL_PROVIDER=resend` with `RESEND_API_KEY`), `no_reply_to` (`NORTHLIGHT_REPLY_TO`
   unset), `no_recipient`, `no_site_link` (no `PREVIEW_SHARE_SECRET`), `notice_unapproved`. It also
   refuses `no_inputs` (a pre-inputs served site cannot keep its look) and `pin_refused`. The
   candidate keeps the served theme and presentation (INV-20). On a swap, and only then, the

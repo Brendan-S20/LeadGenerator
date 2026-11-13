@@ -346,13 +346,13 @@ export function LifecycleConfirmBody({
             <button type="submit">
               {action === "pause" ? "Pause the plan" : action === "cancel" ? "Cancel the plan" : "Yes, send the sign-in link"}
             </button>
-            <a className="ops-cancel" href="/ops/subscriptions">
+            <a className="ops-cancel" href="/ops/businesses/subscriptions">
               Back
             </a>
           </form>
         ) : (
           <p className="ops-note" style={{ margin: "16px 0 0" }}>
-            Sign in as a named operator to act. This session is read only. <a href="/ops/subscriptions">Back to subscriptions</a>.
+            Sign in as a named operator to act. This session is read only. <a href="/ops/businesses/subscriptions">Back to subscriptions</a>.
           </p>
         )}
       </div>

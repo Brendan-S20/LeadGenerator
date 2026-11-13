@@ -1,6 +1,7 @@
 import { drawnFreeOffer, sameActionLabel, type Finding } from "./qa";
 import { freeOfferKind, unsupportedOffers } from "@/lib/industry/offers";
 import { OWNER_POSITIONS } from "@/lib/design/owner-positions";
+import { DIRECTION_TOWN, DIRECTION_WORK } from "@/lib/render/directions";
 import { STOCK_MAX_PAGES } from "@/lib/design/stock-positions";
 import { leadFormFor, type PackId } from "@/lib/industry/packs";
 import {
@@ -851,7 +852,7 @@ function mediaHits(html: string, tags: readonly Tag[], raw: readonly RawText[], 
   return hits;
 }
 
-type OwnerPositionName = "hero" | "before" | "after" | "team" | "place";
+type OwnerPositionName = "hero" | "before" | "after" | "team" | "place" | "work" | "town";
 
 /** Decision 7's position a container element is, from the renderer's own markup, or null. */
 function ownerPositionOf(tag: Tag): OwnerPositionName | null {
@@ -863,8 +864,13 @@ function ownerPositionOf(tag: Tag): OwnerPositionName | null {
     return null;
   }
   if (tag.name === "figure" && cls.has("ownershot")) {
-    if (cls.has("crewshot") && !cls.has("placeshot")) return "team";
-    if (cls.has("placeshot") && !cls.has("crewshot")) return "place";
+    const named = ["crewshot", "placeshot", "workshot", "townshot"].filter((c) => cls.has(c));
+    if (named.length !== 1) return null;
+    if (named[0] === "crewshot") return "team";
+    if (named[0] === "placeshot") return "place";
+    /* Issue #196: the direction themes' two positions. */
+    if (named[0] === "workshot") return "work";
+    return "town";
   }
   return null;
 }
@@ -883,6 +889,10 @@ function positionRule(pack: PackId, position: OwnerPositionName): { kinds: reado
       return { kinds: p.team.kinds, sections: p.team.in };
     case "place":
       return { kinds: p.place.kinds, sections: p.place.in };
+    case "work":
+      return DIRECTION_WORK;
+    case "town":
+      return DIRECTION_TOWN;
   }
 }
 
@@ -978,7 +988,7 @@ function mediaFindings(
     }
     const container = innermost(tag.start, (e) => ownerPositionOf(e.tag) !== null);
     if (!container) {
-      block("ADR-0019 owner-photo-position", at, "An owner photo is drawn outside every owner position (hero, before, after, team, place).");
+      block("ADR-0019 owner-photo-position", at, "An owner photo is drawn outside every owner position (hero, before, after, team, place, work, town).");
       continue;
     }
     const position = ownerPositionOf(container.tag)!;

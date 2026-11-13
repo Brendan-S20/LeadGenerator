@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { OpsGalleryRow } from "@/app/_lib/ops/owner-gallery";
-import { OPS_NAV } from "../_components/ops-nav";
+import { MOVED, navPages } from "../_components/ops-nav";
 import { OpsGalleryView } from "./view";
 
 /** Issue #66: /ops/gallery renders every pair read only, with its status and the existing withdraw confirm links. */
@@ -52,7 +52,8 @@ describe("/ops/gallery view", () => {
     expect(html).toContain("0 of 0 showing");
   });
 
-  it("is in the ops nav", () => {
-    expect(OPS_NAV.map((n) => n.href)).toContain("/ops/gallery");
+  it("is a Media sub-page, not primary navigation, and the old path redirects", () => {
+    expect(navPages().map((n) => n.href)).toContain("/ops/media/gallery");
+    expect(MOVED["/ops/gallery"]).toBe("/ops/media/gallery");
   });
 });

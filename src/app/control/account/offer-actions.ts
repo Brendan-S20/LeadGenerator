@@ -31,6 +31,7 @@ export async function saveOfferAction(formData: FormData): Promise<void> {
     subscription,
     {
       offerText: String(formData.get("offerText") ?? ""),
+      price: String(formData.get("price") ?? ""),
       terms: String(formData.get("terms") ?? ""),
       startsOn: String(formData.get("startsOn") ?? ""),
       endsOn: String(formData.get("endsOn") ?? ""),

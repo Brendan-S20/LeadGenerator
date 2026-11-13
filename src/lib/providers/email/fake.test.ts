@@ -26,7 +26,7 @@ describe("fakeTransactionalEmailProvider", () => {
 
     const message: EmailMessage = {
       to: "owner@woodwardplumbing.example",
-      template: "receipt",
+      replyTo: "support@customerready.example", template: "receipt",
       data: {
         tenantSlug: "woodward-plumbing",
         tierName: "Growth",
@@ -57,7 +57,7 @@ describe("fakeTransactionalEmailProvider", () => {
     const email = fakeTransactionalEmailProvider({ outbox: { dir } });
     const bad: EmailMessage = {
       to: "not-an-address",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/x", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/x"}` },
     };
     await expect(email.send(bad)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
@@ -77,7 +77,7 @@ describe("fakeTransactionalEmailProvider", () => {
     const email = fakeTransactionalEmailProvider({ outbox: { dir } });
     const message: EmailMessage = {
       to: "owner@example.com",
-      template: "magic_link",
+      replyTo: "support@customerready.example", template: "magic_link",
       data: { businessName: "Alpha", linkUrl: "https://app.example/auth/signin?token=abc123", expiresAt: new Date("2026-09-21T19:00:00.000Z"), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/auth/signin?token=abc123"}` },
     };
     await email.send(message);
@@ -126,11 +126,22 @@ describe("fakeTransactionalEmailProvider", () => {
     for (const secret of ["owner@", "photos@", "tok_0123456789", "k=abc"]) expect(logged).not.toContain(secret);
   });
 
-  it("a template without a reply-to records null", async () => {
+  it("records a sign-in link's reply-to (issue #83: every human-facing email names one)", async () => {
     const email = fakeTransactionalEmailProvider({ outbox: { dir } });
-    await email.send({ to: "owner@example.com", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
+    await email.send({ to: "owner@example.com", replyTo: "support@customerready.example", template: "magic_link", data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` } });
     const [file] = readdirSync(dir);
-    expect((JSON.parse(readFileSync(join(dir, file as string), "utf8")) as OutboxRecord).replyTo).toBeNull();
+    expect((JSON.parse(readFileSync(join(dir, file as string), "utf8")) as OutboxRecord).replyTo).toBe("support@customerready.example");
+  });
+
+  it("refuses a sign-in link or a receipt with no reply-to (issue #83)", async () => {
+    const email = fakeTransactionalEmailProvider({ outbox: { dir } });
+    const noReply = {
+      to: "owner@example.com",
+      template: "magic_link",
+      data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` },
+    } as unknown as EmailMessage;
+    await expect(email.send(noReply)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
+    expect(readdirSync(dir)).toHaveLength(0);
   });
 
   it("refuses, before the outbox, a photo email whose reply-to is missing or not one plain address, or whose words are missing", async () => {
@@ -158,13 +169,13 @@ describe("fakeTransactionalEmailProvider", () => {
     expect(logs.every((l) => l.outcome === "failed" && l.errorKind === "invalid_request")).toBe(true);
   });
 
-  it("refuses a reply-to smuggled onto a template that carries none", async () => {
-    const email = fakeTransactionalEmailProvider({ outbox: { dir } });
+  it("refuses a reply-to smuggled onto the ops alert, the one template that carries none", async () => {
+    const email = fakeTransactionalEmailProvider({ outbox: { dir }, env: { OPS_ALERT_TO: "ops@northlight.example" } });
     const smuggled = {
-      to: "owner@example.com",
+      to: "ops@northlight.example",
       replyTo: "photos@northlight.example",
-      template: "magic_link",
-      data: { businessName: "Alpha", linkUrl: "https://app.example/a", expiresAt: new Date(), subject: "Your CustomerReady sign-in link", text: `Sign in:\n\n${"https://app.example/a"}` },
+      template: "ops_alert",
+      data: { kind: "intake_purge_unfinished", checkedAt: new Date(), reason: "failed" },
     } as unknown as EmailMessage;
     await expect(email.send(smuggled)).rejects.toSatisfy((err: unknown) => isEmailError(err) && err.kind === "invalid_request");
     expect(readdirSync(dir)).toHaveLength(0);

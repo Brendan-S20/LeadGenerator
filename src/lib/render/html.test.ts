@@ -280,8 +280,9 @@ describe("the reviews section with no data in the feed", () => {
       expect(html).not.toMatch(/coming soon/i);
       expect(html).not.toContain("Nothing here yet.");
       expect(html).not.toContain("★");
-      // Issue #43: the tap-to-call bar is upcoming, so a sample leaves it out.
-      expect(html).not.toContain('<div class="callbar">');
+      // Issue #43 left the bar off a sample while the tap-to-call line was
+      // upcoming; #78 confirmed the line and #196 puts the bar on the demos.
+      if (facts.phone) expect(html).toContain('<div class="callbar">');
     }
     // A real preview keeps today's plate and its call bar.
     const real = renderSite({ facts, plan, pages, activePath: "/", siteUrl: "https://example.test", proof: emptyProof, previewBanner: true });

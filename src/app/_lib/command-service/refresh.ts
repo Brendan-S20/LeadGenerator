@@ -4,7 +4,7 @@ import type { CommandServiceTable, PublishEventRow, PublishReviewRow, RefreshRow
 import { isDbError } from "@/lib/providers/db/errors";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
-import { COMMAND_SUPPORT_ADDRESS, namedContactOr } from "./contact";
+import { COMMAND_SENDER_ADDRESS, COMMAND_SUPPORT_ADDRESS, namedContactOr } from "./contact";
 import { refreshEmailSubject, refreshEmailText } from "./copy";
 import { commandServiceOn } from "./store";
 
@@ -129,7 +129,7 @@ export function refreshMessage(
 ): EmailMessage {
   return {
     to: party.ownerEmail,
-    from: COMMAND_SUPPORT_ADDRESS,
+    from: COMMAND_SENDER_ADDRESS,
     replyTo: COMMAND_SUPPORT_ADDRESS,
     template: "quarterly_refresh",
     data: {

@@ -5,7 +5,7 @@ import { isCommandRowId } from "@/lib/providers/db/command-service";
 import type { CallActor, CallBookingRow, CallSlotRow, CommandServiceTable, LandingPageRow } from "@/lib/providers/db";
 import type { EmailMessage } from "@/lib/providers/email";
 import type { TransactionalEmail } from "@/lib/providers/types";
-import { COMMAND_SUPPORT_ADDRESS, namedContactOr } from "./contact";
+import { COMMAND_SENDER_ADDRESS, COMMAND_SUPPORT_ADDRESS, namedContactOr } from "./contact";
 import {
   CALL_LEAD_HOURS,
   callEmailSubject,
@@ -224,7 +224,7 @@ export function callMessages(
   };
   return recipients.map((to) => ({
     to,
-    from: COMMAND_SUPPORT_ADDRESS,
+    from: COMMAND_SENDER_ADDRESS,
     replyTo: COMMAND_SUPPORT_ADDRESS,
     template: "quarterly_call" as const,
     data: {
