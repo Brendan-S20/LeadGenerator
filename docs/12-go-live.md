@@ -143,6 +143,30 @@ DKIM: Admin console, Apps, Google Workspace, Gmail, Authenticate email, Generate
 bit). Add the TXT record, wait for DNS, then press Start authentication. After two weeks of clean
 DMARC reports, change `p=none` to `p=quarantine`.
 
+**3b-R. Resend sending domain and return-path (issue #83).** These rows serve the Resend adapter
+from PR #204. They change nothing while `TRANSACTIONAL_EMAIL_PROVIDER` is unset or `smtp`, and they
+do not move any mail. The return-path (the bounce, or MAIL FROM, address) is the subdomain
+`send.customerready.app`, not the root domain: Resend's bounces and its SPF live there, so the
+Google SPF record on `@` above stays exactly as it is. From stays `hello@customerready.app` on the
+root domain, and DKIM signs for `customerready.app`, which is what DMARC aligns on.
+
+They were created in Vercel DNS on Nov 11, 2026 at 8:51 PM ET (recorded by CustomerReady Product on
+issue #83). Confirming them against the Resend dashboard is part of the Resend dashboard card, not
+this doc. Where a value below reads "from Resend", copy it from the Resend dashboard's domain page;
+it is not written here.
+
+| Type | Name | Value | Purpose |
+|---|---|---|---|
+| CNAME | `send` | `send.forge.rmta.net` | Return-path `send.customerready.app`: its MX and SPF resolve through this target, so bounces come back to Resend |
+| CNAME | `rsend` | (from Resend) | Resend's SPF for the sending path, resolving to `include:amazonses.com` |
+| TXT | `resend._domainkey` | `p=...` (from Resend) | Resend's DKIM signature key for `customerready.app` |
+| TXT | `_dmarc` | `v=DMARC1; p=none; ...` | DMARC, report-only. The same single record as the Google table: one `_dmarc` per domain covers both senders, so do not add a second |
+
+Open and click tracking stay off on this domain in the Resend dashboard (the adapter sends no
+tracking field either). The key is send-only and scoped to `customerready.app`. Both are the
+dashboard card's steps. The `p=none` to `p=quarantine` change above waits until DMARC reports show
+both Google and Resend mail passing.
+
 **3c. Addresses.** Two addresses on your one paid seat, no extra cost:
 
 - `hello@customerready.app`: the from-address customers see. Admin console, Users, you, Add
