@@ -20,6 +20,11 @@ choose approve or auto-post". Both ship in v1, a new business starts on approve-
 switch is recorded with who made it and when. Auto-post still runs the same content and platform
 checks.
 
+Brendan's decision 4 in his own words, Nov 13 2026 at 11:35 AM ET, on Helm's card (PR #189,
+comment 6858957213):
+
+"CR #189: yes, every business starts on approve-first and only the owner can turn on auto-post"
+
 ## Decision
 1. **One state machine for every post** (`src/lib/social/post-state.ts`): drafted, approved,
    publishing, published, failed, skipped. Approval stores a sha256 of the exact text and photo;
@@ -96,7 +101,8 @@ Open, each blocking the `SOCIAL_POSTING_LIVE` flip:
 - **F2** the 48-hour post notice, a new INV-8 template, and the 36-hour alert shown to cover `posts` rows.
 - **F4 (rest)** an `ops_alert`, a needs-attention listing, and an operator command that writes the missing `action_log` row.
 - **F7** cancellation and offboarding revoke the `posts` grant and reset to approve-first, by test.
-- **F8** Brendan's own line in the journal for decision 4.
+- **F8** Brendan's own line for decision 4. Met on 2026-11-13: recorded word for word in Context
+  above.
 - **F9** the officer records the photo ruling in docs/03 once the wording is confirmed.
 - The wording itself stays `draft_pending_compliance` until the flip commit makes every sentence true.
 
@@ -154,5 +160,6 @@ New items from the re-check:
 - **Flip blocker:** a tenant isolation test for the postgres adapters through the application's
   own service-role path. It must land before 0065 is applied.
 
-Flip blockers still open: F2, the rest of F4, F7, F8, F9, N2, and the adapter isolation test.
+Flip blockers still open: F2, the rest of F4, F7, F9, N2, and the adapter isolation test (F8 is
+met, see Context).
 `POSTS_CONSENT_STATUS` stays a draft until this office approves the wording in the flip commit.

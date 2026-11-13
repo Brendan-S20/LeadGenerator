@@ -1,7 +1,9 @@
 # ADR-0061: The CR #43 demo directions are themes, and the hero coupon is the offer row
 
 - Status: **Proposed** 2026-11-12, pending Brendan on the PR (needs-brendan: the visual gate of
-  issue #196 acceptance 9, and migration 0064). Migration 0064 is NOT APPLIED.
+  issue #196 acceptance 9, and migration 0064). Migration 0064 was applied to north-leads on
+  Nov 12 2026 (ledger row `20261113003504 0064_site_offers_price`, verified read-only by CR Product
+  on #196). The owner amount field carries the conditions of the docs/03 ruling 2026-11-12.
 - Date: 2026-11-12
 - Related: issue #196 (the redesign), issue #43 (the demos), issue #67 and ADR-0037 (the offer
   banner), issue #82 (stock photos on the demos), ADR-0007 (the model picks a theme id), ADR-0010
