@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
-import { checkOfferBanner, isOfferReason, OFFER_REASONS } from "./offer-banner";
+import {
+  checkOfferBanner,
+  isAllowedPriceForm,
+  isOfferReason,
+  missingOfferAttestation,
+  OFFER_ATTEST_LABEL,
+  OFFER_ATTEST_OFF_LABEL,
+  OFFER_REASONS,
+  offerTakesAmountOff,
+} from "./offer-banner";
 
 const FACTS = BusinessFacts.parse({
   tenantId: "00000000-0000-4000-8000-0000000000aa",
@@ -60,5 +69,108 @@ describe("checkOfferBanner", () => {
 
   it("reads the terms line too", () => {
     expect(refused("$50 off a furnace tune-up", "Up to two units. Restrictions apply.")).toEqual(["up_to", "condition"]);
+  });
+});
+
+/*
+ * Ruling 2026-11-12 (#67, #196): the compliance review's probe list. Every
+ * string below passed `checkOfferBanner` at 7b6783f8.
+ */
+const priced = (price: string, offerText = "Furnace tune-up", terms: string | null = null) => {
+  const out = checkOfferBanner({ offerText, terms, price }, FACTS, "trades_emergency", NOW);
+  return out.ok ? [] : out.reasons;
+};
+
+const FREE_ESTIMATE_FACTS = BusinessFacts.parse({
+  ...FACTS,
+  freeOffers: [{ kind: "estimate", terms: "In-home estimate for a new furnace or boiler." }],
+});
+
+describe("ruling 2026-11-12: the amount line", () => {
+  it("accepts only $N, from $N, $N off and N% off", () => {
+    for (const ok of ["$189", "from $189", "From $189.50", "$50 off", "$1,200 off", "15% off", "50% off", "90% off", "$99999"]) {
+      expect(isAllowedPriceForm(ok), ok).toBe(true);
+      expect(priced(ok), ok).toEqual([]);
+    }
+  });
+
+  it("refuses every other form, $0, 0% off and free", () => {
+    for (const bad of ["$0", "0% off", "91% off", "$100000", "Free", "FREE", "Save $80", "Half price", "Sale $99", "$189 and up", "189", "$0.99"]) {
+      expect(isAllowedPriceForm(bad), bad).toBe(false);
+      expect(priced(bad), bad).toContain("price_form");
+    }
+  });
+
+  it("refuses the probe strings from the review, each with its reason", () => {
+    const cases: Array<[string, string]> = [
+      ["Half price", "comparison"],
+      ["Save $80", "price_form"],
+      ["Was $269, now $189", "comparison"],
+      ["Reg. $269", "comparison"],
+      ["$269 value", "comparison"],
+      ["Compare at $300", "comparison"],
+      ["40% off list", "comparison"],
+      ["Sale $99", "price_form"],
+      ["Buy one get one", "comparison"],
+      ["$0", "record"],
+      ["Free", "record"],
+      ["Today only", "urgency"],
+    ];
+    for (const [price, reason] of cases) expect(priced(price), price).toContain(reason);
+  });
+});
+
+describe("ruling 2026-11-12: comparison, urgency and free wording in every field", () => {
+  it("refuses a comparison in the offer line and the terms line", () => {
+    for (const text of ["Was $269, now $189 tune-up", "Tune-up, regularly $269", "Tune-up, a $269 value", "Buy one, get one filter", "BOGO filters", "MSRP $300 furnace", "Half-price tune-up", "Sale price tune-up"]) {
+      expect(refused(text), text).toContain("comparison");
+    }
+    expect(refused("Furnace tune-up", "Compared to retail. One per household.")).toContain("comparison");
+  });
+
+  it("refuses urgency wording in any field", () => {
+    for (const text of ["Tune-up, today only", "Limited time tune-up", "Hurry, tune-ups $50 off", "Last chance for a fall tune-up", "Tune-up special, ends soon", "Tune-ups while they last"]) {
+      expect(refused(text), text).toContain("urgency");
+    }
+    expect(refused("Furnace tune-up", "This week only.")).toContain("urgency");
+  });
+
+  it("refuses a free offer the record does not carry, in any wording", () => {
+    for (const text of ["Free tune-up", "Free furnace tune-up", "Complimentary filter with a tune-up", "No-cost safety check", "$0 inspection"]) {
+      expect(refused(text), text).toContain("record");
+    }
+    expect(priced("$189", "Furnace tune-up", "Free filter included.")).toContain("record");
+  });
+
+  it("still passes a free offer the record carries, and nothing else free beside it", () => {
+    const ok = checkOfferBanner({ offerText: "Free estimate on a new furnace", terms: null, price: null }, FREE_ESTIMATE_FACTS, "trades_emergency", NOW);
+    expect(ok).toEqual({ ok: true });
+    const extra = checkOfferBanner({ offerText: "Free estimate and a free tune-up", terms: null, price: null }, FREE_ESTIMATE_FACTS, "trades_emergency", NOW);
+    expect(extra.ok ? [] : extra.reasons).toContain("record");
+  });
+});
+
+describe("ruling 2026-11-12: the owner attestation", () => {
+  it("pins both labels verbatim", () => {
+    expect(OFFER_ATTEST_LABEL).toBe("This is my offer and it is true. I will honor it for every customer through the last day.");
+    expect(OFFER_ATTEST_OFF_LABEL).toBe("The amount off is from the price I normally charge for this work, and I have charged that price recently.");
+  });
+
+  it("needs the amount-off box for an off amount or an amount off in the offer line", () => {
+    expect(offerTakesAmountOff({ offerText: "Furnace tune-up", price: "$50 off" })).toBe(true);
+    expect(offerTakesAmountOff({ offerText: "Furnace tune-up", price: "15% off" })).toBe(true);
+    expect(offerTakesAmountOff({ offerText: "$50 off a furnace tune-up", price: null })).toBe(true);
+    expect(offerTakesAmountOff({ offerText: "Save $40 on a tune-up", price: "" })).toBe(true);
+    expect(offerTakesAmountOff({ offerText: "Fall furnace tune-up", price: "from $189" })).toBe(false);
+  });
+
+  it("refuses a save without the attestation, and an off amount without the second box", () => {
+    const plain = { offerText: "Fall furnace tune-up", price: "from $189" };
+    const off = { offerText: "Furnace tune-up", price: "$50 off" };
+    expect(missingOfferAttestation(plain, { attest: false, attestOff: false })).toBe("attest");
+    expect(missingOfferAttestation(plain, { attest: true, attestOff: false })).toBeNull();
+    expect(missingOfferAttestation(off, { attest: false, attestOff: true })).toBe("attest");
+    expect(missingOfferAttestation(off, { attest: true, attestOff: false })).toBe("attest_off");
+    expect(missingOfferAttestation(off, { attest: true, attestOff: true })).toBeNull();
   });
 });

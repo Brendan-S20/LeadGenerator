@@ -7576,7 +7576,52 @@ address on cold outbound.
 **Stale line, docs/legal/terms.md:9 to 11.** The draft preface still quotes the refused K3-Q10
 sentence as a promise ("They say the same thing this page does"). Growth replaces it with: "The landing page links these terms (spec 12.10, answer 10, K3-Q10). X1 binds them never to contradict an approved string on any surface." This is a note, never published, but it misstates the ruling to counsel.
 
-<!-- ANCHOR: append to the "## Pre-launch checklist, owner: Brendan" list, after the L10-kk1 item. -->
+<!-- ANCHOR: append to the "## Ruling 2026-11-12: site offer amount and hero coupon (#67, #196)
+
+Scope: the owner offer banner (#67, ADR-0037), the hero coupon on the offer-hero theme and the
+owner Amount field `site_offers.price` (#196, ADR-0061, migration 0064). Review:
+issue #196, comment 6840319309, NEEDS CHANGES. The demo coupon ("Sample offer · made up") passed
+as built. The Amount field did not: it rendered owner text verbatim with no form check, no
+reference-price guard and no attestation. Measured against INV-9, INV-13, KK7-F1, 16 CFR 233.1 to
+233.3 (former, comparison and list prices), 16 CFR 251.1 (free) and the Terms.
+
+Conditions, all in force before any owner can save an offer with an amount:
+
+1. **Amount form.** The amount takes only "$N", "from $N", "$N off" (N from 1 to 99,999, optional
+   cents) or "N% off" (N from 1 to 90), trimmed, any case. Anything else is refused as
+   `price_form`. "$0", "0% off" and "free" are refused. (`isAllowedPriceForm`)
+2. **No comparison, in any field.** "was", "were", "reg.", "regular" or "regularly", "retail",
+   "list" or "list price", "value", "valued at", "compare(d) at/to", "MSRP", "originally",
+   "half price", "sale price", "BOGO", "buy one get one", and any "was ... now" pair are refused
+   as `comparison`. A reference price is a claim the owner cannot back in a banner (16 CFR 233).
+3. **No urgency, in any field.** "today only", "this week only", "limited time", "ends soon",
+   "last chance", "hurry" and "while it/they last" are refused as `urgency`. The end date is
+   printed structurally on the coupon and the banner.
+4. **Free only from the record.** Free, complimentary, no cost, no charge or "$0" in any field
+   that is not a free offer the record carries (`freeOffers`, with its terms) is refused as
+   `record` (KK7-F1, 16 CFR 251.1).
+5. **Owner attestation, checked on the server.** Every save requires the box "This is my offer
+   and it is true. I will honor it for every customer through the last day." (code `attest`).
+   When the amount is "$N off" or "N% off", or the offer line takes an amount off ("15% off",
+   "save $40"), a second box is required: "The amount off is from the price I normally charge for
+   this work, and I have charged that price recently." (code `attest_off`). Both labels are
+   constants pinned by tests (`OFFER_ATTEST_LABEL`, `OFFER_ATTEST_OFF_LABEL`). The attestation is
+   not stored: `set_by` and `updated_at` record who saved and when. Storing it is a migration and
+   its own Brendan card.
+6. **Terms.** `docs/legal/terms.md` section 5 carries "Offers you post": the owner is responsible
+   for the offer being true, for any regular price an amount off is measured from, and for
+   honoring it through its last day; we may refuse or take down an offer. Customer-terms copy,
+   so it ships under needs-brendan. ADR-0037 carries the matching note.
+7. **Sample expiry.** The demo coupon is built once per deploy. A test holds every
+   `SAMPLE_OFFERS` entry's end date at least 30 days past a build date fixed in the test, not read
+   from the clock. Moving the sample's window moves that date with it.
+
+The /account form's example no longer teaches the "off" form (it reads "Fall furnace tune-up"
+and "from $189"), and its intro says the offer shows as the hero coupon on a home page with an
+offer spot. Every probe string from the review is a test that passed at 7b6783f8 and is refused
+now.
+
+## Pre-launch checklist, owner: Brendan" list, after the L10-kk1 item. -->
 - [ ] **L10-kk10.** Record the assumed-name certificate for CustomerReady (state, date, document number) before "doing business as" renders anywhere (KK10-E2). Record the KK10-C1 delivery proof before `CONTACT_INBOX_LIVE` flips. Supply the postal address before the privacy page publishes (PV1).
 
 ---

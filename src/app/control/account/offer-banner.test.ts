@@ -15,6 +15,8 @@ describe("offerMessage", () => {
     expect(offerMessage("unavailable", undefined)?.lines[0]).toMatch(/Growth and Command/);
     expect(offerMessage("dates", undefined)?.lines[0]).toMatch(/end date/);
     expect(offerMessage("length", undefined)?.lines[0]).toMatch(/characters/);
+    expect(offerMessage("attest", undefined)?.lines[0]).toMatch(/yours and true/);
+    expect(offerMessage("attest_off", undefined)?.lines[0]).toMatch(/price you normally charge/);
     expect(offerMessage("nope", undefined)).toBeUndefined();
   });
 });
