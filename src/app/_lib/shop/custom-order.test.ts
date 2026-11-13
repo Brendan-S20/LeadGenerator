@@ -170,7 +170,9 @@ describe("compliance #192 review: F2, F4 and F6", () => {
       accountUrl: "https://customerready.app/account",
     };
     const msg = buildLeadReceivedEmail({ ...facts, ownerAccountEmail: "owner@example.com" });
-    expect(Object.keys(msg).sort()).toEqual(["data", "template", "to"]);
+    // #83 (main): Reply-To is always set, the support inbox when the requester gave no email. Never a file.
+    expect(Object.keys(msg).sort()).toEqual(["data", "replyTo", "template", "to"]);
+    expect("replyTo" in msg ? msg.replyTo : "").not.toMatch(/\.(png|jpe?g|pdf)$/i);
     expect(Object.keys(msg.data).sort()).toEqual(["accountUrl", "businessName", "email", "extra", "message", "name", "phone", "receivedAt", "subject", "tenantSlug", "text"]);
     expect(msg.template === "lead_received" ? msg.data.text : "").toContain("Artwork files: 2");
     // No key can carry a file name or bytes into the email: anything outside the closed list is refused.
