@@ -1,14 +1,15 @@
 # ADR-0062: Social posts: the composer, approve-first or auto-post per business, and a simple blog
 
 - Status: **Proposed** 2026-11-11, pending Brendan on the PR (labels approval: migration, approval:
-  legal, approval: visual, needs-brendan). Migration 0060 is NOT APPLIED. `SOCIAL_POSTING_LIVE` is
+  legal, approval: visual, needs-brendan). Migration 0065 is NOT APPLIED. `SOCIAL_POSTING_LIVE` is
   unset (false). `GBP_ENABLED` is false. The cron route is not in `vercel.json`.
 - Date: 2026-11-11
 - Related: issue #180 (Social 7 of 8), parent #173 (decision 4), ADR-0056 (the Page connection),
   ADR-0047 (review reply approval, the pattern reused), ADR-0006 (the Postgres job queue), ADR-0019
   (owner photos), ADR-0005 (provider adapters), INV-1, INV-2, INV-5, INV-9.
-- Numbering: renumbered from 0057 to 0062 on 2026-11-12 (Product, review 5875663076): 0057 is #203's, and 0058 to 0061 are held by open PRs (#177, #178, the shop add-on and #43 branches). Migration 0060: main's last
-  is 0059 (#185 landed), and #206's offers migration moved to 0064 on its branch.
+- Numbering: renumbered from 0057 to 0062 on 2026-11-12 (Product, review 5875663076): 0057 is #203's, and 0058 to 0061 are held by open PRs (#177, #178, the shop add-on and #43 branches). Migration 0065: renumbered from
+  0060 on 2026-11-13 (CR Product), because 0062 and 0064 are already applied in production and
+  0063 keeps its slot.
 
 ## Context
 Connected accounts post nothing. Issue #180 asks for drafts from four triggers (a new blog post,
@@ -62,7 +63,7 @@ checks.
    blog only while the site is indexable. The body passes the offer banner's copy rules.
 9. **Dark.** `SOCIAL_POSTING_LIVE` gates every entry point. While off: both /account pages answer
    404, every trigger returns before any read, `/blog` is the ordinary 404, and the cron route
-   answers `disabled`. Stores are memory in files mode and null in postgres mode until 0060 is
+   answers `disabled`. Stores are memory in files mode and null in postgres mode until 0065 is
    applied; the `posts` grant lives in the Business Profile store, which is null until 0046 and
    0051 are applied.
 
@@ -72,13 +73,13 @@ checks.
   photo posts should be checked with WebP on the same run.
 - A network failure after Meta accepted a post could be retried as a second post. The window is one
   request; the history shows both and the owner can delete one on Facebook. Revisit if seen.
-- To go live, in order: apply 0058 and 0060 (and 0046, 0051 for the grant store), land the postgres
+- To go live, in order: apply 0058 and 0065 (and 0046, 0051 for the grant store), land the postgres
   adapters, compliance approves the consent wording and flips `POSTS_CONSENT_STATUS`, add the cron to
   `vercel.json` (every 15 minutes), add a JPEG variant, then the Meta test-mode run and App Review.
 
 ## Compliance ruling, 2026-11-11 (PR #189): PASS WITH CONDITIONS
 Landed on this branch, the three that blocked merging dark, and four of the flip conditions:
-- **M1** only the owner turns auto-post on (`setPostingMode` refuses `owner_only`; 0060
+- **M1** only the owner turns auto-post on (`setPostingMode` refuses `owner_only`; 0065
   `social_posting_mode_changes_auto_by_owner`; the memory store mirrors it). An operator may only
   turn it off.
 - **M2** back on approve-first, auto-approved posts not yet out return to drafts, and the job
@@ -129,14 +130,14 @@ approved site: index, the canonical on the served host, and the sitemap listing.
 ## Compliance re-check, 2026-11-12 (rule 6, PR #189)
 The compliance officer re-checked M1 to M3 at ed0917f: **M1-M3 CLEARED. Compliance no longer
 blocks merging while SOCIAL_POSTING_LIVE is off.** Evidence: M1 at posts.ts (`owner_only`),
-social-posts.ts (the memory store throws) and 0060 `social_posting_mode_changes_auto_by_owner`;
+social-posts.ts (the memory store throws) and 0065 `social_posting_mode_changes_auto_by_owner`;
 M2 at `returnAutoApprovals` and the publisher's gate, which is the only way back to the job for
 retries, stuck sweeps and owner retries alike; M3 at `ownerAllowPosting` (`copy_not_approved`,
 production never sets `allowDraftCopy`). The officer ran the vitest suites (52/52) and
 `scripts/social-posts-scratch-proof.sh` (36/36).
 
 **Tenant isolation:** the scratch-Postgres proof satisfies the requirement for this merge. Every
-migration up to 0060 runs on a throwaway local Postgres 16 cluster. It shows that anon and
+migration up to 0065 runs on a throwaway local Postgres 16 cluster. It shows that anon and
 authenticated are refused on all four tables, that a stray grant still shows an owner 0 rows (RLS
 with no policy), that the schema's approval rules hold, and that DOWN restores the schema exactly.
 The run is now 37/37 with the N3 check.
@@ -144,14 +145,14 @@ The run is now 37/37 with the N3 check.
 New items from the re-check:
 - **N1, fixed here:** the publisher now checks the wording version (`postsConsentLive`) before
   each post. A grant on older words posts nothing and fails the post as `no_consent`. Tested.
-- **N3, fixed here:** in 0060 the setting's foreign key is now `(mode_change_id, tenant_id, mode)`
+- **N3, fixed here:** in 0065 the setting's foreign key is now `(mode_change_id, tenant_id, mode)`
   to `(id, tenant_id, to_mode)`, so auto can only point at a switch that turned auto on, and only
   an owner can make that switch. Checked in the scratch proof.
 - **N2, flip blocker:** a switch to approve-first that lands between the publisher's mode check
   and the send. The postgres adapter must read the mode in the same transaction or lock as the
   claim.
 - **Flip blocker:** a tenant isolation test for the postgres adapters through the application's
-  own service-role path. It must land before 0060 is applied.
+  own service-role path. It must land before 0065 is applied.
 
 Flip blockers still open: F2, the rest of F4, F7, F8, F9, N2, and the adapter isolation test.
 `POSTS_CONSENT_STATUS` stays a draft until this office approves the wording in the flip commit.

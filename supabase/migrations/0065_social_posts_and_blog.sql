@@ -1,4 +1,4 @@
--- 0060: social posts with owner approval or auto-post, the posting mode audit, and the tenant blog (issue #180).
+-- 0065: social posts with owner approval or auto-post, the posting mode audit, and the tenant blog (issue #180).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run, after 0058 (posts
 -- go to the Page 0058 connects). SOCIAL_POSTING_LIVE stays unset (false)
@@ -53,9 +53,10 @@
 -- the approval rules; a session writing social_posts directly could mark a
 -- post approved past them.
 --
--- NUMBERING. On origin/main 2026-11-11 the last migration is 0058. 0057 and
--- 0059 are open PR #185's, so this is 0060. Renumber at merge if the order
--- changes.
+-- NUMBERING. Renumbered from 0060 to 0065 on 2026-11-13 (CR Product): 0062
+-- and 0064 are already applied in production and 0063 keeps its slot, so
+-- this file goes after them. It was 0060 when first drafted (main then
+-- ended at 0058; #185 held 0057 and 0059).
 --
 -- MIRROR RELATIONSHIP. Column names follow src/lib/providers/db/social-posts.ts,
 -- src/lib/social/post-state.ts and src/lib/providers/db/blog-posts.ts, and
@@ -65,11 +66,11 @@
 do $$
 begin
   if to_regclass('public.tenants') is null or to_regclass('public.media') is null or to_regclass('public.action_log') is null then
-    raise exception '0060: tenants, media or action_log not found';
+    raise exception '0065: tenants, media or action_log not found';
   end if;
   if to_regclass('public.social_posts') is not null or to_regclass('public.blog_posts') is not null
      or to_regclass('public.social_posting_settings') is not null or to_regclass('public.social_posting_mode_changes') is not null then
-    raise exception '0060: a table this migration adds already exists';
+    raise exception '0065: a table this migration adds already exists';
   end if;
 end $$;
 

@@ -6,24 +6,24 @@ import { SOCIAL_CHANNELS } from "@/lib/social/post-rules";
 import { POSTING_MODES } from "@/lib/social/posting-mode";
 
 /**
- * Migration 0060 (issue #180) checked as a file, without a database. Not
+ * Migration 0065 (issue #180) checked as a file, without a database. Not
  * applied; no scratch-cluster run. The enums in the file match the code's,
  * nothing can be approved without an approval, auto-post is only on behind
  * a recorded switch, and every table is service role only.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0060_social_posts_and_blog.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0065_social_posts_and_blog.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
 const TABLES = ["social_posting_mode_changes", "social_posting_settings", "blog_posts", "social_posts"];
 const list = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(", ");
 
-describe("0060_social_posts_and_blog.sql", () => {
-  it("is the only 0060, numbered after main's 0058 and #185's 0059, says it is not applied, and carries a down", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0060_"))).toEqual(["0060_social_posts_and_blog.sql"]);
-    expect(SQL).toMatch(/^-- 0060: /);
+describe("0065_social_posts_and_blog.sql", () => {
+  it("is the only 0065, numbered after the applied 0062 and 0064 and 0063's slot, says it is not applied, and carries a down", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0065_"))).toEqual(["0065_social_posts_and_blog.sql"]);
+    expect(SQL).toMatch(/^-- 0065: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #180/);
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);

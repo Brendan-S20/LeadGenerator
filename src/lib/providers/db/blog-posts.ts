@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 
 /**
- * The smallest blog on a tenant site (issue #180, migration 0060): a title,
+ * The smallest blog on a tenant site (issue #180, migration 0065): a title,
  * a body of plain paragraphs, at most one photo (an approved owner upload,
  * ADR-0019), and a publish date. The owner writes it; nothing here is model
  * copy. A post shows on and after its publish date, in the business's own
  * time zone. Removing a post takes it off the site at once.
  *
  * Tenant-scoped with the 0001 `owns_tenant` policy would let an owner's
- * session write past the checks, so 0060 makes it service role only, like
- * the shop catalog's write path. Memory only until 0060 is applied.
+ * session write past the checks, so 0065 makes it service role only, like
+ * the shop catalog's write path. Memory only until 0065 is applied.
  */
 
 export const BLOG_POSTS_TABLE = "blog_posts";

@@ -15,7 +15,7 @@ import { appMetaProvider, appSocialStore, appSocialTokenKey } from "./wiring";
 
 /**
  * Production wiring for social posts and the blog (issue #180). Both stores
- * are null in postgres mode until migration 0060 is approved and applied and
+ * are null in postgres mode until migration 0065 is approved and applied and
  * the postgres adapters land (the 0046 and 0058 precedent); files mode gets
  * one in-memory store per process for local runs. The `posts` grant lives in
  * the Business Profile store's consent grants, which is null until 0046 and

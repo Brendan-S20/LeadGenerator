@@ -29,7 +29,7 @@ unmeasured), image generation, the database, and billing. See `docs/04-roadmap.m
 | Phase | Status |
 |---|---|
 | 6/8 Facebook and Instagram connection (#179) | merged as #186, dark; migration 0058 not applied |
-| 7/8 Composer, approve-first or auto-post per business, simple blog (#180) | draft PR, dark behind SOCIAL_POSTING_LIVE; migration 0060 not applied; ADR-0062 |
+| 7/8 Composer, approve-first or auto-post per business, simple blog (#180) | draft PR, dark behind SOCIAL_POSTING_LIVE; migration 0065 not applied; ADR-0062 |
 
 ## Current sprint
 

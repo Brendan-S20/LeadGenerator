@@ -3,14 +3,14 @@ import type { SocialPost } from "@/lib/social/post-state";
 import { DEFAULT_POSTING_MODE_STATE, type PostingMode, type PostingModeActorKind, type PostingModeChange, type PostingModeState } from "@/lib/social/posting-mode";
 
 /**
- * Storage for social posts (issue #180, migration 0060): the drafts and their
+ * Storage for social posts (issue #180, migration 0065): the drafts and their
  * approvals, each business's posting mode with an audit row per switch, and
  * the publishing job on the 0001 `jobs` table (ADR-0006: type `social_post`,
  * `period` the post id, so a double fire can never queue a post twice).
  *
  * Service role only, as 0058: an owner's session never reads or writes these
  * rows; /account reads them through the server. Only the in-memory
- * implementation exists; the postgres adapter lands once 0060 is approved and
+ * implementation exists; the postgres adapter lands once 0065 is approved and
  * applied (the 0046 and 0058 precedent).
  */
 
@@ -99,7 +99,7 @@ export function memorySocialPostsStore(): SocialPostsStore {
       return modes.get(slug) ?? DEFAULT_POSTING_MODE_STATE;
     },
     async setPostingMode(slug, mode, by, at) {
-      // 0060's social_posting_mode_changes_auto_by_owner: only an owner turns auto-post on.
+      // 0065's social_posting_mode_changes_auto_by_owner: only an owner turns auto-post on.
       if (mode === "auto" && by.kind !== "owner") throw new Error("social_posting_mode_changes: only the owner may turn auto-post on");
       const current = modes.get(slug) ?? DEFAULT_POSTING_MODE_STATE;
       if (current.mode === mode) return null;
