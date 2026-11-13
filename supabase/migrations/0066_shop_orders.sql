@@ -1,4 +1,4 @@
--- 0061: shop checkout settings and orders per tenant (issue #177, Shop 4 of 8, parent #173).
+-- 0066: shop checkout settings and orders per tenant (issue #177, Shop 4 of 8, parent #173).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run, after 0055 and
 -- 0056. SHOP_ENABLED stays unset (false) until all three are applied and a
@@ -82,9 +82,10 @@
 -- table access. The function runs as definer with an empty search_path and
 -- is executable by service_role only (the 0046 pattern).
 --
--- NUMBERING. On origin/main 2026-11-11 (17c11bb) the last migration is 0058.
--- 0057 and 0058 are reserved; open PR #185 holds 0057 and 0059, open PR #189
--- holds 0060. Renumber at merge if another lands first.
+-- NUMBERING. First drafted as 0061. Renumbered to 0066 on 2026-11-13 at
+-- CustomerReady Product's direction: 0062 and 0064 were applied in production
+-- while this PR was open, 0063 (#192) keeps its slot, and 0065 is spoken for.
+-- Open PR #189 holds 0060. Renumber at merge if another lands first.
 --
 -- MIRROR RELATIONSHIP. Table names, column names and the limits are kept in
 -- step with src/lib/providers/db/shop-orders.ts and shop-orders-postgres.ts,
@@ -97,11 +98,11 @@ do $$
 begin
   if to_regclass('public.tenants') is null or to_regclass('public.shop_products') is null
      or to_regclass('public.shop_product_variants') is null or to_regclass('public.stripe_connect_accounts') is null then
-    raise exception '0061: tenants, shop catalog (0056) or stripe_connect_accounts (0055) not found';
+    raise exception '0066: tenants, shop catalog (0056) or stripe_connect_accounts (0055) not found';
   end if;
   if to_regclass('public.shop_settings') is not null or to_regclass('public.shop_orders') is not null
      or to_regclass('public.shop_order_lines') is not null or to_regclass('public.shop_order_events') is not null then
-    raise exception '0061: a shop settings or order table already exists';
+    raise exception '0066: a shop settings or order table already exists';
   end if;
 end $$;
 
@@ -293,11 +294,11 @@ begin
     return new;
   end if;
   if new.buyer_purge_after > old.buyer_purge_after then
-    raise exception '0061: buyer_purge_after may only move earlier';
+    raise exception '0066: buyer_purge_after may only move earlier';
   end if;
   new.buyer_purge_after := least(new.buyer_purge_after, ceiling_at);
   if old.buyer_scrubbed_at is not null and new.buyer_scrubbed_at is distinct from old.buyer_scrubbed_at then
-    raise exception '0061: a scrubbed order stays scrubbed';
+    raise exception '0066: a scrubbed order stays scrubbed';
   end if;
   return new;
 end $$;
@@ -361,16 +362,16 @@ declare
 begin
   foreach t in array array['shop_settings', 'shop_orders', 'shop_order_lines', 'shop_order_events'] loop
     if has_table_privilege('anon', 'public.' || t, 'SELECT') or has_table_privilege('authenticated', 'public.' || t, 'SELECT') then
-      raise exception '0061: % is readable by a client role', t;
+      raise exception '0066: % is readable by a client role', t;
     end if;
   end loop;
   if has_function_privilege('anon', 'public.shop_apply_order_stock(uuid, timestamptz)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.shop_apply_order_stock(uuid, timestamptz)', 'EXECUTE') then
-    raise exception '0061: shop_apply_order_stock is executable by a client role';
+    raise exception '0066: shop_apply_order_stock is executable by a client role';
   end if;
   if has_function_privilege('anon', 'public.shop_scrub_order_buyer(uuid, timestamptz)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.shop_scrub_order_buyer(uuid, timestamptz)', 'EXECUTE') then
-    raise exception '0061: shop_scrub_order_buyer is executable by a client role';
+    raise exception '0066: shop_scrub_order_buyer is executable by a client role';
   end if;
 end $$;
 

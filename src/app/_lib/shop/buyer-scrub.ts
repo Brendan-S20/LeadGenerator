@@ -7,13 +7,13 @@ import { appOrderStore } from "./orders-wiring";
  * S3). The daily cron (`/api/cron/shop-buyer-scrub`, CRON_SECRET) runs this
  * whatever SHOP_ENABLED says:
  *   1. for every ended plan, pull its orders' `buyer_purge_after` to 30 days
- *      after the end, where that is earlier (0061's trigger refuses later);
+ *      after the end, where that is earlier (0066's trigger refuses later);
  *   2. scrub every unscrubbed order at or past `buyer_purge_after`;
  *   3. re-count rows past their date. Any more than `SCRUB_GRACE_DAYS` past
  *      it, or any step failing, is a 500, which `withCronAlert` turns into
  *      the operator's production_error alert (E5's pattern, counts only).
  *
- * No store (postgres before 0061 is applied) means nothing can have been
+ * No store (postgres before 0066 is applied) means nothing can have been
  * stored, so the run is a clean no-op, not a failure.
  */
 

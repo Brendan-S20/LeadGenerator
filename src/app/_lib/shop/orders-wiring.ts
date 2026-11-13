@@ -5,7 +5,7 @@ import { appCatalogStore } from "./catalog-wiring";
 
 /**
  * The settings and order stores for this process (issue #177). Null in
- * postgres mode until migration 0061 is approved and applied:
+ * postgres mode until migration 0066 is approved and applied:
  * `postgresSettingsStore` and `postgresOrderStore` are written and wait on
  * that, the same posture as the catalog (0056) and Connect (0055) stores.
  * Files mode gets one in-memory store per process, for local runs only; its

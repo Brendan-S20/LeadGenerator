@@ -13,7 +13,7 @@ import {
 
 /**
  * Issue #177: the settings and order stores in memory, the same rules the
- * Postgres adapter and 0061 hold. The tax choice has no default; an order is
+ * Postgres adapter and 0066 hold. The tax choice has no default; an order is
  * one row per session however many deliveries say so; stock lowers once.
  */
 

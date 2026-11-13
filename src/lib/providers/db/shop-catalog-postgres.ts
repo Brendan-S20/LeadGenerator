@@ -366,7 +366,7 @@ export function postgresCatalogStore(options: PostgresCatalogOptions = {}): Cata
       const tenant = await mustTenant(op, slug);
       // Compare and set per variant, so two orders landing together never
       // both subtract from the same read. The order store in postgres mode
-      // uses 0061's function instead, which does this inside one statement.
+      // uses 0066's function instead, which does this inside one statement.
       const Stock = z.object({ stock_count: z.number().int().nullable() });
       for (const { variantId, qty } of lines) {
         if (!isCatalogId(variantId) || !Number.isInteger(qty) || qty < 1) continue;

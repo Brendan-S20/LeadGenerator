@@ -25,19 +25,19 @@ import {
 } from "./shop-orders";
 
 /**
- * `ShopSettingsStore` and `ShopOrderStore` over migration 0061 (issue #177).
- * Service role: 0061 leaves no grant to anon or authenticated, so this
+ * `ShopSettingsStore` and `ShopOrderStore` over migration 0066 (issue #177).
+ * Service role: 0066 leaves no grant to anon or authenticated, so this
  * adapter is the only reader, and every tenant-keyed query is filtered by the
  * tenant id resolved from the slug (ADR-0017). The two webhook writes are
  * keyed by the connected account and the Stripe object the signed event
  * names; the tenant comes from the row they find, never from the request.
  *
- * Not wired while 0061 is unapplied (`src/app/_lib/shop/orders-wiring.ts`).
+ * Not wired while 0066 is unapplied (`src/app/_lib/shop/orders-wiring.ts`).
  *
  * Dedupe. An order is one row per Checkout Session (unique), and every applied
  * event id is recorded after the change it carries. A crash between the two
  * leaves the id unrecorded; Stripe's retry then finds the session already
- * recorded and changes nothing. Stock is lowered by 0061's function, which
+ * recorded and changes nothing. Stock is lowered by 0066's function, which
  * stamps `stock_applied_at` in the same statement.
  */
 
@@ -456,7 +456,7 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
     async shortenBuyerRetention(slug, purgeAfter) {
       const op = "shopOrders.shortenBuyerRetention";
       const tenant = await mustTenant(op, slug);
-      // 0061's trigger refuses a later date; this only asks for earlier ones.
+      // 0066's trigger refuses a later date; this only asks for earlier ones.
       const { data } = await exec(
         op,
         client.from(SHOP_ORDERS_TABLE).update({ buyer_purge_after: purgeAfter.toISOString() }).eq("tenant_id", tenant).gt("buyer_purge_after", purgeAfter.toISOString()).select("id"),

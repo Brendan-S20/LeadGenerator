@@ -7,7 +7,7 @@
  *   npm run shop:buyer-delete -- --slug <tenant> --order <uuid> [--order <uuid> ...]
  *
  * Runs against whatever DATA_BACKEND names. In postgres mode it needs
- * migration 0061 applied and the postgres order store wired; until then it
+ * migration 0066 applied and the postgres order store wired; until then it
  * reports no_store and changes nothing.
  */
 import { scrubNamedOrders } from "../src/app/_lib/shop/buyer-scrub";

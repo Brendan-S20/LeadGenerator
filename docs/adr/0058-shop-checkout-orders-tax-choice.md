@@ -1,15 +1,17 @@
 # ADR-0058: Shop checkout, orders, shipping, pickup and the per-shop Stripe Tax choice (Shop 4 of 8)
 
 - Status: **Proposed** 2026-11-11, pending Brendan on the PR (labels approval: billing, approval:
-  migration, approval: legal, approval: visual). Migration 0061 is NOT APPLIED. `SHOP_ENABLED` is
+  migration, approval: legal, approval: visual). Migration 0066 is NOT APPLIED. `SHOP_ENABLED` is
   unset (false). Stripe is test mode only.
 - Date: 2026-11-11
 - Related: issue #177 (Shop 4 of 8), parent #173, ADR-0051 (Connect, Standard-equivalent accounts,
   direct charges, no fee), ADR-0053 (catalog), ADR-0054 (storefront and cart), ADR-0031 (the
   platform webhook), INV-8 (the closed email union).
 - Numbering: 0058 is the next unused ADR number on origin/main at 5c87066 (0056 is the last; open PR
-  #189 claims 0057). Migration 0061 is the next free number after main's 0059 and open PR #189's
-  0060; 0057 and 0058 were reserved. Renumber at merge if another lands first.
+  #189 claims 0057). Migration 0066 (first drafted as 0061, renumbered 2026-11-13 at CustomerReady Product's
+  direction: 0062 and 0064 were applied in production while the PR was open, 0063 keeps its slot,
+  0065 is spoken for) is this PR's number; open PR #189 holds 0060. Renumber at merge if another
+  lands first.
 
 ## Context
 After #176 a buyer can fill a cart and nothing more. The business needs to be paid, needs an order
@@ -76,15 +78,15 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
    `salesCutPercent: 0`, `SHOP_ADDON_BILLED = false`. Charging it (a Stripe Price, the Checkout
    line, the plan copy and Terms) is #181.
 10. **Test mode only, nothing live.** The adapter refuses a live key, a live-mode session and a
-    session for another tenant; the webhook refuses a live-mode event; 0061 constrains
+    session for another tenant; the webhook refuses a live-mode event; 0066 constrains
     `livemode = false` and `cs_test_` session ids.
 
 ## Consequences
 - A test-mode order can run from storefront to cart to hosted Checkout on a connected test account,
-  be recorded with its lines, lower stock once, and show on /account, once 0055, 0056 and 0061 are
+  be recorded with its lines, lower stock once, and show on /account, once 0055, 0056 and 0066 are
   applied and the flag is on. Decision 8 on #173 (Grace's Stitchery held until a test order works)
   waits on that run, which is Brendan's.
-- With no store wired (postgres mode before 0061) the cart says checkout is not open, `/_checkout`
+- With no store wired (postgres mode before 0066) the cart says checkout is not open, `/_checkout`
   refuses, and the paid webhook answers 500 so Stripe retries until a store exists.
 - Delayed payment methods are not offered, so `checkout.session.async_payment_succeeded` is not
   handled; a session that completes unpaid is ignored and never becomes an order.
@@ -107,17 +109,17 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
 
 ## Not done here
 Charging $79 for the add-on (#181); custom order requests (#178); an /ops view of orders; the live
-test-mode run on a connected account; applying 0061; registering `checkout.session.completed` and
+test-mode run on a connected account; applying 0066; registering `checkout.session.completed` and
 `charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
 (ADR-0051's draft wording, pending legal).
 
 ## Addendum 2026-11-12: the compliance ruling and buyer-detail retention
 The rule-6 review (docs/03, "Ruling 2026-11-12 (issue #177, PR #193)") passed with conditions. The
-ones built here, before 0061 is applied:
+ones built here, before 0066 is applied:
 
 11. **Buyer details are kept for a bounded time (S1).** `shop_orders.buyer_purge_after` is the
     earliest of paid plus 365 days, 180 days after the order closes (fulfilled, picked up or
-    refunded), and 30 days after the business's plan ends. 0061's trigger sets it, moves it earlier
+    refunded), and 30 days after the business's plan ends. 0066's trigger sets it, moves it earlier
     when a close time lands, and refuses any later value. At that date `shop_scrub_order_buyer`
     nulls the buyer's name, email, address name and lines, city and postal code, and every line's
     personalization, and stamps `buyer_scrubbed_at`; nothing may unscrub a row. The state and

@@ -1,6 +1,6 @@
 /**
  * The shop's checkout settings and orders per tenant (issue #177, Shop 4 of
- * 8, migration 0061). Two stores over four tables:
+ * 8, migration 0066). Two stores over four tables:
  *
  *   shop_settings      one row per tenant: the Stripe Tax choice (on or off,
  *                      or not yet made), who made it and when; up to two
@@ -26,7 +26,7 @@
  *
  * Stock. A paid order lowers a tracked variant's stock exactly once
  * (`applyStock`), floored at zero; a repeated webhook finds it applied and
- * changes nothing. The limits below are kept in step with 0061 by
+ * changes nothing. The limits below are kept in step with 0066 by
  * shop-orders-migration.test.ts.
  *
  * Retention (compliance ruling 2026-11-12, issue #177, S1 to S3). Every
@@ -71,9 +71,9 @@ export const SHOP_SETTINGS_TABLE = "shop_settings";
 export const SHOP_ORDERS_TABLE = "shop_orders";
 export const SHOP_ORDER_LINES_TABLE = "shop_order_lines";
 export const SHOP_ORDER_EVENTS_TABLE = "shop_order_events";
-/** The Postgres function that lowers stock for one order once (0061). */
+/** The Postgres function that lowers stock for one order once (0066). */
 export const SHOP_APPLY_ORDER_STOCK_RPC = "shop_apply_order_stock";
-/** The Postgres function that removes one order's buyer details once (0061, ruling 2026-11-12 S1). */
+/** The Postgres function that removes one order's buyer details once (0066, ruling 2026-11-12 S1). */
 export const SHOP_SCRUB_ORDER_BUYER_RPC = "shop_scrub_order_buyer";
 
 export const ORDER_LIMITS = Object.freeze({
@@ -347,7 +347,7 @@ export function memorySettingsStore(): ShopSettingsStore {
 /**
  * The in-memory order store: files mode and tests. `catalog` is the store
  * whose stock `applyStock` lowers; the Postgres adapter does the same inside
- * one function (0061's `shop_apply_order_stock`).
+ * one function (0066's `shop_apply_order_stock`).
  */
 export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string }): ShopOrderStore {
   const orders = new Map<string, Order>();

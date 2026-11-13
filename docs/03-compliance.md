@@ -14,7 +14,7 @@ Any agent or human proposing code that violates an invariant below must stop and
 
 ## Ruling 2026-11-12 (issue #177, PR #193): shop checkout, orders and buyer PII
 
-**Verdict:** PASS WITH CONDITIONS. PR #193 may merge as a dark build. Migration 0061 may not be applied until S1 to S4 hold, and `SHOP_ENABLED` and `SHOP_ORDER_EMAIL_APPROVED` may not flip until the conditions named for each hold.
+**Verdict:** PASS WITH CONDITIONS. PR #193 may merge as a dark build. Migration 0066 may not be applied until S1 to S4 hold, and `SHOP_ENABLED` and `SHOP_ORDER_EMAIL_APPROVED` may not flip until the conditions named for each hold.
 
 **Reviewed.** I read the working tree at 255dd4f (branch merged with main d383e21) against INV-1, INV-6, INV-8, INV-10 (E5) and ll1 Part 2 LF1 to LF10, plus ADR-0051, ADR-0058 and every file the gate named. I ran nothing and edited nothing.
 
@@ -26,10 +26,10 @@ Any agent or human proposing code that violates an invariant below must stop and
 
 **Findings, most severe first**
 
-- **F1 (INV-10 E5 and ll1 retention pattern; Privacy "How long we keep it"). `supabase/migrations/0061_shop_orders.sql:133-142` and `:185`; `src/lib/providers/db/shop-orders.ts` has no delete or scrub method.**
+- **F1 (INV-10 E5 and ll1 retention pattern; Privacy "How long we keep it"). `supabase/migrations/0066_shop_orders.sql:133-142` and `:185`; `src/lib/providers/db/shop-orders.ts` has no delete or scrub method.**
   - Effect: a buyer's name, email and home address, and personalization text such as a child's name on a monogram, stay in our database forever. That includes after the business leaves, as long as the tenant row exists.
   - Our Privacy page cannot state a retention period for this data. A breach would expose every buyer the platform has ever had.
-  - Fix: S1 to S4, landed in 0061 itself before it is applied. It has never been applied, so editing it in place is allowed.
+  - Fix: S1 to S4, landed in 0066 itself before it is applied. It has never been applied, so editing it in place is allowed.
 - **F2 (LF1 and LF8, CalOPPA as already ruled). `src/app/_lib/shop/storefront.ts:418-434`; `src/app/_lib/leads/notice-page.ts` (serves only while a lead form is live); `docs/legal/privacy.md:137-153`.**
   - Effect: a buyer pays on a tenant site that links no notice saying who keeps their details or for how long. Neither our Privacy page nor any tenant notice mentions store buyers.
   - Fix: S5 and S6.
@@ -72,7 +72,7 @@ Any agent or human proposing code that violates an invariant below must stop and
     - 30 days after the business's plan ends.
   - At that date the scrub nulls `buyer_name`, `buyer_email`, `address_name`, `address_line1`, `address_line2`, `address_city`, `address_postal_code` and every line's `personalization`, and stamps `buyer_scrubbed_at`.
   - It keeps `address_state`, `address_country`, the amounts, status, times, product names, option labels, the pickup instructions (the business's own words) and the `cs_`, `pi_` and `acct_` ids. These are the owner's bookkeeping, and state totals feed the owner's own sales-tax nexus record.
-- **S2.** The columns and a trigger that can only move `buyer_purge_after` earlier are in 0061 before it is applied. A daily scrub cron behind `CRON_SECRET` runs whatever `SHOP_ENABLED` says. A failed run, or any row more than 7 days past `buyer_purge_after`, reaches the operator through `ops_alert` with counts only, as E5 requires.
+- **S2.** The columns and a trigger that can only move `buyer_purge_after` earlier are in 0066 before it is applied. A daily scrub cron behind `CRON_SECRET` runs whatever `SHOP_ENABLED` says. A failed run, or any row more than 7 days past `buyer_purge_after`, reaches the operator through `ops_alert` with counts only, as E5 requires.
 - **S3.** The path that ends a plan, and the path that ends the store add-on once #181 bills it, sets `buyer_purge_after` to the earlier of its current value and the end date plus 30 days. A test proves a canceled tenant's order is scrubbed by then.
 - **S4.** A buyer's deletion request reaching us or the owner is carried out by a CLI that runs the same scrub on named orders, journaled with counts only, before `SHOP_ENABLED` flips. An owner-side "remove buyer details" control on the order page exists before `CONNECT_LIVE_ALLOWED` is true.
 - **S5.** Before `SHOP_ENABLED` is true on any deployment where someone other than Brendan or The North can reach a tenant's checkout, `docs/legal/privacy.md` must carry:
@@ -122,7 +122,7 @@ For Brendan:
 - whether store orders join the INV-27 owner export;
 - the Grace's Stitchery test run under S5's carve-out.
 
-**Status 2026-11-12, applied on PR #193 after the ruling (platform-engineer, recorded for the officer's re-check).** In the working tree: S1 and S2 (0061 gains `buyer_purge_after` with the earlier-only trigger, `buyer_scrubbed_at`, and `shop_scrub_order_buyer`; the daily cron `/api/cron/shop-buyer-scrub` behind `CRON_SECRET`, run whatever the flag says, answers 500 on a failed run or a row more than 7 days past its date, which `withCronAlert` turns into the counts-only production_error ops alert); S3's plan-end shortening through the same ended-plan read the lead purge uses, with a test (the add-on's own end waits on #181); S4's CLI `npm run shop:buyer-delete` (the owner-side control waits, before `CONNECT_LIVE_ALLOWED`); S9's two lines, the outbox withholding and the union count below (the gate stays false; the words await the officer's character check); S10's three lines and the thank-you pin; S11 in full. Open: S5, S6 and S7 (legal), S8 (Brendan, in writing).
+**Status 2026-11-12, applied on PR #193 after the ruling (platform-engineer, recorded for the officer's re-check).** In the working tree: S1 and S2 (0066 gains `buyer_purge_after` with the earlier-only trigger, `buyer_scrubbed_at`, and `shop_scrub_order_buyer`; the daily cron `/api/cron/shop-buyer-scrub` behind `CRON_SECRET`, run whatever the flag says, answers 500 on a failed run or a row more than 7 days past its date, which `withCronAlert` turns into the counts-only production_error ops alert); S3's plan-end shortening through the same ended-plan read the lead purge uses, with a test (the add-on's own end waits on #181); S4's CLI `npm run shop:buyer-delete` (the owner-side control waits, before `CONNECT_LIVE_ALLOWED`); S9's two lines, the outbox withholding and the union count below (the gate stays false; the words await the officer's character check); S10's three lines and the thank-you pin; S11 in full. Open: S5, S6 and S7 (legal), S8 (Brendan, in writing). The migration the ruling names as 0061 was renumbered to 0066 on 2026-11-13 at CustomerReady Product's direction (0062 and 0064 applied in production meanwhile); the file is unchanged otherwise and the numbers above read 0066 for that reason.
 
 ## Ruling 2026-10-01 (sprint mm2): landing v6 build
 

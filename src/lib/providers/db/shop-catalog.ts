@@ -310,7 +310,7 @@ export interface CatalogStore {
    * Issue #177: lower tracked stock for a paid order, floored at zero. A
    * variant whose stock is not tracked, or that is not this tenant's, is left
    * alone. Called once per order by the order store (`applyStock`); the
-   * Postgres order store does the same inside 0061's function instead.
+   * Postgres order store does the same inside 0066's function instead.
    */
   lowerStock(tenantSlug: string, lines: readonly { readonly variantId: string; readonly qty: number }[]): Promise<void>;
 }

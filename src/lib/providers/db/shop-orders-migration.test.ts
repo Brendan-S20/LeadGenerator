@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ORDER_LIMITS, SHOP_APPLY_ORDER_STOCK_RPC, SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, SHOP_SCRUB_ORDER_BUYER_RPC, SHOP_SETTINGS_TABLE } from "./shop-orders";
 
 /**
- * Migration 0061 (issue #177) checked as a file, without a database: the
+ * Migration 0066 (issue #177) checked as a file, without a database: the
  * tables and columns the Postgres adapter reads, the limits the store
  * enforces, the tenant-scoped access, the stock function, and the DOWN
  * block. The database proof is scripts/shop-orders-scratch-proof.sh (psql on
@@ -12,7 +12,7 @@ import { ORDER_LIMITS, SHOP_APPLY_ORDER_STOCK_RPC, SHOP_ORDERS_TABLE, SHOP_ORDER
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
-const SQL = readFileSync(join(DIR, "0061_shop_orders.sql"), "utf8");
+const SQL = readFileSync(join(DIR, "0066_shop_orders.sql"), "utf8");
 const CODE = SQL.split("\n")
   .map((line) => line.replace(/--.*$/, ""))
   .join("\n");
@@ -25,11 +25,12 @@ function table(name: string): string {
   return CODE.slice(start, CODE.indexOf("\n);", start));
 }
 
-describe("0061_shop_orders.sql", () => {
-  it("is the only 0061, says it is not applied, names the issue, and takes the next free number after 0059 and open PRs' 0060", () => {
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0061_"))).toEqual(["0061_shop_orders.sql"]);
-    expect(readdirSync(DIR).filter((f) => f.startsWith("0060_"))).toEqual([]);
-    expect(SQL).toMatch(/^-- 0061: /);
+describe("0066_shop_orders.sql", () => {
+  it("is the only 0066 (renumbered from 0061 on 2026-11-13: 0062 and 0064 are applied in production, 0063 keeps its slot), says it is not applied, and names the issue", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0066_"))).toEqual(["0066_shop_orders.sql"]);
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0061_"))).toEqual([]);
+    expect(SQL).toMatch(/Renumbered to 0066 on 2026-11-13/);
+    expect(SQL).toMatch(/^-- 0066: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #177/);
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);

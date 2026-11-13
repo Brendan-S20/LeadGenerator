@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Migration 0061 (issue #177) on a throwaway local Postgres 16 cluster, with
+# Migration 0066 (issue #177) on a throwaway local Postgres 16 cluster, with
 # psql only. Never a hosted database: the cluster is made here in a temp
 # directory on a Unix socket with no TCP listener, and deleted at exit.
 #
 # What it proves:
-#   1. 0001 to 0059 apply, then 0061 applies on top.
+#   1. 0001 to 0064 apply, then 0066 applies on top.
 #   2. Tenant isolation on every new table: anon and authenticated are refused
 #      outright, and even with a grant added inside a rolled-back transaction,
 #      RLS shows an owner only their own tenant's rows; the stock function is
@@ -21,7 +21,7 @@
 #      plus 365 days, drops to 180 days after a close, only moves earlier, and
 #      shop_scrub_order_buyer removes exactly the buyer fields once.
 #   6. The DOWN block, extracted from the file, restores the schema exactly
-#      (pg_dump --schema-only before 0061 and after DOWN are identical).
+#      (pg_dump --schema-only before 0066 and after DOWN are identical).
 #
 #   bash scripts/shop-orders-scratch-proof.sh
 #
@@ -80,16 +80,16 @@ SQL
 
 for f in "$MIG"/[0-9][0-9][0-9][0-9]_*.sql; do
   name="$(basename "$f")"
-  [ "$name" \< "0061_" ] || continue
+  [ "$name" \< "0066_" ] || continue
   "${PSQL[@]}" "${DB[@]}" -f "$f" >/dev/null
 done
-echo "applied every migration before 0061"
+echo "applied every migration before 0066 (0001 to 0064)"
 
 dump() { as_pg "$PGBIN/pg_dump" -h "$SOCK" -p "$PORT" -U postgres --schema-only --no-owner scratch_orders | grep -Ev '^\\(un)?restrict '; }
 dump > "$WORK/before.sql"
 
-"${PSQL[@]}" "${DB[@]}" -f "$MIG/0061_shop_orders.sql" >/dev/null
-echo "applied 0061"
+"${PSQL[@]}" "${DB[@]}" -f "$MIG/0066_shop_orders.sql" >/dev/null
+echo "applied 0066"
 
 fails=0
 pass() { echo "PASS  $1"; }
@@ -292,7 +292,7 @@ SQL
 done
 
 # DOWN, from the file itself.
-sed -n '/^-- DOWN (by hand)/,$ s/^--   //p' "$MIG/0061_shop_orders.sql" > "$WORK/down.sql"
+sed -n '/^-- DOWN (by hand)/,$ s/^--   //p' "$MIG/0066_shop_orders.sql" > "$WORK/down.sql"
 echo "down script:"
 sed 's/^/  /' "$WORK/down.sql"
 "${PSQL[@]}" "${DB[@]}" -f "$WORK/down.sql" >/dev/null
@@ -303,7 +303,7 @@ else
   fail "DOWN left a schema difference"
   diff "$WORK/before.sql" "$WORK/after.sql" | head -40
 fi
-"${PSQL[@]}" "${DB[@]}" -f "$MIG/0061_shop_orders.sql" >/dev/null && pass "0061 re-applies after DOWN"
+"${PSQL[@]}" "${DB[@]}" -f "$MIG/0066_shop_orders.sql" >/dev/null && pass "0066 re-applies after DOWN"
 
 echo
 if [ "$fails" -eq 0 ]; then echo "ALL PASS"; else echo "$fails FAILED"; exit 1; fi

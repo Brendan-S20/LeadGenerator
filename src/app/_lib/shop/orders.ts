@@ -139,7 +139,7 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
   };
   const ours = decoded.lines.reduce((n, l) => n + l.totalCents, 0);
   if (ours !== s.subtotalCents || s.totalCents !== s.subtotalCents + s.shippingCents + s.taxCents) {
-    // Stripe's arithmetic must hold on what we store (0061 checks it) and the
+    // Stripe's arithmetic must hold on what we store (0066 checks it) and the
     // lines must be what was paid for. A session that disagrees was not made
     // by our checkout as it stands; it is not recorded here. Logged by id only.
     deps.log(`[shop] order.paid amounts disagree with the lines for ${slug} (session ${s.sessionId.slice(0, 12)})`);
