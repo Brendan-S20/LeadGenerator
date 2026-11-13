@@ -119,16 +119,21 @@ export async function syncReviews(connection: GbpConnection, deps: SyncDeps): Pr
   const live = await deps.store.liveConnectionForLocation(connection.ref.locationId);
   if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
   if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
-  await deps.store.replaceReviews(
+  // Then the store checks both again inside the write itself (one database
+  // transaction in postgres, 0062): the condition on PR #161.
+  const outcome = await deps.store.cacheReviews(
     connection.id,
+    now,
     page.reviews.map((r) => ({ ...r, connectionId: connection.id, fetchedAt: now })),
+    {
+      newReviewUri: location.newReviewUri ?? null,
+      mapsUri: location.mapsUri ?? null,
+      averageRating: page.averageRating ?? null,
+      totalReviewCount: page.totalReviewCount ?? null,
+    },
   );
-  await deps.store.markSynced(connection.id, now, {
-    newReviewUri: location.newReviewUri ?? null,
-    mapsUri: location.mapsUri ?? null,
-    averageRating: page.averageRating ?? null,
-    totalReviewCount: page.totalReviewCount ?? null,
-  });
+  if (outcome === "no_consent") return { status: "refused", reason: "no_consent" };
+  if (outcome !== "cached") return { status: "refused", reason: "revoked" };
   return { status: "synced", count: page.reviews.length };
 }
 

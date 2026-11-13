@@ -16,10 +16,12 @@ import type { GbpGrantClass } from "./consent";
  * that account was accepted and checked. 0051 makes `refresh_token_enc` null
  * on every row, and this store refuses a row that carries one.
  *
- * Only the in-memory implementation exists. The postgres adapter lands with
- * 0046 once Brendan approves and applies it, and the compliance officer
- * re-reviews it before it merges (condition 10 on PR #147). Until then nothing
- * selects a backend for this store, and `GBP_ENABLED` is false.
+ * Two implementations: the in-memory one here, for tests and the race
+ * checks in `sync.test.ts`, and the postgres one in `store-postgres.ts` over
+ * 0046, 0051 and 0062, which `wiring.ts` selects in postgres mode. Both hold
+ * the same rules; the postgres one holds the cache guard inside one database
+ * transaction (0062, the condition carried from PR #161). `GBP_ENABLED` is
+ * false: every entry point refuses before it reaches a store.
  */
 
 export interface GbpConnection {
@@ -42,6 +44,9 @@ export interface GbpConnection {
   readonly averageRating: number | null;
   readonly totalReviewCount: number | null;
 }
+
+/** What `cacheReviews` answered. Only `cached` wrote anything. */
+export type CacheReviewsOutcome = "cached" | "revoked" | "no_consent" | "not_found";
 
 /** What a review sync records on the connection. Every field is Business Profile Content. */
 export interface GbpSyncSnapshot {
@@ -151,6 +156,14 @@ export interface GbpStore {
   /** The live connection for a Google location, whichever tenant holds it. 0046: at most one. */
   liveConnectionForLocation(locationId: string): Promise<GbpConnection | null>;
   markSynced(connectionId: string, at: Date, snapshot: GbpSyncSnapshot): Promise<void>;
+  /**
+   * The review sync's one write: replaces the cached reviews and writes the
+   * snapshot, dated `at`, only for a live connection whose tenant holds a
+   * live `site_reviews` grant, checked in the same step as the write (the
+   * condition on PR #161: a disconnect landing mid-fetch leaves nothing
+   * cached). Nothing is written on a refusal.
+   */
+  cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot): Promise<CacheReviewsOutcome>;
   /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
   grant(row: Omit<ConsentGrant, "id" | "revokedAt">): Promise<ConsentGrant>;
@@ -269,8 +282,21 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       if (connections.get(id)?.revokedAt) return;
       update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
     },
+    async cacheReviews(id, at, rows, snapshot) {
+      // The same guard the postgres function holds under its row lock, in one
+      // synchronous step here: nothing is written unless every check passes.
+      const row = connections.get(id);
+      if (!row) return "not_found";
+      if (row.revokedAt) return "revoked";
+      if (!grants.some((g) => g.tenantSlug === row.tenantSlug && g.class === "site_reviews" && !g.revokedAt)) return "no_consent";
+      cache.set(id, [...rows]);
+      update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
+      return "cached";
+    },
     async revokeConnection(id, at) {
-      update(id, { revokedAt: at, ...NO_SNAPSHOT });
+      const row = connections.get(id);
+      // The first revoke time stands on a repeat, as 0062's function keeps it.
+      update(id, { revokedAt: row?.revokedAt ?? at, ...NO_SNAPSHOT });
       cache.delete(id);
     },
     async grant(row) {
