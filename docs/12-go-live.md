@@ -137,7 +137,7 @@ Create yourself as the admin user, for example `brendan@customerready.app`.
 | MX | `@` | `smtp.google.com`, priority `1` | Mail to the domain lands in Workspace |
 | TXT | `@` | `v=spf1 include:_spf.google.com ~all` | SPF: Google may send for the domain |
 | TXT | `google._domainkey` | `v=DKIM1; k=rsa; p=...` (from Google) | DKIM signature key |
-| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:brendan@customerready.app` | DMARC, report-only to start |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:support@customerready.app` | DMARC, report-only to start |
 
 DKIM: Admin console, Apps, Google Workspace, Gmail, Authenticate email, Generate new record (2048
 bit). Add the TXT record, wait for DNS, then press Start authentication. After two weeks of clean
@@ -150,17 +150,18 @@ do not move any mail. The return-path (the bounce, or MAIL FROM, address) is the
 Google SPF record on `@` above stays exactly as it is. From stays `hello@customerready.app` on the
 root domain, and DKIM signs for `customerready.app`, which is what DMARC aligns on.
 
-They were created in Vercel DNS on Nov 11, 2026 at 8:51 PM ET (recorded by CustomerReady Product on
-issue #83). Confirming them against the Resend dashboard is part of the Resend dashboard card, not
-this doc. Where a value below reads "from Resend", copy it from the Resend dashboard's domain page;
-it is not written here.
+The three Resend rows, `resend._domainkey`, `send` and `rsend`, were created in Vercel DNS on Nov 11,
+2026 at 8:51 PM ET. `_dmarc` is older: it dates from Oct 27, 2026 at 6:39 PM ET (recorded by
+CustomerReady Product on issue #83). Confirming them against the Resend dashboard is part of the
+Resend dashboard card, not this doc. Where a value below reads "from Resend", copy it from the
+Resend dashboard's domain page; it is not written here.
 
 | Type | Name | Value | Purpose |
 |---|---|---|---|
 | CNAME | `send` | `send.forge.rmta.net` | Return-path `send.customerready.app`: its MX and SPF resolve through this target, so bounces come back to Resend |
-| CNAME | `rsend` | (from Resend) | Resend's SPF for the sending path, resolving to `include:amazonses.com` |
+| CNAME | `rsend` | `rsend.forge.rmta.net` | Resend's SPF for the sending path, resolving to `include:amazonses.com` |
 | TXT | `resend._domainkey` | `p=...` (from Resend) | Resend's DKIM signature key for `customerready.app` |
-| TXT | `_dmarc` | `v=DMARC1; p=none; ...` | DMARC, report-only. The same single record as the Google table: one `_dmarc` per domain covers both senders, so do not add a second |
+| TXT | `_dmarc` | `v=DMARC1; p=none; rua=mailto:support@customerready.app` | DMARC, report-only. The same single record as the Google table: one `_dmarc` per domain covers both senders, so do not add a second |
 
 Open and click tracking stay off on this domain in the Resend dashboard (the adapter sends no
 tracking field either). The key is send-only and scoped to `customerready.app`. Both are the
