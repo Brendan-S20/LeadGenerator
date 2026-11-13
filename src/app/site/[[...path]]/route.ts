@@ -6,7 +6,7 @@ import { requestSite } from "@/app/_lib/sites/generate";
 import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_lib/sites/pages";
 import { defaultEligibilityDeps, surfaceOf } from "@/app/_lib/leads/eligibility";
 import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
-import { SHOP_FORM_CSP, TENANT_SITE_CSP } from "../csp";
+import { SHOP_CHECKOUT_CSP, SHOP_FORM_CSP, TENANT_SITE_CSP } from "../csp";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
@@ -30,6 +30,7 @@ import { serveWithOwnerGallery } from "@/app/_lib/owner-gallery/serve";
 import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-service/landing";
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
+import { CANCELED_PATH, THANKS_PATH } from "@/app/_lib/shop/checkout";
 import { serveShopPage, serveWithShop, shopSitemapPathsFor } from "@/app/_lib/shop/storefront-serve";
 import { blogSitemapPaths, serveBlogPage, serveWithBlog } from "@/app/_lib/blog/serve";
 import { serveCustomOrderPage, serveWithCustomOrderLink } from "@/app/_lib/shop/custom-order-serve";
@@ -351,11 +352,13 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
  * when the path is not a shop path or the shop does not serve for this tenant
  * (SHOP_ENABLED off, no catalog store, no visible product), so the caller
  * carries on exactly as before. The CSP keeps `script-src 'none'` on every
- * answer; only a page with a cart form gets `form-action 'self'`. The cart
- * page is never indexable. `indexable` undefined is the preview branch, whose
- * home already carries the preview's robots meta. On the published branch
- * (issue #41) `indexable` is the site's approval, `decorate` adds the
- * outreach or prospect notice, and `origin` is the canonical origin.
+ * answer; only a page with a cart form gets `form-action 'self'`, and only
+ * the cart page with checkout open adds Stripe's checkout origin (#177). The
+ * cart, thank-you and canceled pages are never indexable. `indexable`
+ * undefined is the preview branch, whose home already carries the preview's
+ * robots meta. On the published branch (issue #41) `indexable` is the site's
+ * approval, `decorate` adds the outreach or prospect notice, and `origin` is
+ * the canonical origin.
  */
 async function shopPageResponse(
   req: NextRequest,
@@ -381,15 +384,17 @@ async function shopPageResponse(
   const shop = await serveShopPage(slug, activePath, home, {
     cookie: req.cookies.get(CART_COOKIE)?.value ?? null,
     notice: req.nextUrl.searchParams.get("cart"),
+    session: req.nextUrl.searchParams.get("session"),
   });
   if (shop === null) return undefined;
   if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
   const html = await serveWithOfferBanner(await serveWithBlog(await serveWithCustomOrderLink(withTermsLink(decorate(shop.html), slug), slug), slug), slug);
-  const policy = { csp: shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
+  // Issue #177: the cart page with checkout open may send its form to Stripe's origin and nowhere else.
+  const policy = { csp: shop.checkout ? SHOP_CHECKOUT_CSP : shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
   if (indexable === undefined) return htmlResponse(html, 200, policy);
-  // Issue #41: the per-site approval decides, and the cart is never indexed.
-  const index = indexable && activePath !== CART_PAGE_PATH;
+  // Issue #41: the per-site approval decides, and the cart, thank-you and canceled pages are never indexed (#177).
+  const index = indexable && activePath !== CART_PAGE_PATH && activePath !== THANKS_PATH && activePath !== CANCELED_PATH;
   const canonicalized = origin === undefined ? html : withCanonical(html, index, origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, index), 200, policy, index);
 }

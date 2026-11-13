@@ -1,9 +1,17 @@
 import { loadProspect } from "@/app/_lib/sites/store";
+import type { GoodsCheckoutProvider } from "@/lib/providers/billing/stripe-goods-checkout";
 import type { Catalog, CatalogStore } from "@/lib/providers/db/shop-catalog";
+import { CHECKOUT_SESSION_ID, type Order, type ShopOrderStore, type ShopSettingsStore } from "@/lib/providers/db/shop-orders";
+import type { ConnectStore } from "@/lib/providers/db/stripe-connect";
 import { cartSecret, cartView, decodeCart } from "./cart";
+import { secureRequest } from "./cart-post";
 import { appCatalogStore } from "./catalog-wiring";
 import { shopEnabled } from "./flag";
+import { appGoodsCheckoutProvider, appOrderStore, appSettingsStore } from "./orders-wiring";
+import { checkoutReadiness, type CheckoutOffer } from "./settings";
+import { appConnectStore } from "./wiring";
 import {
+  canceledPage,
   canonicalOrigin,
   cartPage,
   categoryPage,
@@ -14,6 +22,7 @@ import {
   shopRouteOf,
   shopSitemapPaths,
   tenantSitemapXml,
+  thanksPage,
   visibleProducts,
   withFeaturedProducts,
   withShopNavLink,
@@ -33,11 +42,39 @@ import {
  * preview share token in the middleware, or the published host's SQL rule.
  */
 
+/**
+ * Issue #177: what the cart page and `/_checkout` need beyond the catalog.
+ * Absent (a test's deps, or files mode before the stores exist), checkout is
+ * closed and the cart says so.
+ */
+export interface CheckoutDeps {
+  readonly settings: ShopSettingsStore | null;
+  readonly connect: ConnectStore | null;
+  readonly orders: ShopOrderStore | null;
+  readonly provider: GoodsCheckoutProvider;
+  /** The tenant's own origin for Stripe's return URLs: the request's scheme and host. */
+  originFor(req: Request, host: string): string;
+  /** A fresh idempotency key part per attempt. */
+  newKey(): string;
+}
+
 export interface StorefrontDeps {
   readonly enabled: boolean;
   readonly store: CatalogStore | null;
   readonly secret: string | null;
+  readonly checkout?: CheckoutDeps;
   business(slug: string): Promise<string | null>;
+}
+
+export function defaultCheckoutDeps(): CheckoutDeps {
+  return {
+    settings: appSettingsStore(),
+    connect: appConnectStore(),
+    orders: appOrderStore(),
+    provider: appGoodsCheckoutProvider(),
+    originFor: (req, host) => `${secureRequest(req) ? "https" : "http"}://${host}`,
+    newKey: () => globalThis.crypto.randomUUID(),
+  };
 }
 
 export function defaultStorefrontDeps(): StorefrontDeps {
@@ -45,6 +82,7 @@ export function defaultStorefrontDeps(): StorefrontDeps {
     enabled: shopEnabled(),
     store: appCatalogStore(),
     secret: cartSecret(),
+    checkout: defaultCheckoutDeps(),
     business: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
   };
 }
@@ -66,7 +104,7 @@ async function liveCatalog(slug: string, deps: StorefrontDeps): Promise<Catalog 
 }
 
 export type ShopServe =
-  | { readonly kind: "page"; readonly html: string; readonly form: boolean }
+  | { readonly kind: "page"; readonly html: string; readonly form: boolean; readonly checkout: boolean }
   | { readonly kind: "not_found" }
   | { readonly kind: "error" };
 
@@ -79,7 +117,7 @@ export async function serveShopPage(
   slug: string,
   path: string,
   home: string,
-  request: { readonly cookie: string | null | undefined; readonly notice: string | null },
+  request: { readonly cookie: string | null | undefined; readonly notice: string | null; readonly session?: string | null },
   deps: StorefrontDeps = storefrontDeps(),
 ): Promise<ShopServe | null> {
   const route = shopRouteOf(path);
@@ -108,13 +146,46 @@ export async function serveShopPage(
     case "product":
       page = productPage(input, route.id);
       break;
-    case "cart":
-      page = cartPage(input, cartView(cart, catalog));
+    case "cart": {
+      let offer: CheckoutOffer | null = null;
+      try {
+        offer = await checkoutOffer(slug, deps);
+      } catch {
+        return { kind: "error" };
+      }
+      page = cartPage(input, cartView(cart, catalog), offer);
+      break;
+    }
+    case "thanks": {
+      let order: Order | null = null;
+      try {
+        order = await recordedOrder(slug, request.session ?? null, deps);
+      } catch {
+        return { kind: "error" };
+      }
+      page = thanksPage(input, order);
+      break;
+    }
+    case "canceled":
+      page = canceledPage(input);
       break;
   }
   if (page === null) return { kind: "not_found" };
   const html = shopDocument(home, page);
-  return html === null ? { kind: "not_found" } : { kind: "page", html, form: page.form };
+  return html === null ? { kind: "not_found" } : { kind: "page", html, form: page.form, checkout: page.checkout === true };
+}
+
+/** The checkout offer for the cart page, or null while checkout is closed for this tenant. */
+async function checkoutOffer(slug: string, deps: StorefrontDeps): Promise<CheckoutOffer | null> {
+  if (!deps.checkout) return null;
+  const readiness = await checkoutReadiness(slug, { settings: deps.checkout.settings, connect: deps.checkout.connect, enabled: deps.enabled });
+  return readiness.open ? readiness.offer : null;
+}
+
+/** The order the thank-you page shows, by the session id Stripe put in the return URL, this tenant's only. */
+async function recordedOrder(slug: string, session: string | null, deps: StorefrontDeps): Promise<Order | null> {
+  if (!deps.checkout?.orders || session === null || !CHECKOUT_SESSION_ID.test(session)) return null;
+  return deps.checkout.orders.bySession(slug, session);
 }
 
 /**

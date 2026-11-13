@@ -361,6 +361,30 @@ export function postgresCatalogStore(options: PostgresCatalogOptions = {}): Cata
       await reorder(op, SHOP_CATEGORIES_TABLE, tenant, rest.map((c) => c.id), rest.map((c) => c.id));
     },
 
+    async lowerStock(slug, lines) {
+      const op = "shopCatalog.lowerStock";
+      const tenant = await mustTenant(op, slug);
+      // Compare and set per variant, so two orders landing together never
+      // both subtract from the same read. The order store in postgres mode
+      // uses 0066's function instead, which does this inside one statement.
+      const Stock = z.object({ stock_count: z.number().int().nullable() });
+      for (const { variantId, qty } of lines) {
+        if (!isCatalogId(variantId) || !Number.isInteger(qty) || qty < 1) continue;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { data } = await exec(op, client.from(SHOP_PRODUCT_VARIANTS_TABLE).select("stock_count").eq("tenant_id", tenant).eq("id", variantId).maybeSingle());
+          if (data === null || data === undefined) break;
+          const current = parse(op, Stock, data).stock_count;
+          if (current === null) break;
+          const next = Math.max(0, current - qty);
+          const { data: updated } = await exec(
+            op,
+            client.from(SHOP_PRODUCT_VARIANTS_TABLE).update({ stock_count: next, updated_at: new Date().toISOString() }).eq("tenant_id", tenant).eq("id", variantId).eq("stock_count", current).select("id"),
+          );
+          if (changed(updated)) break;
+        }
+      }
+    },
+
     async summary() {
       const op = "shopCatalog.summary";
       const Row = z.object({ hidden: z.boolean(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) });

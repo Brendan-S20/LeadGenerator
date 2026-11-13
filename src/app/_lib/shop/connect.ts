@@ -1,4 +1,4 @@
-import type { ConnectEvent } from "@/lib/providers/billing/stripe-connect-webhook";
+import type { AccountEvent } from "@/lib/providers/billing/stripe-connect-webhook";
 import type { StripeConnectProvider } from "@/lib/providers/billing/stripe-connect";
 import { connectStatusOf, type ApplyOutcome, type ConnectStore } from "@/lib/providers/db/stripe-connect";
 import { shopEnabled } from "./flag";
@@ -76,7 +76,7 @@ export async function refreshOnReturn(tenantSlug: string, deps: Omit<ConnectDeps
  * shop is on; with it off no account can have been made, so there is nothing
  * to update.
  */
-export async function handleConnectEvent(event: ConnectEvent, deps: { readonly store: ConnectStore; readonly enabled?: boolean }): Promise<ApplyOutcome | "disabled"> {
+export async function handleConnectEvent(event: AccountEvent, deps: { readonly store: ConnectStore; readonly enabled?: boolean }): Promise<ApplyOutcome | "disabled"> {
   if (event.type === "account.disconnected") return deps.store.applyDisconnect(event.eventId, event.accountId, event.occurredAt);
   if (!(deps.enabled ?? shopEnabled())) return "disabled";
   return deps.store.applyEvent(event.eventId, event.snapshot, event.occurredAt);

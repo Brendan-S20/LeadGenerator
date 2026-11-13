@@ -21,7 +21,7 @@
  * Navigation is not governed here: links, `tel:`, `sms:`, `mailto:`, the
  * canonical link and the pending page's meta refresh all keep working.
  */
-function tenantSiteCsp(formAction: "'none'" | "'self'"): string {
+function tenantSiteCsp(formAction: "'none'" | "'self'" | "'self' https://checkout.stripe.com"): string {
   return [
     "default-src 'none'",
     "script-src 'none'",
@@ -63,3 +63,15 @@ export const OPS_SITE_CSP = `sandbox; ${TENANT_SITE_CSP}`;
  * redirect to Stripe is #177; nothing here may post off the tenant's origin.
  */
 export const SHOP_FORM_CSP = tenantSiteCsp("'self'");
+
+/**
+ * Issue #177: the cart page while checkout is open. Its checkout form posts
+ * to `/_checkout` on the tenant's own origin, which answers with a 303 to
+ * Stripe's hosted page; browsers check `form-action` on that redirect too, so
+ * `https://checkout.stripe.com` is named beside `'self'`. This is the only
+ * tenant answer that may send a form anywhere off the tenant's origin, and
+ * only to that one origin. `script-src 'none'` stays: the redirect is the
+ * server's, not a script's. Every other shop page keeps `SHOP_FORM_CSP` or
+ * `TENANT_SITE_CSP`.
+ */
+export const SHOP_CHECKOUT_CSP = tenantSiteCsp("'self' https://checkout.stripe.com");

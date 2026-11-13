@@ -162,6 +162,13 @@ function isCartPath(pathname: string): boolean {
   return pathname === CART_POST_PATH || pathname.startsWith(`${CART_POST_PATH}/`);
 }
 
+/** The checkout's endpoint (issue #177): tenant hosts only, behind the same gate as the pages. Equal to `CHECKOUT_PATH`. */
+export const CHECKOUT_POST_PATH = "/_checkout";
+
+function isCheckoutPath(pathname: string): boolean {
+  return pathname === CHECKOUT_POST_PATH || pathname.startsWith(`${CHECKOUT_POST_PATH}/`);
+}
+
 function isMediaPath(pathname: string): boolean {
   return pathname === MEDIA_PATH_PREFIX || pathname.startsWith(`${MEDIA_PATH_PREFIX}/`);
 }
@@ -277,6 +284,8 @@ function controlHost(url: URL, host: string): NextResponse {
   if (isLeadPath(url.pathname)) return refuse(false);
   // Issue #176: the cart posts to its own tenant host only.
   if (isCartPath(url.pathname)) return refuse(false);
+  // Issue #177: so does the checkout.
+  if (isCheckoutPath(url.pathname)) return refuse(false);
   if (isControlPublicAsset(url.pathname) || url.pathname === PRODUCT_OG_IMAGE_PATH) {
     // A `public/` file (the logo, the marketing shots, icons), or the share
     // image: served as it is. Control host only; a tenant host never reaches

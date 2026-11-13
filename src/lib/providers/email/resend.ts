@@ -204,7 +204,8 @@ function messageForKind(kind: EmailErrorKind, status: number | null): string {
 /** Why this wire mail breaks the pinned From or Reply-To, or null. Never quotes a value. */
 export function pinnedHeaderProblemOf(message: EmailMessage, mail: SmtpMail): string | null {
   if (mail.from.address.toLowerCase() !== TRANSACTIONAL_FROM_ADDRESS) return `The ${message.template} email must go from ${TRANSACTIONAL_FROM_ADDRESS}.`;
-  if (mail.replyTo !== undefined && message.template !== "lead_received" && mail.replyTo.toLowerCase() !== SUPPORT_INBOX) {
+  // lead_received replies to the requester and shop_order_paid (issue #177) to the buyer; every other template replies to support@.
+  if (mail.replyTo !== undefined && message.template !== "lead_received" && message.template !== "shop_order_paid" && mail.replyTo.toLowerCase() !== SUPPORT_INBOX) {
     return `The ${message.template} email must reply to ${SUPPORT_INBOX}.`;
   }
   return null;

@@ -306,6 +306,13 @@ export interface CatalogStore {
   removeCategory(tenantSlug: string, categoryId: string): Promise<void>;
   /** Product and category counts per tenant with any, for /ops. */
   summary(): Promise<readonly { readonly tenantSlug: string; readonly products: number; readonly hidden: number; readonly categories: number }[]>;
+  /**
+   * Issue #177: lower tracked stock for a paid order, floored at zero. A
+   * variant whose stock is not tracked, or that is not this tenant's, is left
+   * alone. Called once per order by the order store (`applyStock`); the
+   * Postgres order store does the same inside 0066's function instead.
+   */
+  lowerStock(tenantSlug: string, lines: readonly { readonly variantId: string; readonly qty: number }[]): Promise<void>;
 }
 
 interface TenantCatalog {
@@ -446,6 +453,18 @@ export function memoryCatalogStore(options: { readonly newId?: () => string } = 
       if (!t || !t.categories.some((c) => c.id === categoryId)) throw new CatalogError("not_found");
       t.categories = reposition(t.categories.filter((c) => c.id !== categoryId));
       t.products = t.products.map((p) => (p.categoryId === categoryId ? { ...p, categoryId: null } : p));
+    },
+
+    async lowerStock(slug, lines) {
+      const t = peek(slug);
+      if (!t) return;
+      for (const { variantId, qty } of lines) {
+        if (!Number.isInteger(qty) || qty < 1) continue;
+        t.products = t.products.map((p) => ({
+          ...p,
+          variants: p.variants.map((v) => (v.id === variantId && v.stockCount !== null ? { ...v, stockCount: Math.max(0, v.stockCount - qty) } : v)),
+        }));
+      }
     },
 
     async summary() {

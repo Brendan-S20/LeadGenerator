@@ -22,14 +22,14 @@ import { visibleProducts } from "./storefront";
 
 const MAX_BODY_BYTES = 8 * 1024;
 
-function notFound(): Response {
+export function notFound(): Response {
   return new Response(refusalBody(), {
     status: 404,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store, private", "x-robots-tag": "noindex, nofollow" },
   });
 }
 
-function sameOrigin(req: Request, host: string): boolean {
+export function sameOrigin(req: Request, host: string): boolean {
   if (req.headers.get("sec-fetch-site") === "cross-site") return false;
   const origin = req.headers.get("origin");
   if (origin === null) return true;
@@ -40,14 +40,14 @@ function sameOrigin(req: Request, host: string): boolean {
   }
 }
 
-function secureRequest(req: Request): boolean {
+export function secureRequest(req: Request): boolean {
   const proto = req.headers.get("x-forwarded-proto");
   if (proto === "https" || proto === "http") return proto === "https";
   return new URL(req.url).protocol === "https:";
 }
 
 /** The 303 to `path`. With `cart`, the cookie is stored (a value) or cleared (null). Host-only: no domain option. */
-function seeOther(path: string, notice: CartNotice, cart?: { readonly value: string | null; readonly secure: boolean }): Response {
+export function seeOther(path: string, notice: CartNotice, cart?: { readonly value: string | null; readonly secure: boolean }): Response {
   const res = new NextResponse(null, { status: 303, headers: { location: `${path}?cart=${notice}`, "cache-control": "no-store, private", "x-robots-tag": "noindex, nofollow" } });
   if (cart) {
     res.cookies.set({
@@ -63,7 +63,7 @@ function seeOther(path: string, notice: CartNotice, cart?: { readonly value: str
   return res;
 }
 
-function cookieValue(req: Request): string | null {
+export function cookieValue(req: Request): string | null {
   const raw = req.headers.get("cookie");
   if (!raw) return null;
   for (const part of raw.split(";")) {
