@@ -42,3 +42,9 @@ outlive its end date.
 - The banner sits outside the publish gate's rendered pass, so its checks live in
   `checkOfferBanner` and run at both ends.
 - Each tenant page view adds one offer read; the plan and record are read only when an offer exists.
+- Ruling 2026-11-12 (#67, #196, docs/03): decision 5 is narrowed. The amount takes only "$N",
+  "from $N", "$N off" or "N% off"; every rule reads the text folded (NFKC, no zero-width
+  characters or combining marks, look-alike letters as Latin) and disguised characters are
+  refused; comparison, urgency and unbacked free wording are refused in every field; the owner attests on each save, and to the regular price behind any amount off. The
+  Terms (section 5, "Offers you post") make the owner responsible for the offer being true, for any
+  regular price an amount off is measured from, and for honoring it through its last day.

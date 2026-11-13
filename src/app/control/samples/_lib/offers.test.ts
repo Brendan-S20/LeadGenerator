@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadSampleFixture } from "@/lib/pipeline/fixture-samples";
-import { checkOfferBanner } from "@/lib/pipeline/offer-banner";
+import { checkOfferBanner, isAllowedPriceForm, offerTakesAmountOff } from "@/lib/pipeline/offer-banner";
 import { OFFER_SLOT_HTML } from "@/lib/render/directions";
 import { SAMPLE_COUPON_TAG } from "@/app/_lib/site-offers/coupon";
 import { buildSample } from "./build";
@@ -74,6 +74,35 @@ describe("the demo's home page", () => {
       if (other.status !== "ready") continue;
       expect(other.pages["/"]).not.toContain('class="coupon"');
       expect(other.pages["/"]).not.toContain("data-offer-slot");
+    }
+  });
+});
+
+/*
+ * Ruling 2026-11-12, change 7: /samples is built once per deploy, so a
+ * made-up coupon past its last day keeps showing until the next build. This
+ * holds every entry at least 30 days past the build date this commit was
+ * written against. The date is fixed here, not read from the clock: when the
+ * sample's window is moved, move this date with it.
+ */
+const SAMPLE_BUILD_DATE = "2026-11-13";
+const MIN_DAYS_LEFT = 30;
+
+describe("the sample offer's expiry against the build date", () => {
+  it(`ends at least ${MIN_DAYS_LEFT} days after ${SAMPLE_BUILD_DATE}`, () => {
+    const floor = new Date(`${SAMPLE_BUILD_DATE}T00:00:00.000Z`);
+    floor.setUTCDate(floor.getUTCDate() + MIN_DAYS_LEFT);
+    const floorDay = floor.toISOString().slice(0, 10);
+    for (const [slug, offer] of Object.entries(SAMPLE_OFFERS)) {
+      expect(offer!.endsOn >= floorDay, `${slug} ends ${offer!.endsOn}, before ${floorDay}`).toBe(true);
+      expect(offer!.startsOn <= SAMPLE_BUILD_DATE, `${slug} starts after the build date`).toBe(true);
+    }
+  });
+
+  it("uses an allowed amount form with no amount off, so it needs no regular-price attestation", () => {
+    for (const offer of Object.values(SAMPLE_OFFERS)) {
+      expect(isAllowedPriceForm(offer!.price ?? "")).toBe(true);
+      expect(offerTakesAmountOff({ offerText: offer!.offerText, price: offer!.price })).toBe(false);
     }
   });
 });
