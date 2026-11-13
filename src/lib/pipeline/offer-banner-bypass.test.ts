@@ -82,3 +82,89 @@ describe("PR #207 review: amount-off wording needs the attest_off box", () => {
     expect(offerTakesAmountOff({ offerText, price: null })).toBe(true);
   });
 });
+
+/*
+ * PR #207, CR Product review 5885735513 at 36c14a01: the second round. Each
+ * case below fails at 36c14a01 and passes now: the refusals were accepted
+ * there, the amount-off forms needed no attest_off, and the accepted offers
+ * were refused.
+ */
+const reasonsWithPrice = (offerText: string, price: string | null, terms: string | null = null): OfferReason[] => {
+  const out = checkOfferBanner({ offerText, terms, price }, FACTS, "trades_emergency", NOW);
+  return out.ok ? [] : out.reasons;
+};
+
+const REFUSED_ROUND_2: ReadonlyArray<readonly [string, string, string | null, OfferReason]> = [
+  // A. Free in other words (16 CFR 251.1).
+  ["gift", "Gift filter with a tune-up", null, "record"],
+  ["bonus", "Bonus filter with a tune-up", null, "record"],
+  ["no extra charge", "Tune-up", "No extra charge for the filter.", "record"],
+  ["on us", "Filter on us with a tune-up", null, "record"],
+  ["for nothing", "Filter for nothing with a tune-up", null, "record"],
+  ["costs nothing", "Tune-up", "The filter costs nothing.", "record"],
+  ["100% off", "100% off filter with a tune-up", null, "record"],
+  // A. Bargain offers (16 CFR 251.1, 233.4).
+  ["buy 1 get 1", "Buy 1 get 1 filters", null, "comparison"],
+  ["two for one", "Two for one tune-ups", null, "comparison"],
+  ["2-for-1", "2-for-1 tune-ups", null, "comparison"],
+  ["BOGO50", "BOGO50 filters", null, "comparison"],
+  // A. Former-price words (16 CFR 233.1).
+  ["reduced", "Reduced tune-up", null, "comparison"],
+  ["markdown", "Markdown on tune-ups", null, "comparison"],
+  ["clearance", "Clearance on filters", null, "comparison"],
+  ["price drop", "Price drop on tune-ups", null, "comparison"],
+  ["special price", "Special price on tune-ups", null, "comparison"],
+  ["from N to N without $", "Tune-up cut from 269 to 189", null, "comparison"],
+  // C. Urgency.
+  ["offer expires Friday", "Fall tune-up", "Offer expires Friday.", "urgency"],
+  ["expires soon", "Fall tune-up, expires soon", null, "urgency"],
+  ["book by Friday", "Fall tune-up", "Book by Friday.", "urgency"],
+  ["last day Friday", "Fall tune-up, last day Friday", null, "urgency"],
+  ["24 hours only", "Fall tune-up, 24 hours only", null, "urgency"],
+  ["few spots left", "Fall tune-up, few spots left", null, "urgency"],
+  ["limited spots", "Limited spots for fall tune-ups", null, "urgency"],
+  ["going fast", "Fall tune-ups going fast", null, "urgency"],
+  ["now or never", "Now or never on a fall tune-up", null, "urgency"],
+];
+
+describe("PR #207 review 5885735513: refused", () => {
+  it.each(REFUSED_ROUND_2)("%s", (_label, offerText, terms, reason) => {
+    expect(reasonsFor(offerText, terms)).toContain(reason);
+  });
+
+  it("still refuses two different dollar amounts in one field", () => {
+    expect(reasonsWithPrice("Tune-up $269 $189", null)).toContain("comparison");
+  });
+});
+
+/** B. Amount off in words, in the offer or the terms line. */
+const TAKES_OFF_ROUND_2: ReadonlyArray<readonly [string, string, string | null]> = [
+  ["quarter off", "Quarter off a furnace tune-up", null],
+  ["1/2 off", "1/2 off a furnace tune-up", null],
+  ["fifty dollars off", "Fifty dollars off a furnace tune-up", null],
+  ["terms: Twenty percent off.", "Furnace tune-up", "Twenty percent off."],
+];
+
+describe("PR #207 review 5885735513: amount-off words need the attest_off box", () => {
+  it.each(TAKES_OFF_ROUND_2)("%s", (_label, offerText, terms) => {
+    expect(offerTakesAmountOff({ offerText, price: null, terms })).toBe(true);
+  });
+});
+
+/** D and the advisory list: legitimate offers that must save. [label, offer line, amount, terms line] */
+const ACCEPTED: ReadonlyArray<readonly [string, string, string | null, string | null]> = [
+  ["freezer", "Furnace and freezer tune-up", "from $189", null],
+  ["freeze protection", "Freeze protection check", "$89", null],
+  ["same amount in the offer line and the Amount field", "Furnace tune-up for $189", "$189", null],
+  ["an add-on price in the terms", "Furnace tune-up", "$189", "Add a filter for $20."],
+  ["normal wear", "Furnace tune-up", "$189", "Covers normal wear parts."],
+  ["we were", "We were here first. Furnace tune-up", "$189", null],
+  ["list of findings", "Furnace tune-up", "$189", "Includes a list of findings."],
+  ["hands-free", "Hands-free thermostat install", "$149", null],
+];
+
+describe("PR #207 review 5885735513: legitimate offers are accepted", () => {
+  it.each(ACCEPTED)("%s", (_label, offerText, price, terms) => {
+    expect(reasonsWithPrice(offerText, price, terms)).toEqual([]);
+  });
+});

@@ -7583,8 +7583,8 @@ sentence as a promise ("They say the same thing this page does"). Growth replace
 
 Scope: the owner offer banner (#67, ADR-0037), the hero coupon on the offer-hero theme and the
 owner Amount field `site_offers.price` (#196, ADR-0061, migration 0064). Review:
-issue #196, comment 6840319309, NEEDS CHANGES; then CR Product review 5884993796 on PR #207, GATE,
-which found bypasses in the offer and terms lines. The demo coupon ("Sample offer · made up")
+issue #196, comment 6840319309, NEEDS CHANGES; then CR Product reviews 5884993796 and 5885735513
+on PR #207, GATE, which found bypasses in the offer and terms lines and four false refusals. The demo coupon ("Sample offer · made up")
 passed as built. The Amount field did not: it rendered owner text verbatim with no form check, no
 reference-price guard and no attestation. Measured against INV-9, INV-13, KK7-F1, 16 CFR 233.1 to
 233.3 (former, comparison and list prices), 16 CFR 251.1 (free) and the Terms.
@@ -7600,31 +7600,43 @@ Conditions, all in force before any owner can save an offer with an amount:
 2. **Amount form.** The amount takes only "$N", "from $N", "$N off" (N from 1 to 99,999, optional
    cents) or "N% off" (N from 1 to 90), any case. Anything else is refused as `price_form`. "$0",
    "0% off" and "free" are refused. (`isAllowedPriceForm`)
-3. **No comparison, in any field.** "was", "were", "reg.", "regular(ly)", "retail", "list (price)",
-   "value", "valued at", "compare(d) at/to" with a space or a hyphen, "MSRP", "orig.",
-   "original(ly)", "usual(ly)", "normal(ly)", "half price", "sale" and "sale price",
-   "discount..." (except "other discounts", a no-stacking condition), "BOGO", "buy one get one",
-   "N for N", an arrow between amounts, any "was ... now" pair, and two or more dollar amounts in
-   one offer are refused as `comparison`. A reference price is a claim the owner cannot back in a
-   banner (16 CFR 233).
+3. **No comparison, in any field.** "was", "reg.", "regular(ly)", "retail", "value", "valued at",
+   "compare(d) at/to" with a space or a hyphen, "MSRP", "orig.", "original(ly)", "half price",
+   "sale" and "sale price", "discount..." (except "other discounts", a no-stacking condition),
+   any "was ... now" pair, and an arrow between amounts. "were", "usual(ly)", "normal(ly)" and
+   "list" count only in a price context (followed by "$", a number, "price", "priced", "charge",
+   "rate" or "cost"; "off list", "below list"), so "normal wear parts", "we were here first" and
+   "a list of findings" pass. Bargain offers (16 CFR 251.1, 233.4): "BOGO...", "buy one/1 get
+   one/1", "two for one", "2-for-1" and "N for N" with single digits. Former-price words (16 CFR
+   233.1): "reduced", "markdown" or "marked down", "clearance", "price drop" or "price cut",
+   "special price", and "from N to N" with two or more digits on each side. Two different dollar
+   amounts in one field ("$269 $189") are refused; the amount the Amount field states does not
+   count again, so "Furnace tune-up for $189" beside "$189", or an add-on price in the terms, is
+   one amount. All refused as `comparison`. A reference price is a claim the owner cannot back in
+   a banner (16 CFR 233).
 4. **No urgency, in any field.** "today only", "tonight only", "this week only", "this weekend
-   only" and "this month only" (a space or a hyphen), "limited time", "ends soon", "last chance",
-   "hurry", "act now", "don't miss", "only N left", "while it/they last", and "ends" followed by a
-   weekday or a date are refused as `urgency`. The end date is printed structurally on the coupon
-   and the banner.
-5. **Free only from the record.** Free and any word starting "free" ("freebie"), complimentary,
-   gratis, no cost, no charge, on the house, zero dollars or zero cost, letter-spaced "f-r-e-e" or
-   "$0" in any field that is not a free offer the record carries (`freeOffers`, with its terms) is
-   refused as `record` (KK7-F1, 16 CFR 251.1).
+   only" and "this month only" (a space or a hyphen), "N hours only" or "N days only", "limited
+   time", "ends soon", "last chance", "last day", "hurry", "act now", "don't miss", "now or never",
+   "going fast", "only N left", "N spots left", "few" or "limited" spots, slots or openings,
+   "while it/they last", "ends" or "expires" followed by a weekday, a date, "soon" or "today", and
+   "book by" or "book before" followed by a weekday or a date are refused as `urgency`. The end
+   date is printed structurally on the coupon and the banner.
+5. **Free only from the record.** "free" as a word (also "freebie" and "freeee", not "freezer",
+   "freeze" or a hyphenated "hands-free"), letter-spaced "f-r-e-e", complimentary, gratis, no or
+   without (extra or additional) cost or charge, on the house, on us (not "count on us"), for
+   nothing, costs nothing, zero dollars or zero cost, gift (not a gift card or certificate),
+   bonus, "100% off" and "$0", in any field, that is not a free offer the record carries
+   (`freeOffers`, with its terms) is refused as `record` (KK7-F1, 16 CFR 251.1).
 6. **Owner attestation, checked on the server.** Every save requires the box "This is my offer
    and it is true. I will honor it for every customer through the last day." (code `attest`).
    A second box is required when the amount is "$N off" or "N% off", or when the offer or terms
-   line takes an amount off: "N% off", "N percent off", "N dollars off", "$N off", "half off",
-   "save $N", "saving" or "savings". Its label: "The amount off is from the price I normally
-   charge for this work, and I have charged that price recently." (code `attest_off`). Both
-   labels are constants pinned by tests (`OFFER_ATTEST_LABEL`, `OFFER_ATTEST_OFF_LABEL`). The
-   attestation is not stored: `set_by` and `updated_at` record who saved and when. Storing it is a
-   migration and its own Brendan card.
+   line takes an amount off: "N% off", "N percent off", "N dollars off", "$N off", a fraction
+   ("1/2 off", "half off", "quarter off", "third off"), a spelled-out amount ("fifty dollars
+   off", "twenty percent off"), "save $N", "saving" or "savings". Its label: "The amount off is
+   from the price I normally charge for this work, and I have charged that price recently."
+   (code `attest_off`). Both labels are constants pinned by tests (`OFFER_ATTEST_LABEL`,
+   `OFFER_ATTEST_OFF_LABEL`). The attestation is not stored: `set_by` and `updated_at` record who
+   saved and when. Storing it is a migration and its own Brendan card.
 7. **Terms.** `docs/legal/terms.md` section 5 carries "Offers you post": the owner is responsible
    for the offer being true, for any regular price an amount off is measured from, and for
    honoring it through its last day; we may refuse or take down an offer. Customer-terms copy,
@@ -7638,8 +7650,9 @@ Conditions, all in force before any owner can save an offer with an amount:
 The /account form's example no longer teaches the "off" form (it reads "Fall furnace tune-up"
 and "from $189"), and its intro says the offer shows as the hero coupon on a home page with an
 offer spot. Every probe string from both reviews is a test: those from #196 passed at 7b6783f8,
-and the offer and terms line bypasses from review 5884993796 passed at e49579dc
-(`src/lib/pipeline/offer-banner-bypass.test.ts`). All are refused now.
+the offer and terms line bypasses from review 5884993796 passed at e49579dc, and the cases from
+review 5885735513 failed at 36c14a01 (`src/lib/pipeline/offer-banner-bypass.test.ts`). The
+refusals are refused now, and the legitimate offers that review found refused now save.
 
 ---
 

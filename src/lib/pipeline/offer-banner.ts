@@ -98,8 +98,15 @@ const PRICE_OFF = new RegExp(String.raw`^(?:${DOLLARS}|${PERCENT})\s+off$`, "i")
  * An amount off in the offer or terms line. PR #207 review: "50 percent off",
  * "20 dollars off", "half off" and "savings" are amounts off too.
  */
-const TEXT_OFF =
-  /\d+\s*%\s*off\b|\d+\s*(?:percent|per\s+cent|pct|dollars?|bucks)\s+off\b|\$\s?\d[\d,]*(?:\.\d{2})?\s+off\b|\bhalf[\s-]+off\b|\bsave\s+\$?\d|\bsavings?\b/i;
+const NUMBER_WORD =
+  "(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)";
+const TEXT_OFF = new RegExp(
+  String.raw`\d+\s*%\s*off\b|\d+\s*(?:percent|per\s+cent|pct|dollars?|bucks)\s+off\b|\$\s?\d[\d,]*(?:\.\d{2})?\s+off\b|\bsave\s+\$?\d|\bsavings?\b` +
+    // PR #207 review 5885735513 fix 4: fractions and spelled-out amounts ("1/2 off", "quarter off", "twenty percent off").
+    String.raw`|(?:\b\d+\s*\/\s*\d+|\b(?:half|quarter|third)s?)[\s-]+off\b` +
+    String.raw`|\b${NUMBER_WORD}(?:[\s-]+${NUMBER_WORD})*[\s-]+(?:percent|per\s+cent|dollars?|bucks)[\s-]+off\b`,
+  "i",
+);
 
 /*
  * PR #207 review fix 1: every check reads folded text. Unicode compatibility
@@ -169,22 +176,71 @@ export function missingOfferAttestation(
   return null;
 }
 
-const COMPARISON =
-  /\b(?:was|were|reg\.?|regular(?:ly)?|retail|list(?:\s+price)?|value|valued\s+at|compared?[\s-]+(?:at|to)|msrp|orig\.?|original(?:ly)?|usual(?:ly)?|normal(?:ly)?|half[\s-]+price|sale(?:\s+price)?|(?<!\bother\s)discount\w*|bogo|buy\s+one,?\s+get\s+one)\b|\bwas\b[\s\S]*\bnow\b|\b\d+\s*for\s*\d+\b|\d\s*(?:->|=>|-->|[\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff\u00bb])\s*\$?\s?\d/i;
-
-/** Two dollar amounts in one offer read as a before and an after. */
-const DOLLAR_AMOUNT = /\$\s?\d/g;
-
-const WEEKDAY = "(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?";
-const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
-const URGENCY = new RegExp(
-  String.raw`\b(?:(?:today|tonight|this\s+(?:week(?:end)?|month))[\s-]+only|limited[\s-]+time|ends?[\s-]+soon|last[\s-]+chance|hurry|act[\s-]+now|don['\u2019]?t[\s-]+miss|do\s+not\s+miss|only\s+\d+\s+left|while\s+(?:it|they)\s+lasts?)\b` +
-    String.raw`|\bends?\s+(?:on\s+|this\s+|next\s+)?(?:${WEEKDAY}\b|${MONTH}\s*\d|\d{1,2}\s*[/.-]\s*\d)`,
+/*
+ * A word that only names a price comparison in a price context (review
+ * 5885735513, advisory): "normally $269" compares, "normal wear parts" does
+ * not; "were $269" compares, "we were here first" does not; "list price" and
+ * "40% off list" compare, "a list of findings" does not.
+ */
+const PRICE_CONTEXT = String.raw`\s+(?:\$|\d|price|priced|charge|rate|cost)`;
+const COMPARISON = new RegExp(
+  String.raw`\b(?:was|reg\.?|regular(?:ly)?|retail|value|valued\s+at|compared?[\s-]+(?:at|to)|msrp|orig\.?|original(?:ly)?|half[\s-]+price|sale(?:\s+price)?|(?<!\bother\s)discount\w*)\b` +
+    String.raw`|\b(?:were|usual(?:ly)?|normal(?:ly)?)(?=${PRICE_CONTEXT})|\blist(?=${PRICE_CONTEXT})|\b(?:off|below|under|from)\s+list\b` +
+    String.raw`|\bwas\b[\s\S]*\bnow\b|\d\s*(?:->|=>|-->|[\u2190-\u21ff\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff\u00bb])\s*\$?\s?\d` +
+    // Bargain offers, 16 CFR 251.1 and 233.4 (review 5885735513 fix 2).
+    String.raw`|\bbogo\w*|\bbuy\s*(?:one|1)[\s,-]*get\s*(?:one|1)\b|\b(?:two|three|[1-9])[\s-]*for[\s-]*(?:one|two|[1-9])\b` +
+    // Former-price words, 16 CFR 233.1 (fix 3). "from 269 to 189" needs two digits on each side, so "from 8 to 5" hours pass.
+    String.raw`|\breduced\b|\bmark(?:ed)?[\s-]*downs?\b|\bclearance\b|\bprice[\s-]+(?:drops?|cuts?)\b|\bspecial\s+price\b|\bfrom\s+\$?\d{2,}[\d,.]*\s+(?:down\s+)?to\s+\$?\d{2,}`,
   "i",
 );
 
-const FREE_WORDING =
-  /\bfree\w*|\b(?:complimentary|gratis|no[\s-]+(?:cost|charge))\b|\bon\s+the\s+house\b|\bzero\s+(?:dollars?|cost)\b|\bf[\W_]*r[\W_]*e[\W_]*e\b|\$0(?:\.0+)?(?![\d.,])/i;
+const DOLLAR_AMOUNT = /\$\s?(\d[\d,]*(?:\.\d{2})?)/g;
+
+/** The distinct dollar amounts in one field, as plain numbers ("$1,200.00" is "1200"). */
+function dollarAmounts(field: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of field.matchAll(DOLLAR_AMOUNT)) out.add(String(Number(m[1]!.replace(/,/g, ""))));
+  return out;
+}
+
+/**
+ * Two different dollar amounts in one field read as a before and an after
+ * ("$269 $189"). Review 5885735513 fix 6: counted per field, and the amount
+ * the Amount field states does not count again, so "Furnace tune-up for $189"
+ * beside "$189", or an add-on price in the terms, is one amount, not two.
+ */
+function twoAmountsInOneField(fields: readonly string[], price: string): boolean {
+  const stated = dollarAmounts(price);
+  return fields.some((field) => [...dollarAmounts(field)].filter((a) => !stated.has(a)).length >= 2);
+}
+
+const WEEKDAY = "(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(?:day|sday|nesday|rsday|urday)?";
+const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\\.?";
+const DAY_OR_DATE = `(?:on\\s+|this\\s+|next\\s+)?(?:${WEEKDAY}\\b|${MONTH}\\s*\\d|\\d{1,2}\\s*[/.-]\\s*\\d)`;
+const URGENCY = new RegExp(
+  String.raw`\b(?:(?:today|tonight|this\s+(?:week(?:end)?|month))[\s-]+only|limited[\s-]+time|ends?[\s-]+soon|last[\s-]+chance|hurry|act[\s-]+now|don['\u2019]?t[\s-]+miss|do\s+not\s+miss|only\s+\d+\s+left|while\s+(?:it|they)\s+lasts?)\b` +
+    String.raw`|\bends?\s+${DAY_OR_DATE}` +
+    // Review 5885735513 fix 5.
+    String.raw`|\bexpires?\s+(?:soon|today|tonight|${DAY_OR_DATE})|\bbook\s+(?:by|before)\s+${DAY_OR_DATE}|\blast\s+day\b` +
+    String.raw`|\b\d+\s*(?:hours?|hrs?|days?)\s+only\b|\b(?:few|limited)\s+(?:spots?|slots?|openings?)\b|\b\d+\s+(?:spots?|slots?|openings?)\s+left\b` +
+    String.raw`|\bgoing\s+fast\b|\bnow\s+or\s+never\b`,
+  "i",
+);
+
+/*
+ * Review 5885735513 fixes 1 and 6: "free" as a word ("freebie" and "freeee"
+ * too), not "freezer", "freeze" or a hyphenated "hands-free"; the other ways
+ * to say free ("gift", "bonus", "on us", "no extra charge", "100% off"); and
+ * letter-spaced "f-r-e-e". A gift card or certificate, and "count on us", are
+ * not free offers.
+ */
+const FREE_WORDING = new RegExp(
+  String.raw`(?<![\w-])fre{2,}(?:bies?)?\b|(?<![\w-])f[\W_]+r[\W_]*e[\W_]*e\b|(?<![\w-])f[\W_]*r[\W_]+e[\W_]*e\b|(?<![\w-])f[\W_]*r[\W_]*e[\W_]+e\b` +
+    String.raw`|\b(?:complimentary|gratis)\b|\b(?:no|without)[\s-]+(?:extra\s+|additional\s+)?(?:cost|charge)\b|\bon\s+the\s+house\b|\bzero\s+(?:dollars?|cost)\b` +
+    String.raw`|\bgifts?\b(?!\s+(?:cards?|certificates?))|\bbonus\b|(?<!\b(?:count|rely|depend|call|lean)\s)\bon\s+us\b|\bfor\s+nothing\b|\bcosts?\s+nothing\b|\b100\s*%\s*off\b` +
+    String.raw`|\$0(?:\.0+)?(?![\d.,])`,
+  "i",
+);
 
 /**
  * Free wording left over once the free offers the record carries are taken
@@ -235,7 +291,8 @@ export function checkOfferBanner(
   if (UNSTATED_CONDITION.test(text)) add("condition");
   if (FINANCING.test(text)) add("financing");
   if (input.price && input.price.trim() !== "" && !isAllowedPriceForm(input.price)) add("price_form");
-  if (COMPARISON.test(text) || (text.match(DOLLAR_AMOUNT) ?? []).length >= 2) add("comparison");
+  const fields = [input.offerText, input.terms ?? ""].map(foldOfferText);
+  if (COMPARISON.test(text) || twoAmountsInOneField(fields, foldOfferText(input.price ?? ""))) add("comparison");
   if (URGENCY.test(text)) add("urgency");
 
   // Financing is never supported in the banner, so the record's own financing is left out.
