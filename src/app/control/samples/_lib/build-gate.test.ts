@@ -26,7 +26,7 @@ describe("buildSample's gate calls", () => {
   it("gates all photo-free pages in one call, then each photo page on its own", async () => {
     const { buildSample } = await import("./build");
     const { sampleRegistry } = await import("./registry");
-    const { SAMPLE_PHOTOS } = await import("./photos");
+    const { SAMPLE_PHOTOS, sampleOwnerPhotos } = await import("./photos");
     const entry = sampleRegistry().find((e) => e.slug === "cobbanridge-roofing")!;
     calls.length = 0;
     const built = buildSample(entry, "https://customerready.app");
@@ -37,6 +37,7 @@ describe("buildSample's gate calls", () => {
     const photoPages = Object.keys(SAMPLE_PHOTOS["cobbanridge-roofing"].heroes).sort();
     for (const c of calls.slice(1)) expect(c.paths).toHaveLength(1);
     expect(calls.slice(1).map((c) => c.paths[0]).sort()).toEqual(photoPages);
-    for (const c of calls.slice(1)) expect(c.owner).toEqual(["hero"]);
+    // Issue #196: the home page carries the direction's three photos (hero, crew, exterior); every other photo page its hero alone.
+    for (const c of calls.slice(1)) expect([...c.owner].sort()).toEqual(Object.keys(sampleOwnerPhotos("cobbanridge-roofing", c.paths[0]!)).sort());
   });
 });

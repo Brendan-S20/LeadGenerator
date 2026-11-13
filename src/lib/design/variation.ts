@@ -255,6 +255,78 @@ export const ACCENTS: Record<ThemeId, OptionSet<AccentOption>> = {
       },
     ],
   },
+  /* Issue #196. The direction themes set a solid accent button on their ink
+     hero, so every alternate here is also held at 2.3 or better against
+     `ink` and the button carries a surface keyline for its edge. */
+  marquee: {
+    defaultId: "sunset",
+    options: [
+      {
+        id: "sunset",
+        label: "Burnt orange",
+        note: "The theme's own, the mockup's sunset orange cut dark enough to read as text on white and on sand. 5.15 on surface, 4.52 on sand.",
+        color: { accent: "#BC4818", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "lagoon",
+        label: "Lagoon teal",
+        note: "The mockup's second colour, the teal of the service area band, as the one accent. Cooler, and it makes the sand read as sand. 6.00 on surface.",
+        color: { accent: "#0F6E74", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "clay",
+        label: "Clay",
+        note: "The redder end of the same sunset: terracotta tile, the local roofs. 6.12 on surface.",
+        color: { accent: "#A8402A", accentInk: "#FFFFFF" },
+      },
+    ],
+  },
+  manor: {
+    defaultId: "bronze",
+    options: [
+      {
+        id: "bronze",
+        label: "Bronze",
+        note: "The theme's own: the mockup's brass, cut to a bronze that reads as text on cream. 5.70 on cream, 6.32 on white.",
+        color: { accent: "#7A5A2B", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "moss",
+        label: "Moss",
+        note: "The green of the pine panel taken down a stop, for a house in trees. 6.93 on cream.",
+        color: { accent: "#3F5A3A", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "brick",
+        label: "Brick",
+        note: "The brick of the front door photo, as the one warm accent a serif on cream can carry. 6.82 on cream.",
+        color: { accent: "#8C3B2E", accentInk: "#FFFFFF" },
+      },
+    ],
+  },
+  bulletin: {
+    defaultId: "signal",
+    options: [
+      {
+        id: "signal",
+        label: "Signal red",
+        note: "The theme's own, the mockup's alert red a shade darker so it reads as text on ice. 5.15 on white, 4.61 on ice.",
+        color: { accent: "#D02A3A", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "ember",
+        label: "Ember",
+        note: "The furnace end of the same red: orange-red, the pilot light. 5.31 on white.",
+        color: { accent: "#BF400E", accentInk: "#FFFFFF" },
+      },
+      {
+        id: "ultramarine",
+        label: "Ultramarine",
+        note: "The cooling season's colour, the blue of the ice band at full strength, for a shop that leads with air conditioning. 6.71 on white.",
+        color: { accent: "#2457B8", accentInk: "#FFFFFF" },
+      },
+    ],
+  },
 };
 
 /* -------------------------------------------------------------------------- */
@@ -529,6 +601,124 @@ export const MOTIFS: Record<ThemeId, OptionSet<MotifOption>> = {
            fills the padding box at every width with nothing to keep in sync. */
         heroCss: `.hero.card .hero-copy{background-image:linear-gradient(var(--accent),var(--accent));background-repeat:no-repeat;background-size:100% 11px;background-position:top left;padding-top:36px}
 .hero .visual-mark{font-size:70px;top:-6px;right:10px}`,
+      },
+    ],
+  },
+
+  /* Issue #196. The three direction heroes sit on `ink`, so every edge here
+     is drawn in the accent or in `surface` on `ink`, and every panel texture
+     reads in `currentColor` like the rest. */
+  marquee: {
+    defaultId: "scallop",
+    options: [
+      {
+        id: "scallop",
+        label: "Scalloped edge",
+        note: "The hero closes on a row of scallops cut out of the next band, the edge of a shop awning, and the badge sits top left of the photo. The panel fills with a bold diagonal stripe.",
+        texture: `repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 22%, transparent) 0 6px, transparent 6px 18px)`,
+        textureSize: "auto",
+        edge: `linear-gradient(180deg, var(--accent) 0 100%)`,
+        edgeHeight: 6,
+        heroCss: `.hero.promise::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:30px;background:radial-gradient(circle at 18px -6px, transparent 20px, var(--surface-alt) 21px) repeat-x;background-size:36px 30px;pointer-events:none}
+.hero.promise{padding-bottom:calc(var(--band-y) + 30px)}`,
+        closesHero: true,
+      },
+      {
+        id: "stripe",
+        label: "Awning stripe",
+        note: "A wide accent and ink stripe across the top of the hero instead of the scallop, the awning itself, with the badge at the bottom left of the photo and a tighter stripe in the panel.",
+        texture: `repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 26%, transparent) 0 3px, transparent 3px 12px)`,
+        textureSize: "auto",
+        edge: `repeating-linear-gradient(90deg, var(--accent) 0 28px, color-mix(in srgb, var(--surface) 18%, var(--ink)) 28px 56px)`,
+        edgeHeight: 12,
+        heroCss: `.hero.promise .stamp{top:auto;bottom:22px;left:-18px;transform:rotate(8deg)}
+.hero .visual-mark{right:auto;left:-10px;top:-20px}`,
+      },
+      {
+        id: "burst",
+        label: "Burst",
+        note: "No stripe and no scallop: the accent is spent on one starburst behind the badge, which moves to the top right of the photo, and the panel fills with a dot screen.",
+        texture: `radial-gradient(color-mix(in srgb, currentColor 26%, transparent) 1.5px, transparent 1.5px)`,
+        textureSize: "14px 14px",
+        edge: `linear-gradient(180deg, color-mix(in srgb, var(--surface) 22%, var(--ink)) 0 1px, transparent 1px 100%)`,
+        edgeHeight: 2,
+        heroCss: `.hero.promise .stamp{left:auto;right:-14px;top:-26px;transform:rotate(10deg);box-shadow:0 0 0 10px color-mix(in srgb, var(--accent) 34%, transparent), 0 0 0 20px color-mix(in srgb, var(--accent) 14%, transparent)}
+.hero .visual-mark{top:auto;bottom:-30px;right:10px}`,
+      },
+    ],
+  },
+  manor: {
+    defaultId: "lintel",
+    options: [
+      {
+        id: "lintel",
+        label: "Lintel",
+        note: "One accent hairline across the top of the hero, the lintel over the door, and a fine linen weave in the panel. The copy panel keeps a plain edge against the photo.",
+        texture: `repeating-linear-gradient(0deg, color-mix(in srgb, currentColor 14%, transparent) 0 1px, transparent 1px 6px), repeating-linear-gradient(90deg, color-mix(in srgb, currentColor 10%, transparent) 0 1px, transparent 1px 6px)`,
+        textureSize: "auto",
+        edge: `linear-gradient(180deg, var(--accent) 0 2px, transparent 2px 100%)`,
+        edgeHeight: 3,
+        heroCss: ``,
+      },
+      {
+        id: "ledger",
+        label: "Ruled margin",
+        note: "The lintel becomes a margin rule down the inside of the copy panel, so the headline hangs off a line the way an estimate is ruled, and the panel goes to laid lines.",
+        texture: `repeating-linear-gradient(180deg, color-mix(in srgb, currentColor 16%, transparent) 0 1px, transparent 1px 10px)`,
+        textureSize: "auto",
+        edge: `linear-gradient(180deg, var(--line) 0 1px, transparent 1px 100%)`,
+        edgeHeight: 1,
+        heroCss: `.hero.bleed .hero-copy{padding-left:26px;border-left:1px solid color-mix(in srgb, var(--surface) 38%, var(--ink))}
+.hero .visual-mark{font-size:120px;top:-12px;right:4px;opacity:.14}`,
+      },
+      {
+        id: "porch",
+        label: "Porch rail",
+        note: "A double hairline, accent over line, closes the hero top and bottom like a porch rail, and the panel takes a square lattice.",
+        texture: `repeating-linear-gradient(45deg, color-mix(in srgb, currentColor 13%, transparent) 0 1px, transparent 1px 9px), repeating-linear-gradient(-45deg, color-mix(in srgb, currentColor 13%, transparent) 0 1px, transparent 1px 9px)`,
+        textureSize: "auto",
+        edge: `linear-gradient(180deg, var(--accent) 0 1px, transparent 1px 4px, color-mix(in srgb, var(--surface) 40%, var(--ink)) 4px 5px)`,
+        edgeHeight: 5,
+        heroCss: `.hero-edge{background-image:var(--edge), var(--edge);background-size:100% var(--edge-h), 100% var(--edge-h);background-position:top left, bottom left}
+.hero.bleed{padding-bottom:calc(var(--band-y) + var(--edge-h))}`,
+        closesHero: true,
+      },
+    ],
+  },
+  bulletin: {
+    defaultId: "siren",
+    options: [
+      {
+        id: "siren",
+        label: "Siren band",
+        note: "A solid accent band across the top of the hero, the stripe on a service truck, and a close vertical measure in the panel. The coupon sits square.",
+        texture: `repeating-linear-gradient(90deg, color-mix(in srgb, currentColor 26%, transparent) 0 2px, transparent 2px 11px)`,
+        textureSize: "auto",
+        edge: `linear-gradient(180deg, var(--accent) 0 100%)`,
+        edgeHeight: 8,
+        heroCss: ``,
+      },
+      {
+        id: "flag",
+        label: "Flag",
+        note: "The band shortens to a flag of accent on the left and a hairline for the rest, and the coupon tilts a degree or two, pinned like a flyer, over a dot screen panel.",
+        texture: `radial-gradient(color-mix(in srgb, currentColor 24%, transparent) 1.2px, transparent 1.2px)`,
+        textureSize: "11px 11px",
+        edge: `linear-gradient(90deg, var(--accent) 0 160px, color-mix(in srgb, var(--surface) 24%, var(--ink)) 160px 100%)`,
+        edgeHeight: 6,
+        heroCss: `.hero.offer .coupon{transform:rotate(-1.5deg)}
+.hero .visual-mark{right:auto;left:-8px;top:-18px}`,
+      },
+      {
+        id: "notch",
+        label: "Notched",
+        note: "No band: the accent goes to a row of notches along the top of the hero, the perforation of a tear-off coupon, and the panel fills with a diagonal hatch.",
+        texture: `repeating-linear-gradient(135deg, color-mix(in srgb, currentColor 24%, transparent) 0 2px, transparent 2px 12px)`,
+        textureSize: "auto",
+        edge: `repeating-linear-gradient(90deg, var(--accent) 0 14px, transparent 14px 22px)`,
+        edgeHeight: 7,
+        heroCss: `.hero.offer .coupon{border-style:dashed}
+.hero .visual-mark{top:auto;bottom:-28px;right:12px}`,
       },
     ],
   },

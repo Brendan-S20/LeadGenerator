@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { THEME_IDS } from "@/lib/design/themes";
+import { PROOF_THEME_IDS } from "./landing-proof";
 import { checkNetworkLog, LANDING_PROOF_RUN, NetworkLog, offHostRow, PRE_C2R_RUN_DIR, type NetworkLoad, type ProofRun } from "./landing-proof";
 
 /**
@@ -22,7 +22,7 @@ const RUN: ProofRun = {
   networkLogStamped: true,
 };
 
-function load(theme: (typeof THEME_IDS)[number], i: number): NetworkLoad {
+function load(theme: (typeof PROOF_THEME_IDS)[number], i: number): NetworkLoad {
   return {
     theme,
     width: 390,
@@ -36,7 +36,7 @@ function load(theme: (typeof THEME_IDS)[number], i: number): NetworkLoad {
     csp: 0,
   };
 }
-const GOOD = THEME_IDS.map((t, i) => load(t, i));
+const GOOD = PROOF_THEME_IDS.map((t, i) => load(t, i));
 
 /** GOOD with one load changed by `f`, as plain JSON (what the file holds). */
 function withLoad(i: number, f: (l: Record<string, unknown>) => void): unknown {
