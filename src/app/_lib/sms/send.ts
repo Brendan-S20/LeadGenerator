@@ -21,7 +21,10 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *      text from that person first (a keypress alone allows no reply)
  *   6. the 24 hour limit: one text-back per caller per day
  *   7. quiet hours: nothing that is not a reply between 8 PM and 8 AM in
- *      the recipient's own zone, from their area code
+ *      the recipient's own zone, from their area code. S6 binds texts to a
+ *      business's customers, which is everything this path sends; owner
+ *      alerts (#68) go by `growth-sms/alerts.ts` and send at any hour
+ *      (Brendan, Nov 12 2026, `quiet-hours-scope.test.ts`)
  *
  * Keyword answers (STOP, START, HELP) are not sends: they are the TwiML
  * answer to the person's own text (`webhook.ts`).
