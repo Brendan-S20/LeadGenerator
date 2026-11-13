@@ -42,6 +42,7 @@
 
 import { LEAD_EXTRA_FIELDS, LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
 import type { TransactionalEmail } from "../types";
+import { supportReplyToOf } from "./support-inbox";
 import { isSingleAddress, type EmailMessage, type LeadReceivedEmailData } from "./templates";
 
 export const LEAD_RECEIVED_VERSION = 1 as const;
@@ -192,15 +193,20 @@ export interface LeadReceivedInput extends LeadReceivedFacts {
   readonly ownerAccountEmail: string;
 }
 
-/** The message for one request. Throws on facts that cannot compose or an owner address that is not one plain address. */
+/**
+ * The message for one request. Throws on facts that cannot compose or an owner
+ * address that is not one plain address. Reply-To is the requester's own email
+ * when given and one plain address (LF3); otherwise the support inbox
+ * (`supportReplyToOf`, issue #83, pinned to support@).
+ */
 export function buildLeadReceivedEmail(input: LeadReceivedInput): EmailMessage {
   const { ownerAccountEmail, ...facts } = input;
   const to = ownerAccountEmail.trim();
   if (!isSingleAddress(to)) throw new Error("lead_received goes to one plain account address.");
   const { subject, text } = leadReceivedCopy(facts);
-  const replyTo = requesterReplyTo(facts.email);
+  const replyTo = requesterReplyTo(facts.email) ?? supportReplyToOf();
   const data: LeadReceivedEmailData = { ...facts, extra: { ...facts.extra }, subject, text };
-  return replyTo ? { to, replyTo, template: "lead_received", data } : { to, template: "lead_received", data };
+  return { to, replyTo, template: "lead_received", data };
 }
 
 /**

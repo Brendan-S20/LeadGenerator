@@ -108,12 +108,12 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
   const callFacts = { businessName: BIZ, when: "Tuesday, November 10 at 2:00 PM EST", minutes: 30, contact: SUPPORT };
 
   return [
-    ["magic_link", { to: OWNER, template: "magic_link", data: { businessName: BIZ, linkUrl: "https://customerready.app/auth/verify?token=abc123&next=%2Faccount", expiresAt: NOW, subject: magic.subject, text: magic.text } }],
+    ["magic_link", { to: OWNER, replyTo: "support@customerready.example", template: "magic_link", data: { businessName: BIZ, linkUrl: "https://customerready.app/auth/verify?token=abc123&next=%2Faccount", expiresAt: NOW, subject: magic.subject, text: magic.text } }],
     [
       "receipt",
       {
         to: OWNER,
-        template: "receipt",
+        replyTo: "support@customerready.example", template: "receipt",
         data: { tenantSlug: "alpha-roofing", tierName: "Starter", amountUsd: 89, paidAt: NOW, nextChargeAt: null, subject: receipt.subject, text: receipt.text, test: false },
       } as EmailMessage,
     ],
@@ -357,7 +357,7 @@ describe("issue #126: over SMTP, text unchanged, html added, headers and attachm
       expect(companyFooterText()).not.toMatch(/Brendan|Founder/);
       expect(mail.subject).toBe(subject);
       expect(mail.html).toBe(brandedHtmlFromText({ subject, text }));
-      expect(mail.from).toEqual({ name: "Team from CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });
+      expect(mail.from).toEqual({ name: "CustomerReady", address: "from" in message ? message.from : "hello@customerready.example" });
       expect(mail.replyTo).toBe("replyTo" in message ? message.replyTo : undefined);
       if (message.template === "quarterly_call") expect(mail.attachments?.[0]?.filename).toBe("quarterly-call.ics");
       else expect(mail.attachments).toBeUndefined();

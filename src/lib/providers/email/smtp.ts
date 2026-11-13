@@ -13,6 +13,12 @@
  * provider and a different sending domain, and the INV-8 separation test proves
  * this tree never imports that one.
  *
+ * Issue #83 (Brendan, 2026-11-11): the Resend HTTP API adapter (`./resend`)
+ * is the planned sender, selected only by `TRANSACTIONAL_EMAIL_PROVIDER=resend`.
+ * This adapter stays, with every `NORTHLIGHT_SMTP_*` read, for at least one
+ * release after that switch, so rolling back is flipping the switch to `smtp`.
+ * Both adapters build the wire mail with `transactionalMailOf` below.
+ *
  * It stays INERT until configured. `readSmtpConfig` returns `absent` when no
  * `NORTHLIGHT_SMTP_*` variable is set, and `transactionalEmailFromEnv`
  * (`./select`) only ever constructs this adapter for a `complete` config. A
@@ -50,6 +56,7 @@ import type {
   OpsAlertPayload,
   OwnerLedgerAlertData,
 } from "./templates";
+import { TRANSACTIONAL_FROM_DISPLAY_NAME } from "./templates";
 import { sendProblemOf } from "./validate";
 
 export const SMTP_HOST_ENV = "NORTHLIGHT_SMTP_HOST";
@@ -60,11 +67,14 @@ export const SMTP_PASS_ENV = "NORTHLIGHT_SMTP_PASS";
 export const SMTP_FROM_ENV = "NORTHLIGHT_SMTP_FROM";
 
 /**
- * The From display name on every transactional send (Brendan, issue #126,
- * 2026-11-09). The address stays `NORTHLIGHT_SMTP_FROM` (or the template's own
- * sender), one plain address, unchanged; only the name is added, in the header.
+ * The From display name on every transactional send. Added by issue #126
+ * (2026-11-09) as "Team from CustomerReady"; issue #83 (Brendan, 2026-11-11)
+ * made it "CustomerReady", the same name for both adapters
+ * (`TRANSACTIONAL_FROM_DISPLAY_NAME`). The address stays `NORTHLIGHT_SMTP_FROM`
+ * (or the template's own sender), one plain address; only the name is added,
+ * in the header.
  */
-export const SMTP_FROM_DISPLAY_NAME = "Team from CustomerReady";
+export const SMTP_FROM_DISPLAY_NAME = TRANSACTIONAL_FROM_DISPLAY_NAME;
 
 /** The variables that decide whether SMTP is configured at all. `NORTHLIGHT_SMTP_SECURE` is auxiliary (it has a default). */
 export const SMTP_ENV_NAMES = [SMTP_HOST_ENV, SMTP_PORT_ENV, SMTP_SECURE_ENV, SMTP_USER_ENV, SMTP_PASS_ENV, SMTP_FROM_ENV] as const;
@@ -492,6 +502,30 @@ function messageForKind(kind: EmailErrorKind): string {
   }
 }
 
+/**
+ * The wire mail for one message that `sendProblemOf` has already passed: the
+ * branded From, the recipient, the rendered subject, the text part with the
+ * company footer, the branded HTML, the Reply-To when the message names one,
+ * and the quarterly call's calendar file. The SMTP adapter hands it to
+ * nodemailer as is; the Resend adapter (`./resend`) maps it to the API's JSON.
+ * One builder, so the two adapters cannot drift on what a customer receives.
+ */
+export function transactionalMailOf(message: EmailMessage, configuredFrom: string): SmtpMail {
+  const to = message.to.trim();
+  const { subject, text } = renderMail(message);
+  const html = brandedHtmlFromText({ subject, text });
+  const replyTo = "replyTo" in message ? message.replyTo : undefined;
+  // Issue #70: the Command service email names its own sender, which `sendProblemOf` holds to
+  // TRANSACTIONAL_FROM_ADDRESS (issue #83); every other template goes from the configured address.
+  const from = { name: SMTP_FROM_DISPLAY_NAME, address: "from" in message ? message.from : configuredFrom };
+  const attachments =
+    message.template === "quarterly_call"
+      ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
+      : undefined;
+  // 2026-11-09: the company signature block, in words, closes the text part as it closes the HTML.
+  return { from, to, subject, text: withCompanyFooterText(text), html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+}
+
 export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): TransactionalEmail {
   const { config } = options;
   const log = options.logger ?? defaultEmailLogger;
@@ -535,18 +569,7 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
         throw new EmailError(problem.kind, problem.message);
       }
 
-      const { subject, text } = renderMail(message);
-      const html = brandedHtmlFromText({ subject, text });
-      const replyTo = "replyTo" in message ? message.replyTo : undefined;
-      // Issue #70: the Command service email names its own sender, which `sendProblemOf` held to
-      // COMMAND_SUPPORT_ADDRESS above; every other template goes from the configured address.
-      const from = { name: SMTP_FROM_DISPLAY_NAME, address: "from" in message ? message.from : config.from };
-      const attachments =
-        message.template === "quarterly_call"
-          ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
-          : undefined;
-      // 2026-11-09: the company signature block, in words, closes the text part as it closes the HTML.
-      const mail: SmtpMail = { from, to, subject, text: withCompanyFooterText(text), html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+      const mail = transactionalMailOf(message, config.from);
 
       for (let attempt = 1; ; attempt += 1) {
         try {

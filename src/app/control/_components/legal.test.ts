@@ -46,6 +46,7 @@ describe("the legal pages are published from final files", () => {
     // Issue #55 added the Terms acceptance kept at checkout to Privacy on the same date.
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
     // Both moved on 2026-11-12: issue #12 follow-up 1 took "not available yet" out of Privacy "Texts and calls" and Terms 14, and the launch qualifier off the Privacy Twilio row.
+    // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
     expect(privacy).toContain(`Effective date: November 12, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
@@ -108,7 +109,7 @@ describe("the legal pages are published from final files", () => {
     // Issue #153: plans are for sale and the home page has no waitlist.
     expect(html).not.toMatch(/waitlist|when we open/i);
     // The flag-off side, resolved from the same file: both sections, home first.
-    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { start_form_live: false, billing_live: false });
+    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { start_form_live: false, billing_live: false, resend_live: false });
     const home = off.indexOf("When you request your site on our home page");
     const start = off.indexOf("When you fill in our start form");
     expect(home).toBeGreaterThan(-1);
@@ -260,8 +261,8 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
  * or "waitlist" once /start is.
  */
 describe("issue #53: the legal pages' conditional blocks", () => {
-  const OFF = { start_form_live: false, billing_live: false } as const;
-  const ON = { start_form_live: true, billing_live: true } as const;
+  const OFF = { start_form_live: false, billing_live: false, resend_live: false } as const;
+  const ON = { start_form_live: true, billing_live: true, resend_live: true } as const;
 
   it("keeps a block on its side of the switch and drops the marker lines", () => {
     const md = "a\n\n<!-- if billing_live -->\nlive\n<!-- end if -->\n\n<!-- if not billing_live -->\ntest\n<!-- end if -->\n\nb\n";
@@ -281,7 +282,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
   });
 
   it("today's switches are the committed flag and the billing gate", () => {
-    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false });
+    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false, resend_live: false });
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_test_abc" }).billing_live).toBe(false);
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_live_abc", BILLING_LIVE_ENABLED: "true" }).billing_live).toBe(true);
   });
@@ -329,7 +330,48 @@ describe("issue #53: the legal pages' conditional blocks", () => {
     expect(terms).toContain("show them on your website and its private preview");
   });
 
-  it("the privacy processor table names Google as our sender", () => {
-    expect(DRAFTS.privacy).toContain("| Google | Sends our email, including sign-in links |");
+  it("issue #83: the processor table names Resend only in the release that sends through it; until then Google is the sender", () => {
+    const resendRows = [
+      "| Google | Hosts our support mailbox, where replies to our email arrive |",
+      "| Resend | Sends our account email, including sign-in links |",
+      "| Email providers | Send our other email, from addresses kept separate from our account email |",
+    ];
+    const googleRows = ["| Google | Sends our email, including sign-in links |", "| Email providers | Send email about your account and our service |"];
+    const base = { start_form_live: true, billing_live: false } as const;
+    const before = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...base, resend_live: false });
+    const after = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...base, resend_live: true });
+    for (const row of googleRows) {
+      expect(before).toContain(row);
+      expect(after).not.toContain(row);
+    }
+    for (const row of resendRows) {
+      expect(before).not.toContain(row);
+      expect(after).toContain(row);
+    }
+    for (const page of [before, after]) expect(page).toContain("| Google | Finds your business listing when you look it up |");
+    expect(after).not.toMatch(/\| Google \| Sends/);
+    expect(legalProblems(DRAFTS.privacy)).toEqual([]);
+    // Each side still parses as one table: no row is dropped or orphaned.
+    for (const page of [before, after]) {
+      const table = parseLegal(page).find((b) => b.kind === "table" && b.rows.some((r) => r[0] === "Supabase"));
+      expect(table && table.kind === "table" && table.rows.map((r) => r[0])).toEqual(
+        page === before
+          ? ["Supabase", "Vercel", "Vercel Web Analytics", "Stripe", "Anthropic", "Google", "Google", "Email providers", "Twilio"]
+          : ["Supabase", "Vercel", "Vercel Web Analytics", "Stripe", "Anthropic", "Google", "Google", "Resend", "Email providers", "Twilio"],
+      );
+    }
+  });
+
+  it("issue #83: resend_live follows the real selector: the switch with a usable key, never the key alone", () => {
+    const key = "re_test_fake_key_not_real_0000";
+    expect(legalConditions({ RESEND_API_KEY: key }).resend_live).toBe(false);
+    expect(legalConditions({ TRANSACTIONAL_EMAIL_PROVIDER: "resend" }).resend_live).toBe(false);
+    expect(legalConditions({ TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: "not-a-key" }).resend_live).toBe(false);
+    expect(legalConditions({ TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key, NORTHLIGHT_SMTP_FROM: "x@elsewhere.example" }).resend_live).toBe(false);
+    expect(legalConditions({ TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key }).resend_live).toBe(true);
+    // With the env this process runs under (no switch), the rendered page still names Google as the sender.
+    const page = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(page).toContain("Sends our email, including sign-in links");
+    expect(page).not.toContain("Resend");
   });
 });
