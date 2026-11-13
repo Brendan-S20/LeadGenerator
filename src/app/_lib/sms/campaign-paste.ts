@@ -69,7 +69,7 @@ export function ownerAlertsCampaignPaste(): CampaignPaste {
     title: "CustomerReady owner alerts (The North Consulting LLC)",
     description:
       "CustomerReady, a product of The North Consulting LLC, builds and runs websites for local service businesses. " +
-      "A business owner who subscribes can turn on text alerts in their signed-in account. " +
+      "A business owner on a plan that includes text alerts can turn them on in their signed-in account. " +
       "Alerts go only to the mobile number the owner enters, and tell them about a missed call, a new text or a new quote request for their own business. " +
       `${SMS_LINES.ALERTS_FREQUENCY} No marketing or promotional texts are sent on this campaign.`,
     messageFlow:
@@ -105,12 +105,12 @@ export function clientTextBackCampaignPaste(business: string, siteOrigin: string
     description:
       `${business} uses CustomerReady to answer missed calls to the phone number on its website. ` +
       "When a call is missed, the caller can press 1 on the call to get one text from the business at the number they called from. " +
-      "After that, the business texts only in reply, about the caller's request. No marketing or promotional texts are sent on this campaign.",
+      "After that, the business can text the caller only once the caller has texted the business, and only about the caller's request. No marketing or promotional texts are sent on this campaign.",
     messageFlow:
       "The caller opts in by voice. When a call to the business's website number is missed, the caller hears this recorded offer: " +
       `"${missedCallConsentText(business)}" ` +
       `Nothing is sent unless the caller presses 1. On the keypress we record the number, the time and the exact words of the offer, and the caller hears: "${KEYPRESS_SENDING}" ` +
-      "The caller then gets one text. After that, the business replies only to texts the caller sends. " +
+      "The caller then gets one text. After that, the business can text the caller only once the caller has texted the business. " +
       `Terms: ${siteOrigin}/terms Privacy: ${siteOrigin}/privacy`,
     samples: [firstText, startReply(business)],
     helpReply: helpReply(business),

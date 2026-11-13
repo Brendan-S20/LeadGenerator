@@ -71,7 +71,7 @@ describe("the campaign paste text is the shipped strings (issue #12 follow-up 6)
     expect(B6.messageFlow).toContain(SMS_LINES.TEXT_BACK_FREQUENCY);
   });
 
-  it("the keyword lists are the ones the inbound handler answers", () => {
+  it("the keyword lists are the ones the B6 inbound handler answers (the B5 inbound is not wired yet: ruling 2026-11-13, F2)", () => {
     for (const p of [B5, B6]) {
       expect(p.helpKeywords).toEqual(KEYWORDS.help);
       expect(p.optOutKeywords).toEqual(KEYWORDS.stop);

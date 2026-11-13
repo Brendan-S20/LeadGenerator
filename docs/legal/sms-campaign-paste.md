@@ -8,7 +8,7 @@ Sample values are fictional (Alder Creek Plumbing, (616) 555-0142).
 
 ### Campaign description
 
-CustomerReady, a product of The North Consulting LLC, builds and runs websites for local service businesses. A business owner who subscribes can turn on text alerts in their signed-in account. Alerts go only to the mobile number the owner enters, and tell them about a missed call, a new text or a new quote request for their own business. Up to 20 texts a day. No marketing or promotional texts are sent on this campaign.
+CustomerReady, a product of The North Consulting LLC, builds and runs websites for local service businesses. A business owner on a plan that includes text alerts can turn them on in their signed-in account. Alerts go only to the mobile number the owner enters, and tell them about a missed call, a new text or a new quote request for their own business. Up to 20 texts a day. No marketing or promotional texts are sent on this campaign.
 
 ### Message flow
 
@@ -36,11 +36,11 @@ For B6, replace {business} with the business name on record and {site} with the 
 
 ### Campaign description
 
-{business} uses CustomerReady to answer missed calls to the phone number on its website. When a call is missed, the caller can press 1 on the call to get one text from the business at the number they called from. After that, the business texts only in reply, about the caller's request. No marketing or promotional texts are sent on this campaign.
+{business} uses CustomerReady to answer missed calls to the phone number on its website. When a call is missed, the caller can press 1 on the call to get one text from the business at the number they called from. After that, the business can text the caller only once the caller has texted the business, and only about the caller's request. No marketing or promotional texts are sent on this campaign.
 
 ### Message flow
 
-The caller opts in by voice. When a call to the business's website number is missed, the caller hears this recorded offer: "Sorry we missed your call. Press 1 to get one text from {business} at the number you called from. How often depends on the conversation. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out." Nothing is sent unless the caller presses 1. On the keypress we record the number, the time and the exact words of the offer, and the caller hears: "Thanks. We are sending you a text now. Goodbye." The caller then gets one text. After that, the business replies only to texts the caller sends. Terms: https://{site}/terms Privacy: https://{site}/privacy
+The caller opts in by voice. When a call to the business's website number is missed, the caller hears this recorded offer: "Sorry we missed your call. Press 1 to get one text from {business} at the number you called from. How often depends on the conversation. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out." Nothing is sent unless the caller presses 1. On the keypress we record the number, the time and the exact words of the offer, and the caller hears: "Thanks. We are sending you a text now. Goodbye." The caller then gets one text. After that, the business can text the caller only once the caller has texted the business. Terms: https://{site}/terms Privacy: https://{site}/privacy
 
 ### Sample messages
 
