@@ -55,7 +55,7 @@ describe("the settings page", () => {
     const html = renderToStaticMarkup(h(SettingsView, { view, taxAction: noop, deliveryAction: noop, timeZone: TZ }));
     expect(html).toContain('name="tax" value="on"');
     expect(html).toContain('name="tax" value="off"');
-    expect(html).not.toMatch(/name="tax"[^>]* checked/);
+    expect(html).not.toMatch(/<input type="radio"[^>]*checked/);
     expect(html).toContain("No choice made yet.");
     expect(html).toContain('data-checkout="closed"');
     expect(html).toContain("Pick whether to charge sales tax.");
@@ -67,7 +67,7 @@ describe("the settings page", () => {
     expect(html).not.toContain(DASH);
   });
 
-  it("with a choice recorded, states it in words with the time, still preselects nothing, and shows the delivery values", () => {
+  it("with a choice recorded, states it in words with the time, shows that choice checked and the other not, and shows the delivery values", () => {
     const view: OwnerSettingsView = {
       kind: "ready",
       settings: {
@@ -83,7 +83,10 @@ describe("the settings page", () => {
     const html = renderToStaticMarkup(h(SettingsView, { view, taxAction: noop, deliveryAction: noop, timeZone: TZ }));
     expect(html).toContain("Current choice: no sales tax charged, set Nov 11, 2026, 10:00 AM.");
     expect(html).toContain('data-tax-current="off"');
-    expect(html).not.toMatch(/name="tax"[^>]* checked/);
+    // The saved choice is checked and the other is not (CR Product's gate at dd01f77).
+    const radio = (value: string) => [...html.matchAll(/<input type="radio"[^>]*>/g)].map((m) => m[0]).find((t) => t.includes(`value="${value}"`)) ?? "";
+    expect(radio("off")).toContain('checked=""');
+    expect(radio("on")).not.toContain("checked");
     expect(html).toContain('data-checkout="open"');
     expect(html).toContain('name="ship_1_label" value="Standard"');
     expect(html).toContain('name="ship_1_price" value="6.50"');

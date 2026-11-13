@@ -84,8 +84,8 @@
 --
 -- NUMBERING. First drafted as 0061. Renumbered to 0066 on 2026-11-13 at
 -- CustomerReady Product's direction: 0062 and 0064 were applied in production
--- while this PR was open, 0063 (#192) keeps its slot, and 0065 is spoken for.
--- Open PR #189 holds 0060. Renumber at merge if another lands first.
+-- while this PR was open, 0063 (#192) keeps its slot, and open PR #189 holds
+-- 0065. Renumber at merge if another lands first.
 --
 -- MIRROR RELATIONSHIP. Table names, column names and the limits are kept in
 -- step with src/lib/providers/db/shop-orders.ts and shop-orders-postgres.ts,

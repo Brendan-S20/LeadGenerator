@@ -470,7 +470,16 @@ export function thanksPage(input: ShopInput, order: Order | null): ShopPage {
       order.fulfillment === "pickup"
         ? `<h2>${esc(THANKS_PICKUP_HEADING)}</h2>${order.pickupInstructions ? order.pickupInstructions.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, "<br>")}</p>`).join("") : ""}`
         : `<p>${esc(THANKS_SHIP_LINE)}</p>`;
-    detail = `<p>${esc(THANKS_PAID)}</p><p class="order-ref">${esc(THANKS_REFERENCE.replace("{ref}", ref))}</p><ul class="order-lines">${lines}</ul><p class="sub"><span>Total paid</span><strong>${esc(money(order.totalCents))}</strong></p>${how}`;
+    // The receipt adds up on the page: the lines, then subtotal, shipping
+    // (when there was any), tax, and the total (CustomerReady Product's gate
+    // on PR #193).
+    const sums = [
+      `<p class="sum"><span>Subtotal</span><span>${esc(money(order.subtotalCents))}</span></p>`,
+      order.fulfillment === "ship" ? `<p class="sum"><span>Shipping${order.shippingLabel ? ` (${esc(order.shippingLabel)})` : ""}</span><span>${esc(money(order.shippingCents))}</span></p>` : "",
+      `<p class="sum"><span>Tax</span><span>${esc(money(order.taxCents))}</span></p>`,
+      `<p class="sub"><span>Total paid</span><strong>${esc(money(order.totalCents))}</strong></p>`,
+    ].join("");
+    detail = `<p>${esc(THANKS_PAID)}</p><p class="order-ref">${esc(THANKS_REFERENCE.replace("{ref}", ref))}</p><ul class="order-lines">${lines}</ul>${sums}${how}`;
   }
   return {
     title: clip(`${THANKS_TITLE} | ${business}`, 70),
@@ -535,7 +544,7 @@ export const SHOP_CSS =
   ".cl-total{margin:0;font-weight:700;grid-column:2}@media(min-width:760px){.cl-total{grid-column:3;grid-row:1;text-align:right}}" +
   ".upd{display:flex;flex-wrap:wrap;gap:0 12px;align-items:flex-end;margin-top:10px}.upd .field{margin-bottom:10px}.upd .btn{margin-bottom:10px}" +
   ".rm{margin:0}.linkbtn{font:inherit;background:none;border:0;padding:10px 0;min-height:44px;color:var(--ink);text-decoration:underline;cursor:pointer}" +
-  ".checkout{margin:0 0 16px}.checkout .pick{margin-bottom:12px}.checkout .rate{color:var(--ink-muted)}.pay-note{margin-top:10px}.thanks{max-width:560px;margin:0 0 20px}.thanks h2{font-size:var(--f-h3,1.2em);margin:18px 0 8px}.order-ref{font-weight:700}.order-lines{list-style:none;margin:0 0 12px;padding:0}.order-lines li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.thanks .sub{display:flex;justify-content:space-between;font-size:1.1em;margin:0 0 12px}" +
+  ".checkout{margin:0 0 16px}.checkout .pick{margin-bottom:12px}.checkout .rate{color:var(--ink-muted)}.pay-note{margin-top:10px}.thanks{max-width:560px;margin:0 0 20px}.thanks h2{font-size:var(--f-h3,1.2em);margin:18px 0 8px}.order-ref{font-weight:700}.order-lines{list-style:none;margin:0 0 12px;padding:0}.order-lines li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}.thanks .sum{display:flex;justify-content:space-between;margin:0 0 6px;color:var(--ink-muted)}.thanks .sub{display:flex;justify-content:space-between;font-size:1.1em;margin:6px 0 12px}" +
   ".cart-sum{max-width:420px;margin-left:auto}.cart-sum .sub{display:flex;justify-content:space-between;font-size:1.2em;margin:0 0 8px}.sum-note{color:var(--ink-muted);margin:0 0 16px}.cart-empty{margin:0 0 16px}" +
   ".featured .pgrid{margin-bottom:20px}";
 

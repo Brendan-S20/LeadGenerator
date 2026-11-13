@@ -10,8 +10,7 @@
 - Numbering: 0058 is the next unused ADR number on origin/main at 5c87066 (0056 is the last; open PR
   #189 claims 0057). Migration 0066 (first drafted as 0061, renumbered 2026-11-13 at CustomerReady Product's
   direction: 0062 and 0064 were applied in production while the PR was open, 0063 keeps its slot,
-  0065 is spoken for) is this PR's number; open PR #189 holds 0060. Renumber at merge if another
-  lands first.
+  open PR #189 holds 0065) is this PR's number. Renumber at merge if another lands first.
 
 ## Context
 After #176 a buyer can fill a cart and nothing more. The business needs to be paid, needs an order

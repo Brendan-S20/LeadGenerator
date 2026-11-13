@@ -45,9 +45,10 @@ import { ORDER_LIMITS, orderReference, statusChangeAllowed, type Order } from "@
  * The owner's checkout settings and orders (issue #177), pure renders for
  * /account/shop/settings, /account/shop/orders and one order, so a test
  * renders exactly what the owner sees. Plain forms posting to server
- * actions, no client script. The tax radios are never preselected (Brendan,
- * Nov 10 2026, 2:37 PM ET): the current choice is stated in words above
- * them, and the form asks again.
+ * actions, no client script. Until the owner picks, neither tax radio is
+ * preselected (Brendan, Nov 10 2026, 2:37 PM ET); once a choice is recorded
+ * the form shows it checked, and the current choice is stated in words above
+ * it with who-and-when (CustomerReady Product's gate on PR #193).
  */
 
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -164,12 +165,12 @@ export function SettingsView({ view, taxAction, deliveryAction, message, timeZon
             <form action={taxAction}>
               <input type="hidden" name="op" value="tax" />
               <label className="ord-choice" htmlFor="tax-on">
-                <input type="radio" id="tax-on" name="tax" value="on" required />
+                <input type="radio" id="tax-on" name="tax" value="on" defaultChecked={view.settings?.tax?.choice === "on"} required />
                 <strong>{TAX_ON_LABEL}</strong>
                 <span>{TAX_ON_NOTE}</span>
               </label>
               <label className="ord-choice" htmlFor="tax-off">
-                <input type="radio" id="tax-off" name="tax" value="off" required />
+                <input type="radio" id="tax-off" name="tax" value="off" defaultChecked={view.settings?.tax?.choice === "off"} required />
                 <strong>{TAX_OFF_LABEL}</strong>
                 <span>{TAX_OFF_NOTE}</span>
               </label>

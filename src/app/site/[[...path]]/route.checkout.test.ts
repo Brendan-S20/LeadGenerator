@@ -246,6 +246,11 @@ describe("checkout on the tenant site (issue #177)", () => {
     expect(thanks.html).not.toMatch(/receipt/i);
     expect(thanks.html).toContain("Order reference: ");
     expect(thanks.html).toContain("2 x Club hoodie (Size S, Color Black), Sam");
+    // The receipt adds up on the page: subtotal, tax and the total; no shipping line on a pickup order.
+    expect(thanks.html).toContain("<span>Subtotal</span><span>$76.00</span>");
+    expect(thanks.html).toContain("<span>Tax</span><span>$0.00</span>");
+    expect(thanks.html).toContain("<span>Total paid</span><strong>$76.00</strong>");
+    expect(thanks.html).not.toContain("<span>Shipping");
     expect(thanks.html).toContain("Side door, 9 to 5.");
     expect(thanks.html).not.toContain("<form");
     // S10 (ruling 2026-11-12): never the buyer's name, email, address or any payment detail.
