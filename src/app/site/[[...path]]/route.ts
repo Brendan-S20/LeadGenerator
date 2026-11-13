@@ -31,6 +31,7 @@ import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-ser
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
 import { serveShopPage, serveWithShop, shopSitemapPathsFor } from "@/app/_lib/shop/storefront-serve";
+import { blogSitemapPaths, serveBlogPage, serveWithBlog } from "@/app/_lib/blog/serve";
 import { serveCustomOrderPage, serveWithCustomOrderLink } from "@/app/_lib/shop/custom-order-serve";
 
 /**
@@ -156,6 +157,8 @@ export async function GET(
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, outcome.pages["/"]);
   if (shop !== undefined) return shop;
+  const blog = await blogPageResponse(slug, activePath, outcome.pages["/"]);
+  if (blog !== undefined) return blog;
   // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
   const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
@@ -174,7 +177,8 @@ export async function GET(
   // Issue #11: a Command tenant's tracking number in place of the owner's, per response and never stored.
   const tracked = await serveWithTrackingNumber(served.html, slug);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  return htmlResponse(await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), 200, {
+  // Issue #180: with posts showing, the Blog link in the menu, per response.
+  return htmlResponse(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGallery(withTermsLink(tracked, slug), slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -238,12 +242,15 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
     // and answers the page 404 it always did.
     if (!approved) return htmlResponse(pageNotFoundHtml(), 404);
     let shopPaths: string[];
+    let blogPaths: string[];
     try {
       shopPaths = await shopSitemapPathsFor(slug);
+      // Issue #180: the blog's list and each post showing today ride the same sitemap.
+      blogPaths = await blogSitemapPaths(slug);
     } catch {
       return htmlResponse(retryLaterPageHtml(), 503);
     }
-    return textResponse(tenantSitemapXml(canonical.origin, [...read.site.index.map((p) => p.path), ...shopPaths]), "application/xml; charset=utf-8");
+    return textResponse(tenantSitemapXml(canonical.origin, [...read.site.index.map((p) => p.path), ...shopPaths, ...blogPaths]), "application/xml; charset=utf-8");
   }
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
@@ -263,6 +270,9 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // entries ride the one per-tenant sitemap above.
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], approved, notice, canonical.origin);
   if (shop !== undefined) return shop;
+  // Issue #180: a blog page takes the same per-site answers as the shop.
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], approved, notice, canonical.origin);
+  if (blog !== undefined) return blog;
   // Issue #70: a landing page is noindex whatever the approval says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
   const page = read.site.pages[activePath] ?? landing ?? undefined;
@@ -270,7 +280,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  const html = await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
@@ -326,10 +336,12 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (legal !== undefined) return legal;
   const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], false);
   if (shop !== undefined) return shop;
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], false);
+  if (blog !== undefined) return blog;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGallery(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
@@ -360,7 +372,7 @@ async function shopPageResponse(
   const custom = await serveCustomOrderPage(slug, activePath, home, surfaceOf(req.headers));
   if (custom !== null) {
     if (custom.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
-    const page = await serveWithOfferBanner(withTermsLink(decorate(custom.html), slug), slug);
+    const page = await serveWithOfferBanner(await serveWithBlog(withTermsLink(decorate(custom.html), slug), slug), slug);
     const policy = { csp: custom.live ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: custom.live ? "private, no-cache" : "no-store, private" };
     if (indexable === undefined) return htmlResponse(page, 200, policy);
     const canonicalized = origin === undefined ? page : withCanonical(page, false, origin, activePath);
@@ -373,13 +385,41 @@ async function shopPageResponse(
   if (shop === null) return undefined;
   if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
-  const html = await serveWithOfferBanner(await serveWithCustomOrderLink(withTermsLink(decorate(shop.html), slug), slug), slug);
+  const html = await serveWithOfferBanner(await serveWithBlog(await serveWithCustomOrderLink(withTermsLink(decorate(shop.html), slug), slug), slug), slug);
   const policy = { csp: shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
   if (indexable === undefined) return htmlResponse(html, 200, policy);
   // Issue #41: the per-site approval decides, and the cart is never indexed.
   const index = indexable && activePath !== CART_PAGE_PATH;
   const canonicalized = origin === undefined ? html : withCanonical(html, index, origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, index), 200, policy, index);
+}
+
+/**
+ * Issue #180: a blog page (`/blog`, `/blog/<post>`), built per request from
+ * the tenant's posts inside the home page's chrome, or undefined when the
+ * path is not a blog path or no post shows, so the caller carries on as
+ * before. No form, so the ordinary CSP. `indexable` undefined is the preview
+ * branch. On the published branch (issue #41) `indexable` is the site's
+ * approval (`siteIndexable`), `decorate` adds the outreach or prospect
+ * notice, and `origin` is the canonical origin, as for the shop.
+ */
+async function blogPageResponse(
+  slug: string,
+  activePath: string,
+  home: string | undefined,
+  indexable?: boolean,
+  decorate: (html: string) => string = (html) => html,
+  origin?: string,
+): Promise<NextResponse | undefined> {
+  if (home === undefined) return undefined;
+  const blog = await serveBlogPage(slug, activePath, home, undefined, origin);
+  if (blog === null) return undefined;
+  if (blog.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
+  if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  const html = await serveWithOfferBanner(await withShopLinks(withTermsLink(decorate(blog.html), slug), slug), slug);
+  if (indexable === undefined) return htmlResponse(html, 200);
+  const canonicalized = origin === undefined ? html : withCanonical(html, indexable, origin, activePath);
+  return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, undefined, indexable);
 }
 
 /**

@@ -15,12 +15,27 @@ export interface FakeMetaPage {
   readonly instagram: { readonly id: string; readonly username: string } | null;
 }
 
+export interface FakeMetaPost {
+  readonly id: string;
+  readonly url: string;
+  readonly at: Date;
+  readonly kind: "page" | "instagram";
+  readonly target: string;
+  readonly text: string;
+  readonly link: string | null;
+  readonly photoUrl: string | null;
+}
+
 export interface FakeMeta extends MetaProvider {
   readonly calls: string[];
+  /** Every post the fake accepted, in order. Nothing leaves the process. */
+  readonly posts: FakeMetaPost[];
   /** Takes the app's access to this Page away, as the owner would at Facebook. */
   revokePage(pageId: string): void;
   /** Makes the next call fail with this kind, once. */
   failNext(kind: MetaErrorKind): void;
+  /** The next publish goes out, then answers as if the connection dropped: the outcome a timeout loses. */
+  loseNextAnswer(): void;
   pageTokenFor(pageId: string): string;
 }
 
@@ -31,7 +46,17 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
   const permissions = [...(options.permissions ?? META_REQUESTED_PERMISSIONS)];
   const revoked = new Set<string>();
   const calls: string[] = [];
+  const posts: FakeMetaPost[] = [];
   let pending: MetaErrorKind | null = null;
+  let loseAnswer = false;
+  const answer = (p: FakeMetaPost): { id: string; url: string } => {
+    posts.push(p);
+    if (loseAnswer) {
+      loseAnswer = false;
+      throw new MetaError("unavailable", "fake Meta: the answer was lost after the post went out");
+    }
+    return { id: p.id, url: p.url };
+  };
   let seq = 0;
 
   const token = (pageId: string) => `EAAfakePage${pageId}token`;
@@ -47,13 +72,19 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
     if (!/^EAAfakeUser\d+$|^EAAfakeLong\d+$/.test(t)) throw new MetaError("unauthorized", "fake Meta: unknown user token");
   };
 
+  const pageOfToken = (pageToken: string) => pages.find((p) => token(p.pageId) === pageToken && !revoked.has(p.pageId)) ?? null;
+
   return {
     calls,
+    posts,
     revokePage(pageId) {
       revoked.add(pageId);
     },
     failNext(kind) {
       pending = kind;
+    },
+    loseNextAnswer() {
+      loseAnswer = true;
     },
     pageTokenFor(pageId) {
       return token(pageId);
@@ -86,6 +117,33 @@ export function fakeMetaProvider(options: { pages?: readonly FakeMetaPage[]; per
     async checkPageToken(pageToken, pageId) {
       gate("checkPageToken");
       if (revoked.has(pageId) || pageToken !== token(pageId)) throw new MetaError("unauthorized", "fake Meta: the Page token no longer works", 400);
+    },
+    async publishPagePost(args) {
+      gate("publishPagePost");
+      if (revoked.has(args.pageId) || args.pageToken !== token(args.pageId)) throw new MetaError("unauthorized", "fake Meta: the Page token no longer works", 400);
+      if (!args.message.trim()) throw new MetaError("invalid_request", "fake Meta: empty message");
+      seq += 1;
+      const id = `${args.pageId}_${9000 + seq}`;
+      return answer({ id, url: `https://www.facebook.com/${id}`, at: new Date(), kind: "page", target: args.pageId, text: args.message, link: args.link ?? null, photoUrl: args.photoUrl ?? null });
+    },
+    async publishInstagramPhoto(args) {
+      gate("publishInstagramPhoto");
+      const page = pageOfToken(args.pageToken);
+      if (!page || page.instagram?.id !== args.igAccountId) throw new MetaError("unauthorized", "fake Meta: the Page token does not reach that Instagram account", 400);
+      if (!args.photoUrl) throw new MetaError("invalid_request", "fake Meta: Instagram needs a photo");
+      seq += 1;
+      const id = `1790000000${seq}`;
+      return answer({ id, url: `https://www.instagram.com/p/fake${seq}/`, at: new Date(), kind: "instagram", target: args.igAccountId, text: args.caption, link: null, photoUrl: args.photoUrl });
+    },
+    async findPagePost(args) {
+      gate("findPagePost");
+      const hit = posts.find((p) => p.kind === "page" && p.target === args.pageId && p.text.trim() === args.message.trim());
+      return hit ? { id: hit.id, url: hit.url } : null;
+    },
+    async findInstagramPost(args) {
+      gate("findInstagramPost");
+      const hit = posts.find((p) => p.kind === "instagram" && p.target === args.igAccountId && p.text.trim() === args.caption.trim());
+      return hit ? { id: hit.id, url: hit.url } : null;
     },
   };
 }
