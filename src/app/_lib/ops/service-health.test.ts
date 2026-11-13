@@ -102,4 +102,18 @@ describe("senderKindOf", () => {
     expect(senderKindOf({}, "postgres").kind).toBe("none");
     expect(senderKindOf({}, "files").kind).toBe("dev_outbox");
   });
+
+  it("follows the provider switch (issue #83): resend with a key is resend; the key alone changes nothing; a broken switch is invalid", () => {
+    const key = "re_test_fake_key_not_real_0000";
+    expect(senderKindOf({ TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key }, "postgres").kind).toBe("resend");
+    expect(senderKindOf({ RESEND_API_KEY: key }, "postgres").kind).toBe("none");
+    expect(senderKindOf({ TRANSACTIONAL_EMAIL_PROVIDER: "resend" }, "postgres")).toMatchObject({ kind: "invalid", reason: expect.stringContaining("RESEND_API_KEY is unset") });
+    expect(senderKindOf({ TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: "nope" }, "files").kind).toBe("invalid");
+    expect(senderKindOf({ TRANSACTIONAL_EMAIL_PROVIDER: "postmark" }, "files").kind).toBe("invalid");
+    const health = serviceHealth({ ...healthInputFromEnv({}, "postgres"), sender: "resend" });
+    expect(health.rows.find((r) => r.id === "email")).toMatchObject({ status: "ok", summary: expect.stringContaining("Resend") });
+    for (const sender of ["resend", "smtp"] as const) {
+      expect(customerForms({ ...healthInputFromEnv({}, "postgres"), sender }).find((f) => f.name === "Claim sign-in form")?.delivery).toBe("delivers");
+    }
+  });
 });

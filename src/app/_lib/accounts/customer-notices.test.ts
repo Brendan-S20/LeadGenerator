@@ -5,6 +5,7 @@ import { tierById } from "@/lib/providers/billing";
 import { EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { buildCanceledMessage, buildReceiptMessage } from "./customer-notices";
 import { composeReceiptEmail, composeSubscriptionCanceledEmail } from "./notices";
 
@@ -32,13 +33,16 @@ function canceled(): SubscriptionRecord {
 }
 
 describe("buildReceiptMessage", () => {
-  it("carries the approved receipt wording for the latest charge, to the owner, test-marked, with no reply-to", async () => {
-    const built = await buildReceiptMessage(active(), { origin: "http://localhost:3000", siteLink, now: NOW });
+  it("carries the approved receipt wording for the latest charge, to the owner, test-marked, replying to the support inbox (issue #83)", async () => {
+    const built = await buildReceiptMessage(active(), { origin: "http://localhost:3000", siteLink, now: NOW, env: {} });
     expect(built.ok).toBe(true);
     if (!built.ok) return;
     const { message } = built;
     expect(message.to).toBe("owner@example.com");
-    expect("replyTo" in message).toBe(false);
+    expect(message.replyTo).toBe(CONTACT_INBOX);
+    // Pinned: the support inbox whatever NORTHLIGHT_REPLY_TO says.
+    const watched = await buildReceiptMessage(active(), { origin: "http://localhost:3000", siteLink, now: NOW, env: { NORTHLIGHT_REPLY_TO: "help@customerready.example" } });
+    expect(watched.ok && watched.message.replyTo).toBe(CONTACT_INBOX);
     expect(message.data.test).toBe(true);
     expect(message.data.amountUsd).toBe(tierById("growth").priceUsd);
     const expected = composeReceiptEmail({

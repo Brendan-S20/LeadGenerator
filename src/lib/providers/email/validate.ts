@@ -17,6 +17,7 @@ import type { EmailErrorKind } from "./errors";
 import { isAccountLinkOnly, LEAD_RECEIVED_APPROVED, leadReceivedCopy, leadReceivedFactsProblem, requesterReplyTo } from "./lead-received";
 import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
+import { supportReplyToOf } from "./support-inbox";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
@@ -29,6 +30,7 @@ import {
   OPS_ALERT_TO_ENV,
   opsAlertRecipient,
   requiresReplyTo,
+  TRANSACTIONAL_FROM_ADDRESS,
   watchedReplyToOf,
   WATCHED_REPLY_TO_ENV,
   type EmailMessage,
@@ -186,19 +188,15 @@ const LEAD_RECEIVED_DATA_KEYS = ["accountUrl", "businessName", "email", "extra",
  * LF3 (docs/03 ruling 2026-10-01, sprint ll1, Part 2). Exactly the declared
  * fields, past a cast too. `to` is one plain address and never the
  * requester's own. Reply-To is the requester's email, trimmed, exactly when it
- * is one plain address, and absent otherwise. The one link is the tokenless
+ * is one plain address, and otherwise the support inbox (`supportReplyToOf`,
+ * issue #83), so the owner's reply never goes nowhere. The one link is the tokenless
  * account link. The subject and text are exactly the composition of the
  * facts, so no sentence and no link can ride in that the composer did not
  * write. Messages never quote a value.
  */
 export function leadReceivedProblemOf(message: Extract<EmailMessage, { template: "lead_received" }>): SendProblem | null {
   const invalid = (why: string): SendProblem => ({ kind: "invalid_request", message: `The lead_received template ${why}.` });
-  const keys = Object.keys(message).sort();
-  const withReply = ["data", "replyTo", "template", "to"];
-  const withoutReply = ["data", "template", "to"];
-  if (!(keys.length === withReply.length && keys.every((k, i) => k === withReply[i])) && !(keys.length === withoutReply.length && keys.every((k, i) => k === withoutReply[i]))) {
-    return invalid("carries exactly to, template, data and, when the requester gave an email, replyTo");
-  }
+  if (!sameKeys(message, ["data", "replyTo", "template", "to"])) return invalid("carries exactly to, replyTo, template and data");
   const to = message.to.trim();
   if (!isSingleAddress(to)) return invalid("goes to one plain account address");
   const data = message.data as unknown;
@@ -210,7 +208,7 @@ export function leadReceivedProblemOf(message: Extract<EmailMessage, { template:
   const requester = requesterReplyTo(d.email);
   if (requester !== null && requester.toLowerCase() === to.toLowerCase()) return invalid("never goes to the requester");
   const replyTo = (message as { replyTo?: unknown }).replyTo;
-  if (requester === null ? replyTo !== undefined : replyTo !== requester) return invalid("replies only to the requester's own valid email, and to nothing else");
+  if (replyTo !== (requester ?? supportReplyToOf())) return invalid("replies to the requester's own valid email when given, else to the support inbox, and to nothing else");
   const composed = leadReceivedCopy(d);
   if (composed.subject !== d.subject || composed.text !== d.text) return invalid("carries exactly the composed words for its facts");
   return null;
@@ -434,15 +432,19 @@ function ownerLedgerVersionsProblemOf(versions: readonly unknown[], invalid: (wh
 }
 
 /**
- * Issue #70: the Command service email goes from and replies to the support
- * address, CONTACT_INBOX, exactly (Brendan, Oct 24, 2026: the SMTP account
- * must be allowed to send as it); the call email carries one calendar file
- * whose method matches its body; the refresh email carries its site link.
+ * Issue #70: the Command service email replies to the support address,
+ * CONTACT_INBOX, exactly. It went from that address too (Brendan, Oct 24,
+ * 2026: the SMTP account must be allowed to send as it) until issue #83
+ * (Brendan, 2026-11-11) put every transactional send on one From,
+ * `CustomerReady <hello@customerready.app>`: the from-address is now
+ * `TRANSACTIONAL_FROM_ADDRESS` exactly and the reply-to stays support@. The
+ * call email carries one calendar file whose method matches its body; the
+ * refresh email carries its site link.
  */
 function commandServiceProblemOf(message: Extract<EmailMessage, { template: "quarterly_call" | "quarterly_refresh" }>): string | null {
   const m = message as { from?: unknown; replyTo?: unknown };
-  if (m.from !== CONTACT_INBOX || m.replyTo !== CONTACT_INBOX) {
-    return `The ${message.template} template goes from and replies to the support address.`;
+  if (m.from !== TRANSACTIONAL_FROM_ADDRESS || m.replyTo !== CONTACT_INBOX) {
+    return `The ${message.template} template goes from the CustomerReady sending address and replies to the support address.`;
   }
   if (message.template === "quarterly_refresh") {
     const data = message.data as { siteUrl?: unknown; text: string };
@@ -461,11 +463,11 @@ function commandServiceProblemOf(message: Extract<EmailMessage, { template: "qua
 /** Why this message breaks the reply-to rule or its payload copy, or null. Never quotes a value. */
 export function replyToProblemOf(message: EmailMessage): string | null {
   const replyTo = (message as { replyTo?: unknown }).replyTo;
-  // LF3: lead_received's Reply-To is optional and is the requester's own
-  // address; `leadReceivedProblemOf` holds it to exactly that.
-  if (message.template === "lead_received") {
-    if (replyTo !== undefined && !isSingleAddress(replyTo)) return "The lead_received template's reply-to is one plain address when present.";
-  } else if (!requiresReplyTo(message.template)) {
+  // Issue #83: every human-facing template names one plain reply-to address;
+  // only the internal ops alert carries none. lead_received's is the
+  // requester's own or the support inbox, which `leadReceivedProblemOf` holds
+  // it to exactly.
+  if (!requiresReplyTo(message.template)) {
     if (replyTo !== undefined) return `The ${message.template} template carries no reply-to.`;
   } else if (!isSingleAddress(replyTo)) {
     return `The ${message.template} template needs a reply-to that is one plain address.`;
