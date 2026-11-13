@@ -1,4 +1,4 @@
-# Issue #66 acceptance: U2/U7 proof send, Growth gallery run, Foundation check
+# Issue #66 acceptance: Growth gallery run and Foundation check
 
 Who runs this: Brendan or Helm, by hand. No agent runs any step here. Every step that sends mail
 or touches production is a person's act.
@@ -6,21 +6,21 @@ or touches production is a person's act.
 What it closes on #66 (Product, comment 6808794550):
 
 1. U2 and U7: one really delivered photo-link email whose Reply-To is the watched inbox
-   (`support@customerready.app`), with its headers posted. Then a separate PR flips
-   `u2WatchedReplyTo` and `u7RecommendedLinkEmail` in `src/app/_lib/photos/copy.ts`, citing them
-   (the flip drafted in #202 was reverted there to wait for this).
+   (`support@customerready.app`), with its headers posted. Not part of #202 (see (a)). A separate
+   PR flips `u2WatchedReplyTo` and `u7RecommendedLinkEmail` in `src/app/_lib/photos/copy.ts`,
+   citing that evidence (the flip drafted in #202 was reverted there).
 2. The signed-in Growth acceptance run: 2 before/after pairs from a phone, both on the site with
    captions and alt text, 1 removed and gone on the next request.
 3. A live Foundation check: no multi-pair gallery on a Foundation site.
 
-Do (a) first. (b) and (c) need the flip deployed, or a test tenant (below), which works before it.
+(b) and (c) run on a test tenant (below), before or after the flip.
 
 ---
 
 ## Before you start: the test tenant
 
-The proof command refuses any tenant whose slug does not start with `cr-test-`
-(`src/app/_lib/photos/proof.ts`). No real business is named that way.
+Use a tenant whose slug starts with `cr-test-`, so no one mistakes it for a customer. No real
+business is named that way.
 
 1. On `customerready.app`, send the start form as a business named **CR Test Roofing**, trade
    roofing (its pack, `trades_replacement`, takes before and after pairs; a pack that takes no
@@ -35,69 +35,27 @@ The proof command refuses any tenant whose slug does not start with `cr-test-`
 
 ---
 
-## (a) The proof send: Gmail and Outlook
+## (a) The delivered-email evidence: not in this PR
 
-Order: #204 (Resend, and the From display name "CustomerReady") is on main and merged into this
-branch. The proof sends through SMTP only: it refuses unless `TRANSACTIONAL_EMAIL_PROVIDER` is
-unset, blank or `smtp`, the sender production uses today. If production has moved to Resend by the
-time you run this, stop: an SMTP proof does not prove the Resend path, and that needs its own proof.
+Brendan, 2026-11-12 9:00 AM ET: "CR #202: no proof email, drop the commit". So #202 carries no send
+path and no step here sends a proof email. What #202 proves is mechanical: `src/app/_lib/photos/proof.test.ts`
+runs the photo-link email through the live SMTP adapter with nodemailer's composer and no socket,
+and checks the raw From, To, Reply-To (the watched inbox) and Subject.
 
-Run on your own machine, from the repo at the PR's head, with the production values in
-`.env.local` (never paste them anywhere, never commit them). The command reads `DATA_BACKEND`,
-the `NORTHLIGHT_SMTP_*` values and `NORTHLIGHT_REPLY_TO`, which must be
-`support@customerready.app`.
-
-```
-npx tsx --env-file=.env.local scripts/photo-link.ts cr-test-roofing --send-proof --to <your-gmail-address>
-npx tsx --env-file=.env.local scripts/photo-link.ts cr-test-roofing --send-proof --to <your-outlook-address>
-```
-
-What it does: mints one photo link for the test tenant (a second run supersedes the first) and
-sends ONE email, spec 9.7's recommended text, through the live SMTP sender only. It never uses the
-outbox fake. It prints the Message-ID and the From, To, Reply-To and Subject it sent. It never
-prints the link, the SMTP host or the password.
-
-It refuses, and mints nothing, when: the slug does not start with `cr-test-`;
-`TRANSACTIONAL_EMAIL_PROVIDER` selects anything but SMTP; any
-`NORTHLIGHT_SMTP_*` value is missing or malformed; `NORTHLIGHT_REPLY_TO` is missing or is not one
-plain address; `--to` is not one plain address. Exit 0 means the host accepted the message.
-
-Then, in each inbox:
-
-1. Find the email, subject "Photos for your site", from "CustomerReady". If it landed
-   in spam or junk, say so in the post; it still counts as delivered, and it is a finding.
-2. Gmail: open it, the three-dot menu, **Show original**. Outlook on the web: the three-dot menu,
-   **View**, **View message source**.
-3. Press **Reply** and check the To line of the reply reads `support@customerready.app`. Do not
-   send the reply unless you also want to prove the inbox is watched: if you do, send it, and
-   check it arrived in the support inbox.
-
-Screenshot, at phone width (390) and desktop (1280) where the client allows it:
-
-- the email as received, with the link blurred or cropped;
-- the reply window showing `support@customerready.app` in To;
-- the raw source's header block.
-
-Post on issue #66, one comment:
-
-- the command output for each send (it holds no secret and no link);
-- from each raw source, these headers copied verbatim: `Message-ID`, `Date`, `From`, `To`,
-  `Reply-To`, `Subject`, plus `Authentication-Results` (SPF, DKIM, DMARC);
-- the screenshots;
-- the line "U2/U7 delivered evidence for PR <number>, head <sha>".
-
-The Message-ID printed by the command must equal the one in the raw source. If they differ, stop
-and say so on the issue: the flip does not merge.
-
-When done: `npx tsx --env-file=.env.local scripts/photo-link.ts cr-test-roofing --revoke`, unless
-you will use the Gmail link for (b) today.
+The delivered-email evidence U2 and U7 still need (a real photo-link email whose Reply-To is
+`support@customerready.app`, with its raw headers posted on #66) needs its own Brendan card: how it
+is sent, to which inboxes, through which sender. Nothing in this runbook authorizes a send.
 
 ---
 
 ## (b) Signed-in Growth acceptance run, production
 
-Needs the Growth test tenant. Use the link from the Gmail proof email in (a); it is live for 14
-days, until "I'm done", or until a newer link or a revoke.
+Needs the Growth test tenant and a photo link in the test owner's inbox. Until the flip, the mint
+refuses a real owner on the database, so the link comes from
+`npx tsx --env-file=.env.local scripts/photo-link.ts cr-test-roofing --not-a-real-owner`, which
+emails it to the claimed test account's own address. That is a real send: run it only with
+Brendan's go for this run. The link is live for 14 days, until "I'm done", or until a newer link
+or a revoke (`--revoke` when the run is done).
 
 1. On a phone, open the link from the email. Agree to the consent. Upload **4 photos** into the before
    and after rows: two jobs, one before and one after each. Use photos you took yourself of something you own; no person's
@@ -141,9 +99,10 @@ Screenshot the site's photo area at both widths, and `/account` for the Foundati
 
 ---
 
-## After all three
+## After (b) and (c)
 
-- Product reads the three posts and comments on the PR.
-- The U2/U7 flip is its own PR, opened only after (a) is posted and Product has read it. #202's
+- Product reads the posts and comments on the PR.
+- The U2/U7 flip is its own PR, opened only after the delivered-email evidence in (a) exists on
+  its own Brendan card and is posted on #66, and Product has read it. #202's
   reverted flip commit (`aa90c69`) shows the change and its before and after shots.
 - Legal sign-off on the Terms item listed in the PR body happens before the flip merges.

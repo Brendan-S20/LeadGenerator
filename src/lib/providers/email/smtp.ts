@@ -215,54 +215,6 @@ export interface SmtpEmailOptions {
   readonly random?: () => number;
   /** Where `OPS_ALERT_TO` is read, at send time (O1). Defaults to `process.env`. */
   readonly env?: EmailEnv;
-  /**
-   * Issue #66 (U2, U7): called once after the SMTP host accepts a send, with
-   * the Message-ID and the headers this adapter handed the transport. Only the
-   * operator's proof command (`photo-link --send-proof`) sets it, to print
-   * evidence. The receipt never carries the body, a link or the password.
-   */
-  readonly onAccepted?: (receipt: SmtpReceipt) => void;
-}
-
-/** What one accepted send reports: the Message-ID the host saw and the headers as written on the wire. */
-export interface SmtpReceipt {
-  /** The Message-ID header, angle brackets included, or null when the transport did not report one. */
-  readonly messageId: string | null;
-  readonly accepted: number;
-  readonly rejected: number;
-  readonly headers: SmtpWireHeaders;
-}
-
-export interface SmtpWireHeaders {
-  readonly from: string;
-  readonly to: string;
-  readonly replyTo: string | null;
-  readonly subject: string;
-}
-
-/**
- * The From, To, Reply-To and Subject header values nodemailer writes for this
- * mail, for ASCII values (every From name and photo subject is ASCII).
- * `proof.test.ts` pins this against the raw message nodemailer's own composer
- * builds, so what the proof prints is what the host received.
- */
-export function wireHeadersOf(mail: SmtpMail): SmtpWireHeaders {
-  return {
-    from: `${mail.from.name} <${mail.from.address}>`,
-    to: mail.to,
-    replyTo: mail.replyTo ?? null,
-    subject: mail.subject,
-  };
-}
-
-function receiptOf(info: unknown, mail: SmtpMail): SmtpReceipt {
-  const raw = (info ?? {}) as { messageId?: unknown; accepted?: unknown; rejected?: unknown };
-  return {
-    messageId: typeof raw.messageId === "string" && raw.messageId !== "" ? raw.messageId : null,
-    accepted: Array.isArray(raw.accepted) ? raw.accepted.length : 0,
-    rejected: Array.isArray(raw.rejected) ? raw.rejected.length : 0,
-    headers: wireHeadersOf(mail),
-  };
 }
 
 const DEFAULT_TIMEOUT_MS = 20_000;
@@ -589,14 +541,14 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
     return transportPromise;
   }
 
-  async function attemptOnce(mail: SmtpMail): Promise<unknown> {
+  async function attemptOnce(mail: SmtpMail): Promise<void> {
     const sender = await transport();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => reject(new EmailError("timeout", messageForKind("timeout"))), timeoutMs);
     });
     try {
-      return await Promise.race([sender.sendMail(mail), deadline]);
+      await Promise.race([sender.sendMail(mail), deadline]);
     } finally {
       if (timer) clearTimeout(timer);
     }
@@ -621,9 +573,8 @@ export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): Trans
 
       for (let attempt = 1; ; attempt += 1) {
         try {
-          const info = await attemptOnce(mail);
+          await attemptOnce(mail);
           log({ template: message.template, toDomain, at: new Date().toISOString(), outcome: "sent" });
-          options.onAccepted?.(receiptOf(info, mail));
           return;
         } catch (raw) {
           const { kind, retryable } = classifyTransportError(raw);

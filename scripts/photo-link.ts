@@ -7,12 +7,7 @@
  *   npm run photo-link -- <slug> --withdraw <media-id>... --operator "First Last"
  *   npm run photo-link -- <slug> --approve <media-id>... --operator "First Last"
  *   npm run photo-link -- <slug> --reject <media-id>... --operator "First Last"
- *   npm run photo-link -- <cr-test-slug> --send-proof --to <address>
  *
- * --send-proof (issue #66, U2 and U7) sends ONE real photo-link email through
- * the live SMTP sender (NORTHLIGHT_SMTP_*, never the outbox fake) to the
- * operator's own inbox, for a test tenant only, and prints the Message-ID and
- * headers. Run it by hand only; docs/runbooks/issue-66-acceptance.md.
  * Reads DATA_BACKEND like every store (files by default; postgres needs
  * SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, and refuses by name whatever
  * the db provider does not carry yet). The mint emails the link when it can
@@ -22,10 +17,8 @@
  * src/app/_lib/photos/cli.ts; this file only binds it to the process.
  */
 import { selectDataBackend } from "../src/app/_lib/data-backend";
-import { runPhotoLinkCli, type ProofSender } from "../src/app/_lib/photos/cli";
+import { runPhotoLinkCli } from "../src/app/_lib/photos/cli";
 import { transactionalPhotoEmailSender, watchedReplyTo } from "../src/app/_lib/photos/email";
-import { liveSmtpEmailFromEnv } from "../src/lib/providers/email/select";
-import type { SmtpReceipt } from "../src/lib/providers/email/smtp";
 import {
   accountAddress,
   ownerBytesFor,
@@ -36,22 +29,6 @@ import {
 } from "../src/app/_lib/photos/wiring";
 
 const backend = selectDataBackend();
-
-/** The live SMTP sender only, resolving with the host's receipt. Built per run; never the outbox fake. */
-function proofSender(): ProofSender {
-  let receipt: SmtpReceipt | null = null;
-  const live = liveSmtpEmailFromEnv(process.env, { onAccepted: (r) => (receipt = r) });
-  if (live.status !== "ready") return { status: "refused", reason: live.reason };
-  return {
-    status: "ready",
-    async send(message) {
-      receipt = null;
-      await live.email.send(message);
-      if (receipt === null) throw new Error("the SMTP adapter reported no receipt");
-      return receipt;
-    },
-  };
-}
 
 runPhotoLinkCli(
   process.argv.slice(2),
@@ -69,7 +46,6 @@ runPhotoLinkCli(
     reviewBytes: () => ownerBytesFor(backend),
     promote: () => promoteDepsFor(backend),
     linkMail: { sender: transactionalPhotoEmailSender(), replyTo: watchedReplyTo(process.env), recipient: accountAddress },
-    proof: proofSender,
   },
 ).then(
   (code) => process.exit(code),

@@ -67,7 +67,7 @@ import type { TransactionalEmail } from "../types";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { readResendConfig, resendTransactionalEmailProvider } from "./resend";
 import { transactionalEmailProviderOf, type EmailEnv } from "./sender-status";
-import { readSmtpConfig, smtpTransactionalEmailProvider, type SmtpReceipt, type SmtpTransport } from "./smtp";
+import { readSmtpConfig, smtpTransactionalEmailProvider } from "./smtp";
 import type { EmailLogger } from "./log";
 
 export {
@@ -118,47 +118,4 @@ export function transactionalEmailFromEnv(env: EmailEnv = process.env, options: 
     ...(options.logger ? { logger: options.logger } : {}),
     ...(dir ? { outbox: { dir } } : {}),
   });
-}
-
-export interface LiveSmtpOptions {
-  readonly logger?: EmailLogger;
-  /** Called after the SMTP host accepts a send. See `SmtpEmailOptions.onAccepted`. */
-  readonly onAccepted?: (receipt: SmtpReceipt) => void;
-  /** Test seam only: production builds the nodemailer transport from the config. */
-  readonly transport?: SmtpTransport;
-}
-
-/**
- * The live SMTP adapter and nothing else, for the operator's photo-link proof
- * (issue #66, U2 and U7). Unlike `transactionalEmailFromEnv` it never returns
- * the outbox fake, in any backend: a proof that a message was delivered cannot
- * come from a file. Absent or partial SMTP config is a refusal with a reason
- * that names variables, never a value. It refuses too unless the switch
- * (`TRANSACTIONAL_EMAIL_PROVIDER`) selects SMTP, so the proof always goes
- * through the sender production would use; a Resend proof is not built here.
- */
-export function liveSmtpEmailFromEnv(
-  env: EmailEnv = process.env,
-  options: LiveSmtpOptions = {},
-): { readonly status: "ready"; readonly email: TransactionalEmail } | { readonly status: "refused"; readonly reason: string } {
-  const choice = transactionalEmailProviderOf(env);
-  if (choice !== "smtp") {
-    return {
-      status: "refused",
-      reason: `TRANSACTIONAL_EMAIL_PROVIDER selects ${choice ?? "no valid provider"}, not smtp, and this proof sends through SMTP only`,
-    };
-  }
-  const smtp = readSmtpConfig(env);
-  if (smtp.status === "absent") return { status: "refused", reason: "no NORTHLIGHT_SMTP_ variable is set, so there is no live sender" };
-  if (smtp.status === "invalid") return { status: "refused", reason: smtp.reason };
-  return {
-    status: "ready",
-    email: smtpTransactionalEmailProvider({
-      config: smtp.config,
-      env,
-      ...(options.logger ? { logger: options.logger } : {}),
-      ...(options.onAccepted ? { onAccepted: options.onAccepted } : {}),
-      ...(options.transport ? { transport: options.transport } : {}),
-    }),
-  };
 }
