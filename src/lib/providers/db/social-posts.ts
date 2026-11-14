@@ -14,9 +14,16 @@ import { DEFAULT_POSTING_MODE_STATE, type PostingMode, type PostingModeActorKind
  * (#213), which passes defineSocialIsolationSuite on scratch Postgres
  * (social-posts.pg.test.ts). The adapter is not wired: 0065 is unapplied and
  * src/app/_lib/social/posts-wiring.ts returns null in postgres mode until it
- * is approved and applied (the 0046 and 0058 precedent). Its header lists the
- * paths that are not one step without an RPC (setPostingMode, claimDue, and
- * ADR-0062 N2).
+ * is approved and applied (the 0046 and 0058 precedent). In postgres,
+ * setPostingMode and claimDue are 0065's functions (issue #216):
+ * social_set_posting_mode and social_claim_due_posts.
+ *
+ * ADR-0062 N2. claimDue returns each job with its tenant's posting mode,
+ * read at the claim (in postgres, under a lock on the settings row in the
+ * claim's own transaction). The publisher uses it as an early refusal, then
+ * reads the mode again right before the send, after the post is saved as
+ * publishing (compliance ruling on PR #217): a batch runs for minutes, so
+ * the claim's read alone is not enough.
  */
 
 export const SOCIAL_POSTS_TABLE = "social_posts";
@@ -35,6 +42,15 @@ export interface SocialPostJob {
   readonly maxAttempts: number;
   readonly status: "pending" | "running" | "done" | "failed" | "dead";
   readonly lastError: string | null;
+}
+
+/**
+ * A job as `claimDue` leases it, with the tenant's posting mode read at the
+ * claim (ADR-0062 N2). The publisher's first auto-approval gate uses this
+ * mode; the re-check before the send reads it fresh.
+ */
+export interface ClaimedSocialPostJob extends SocialPostJob {
+  readonly postingMode: PostingModeState;
 }
 
 export interface SocialPostsStore {
@@ -60,8 +76,11 @@ export interface SocialPostsStore {
 
   /** Queues the post. A pending or running job is left alone; a finished one is reset to pending. */
   enqueue(tenantSlug: string, postId: string, runAfter: Date): Promise<SocialPostJob>;
-  /** Leases due jobs (FOR UPDATE SKIP LOCKED in postgres), oldest first. */
-  claimDue(now: Date, limit: number): Promise<SocialPostJob[]>;
+  /**
+   * Leases due jobs (FOR UPDATE SKIP LOCKED in postgres), oldest first, each
+   * with its tenant's posting mode read in the same step (ADR-0062 N2).
+   */
+  claimDue(now: Date, limit: number): Promise<ClaimedSocialPostJob[]>;
   finishJob(jobId: string, outcome: { status: "done" | "failed" | "dead"; error?: string }): Promise<void>;
   /** Puts a leased job back for a later try. */
   retryJob(jobId: string, runAfter: Date, error: string): Promise<void>;
@@ -138,7 +157,8 @@ export function memorySocialPostsStore(): SocialPostsStore {
       return due.map((j) => {
         const leased = { ...j, status: "running" as const, attempts: j.attempts + 1 };
         jobs.set(j.id, leased);
-        return { ...leased };
+        // N2: the mode is read in the same step as the lease, not later by the publisher.
+        return { ...leased, postingMode: { ...(modes.get(j.tenantSlug) ?? DEFAULT_POSTING_MODE_STATE) } };
       });
     },
     async finishJob(id, outcome) {

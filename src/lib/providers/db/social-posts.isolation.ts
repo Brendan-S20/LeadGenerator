@@ -17,8 +17,9 @@ import type { SocialPostsStore } from "./social-posts";
  * scratch Postgres through the service-role client the app uses. That
  * second run is the adapter test Compliance requires before 0065 is applied.
  *
- * 0065 adds no RPC and no RLS policy (RLS on, no policy, service role only),
- * so the store layer is the only path a tenant's request can take.
+ * 0065 adds no RLS policy (RLS on, no policy, service role only), and its
+ * two functions (issue #216) are service_role execute only, so the store
+ * layer is the only path a tenant's request can take.
  */
 
 export interface SocialIsolationWorld {
