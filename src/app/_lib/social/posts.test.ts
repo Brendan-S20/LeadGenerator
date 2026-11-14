@@ -434,17 +434,22 @@ describe("compliance N1 on PR #189: the job checks the wording version", () => {
 });
 
 
-describe("ADR-0062 N2: the job gates on the mode read with the claim", () => {
-  /** The store, with postingMode refused: the publisher must not read the mode after the claim. */
-  function noLateModeRead(posts: SocialPostsStore, override?: (job: ClaimedSocialPostJob) => ClaimedSocialPostJob): SocialPostsStore {
-    return {
+describe("ADR-0062 N2: the claim's mode refuses early; a fresh read right before the send decides", () => {
+  /** The store, counting postingMode reads, with the claimed jobs optionally rewritten. */
+  function watchModeReads(posts: SocialPostsStore, override?: (job: ClaimedSocialPostJob) => ClaimedSocialPostJob) {
+    const counter = { reads: 0 };
+    const store: SocialPostsStore = {
       ...posts,
-      postingMode: async () => {
-        throw new Error("the publisher read the posting mode after the claim");
+      postingMode: async (slug) => {
+        counter.reads += 1;
+        return posts.postingMode(slug);
       },
       claimDue: async (now, limit) => (await posts.claimDue(now, limit)).map(override ?? ((j) => j)),
     };
+    return { store, counter };
   }
+
+  const PIPE_WRAP = { id: "7d1e2c55-1111-4a2b-9c3d-000000000002", name: "Pipe wrap", photos: [], hidden: false } as const;
 
   it("claimDue returns each job with its tenant's mode and the switch that set it", async () => {
     const h = await postsHarness({ google: false, instagram: false });
@@ -454,23 +459,64 @@ describe("ADR-0062 N2: the job gates on the mode read with the claim", () => {
     expect(job!.postingMode).toMatchObject({ mode: "auto", changeId: set.ok ? set.change!.id : "missing" });
   });
 
-  it("an auto approval posts on the mode from the claim, with no later read of the mode", async () => {
+  it("an auto approval posts after exactly one fresh read of the mode, right before the send", async () => {
     const h = await postsHarness({ google: false, instagram: false });
     await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
     await onProductCreated(SLUG, PRODUCT, h.deps);
-    expect(await runSocialPublishing({ ...h.publisher, posts: noLateModeRead(h.posts) })).toMatchObject({ published: 1, failed: 0 });
+    const { store, counter } = watchModeReads(h.posts);
+    expect(await runSocialPublishing({ ...h.publisher, posts: store })).toMatchObject({ published: 1, failed: 0 });
+    expect(counter.reads).toBe(1);
     expect(h.meta.posts).toHaveLength(1);
   });
 
-  it("a switch to approve-first seen by the claim refuses the auto approval, even though the post still reads approved", async () => {
+  it("a switch to approve-first seen by the claim refuses the auto approval early, even though the post still reads approved", async () => {
     const h = await postsHarness({ google: false, instagram: false });
     await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
     await onProductCreated(SLUG, PRODUCT, h.deps);
     const [fb] = await h.posts.list(SLUG);
     // The claim read approve-first under its lock (a switch committed first); the post row was not yet swept back.
     const sawSwitch = (j: ClaimedSocialPostJob): ClaimedSocialPostJob => ({ ...j, postingMode: { mode: "approve", changeId: "a-later-switch", changedAt: h.now() } });
-    expect(await runSocialPublishing({ ...h.publisher, posts: noLateModeRead(h.posts, sawSwitch) })).toMatchObject({ published: 0, skipped: 1 });
+    const { store, counter } = watchModeReads(h.posts, sawSwitch);
+    expect(await runSocialPublishing({ ...h.publisher, posts: store })).toMatchObject({ published: 0, skipped: 1 });
+    expect(counter.reads).toBe(0);
     expect((await h.posts.get(SLUG, fb!.id))!).toMatchObject({ status: "drafted", approvalKind: null });
     expect(h.meta.posts).toEqual([]);
+  });
+
+  it("a switch to approve-first after the claim and after the publishing save stops the send; an owner-approved post in the same run still posts", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    // One owner-approved post, made while approve-first.
+    await onProductCreated(SLUG, PIPE_WRAP, h.deps);
+    const [owned] = await h.posts.list(SLUG);
+    await ownerApprovePost(SLUG, { postId: owned!.id, userId: OWNER, scheduledFor: null }, h.deps);
+    // Then auto-post on, and one auto-approved post.
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const auto = (await h.posts.list(SLUG)).find((p) => p.approvalKind === "auto")!;
+    expect(auto.status).toBe("approved");
+    expect((await h.posts.jobs(SLUG)).filter((j) => j.status === "pending")).toHaveLength(2);
+
+    // The owner turns auto-post off once the auto post is saved as publishing: after its claim, before its send.
+    let switched = false;
+    const origin = async (slug: string) => {
+      if (!switched && (await h.posts.get(SLUG, auto.id))!.status === "publishing") {
+        switched = true;
+        expect(await setPostingMode(SLUG, { mode: "approve", by: { id: OWNER, kind: "owner" } }, h.deps)).toMatchObject({ ok: true });
+      }
+      return h.publisher.origin(slug);
+    };
+    expect(await runSocialPublishing({ ...h.publisher, origin })).toMatchObject({ published: 1, skipped: 1, failed: 0, retrying: 0 });
+    expect(switched).toBe(true);
+
+    // The auto post: nothing sent, no action_log row, back to the owner as a draft with the send stamp and key cleared.
+    expect(await h.posts.get(SLUG, auto.id)).toMatchObject({ status: "drafted", approvalKind: null, approvedBy: null, sendStartedAt: null, publishKey: null, externalId: null });
+    const autoJob = (await h.posts.jobs(SLUG)).find((j) => j.postId === auto.id)!;
+    expect(autoJob).toMatchObject({ status: "done", lastError: null });
+    const logs = (await h.gbp.actions(SLUG)).filter((a) => a.class === "posts");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]!.target).toBe(owned!.id);
+    // The owner-approved post went out, once.
+    expect(h.meta.posts).toHaveLength(1);
+    expect(await h.posts.get(SLUG, owned!.id)).toMatchObject({ status: "published", approvalKind: "owner" });
   });
 });

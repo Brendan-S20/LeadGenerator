@@ -6,6 +6,10 @@ import { createDbClient } from "./client";
 import { silentDbLogger } from "./index";
 import { postgresSocialPostsStore } from "./social-posts-postgres";
 import { defineSocialIsolationSuite } from "./social-posts.isolation";
+import { postsHarness, OWNER as HARNESS_OWNER, SLUG as HARNESS_SLUG } from "@/app/_lib/social/posts-testing";
+import { runSocialPublishing } from "@/app/_lib/social/publisher";
+import { setPostingMode as switchPostingMode } from "@/app/_lib/social/posts";
+import { onProductCreated } from "@/app/_lib/social/triggers";
 
 // Migration 0065 (issue #180) on a scratch cluster over PostgREST: tenant
 // isolation for all four tables it adds. Skips loudly without a cluster
@@ -35,7 +39,10 @@ import { defineSocialIsolationSuite } from "./social-posts.isolation";
 // is passed over without waiting, concurrent claimers never double-lease and
 // each still fills its limit); and the mode returned with each claimed job is
 // read under the claim's lock (ADR-0062 N2): a switch in flight is waited for
-// and its result is what the claim returns.
+// and its result is what the claim returns. And the publisher over the postgres
+// adapter (compliance ruling on PR #217): a switch to approve-first that commits
+// after the claim, once the post is saved as publishing, stops the send at the
+// fresh re-check right before it.
 
 const config = requireScratchOrAnnounceSkip("providers/db/social-posts.pg.test.ts");
 
@@ -354,5 +361,50 @@ describe.skipIf(!config)("scratch Postgres: tenant isolation for 0065", () => {
     expect(now.mode).toBe("approve");
     expect(job!.postingMode).toMatchObject({ mode: "approve", changeId: now.changeId });
     expect(took).toBeGreaterThanOrEqual(800);
+  });
+
+  it("#216 N2 re-check: the publisher over the postgres adapter does not send an auto post whose mode flipped after the claim", async () => {
+    const s = stack();
+    await tenant(s, HARNESS_SLUG);
+    const social = postgresSocialPostsStore({ env: s.restEnv, logger: silentDbLogger, maxAttempts: 1 });
+    // Facebook only and no photo: the scratch database has no media rows for a photo to reference.
+    const h = await postsHarness({ google: false, instagram: false, posts: social });
+    await switchPostingMode(HARNESS_SLUG, { mode: "auto", by: { id: HARNESS_OWNER, kind: "owner" } }, h.deps);
+    const product = { id: "7d1e2c55-1111-4a2b-9c3d-0000000000f1", name: "Drain snake rental", photos: [], hidden: false } as const;
+    expect(await onProductCreated(HARNESS_SLUG, product, h.deps)).toEqual({ kind: "drafted", created: 1, autoApproved: 1 });
+    const [post] = await social.list(HARNESS_SLUG);
+    expect(post).toMatchObject({ status: "approved", approvalKind: "auto" });
+
+    // The owner turns auto-post off after the claim (RPC) and after the publishing save, before the send.
+    let claimedMode: string | null = null;
+    let switched = false;
+    const watched = {
+      ...social,
+      claimDue: async (now: Date, limit: number) => {
+        const jobs = await social.claimDue(now, limit);
+        claimedMode = jobs[0]?.postingMode.mode ?? null;
+        return jobs;
+      },
+    };
+    const origin = async (slug: string) => {
+      if (!switched && (await social.get(HARNESS_SLUG, post!.id))!.status === "publishing") {
+        switched = true;
+        const out = await switchPostingMode(HARNESS_SLUG, { mode: "approve", by: { id: HARNESS_OWNER, kind: "owner" } }, h.deps);
+        expect(out).toMatchObject({ ok: true, change: { toMode: "approve" } });
+      }
+      return h.publisher.origin(slug);
+    };
+    expect(await runSocialPublishing({ ...h.publisher, posts: watched, origin })).toMatchObject({ published: 0, skipped: 1, failed: 0, retrying: 0 });
+    expect(claimedMode).toBe("auto");
+    expect(switched).toBe(true);
+
+    // Nothing sent, no action_log row, the post back to the owner as a draft, the job done.
+    expect(h.meta.posts).toEqual([]);
+    expect(h.meta.calls.filter((c) => c.startsWith("publish"))).toEqual([]);
+    expect((await h.gbp.actions(HARNESS_SLUG)).filter((a) => a.class === "posts")).toEqual([]);
+    expect(await social.get(HARNESS_SLUG, post!.id)).toMatchObject({ status: "drafted", approvalKind: null, approvedBy: null, sendStartedAt: null, publishKey: null, externalId: null });
+    const [job] = await social.jobs(HARNESS_SLUG);
+    expect(job).toMatchObject({ status: "done", lastError: null });
+    expect(await social.postingMode(HARNESS_SLUG)).toMatchObject({ mode: "approve" });
   });
 });

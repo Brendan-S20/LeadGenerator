@@ -163,3 +163,23 @@ New items from the re-check:
 Flip blockers still open: F2, the rest of F4, F7, F9, N2, and the adapter isolation test (F8 is
 met, see Context).
 `POSTS_CONSENT_STATUS` stays a draft until this office approves the wording in the flip commit.
+
+## N2 respecified and implemented, 2026-11-14 (issue #216, PR #217)
+The compliance officer reviewed 0065's two functions (`social_set_posting_mode`,
+`social_claim_due_posts`) and ruled that N2 as written on 2026-11-12, "read the mode in the same
+transaction or lock as the claim", is not enough for a batched claim. The claim's lock ends when the
+claim returns, and a run sends up to 25 posts one after another, so a switch to approve-first that
+commits after the claim would not stop an already-leased auto post. The office replaced the spec:
+- The mode read with the claim (under the settings row lock) stays as an early, cheap refusal.
+- **Re-check before the send.** Inside the `withConsent` callback, after the post is saved as
+  `publishing` and after the look-first lookup, and directly before the send, an auto-approved post
+  reads the mode fresh (`postingMode`). If it is not `auto` with the switch that approved the post,
+  nothing is sent and no `action_log` row is written. The post goes back to the owner as a draft,
+  with `sendStartedAt` and `publishKey` cleared, and the job finishes `done`. It is never retried.
+- No lock is needed: the `publishing` save completes before the re-read, and a switch commits before
+  `returnAutoApprovals` runs, so a switch the re-read misses found the post already `publishing`, a
+  send in flight. The office accepts that remainder (one read to one HTTP request).
+- Owner-approved posts are not affected by the mode (decision 2).
+
+Implemented in `src/app/_lib/social/publisher.ts` and tested on the memory store and on scratch
+Postgres through the postgres adapter. The final ruling and its conditions are recorded on PR #217.

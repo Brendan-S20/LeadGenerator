@@ -1,13 +1,13 @@
 /**
  * Test support for social posts (issue #180). No application file imports
  * it. A tenant connected to Google (the manager model fakes) and to a
- * Facebook Page with Instagram (the Meta fake), a memory posts store, and a
- * clock the test moves. Nothing here reaches Meta or Google: the fakes hold
+ * Facebook Page with Instagram (the Meta fake), a memory posts store (or one
+ * passed in), and a clock the test moves. Nothing here reaches Meta or Google: the fakes hold
  * every post in memory.
  */
 import { connectedManager, SLUG } from "@/app/_lib/gbp/testing";
 import { memorySocialStore } from "@/lib/providers/db/social-connections";
-import { memorySocialPostsStore } from "@/lib/providers/db/social-posts";
+import { memorySocialPostsStore, type SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { fakeMetaProvider } from "@/lib/providers/meta";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { finishSocialConnect } from "./connect";
@@ -32,7 +32,8 @@ export const FACTS = BusinessFacts.parse({
   services: [{ name: "Drain cleaning" }, { name: "Water heater repair" }],
 });
 
-export async function postsHarness(opts: { instagram?: boolean; google?: boolean; facebook?: boolean; consent?: boolean } = {}) {
+/** `posts` swaps in another store (the postgres adapter on scratch, social-posts.pg.test.ts); the default is a memory store. */
+export async function postsHarness(opts: { instagram?: boolean; google?: boolean; facebook?: boolean; consent?: boolean; posts?: SocialPostsStore } = {}) {
   let now = new Date("2026-11-11T15:00:00Z");
   const clock = () => now;
   const { store: gbp, gbp: google } = await connectedManager({ now });
@@ -43,7 +44,7 @@ export async function postsHarness(opts: { instagram?: boolean; google?: boolean
     if (!done.ok) throw new Error(`connect failed: ${done.reason}`);
   }
   if (opts.consent !== false) await gbp.grant({ tenantSlug: SLUG, class: "posts", grantedBy: OWNER, grantedAt: now, method: "portal_toggle", evidence: POSTS_CONSENT_EVIDENCE });
-  const posts = memorySocialPostsStore();
+  const posts = opts.posts ?? memorySocialPostsStore();
   const deps: PostDeps = {
     posts,
     social,

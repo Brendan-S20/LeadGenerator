@@ -43,14 +43,14 @@ import {
  *                   job twice and each can still fill its limit.
  *   ADR-0062 N2     the same function locks each claimed tenant's settings
  *                   row FOR SHARE in the claim's transaction and returns the
- *                   mode with the job. The publisher gates an auto approval
- *                   on that mode and does not read the mode again.
+ *                   mode with the job: the publisher's early refusal.
  *
- * What the lock does not cover: a switch that commits after the claim's
- * transaction has ended is not seen by that run's gate. The switch to
- * approve-first then returns the auto-approved posts to drafts
- * (returnAutoApprovals), and the publisher reads the post again before it
- * sends, so a post still approved at that point is the one exposure left.
+ * The claim's lock ends when the claim returns, and a batch runs for
+ * minutes, so the claim's mode alone does not close N2 (compliance ruling on
+ * PR #217). The publisher reads the mode again (postingMode below) right
+ * before the send, after the post is saved as publishing. A switch that
+ * commits after that read finds the post publishing, a send already in
+ * flight; returnAutoApprovals skips it.
  */
 
 /** 0065's functions (issue #216). */

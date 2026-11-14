@@ -69,6 +69,17 @@ class ChannelError extends Error {
   }
 }
 
+/**
+ * The posting mode moved off the switch that auto-approved the post, seen by
+ * the re-check right before the send (compliance ruling on PR #217, ADR-0062
+ * N2). Never a channel error: it must not map to a retry.
+ */
+class ModeSwitchedError extends Error {
+  constructor() {
+    super("mode_switched");
+  }
+}
+
 function channelErrorOf(error: unknown): ChannelError {
   if (error instanceof ChannelError) return error;
   if (error instanceof ConsentError) return new ChannelError("no_consent", false);
@@ -143,7 +154,8 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
     return "skipped";
   }
   // An auto approval stands only while the switch that made it is still the business's setting (M2 on PR #189).
-  // The mode is the one read with the claim, under the claim's lock (ADR-0062 N2), never a later separate read.
+  // First, the mode read with the claim, under the claim's lock: an early, cheap refusal. The mode is checked
+  // again right before the send (ADR-0062 N2, compliance ruling on PR #217), because a batch runs for minutes.
   if (post.approvalKind === "auto") {
     const mode = job.postingMode;
     if (mode.mode !== "auto" || mode.changeId !== post.approvedBy) {
@@ -194,6 +206,12 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
           claimed = { ...claimed, sendStartedAt: now };
           await deps.posts.save(claimed);
         }
+        // N2: the mode again, read fresh after the post is saved as publishing. A switch the claim did not see
+        // stops the send here; one that commits after this read finds the post publishing, a send in flight.
+        if (claimed.approvalKind === "auto") {
+          const mode = await deps.posts.postingMode(claimed.tenantSlug);
+          if (mode.mode !== "auto" || mode.changeId !== claimed.approvedBy) throw new ModeSwitchedError();
+        }
         return postToChannel(claimed, grantId, deps, origin).then((out) => (sent = out));
       },
     );
@@ -203,6 +221,13 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
     await deps.posts.finishJob(job.id, { status: "done" });
     return "published";
   } catch (error) {
+    if (error instanceof ModeSwitchedError) {
+      // Nothing was sent and no action_log row was written: back to the owner as a draft, with the send
+      // stamp and key cleared so a later approval of the same text is not treated as a send that may have gone.
+      await deps.posts.save(unapproved({ ...claimed, sendStartedAt: null, publishKey: null }, now));
+      await deps.posts.finishJob(job.id, { status: "done" });
+      return "skipped";
+    }
     if (error instanceof ConsentRecordError) {
       // The post is live: keep its id and link so the operator can find it and write the missing row (F4 on PR #189).
       const live = sent as MetaPublished | null;

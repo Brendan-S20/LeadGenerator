@@ -20,8 +20,10 @@ import { DEFAULT_POSTING_MODE_STATE, type PostingMode, type PostingModeActorKind
  *
  * ADR-0062 N2. claimDue returns each job with its tenant's posting mode,
  * read at the claim (in postgres, under a lock on the settings row in the
- * claim's own transaction). The publisher gates an auto approval on that
- * mode and never reads the mode again after the claim.
+ * claim's own transaction). The publisher uses it as an early refusal, then
+ * reads the mode again right before the send, after the post is saved as
+ * publishing (compliance ruling on PR #217): a batch runs for minutes, so
+ * the claim's read alone is not enough.
  */
 
 export const SOCIAL_POSTS_TABLE = "social_posts";
@@ -44,7 +46,8 @@ export interface SocialPostJob {
 
 /**
  * A job as `claimDue` leases it, with the tenant's posting mode read at the
- * claim (ADR-0062 N2). The publisher's auto-approval gate uses this mode.
+ * claim (ADR-0062 N2). The publisher's first auto-approval gate uses this
+ * mode; the re-check before the send reads it fresh.
  */
 export interface ClaimedSocialPostJob extends SocialPostJob {
   readonly postingMode: PostingModeState;
