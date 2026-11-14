@@ -41,6 +41,22 @@ const STAGE_MODEL_ENV: Record<string, string> = {
   refresh: "MODEL_REFRESH",
 };
 
+/**
+ * WRITE's output ceiling, for the stages that run on the WRITE path (write and
+ * dress). The live probe (2026-11-14 5:41 PM ET, claude-sonnet-5-5) hit
+ * `stop_reason: "max_tokens"` on a WRITE page at 4096: adaptive thinking runs
+ * by default on that model and its tokens count against the limit (1574 of the
+ * 4096). A higher ceiling bills nothing by itself; only tokens produced are
+ * billed. Every other stage keeps 4096.
+ */
+export const WRITE_MAX_TOKENS = 16000;
+const DEFAULT_MAX_TOKENS = 4096;
+
+/** The max_tokens a stage's request carries. */
+export function maxTokensFor(stage: string): number {
+  return stage === "write" || stage === "dress" ? WRITE_MAX_TOKENS : DEFAULT_MAX_TOKENS;
+}
+
 /** Appended to the user turn so the reply is JSON with nothing around it. */
 export const JSON_ONLY_INSTRUCTION =
   "Reply with one JSON object and nothing else. No preamble, no explanation, no code fence.";
@@ -247,7 +263,7 @@ export function anthropicModelProvider(opts?: {
       // unchanged on the retry.
       const bodyFor = (mode: ShapeMode | null, messages: Message[]) => ({
         model,
-        max_tokens: 4096,
+        max_tokens: maxTokensFor(stage),
         system: mode === "tool" && tool ? [mainBlock, { type: "text", text: toolInstruction(tool.name) }] : [mainBlock],
         ...(mode === "tool" && tool ? { tools: [tool], tool_choice: { type: "auto" } } : {}),
         ...(mode === "structured" && structuredSchema

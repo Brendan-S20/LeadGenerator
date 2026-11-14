@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
-import { anthropicModelProvider, extractJson, isStructuredUnsupported, isToolsUnsupported, ModelReplySchemaError, toolInstruction } from "./anthropic";
+import { anthropicModelProvider, extractJson, isStructuredUnsupported, isToolsUnsupported, maxTokensFor, ModelReplySchemaError, toolInstruction, WRITE_MAX_TOKENS } from "./anthropic";
 
 /**
  * The live provider's request and parse, with no network: `fetchImpl` is a
@@ -359,5 +359,27 @@ describe("without a schema (the review-reply drafter)", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).not.toHaveProperty("tools");
     expect(sent[0]).not.toHaveProperty("output_config");
+  });
+});
+
+describe("max_tokens per stage", () => {
+  it("WRITE requests carry WRITE_MAX_TOKENS (16000) on every path, retry included; PLAN keeps 4096", async () => {
+    expect(WRITE_MAX_TOKENS).toBe(16000);
+    for (const refuse of [[], ["structured"], ["structured", "tool"]] as Array<Array<"structured" | "tool">>) {
+      const write = api([{ tone: "plain", pages: [] }, GOOD], refuse);
+      await run(anthropicModelProvider({ apiKey: "k", fetchImpl: write.fetchImpl }), "write");
+      expect(write.sent.length).toBeGreaterThan(1);
+      for (const body of write.sent) expect((body as unknown as { max_tokens: number }).max_tokens).toBe(16000);
+
+      const plan = api([GOOD], refuse);
+      await run(anthropicModelProvider({ apiKey: "k", fetchImpl: plan.fetchImpl }), "plan");
+      for (const body of plan.sent) expect((body as unknown as { max_tokens: number }).max_tokens).toBe(4096);
+    }
+  });
+
+  it("dress shares the WRITE ceiling; plan, qa and refresh keep 4096", () => {
+    expect(maxTokensFor("write")).toBe(16000);
+    expect(maxTokensFor("dress")).toBe(16000);
+    for (const stage of ["plan", "qa", "refresh"]) expect(maxTokensFor(stage)).toBe(4096);
   });
 });
