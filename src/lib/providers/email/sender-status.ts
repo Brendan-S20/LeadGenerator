@@ -8,6 +8,7 @@
 
 import { readResendConfig } from "./resend";
 import { readSmtpConfig } from "./smtp";
+import { TRANSACTIONAL_FROM_DISPLAY_NAME } from "./templates";
 
 export type EmailEnv = Readonly<Record<string, string | undefined>>;
 
@@ -55,3 +56,21 @@ export function transactionalSenderStatusOf(env: EmailEnv = process.env): Transa
   return { kind: "absent" };
 }
 
+
+/**
+ * Issue #219: the From header the selected transactional adapter would put on
+ * a template that names no sender of its own, as `Name <address>`, or null
+ * when no live adapter is selected (the dev outbox fake has no From; no
+ * sender at all has none either). The ops Send photo link confirm and receipt
+ * show it. The address is configuration, not a secret.
+ */
+export function transactionalFromHeaderOf(env: EmailEnv = process.env): string | null {
+  const choice = transactionalEmailProviderOf(env);
+  if (choice === null) return null;
+  if (choice === "resend") {
+    const resend = readResendConfig(env);
+    return resend.status === "complete" ? `${TRANSACTIONAL_FROM_DISPLAY_NAME} <${resend.config.from}>` : null;
+  }
+  const smtp = readSmtpConfig(env);
+  return smtp.status === "complete" ? `${TRANSACTIONAL_FROM_DISPLAY_NAME} <${smtp.config.from}>` : null;
+}

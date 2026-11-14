@@ -758,7 +758,13 @@ export type EmailMessage =
   /** Issue #83: Reply-To is required, `supportReplyToOf` (support@ in production). */
   | { readonly to: string; readonly replyTo: string; readonly template: "receipt"; readonly data: ReceiptData }
   | { readonly to: string; readonly replyTo: string; readonly template: "subscription_canceled"; readonly data: SubscriptionCanceledData }
-  | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData }
+  /**
+   * Issue #219: `messageId`, optional, is the RFC 5322 Message-ID the caller
+   * pins (`<id@domain>`), so the ops Send photo link receipt can show the
+   * header the SMTP adapter really sent. The SMTP adapter sends it as the
+   * Message-ID; the Resend body carries no custom headers and ignores it.
+   */
+  | { readonly to: string; readonly replyTo: string; readonly template: "photo_link"; readonly data: PhotoLinkEmailData; readonly messageId?: string }
   | { readonly to: string; readonly replyTo: string; readonly template: "photos_up"; readonly data: PhotosUpEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "site_rebuilt"; readonly data: SiteRebuiltEmailData }
   | { readonly to: string; readonly replyTo: string; readonly template: "preview_link"; readonly data: PreviewLinkEmailData }
