@@ -308,11 +308,12 @@ describe("checkout_not_open (issue #32)", () => {
     expect(checkoutNotOpenLine(CONTACT_INBOX)).toBe(`Checkout is not open yet. Email ${CONTACT_INBOX}.`);
   });
 
-  it("while CONTACT_INBOX_LIVE is off the page shows the line with no address (KK10-C1)", () => {
-    expect(CONTACT_INBOX_LIVE).toBe(false);
+  it("with CONTACT_INBOX_LIVE on (#134) the page names the address; off, the line names none (KK10-C1)", () => {
+    expect(CONTACT_INBOX_LIVE).toBe(true);
     const html = render({ ...emptySubscription("vandenberg-roofing"), state: "claimed" }, null, { query: { error: "checkout_not_open" } });
-    expect(html).toContain(`<p class="np-error" role="alert">Checkout is not open yet.</p>`);
-    expect(html).not.toContain(CONTACT_INBOX);
+    expect(html).toContain(`<p class="np-error" role="alert">Checkout is not open yet. Email ${CONTACT_INBOX}.</p>`);
+    expect(checkoutNotOpenLine(null)).toBe("Checkout is not open yet.");
+    expect(checkoutNotOpenLine(null)).not.toContain(CONTACT_INBOX);
   });
 });
 

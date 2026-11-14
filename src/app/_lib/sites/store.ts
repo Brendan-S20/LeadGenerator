@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
+import type { PackId } from "@/lib/industry/packs";
 import type { RegenerateDiscard, RegenerateDiscardReason } from "@/lib/providers/db/types";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
@@ -90,6 +91,12 @@ export interface ProspectRecord {
   facts: BusinessFacts;
   proof?: ProofFeed;
   seed?: string;
+  /**
+   * The industry pack the tenant record names (`tenants.vertical`), when it is
+   * one of ours. Generation pins PLAN to it. Absent on the files backend and
+   * for a tenant with no vertical, where the model picks, as before.
+   */
+  vertical?: PackId;
 }
 
 export interface GenerationRecord {

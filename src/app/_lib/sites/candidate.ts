@@ -132,6 +132,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     channel: req.channel,
     claimsContract,
     tier,
+    ...(record.vertical ? { pack: record.vertical } : {}),
     ...(stockPort ? { stock: { port: stockPort, slug, seed } } : {}),
     ...(req.pin ? { pin: { presentation: req.pin } } : {}),
     ...(req.ownerPhotos ? { ownerPhotos: req.ownerPhotos } : {}),

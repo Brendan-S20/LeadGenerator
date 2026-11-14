@@ -9,6 +9,7 @@
  * a published expiry.
  */
 
+import type { ZodTypeAny } from "zod";
 import type { PlaceSuggestion } from "./places/suggestion";
 import type { BillingEventHandler } from "./billing/events";
 import type { SubscriptionLifecycle } from "./billing/lifecycle";
@@ -23,6 +24,13 @@ export interface ModelProvider {
     user: string;
     parse: (raw: unknown) => T;
     cachePrefix?: string;
+    /**
+     * The response shape, for providers that can hand it to the model. The live
+     * provider sends it as a forced tool's input schema, so the model sees the
+     * exact field names and enums. `parse` stays the only authority: a provider
+     * that ignores this (the fake, the handoff channel) behaves exactly as before.
+     */
+    schema?: ZodTypeAny;
   }): Promise<{ value: T; costUsd: number; ms: number }>;
 }
 

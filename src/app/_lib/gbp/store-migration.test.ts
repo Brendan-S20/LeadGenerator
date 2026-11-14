@@ -26,13 +26,21 @@ const fn = (name: string): string => {
 };
 
 describe("0062_gbp_store_transactions.sql", () => {
-  it("is the only 0062, is numbered after the highest on main, says it is not applied, names the issue and carries a down", () => {
+  it("is the only 0062, runs after what it needs, stays the one definition of its functions, says it is not applied, names the issue and carries a down", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0062_"))).toEqual([FILE]);
-    const numbers = readdirSync(DIR)
-      .map((f) => /^(\d{4})_/.exec(f)?.[1])
-      .filter((n): n is string => !!n)
-      .map(Number);
-    expect(Math.max(...numbers)).toBe(62);
+    const files = readdirSync(DIR).filter((f) => /^\d{4}_.*\.sql$/.test(f));
+    const numbers = files.map((f) => Number(f.slice(0, 4)));
+    // When written, 0062 was the highest on main; 0063 onward landed after it. What that pinned still holds:
+    // no number is taken twice, 0062 sorts after 0046 and 0051 (its preconditions) and below the newest,
+    // and no later file redefines the two guarded functions.
+    expect(new Set(numbers).size).toBe(numbers.length);
+    expect(files.some((f) => f.startsWith("0046_"))).toBe(true);
+    expect(files.some((f) => f.startsWith("0051_"))).toBe(true);
+    expect(Math.max(...numbers)).toBeGreaterThanOrEqual(62);
+    for (const f of files.filter((f) => f !== FILE)) {
+      const other = readFileSync(join(DIR, f), "utf8");
+      expect(other, f).not.toMatch(/function\s+public\.(gbp_cache_reviews|gbp_revoke_connection)\s*\(/i);
+    }
     expect(SQL).toMatch(/^-- 0062: /);
     expect(SQL).toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #64/);

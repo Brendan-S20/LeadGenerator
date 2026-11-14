@@ -208,7 +208,8 @@ describe("the renderer, for the day the files are final", () => {
  */
 describe("kk10: page contact and the CustomerReady inbox", () => {
   it("the legal files publish the operator contact, spelled out, with no inbox token", () => {
-    expect(CONTACT_INBOX_LIVE).toBe(false);
+    // The inbox is proven live since #134; the files still spell the contact out rather than lean on the token.
+    expect(CONTACT_INBOX_LIVE).toBe(true);
     expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
     for (const [name, md] of Object.entries(DRAFTS)) {
       expect(md, name).toContain(OPERATOR_NAME);
@@ -221,8 +222,11 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
   });
 
   it("while the inbox is off, the token is a problem and nothing fills it; on, the one constant fills every use", () => {
-    expect(CONTACT_INBOX_LIVE).toBe(false);
+    // Committed on since #134: the default fills the token. The off branch is still checked by injecting null.
+    expect(CONTACT_INBOX_LIVE).toBe(true);
     const FINAL_WITH_INBOX = "# Privacy\n\n## Contact\n\nThe North Consulting LLC\n" + INBOX_TOKEN + "\n";
+    expect(legalProblems(FINAL_WITH_INBOX)).toEqual([]);
+    expect(resolveLegal(FINAL_WITH_INBOX)).toBe(resolveLegal(FINAL_WITH_INBOX, CONTACT_INBOX));
     expect(legalProblems(FINAL_WITH_INBOX, null)).toEqual(["the contact inbox is not live (KK10-C1)"]);
     expect(legalProblems(FINAL_WITH_INBOX, CONTACT_INBOX)).toEqual([]);
     const off = renderToStaticMarkup(createElement(LegalDocument, { md: resolveLegal(FINAL_WITH_INBOX, null) }));

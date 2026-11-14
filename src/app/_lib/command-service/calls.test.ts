@@ -42,10 +42,10 @@ const slot = (table: ReturnType<typeof setup>["table"], hours: number, minutes =
   table.addSlot({ startsAt: new Date(T0.getTime() + hours * HOUR), minutes, by: "ops:1", at: T0 });
 
 describe("the flag and the plan", () => {
-  it("the committed flag is on, and the owner side still waits on the support inbox being proven live", () => {
+  it("the committed flag is on, the support inbox is proven live (#134), and the owner side needs both", () => {
     expect(COMMAND_SERVICE_ENABLED).toBe(true);
-    expect(CONTACT_INBOX_LIVE).toBe(false);
-    expect(commandServiceOn()).toBe(false);
+    expect(CONTACT_INBOX_LIVE).toBe(true);
+    expect(commandServiceOn()).toBe(true);
     expect(commandServiceOn(true, false)).toBe(false);
     expect(commandServiceOn(false, true)).toBe(false);
     expect(commandServiceOn(true, true)).toBe(true);

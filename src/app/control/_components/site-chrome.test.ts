@@ -61,14 +61,15 @@ describe("footer", () => {
 
   it("renders KK10-E1, the links, the operator contact and K3-G1, with no DISCLOSURE_GBP", () => {
     expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
-    expect(CONTACT_INBOX_LIVE).toBe(false);
+    // KK10-C1: the inbox is proven live since #134, so the default footer carries the inbox block too.
+    expect(CONTACT_INBOX_LIVE).toBe(true);
     const html = text(renderToStaticMarkup(createElement(SiteFooter)));
     expect(html).toContain(`<p class="np-footer-line">${FOOTER_ENTITY_LINE}</p>`);
     expect(html).not.toContain("a product of The North");
     expect(html).not.toContain("doing business as");
     expect(html).not.toContain(FOOTER_SERVICE_LINE);
     expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
-    expect(html).not.toContain('class="np-footer-inbox"');
+    expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
     expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
     expect(html).toContain(OPERATOR_ADDRESS_LINE_2);
     expect(html).toContain(`<a href="${OPERATOR_PHONE_HREF}">${OPERATOR_PHONE}</a>`);
@@ -98,7 +99,8 @@ describe("footer", () => {
 
   it("KK10-C1: the inbox renders only with the flag on, as the one constant, and there is no fallback", () => {
     expect(contactInbox(false)).toBeNull();
-    expect(contactInbox()).toBeNull();
+    // Committed on since #134; the off state is still proven by injection below.
+    expect(contactInbox()).toBe(CONTACT_INBOX);
     expect(contactInbox(true)).toBe(CONTACT_INBOX);
     const on = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(true) }));
     expect(on).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
