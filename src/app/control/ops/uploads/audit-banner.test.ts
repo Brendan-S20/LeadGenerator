@@ -103,13 +103,10 @@ describe("/ops/uploads draws audit=failed beside the outcome banner, never inste
     expect(withdraw).toContain(AUDIT);
   });
 
-  it("keeps the photo and mint banners too", async () => {
+  it("keeps the photo banner too", async () => {
     const photo = await uploads(withAuditFlag("/ops/uploads?photo=failed", false));
     expect(photo).toContain("The action stopped with an error before it finished.");
     expect(photo).toContain(AUDIT);
-    const mint = await uploads(withAuditFlag("/ops/uploads?mint=sent", false));
-    expect(mint).toContain("An upload link was minted and emailed");
-    expect(mint).toContain(AUDIT);
   });
 
   it("shows no audit banner when the row landed, or for any other audit value", async () => {

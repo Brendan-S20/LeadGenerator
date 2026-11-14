@@ -179,6 +179,10 @@ export default async function OpsProspectDetailPage({
         discard={discard}
       />
       <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
+      <p className="ops-note">
+        {/* Issue #219: a claimed tenant's photo-upload link. The next page shows who it goes to, then sends. */}
+        <a href={`/ops/uploads/link?slug=${detail.slug}`}>Send photo link</a>
+      </p>
       {domainRow || domainLine ? (
         <div id="domain">
           <style>{DOMAIN_BLOCK_CSS}</style>

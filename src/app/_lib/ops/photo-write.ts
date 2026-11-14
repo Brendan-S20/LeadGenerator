@@ -1,15 +1,13 @@
-import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { NextResponse, type NextRequest } from "next/server";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import type { OwnerBytesStore as ProviderOwnerBytesStore } from "@/lib/providers/storage/types";
 import { approvePhotos, rejectPhotos, type ReviewReport } from "@/app/_lib/photos/review";
 import { mediaIdsIn, promoteOwnerPhotos, type PromoteDeps, type PromoteOutcome, type PromoteRefusal, type SkippedPhoto } from "@/app/_lib/photos/promote";
-import { mintPhotoLink, type TenantFacts } from "@/app/_lib/photos/link";
-import { composeLinkEmail, transactionalPhotoEmailSender, watchedReplyTo, type PhotoEmailSender } from "@/app/_lib/photos/email";
+import type { TenantFacts } from "@/app/_lib/photos/link";
+import { controlOrigin } from "@/app/_lib/photos/cli";
 import type { ReviewTables } from "@/app/_lib/photos/review-tables";
 import type { PhotoTables } from "@/app/_lib/photos/tables";
 import {
-  accountAddress,
   ownerBytesFor,
   photoTablesFor,
   promoteDepsFor,
@@ -22,6 +20,16 @@ import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
 import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
+import {
+  defaultPhotoLinkSendDeps,
+  RECEIPT_COOKIE,
+  RECEIPT_COOKIE_PATH,
+  RECEIPT_MAX_AGE_SECONDS,
+  revokePhotoLinks,
+  sealReceipt,
+  sendPhotoLink,
+  type PhotoLinkSendDeps,
+} from "./photo-link-send";
 
 /**
  * Owner-photo console writes, the second write-control surface (ADR-0022
@@ -38,9 +46,12 @@ import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write
  * grant, and the no_email_sender refusal in postgres mode without a
  * transactional sender), `rejectPhotos` (decision 3: the stored object is
  * removed), and the withdraw takedown (bytes removed, row marked withdrawn,
- * then the B4 promote drops the frame). Mint reuses `mintPhotoLink` and the
- * link email, keeping the postgres-mode no_email_sender refusal so a real link
- * is never created without a sender.
+ * then the B4 promote drops the frame). Send photo link and its Revoke (issue
+ * #219) live in `./photo-link-send.ts`: the CLI's mint, link email and revoke,
+ * with every refusal the CLI has (no sender, no or malformed Reply-To, the
+ * real-owner gate with its `cr-test-` test path), the recipient locked to the
+ * claimed account, a confirm page first, and the link never shown. It replaces
+ * the earlier bare "Mint link", which skipped the real-owner gate.
  *
  * Two ledgers on every customer-affecting write. The consent-bound `action_log`
  * row with its `consent_grant_id` is written by the promote, unchanged (INV-1
@@ -72,7 +83,7 @@ import { afterResolve, recordOpsAudit, thrownKind, withAuditFlag } from "./write
  * reports, and it adds `audit=failed` to that redirect instead.
  */
 
-export const PHOTO_WRITE_ACTIONS = ["approve", "reject", "withdraw", "mint"] as const;
+export const PHOTO_WRITE_ACTIONS = ["approve", "reject", "withdraw", "send_link", "revoke_link"] as const;
 export type PhotoWriteAction = (typeof PHOTO_WRITE_ACTIONS)[number];
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -128,11 +139,6 @@ export interface PhotoWriteDeps {
   readonly bytes: ProviderOwnerBytesStore;
   readonly promote: PromoteDeps;
   readonly tenant: TenantFacts;
-  readonly linkMail: {
-    readonly sender: PhotoEmailSender | null;
-    readonly replyTo: string | null;
-    readonly recipient: (slug: string) => Promise<string | null>;
-  };
   readonly audit: (entry: OpsAuditEntry) => Promise<void>;
   readonly now?: () => Date;
 }
@@ -153,7 +159,6 @@ export function defaultPhotoWriteDeps(): PhotoWriteDeps {
     bytes: ownerBytesFor(backend),
     promote: promoteDepsFor(backend),
     tenant: storeTenantFacts(backend),
-    linkMail: { sender: transactionalPhotoEmailSender(), replyTo: watchedReplyTo(), recipient: accountAddress },
     audit: (entry) => writeOpsAudit(entry),
   };
 }
@@ -164,6 +169,9 @@ export async function applyPhotoWrite(
   req: NextRequest,
   gate: ResolvedOpsSession,
   resolveDeps: () => PhotoWriteDeps = defaultPhotoWriteDeps,
+  resolveLinkDeps: () => PhotoLinkSendDeps = defaultPhotoLinkSendDeps,
+  /** Test seam for Send photo link's ops_audit writer; unset, `recordOpsAudit` uses its own default. */
+  audit?: (entry: OpsAuditEntry) => Promise<void>,
 ): Promise<Response> {
   // CSRF, both halves: origin first, then the per-session token over the cookie
   // value on this request. SameSite=Lax already blocks the cookie cross-site.
@@ -177,6 +185,25 @@ export async function applyPhotoWrite(
   const slug = body.get("slug") ?? "";
   if (!isPhotoWriteAction(action) || !SLUG.test(slug)) return photoWriteRefusal();
 
+  // Issue #219: Send photo link and Revoke need only the link tables and the
+  // transactional sender, not the review wiring, so they resolve their own.
+  if (action === "send_link" || action === "revoke_link") {
+    let linkDeps: PhotoLinkSendDeps;
+    try {
+      linkDeps = resolveLinkDeps();
+    } catch {
+      return seeOther(req, `/ops/uploads/link?slug=${slug}&result=not_wired`);
+    }
+    if (action === "revoke_link") {
+      if (body.get("confirm") !== "1") return seeOther(req, `/ops/uploads/link?slug=${slug}`);
+      return revokeLink(req, slug, gate, linkDeps, audit);
+    }
+    // The confirm page is the only way here: without its confirm the POST
+    // bounces back to it and nothing is minted.
+    if (body.get("confirm") !== "1") return seeOther(req, `/ops/uploads/link?slug=${slug}`);
+    return sendLink(req, slug, body.get("notARealOwner") === "1", gate, linkDeps, cookieValue, audit);
+  }
+
   let deps: PhotoWriteDeps;
   try {
     deps = resolveDeps();
@@ -185,8 +212,6 @@ export async function applyPhotoWrite(
     // nothing is claimed, nothing is written, nothing is audited.
     return seeOther(req, "/ops/uploads?photo=not_wired");
   }
-
-  if (action === "mint") return mint(req, slug, gate, deps);
 
   const id = body.get("id") ?? "";
   if (!UUID.test(id)) return photoWriteRefusal();
@@ -342,46 +367,98 @@ async function withdraw(req: NextRequest, slug: string, id: string, gate: Resolv
   return seeOther(req, withAuditFlag(`/ops/uploads?withdraw=${result}`, await audit({})));
 }
 
-async function mint(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
-  // The postgres-mode no_email_sender refusal, kept UNCHANGED from the CLI:
-  // against the database a link is only ever emailed, never printed, so the
-  // sender, watched reply-to and account address are checked BEFORE any link row
-  // is written. No sender means no link. (Files mode's outbox fake is a sender.)
-  if (deps.backend === "postgres") {
-    const undeliverable = await whyUndeliverable(slug, deps);
-    if (undeliverable !== null) return seeOther(req, "/ops/uploads?mint=no_email_sender");
-  }
-
-  let outcome: Awaited<ReturnType<typeof mintPhotoLink>>;
+/**
+ * Issue #219: mint and email one photo link (`./photo-link-send.ts`). The
+ * recipient is the claimed account's own address; this reads no `to` field.
+ * The receipt (From, To, Reply-To, Subject, Message-ID) goes to the result page
+ * in a signed, HttpOnly cookie, never the URL; the link goes nowhere but the
+ * email. One ops_audit row names the operator, the tenant and the time on every
+ * path where a link row was written.
+ */
+async function sendLink(
+  req: NextRequest,
+  slug: string,
+  notARealOwner: boolean,
+  gate: ResolvedOpsSession,
+  deps: PhotoLinkSendDeps,
+  cookieValue: string,
+  audit: ((entry: OpsAuditEntry) => Promise<void>) | undefined,
+): Promise<Response> {
+  const origin = controlOrigin(undefined, process.env) ?? originOf(req);
+  const entry = { operatorId: gate.operator.id, action: "photo.link_send", target: slug } as const;
+  const at = () => (deps.now ?? (() => new Date()))().toISOString();
+  let outcome: Awaited<ReturnType<typeof sendPhotoLink>>;
   try {
-    outcome = await mintPhotoLink(slug, {
-      tables: deps.tables,
-      tenant: deps.tenant,
-      ...(deps.now ? { now: deps.now } : {}),
-    });
-  } catch {
-    return seeOther(req, "/ops/uploads?mint=failed");
-  }
-  if (outcome.kind !== "minted") return seeOther(req, `/ops/uploads?mint=${outcome.kind}`);
-
-  // The link is a secret and is never returned to the operator's screen: it is
-  // emailed to the claimed account's own address (U2, U7). The operator sees
-  // only that it was sent.
-  //
-  // The link row is recorded by now, so the delivery can no longer skip the
-  // ops_audit row (condition 2): a throw while resolving the recipient or the
-  // business name is caught and audited as `delivery: "threw"`, not propagated.
-  const url = `${originOf(req)}/u/${outcome.token}`;
-  let detail: Record<string, unknown>;
-  let delivered = false;
-  try {
-    delivered = await deliverLinkEmail(slug, url, deps);
-    detail = { slug, delivered };
+    outcome = await sendPhotoLink(slug, { origin, notARealOwner }, deps);
   } catch (err) {
-    detail = { slug, delivered: false, delivery: "threw", error: thrownKind(err) };
+    // A throw before or inside the mint: whether a row landed is unknown, so it
+    // is audited as threw, and the operator is told to check and revoke.
+    const audited = await recordOpsAudit({ ...entry, detail: { slug, at: at(), delivered: false, send: "threw", error: thrownKind(err) } }, audit);
+    return seeOther(req, withAuditFlag(`/ops/uploads/link?slug=${slug}&result=failed`, audited));
   }
-  const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "photo.mint", target: slug, detail }, deps.audit);
-  return seeOther(req, withAuditFlag(`/ops/uploads?mint=${delivered ? "sent" : "not_sent"}`, audited));
+  if (outcome.kind === "refused") return seeOther(req, `/ops/uploads/link?slug=${slug}&result=${outcome.reason}`);
+  if (outcome.kind === "not_sent") {
+    const audited = await recordOpsAudit(
+      { ...entry, detail: { slug, at: at(), delivered: false, error: outcome.error, expiresAt: outcome.expiresAt } },
+      audit,
+    );
+    return seeOther(req, withAuditFlag(`/ops/uploads/link?slug=${slug}&result=not_sent`, audited));
+  }
+  const r = outcome.receipt;
+  const audited = await recordOpsAudit(
+    {
+      ...entry,
+      // Identifiers only: the recipient's domain, never the full address, and never the link.
+      detail: {
+        slug,
+        at: r.sentAt,
+        delivered: true,
+        toDomain: r.to.slice(r.to.lastIndexOf("@") + 1),
+        messageId: r.messageId,
+        transport: r.transport,
+        expiresAt: r.expiresAt,
+        superseded: r.superseded,
+        notARealOwner: r.notARealOwner,
+      },
+    },
+    audit,
+  );
+  const res = seeOther(req, withAuditFlag(`/ops/uploads/link?slug=${slug}&result=sent`, audited));
+  const sealed = sealReceipt(r, cookieValue);
+  if (sealed) {
+    res.cookies.set(RECEIPT_COOKIE, sealed, {
+      httpOnly: true,
+      sameSite: "strict",
+      secure: originOf(req).startsWith("https:"),
+      path: RECEIPT_COOKIE_PATH,
+      maxAge: RECEIPT_MAX_AGE_SECONDS,
+    });
+  }
+  return res;
+}
+
+/** Issue #219: every open link for the slug dies, as `photo-link --revoke`, with one ops_audit row. */
+async function revokeLink(
+  req: NextRequest,
+  slug: string,
+  gate: ResolvedOpsSession,
+  deps: PhotoLinkSendDeps,
+  audit: ((entry: OpsAuditEntry) => Promise<void>) | undefined,
+): Promise<Response> {
+  const at = (deps.now ?? (() => new Date()))().toISOString();
+  let revoked: number;
+  try {
+    revoked = await revokePhotoLinks(slug, deps);
+  } catch (err) {
+    // Whether any row moved is unknown, so the attempt is recorded by class, never by message.
+    const audited = await recordOpsAudit(
+      { operatorId: gate.operator.id, action: "photo.link_revoke", target: slug, detail: { slug, at, revoke: "threw", error: thrownKind(err) } },
+      audit,
+    );
+    return seeOther(req, withAuditFlag(`/ops/uploads/link?slug=${slug}&result=revoke_failed`, audited));
+  }
+  const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "photo.link_revoke", target: slug, detail: { slug, at, revoked } }, audit);
+  return seeOther(req, withAuditFlag(`/ops/uploads/link?slug=${slug}&result=revoked&count=${Math.min(revoked, 99)}`, audited));
 }
 
 // ---------------------------------------------------------- outcome report
@@ -498,33 +575,5 @@ async function isOnServedSite(slug: string, id: string, outcome: PromoteOutcome,
     return served ? mediaIdsIn(served.pages).has(id) : fallback;
   } catch {
     return fallback;
-  }
-}
-
-// --------------------------------------------------------------- link email
-
-/** Why the link email cannot be sent for this slug, or null when it can. Mirrors
- * the CLI's preflight so the database path never writes a link it cannot deliver. */
-async function whyUndeliverable(slug: string, deps: PhotoWriteDeps): Promise<string | null> {
-  const mail = deps.linkMail;
-  if (!mail.sender) return "no live transactional sender carries the link email";
-  if (!mail.replyTo) return "the watched reply-to is not set";
-  if (!(await mail.recipient(slug))) return "the claimed account has no email address";
-  return null;
-}
-
-async function deliverLinkEmail(slug: string, url: string, deps: PhotoWriteDeps): Promise<boolean> {
-  const mail = deps.linkMail;
-  if (!mail.sender || !mail.replyTo) return false;
-  const recipient = await mail.recipient(slug);
-  if (!recipient) return false;
-  const business = (await deps.tenant.businessName(slug)) ?? slug;
-  // SG1: never mail about a made-up sample (docs/03 INV-10, sprint kk).
-  refuseSampleTenant(slug, "transactional_email");
-  try {
-    await mail.sender.send(composeLinkEmail({ to: recipient, replyTo: mail.replyTo, businessName: business, linkUrl: url }));
-    return true;
-  } catch {
-    return false;
   }
 }

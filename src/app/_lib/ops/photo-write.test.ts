@@ -16,8 +16,8 @@ import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
  * row, runs the ADR-0019 decision 6 promote UNCHANGED (drops the frame off the
  * served version, writes the action_log row on the site_photos grant), and writes
  * one ops_audit row naming the operator. Both ledgers, not one instead of the
- * other. The mint keeps its postgres-mode no_email_sender refusal, so it never
- * creates a real link without a sender.
+ * other. Send photo link (the console mint, issue #219) is proven in
+ * `./photo-link-send.test.ts`.
  *
  * The route-level mutation proof (a read-only session refused, mutating nothing)
  * is in `src/app/control/ops/uploads/act/route.test.ts`.
@@ -93,7 +93,6 @@ function writeDeps(over: Partial<PhotoWriteDeps> = {}): PhotoWriteDeps {
     bytes: world.bytes,
     promote: promoteDeps(),
     tenant: world.tenant,
-    linkMail: { sender: { async send(m) { sent.push(m); } }, replyTo: REPLY_TO, recipient: async () => OWNER },
     audit: async (e) => { audit.push(e); },
     now: () => world.now,
     ...over,
@@ -477,50 +476,6 @@ describe("an audit-write failure never hides what the write did", () => {
   });
 });
 
-describe("mint keeps the postgres-mode no_email_sender refusal", () => {
-  it("refuses to mint a link when no transactional sender is configured, creating nothing", async () => {
-    const res = await applyPhotoWrite(
-      req({ action: "mint", slug: SLUG }),
-      GATE,
-      () => writeDeps({ backend: "postgres", linkMail: { sender: null, replyTo: null, recipient: async () => OWNER } }),
-    );
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?mint=no_email_sender");
-    // No link row was written, and nothing was audited.
-    expect(world.state.requests).toEqual([]);
-    expect(audit).toEqual([]);
-  });
-
-  it("mints and emails the link in files mode with a sender, recording photo.mint", async () => {
-    const res = await applyPhotoWrite(req({ action: "mint", slug: SLUG }), GATE, () => writeDeps());
-    expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?mint=sent");
-    expect(sent.map((m) => m.template)).toContain("photo_link");
-    expect(audit).toEqual([{ operatorId: "op-1", action: "photo.mint", target: SLUG, detail: { slug: SLUG, delivered: true } }]);
-  });
-
-  it("a link row minted and then a delivery lookup that throws is still audited once, delivery threw, and reports not_sent", async () => {
-    const res = await applyPhotoWrite(
-      req({ action: "mint", slug: SLUG }),
-      GATE,
-      () =>
-        writeDeps({
-          linkMail: {
-            sender: { async send(m) { sent.push(m); } },
-            replyTo: REPLY_TO,
-            recipient: async () => {
-              throw new Error(`account read failed for ${OWNER}`);
-            },
-          },
-        }),
-    );
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?mint=not_sent");
-    expect(world.state.requests).toHaveLength(1);
-    expect(audit).toEqual([{ operatorId: "op-1", action: "photo.mint", target: SLUG, detail: { slug: SLUG, delivered: false, delivery: "threw", error: "Error" } }]);
-    expect(JSON.stringify(audit)).not.toContain(OWNER);
-  });
-});
-
 describe("CSRF is required", () => {
   it("refuses a request whose CSRF token does not match the session cookie", async () => {
     const bad = new NextRequest("http://localhost/control/ops/uploads/act", {
@@ -531,7 +486,7 @@ describe("CSRF is required", () => {
         "content-type": "application/x-www-form-urlencoded",
         cookie: `${OPS_SESSION_COOKIE}=${COOKIE}`,
       },
-      body: new URLSearchParams({ action: "mint", slug: SLUG, csrf: "wrong" }).toString(),
+      body: new URLSearchParams({ action: "send_link", slug: SLUG, confirm: "1", csrf: "wrong" }).toString(),
     });
     const res = await applyPhotoWrite(bad, GATE, () => writeDeps());
     expect(res.status).toBe(404);
