@@ -26,7 +26,8 @@ export interface ModelProvider {
     cachePrefix?: string;
     /**
      * The response shape, for providers that can hand it to the model. The live
-     * provider sends it as a forced tool's input schema, so the model sees the
+     * provider sends it as a structured-output schema (or an auto tool, or text,
+     * when the model refuses that), so the model sees the
      * exact field names and enums. `parse` stays the only authority: a provider
      * that ignores this (the fake, the handoff channel) behaves exactly as before.
      */

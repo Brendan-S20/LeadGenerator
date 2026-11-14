@@ -8,7 +8,8 @@ import type { PackId } from "@/lib/industry/packs";
  * 2026-11-14, cr-test-roofing (CR #66): with the assistant prefill gone, the
  * live model returned a plan with no tone, theme or pack, a page with no path
  * or navLabel, and sections as objects instead of kind strings. The fix is to
- * send the exact schema (a forced tool, `anthropic.ts`) and retry once with the
+ * send the exact schema (`anthropic.ts`: structured outputs, else an auto tool,
+ * else text; never a forced tool_choice) and retry once with the
  * zod issues. This module is the narrow repair in front of `SitePlan.parse`:
  * it maps only what is unambiguously the same value in another wrapper, and it
  * never supplies a value the model did not give. Tone, theme and pack are

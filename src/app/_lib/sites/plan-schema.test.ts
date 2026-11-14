@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setProviders } from "@/lib/providers";
 import { anthropicModelProvider } from "@/lib/providers/models/anthropic";
 import { BusinessFacts } from "@/lib/schemas/site";
+import { PLAN_SYSTEM } from "@/lib/prompts/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { FAILING_PLAN_REPLY_V3 } from "@/lib/pipeline/plan-shape.fixtures";
 import { useStoreBackend, TEST_BACKEND } from "@/app/_lib/testing/store-backend";
@@ -36,38 +37,56 @@ for (const file of readdirSync(join(VANDENBERG, "pages"))) {
 type Block = Record<string, unknown>;
 interface Sent {
   tools?: Array<{ name: string; input_schema: { properties: Record<string, { enum?: string[] }> } }>;
-  tool_choice?: { name: string };
+  tool_choice?: { type: string; name?: string };
+  output_config?: { format: { schema: { properties: Record<string, { enum?: string[] }> } } };
+  system: Array<{ text: string }>;
   messages: Array<{ role: string; content: string | Block[] }>;
 }
 
-/** Answers PLAN with each of `plans` in turn, and WRITE with the fixture's pages in plan order. */
-function liveFake(plans: unknown[]) {
+const isPlanCall = (body: Sent): boolean => body.system[0]!.text === PLAN_SYSTEM;
+const schemaOf = (body: Sent) => body.output_config?.format.schema ?? body.tools?.[0]?.input_schema;
+
+/**
+ * A fake Messages API standing in for claude-sonnet-5-5: it rejects a forced
+ * tool_choice with the production 400 and answers whatever shape it was asked
+ * in (structured output as text, an auto tool as a tool call). `refuse` adds
+ * shapes it rejects. PLAN gets each of `plans` in turn; WRITE gets the
+ * fixture's pages in plan order.
+ */
+function liveFake(plans: unknown[], refuse: Array<"structured" | "tool"> = []) {
   const sent: Sent[] = [];
   let planCalls = 0;
   let pageCursor = 0;
   const fetchImpl = (async (_url: unknown, init?: { body?: unknown }) => {
     const body = JSON.parse(String(init?.body)) as Sent;
     sent.push(body);
-    const name = body.tool_choice?.name ?? "";
+    const forced = body.tool_choice && body.tool_choice.type !== "auto";
+    if (forced || (body.tools && refuse.includes("tool"))) {
+      return new Response('{"type":"error","error":{"type":"invalid_request_error","message":"tool_choice: type \\"tool\\" and \\"any\\" are not supported for this model."}}', { status: 400 });
+    }
+    if (body.output_config && refuse.includes("structured")) {
+      return new Response('{"type":"error","error":{"type":"invalid_request_error","message":"output_config.format is not supported for this model."}}', { status: 400 });
+    }
     let input: unknown;
-    if (name === "submit_plan") {
+    if (isPlanCall(body)) {
       input = plans[planCalls];
       planCalls += 1;
     } else {
       input = PAGES.get(FIXTURE_PLAN.pages[pageCursor]!.path);
       pageCursor += 1;
     }
-    return new Response(
-      JSON.stringify({
-        content: [{ type: "tool_use", id: `toolu_${sent.length}`, name, input }],
-        usage: { input_tokens: 10, output_tokens: 5 },
-        stop_reason: "tool_use",
-      }),
-      { status: 200 },
-    );
+    const content: Block[] = [{ type: "thinking", thinking: "", signature: "sig" }];
+    if (body.tools) content.push({ type: "tool_use", id: `toolu_${sent.length}`, name: body.tools[0]!.name, input });
+    else content.push({ type: "text", text: JSON.stringify(input) });
+    return new Response(JSON.stringify({ content, usage: { input_tokens: 10, output_tokens: 5 }, stop_reason: "end_turn" }), { status: 200 });
   }) as typeof fetch;
   return { sent, fetchImpl, planCalls: () => planCalls };
 }
+
+const feedbackOf = (body: Sent): string => {
+  const last = body.messages[2]!.content;
+  return typeof last === "string" ? last : String((last[0] as { content: unknown }).content);
+};
 
 let dir: string;
 let roots: StoreRoots;
@@ -122,18 +141,17 @@ describe("the live PLAN reply in the production shape", () => {
     expect(outcome.status).toBe("ready");
     expect(live.planCalls()).toBe(2);
 
-    // Every request ends on a user message; the retry carries the issues.
+    // Every request ends on a user message and none forces tool_choice; the retry carries the issues.
     expect(live.sent.every((s) => lastRole(s) === "user")).toBe(true);
-    const retry = live.sent[1]!.messages;
-    const fed = String(((retry[2]!.content as Block[])[0] as { content: unknown }).content);
+    expect(live.sent.every((s) => s.tool_choice === undefined || s.tool_choice.type === "auto")).toBe(true);
+    const fed = feedbackOf(live.sent[1]!);
     for (const path of ["tone", "theme", "pack", "pages.0.path", "pages.0.navLabel"]) expect(fed).toContain(`${path}: Required`);
     // Normalizing repaired the section objects before parse, so they are not among the issues.
     expect(fed).not.toContain("pages.0.sections");
 
-    // WRITE gets the page schema as a forced tool too.
-    const write = live.sent[2]!;
-    expect(write.tool_choice?.name).toBe("submit_write");
-    expect(write.tools?.[0]?.input_schema.properties.sections).toBeDefined();
+    // Structured outputs first, for PLAN and WRITE alike, with the page schema on WRITE.
+    expect(live.sent.every((s) => s.output_config !== undefined)).toBe(true);
+    expect(schemaOf(live.sent[2]!)?.properties.sections).toBeDefined();
   });
 
   it("wrong twice: recorded as a generation error with the issues and the reply's start, never as a QA gate failure", async () => {
@@ -165,6 +183,25 @@ describe("the live PLAN reply in the production shape", () => {
   });
 });
 
+describe("a model that refuses structured outputs or tools still generates", () => {
+  for (const refuse of [["structured"], ["structured", "tool"]] as Array<Array<"structured" | "tool">>) {
+    it(`refusing ${refuse.join(" and ")}: the site is built, nothing forces tool_choice, and no run fails on the refusal`, async () => {
+      // Production resolves MODEL_PLAN and MODEL_WRITE to the same id; the memory is per model id.
+      process.env.MODEL_PLAN = "claude-sonnet-5-5";
+      process.env.MODEL_WRITE = "claude-sonnet-5-5";
+      await seed(`refuse-${refuse.length}`);
+      const live = liveFake([FAILING_PLAN_REPLY_V3, FIXTURE_PLAN], refuse);
+      useLive(live.fetchImpl);
+      expect((await requestSite(`refuse-${refuse.length}`, { roots })).status).toBe("ready");
+      expect(live.planCalls()).toBe(2);
+      expect(live.sent.every((s) => s.tool_choice === undefined || s.tool_choice.type === "auto")).toBe(true);
+      // One refused request per refused shape, once per process, not once per call.
+      const refusedCalls = live.sent.filter((s) => (s.output_config && refuse.includes("structured")) || (s.tools && refuse.includes("tool")));
+      expect(refusedCalls).toHaveLength(refuse.length);
+    });
+  }
+});
+
 describe.runIf(TEST_BACKEND === "postgres")("the pack comes from tenants.vertical", () => {
   it("PLAN is told the vertical, and its tool schema allows only that pack", async () => {
     await seed("vertical-pinned");
@@ -174,7 +211,7 @@ describe.runIf(TEST_BACKEND === "postgres")("the pack comes from tenants.vertica
 
     expect((await requestSite("vertical-pinned", { roots })).status).toBe("ready");
     const plan = live.sent[0]!;
-    expect(plan.tools?.[0]?.input_schema.properties.pack?.enum).toEqual(["trades_replacement"]);
+    expect(schemaOf(plan)?.properties.pack?.enum).toEqual(["trades_replacement"]);
     expect(String(plan.messages[0]!.content)).toContain('Set "pack" to exactly "trades_replacement"');
   });
 
@@ -186,8 +223,7 @@ describe.runIf(TEST_BACKEND === "postgres")("the pack comes from tenants.vertica
 
     expect((await requestSite("vertical-mismatch", { roots })).status).toBe("ready");
     expect(live.planCalls()).toBe(2);
-    const fed = String(((live.sent[1]!.messages[2]!.content as Block[])[0] as { content: unknown }).content);
-    expect(fed).toContain("pack: Invalid enum value");
+    expect(feedbackOf(live.sent[1]!)).toContain("pack: Invalid enum value");
   });
 
   it("a tenant with no vertical leaves the pack to the model, as before", async () => {
@@ -195,6 +231,6 @@ describe.runIf(TEST_BACKEND === "postgres")("the pack comes from tenants.vertica
     const live = liveFake([FIXTURE_PLAN]);
     useLive(live.fetchImpl);
     expect((await requestSite("no-vertical", { roots })).status).toBe("ready");
-    expect((live.sent[0]!.tools?.[0]?.input_schema.properties.pack?.enum ?? []).length).toBeGreaterThan(1);
+    expect((schemaOf(live.sent[0]!)?.properties.pack?.enum ?? []).length).toBeGreaterThan(1);
   });
 });

@@ -299,7 +299,7 @@ export function renderPrompt(call: HandoffCall, slug: string): string {
     "",
     "The two blocks below are the exact strings the live provider would send for this call.",
     "Three things differ, and none of them change what is being asked: the API path sends the",
-    "response schema as a forced tool rather than as text, it retries once with the schema issues",
+    "response schema as a structured-output format (or an auto tool) rather than as text, it retries once with the schema issues",
     "when a reply fails, and a Claude Code session carries its own agent context. So this output is",
     "representative of pipeline output, not byte-identical to it. ADR-0009.",
     warning,
@@ -339,7 +339,7 @@ export function renderPrompt(call: HandoffCall, slug: string): string {
  * `--system-prompt` replaces the session's own system prompt with ours, which is
  * the closest the CLI gets to the API path's system field. The schema and the
  * reply rules are appended to the user turn instead, because the API path sends
- * the schema as a forced tool, which the CLI has no flag for.
+ * the schema as a structured-output format, which the CLI has no flag for.
  */
 function renderAnswerScript(pending: HandoffCall[], slug: string): string {
   const lines = [

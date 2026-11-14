@@ -5,9 +5,10 @@ import type { ZodTypeAny } from "zod";
  *
  * A human answering a prompt in a Claude session has no `parse` in front of
  * them, so the emitted prompt has to carry the shape in a form a person or
- * another model can read. The live provider sends the same rendering as a
- * forced tool's input schema (`anthropic.ts`), because a model that is not
- * shown the shape guesses it (CR #66). `parse` stays the authority in both.
+ * another model can read. The live provider sends the same rendering to the
+ * model (`anthropic.ts`: as a structured-output schema, a tool's input schema,
+ * or text), because a model that is not shown the shape guesses it (CR #66).
+ * `parse` stays the authority in every case.
  *
  * It is deliberately a subset. We render exactly what the pipeline's schemas
  * use, and we throw on anything else rather than emitting a silently wrong
@@ -167,3 +168,71 @@ function isSkippable(schema: ZodTypeAny): boolean {
   if (def.typeName === "ZodEffects") return isSkippable(def.schema as ZodTypeAny);
   return false;
 }
+
+/** Keywords structured outputs (`output_config.format`) does not accept; `parse` still enforces them. */
+const STRUCTURED_DROP = new Set([
+  "minLength",
+  "maxLength",
+  "pattern",
+  "minimum",
+  "maximum",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "multipleOf",
+  "maxItems",
+  "default",
+]);
+
+/**
+ * The rendering above, reduced to what Anthropic structured outputs accepts:
+ * every object closed (`additionalProperties: false`), no string, number or
+ * array-size constraints except `minItems` of 0 or 1, and no retired `not: {}`
+ * field (left out, which is what it requires). Returns null when the schema
+ * has something structured outputs cannot express (an open object, an
+ * unconstrained value), so the caller uses another path rather than send a
+ * schema that is quietly wrong. The zod `parse` stays the authority for every
+ * constraint dropped here.
+ */
+export function toStructuredOutputSchema(schema: JsonSchema): JsonSchema | null {
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk);
+    if (typeof node !== "object" || node === null) return node;
+    const src = node as Record<string, unknown>;
+    if (Object.keys(src).length === 0) throw new Unrepresentable();
+    if ("additionalProperties" in src && src.additionalProperties !== false) throw new Unrepresentable();
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(src)) {
+      if (STRUCTURED_DROP.has(key)) continue;
+      if (key === "minItems" && typeof value === "number" && value > 1) continue;
+      if (key === "properties" && typeof value === "object" && value !== null) {
+        const props: Record<string, unknown> = {};
+        const retired: string[] = [];
+        for (const [name, prop] of Object.entries(value as Record<string, unknown>)) {
+          if (isRetired(prop)) retired.push(name);
+          else props[name] = walk(prop);
+        }
+        out.properties = props;
+        if (Array.isArray(src.required)) out.required = (src.required as string[]).filter((r) => !retired.includes(r));
+        continue;
+      }
+      if (key === "required") {
+        if (!("properties" in src)) out.required = value;
+        continue;
+      }
+      out[key] = walk(value);
+    }
+    if (out.type === "object") out.additionalProperties = false;
+    return out;
+  };
+  try {
+    return walk(schema) as JsonSchema;
+  } catch (err) {
+    if (err instanceof Unrepresentable) return null;
+    throw err;
+  }
+}
+
+class Unrepresentable extends Error {}
+
+const isRetired = (prop: unknown): boolean =>
+  typeof prop === "object" && prop !== null && "not" in prop && Object.keys(prop as object).length === 1;
