@@ -2012,7 +2012,7 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<p class="np-small fine">${FORM_FINE_PRINT}</p>`);
   });
 
-  it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8 (V5-Q8 since ll1) and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {
+  it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8 (K3-Q8's long answer while the inbox renders, else V5-Q8) and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {
     const html = await landing();
     expect(html).not.toMatch(/<script|onclick|onClick/);
     const qs = [...html.matchAll(/<summary><span class="faq-q">([^<]*)<\/span><\/summary>/g)].map((m) => m[1]);
@@ -2020,7 +2020,9 @@ describe("kk3: the page, section by section", () => {
     expect(html.match(/<details class="faq-item">/g)).toHaveLength(qs.length);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a}</p></div>`);
     expect(html).not.toContain(`<div class="faq-a"><p>${FAQ_GOOGLE.a} ${firstSentence(DISCLOSURE_GBP)}</p></div>`);
-    expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.checkFacts}</p></div>`);
+    // CONTACT_INBOX_LIVE is on since #134, so the inbox renders and K3-Q8's long answer rides with it (KK10-C1).
+    expect(html).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
+    expect(html).not.toContain(FAQ_TIME.checkFacts);
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_LOCATIONS.a}</p></div>`);
     expect(html).not.toContain(FAQ_AI.q);
     expect(html).toContain(FAQ_TERMS.q);
@@ -2048,7 +2050,8 @@ describe("kk3: the page, section by section", () => {
       expect(withAddress).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
       expect(withAddress).toContain(`<p class="np-footer-inbox"><a href="mailto:${inbox}">${inbox}</a></p>`);
     }
-    expect(BASE.inbox).toBeNull();
+    // Committed on since #134: the page's own state carries the one constant.
+    expect(BASE.inbox).toBe(CONTACT_INBOX);
   });
 
   it("K3-Q10 ships only with both page flags on", () => {
@@ -2455,7 +2458,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
  * docs/03 "Ruling 2026-09-30 (sprint kk10)": the founder note (12.9 version A),
  * the footer's entity lines (KK10-E1 now, KK10-E2 behind the filing) and the
  * contact block (KK10-C1 behind `CONTACT_INBOX_LIVE`). Every line is read from
- * the ruling; both flags are pinned off; the checks are shown to bite.
+ * the ruling; the filing flag is pinned off and the inbox flag on (#134); the checks are shown to bite.
  */
 
 /** Everything kk10 forbids in one render, given the state it was rendered from. Empty when clean. */
@@ -2478,11 +2481,11 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(KK10).toContain('It replaces "CustomerReady, a product of The North." on the control-host footer only.');
   });
 
-  it("both flags are off in the committed code, and the page's state reads them", () => {
+  it("the filing flag is off and the inbox flag is on (#134) in the committed code, and the page's state reads them", () => {
     expect(ASSUMED_NAME_FILING_RECORDED).toBe(false);
-    expect(CONTACT_INBOX_LIVE).toBe(false);
+    expect(CONTACT_INBOX_LIVE).toBe(true);
     expect(BASE.dbaFiled).toBe(false);
-    expect(BASE.inbox).toBeNull();
+    expect(BASE.inbox).toBe(CONTACT_INBOX);
     expect(CONTACT_INBOX).toBe("support@customerready.app");
     expect(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`);
   });
@@ -2522,13 +2525,17 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
   });
 
   it("KK10-C1: with the flag off the inbox block is in no served HTML, on any branch; on, it is the footer's and K3-Q8's long answer rides with it", async () => {
+    // Served today: the flag is on (#134), so the inbox block is the footer's, beside the operator contact (issue #26).
     for (const html of [await landing(), await landing("1")]) {
-      expect(html).not.toContain('class="np-footer-inbox"');
-      // Issue #26: the address itself renders once, as the operator contact.
-      expect(html.split(CONTACT_INBOX).length - 1).toBe(2);
+      expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+      expect(html.split(CONTACT_INBOX).length - 1).toBe(4);
       expect(kk10Violations(html, BASE)).toEqual([]);
     }
-    for (const branch of [{}, { dbaFiled: true }, { ...ALL_ON, inbox: null }]) {
+    // Off, by injection: no inbox block on any branch, and the address renders once, as the operator contact.
+    const off = view({ inbox: null });
+    expect(off).not.toContain('class="np-footer-inbox"');
+    expect(off.split(CONTACT_INBOX).length - 1).toBe(2);
+    for (const branch of [{ inbox: null }, { dbaFiled: true, inbox: null }, { ...ALL_ON, inbox: null }, {}, { dbaFiled: true }]) {
       for (const sent of [false, true]) {
         const state = { ...BASE, ...branch, sent };
         expect(kk10Violations(view(state), state), JSON.stringify(branch)).toEqual([]);
@@ -2553,11 +2560,13 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
   });
 
   it("the checks bite: a planted address, an early d/b/a, a lone brand line, E1 beside E2 and the retired line are each caught", () => {
-    const base = view();
+    // The planted-address check needs the inbox off, so this render injects it off (committed on since #134).
+    const OFF: LandingState = { ...BASE, inbox: null };
+    const base = view(OFF);
     const footerLine = `<p class="np-footer-line">${COPY.FOOTER_ENTITY_LINE}</p>`;
     expect(base).toContain(footerLine);
     const planted = base.replace(footerLine, `${footerLine}<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-    expect(kk10Violations(planted, BASE)).toEqual(["the CustomerReady inbox renders while the inbox is off"]);
+    expect(kk10Violations(planted, OFF)).toEqual(["the CustomerReady inbox renders while the inbox is off"]);
     const early = base.replace(footerLine, `${footerLine}<p class="np-footer-entity">${COPY.FOOTER_DBA_LINE}</p>`);
     expect(kk10Violations(early, BASE)).toEqual(["doing business as renders before the filing is recorded"]);
     const lone = base.replace(footerLine, `<p class="np-footer-line">${COPY.FOOTER_SERVICE_LINE}</p>`);
@@ -2643,8 +2652,9 @@ describe("ll1 ruling: landing v5", () => {
     const follows = PHONE_EVERY_PAGE_CONFIRMED ? COPY.PHONE_CALL_FOLLOWS : COPY.PHONE_CALL_FOLLOWS_IF_ANY;
     for (const html of [text(await landing()), text(await landing("1"))]) {
       for (const line of V5_NOW.map((l) => (l === COPY.PHONE_CALL_FOLLOWS_IF_ANY ? follows : l))) expect(html, line).toContain(line);
-      // V5-Q8, re-cut in future tense (issue #26), renders today in its place.
-      expect(html).toContain(COPY.FAQ_TIME.checkFacts);
+      // The inbox renders since #134, so K3-Q8's long answer takes Q8's place (KK10-C1); V5-Q8 returns whenever it is off.
+      expect(html).toContain(COPY.FAQ_TIME.withAddress);
+      expect(html).not.toContain(COPY.FAQ_TIME.checkFacts);
       // MM1-F2 flipped (issue #82): band 4 renders today, and V5-S1 with it.
       expect(html).toContain(COPY.SAMPLES_INTRO_V5);
       for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5 && l !== follows), ...V5_LEADS]) expect(html, line).not.toContain(line);

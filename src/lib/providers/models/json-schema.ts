@@ -1,12 +1,13 @@
 import type { ZodTypeAny } from "zod";
 
 /**
- * A zod to JSON Schema renderer, for the handoff channel only.
+ * A zod to JSON Schema renderer, for the handoff channel and the live provider.
  *
- * The live provider does not need this: it instructs the model to reply with
- * JSON only, parses tolerantly, and the schema is enforced by `parse`. A human answering a prompt
- * in a Claude session has no `parse` in front of them, so the emitted prompt has
- * to carry the shape in a form a person or another model can read.
+ * A human answering a prompt in a Claude session has no `parse` in front of
+ * them, so the emitted prompt has to carry the shape in a form a person or
+ * another model can read. The live provider sends the same rendering as a
+ * forced tool's input schema (`anthropic.ts`), because a model that is not
+ * shown the shape guesses it (CR #66). `parse` stays the authority in both.
  *
  * It is deliberately a subset. We render exactly what the pipeline's schemas
  * use, and we throw on anything else rather than emitting a silently wrong

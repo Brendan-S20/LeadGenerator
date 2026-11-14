@@ -45,8 +45,9 @@ describe("THEME_CHOICE", () => {
 });
 
 /**
- * The live provider sends no JSON Schema: it asks for JSON only and parses what
- * comes back, so a field the prompt never mentions is a field the model guesses.
+ * The prompt carries the rules a schema cannot: the live provider now sends the
+ * zod-derived schema as a tool, but a schema says what a field is, not when it
+ * must stay empty, so a rule the prompt never states is a rule the model guesses.
  * Ruling 2026-09-21b, backlog 10l: WRITE may not author review content at all,
  * on any surface, for any business, so this prompt is now a prohibition rather
  * than a labelling rule, and the schema backs it: `Section.reviews` only parses

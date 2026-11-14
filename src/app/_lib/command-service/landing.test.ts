@@ -3,6 +3,7 @@ import { activePlan, builtServed, ownerSuppliedProof, stubSource, vandenbergFact
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import { fakeCommandService } from "@/lib/providers/db/command-service-fake";
 import { buildLandingPage, createLandingPage, landingCapViolations, landingDocument, landingPathFor, renderLanding } from "./landing";
+import { commandServiceOn } from "./store";
 
 /**
  * Issue #70, acceptance 2: a landing page renders at its path, is absent from
@@ -118,11 +119,14 @@ describe("serving", () => {
     expect(await landingDocument(SLUG, PATH, "publish", deps(t))).toBeNull();
   });
 
-  it("serves nothing with the default switch, which also waits on the support inbox being live", async () => {
+  it("the default switch is commandServiceOn, which also waits on the support inbox being live (on since #134)", async () => {
     const t = table();
     await t.addLandingPage(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores", requestNote: "x", by: "ops:1", at: AT });
     const { enabled: _on, ...withDefault } = deps(t);
-    expect(await landingDocument(SLUG, PATH, "publish", withDefault)).toBeNull();
+    expect(commandServiceOn()).toBe(true);
+    expect(commandServiceOn(true, false)).toBe(false);
+    expect(await landingDocument(SLUG, PATH, "publish", withDefault)).toContain("Roof repair in St. Clair Shores");
+    expect(await landingDocument(SLUG, PATH, "publish", { ...withDefault, enabled: commandServiceOn(true, false) })).toBeNull();
   });
 
   it("counts every live landing page against the cap when serving, not just the one asked for", async () => {

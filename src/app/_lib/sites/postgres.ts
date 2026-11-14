@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { BusinessFacts, FixtureProofFeed, type ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
 import { isDbError } from "@/lib/providers/db";
@@ -75,7 +76,14 @@ export async function loadProspect(db: Db, slug: string): Promise<ProspectRecord
   refuseSampleTenant(slug, "tenant_store", facts);
   const proof = tenant.previewProof === null || tenant.previewProof === undefined ? undefined : parseProof(slug, tenant.previewProof);
   const seed = tenant.presentationSeed && tenant.presentationSeed.length > 0 ? tenant.presentationSeed : undefined;
-  return seed ? { slug, facts, proof, seed } : { slug, facts, proof };
+  // The pack comes from the tenant record, never a default. A vertical that is
+  // not one of our packs is left off, and PLAN picks from the list as before.
+  const vertical = isPackId(tenant.vertical) ? tenant.vertical : undefined;
+  return { slug, facts, proof, ...(seed ? { seed } : {}), ...(vertical ? { vertical } : {}) };
+}
+
+function isPackId(value: string | null | undefined): value is PackId {
+  return typeof value === "string" && (PACK_IDS as readonly string[]).includes(value);
 }
 
 function parseProof(slug: string, raw: unknown): ProofFeed {

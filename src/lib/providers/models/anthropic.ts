@@ -1,5 +1,6 @@
 import type { ModelProvider } from "../types";
 import { costOf, type Usage } from "./pricing";
+import { toJsonSchema } from "./json-schema";
 
 /**
  * The live model provider.
@@ -14,9 +15,17 @@ import { costOf, type Usage } from "./pricing";
  *
  * The request ends with the user turn. Current models reject an assistant
  * prefill with a 400 ("does not support assistant message prefill"), which
- * failed every stage on 2026-11-14. JSON comes from an instruction appended to
- * the user turn plus a tolerant parse (`extractJson`), and `parse` stays the
- * schema contract.
+ * failed every stage on 2026-11-14 (#222).
+ *
+ * When the caller passes its zod `schema` (PLAN and WRITE do), the reply is a
+ * forced tool call whose input schema is generated from that zod schema, so the
+ * model is given the exact field names and enums. Without one, JSON comes from
+ * an instruction on the user turn plus a tolerant parse (`extractJson`), parsed
+ * once. `parse` is the contract either way. With a schema, a reply that fails
+ * it is retried exactly once with the zod issues fed back; a second failure throws
+ * `ModelReplySchemaError`, which the generation records as an error, never as
+ * a QA gate failure. Found after #222: PLAN replies with no schema in front of
+ * the model came back in the wrong shape (CR #66).
  */
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
@@ -66,12 +75,68 @@ export function extractJson(stage: string, text: string): unknown {
   }
 }
 
+/** At most this many Zod issues are fed back to the model or written to an error. */
+const MAX_ISSUES = 20;
+
+type ContentBlock =
+  | { type: "text"; text: string }
+  | { type: "tool_use"; id: string; name: string; input: unknown }
+  | { type: string; [key: string]: unknown };
+
+interface MessagesResponse {
+  content: ContentBlock[];
+  usage: Usage;
+  stop_reason?: string;
+}
+
+type Message = { role: "user" | "assistant"; content: string | ContentBlock[] | Array<Record<string, unknown>> };
+
+/** True for a zod validation error, without depending on one zod instance. */
+function isSchemaError(err: unknown): err is { issues: Array<{ path: Array<string | number>; message: string }> } {
+  return (
+    typeof err === "object" &&
+    err !== null &&
+    (err as { name?: unknown }).name === "ZodError" &&
+    Array.isArray((err as { issues?: unknown }).issues)
+  );
+}
+
+/** One line per issue, `path: message`, capped. */
+export function formatIssues(issues: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>): string {
+  const lines = issues.slice(0, MAX_ISSUES).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`);
+  if (issues.length > MAX_ISSUES) lines.push(`(and ${issues.length - MAX_ISSUES} more)`);
+  return lines.join("\n");
+}
+
+/** The first 300 characters of what the model sent, for the recorded error. */
+function excerptOf(raw: unknown, text: string): string {
+  const shown = raw === undefined ? text : JSON.stringify(raw);
+  return (shown ?? "").slice(0, 300);
+}
+
+/**
+ * Thrown when the model's reply still fails the schema after the one retry.
+ * The message carries the stage, the issues and the start of the reply, so the
+ * recorded `last_error` is enough to debug from. It is a thrown error, so the
+ * generation records it as an error, never as a QA gate failure.
+ */
+export class ModelReplySchemaError extends Error {
+  constructor(
+    readonly stage: string,
+    readonly issues: string,
+    readonly excerpt: string,
+  ) {
+    super(`Stage ${stage} reply failed the response schema after one retry.\nIssues:\n${issues}\nReply began: ${excerpt}`);
+    this.name = "ModelReplySchemaError";
+  }
+}
+
 export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typeof fetch }): ModelProvider {
   const apiKey = opts?.apiKey ?? process.env.ANTHROPIC_API_KEY;
   const doFetch = opts?.fetchImpl ?? fetch;
 
   return {
-    async structured({ stage, system, user, parse, cachePrefix }) {
+    async structured({ stage, system, user, parse, cachePrefix, schema }) {
       if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set");
       const envVar = STAGE_MODEL_ENV[stage] ?? "MODEL_WRITE";
       const model = process.env[envVar];
@@ -86,35 +151,100 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
         },
       ];
 
-      const res = await doFetch(ENDPOINT, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-api-key": apiKey,
-          "anthropic-version": "2023-06-01",
-        },
-        body: JSON.stringify({
-          model,
-          max_tokens: 4096,
-          system: systemBlocks,
-          // The conversation must end with a user message: no assistant prefill.
-          messages: [{ role: "user", content: `${user}\n\n${JSON_ONLY_INSTRUCTION}` }],
-        }),
-      });
+      // With a schema, the reply is a forced tool call whose input schema is
+      // generated from the caller's zod schema, so the model is given the exact
+      // field names and enums. Tools sit ahead of the system prompt in the
+      // cache prefix, so WRITE's cached prefix covers the schema as well.
+      const tool = schema
+        ? {
+            name: `submit_${stage}`,
+            description: `Submit the ${stage} result. The input must match this schema exactly: every required field, the exact field names, and only the listed enum values.`,
+            input_schema: toJsonSchema(schema),
+          }
+        : null;
 
-      if (!res.ok) {
-        throw new Error(`Model call failed for stage ${stage}: ${res.status} ${await res.text()}`);
-      }
-
-      const body = (await res.json()) as {
-        content: Array<{ type: string; text?: string }>;
-        usage: Usage;
+      let costUsd = 0;
+      const send = async (messages: Message[]): Promise<MessagesResponse> => {
+        const res = await doFetch(ENDPOINT, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+          },
+          body: JSON.stringify({
+            model,
+            max_tokens: 4096,
+            system: systemBlocks,
+            ...(tool ? { tools: [tool], tool_choice: { type: "tool", name: tool.name } } : {}),
+            messages,
+          }),
+        });
+        if (!res.ok) {
+          throw new Error(`Model call failed for stage ${stage}: ${res.status} ${await res.text()}`);
+        }
+        const body = (await res.json()) as MessagesResponse;
+        costUsd += costOf(model, body.usage);
+        return body;
       };
 
-      const text = body.content.find((c) => c.type === "text")?.text ?? "";
-      const raw = extractJson(stage, text);
+      // The raw value: the forced tool's input, or else the text reply parsed
+      // tolerantly. Throws the unparseable-JSON error for a text reply that is
+      // not JSON.
+      const rawOf = (body: MessagesResponse): { raw: unknown; text: string; toolUseId: string | null } => {
+        const used = tool ? body.content.find((c) => c.type === "tool_use" && c.name === tool.name) : undefined;
+        if (used) return { raw: (used as { input: unknown }).input, text: "", toolUseId: (used as { id: string }).id };
+        const text = (body.content.find((c) => c.type === "text") as { text?: string } | undefined)?.text ?? "";
+        return { raw: extractJson(stage, text), text, toolUseId: null };
+      };
 
-      return { value: parse(raw), costUsd: costOf(model, body.usage), ms: Date.now() - started };
+      // The conversation must end with a user message: no assistant prefill.
+      const opening: Message = { role: "user", content: tool ? user : `${user}\n\n${JSON_ONLY_INSTRUCTION}` };
+      const first = await send([opening]);
+
+      // Without a schema (the review-reply drafter, which falls back to its
+      // template on any failure), the reply is parsed once, as before.
+      if (!tool) return { value: parse(rawOf(first).raw), costUsd, ms: Date.now() - started };
+
+      let failure: { issues: string; feedback: string; raw: unknown; text: string; toolUseId: string | null };
+      try {
+        const reply = rawOf(first);
+        try {
+          return { value: parse(reply.raw), costUsd, ms: Date.now() - started };
+        } catch (err) {
+          if (!isSchemaError(err)) throw err;
+          const issues = formatIssues(err.issues);
+          failure = { issues, feedback: `The reply did not match the schema. Zod issues:\n${issues}`, ...reply };
+        }
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.startsWith(`Stage ${stage} returned unparseable JSON`)) throw err;
+        failure = { issues: err.message, feedback: err.message, raw: undefined, text: "", toolUseId: null };
+      }
+
+      // One retry, with the issues fed back. The assistant turn is the model's
+      // own reply, so the conversation still ends with a user message.
+      const truncated = first.stop_reason === "max_tokens" ? " The reply was cut off at the token limit; keep it shorter." : "";
+      const retryAsk = `${failure.feedback}\n\nSend the complete corrected result again, with every required field.${truncated}`;
+      const retryTurn: Message = failure.toolUseId
+        ? {
+            role: "user",
+            content: [{ type: "tool_result", tool_use_id: failure.toolUseId, is_error: true, content: retryAsk }],
+          }
+        : { role: "user", content: retryAsk };
+      const second = await send([opening, { role: "assistant", content: first.content }, retryTurn]);
+
+      let retried: { raw: unknown; text: string };
+      try {
+        retried = rawOf(second);
+      } catch (err) {
+        throw new ModelReplySchemaError(stage, err instanceof Error ? err.message : String(err), "");
+      }
+      try {
+        return { value: parse(retried.raw), costUsd, ms: Date.now() - started };
+      } catch (err) {
+        if (!isSchemaError(err)) throw err;
+        throw new ModelReplySchemaError(stage, formatIssues(err.issues), excerptOf(retried.raw, retried.text));
+      }
     },
   };
 }
