@@ -27,23 +27,35 @@ import {
  * `social-posts.pg.test.ts`, which runs `defineSocialIsolationSuite` over
  * this adapter on scratch Postgres.
  *
- * WHAT IS NOT ONE STEP. 0065 adds no RPC, and this adapter speaks PostgREST,
- * so it cannot open a transaction or take a row lock. Three paths are
- * therefore weaker than the interface's wording, and they stay open until an
- * RPC is added to the migration (which needs a new compliance review):
+ * ONE STEP EACH (issue #216). PostgREST runs one statement per request, so
+ * the two paths that need a transaction call 0065's SECURITY DEFINER
+ * functions, executable by service_role only:
  *
- *   setPostingMode  inserts the audit row, then moves the setting with a
- *                   compare and swap on the mode and switch it read. A
- *                   concurrent switch, or a failure between the two
- *                   statements, leaves an audit row whose switch never took
- *                   effect (mode switches cannot be deleted), and the call
- *                   throws. The setting itself never moves without its row.
- *   claimDue        leases each job with a compare and swap on (status,
- *                   attempts), not FOR UPDATE SKIP LOCKED. No job is leased
- *                   twice, but a contended run may lease fewer than `limit`.
- *   ADR-0062 N2     the publisher must read the posting mode under the same
- *                   lock as the claim. Nothing here does that.
+ *   setPostingMode  social_set_posting_mode: locks the tenant's settings row,
+ *                   answers no row when the mode already matches, else
+ *                   inserts the switch and moves the setting to it, in one
+ *                   transaction. A concurrent switch waits on the lock and
+ *                   sees the first one's result; a failure rolls back both,
+ *                   so no switch row is left for a switch that did not take
+ *                   effect.
+ *   claimDue        social_claim_due_posts: leases due social_post jobs with
+ *                   FOR UPDATE SKIP LOCKED, so concurrent runs never lease a
+ *                   job twice and each can still fill its limit.
+ *   ADR-0062 N2     the same function locks each claimed tenant's settings
+ *                   row FOR SHARE in the claim's transaction and returns the
+ *                   mode with the job. The publisher gates an auto approval
+ *                   on that mode and does not read the mode again.
+ *
+ * What the lock does not cover: a switch that commits after the claim's
+ * transaction has ended is not seen by that run's gate. The switch to
+ * approve-first then returns the auto-approved posts to drafts
+ * (returnAutoApprovals), and the publisher reads the post again before it
+ * sends, so a post still approved at that point is the one exposure left.
  */
+
+/** 0065's functions (issue #216). */
+export const SOCIAL_SET_POSTING_MODE_RPC = "social_set_posting_mode";
+export const SOCIAL_CLAIM_DUE_POSTS_RPC = "social_claim_due_posts";
 
 const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
 const NullableTimestamp = Timestamp.nullable();
@@ -108,6 +120,13 @@ const JobRaw = z.object({
   last_error: z.string().nullable(),
 });
 const JOB_COLS = "id, period, run_after, attempts, max_attempts, status, last_error";
+/** A row of social_claim_due_posts: the leased job, its tenant's slug, and the mode read under the claim's lock. */
+const ClaimedRaw = JobRaw.extend({
+  tenant_slug: z.string(),
+  posting_mode: z.enum(POSTING_MODES),
+  mode_change_id: z.string().nullable(),
+  mode_changed_at: NullableTimestamp,
+});
 
 type Result = { data: unknown; error: { message: string; code?: string } | null; status: number };
 
@@ -321,41 +340,22 @@ export function postgresSocialPostsStore(options: PostgresSocialPostsOptions = {
       // 0065's social_posting_mode_changes_auto_by_owner, checked before anything is written.
       if (mode === "auto" && by.kind !== "owner") throw new Error("social_posting_mode_changes: only the owner may turn auto-post on");
       const tenant = await mustTenant(op, slug);
-      const row = await settings(op, tenant);
-      const current = row === null ? DEFAULT_POSTING_MODE_STATE.mode : row.mode;
-      if (current === mode) return null;
-
-      const change: PostingModeChange = { id: randomUUID(), tenantSlug: slug, fromMode: current, toMode: mode, changedBy: by.id, changedByKind: by.kind, changedAt: at };
-      await exec(
+      // One transaction under the settings row lock: see the header.
+      const { data } = await exec(
         op,
-        client.from(SOCIAL_POSTING_MODE_CHANGES_TABLE).insert({
-          id: change.id,
-          tenant_id: tenant,
-          from_mode: change.fromMode,
-          to_mode: change.toMode,
-          changed_by: change.changedBy,
-          changed_by_kind: change.changedByKind,
-          changed_at: iso(at),
-        }),
+        client.rpc(SOCIAL_SET_POSTING_MODE_RPC, { p_tenant_id: tenant, p_mode: mode, p_changed_by: by.id, p_changed_by_kind: by.kind, p_at: iso(at) }),
       );
-
-      // Compare and swap: the setting moves only from the state read above. See the header: not one step.
-      const next = { mode, mode_change_id: change.id, updated_at: iso(at) };
-      let moved: unknown;
-      if (row === null) {
-        ({ data: moved } = await exec(
-          op,
-          client.from(SOCIAL_POSTING_SETTINGS_TABLE).upsert({ tenant_id: tenant, ...next }, { onConflict: "tenant_id", ignoreDuplicates: true }).select("tenant_id"),
-        ));
-      } else {
-        const base = client.from(SOCIAL_POSTING_SETTINGS_TABLE).update(next).eq("tenant_id", tenant).eq("mode", row.mode);
-        const guarded = row.mode_change_id === null ? base.is("mode_change_id", null) : base.eq("mode_change_id", row.mode_change_id);
-        ({ data: moved } = await exec(op, guarded.select("tenant_id")));
-      }
-      if (parse(op, z.array(TenantRow), moved ?? []).length === 0) {
-        throw new DbError("conflict", op, {}, "the posting mode changed while this switch was being written");
-      }
-      return { ...change };
+      const [row] = parse(op, z.array(ChangeRaw), data ?? []);
+      if (!row) return null;
+      return {
+        id: row.id,
+        tenantSlug: slug,
+        fromMode: row.from_mode,
+        toMode: row.to_mode,
+        changedBy: row.changed_by,
+        changedByKind: row.changed_by_kind,
+        changedAt: date(row.changed_at),
+      };
     },
 
     async modeChanges(slug) {
@@ -429,39 +429,14 @@ export function postgresSocialPostsStore(options: PostgresSocialPostsOptions = {
     },
 
     async claimDue(now, limit) {
-      // A lease by compare and swap on (status, attempts), not FOR UPDATE SKIP LOCKED: see the header.
+      // FOR UPDATE SKIP LOCKED, and the mode read under the claim's lock (ADR-0062 N2): see the header.
       const op = "socialPosts.claimDue";
       if (limit <= 0) return [];
-      const { data } = await exec(
-        op,
-        client
-          .from("jobs")
-          .select(`${JOB_COLS}, tenants!inner(slug)`)
-          .eq("type", SOCIAL_POST_JOB_TYPE)
-          .eq("status", "pending")
-          .lte("run_after", iso(now))
-          .order("run_after")
-          .order("id")
-          .limit(limit),
-      );
-      const due = parse(op, z.array(JobRaw.extend({ tenants: TenantSlug })), data ?? []);
-      const leased: SocialPostJob[] = [];
-      for (const j of due) {
-        const { data: won } = await exec(
-          op,
-          client
-            .from("jobs")
-            .update({ status: "running", attempts: j.attempts + 1, locked_by: "social-posts", locked_at: iso(now) })
-            .eq("id", j.id)
-            .eq("type", SOCIAL_POST_JOB_TYPE)
-            .eq("status", "pending")
-            .eq("attempts", j.attempts)
-            .select(JOB_COLS),
-        );
-        const [row] = parse(op, z.array(JobRaw), won ?? []);
-        if (row) leased.push(toJob(j.tenants.slug, row));
-      }
-      return leased;
+      const { data } = await exec(op, client.rpc(SOCIAL_CLAIM_DUE_POSTS_RPC, { p_now: iso(now), p_limit: Math.floor(limit) }));
+      return parse(op, z.array(ClaimedRaw), data ?? []).map((r) => ({
+        ...toJob(r.tenant_slug, r),
+        postingMode: { mode: r.posting_mode, changeId: r.mode_change_id, changedAt: dateOrNull(r.mode_changed_at) },
+      }));
     },
 
     async finishJob(id, outcome) {

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { postgresBlogStore } from "./blog-posts-postgres";
@@ -26,8 +27,25 @@ import { defineSocialIsolationSuite } from "./social-posts.isolation";
 // (social-posts.isolation.ts), the adapter test ADR-0062 lists as a blocker
 // before 0065 is applied. Passing it does not apply 0065: that still needs
 // the real run recorded and Brendan's approval.
+//
+// And 0065's two functions (issue #216), through the adapter: they are refused
+// for anon and authenticated; setPostingMode is one transaction (a failure
+// mid-flight leaves no switch row, concurrent switches serialize to one
+// consistent chain); claimDue leases with FOR UPDATE SKIP LOCKED (a held job
+// is passed over without waiting, concurrent claimers never double-lease and
+// each still fills its limit); and the mode returned with each claimed job is
+// read under the claim's lock (ADR-0062 N2): a switch in flight is waited for
+// and its result is what the claim returns.
 
 const config = requireScratchOrAnnounceSkip("providers/db/social-posts.pg.test.ts");
+
+const RPCS = [
+  { name: "social_set_posting_mode", call: (t: string) => `select * from social_set_posting_mode(${q(t)}, 'approve', 'x', 'operator', now())` },
+  { name: "social_claim_due_posts", call: () => `select * from social_claim_due_posts(now(), 10)` },
+] as const;
+const OWNER = { id: "acct_owner_a", kind: "owner" } as const;
+const OPERATOR = { id: "op_7", kind: "operator" } as const;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const TABLES = ["social_posting_mode_changes", "social_posting_settings", "blog_posts", "social_posts"] as const;
 const q = (v: string) => `'${v.replace(/'/g, "''")}'`;
@@ -172,5 +190,169 @@ describe.skipIf(!config)("scratch Postgres: tenant isolation for 0065", () => {
     await tenant(s, "bravo-plumbing");
     const options = { env: s.restEnv, logger: silentDbLogger, maxAttempts: 1 };
     return { social: postgresSocialPostsStore(options), blog: postgresBlogStore(options), a: "alpha-plumbing", b: "bravo-plumbing" };
+  });
+
+  // ---------------------------------------------------------------- issue #216
+
+  async function adapters() {
+    const s = stack();
+    const a = await tenant(s, "alpha-plumbing");
+    const b = await tenant(s, "bravo-plumbing");
+    const social = postgresSocialPostsStore({ env: s.restEnv, logger: silentDbLogger, maxAttempts: 1 });
+    return { s, a, b, social };
+  }
+
+  /** `n` due social_post jobs for the slug, oldest first, through the adapter. Returns their post ids in age order. */
+  async function dueJobs(social: ReturnType<typeof postgresSocialPostsStore>, slug: string, n: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i += 1) {
+      const postId = randomUUID();
+      await social.enqueue(slug, postId, new Date(Date.now() - (60 - i) * 60_000));
+      ids.push(postId);
+    }
+    return ids;
+  }
+
+  it("#216: anon and authenticated cannot run either function, in SQL or through PostgREST with no key", async () => {
+    const { s, a } = await adapters();
+    for (const role of ["anon", "authenticated"]) {
+      for (const rpc of RPCS) expect(await fails(() => s.sqlAs(role, `${rpc.call(a)};`)), `${role} ${rpc.name}`).toMatch(/permission denied/);
+    }
+    const bodies: Record<string, object> = {
+      social_set_posting_mode: { p_tenant_id: a, p_mode: "approve", p_changed_by: "x", p_changed_by_kind: "operator", p_at: new Date().toISOString() },
+      social_claim_due_posts: { p_now: new Date().toISOString(), p_limit: 10 },
+    };
+    for (const rpc of RPCS) {
+      const res = await fetch(`${s.restEnv.SUPABASE_URL}/rest/v1/rpc/${rpc.name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(bodies[rpc.name]) });
+      expect(res.status, rpc.name).toBeGreaterThanOrEqual(400);
+      expect(await res.text(), rpc.name).toMatch(/permission denied/);
+    }
+    const [row] = await s.sql<{ n: number }>(`select count(*)::int as n from social_posting_mode_changes`);
+    expect(row!.n).toBe(0);
+  });
+
+  it("#216 setPostingMode: a failure after the switch row is written leaves no switch row and no moved setting", async () => {
+    const { s, a, social } = await adapters();
+    // A failure injected on the settings write, the second statement the old two-step path ran.
+    await s.sqlAs(
+      "postgres",
+      `create function inject_settings_failure() returns trigger language plpgsql as $f$ begin raise exception 'injected failure'; end $f$;
+       create trigger zz_inject_failure before insert or update on social_posting_settings for each row execute function inject_settings_failure();`,
+    );
+    try {
+      await expect(social.setPostingMode("alpha-plumbing", "auto", OWNER, new Date())).rejects.toThrow();
+    } finally {
+      await s.sqlAs("postgres", `drop trigger zz_inject_failure on social_posting_settings; drop function inject_settings_failure();`);
+    }
+    const [changes] = await s.sql<{ n: number }>(`select count(*)::int as n from social_posting_mode_changes where tenant_id = ${q(a)}`);
+    expect(changes!.n).toBe(0);
+    expect(await social.postingMode("alpha-plumbing")).toEqual({ mode: "approve", changeId: null, changedAt: null });
+    // And the same switch, with nothing in the way, lands whole.
+    const change = await social.setPostingMode("alpha-plumbing", "auto", OWNER, new Date());
+    expect(change).toMatchObject({ fromMode: "approve", toMode: "auto", changedBy: OWNER.id, changedByKind: "owner" });
+    expect((await social.postingMode("alpha-plumbing")).changeId).toBe(change!.id);
+  });
+
+  it("#216 setPostingMode: two concurrent switches to auto leave one winner, one switch row and a setting that names it", async () => {
+    const { social } = await adapters();
+    const at = new Date();
+    const results = await Promise.all([social.setPostingMode("alpha-plumbing", "auto", OWNER, at), social.setPostingMode("alpha-plumbing", "auto", OWNER, at)]);
+    const won = results.filter((r) => r !== null);
+    expect(won).toHaveLength(1);
+    const changes = await social.modeChanges("alpha-plumbing");
+    expect(changes.map((c) => c.id)).toEqual([won[0]!.id]);
+    expect(await social.postingMode("alpha-plumbing")).toMatchObject({ mode: "auto", changeId: won[0]!.id });
+  });
+
+  it("#216 setPostingMode: racing switches both ways serialize to one chain, every row a switch that took effect, the setting naming the last", async () => {
+    const { s, a, social } = await adapters();
+    const calls = [OWNER, OPERATOR, OWNER, OPERATOR, OWNER, OPERATOR].map((by, i) =>
+      social.setPostingMode("alpha-plumbing", by.kind === "owner" ? "auto" : "approve", by, new Date(Date.now() + i)),
+    );
+    const results = await Promise.all(calls);
+    const won = results.filter((r) => r !== null);
+    const rows = await s.sql<{ id: string; from_mode: string; to_mode: string }>(
+      `select id, from_mode, to_mode from social_posting_mode_changes where tenant_id = ${q(a)}`,
+    );
+    // No orphan: every switch row is one a call reported as taking effect, and the reverse.
+    expect(new Set(rows.map((r) => r.id))).toEqual(new Set(won.map((c) => c!.id)));
+    // One chain: each switch moves from the mode the one before it left (the counts alternate).
+    const toAuto = rows.filter((r) => r.to_mode === "auto").length;
+    const toApprove = rows.filter((r) => r.to_mode === "approve").length;
+    expect(toAuto - toApprove).toBeGreaterThanOrEqual(0);
+    expect(toAuto - toApprove).toBeLessThanOrEqual(1);
+    const state = await social.postingMode("alpha-plumbing");
+    expect(state.mode).toBe(toAuto > toApprove ? "auto" : "approve");
+    if (rows.length > 0) expect(rows.find((r) => r.id === state.changeId)?.to_mode).toBe(state.mode);
+    // An operator still cannot turn auto-post on, and nothing is written when it tries.
+    await expect(social.setPostingMode("alpha-plumbing", "auto", OPERATOR, new Date())).rejects.toThrow(/only the owner/);
+    const [after] = await s.sql<{ n: number }>(`select count(*)::int as n from social_posting_mode_changes where tenant_id = ${q(a)}`);
+    expect(after!.n).toBe(rows.length);
+  });
+
+  it("#216 claimDue: a job another session holds is passed over without waiting, and the limit is still filled", async () => {
+    const { s, social } = await adapters();
+    const ids = await dueJobs(social, "alpha-plumbing", 5);
+    // Another run holds the two oldest jobs' rows for two seconds.
+    const holder = s.sqlAs(
+      "postgres",
+      `begin; select id from jobs where type = 'social_post' and period in (${q(ids[0]!)}, ${q(ids[1]!)}) for update; select pg_sleep(2); commit;`,
+    );
+    await sleep(500);
+    const started = Date.now();
+    const leased = await social.claimDue(new Date(), 3);
+    const took = Date.now() - started;
+    await holder;
+    expect(leased.map((j) => j.postId)).toEqual(ids.slice(2));
+    expect(took).toBeLessThan(1_500);
+    for (const j of leased) expect(j).toMatchObject({ status: "running", attempts: 1, tenantSlug: "alpha-plumbing" });
+    // Released, the two held jobs are leased next, and nothing is leased twice.
+    expect((await social.claimDue(new Date(), 10)).map((j) => j.postId)).toEqual(ids.slice(0, 2));
+    expect(await social.claimDue(new Date(), 10)).toEqual([]);
+  });
+
+  it("#216 claimDue: two concurrent claimers never lease one job twice, and each fills its limit", async () => {
+    const { social } = await adapters();
+    await dueJobs(social, "alpha-plumbing", 4);
+    await dueJobs(social, "bravo-plumbing", 4);
+    const now = new Date();
+    const [first, second] = await Promise.all([social.claimDue(now, 4), social.claimDue(now, 4)]);
+    expect(first).toHaveLength(4);
+    expect(second).toHaveLength(4);
+    const all = [...first!, ...second!].map((j) => j.id);
+    expect(new Set(all).size).toBe(8);
+    expect(await social.claimDue(now, 10)).toEqual([]);
+  });
+
+  it("#216 N2: each claimed job carries its tenant's mode and switch, read at the claim; another tenant's mode never leaks", async () => {
+    const { social } = await adapters();
+    const change = await social.setPostingMode("alpha-plumbing", "auto", OWNER, new Date());
+    await dueJobs(social, "alpha-plumbing", 1);
+    await dueJobs(social, "bravo-plumbing", 1);
+    const leased = await social.claimDue(new Date(), 10);
+    const bySlug = Object.fromEntries(leased.map((j) => [j.tenantSlug, j.postingMode]));
+    expect(bySlug["alpha-plumbing"]).toMatchObject({ mode: "auto", changeId: change!.id });
+    expect(bySlug["alpha-plumbing"]!.changedAt?.getTime()).toBe(change!.changedAt.getTime());
+    expect(bySlug["bravo-plumbing"]).toEqual({ mode: "approve", changeId: null, changedAt: null });
+  });
+
+  it("#216 N2: a switch to approve-first in flight when the claim runs is waited for, and the claim returns its result", async () => {
+    const { s, a, social } = await adapters();
+    await social.setPostingMode("alpha-plumbing", "auto", OWNER, new Date());
+    await dueJobs(social, "alpha-plumbing", 1);
+    // The switch holds the settings row for two seconds before it commits.
+    const holder = s.sqlAs(
+      "service_role",
+      `begin; select * from social_set_posting_mode(${q(a)}, 'approve', 'op_7', 'operator', now()); select pg_sleep(2); commit;`,
+    );
+    await sleep(500);
+    const started = Date.now();
+    const [job] = await social.claimDue(new Date(), 10);
+    const took = Date.now() - started;
+    await holder;
+    const now = await social.postingMode("alpha-plumbing");
+    expect(now.mode).toBe("approve");
+    expect(job!.postingMode).toMatchObject({ mode: "approve", changeId: now.changeId });
+    expect(took).toBeGreaterThanOrEqual(800);
   });
 });

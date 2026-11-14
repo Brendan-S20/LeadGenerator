@@ -40,6 +40,15 @@
 -- period the post id, so unique (tenant_id, type, period) keeps a double fire
 -- from queueing a post twice. No change to jobs.
 --
+-- Two functions (issue #216), service_role execute only:
+--
+--   social_set_posting_mode  the switch and its audit row in one transaction,
+--                            under a lock on the tenant's settings row.
+--   social_claim_due_posts   leases due social_post jobs with FOR UPDATE SKIP
+--                            LOCKED and returns each with its tenant's mode,
+--                            read under a FOR SHARE lock on the settings row
+--                            in the same transaction (ADR-0062 N2).
+--
 -- The posts consent is a consent_grants row of class 'posts' (0001; the
 -- action_class enum already carries it). Every post writes an action_log row
 -- against it (INV-1, INV-2); social_posts.action_log_id points at it.
@@ -52,6 +61,10 @@
 -- owner's /account pages read and write through the server, which applies
 -- the approval rules; a session writing social_posts directly could mark a
 -- post approved past them.
+-- The two functions are SECURITY DEFINER with search_path '', and execute
+-- is revoked from public, anon and authenticated and granted to service_role
+-- only, as 0046's purge_gbp_content and 0062's functions. No table grant
+-- changes for them.
 --
 -- NUMBERING. Renumbered from 0060 to 0065 on 2026-11-13 (CR Product): 0062
 -- and 0064 are already applied in production and 0063 keeps its slot, so
@@ -61,7 +74,8 @@
 -- MIRROR RELATIONSHIP. Column names follow src/lib/providers/db/social-posts.ts,
 -- src/lib/social/post-state.ts and src/lib/providers/db/blog-posts.ts, and
 -- src/lib/providers/db/social-posts-migration.test.ts checks this file
--- against them. The postgres adapters land once this file is applied.
+-- against them. The postgres adapters (social-posts-postgres.ts,
+-- blog-posts-postgres.ts) exist but stay unwired until this file is applied.
 
 do $$
 begin
@@ -197,10 +211,174 @@ grant select, insert, update on table social_posting_settings to service_role;
 grant select, insert, update, delete on table blog_posts to service_role;
 grant select, insert, update on table social_posts to service_role;
 
--- DOWN (by hand). Every table is new, so dropping them restores the schema
--- exactly; jobs rows of type 'social_post' are removed first. Each line below
+-- ------------------------------------------------------------- functions
+--
+-- Two functions, both SECURITY DEFINER with search_path '' and service_role
+-- execute only, the 0046 and 0062 pattern. PostgREST runs one statement per
+-- request, so a function is the only transaction or row lock the adapter in
+-- social-posts-postgres.ts can ask for (issue #216, split from #215).
+
+-- social_set_posting_mode(p_tenant_id, p_mode, p_changed_by, p_changed_by_kind, p_at)
+-- One transaction: lock the tenant's settings row (inserting the default row
+-- first when the switch is to auto and there is none), answer no row when the
+-- mode already matches, else insert the switch and move the setting to it.
+-- A failure anywhere rolls back both, so no switch row is ever left behind
+-- for a switch that did not take effect. Two switches for one tenant
+-- serialize on the row lock: the second sees the first's result. Only an
+-- owner may turn auto-post on (social_posting_mode_changes_auto_by_owner,
+-- also checked here first so nothing is locked or written).
+create or replace function public.social_set_posting_mode(
+  p_tenant_id uuid,
+  p_mode text,
+  p_changed_by text,
+  p_changed_by_kind text,
+  p_at timestamptz
+)
+returns table (id uuid, from_mode text, to_mode text, changed_by text, changed_by_kind text, changed_at timestamptz)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  cur record;
+  sw public.social_posting_mode_changes%rowtype;
+begin
+  if p_tenant_id is null or p_mode is null or p_changed_by is null or p_changed_by_kind is null or p_at is null then
+    raise exception 'social_set_posting_mode: no argument may be null';
+  end if;
+  if p_mode not in ('approve', 'auto') then
+    raise exception 'social_set_posting_mode: unknown mode';
+  end if;
+  if p_mode = 'auto' and p_changed_by_kind <> 'owner' then
+    raise exception 'social_posting_mode_changes: only the owner may turn auto-post on' using errcode = '23514';
+  end if;
+
+  select s.mode, s.mode_change_id into cur
+    from public.social_posting_settings s
+   where s.tenant_id = p_tenant_id
+     for update;
+  if not found then
+    -- No row reads as approve-first, so a switch to approve writes nothing.
+    if p_mode = 'approve' then
+      return;
+    end if;
+    insert into public.social_posting_settings (tenant_id, mode, mode_change_id, updated_at)
+      values (p_tenant_id, 'approve', null, p_at)
+      on conflict (tenant_id) do nothing;
+    select s.mode, s.mode_change_id into cur
+      from public.social_posting_settings s
+     where s.tenant_id = p_tenant_id
+       for update;
+  end if;
+  if cur.mode = p_mode then
+    return;
+  end if;
+
+  insert into public.social_posting_mode_changes (tenant_id, from_mode, to_mode, changed_by, changed_by_kind, changed_at)
+    values (p_tenant_id, cur.mode, p_mode, p_changed_by, p_changed_by_kind, p_at)
+    returning * into sw;
+  update public.social_posting_settings s
+     set mode = p_mode, mode_change_id = sw.id, updated_at = p_at
+   where s.tenant_id = p_tenant_id;
+
+  return query select sw.id, sw.from_mode, sw.to_mode, sw.changed_by, sw.changed_by_kind, sw.changed_at;
+end $$;
+
+revoke all on function public.social_set_posting_mode(uuid, text, text, text, timestamptz) from public, anon, authenticated;
+grant execute on function public.social_set_posting_mode(uuid, text, text, text, timestamptz) to service_role;
+
+-- social_claim_due_posts(p_now, p_limit)
+-- Leases up to p_limit due jobs of type 'social_post', oldest first, with
+-- FOR UPDATE SKIP LOCKED: a job another run holds is passed over, not waited
+-- on and not lost, so concurrent runs never lease one job twice and each can
+-- still fill its limit from the rest. Each leased job goes to running with
+-- one more attempt.
+--
+-- ADR-0062 N2. In the same transaction, the settings row of every tenant
+-- with a leased job is locked FOR SHARE (a switch in flight, which holds it
+-- FOR UPDATE in social_set_posting_mode, is waited for and then seen), and
+-- each job is returned with that tenant's mode, the switch that set it and
+-- when. The publisher gates an auto approval on this mode, never on a later
+-- separate read. No settings row answers 'approve' with no switch.
+create or replace function public.social_claim_due_posts(p_now timestamptz, p_limit int)
+returns table (
+  id bigint,
+  tenant_slug text,
+  period text,
+  run_after timestamptz,
+  attempts int,
+  max_attempts int,
+  status text,
+  last_error text,
+  posting_mode text,
+  mode_change_id uuid,
+  mode_changed_at timestamptz
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  leased bigint[];
+begin
+  if p_now is null or p_limit is null then
+    raise exception 'social_claim_due_posts: p_now and p_limit must not be null';
+  end if;
+  if p_limit <= 0 then
+    return;
+  end if;
+
+  with due as (
+    select j.id
+      from public.jobs j
+     where j.type = 'social_post'
+       and j.status = 'pending'
+       and j.run_after <= p_now
+     order by j.run_after, j.id
+     limit p_limit
+       for update skip locked
+  ), won as (
+    update public.jobs j
+       set status = 'running', attempts = j.attempts + 1, locked_by = 'social-posts', locked_at = p_now
+      from due
+     where j.id = due.id
+    returning j.id
+  )
+  select coalesce(array_agg(won.id), '{}') into leased from won;
+  if cardinality(leased) = 0 then
+    return;
+  end if;
+
+  -- N2: the mode is read under this lock, inside the claim's transaction.
+  perform 1
+     from public.social_posting_settings s
+    where s.tenant_id in (select j.tenant_id from public.jobs j where j.id = any (leased))
+    order by s.tenant_id
+      for share of s;
+
+  return query
+    select j.id, t.slug, j.period, j.run_after, j.attempts, j.max_attempts, j.status, j.last_error,
+           coalesce(s.mode, 'approve'), s.mode_change_id, c.changed_at
+      from public.jobs j
+      join public.tenants t on t.id = j.tenant_id
+      left join public.social_posting_settings s on s.tenant_id = j.tenant_id
+      left join public.social_posting_mode_changes c on c.id = s.mode_change_id and c.tenant_id = s.tenant_id
+     where j.id = any (leased)
+     order by j.run_after, j.id;
+end $$;
+
+revoke all on function public.social_claim_due_posts(timestamptz, int) from public, anon, authenticated;
+grant execute on function public.social_claim_due_posts(timestamptz, int) to service_role;
+
+-- DOWN (by hand). Every table and function is new, so dropping them restores
+-- the schema exactly; the functions go first, then jobs rows of type
+-- 'social_post', then the tables. Each line below
 -- starting "--   " is one line of the down script;
 -- social-posts-migration.test.ts extracts and checks it.
+--   drop function if exists public.social_claim_due_posts(timestamptz, int);
+--   drop function if exists public.social_set_posting_mode(uuid, text, text, text, timestamptz);
 --   delete from public.jobs where type = 'social_post';
 --   drop table if exists public.social_posts;
 --   drop table if exists public.blog_posts;

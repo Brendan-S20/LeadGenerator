@@ -5,6 +5,7 @@ import { recoverStuckPosts, runSocialPublishing, STUCK_AFTER_MS } from "./publis
 import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
 import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
 import { socialStatusOf } from "@/lib/providers/db/social-connections";
+import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 
 /**
  * Issue #180 end to end on the fakes: the triggers, the composer's owner
@@ -432,3 +433,44 @@ describe("compliance N1 on PR #189: the job checks the wording version", () => {
   });
 });
 
+
+describe("ADR-0062 N2: the job gates on the mode read with the claim", () => {
+  /** The store, with postingMode refused: the publisher must not read the mode after the claim. */
+  function noLateModeRead(posts: SocialPostsStore, override?: (job: ClaimedSocialPostJob) => ClaimedSocialPostJob): SocialPostsStore {
+    return {
+      ...posts,
+      postingMode: async () => {
+        throw new Error("the publisher read the posting mode after the claim");
+      },
+      claimDue: async (now, limit) => (await posts.claimDue(now, limit)).map(override ?? ((j) => j)),
+    };
+  }
+
+  it("claimDue returns each job with its tenant's mode and the switch that set it", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    const set = await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [job] = await h.posts.claimDue(h.now(), 10);
+    expect(job!.postingMode).toMatchObject({ mode: "auto", changeId: set.ok ? set.change!.id : "missing" });
+  });
+
+  it("an auto approval posts on the mode from the claim, with no later read of the mode", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    expect(await runSocialPublishing({ ...h.publisher, posts: noLateModeRead(h.posts) })).toMatchObject({ published: 1, failed: 0 });
+    expect(h.meta.posts).toHaveLength(1);
+  });
+
+  it("a switch to approve-first seen by the claim refuses the auto approval, even though the post still reads approved", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    // The claim read approve-first under its lock (a switch committed first); the post row was not yet swept back.
+    const sawSwitch = (j: ClaimedSocialPostJob): ClaimedSocialPostJob => ({ ...j, postingMode: { mode: "approve", changeId: "a-later-switch", changedAt: h.now() } });
+    expect(await runSocialPublishing({ ...h.publisher, posts: noLateModeRead(h.posts, sawSwitch) })).toMatchObject({ published: 0, skipped: 1 });
+    expect((await h.posts.get(SLUG, fb!.id))!).toMatchObject({ status: "drafted", approvalKind: null });
+    expect(h.meta.posts).toEqual([]);
+  });
+});

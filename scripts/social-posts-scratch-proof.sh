@@ -15,6 +15,10 @@
 #      without its action_log row, a failed row names its reason, one draft
 #      per channel and source version, a setting cannot point at another
 #      tenant's switch.
+#   3b. The two functions (issue #216): refused for anon and authenticated,
+#      the switch and its audit row in one transaction (a refused or failed
+#      switch leaves no row), the claim with FOR UPDATE SKIP LOCKED, and the
+#      mode returned with the claim read under the settings lock (ADR-0062 N2).
 #   4. The DOWN block, extracted from the file, restores the schema exactly
 #      (pg_dump --schema-only before 0065 and after DOWN are identical), and
 #      0065 applies again after it.
@@ -200,6 +204,72 @@ refused "a link must be https" "social_posts_link_url_check" \
   && pass "a whole auto approval, with its idempotency key, is accepted" || fail "a whole auto approval was refused"
 refused "a blog slug is unique per tenant" "duplicate key" \
   "$SR insert into blog_posts (tenant_id, slug, title, body, publish_on, created_by) select id, 'winter-pipes', 'Again', 'x', '2026-11-11', 'a' from tenants where slug = 'alpha-plumbing';"
+
+# 3b. The functions (issue #216): service_role execute only, the switch in one
+# transaction, the claim with SKIP LOCKED and the mode read under its lock (N2).
+for role in anon authenticated; do
+  refused "$role cannot run social_set_posting_mode" "permission denied" \
+    "set role $role; select * from social_set_posting_mode((select id from tenants where slug = 'bravo-plumbing'), 'approve', 'x', 'operator', now());"
+  refused "$role cannot run social_claim_due_posts" "permission denied" \
+    "set role $role; select * from social_claim_due_posts(now(), 10);"
+done
+B="(select id from tenants where slug = 'bravo-plumbing')"
+q() { "${PSQL[@]}" "${DB[@]}" -c "$1"; }
+before="$(q "select count(*) from social_posting_mode_changes where tenant_id = $B;")"
+refused "an operator cannot turn auto-post on through the function" "only the owner" \
+  "$SR select * from social_set_posting_mode($B, 'auto', 'op_9', 'operator', now());"
+[ "$(q "select count(*) from social_posting_mode_changes where tenant_id = $B;")" = "$before" ] \
+  && pass "a refused switch writes no switch row" || fail "a refused switch wrote a switch row"
+n="$(q "$SR select count(*) from social_set_posting_mode($B, 'approve', 'op_9', 'operator', now());")"
+[ "$n" = "0" ] && pass "approve with no settings row writes nothing" || fail "approve with no settings row answered $n rows"
+n="$(q "$SR select count(*) from social_set_posting_mode($B, 'auto', 'acct_owner_b', 'owner', now());")"
+[ "$n" = "1" ] && pass "the owner turns auto-post on: one switch row" || fail "turning auto-post on answered $n rows"
+n="$(q "$SR select count(*) from social_set_posting_mode($B, 'auto', 'acct_owner_b', 'owner', now());")"
+[ "$n" = "0" ] && pass "the same mode again writes nothing" || fail "the same mode again answered $n rows"
+ok="$(q "select s.mode = 'auto' and c.to_mode = 'auto' and c.changed_by = 'acct_owner_b' from social_posting_settings s join social_posting_mode_changes c on c.id = s.mode_change_id where s.tenant_id = $B;")"
+[ "$ok" = "t" ] && pass "the setting names the switch the function wrote" || fail "the setting does not name its switch ($ok)"
+# A failure after the switch row is written rolls the row back with it.
+before="$(q "select count(*) from social_posting_mode_changes where tenant_id = $B;")"
+q "create function pg_temp_fail() returns trigger language plpgsql as \$f\$ begin raise exception 'injected failure'; end \$f\$;
+   create trigger zz_fail before update on social_posting_settings for each row execute function pg_temp_fail();" >/dev/null
+refused "a failure while moving the setting fails the switch" "injected failure" \
+  "$SR select * from social_set_posting_mode($B, 'approve', 'op_9', 'operator', now());"
+q "drop trigger zz_fail on social_posting_settings; drop function pg_temp_fail();" >/dev/null
+[ "$(q "select count(*) from social_posting_mode_changes where tenant_id = $B;")" = "$before" ] \
+  && pass "no orphan switch row after a mid-flight failure" || fail "a mid-flight failure left a switch row"
+
+# The claim: five due jobs for bravo, the two oldest held by another session.
+q "insert into jobs (tenant_id, type, period, run_after, status)
+   select $B, 'social_post', 'p' || g, now() - (10 - g) * interval '1 minute', 'pending' from generate_series(1, 5) g;" >/dev/null
+( "${PSQL[@]}" "${DB[@]}" -c "begin; select id from jobs where type = 'social_post' and period in ('p1', 'p2') for update; select pg_sleep(3); commit;" >/dev/null ) &
+holder=$!
+sleep 0.7
+start=$(date +%s%N)
+got="$(q "$SR select string_agg(period, ',' order by run_after) from social_claim_due_posts(now(), 3);")"
+took=$(( ($(date +%s%N) - start) / 1000000 ))
+wait "$holder"
+[ "$got" = "p3,p4,p5" ] && pass "SKIP LOCKED: a held job is passed over and the limit is still filled (p3,p4,p5)" || fail "the claim answered '$got'"
+[ "$took" -lt 2000 ] && pass "SKIP LOCKED: the claim did not wait on the held rows (${took}ms)" || fail "the claim waited ${took}ms"
+got="$(q "$SR select string_agg(period, ',' order by run_after) from social_claim_due_posts(now(), 10);")"
+[ "$got" = "p1,p2" ] && pass "released jobs are claimed next, none twice (p1,p2)" || fail "the second claim answered '$got'"
+ok="$(q "select bool_and(status = 'running' and attempts = 1 and locked_by = 'social-posts') from jobs where type = 'social_post';")"
+[ "$ok" = "t" ] && pass "every leased job is running with one attempt" || fail "leased jobs are not running with one attempt"
+
+# N2: a switch to approve-first in flight when the claim runs. The claim waits on
+# the settings row lock, then returns the mode the switch committed.
+q "update jobs set status = 'pending', attempts = 0 where type = 'social_post' and period = 'p1';" >/dev/null
+( "${PSQL[@]}" "${DB[@]}" -c "set role service_role; begin; select * from social_set_posting_mode($B, 'approve', 'op_9', 'operator', now()); select pg_sleep(2); commit;" >/dev/null ) &
+holder=$!
+sleep 0.7
+start=$(date +%s%N)
+got="$(q "$SR select posting_mode || ',' || mode_change_id from social_claim_due_posts(now(), 10);")"
+took=$(( ($(date +%s%N) - start) / 1000000 ))
+wait "$holder"
+# Read after the claim: a subquery inside the claim's own statement would see that statement's older snapshot.
+now_id="$(q "select mode_change_id from social_posting_settings where tenant_id = $B;")"
+[ "$got" = "approve,$now_id" ] && pass "N2: the claim returns the mode a concurrent switch committed (approve)" || fail "N2: the claim answered '$got'"
+[ "$took" -ge 800 ] && pass "N2: the claim waited for the switch's lock (${took}ms)" || fail "N2: the claim did not wait (${took}ms)"
+q "delete from jobs where type = 'social_post';" >/dev/null
 
 # 4. DOWN, from the file itself.
 sed -n '/^-- DOWN (by hand)/,$ s/^--   //p' "$FILE" > "$WORK/down.sql"

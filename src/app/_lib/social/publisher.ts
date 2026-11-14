@@ -5,7 +5,7 @@ import { GbpError } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } from "@/lib/providers/meta";
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
-import type { SocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
+import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
 import { postsConsentLive, unapproved, type PostDeps } from "./posts";
 import { socialPostingLive } from "./flag";
@@ -135,7 +135,7 @@ async function postToChannel(post: SocialPost, grantId: string, deps: PublisherD
   }
 }
 
-async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialPostsStore; gbp: GbpStore }, now: Date): Promise<"published" | "retrying" | "failed" | "skipped"> {
+async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: SocialPostsStore; gbp: GbpStore }, now: Date): Promise<"published" | "retrying" | "failed" | "skipped"> {
   const post = await deps.posts.get(job.tenantSlug, job.postId);
   // Edited, skipped, already posted, or not due yet: the job has nothing to do.
   if (!post || !postDue(post, now)) {
@@ -143,8 +143,9 @@ async function runOne(job: SocialPostJob, deps: PublisherDeps & { posts: SocialP
     return "skipped";
   }
   // An auto approval stands only while the switch that made it is still the business's setting (M2 on PR #189).
+  // The mode is the one read with the claim, under the claim's lock (ADR-0062 N2), never a later separate read.
   if (post.approvalKind === "auto") {
-    const mode = await deps.posts.postingMode(post.tenantSlug);
+    const mode = job.postingMode;
     if (mode.mode !== "auto" || mode.changeId !== post.approvedBy) {
       await deps.posts.save(unapproved(post, now));
       await deps.posts.finishJob(job.id, { status: "done" });
