@@ -3,8 +3,8 @@ import type { ZodTypeAny } from "zod";
 /**
  * A zod to JSON Schema renderer, for the handoff channel only.
  *
- * The live provider does not need this: it prefills a brace and parses whatever
- * comes back, and the schema is enforced by `parse`. A human answering a prompt
+ * The live provider does not need this: it instructs the model to reply with
+ * JSON only, parses tolerantly, and the schema is enforced by `parse`. A human answering a prompt
  * in a Claude session has no `parse` in front of them, so the emitted prompt has
  * to carry the shape in a form a person or another model can read.
  *

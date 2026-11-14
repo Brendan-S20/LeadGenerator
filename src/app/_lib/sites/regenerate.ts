@@ -217,8 +217,12 @@ export type OwnerPhotoDiscard = Extract<RegenerateDiscardReason, "owner_photo_un
 /** What happened to the G1 notice after a swap. `not_claimed`: no customer to tell. */
 export type NoticeOutcome = { readonly status: "sent" } | { readonly status: "not_claimed" } | { readonly status: "failed"; readonly error: string };
 
-/** What a first generation (nothing served) settled as, from generate-on-request. */
-export type FirstGenerationStatus = "ready" | "pending" | "failed" | "not_found";
+/**
+ * What a first generation (nothing served) settled as, from generate-on-request.
+ * `failed` is a QA gate failure; `errored` is a thrown error (a model or
+ * provider error, for one), so the banner never calls a crash a QA failure.
+ */
+export type FirstGenerationStatus = "ready" | "pending" | "failed" | "errored" | "not_found";
 
 export type RegenerateOutcome =
   | {

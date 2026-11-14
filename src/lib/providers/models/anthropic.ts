@@ -11,6 +11,12 @@ import { costOf, type Usage } from "./pricing";
  * The system prompt is sent with a cache breakpoint. That caching is the
  * difference between roughly eighteen cents and sixty cents for a five page
  * site, so it is not an optimization to add later.
+ *
+ * The request ends with the user turn. Current models reject an assistant
+ * prefill with a 400 ("does not support assistant message prefill"), which
+ * failed every stage on 2026-11-14. JSON comes from an instruction appended to
+ * the user turn plus a tolerant parse (`extractJson`), and `parse` stays the
+ * schema contract.
  */
 
 const ENDPOINT = "https://api.anthropic.com/v1/messages";
@@ -22,6 +28,43 @@ const STAGE_MODEL_ENV: Record<string, string> = {
   qa: "MODEL_PLAN",
   refresh: "MODEL_REFRESH",
 };
+
+/** Appended to the user turn so the reply is JSON with nothing around it. */
+export const JSON_ONLY_INSTRUCTION =
+  "Reply with one JSON object and nothing else. No preamble, no explanation, no code fence.";
+
+/**
+ * Turns a model reply into a parsed JSON value, tolerating the two ways a model
+ * wraps JSON despite the instruction: a markdown code fence, and prose before
+ * the first brace (or after the last one). Throws with the stage and the first
+ * 200 characters when no JSON object can be read.
+ */
+export function extractJson(stage: string, text: string): unknown {
+  let body = text.trim();
+  // A bare object is parsed as is, so a backtick run inside a string value is
+  // never mistaken for a fence.
+  const fenced = body.startsWith("{")
+    ? null
+    : /```(?:json)?[ \t]*\r?\n?([\s\S]*?)```/i.exec(body);
+  if (fenced?.[1] !== undefined) body = fenced[1].trim();
+
+  const start = body.indexOf("{");
+  if (start > 0) body = body.slice(start);
+
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    const end = body.lastIndexOf("}");
+    if (start >= 0 && end > 0) {
+      try {
+        return JSON.parse(body.slice(0, end + 1)) as unknown;
+      } catch {
+        // fall through to the clear error below
+      }
+    }
+    throw new Error(`Stage ${stage} returned unparseable JSON. First 200 chars: ${text.slice(0, 200)}`);
+  }
+}
 
 export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typeof fetch }): ModelProvider {
   const apiKey = opts?.apiKey ?? process.env.ANTHROPIC_API_KEY;
@@ -54,12 +97,8 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
           model,
           max_tokens: 4096,
           system: systemBlocks,
-          messages: [
-            { role: "user", content: user },
-            // Prefilling the opening brace keeps the response to JSON without a
-            // preamble, so the parse never has to strip prose.
-            { role: "assistant", content: "{" },
-          ],
+          // The conversation must end with a user message: no assistant prefill.
+          messages: [{ role: "user", content: `${user}\n\n${JSON_ONLY_INSTRUCTION}` }],
         }),
       });
 
@@ -72,13 +111,8 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
         usage: Usage;
       };
 
-      const text = "{" + (body.content.find((c) => c.type === "text")?.text ?? "");
-      let raw: unknown;
-      try {
-        raw = JSON.parse(text);
-      } catch {
-        throw new Error(`Stage ${stage} returned unparseable JSON. First 200 chars: ${text.slice(0, 200)}`);
-      }
+      const text = body.content.find((c) => c.type === "text")?.text ?? "";
+      const raw = extractJson(stage, text);
 
       return { value: parse(raw), costUsd: costOf(model, body.usage), ms: Date.now() - started };
     },

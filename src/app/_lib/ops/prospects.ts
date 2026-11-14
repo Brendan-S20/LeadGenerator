@@ -8,6 +8,7 @@ import {
   readStoredSite,
   type StoreRoots,
 } from "@/app/_lib/sites/store";
+import { failureCauseOf, type FailureCause } from "@/app/_lib/sites/failure-cause";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { mintPreviewToken, previewSecret } from "@/app/_lib/preview-token";
@@ -69,7 +70,9 @@ export interface ProspectRow {
    * for a slug with no ready site. Never inferred: a failure carries its own
    * `failure.at` instead. */
   finishedAt: string | null;
-  failure: { error: string; at: string } | null;
+  /** `cause` says whether the QA gate failed or a step threw (a model or
+   * provider error, for one), so the console never calls a crash a QA failure. */
+  failure: { error: string; at: string; cause: FailureCause } | null;
   previewLink: PreviewLink;
   subscriptionState: SubscriptionState;
   /**
@@ -185,7 +188,7 @@ function emptyGeneration() {
 async function generationFor(slug: string, storeRoots: StoreRoots) {
   const failure = await readFailure(slug, storeRoots);
   if (failure) {
-    return { ...emptyGeneration(), generation: "failed" as GenerationState, failure: { error: failure.error, at: failure.at } };
+    return { ...emptyGeneration(), generation: "failed" as GenerationState, failure: { error: failure.error, at: failure.at, cause: failureCauseOf(failure) } };
   }
 
   const stored = await readStoredSite(slug, storeRoots);

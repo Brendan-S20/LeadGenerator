@@ -45,7 +45,7 @@ describe("THEME_CHOICE", () => {
 });
 
 /**
- * The live provider sends no JSON Schema: it prefills a brace and parses what
+ * The live provider sends no JSON Schema: it asks for JSON only and parses what
  * comes back, so a field the prompt never mentions is a field the model guesses.
  * Ruling 2026-09-21b, backlog 10l: WRITE may not author review content at all,
  * on any surface, for any business, so this prompt is now a prohibition rather

@@ -1,4 +1,5 @@
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
+import { failureCauseLabel } from "@/app/_lib/sites/failure-cause";
 import type { DomainStatus, PlanStatus, PublishBucket, PublishStatus, SiteStatus } from "@/app/_lib/ops/site-status";
 import { billingLabel, SITE_VISIBILITY_LABEL, SITE_VISIBILITY_NOTE, stageLabel, type CustomerStage } from "@/app/_lib/status/model";
 
@@ -122,7 +123,11 @@ function Row({ row }: { row: ProspectListRow }) {
           <span className={`ops-dot ${dotClass(row)}`} aria-hidden="true" />
           {row.generation}
         </span>
-        {row.failure ? <div className="ops-err ops-wrap">{row.failure.error}</div> : null}
+        {row.failure ? (
+          <div className="ops-err ops-wrap">
+            {failureCauseLabel(row.failure.cause)} {row.failure.error}
+          </div>
+        ) : null}
         {row.error ? <div className="ops-err ops-wrap">{row.error}</div> : null}
       </td>
       <td>{orNone(row.channel)}</td>
