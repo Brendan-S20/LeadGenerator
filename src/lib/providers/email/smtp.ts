@@ -187,6 +187,8 @@ export interface SmtpMail {
    */
   readonly html?: string;
   readonly replyTo?: string;
+  /** Issue #219: a caller-pinned Message-ID (`photo_link` only). nodemailer sends it as the header; absent, nodemailer makes one. */
+  readonly messageId?: string;
   /** Issue #70: the quarterly call's calendar file. nodemailer takes this shape as is. */
   readonly attachments?: Array<{ readonly filename: string; readonly content: string; readonly contentType: string }>;
 }
@@ -524,7 +526,17 @@ export function transactionalMailOf(message: EmailMessage, configuredFrom: strin
       ? [{ filename: message.data.ics.filename, content: message.data.ics.content, contentType: `text/calendar; charset=utf-8; method=${message.data.ics.method}` }]
       : undefined;
   // 2026-11-09: the company signature block, in words, closes the text part as it closes the HTML.
-  return { from, to, subject, text: withCompanyFooterText(text), html, ...(replyTo ? { replyTo } : {}), ...(attachments ? { attachments } : {}) };
+  const messageId = message.template === "photo_link" ? message.messageId : undefined;
+  return {
+    from,
+    to,
+    subject,
+    text: withCompanyFooterText(text),
+    html,
+    ...(replyTo ? { replyTo } : {}),
+    ...(messageId ? { messageId } : {}),
+    ...(attachments ? { attachments } : {}),
+  };
 }
 
 export function smtpTransactionalEmailProvider(options: SmtpEmailOptions): TransactionalEmail {

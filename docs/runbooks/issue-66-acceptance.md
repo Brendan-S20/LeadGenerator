@@ -53,8 +53,11 @@ is sent, to which inboxes, through which sender. Nothing in this runbook authori
 Needs the Growth test tenant and a photo link in the test owner's inbox. Until the flip, the mint
 refuses a real owner on the database, so the link comes from
 `npx tsx --env-file=.env.local scripts/photo-link.ts cr-test-roofing --not-a-real-owner`, which
-emails it to the claimed test account's own address. That is a real send: run it only with
-Brendan's go for this run. The link is live for 14 days, until "I'm done", or until a newer link
+emails it to the claimed test account's own address. Issue #219 adds the same send to the console:
+`/ops/uploads/link?slug=cr-test-roofing`, signed in as a named operator, tick the test-tenant
+statement and press Send photo link. It runs server-side, needs no CLI or local secrets, shows
+From, To, Reply-To, Subject and Message-ID afterward (never the link), and has Revoke. Either way
+it is a real send: run it only with Brendan's go for this run. The link is live for 14 days, until "I'm done", or until a newer link
 or a revoke (`--revoke` when the run is done).
 
 1. On a phone, open the link from the email. Agree to the consent. Upload **4 photos** into the before

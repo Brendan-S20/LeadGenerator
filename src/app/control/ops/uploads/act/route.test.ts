@@ -18,13 +18,25 @@ import { NextRequest } from "next/server";
  * The photo wiring is mocked so the real route -> real requireWriteOperator ->
  * real applyPhotoWrite resolve their deps from an in-memory photoWorld rather
  * than the files/postgres stores. The full promote (drops the frame, writes the
- * action_log row) and the mint no_email_sender refusal are proven end to end in
- * `src/app/_lib/ops/photo-write.test.ts`.
+ * action_log row) is proven end to end in `src/app/_lib/ops/photo-write.test.ts`,
+ * and Send photo link's refusals, recipient lock and link secrecy in
+ * `src/app/_lib/ops/photo-link-send.test.ts` (issue #219).
  */
 
 const shared = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
   deps: undefined as unknown,
+  // Issue #219: the link email's sender, a recorder. Nothing in this file sends mail.
+  sent: [] as Array<{ to: string; template: string; data: { linkUrl?: string } }>,
+}));
+
+vi.mock("@/app/_lib/photos/email", async (original) => ({
+  ...(await original<typeof import("@/app/_lib/photos/email")>()),
+  transactionalPhotoEmailSender: () => ({
+    async send(m: { to: string; template: string; data: { linkUrl?: string } }) {
+      shared.sent.push(m);
+    },
+  }),
 }));
 
 vi.mock("next/headers", () => ({
@@ -165,6 +177,7 @@ afterEach(() => {
   installOpsAccounts(null);
   shared.cookie = undefined;
   shared.deps = undefined;
+  shared.sent = [];
   if (savedToken === undefined) delete process.env.OPS_TOKEN;
   else process.env.OPS_TOKEN = savedToken;
   if (savedSecret === undefined) delete process.env.OPS_SESSION_SIGNING_SECRET;
@@ -202,11 +215,43 @@ describe("MUTATION PROOF: a read-only session cannot reach any owner-photo write
     expect(auditRows).toEqual([]);
   });
 
-  it("refuses mint from an OPS_TOKEN read-only session and mints nothing", async () => {
+  it("refuses send_link from an OPS_TOKEN read-only session: no link minted, no email, no audit (issue #219)", async () => {
     const readCookie = (mintOperatorSession({ env: { OPS_TOKEN: TOKEN } }) as { value: string }).value;
     shared.cookie = readCookie;
     const csrf = opsCsrfToken(readCookie) as string;
-    await expect(POST(actReq(readCookie, { action: "mint", slug: SLUG, csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
+    const before = JSON.stringify(world.state.requests);
+    await expect(POST(actReq(readCookie, { action: "send_link", slug: SLUG, confirm: "1", csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(JSON.stringify(world.state.requests)).toBe(before);
+    expect(shared.sent).toEqual([]);
+    expect(auditRows).toEqual([]);
+  });
+
+  it("refuses send_link with no session at all: no link minted, no email (issue #219)", async () => {
+    shared.cookie = undefined;
+    const before = JSON.stringify(world.state.requests);
+    await expect(POST(actReq(undefined, { action: "send_link", slug: SLUG, confirm: "1", csrf: "x" }))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(JSON.stringify(world.state.requests)).toBe(before);
+    expect(shared.sent).toEqual([]);
+    expect(auditRows).toEqual([]);
+  });
+
+  it("refuses revoke_link from an OPS_TOKEN read-only session and revokes nothing (issue #219)", async () => {
+    await world.tables.photoRequests.mint(SLUG, {
+      id: "00000000-0000-4000-8000-0000000000aa",
+      pack: "trades_replacement",
+      accountId: (await world.tenant.subscription(SLUG)).accountId as string,
+      tokenSha256: "a".repeat(64),
+      createdAt: world.now.toISOString(),
+      expiresAt: new Date(world.now.getTime() + 86_400_000).toISOString(),
+      maxPhotos: 24,
+    });
+    const readCookie = (mintOperatorSession({ env: { OPS_TOKEN: TOKEN } }) as { value: string }).value;
+    shared.cookie = readCookie;
+    const csrf = opsCsrfToken(readCookie) as string;
+    const before = JSON.stringify(world.state.requests);
+    await expect(POST(actReq(readCookie, { action: "revoke_link", slug: SLUG, confirm: "1", csrf }))).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(JSON.stringify(world.state.requests)).toBe(before);
+    expect(world.state.requests.some((r) => r.revokedAt === null)).toBe(true);
     expect(auditRows).toEqual([]);
   });
 
@@ -246,6 +291,26 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     expect(res.status).toBe(303);
     expect(await status(pendingId)).toBe("rejected");
     expect(auditRows.map((r) => r.action)).toEqual(["photo.reject"]);
+  });
+
+  it("sends a photo link from the confirm page to the claimed account address only, recording photo.link_send (issue #219)", async () => {
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const prior = process.env.NORTHLIGHT_REPLY_TO;
+    process.env.NORTHLIGHT_REPLY_TO = "support@customerready.test";
+    try {
+      const res = await POST(actReq(writeCookie, { action: "send_link", slug: SLUG, confirm: "1", to: "someone@elsewhere.test", csrf }));
+      expect(res.status).toBe(303);
+      expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/uploads/link?slug=${SLUG}&result=sent`);
+      expect(shared.sent.map((m) => m.to)).toEqual(["owner@alpha-roofing.test"]);
+      expect(auditRows.map((r) => [r.operatorId, r.action, r.target])).toEqual([[operatorId, "photo.link_send", SLUG]]);
+      const link = shared.sent[0]!.data.linkUrl as string;
+      expect(res.headers.get("location")).not.toContain(link.slice(link.lastIndexOf("/") + 1));
+      expect(JSON.stringify(auditRows)).not.toContain(link);
+    } finally {
+      if (prior === undefined) delete process.env.NORTHLIGHT_REPLY_TO;
+      else process.env.NORTHLIGHT_REPLY_TO = prior;
+    }
   });
 
   it("withdraws an approved photo with the typed slug, recording photo.withdraw", async () => {

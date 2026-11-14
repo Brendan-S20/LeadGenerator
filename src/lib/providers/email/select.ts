@@ -73,6 +73,7 @@ import type { EmailLogger } from "./log";
 export {
   TRANSACTIONAL_EMAIL_PROVIDER_ENV,
   transactionalEmailProviderOf,
+  transactionalFromHeaderOf,
   transactionalSenderStatusOf,
   type EmailEnv,
   type TransactionalEmailProviderChoice,

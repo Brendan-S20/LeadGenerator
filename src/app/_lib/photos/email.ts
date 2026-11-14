@@ -65,13 +65,14 @@ export function emailText(copy: EmailCopy): string {
   return copy.paragraphs.join("\n\n");
 }
 
-export function composeLinkEmail(args: { to: string; replyTo: string; businessName: string; linkUrl: string }): PhotoEmailMessage {
+export function composeLinkEmail(args: { to: string; replyTo: string; businessName: string; linkUrl: string; messageId?: string }): PhotoEmailMessage {
   const copy = linkEmail(args.businessName, args.linkUrl);
   return {
     to: args.to,
     replyTo: args.replyTo,
     template: "photo_link",
     data: { businessName: args.businessName, linkUrl: args.linkUrl, subject: copy.subject, text: emailText(copy) },
+    ...(args.messageId ? { messageId: args.messageId } : {}),
   };
 }
 

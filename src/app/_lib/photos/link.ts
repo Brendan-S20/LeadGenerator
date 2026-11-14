@@ -60,25 +60,43 @@ export function isPackId(value: string): value is PackId {
   return (PACK_IDS as readonly string[]).includes(value);
 }
 
-export async function mintPhotoLink(slug: string, deps: MintDeps): Promise<MintOutcome> {
-  // SG1: nobody owns a made-up sample, so nobody gets a photo link for one.
-  refuseSampleTenant(slug, "photo_link");
-  if (!(await deps.tenant.exists(slug))) return { kind: "unknown_tenant" };
+export type MintRefusal = Exclude<MintOutcome, { readonly kind: "minted" }>["kind"];
 
-  const sub = await deps.tenant.subscription(slug);
+/**
+ * The mint's own tenant refusals, read-only: why `mintPhotoLink` would refuse
+ * this slug, or the claimed account id and pack it would mint with. The ops
+ * Send photo link confirm page (issue #219) shows the refusal before anything
+ * is written; the mint runs the same function, so the two never disagree.
+ */
+export async function mintEligibility(
+  slug: string,
+  tenant: TenantFacts,
+): Promise<{ readonly kind: MintRefusal } | { readonly kind: "eligible"; readonly accountId: string; readonly pack: PackId }> {
+  if (!(await tenant.exists(slug))) return { kind: "unknown_tenant" };
+
+  const sub = await tenant.subscription(slug);
   if (sub.accountId === null || sub.state === "none") return { kind: "unclaimed" };
   if (sub.state === "canceled") return { kind: "canceled" };
   if (!CLAIMED_STATES.has(sub.state)) return { kind: "unclaimed" };
 
-  const pack = await deps.tenant.pack(slug);
+  const pack = await tenant.pack(slug);
   if (pack === null || !isPackId(pack)) return { kind: "no_pack" };
+  return { kind: "eligible", accountId: sub.accountId, pack };
+}
+
+export async function mintPhotoLink(slug: string, deps: MintDeps): Promise<MintOutcome> {
+  // SG1: nobody owns a made-up sample, so nobody gets a photo link for one.
+  refuseSampleTenant(slug, "photo_link");
+  const eligibility = await mintEligibility(slug, deps.tenant);
+  if (eligibility.kind !== "eligible") return { kind: eligibility.kind };
+  const { accountId, pack } = eligibility;
 
   const now = (deps.now ?? (() => new Date()))();
   const minted = mintPhotoLinkToken(deps.random);
   const { request, superseded } = await deps.tables.photoRequests.mint(slug, {
     id: (deps.newId ?? randomUUID)(),
     pack,
-    accountId: sub.accountId,
+    accountId,
     tokenSha256: minted.sha256,
     createdAt: now.toISOString(),
     expiresAt: photoLinkExpiry(now).toISOString(),

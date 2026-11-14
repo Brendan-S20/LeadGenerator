@@ -18,11 +18,12 @@ import { approveBanner, auditFailedBanner, withdrawBanner } from "@/app/control/
  * gets the controls: approve a pending photo (an explicit confirm, because the
  * promote puts it live), reject a pending photo (a confirm page), withdraw an
  * approved one (a typed-slug confirm page, because it is a write on the
- * customer's own live site), and mint an upload link, each through
+ * customer's own live site), each through
  * `POST /ops/uploads/act` (`act/route.ts`), which asserts write capability first
  * and is CSRF protected. A read-only session (the shared passphrase) sees the
  * same read-only view it always has: no forms, no buttons, and the write handler
- * refuses it regardless (mutation-proven in `act/route.test.ts`).
+ * refuses it regardless (mutation-proven in `act/route.test.ts`). Sending an
+ * upload link starts here and confirms on `/ops/uploads/link` (issue #219).
  *
  * The console replaces `npm run photo-link`'s verbs; the same review, promote and
  * mint logic runs, unchanged, and the same action_log row on the site_photos
@@ -34,17 +35,6 @@ interface WriteControls {
   readonly csrf: string;
   readonly operator: string;
 }
-
-const MINT_MESSAGE: Readonly<Record<string, string>> = {
-  sent: "An upload link was minted and emailed to the tenant's account address.",
-  not_sent: "A link was minted but the email did not send. Revoke or re-mint it (the link is live).",
-  no_email_sender: "No link was minted: against the database a link is only emailed, and no transactional sender is configured.",
-  unknown_tenant: "No link was minted: no tenant has that slug.",
-  unclaimed: "No link was minted: that tenant is not claimed. A photo link is minted only for a claimed tenant.",
-  canceled: "No link was minted: that tenant is canceled.",
-  no_pack: "No link was minted: that tenant has no industry pack yet. Generate the site first.",
-  failed: "No link was minted: the mint could not run.",
-};
 
 const PHOTO_MESSAGE: Readonly<Record<string, string>> = {
   not_wired: "Nothing was changed: the owner photo store is not wired in this process.",
@@ -208,11 +198,10 @@ function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsVie
 export default async function OpsUploadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ mint?: string; photo?: string; approve?: string; withdraw?: string; audit?: string | string[] }>;
+  searchParams: Promise<{ photo?: string; approve?: string; withdraw?: string; audit?: string | string[] }>;
 }) {
   await requireOperator();
   const q = await searchParams;
-  const mintNote = typeof q.mint === "string" ? MINT_MESSAGE[q.mint] ?? null : null;
   const photoNote = typeof q.photo === "string" ? PHOTO_MESSAGE[q.photo] ?? null : null;
   // What an approve or withdraw actually did, from the promote's outcome
   // (`applyPhotoWrite`), so a recorded approval that is not on the site never
@@ -256,7 +245,6 @@ export default async function OpsUploadsPage({
         }
       />
 
-      {mintNote ? <p className="ops-banner">{mintNote}</p> : null}
       {photoNote ? <p className="ops-banner">{photoNote}</p> : null}
       {approveNote ? (
         <p className="ops-banner" role="status">
@@ -282,22 +270,20 @@ export default async function OpsUploadsPage({
             asks you to type the tenant slug first. Every action records your name.
           </p>
           <section className="ops-mint" aria-labelledby="mint-heading">
-            <h2 id="mint-heading">Mint an upload link</h2>
+            <h2 id="mint-heading">Send photo link</h2>
             <p className="ops-note" style={{ margin: "0 0 10px" }}>
-              For a claimed tenant. The link is emailed to the account address, never shown here. Against the database it is
-              refused unless a transactional sender is configured.
+              Emails a claimed tenant&apos;s own account address a link to upload photos. The next page shows From, To, Reply-To
+              and Subject before anything is sent, and has Revoke. The link is never shown.
             </p>
-            <form action="/ops/uploads/act" method="post" className="ops-mint-row">
-              <input type="hidden" name="action" value="mint" />
-              <input type="hidden" name="csrf" value={write.csrf} />
-              <input type="text" name="slug" placeholder="tenant-slug" autoComplete="off" spellCheck={false} required aria-label="Tenant slug" />
-              <button type="submit">Mint link</button>
-            </form>
+            <p className="ops-note" style={{ margin: 0 }}>
+              Open the business in <a href="/ops/businesses">Businesses</a> and choose Send photo link, or go to{" "}
+              <code>/ops/uploads/link?slug=</code> followed by the tenant slug.
+            </p>
           </section>
         </>
       ) : (
         <p className="ops-note">
-          This session is read only. Sign in as a named operator to approve, reject or withdraw a photo, or to mint an upload
+          This session is read only. Sign in as a named operator to approve, reject or withdraw a photo, or to send an upload
           link. Owner photos never leave this review: not into marketing, outbound, email, docs, fixtures or a model (INV-14
           ruling, &quot;nowhere else&quot;).
         </p>

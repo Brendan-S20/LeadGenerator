@@ -49,6 +49,9 @@ export interface SendProblem {
  * SMTP. `env` is where `OPS_ALERT_TO` is read, at the moment of the send
  * (INV-8 amendment 2026-09-27c, O1); no other template reads it.
  */
+/** Issue #219: the shape of a caller-pinned Message-ID. */
+export const MESSAGE_ID = /^<[A-Za-z0-9._-]{1,128}@[A-Za-z0-9.-]{1,253}>$/;
+
 export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string, string | undefined>> = process.env): SendProblem | null {
   const to = message.to.trim();
   if (to.length === 0 || !to.includes("@")) {
@@ -69,6 +72,12 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
   // written words from the app's copy module, so they must be present.
   const replyToProblem = replyToProblemOf(message);
   if (replyToProblem) return { kind: "invalid_request", message: replyToProblem };
+
+  // Issue #219: a pinned Message-ID is one bracketed id-left@id-right, nothing
+  // else, so no caller can smuggle a header or a second address through it.
+  if (message.template === "photo_link" && message.messageId !== undefined && !MESSAGE_ID.test(message.messageId)) {
+    return { kind: "invalid_request", message: "a pinned Message-ID must be one <id@domain>" };
+  }
 
   if (message.template === "ops_alert") return opsAlertProblemOf(message, env);
 
