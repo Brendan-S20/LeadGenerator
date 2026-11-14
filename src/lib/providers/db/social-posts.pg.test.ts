@@ -26,9 +26,15 @@ const config = requireScratchOrAnnounceSkip("providers/db/social-posts.pg.test.t
 const TABLES = ["social_posting_mode_changes", "social_posting_settings", "blog_posts", "social_posts"] as const;
 const q = (v: string) => `'${v.replace(/'/g, "''")}'`;
 
+// reset() empties tenants but keeps organizations, so an org looked up by name
+// would match one row per earlier test. The tenant takes the id of the org
+// inserted in the same statement instead (#213).
 async function tenant(s: ScratchStack, slug: string): Promise<string> {
-  await s.sqlAs("postgres", `insert into organizations (name) values (${q(`Org ${slug}`)});`);
-  await s.sqlAs("postgres", `insert into tenants (org_id, slug) select id, ${q(slug)} from organizations where name = ${q(`Org ${slug}`)};`);
+  await s.sqlAs(
+    "postgres",
+    `with org as (insert into organizations (name) values (${q(`Org ${slug}`)}) returning id)
+     insert into tenants (org_id, slug) select id, ${q(slug)} from org;`,
+  );
   const [row] = await s.sql<{ id: string }>(`select id from tenants where slug = ${q(slug)}`);
   return row!.id;
 }
