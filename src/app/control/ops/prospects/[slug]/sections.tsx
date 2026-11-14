@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { CandidatesView, CrawlSummary, FieldGroup } from "@/app/_lib/ops/candidates";
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
+import { failureCauseLabel } from "@/app/_lib/sites/failure-cause";
 import type { TenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteMediaHref } from "@/app/_lib/ops/site-view";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
@@ -50,7 +51,11 @@ export function ProspectSummary({ row }: { row: ProspectRow | null }) {
             <KV label="Vertical">{row.vertical ?? none()}</KV>
             <KV label="Generation">
               {row.generation}
-              {row.failure ? <div className="ops-err">{row.failure.error}</div> : null}
+              {row.failure ? (
+                <div className="ops-err">
+                  {failureCauseLabel(row.failure.cause)} {row.failure.error}
+                </div>
+              ) : null}
             </KV>
             <KV label="Channel">{row.channel ?? none()}</KV>
             <KV label="Cost">{row.costUsd === null ? none() : `$${row.costUsd.toFixed(4)}`}</KV>

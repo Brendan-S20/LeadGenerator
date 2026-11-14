@@ -298,8 +298,8 @@ export function renderPrompt(call: HandoffCall, slug: string): string {
     "## The call",
     "",
     "The two blocks below are the exact strings the live provider would send for this call.",
-    "Three things differ, and none of them change what is being asked: the API path prefills an",
-    "opening brace so the reply cannot start with prose, it sends no schema because `parse` is the",
+    "Three things differ, and none of them change what is being asked: the API path appends a",
+    "one-line JSON-only instruction to the user turn and parses tolerantly, it sends no schema because `parse` is the",
     "contract, and a Claude Code session carries its own agent context. So this output is",
     "representative of pipeline output, not byte-identical to it. ADR-0009.",
     warning,
@@ -339,7 +339,7 @@ export function renderPrompt(call: HandoffCall, slug: string): string {
  * `--system-prompt` replaces the session's own system prompt with ours, which is
  * the closest the CLI gets to the API path's system field. The schema and the
  * reply rules are appended to the user turn instead, because the API path gets
- * the same effect from the prefilled brace and there is no prefill here.
+ * a JSON-only instruction on its user turn and has no schema to send.
  */
 function renderAnswerScript(pending: HandoffCall[], slug: string): string {
   const lines = [

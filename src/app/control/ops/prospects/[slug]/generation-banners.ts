@@ -51,6 +51,8 @@ const FIXED: Readonly<Record<string, string>> = {
   first_ready: "Nothing was served, so this ran a first generation. It passed the QA gate and is now served.",
   first_pending: "Nothing was served, so this started a first generation. It is still running; reload this page to see it.",
   first_failed: "Nothing was served, so this ran a first generation. It failed the QA gate and the failure is recorded. Fix the cause, then clear it.",
+  first_errored:
+    "Nothing was served, so this ran a first generation. It stopped with an error, not a QA gate failure: a model or provider call, or another step, threw. The error is recorded on the prospect record below. Fix the cause, then clear it.",
   first_not_found: "Nothing was served and there is no prospect record, so nothing was generated.",
   cleared: "The failed generation was cleared. The tenant is eligible to generate again.",
   nothing_to_clear: "There was no failed generation to clear.",

@@ -6,7 +6,8 @@ import { tenantClaimed } from "@/app/_lib/sites/claimed";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { accountAddress, promoteDepsFor, siteLinkFor } from "@/app/_lib/photos/wiring";
-import { requestSite } from "@/app/_lib/sites/generate";
+import { requestSite, type SiteOutcome } from "@/app/_lib/sites/generate";
+import { failureCauseOf } from "@/app/_lib/sites/failure-cause";
 import { ensureModelsProvider } from "@/app/_lib/sites/provider-bootstrap";
 import { regenerateSite, type FirstGenerationStatus, type RegenerateDeps, type RegenerateOutcome } from "@/app/_lib/sites/regenerate";
 import {
@@ -226,6 +227,16 @@ function sharedDeps(roots: StoreRoots | undefined, env: Env, backend: DataBacken
   };
 }
 
+/**
+ * A first generation's outcome as the banner reads it. A recorded failure
+ * without a QA report was a thrown error (a model or provider 400, for one),
+ * so it settles as `errored`, never as a QA gate failure.
+ */
+export function firstGenerationStatusOf(outcome: SiteOutcome): FirstGenerationStatus {
+  if (outcome.status === "failed") return failureCauseOf(outcome.failure) === "qa_gate" ? "failed" : "errored";
+  return outcome.status;
+}
+
 /** Clear, then generate; a throw after a clear that landed is an incomplete write. */
 async function clearThenGenerate(
   clear: () => Promise<boolean>,
@@ -275,7 +286,7 @@ export function filesGenerationAdmin(roots: StoreRoots = defaultRoots(), env: En
         firstGeneration: (s) =>
           clearThenGenerate(
             () => clear(s),
-            async () => (await requestSite(s, { roots, timeoutMs: FIRST_GENERATION_WAIT_MS })).status,
+            async () => firstGenerationStatusOf(await requestSite(s, { roots, timeoutMs: FIRST_GENERATION_WAIT_MS })),
           ),
       });
     },
@@ -304,7 +315,7 @@ export function postgresGenerationAdmin(env: Env = process.env): GenerationAdmin
         firstGeneration: (s) =>
           clearThenGenerate(
             () => clear(s),
-            async () => (await requestSite(s, { timeoutMs: FIRST_GENERATION_WAIT_MS })).status,
+            async () => firstGenerationStatusOf(await requestSite(s, { timeoutMs: FIRST_GENERATION_WAIT_MS })),
           ),
       });
     },
