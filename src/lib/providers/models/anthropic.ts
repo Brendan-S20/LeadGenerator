@@ -1,6 +1,6 @@
 import type { ModelProvider } from "../types";
 import { costOf, type Usage } from "./pricing";
-import { toJsonSchema } from "./json-schema";
+import { toJsonSchema, toStructuredOutputSchema } from "./json-schema";
 
 /**
  * The live model provider.
@@ -17,9 +17,12 @@ import { toJsonSchema } from "./json-schema";
  * prefill with a 400 ("does not support assistant message prefill"), which
  * failed every stage on 2026-11-14 (#222).
  *
- * When the caller passes its zod `schema` (PLAN and WRITE do), the reply is a
- * forced tool call whose input schema is generated from that zod schema, so the
- * model is given the exact field names and enums. Without one, JSON comes from
+ * When the caller passes its zod `schema` (PLAN and WRITE do), the model is
+ * given that schema, generated from the zod schema, in the best way it accepts:
+ * structured outputs, else one tool with `tool_choice` auto, else as text
+ * (`ShapeMode` below). `tool_choice` is never "tool" or "any": the production
+ * model refuses both with a 400 (2026-11-14, after #223). A reply with no tool
+ * call is parsed from its text. Without one, JSON comes from
  * an instruction on the user turn plus a tolerant parse (`extractJson`), parsed
  * once. `parse` is the contract either way. With a schema, a reply that fails
  * it is retried exactly once with the zod issues fed back; a second failure throws
@@ -37,6 +40,22 @@ const STAGE_MODEL_ENV: Record<string, string> = {
   qa: "MODEL_PLAN",
   refresh: "MODEL_REFRESH",
 };
+
+/**
+ * WRITE's output ceiling, for the stages that run on the WRITE path (write and
+ * dress). The live probe (2026-11-14 5:41 PM ET, claude-sonnet-5-5) hit
+ * `stop_reason: "max_tokens"` on a WRITE page at 4096: adaptive thinking runs
+ * by default on that model and its tokens count against the limit (1574 of the
+ * 4096). A higher ceiling bills nothing by itself; only tokens produced are
+ * billed. Every other stage keeps 4096.
+ */
+export const WRITE_MAX_TOKENS = 16000;
+const DEFAULT_MAX_TOKENS = 4096;
+
+/** The max_tokens a stage's request carries. */
+export function maxTokensFor(stage: string): number {
+  return stage === "write" || stage === "dress" ? WRITE_MAX_TOKENS : DEFAULT_MAX_TOKENS;
+}
 
 /** Appended to the user turn so the reply is JSON with nothing around it. */
 export const JSON_ONLY_INSTRUCTION =
@@ -131,11 +150,88 @@ export class ModelReplySchemaError extends Error {
   }
 }
 
-export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typeof fetch }): ModelProvider {
+/**
+ * How a schema'd call asks for its shape, best first. Learned per model at
+ * runtime: a model that refuses one with a 400 is asked the next way, and is
+ * not asked the refused way again in this process.
+ *
+ *   structured: `output_config.format` json_schema (Anthropic structured
+ *               outputs). The reply is a text block constrained to the schema.
+ *   tool:       one tool whose input schema is the schema, `tool_choice` auto,
+ *               plus a system line asking for the call.
+ *   text:       the schema as text in the user turn, JSON-only instruction.
+ *
+ * `tool_choice` is never "tool" or "any": the production model refuses both
+ * with a 400 (2026-11-14, sites row 11fdb533), as it refused an assistant
+ * prefill (#222).
+ */
+export type ShapeMode = "structured" | "tool" | "text";
+const MODE_ORDER: readonly ShapeMode[] = ["structured", "tool", "text"];
+
+/** A request the model refused because it does not support the mode as sent. Caught inside the provider. */
+class ModeUnsupportedError extends Error {
+  constructor(
+    readonly mode: ShapeMode,
+    body: string,
+  ) {
+    super(body);
+  }
+}
+
+/**
+ * True for a 400 that refuses the tool request itself, such as
+ * `tool_choice: type "tool" and "any" are not supported for this model`.
+ * Read from the body text, because the API reports it only as an
+ * `invalid_request_error`.
+ */
+export function isToolsUnsupported(status: number, body: string): boolean {
+  return status === 400 && /not supported for this model/i.test(body) && /\btool/i.test(body);
+}
+
+/**
+ * True for a 400 that refuses the structured-output request: the model does
+ * not offer it, or the schema is one it will not compile. A 400 about anything
+ * else (a prompt too long, a bad key) is not read as a mode refusal.
+ */
+export function isStructuredUnsupported(status: number, body: string): boolean {
+  return status === 400 && /output_config|json_schema|structured output|output format|schema/i.test(body) && !/prompt is too long/i.test(body);
+}
+
+/** The instruction that asks for the tool call, now that the call cannot be forced. */
+export function toolInstruction(name: string): string {
+  return `Return your result by calling the ${name} tool exactly once, with the complete result as its input. Do not answer in text.`;
+}
+
+/** The text path's user turn when a schema exists: the same JSON Schema, as text. */
+export function schemaInText(user: string, jsonSchema: unknown): string {
+  return `${user}\n\nRESPONSE SCHEMA\nReply with one JSON object that matches this JSON Schema exactly: every required field, the exact field names, and only the listed enum values.\n${JSON.stringify(jsonSchema)}\n\n${JSON_ONLY_INSTRUCTION}`;
+}
+
+/** What the probe script and tests read: the provider's per-model mode memory. */
+export interface AnthropicProviderState {
+  readonly refused: ReadonlyMap<string, ReadonlySet<ShapeMode>>;
+}
+
+export function anthropicModelProvider(opts?: {
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+  /** Modes known up front not to work for a model id, skipped without a refused request. */
+  knownUnsupported?: Record<string, readonly ShapeMode[]>;
+}): ModelProvider & AnthropicProviderState {
   const apiKey = opts?.apiKey ?? process.env.ANTHROPIC_API_KEY;
   const doFetch = opts?.fetchImpl ?? fetch;
+  // Modes each model refused in this process, so later calls skip straight to
+  // a mode it accepts instead of spending a refused request every time.
+  const refused = new Map<string, Set<ShapeMode>>();
+  for (const [model, modes] of Object.entries(opts?.knownUnsupported ?? {})) refused.set(model, new Set(modes));
+  const refuse = (model: string, mode: ShapeMode) => {
+    const set = refused.get(model) ?? new Set<ShapeMode>();
+    set.add(mode);
+    refused.set(model, set);
+  };
 
   return {
+    refused,
     async structured({ stage, system, user, parse, cachePrefix, schema }) {
       if (!apiKey) throw new Error("ANTHROPIC_API_KEY is not set");
       const envVar = STAGE_MODEL_ENV[stage] ?? "MODEL_WRITE";
@@ -143,28 +239,41 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
       if (!model) throw new Error(`${envVar} is not set; model choice is configuration, not a default`);
 
       const started = Date.now();
-      const systemBlocks = [
-        {
-          type: "text" as const,
-          text: cachePrefix ?? system,
-          ...(cachePrefix ? { cache_control: { type: "ephemeral" as const } } : {}),
-        },
-      ];
+      const mainBlock = {
+        type: "text" as const,
+        text: cachePrefix ?? system,
+        ...(cachePrefix ? { cache_control: { type: "ephemeral" as const } } : {}),
+      };
 
-      // With a schema, the reply is a forced tool call whose input schema is
-      // generated from the caller's zod schema, so the model is given the exact
-      // field names and enums. Tools sit ahead of the system prompt in the
-      // cache prefix, so WRITE's cached prefix covers the schema as well.
-      const tool = schema
+      // The caller's zod schema, rendered once. Structured outputs takes a
+      // reduced form; a schema it cannot express skips that mode.
+      const jsonSchema = schema ? toJsonSchema(schema) : null;
+      const structuredSchema = jsonSchema ? toStructuredOutputSchema(jsonSchema) : null;
+      const tool = jsonSchema
         ? {
             name: `submit_${stage}`,
             description: `Submit the ${stage} result. The input must match this schema exactly: every required field, the exact field names, and only the listed enum values.`,
-            input_schema: toJsonSchema(schema),
+            input_schema: jsonSchema,
           }
         : null;
 
+      // No thinking, temperature or effort parameter is sent: the model runs
+      // its own defaults, and a thinking model's reply carries thinking blocks
+      // ahead of the text or tool call, which are read past and replayed
+      // unchanged on the retry.
+      const bodyFor = (mode: ShapeMode | null, messages: Message[]) => ({
+        model,
+        max_tokens: maxTokensFor(stage),
+        system: mode === "tool" && tool ? [mainBlock, { type: "text", text: toolInstruction(tool.name) }] : [mainBlock],
+        ...(mode === "tool" && tool ? { tools: [tool], tool_choice: { type: "auto" } } : {}),
+        ...(mode === "structured" && structuredSchema
+          ? { output_config: { format: { type: "json_schema", schema: structuredSchema } } }
+          : {}),
+        messages,
+      });
+
       let costUsd = 0;
-      const send = async (messages: Message[]): Promise<MessagesResponse> => {
+      const send = async (mode: ShapeMode | null, messages: Message[]): Promise<MessagesResponse> => {
         const res = await doFetch(ENDPOINT, {
           method: "POST",
           headers: {
@@ -172,23 +281,20 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
             "x-api-key": apiKey,
             "anthropic-version": "2023-06-01",
           },
-          body: JSON.stringify({
-            model,
-            max_tokens: 4096,
-            system: systemBlocks,
-            ...(tool ? { tools: [tool], tool_choice: { type: "tool", name: tool.name } } : {}),
-            messages,
-          }),
+          body: JSON.stringify(bodyFor(mode, messages)),
         });
         if (!res.ok) {
-          throw new Error(`Model call failed for stage ${stage}: ${res.status} ${await res.text()}`);
+          const text = await res.text();
+          if (mode === "tool" && isToolsUnsupported(res.status, text)) throw new ModeUnsupportedError(mode, text);
+          if (mode === "structured" && isStructuredUnsupported(res.status, text)) throw new ModeUnsupportedError(mode, text);
+          throw new Error(`Model call failed for stage ${stage}: ${res.status} ${text}`);
         }
         const body = (await res.json()) as MessagesResponse;
         costUsd += costOf(model, body.usage);
         return body;
       };
 
-      // The raw value: the forced tool's input, or else the text reply parsed
+      // The raw value: the tool's input, or else the text reply parsed
       // tolerantly. Throws the unparseable-JSON error for a text reply that is
       // not JSON.
       const rawOf = (body: MessagesResponse): { raw: unknown; text: string; toolUseId: string | null } => {
@@ -199,12 +305,42 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
       };
 
       // The conversation must end with a user message: no assistant prefill.
-      const opening: Message = { role: "user", content: tool ? user : `${user}\n\n${JSON_ONLY_INSTRUCTION}` };
-      const first = await send([opening]);
+      const openingFor = (mode: ShapeMode | null): Message => ({
+        role: "user",
+        content:
+          mode === "structured" || mode === "tool"
+            ? user
+            : jsonSchema
+              ? schemaInText(user, jsonSchema)
+              : `${user}\n\n${JSON_ONLY_INSTRUCTION}`,
+      });
 
       // Without a schema (the review-reply drafter, which falls back to its
-      // template on any failure), the reply is parsed once, as before.
-      if (!tool) return { value: parse(rawOf(first).raw), costUsd, ms: Date.now() - started };
+      // template on any failure), one text call parsed once, as before.
+      if (!jsonSchema) {
+        const only = await send(null, [openingFor(null)]);
+        return { value: parse(rawOf(only).raw), costUsd, ms: Date.now() - started };
+      }
+
+      // The first call walks the modes this model has not refused. A refusal
+      // is a 400 before any output, so nothing was generated or billed and it
+      // is not the retry. The last mode's refusal is a real error.
+      const modes = MODE_ORDER.filter((m) => !(refused.get(model)?.has(m)) && (m !== "structured" || structuredSchema !== null));
+      let mode: ShapeMode = modes[0] ?? "text";
+      let opening = openingFor(mode);
+      let first: MessagesResponse | null = null;
+      for (const candidate of modes.length > 0 ? modes : (["text"] as ShapeMode[])) {
+        mode = candidate;
+        opening = openingFor(mode);
+        try {
+          first = await send(mode, [opening]);
+          break;
+        } catch (err) {
+          if (!(err instanceof ModeUnsupportedError) || mode === "text") throw err;
+          refuse(model, mode);
+        }
+      }
+      if (!first) throw new Error(`Model call failed for stage ${stage}: no request shape was accepted`);
 
       let failure: { issues: string; feedback: string; raw: unknown; text: string; toolUseId: string | null };
       try {
@@ -221,17 +357,22 @@ export function anthropicModelProvider(opts?: { apiKey?: string; fetchImpl?: typ
         failure = { issues: err.message, feedback: err.message, raw: undefined, text: "", toolUseId: null };
       }
 
-      // One retry, with the issues fed back. The assistant turn is the model's
-      // own reply, so the conversation still ends with a user message.
+      // One retry, in the same mode, with the issues fed back. The assistant
+      // turn is the model's own reply (thinking blocks included, unchanged), so
+      // the conversation still ends with a user message.
       const truncated = first.stop_reason === "max_tokens" ? " The reply was cut off at the token limit; keep it shorter." : "";
-      const retryAsk = `${failure.feedback}\n\nSend the complete corrected result again, with every required field.${truncated}`;
+      const how = mode === "tool" && tool ? `Call the ${tool.name} tool again` : "Reply again with one JSON object and nothing else";
+      const retryAsk = `${failure.feedback}\n\n${how}, with the complete corrected result and every required field.${truncated}`;
       const retryTurn: Message = failure.toolUseId
         ? {
             role: "user",
             content: [{ type: "tool_result", tool_use_id: failure.toolUseId, is_error: true, content: retryAsk }],
           }
         : { role: "user", content: retryAsk };
-      const second = await send([opening, { role: "assistant", content: first.content }, retryTurn]);
+      const second = await send(mode, [opening, { role: "assistant", content: first.content }, retryTurn]).catch((err: unknown) => {
+        if (err instanceof ModeUnsupportedError) throw new Error(`Model call failed for stage ${stage}: 400 ${err.message}`);
+        throw err;
+      });
 
       let retried: { raw: unknown; text: string };
       try {

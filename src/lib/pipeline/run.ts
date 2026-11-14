@@ -1,7 +1,6 @@
 import { SitePage, SitePlan, type BusinessFacts, type ClaimsContract, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
 import { checkPlanFit, populatedFields, runQaGate, type QaReport, type QaSurface } from "./qa";
-import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
 import { renderSite } from "@/lib/render/html";
 import type { StockImage } from "@/lib/photos/stock";
 import { placeStock, type StockLibraryPort, type StockPlacement, type StockSkip } from "./stock";
@@ -16,7 +15,7 @@ import type { SlotKind } from "@/lib/photos/slots";
 import type { OwnerImage } from "@/lib/photos/stock";
 import { refuseSample } from "@/lib/schemas/sample";
 import { capSitePlan } from "@/lib/seo";
-import { normalizePlanShape, packLine, planSchemaFor } from "./plan-shape";
+import { planCall, writeCall } from "./model-calls";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -319,14 +318,7 @@ export async function generateSite(
   const { models } = providers();
   let costUsd = 0;
 
-  const planSchema = planSchemaFor(options.pack);
-  const modelPlan = await models.structured({
-    stage: "plan",
-    system: PLAN_SYSTEM,
-    user: options.pack ? planUser(facts) + packLine(options.pack) : planUser(facts),
-    parse: (raw): SitePlan => planSchema.parse(normalizePlanShape(raw)),
-    schema: planSchema,
-  });
+  const modelPlan = await models.structured(planCall(facts, options.pack));
   costUsd += modelPlan.costUsd;
   // The pin, applied after PLAN and before everything that reads the plan.
   // The model's theme choice is discarded, not merged; plan fit below judges
@@ -339,14 +331,7 @@ export async function generateSite(
   // roughly eighteen cents and sixty cents per site.
   const written: SitePage[] = [];
   for (const spec of planned.value.pages) {
-    const page = await models.structured({
-      stage: "write",
-      system: WRITE_SYSTEM,
-      user: writeUser(facts, planned.value, spec, claimsContract),
-      parse: (raw) => SitePage.parse(raw),
-      cachePrefix: WRITE_SYSTEM,
-      schema: SitePage,
-    });
+    const page = await models.structured(writeCall(facts, planned.value, spec, claimsContract));
     costUsd += page.costUsd;
     written.push(page.value);
   }
