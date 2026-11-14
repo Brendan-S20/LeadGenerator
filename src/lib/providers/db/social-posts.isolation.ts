@@ -11,11 +11,11 @@ import type { SocialPostsStore } from "./social-posts";
  * services, publishing jobs or blog posts, and an id from B is answered as
  * not found.
  *
- * Not a test file. Run today by `social-posts-isolation.test.ts` over the
- * in-memory stores. The postgres adapters do not exist yet (they land with
- * 0065, see social-posts.ts and blog-posts.ts); when they do, their
- * `*.pg.test.ts` calls this same suite over scratch Postgres, which is the
- * adapter test Compliance requires before 0065 is applied.
+ * Not a test file. Run by `social-posts-isolation.test.ts` over the
+ * in-memory stores, and by `social-posts.pg.test.ts` over the postgres
+ * adapters (social-posts-postgres.ts, blog-posts-postgres.ts, #213) on
+ * scratch Postgres through the service-role client the app uses. That
+ * second run is the adapter test Compliance requires before 0065 is applied.
  *
  * 0065 adds no RPC and no RLS policy (RLS on, no policy, service role only),
  * so the store layer is the only path a tenant's request can take.

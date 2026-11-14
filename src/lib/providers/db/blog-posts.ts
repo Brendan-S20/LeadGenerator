@@ -9,7 +9,9 @@ import { randomUUID } from "node:crypto";
  *
  * Tenant-scoped with the 0001 `owns_tenant` policy would let an owner's
  * session write past the checks, so 0065 makes it service role only, like
- * the shop catalog's write path. Memory only until 0065 is applied.
+ * the shop catalog's write path. The in-memory store is below; the postgres
+ * adapter is blog-posts-postgres.ts (#213), run against scratch Postgres by
+ * social-posts.pg.test.ts and not wired until 0065 is applied.
  */
 
 export const BLOG_POSTS_TABLE = "blog_posts";

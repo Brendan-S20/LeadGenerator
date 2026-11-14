@@ -1,6 +1,10 @@
-import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
+import { postgresBlogStore } from "./blog-posts-postgres";
+import { createDbClient } from "./client";
+import { silentDbLogger } from "./index";
+import { postgresSocialPostsStore } from "./social-posts-postgres";
+import { defineSocialIsolationSuite } from "./social-posts.isolation";
 
 // Migration 0065 (issue #180) on a scratch cluster over PostgREST: tenant
 // isolation for all four tables it adds. Skips loudly without a cluster
@@ -8,7 +12,7 @@ import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from
 // docs/11-running-locally.md); NORTHLIGHT_REQUIRE_SCRATCH_PG=1 makes the skip
 // a failure. Never a hosted database: scratch-postgres.ts refuses one.
 //
-// What this proves now, at the schema and the wire:
+// What this proves, at the schema and the wire:
 //   - anon (no key, through PostgREST) and authenticated are refused on every
 //     0065 table, for reads and writes;
 //   - a stray grant to authenticated still shows an owner session no row of
@@ -16,10 +20,12 @@ import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from
 //   - the service role reads a tenant's rows only when it filters by tenant,
 //     and a setting cannot name another tenant's mode switch (composite FK).
 //
-// What is still open: the postgres adapters for SocialPostsStore and
-// BlogStore do not exist yet. When they land, this file calls
-// defineSocialIsolationSuite (social-posts.isolation.ts) over them; that is
-// the adapter test ADR-0062 lists as a blocker before 0065 is applied.
+// And through the application's own service-role path (#213): the postgres
+// SocialPostsStore and BlogStore adapters (social-posts-postgres.ts,
+// blog-posts-postgres.ts) pass defineSocialIsolationSuite
+// (social-posts.isolation.ts), the adapter test ADR-0062 lists as a blocker
+// before 0065 is applied. Passing it does not apply 0065: that still needs
+// the real run recorded and Brendan's approval.
 
 const config = requireScratchOrAnnounceSkip("providers/db/social-posts.pg.test.ts");
 
@@ -136,7 +142,8 @@ describe.skipIf(!config)("scratch Postgres: tenant isolation for 0065", () => {
 
   it("the service role over PostgREST returns only A's rows when it reads by A, and none of B's", async () => {
     const { s, a, b } = await world();
-    const client = createClient(s.restEnv.SUPABASE_URL, s.restEnv.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    // The app's own service-role client (ADR-0005: client.ts is the only supabase-js importer).
+    const client = createDbClient({ env: s.restEnv, logger: silentDbLogger, maxAttempts: 1 });
     for (const table of TABLES) {
       const { data, error } = await client.from(table).select("tenant_id").eq("tenant_id", a);
       expect(error, table).toBeNull();
@@ -156,5 +163,14 @@ describe.skipIf(!config)("scratch Postgres: tenant isolation for 0065", () => {
     expect(await fails(() => s.sqlAs("service_role", `delete from social_posting_mode_changes where id = ${q(changeB)};`))).toMatch(/permission denied/);
   });
 
-  it.todo("the postgres SocialPostsStore and BlogStore adapters pass defineSocialIsolationSuite (blocked: the adapters do not exist yet)");
+  // The adapters over the scratch stack's service-role key, the same path the
+  // app takes (createDbClient). reset() runs before each case, so the two
+  // tenants are inserted fresh every time.
+  defineSocialIsolationSuite("postgres adapters, scratch", async () => {
+    const s = stack();
+    await tenant(s, "alpha-plumbing");
+    await tenant(s, "bravo-plumbing");
+    const options = { env: s.restEnv, logger: silentDbLogger, maxAttempts: 1 };
+    return { social: postgresSocialPostsStore(options), blog: postgresBlogStore(options), a: "alpha-plumbing", b: "bravo-plumbing" };
+  });
 });

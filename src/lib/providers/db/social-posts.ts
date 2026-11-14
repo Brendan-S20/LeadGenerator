@@ -9,9 +9,14 @@ import { DEFAULT_POSTING_MODE_STATE, type PostingMode, type PostingModeActorKind
  * `period` the post id, so a double fire can never queue a post twice).
  *
  * Service role only, as 0058: an owner's session never reads or writes these
- * rows; /account reads them through the server. Only the in-memory
- * implementation exists; the postgres adapter lands once 0065 is approved and
- * applied (the 0046 and 0058 precedent).
+ * rows; /account reads them through the server. Two implementations: the
+ * in-memory one below, and the postgres adapter in social-posts-postgres.ts
+ * (#213), which passes defineSocialIsolationSuite on scratch Postgres
+ * (social-posts.pg.test.ts). The adapter is not wired: 0065 is unapplied and
+ * src/app/_lib/social/posts-wiring.ts returns null in postgres mode until it
+ * is approved and applied (the 0046 and 0058 precedent). Its header lists the
+ * paths that are not one step without an RPC (setPostingMode, claimDue, and
+ * ADR-0062 N2).
  */
 
 export const SOCIAL_POSTS_TABLE = "social_posts";
