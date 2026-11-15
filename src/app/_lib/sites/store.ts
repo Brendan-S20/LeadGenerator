@@ -117,6 +117,14 @@ export interface FailureRecord {
   at: string;
   /** Present only when the cause was the QA gate rather than an exception. */
   qa?: { findings: Finding[] };
+  /**
+   * What the failed attempt spent, when known (CR #66 v6): the model spend
+   * and the time to the failure. Stored in `sites.gen_cost_usd` and
+   * `sites.gen_ms` on postgres, as a ready row's are. A crash before any
+   * model call, or one whose spend is unknown, leaves `costUsd` out.
+   */
+  costUsd?: number;
+  ms?: number;
 }
 
 export interface StoredSite {

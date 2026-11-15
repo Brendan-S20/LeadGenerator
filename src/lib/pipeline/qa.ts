@@ -25,6 +25,7 @@ import { pageCapViolations } from "@/lib/seo";
 import { normalizeState } from "@/lib/geo/us-states";
 import { licenseRuleFor, packHasStateLicenseRule, ruleStateName } from "@/lib/industry/state-rules";
 import { bannedPhrasePattern } from "./banned-phrase";
+import { citedKey } from "./pre-gate";
 
 /** Re-exported: the gate's matcher is the one DISCOVER uses too. */
 export { bannedPhrasePattern };
@@ -202,7 +203,10 @@ function contract2Findings(section: Section, where: string): Finding[] {
   const owned = [
     ...section.claims.map((c) => ({ field: c.sourceField, what: `Claim "${c.text}"` })),
     ...section.signals.map((sg) => ({ field: sg.sourceField, what: `Trust signal "${sg.value} ${sg.label}"` })),
-  ].filter((x) => isTemplateOwned(x.field));
+    // Judged on the key the citation names (CR #66 v6 review): INV-9 now
+    // resolves `business_facts.warranty` and `warranty.years` to `warranty`,
+    // so the template-owned check must read the same key, or it is skipped.
+  ].filter((x) => isTemplateOwned(citedKey(x.field)));
   for (const x of owned) {
     out.push({
       severity: "blocker",
@@ -458,6 +462,36 @@ function pageStrings(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap(pageStrings);
   if (value && typeof value === "object") return Object.values(value).flatMap(pageStrings);
   return [];
+}
+
+/**
+ * INV-9's citation test (CR #66 v6). A claim cites a top-level record key
+ * (`licenses`), and the key must be populated. A path into that key
+ * (`licenses[0].number`, `business_facts.licenses`) names the same field, so
+ * it passes only when the exact path resolves to a populated value on the
+ * record: citing a licence number the record does not hold still blocks, and
+ * a key that is not on the record (a singular `license`) still blocks.
+ */
+export function citesPopulated(facts: BusinessFacts, known: ReadonlySet<string>, sourceField: string): boolean {
+  const bare = sourceField.trim().replace(/^business_facts\./, "");
+  const key = citedKey(bare);
+  if (!known.has(key)) return false;
+  const rest = bare.slice(key.length);
+  if (rest === "") return true;
+  const steps = [...rest.matchAll(/\[(\d+)\]|\.([A-Za-z0-9_]+)/g)];
+  if (steps.map((m) => m[0]).join("") !== rest) return false;
+  let value: unknown = (facts as Record<string, unknown>)[key];
+  for (const [, index, name] of steps) {
+    const step = index ?? name!;
+    if (Array.isArray(value) && /^\d+$/.test(step)) value = value[Number(step)];
+    else if (value && typeof value === "object" && !Array.isArray(value)) value = (value as Record<string, unknown>)[step];
+    else return false;
+  }
+  if (value === undefined || value === null || value === false) return false;
+  if (typeof value === "string") return value.trim() !== "";
+  if (Array.isArray(value)) return value.length > 0;
+  if (typeof value === "object") return Object.keys(value).length > 0;
+  return true;
 }
 
 /**
@@ -835,7 +869,7 @@ export function runQaGate(
 
       // INV-9. Every claim must trace to a populated field of the confirmed record.
       for (const claim of section.claims) {
-        if (!known.has(claim.sourceField)) {
+        if (!citesPopulated(facts, known, claim.sourceField)) {
           findings.push({
             severity: "blocker",
             rule: "INV-9 unsourced-claim",
@@ -845,7 +879,7 @@ export function runQaGate(
         }
       }
       for (const signal of section.signals) {
-        if (!known.has(signal.sourceField)) {
+        if (!citesPopulated(facts, known, signal.sourceField)) {
           findings.push({
             severity: "blocker",
             rule: "INV-9 unsourced-claim",

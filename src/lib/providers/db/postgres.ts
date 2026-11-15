@@ -971,6 +971,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     if (failure.planJson !== undefined) columns["plan_json"] = failure.planJson;
     if (failure.channel !== undefined) columns["channel"] = failure.channel;
     if (failure.startedAt !== undefined) columns["started_at"] = failure.startedAt;
+    if (failure.costUsd !== undefined) columns["gen_cost_usd"] = failure.costUsd;
+    if (failure.ms !== undefined) columns["gen_ms"] = Math.round(failure.ms);
 
     const updated = await rows(
       op,

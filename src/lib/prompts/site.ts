@@ -281,7 +281,7 @@ export function writeUser(
     `PAGE: ${spec.path} (${spec.title})`,
     `PURPOSE: ${spec.purpose}`,
     `SECTIONS, in order: ${spec.sections.join(", ")}`,
-    ...(contract2 ? writePageRules(spec, industry.words) : []),
+    ...(contract2 ? writePageRules(spec, industry.words, plan.pages.map((p) => p.path)) : []),
   ].join("\n\n");
 }
 
@@ -293,8 +293,22 @@ export function writeUser(
  * output form is already over Anthropic's optional-parameter limit). Contract 2
  * only, the API channel, so every recorded contract 1 prompt is unchanged.
  */
-export function writePageRules(spec: SitePlan["pages"][number], words: { min: number; target: number; max: number }): string[] {
+export function writePageRules(
+  spec: SitePlan["pages"][number],
+  words: { min: number; target: number; max: number },
+  paths: readonly string[] = [],
+): string[] {
   const rules = [`WRITE EVERY SECTION IN SECTIONS, in that order, each with its "kind" set to the listed name. Leave none out.`];
+  // CR #66 v6: the run cited a licence by a form the gate could not match,
+  // and linked "Get My Estimate" to pages the plan never had.
+  rules.push(
+    `SOURCE FIELDS: every claim's and trust signal's "sourceField" is a top-level key exactly as it appears in CONFIRMED FACTS, such as licenses or phone. Never a path into it and never another spelling.`,
+  );
+  if (paths.length > 0) {
+    rules.push(
+      `LINKS: an internal action "href" points only at one of these pages: ${paths.join(", ")}, or at a section of the home page, such as /#cta. There is no other page on this site.`,
+    );
+  }
   if (spec.path === "/") {
     rules.push(
       `HOME PAGE LENGTH: the whole page, every heading, line and item counted, is ${words.min} to ${words.max} words. Under ${words.min} fails. Aim for ${words.target}.`,

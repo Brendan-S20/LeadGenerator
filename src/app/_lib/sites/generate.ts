@@ -2,6 +2,7 @@ import { after } from "next/server";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { buildCandidate } from "./candidate";
+import { spendOfError } from "@/lib/pipeline/run";
 import {
   defaultFirstGenerationPhotoDeps,
   finishFirstGenerationPhotos,
@@ -261,9 +262,16 @@ async function runGeneration(
     served = await readServedSite(slug, roots);
     ready = served ? { status: "ready", pages: served.pages, generation: served.generation } : { status: "ready", pages, generation };
   } catch (err) {
+    // CR #66 v6 (d): the time to the failure, and the model spend when the
+    // run that threw carried it (`spendOfError`). A failure before any model
+    // call carries no spend, and records none.
+    const failedAt = new Date();
+    const spentUsd = spendOfError(err);
     const failure: FailureRecord = {
       error: err instanceof Error ? err.message : String(err),
-      at: new Date().toISOString(),
+      at: failedAt.toISOString(),
+      ms: Math.max(0, failedAt.getTime() - startedAt.getTime()),
+      ...(spentUsd !== undefined ? { costUsd: spentUsd } : {}),
     };
     await writeFailure(slug, failure, roots);
     await alertProductionError({ failure: "generation", route: "/sites/generate", slug, error: err });
