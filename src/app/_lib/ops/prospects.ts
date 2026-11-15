@@ -9,6 +9,7 @@ import {
   type StoreRoots,
 } from "@/app/_lib/sites/store";
 import { failureCauseOf, type FailureCause } from "@/app/_lib/sites/failure-cause";
+import { ownerTodosFrom, type OwnerTodo } from "@/lib/pipeline/owner-todos";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { mintPreviewToken, previewSecret } from "@/app/_lib/preview-token";
@@ -73,6 +74,8 @@ export interface ProspectRow {
   /** `cause` says whether the QA gate failed or a step threw (a model or
    * provider error, for one), so the console never calls a crash a QA failure. */
   failure: { error: string; at: string; cause: FailureCause } | null;
+  /** Issue #225: what the owner still has to give us, from the stored generation's preview QA warnings. Empty when none, or when nothing is stored. */
+  ownerTodos?: readonly OwnerTodo[];
   previewLink: PreviewLink;
   subscriptionState: SubscriptionState;
   /**
@@ -182,6 +185,7 @@ function emptyGeneration() {
     pageCount: null,
     finishedAt: null,
     failure: null,
+    ownerTodos: [] as readonly OwnerTodo[],
   };
 }
 
@@ -202,6 +206,7 @@ async function generationFor(slug: string, storeRoots: StoreRoots) {
       pageCount: Object.keys(stored.pages).length,
       finishedAt: stored.generation.finishedAt,
       failure: null,
+      ownerTodos: ownerTodosFrom(stored.generation.qa.findings),
     };
   }
 

@@ -147,7 +147,21 @@ describe("the hostile fixture", () => {
       .map((f) => f.detail);
     expect(missing.some((d) => d.includes("trust_bar"))).toBe(true);
     expect(missing.some((d) => d.includes("reviews"))).toBe(true);
-    expect(missing.some((d) => d.includes("availability"))).toBe(true);
+    // Issue #225: this run is a preview. availability's only source is
+    // responsePromise, which the record lacks, so on a preview the section is
+    // waived and the field is an owner to-do (a warning), never invented.
+    expect(missing.some((d) => d.includes("availability"))).toBe(false);
+    const waived = result.qa.findings.filter((f) => f.rule === "pack required-section-waived");
+    expect(waived.map((f) => f.severity)).toEqual(["warning"]);
+    expect(waived[0]!.detail).toContain('"availability" section');
+    const data = result.qa.findings.filter((f) => f.rule === "pack missing-required-data");
+    expect(data.map((f) => [f.severity, f.where])).toEqual([["warning", "business_facts.responsePromise"]]);
+
+    // On publish the same pages are refused for all of it, exactly as before.
+    const published = runQaGate(result.pages, facts, "trades_emergency", undefined, "publish").findings.filter((f) => f.severity === "blocker");
+    expect(published.some((f) => f.rule === "pack missing-required-section" && f.detail.includes('"availability"'))).toBe(true);
+    expect(published.some((f) => f.rule === "pack missing-required-data" && f.where === "business_facts.responsePromise")).toBe(true);
+    expect(published.some((f) => f.rule === "pack required-section-waived")).toBe(false);
   });
 
   it("rejects the fabricated version, naming every invented claim", () => {
@@ -170,9 +184,11 @@ describe("the hostile fixture", () => {
       "home-hallucinated": { blockers: Array<Offer | Unsourced>; alsoBlocks: string[] };
     };
     const facts = BusinessFacts.parse(loadFixture(BARE, "facts.json"));
+    // expected-qa.json is the publish refusal, which issue #225 leaves
+    // unchanged; the preview waivers are pinned in the test above.
     const gate = (file: string) => {
       const page = SitePage.parse(loadFixture(BARE, `pages/${file}.json`));
-      return runQaGate([page], facts, "trades_emergency").findings.filter((f) => f.severity === "blocker");
+      return runQaGate([page], facts, "trades_emergency", undefined, "publish").findings.filter((f) => f.severity === "blocker");
     };
     // "rule: field-or-kind", the shape the file uses for the non-INV-9 rules.
     const short = (f: { rule: string; where: string; detail: string }) =>

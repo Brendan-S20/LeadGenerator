@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { SectionKind, SitePlan } from "@/lib/schemas/site";
-import type { PackId } from "@/lib/industry/packs";
+import { SectionKind, SitePlan, type BusinessFacts } from "@/lib/schemas/site";
+import { pack as packOf, SECTION_FACTS, type PackId } from "@/lib/industry/packs";
+import { populatedFields } from "./qa";
 
 /**
  * PLAN's response contract, and the only shape repairs it allows.
@@ -59,7 +60,43 @@ export function normalizePlanShape(raw: unknown): unknown {
   return { ...raw, pages };
 }
 
-/** The line PLAN's user turn gains when the tenant record fixes the pack. */
-export function packLine(pack: PackId): string {
-  return `\n\nINDUSTRY PACK\nThis business's pack is fixed by its tenant record: ${pack}. Set "pack" to exactly "${pack}".`;
+/**
+ * The pack's required home sections, split by whether the record can back
+ * them: a section whose only source is a field the record does not carry
+ * (gallery with no gallery, pricing with no price ranges) cannot be written
+ * truthfully, so it waits for the owner (issue #225). One with no backing
+ * field list (reviews, hero, process) is always required.
+ */
+export function requiredHomeSections(pack: PackId, facts: BusinessFacts): { write: SectionKind[]; waiting: Array<{ kind: SectionKind; fields: readonly string[] }> } {
+  const known = populatedFields(facts);
+  const write: SectionKind[] = [];
+  const waiting: Array<{ kind: SectionKind; fields: readonly string[] }> = [];
+  for (const kind of packOf(pack).required) {
+    const backing = SECTION_FACTS[kind];
+    if (backing !== undefined && backing.length > 0 && !backing.some((f) => known.has(f))) waiting.push({ kind, fields: backing });
+    else write.push(kind);
+  }
+  return { write, waiting };
+}
+
+/**
+ * The lines PLAN's user turn gains when the tenant record fixes the pack: the
+ * pack, the home sections it requires, the ones that wait for the owner's
+ * data, and the service-page FAQ rule, so the plan meets the QA gate the first
+ * time (issue #225). Sent only on the live path with a tenant vertical; the
+ * fixture and handoff prompts never carry it.
+ */
+export function packLine(pack: PackId, facts?: BusinessFacts): string {
+  const lines = [`\n\nINDUSTRY PACK\nThis business's pack is fixed by its tenant record: ${pack}. Set "pack" to exactly "${pack}".`];
+  if (facts) {
+    const { write, waiting } = requiredHomeSections(pack, facts);
+    lines.push(`HOME PAGE SECTIONS THIS PACK REQUIRES: ${write.join(", ")}. Put every one of them on the home page "/".`);
+    if (waiting.length > 0) {
+      lines.push(
+        `LEFT OUT UNTIL THE OWNER ADDS THE DATA: ${waiting.map((w) => `${w.kind} (no ${w.fields.join(" or ")} on record)`).join(", ")}. Do not plan these sections; nothing may be invented for them.`,
+      );
+    }
+    lines.push('SERVICE PAGES: every page other than "/", "/about" and "/contact" includes an "faq" section.');
+  }
+  return lines.join("\n");
 }

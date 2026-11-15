@@ -17,7 +17,7 @@ export function planCall(facts: BusinessFacts, pack?: PackId): Call<SitePlan> {
   return {
     stage: "plan",
     system: PLAN_SYSTEM,
-    user: pack ? planUser(facts) + packLine(pack) : planUser(facts),
+    user: pack ? planUser(facts) + packLine(pack, facts) : planUser(facts),
     parse: (raw): SitePlan => schema.parse(normalizePlanShape(raw)),
     schema,
   };

@@ -32,6 +32,7 @@ export const SECTION_CSS = `
 .ops-photo img{display:block;width:100%;height:120px;object-fit:cover;background:var(--np-surface-alt)}
 .ops-photo .ops-photo-meta{padding:8px 10px;font-size:12px;line-height:1.4}
 .ops-photo .ops-photo-meta .ops-mono{font-size:11px;word-break:break-all}
+.ops-list{margin:0;padding-left:18px}
 `;
 
 export function ProspectSummary({ row }: { row: ProspectRow | null }) {
@@ -62,6 +63,19 @@ export function ProspectSummary({ row }: { row: ProspectRow | null }) {
             <KV label="ms">{row.ms === null ? none() : row.ms}</KV>
             <KV label="Pages">{row.pageCount === null ? none() : row.pageCount}</KV>
             <KV label="QA">{row.qaPassed === null ? none() : row.qaPassed ? "pass" : <span className="ops-err">fail</span>}</KV>
+            <KV label="Owner to-dos">
+              {(row.ownerTodos ?? []).length === 0 ? (
+                none()
+              ) : (
+                <ul className="ops-list">
+                  {(row.ownerTodos ?? []).map((t) => (
+                    <li key={t.field}>
+                      {t.ask} <span className="ops-mono">({t.field})</span>: waived on the preview, blocks publish
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </KV>
             <KV label="Plan state (stored)">{row.subscriptionState}</KV>
             <KV label="Preview">
               <Preview link={row.previewLink} />
