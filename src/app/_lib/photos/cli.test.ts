@@ -63,11 +63,26 @@ describe("mint", () => {
     expect(world.state.requests).toHaveLength(0);
   });
 
-  it("against the database, refuses while U2 and U7 are unmet, unless the operator says it is not for a real owner", async () => {
-    expect(await runPhotoLinkCli(["alpha-roofing"], io, deps({ backend: "postgres" }))).toBe(1);
-    expect(err.join("\n")).toContain("u2WatchedReplyTo, u7RecommendedLinkEmail");
-    expect(err.join("\n")).toContain("live transactional adapter");
+  it("against the database, refuses while the real-owner gate is shut, unless the operator says it is not for a real owner", async () => {
+    expect(await runPhotoLinkCli(["alpha-roofing"], io, deps({ backend: "postgres", realOwnerConditionsMet: () => false }))).toBe(1);
+    expect(err.join("\n")).toContain("INV-14 ruling's conditions are unmet");
+    expect(err.join("\n")).toContain("a delivered link email with a watched reply-to (U2, U7)");
+    expect(out.join("\n")).not.toContain("/u/");
     expect(world.state.requests).toHaveLength(0);
+  });
+
+  it("against the database, with U2, U7 and G1 met, a real owner's link passes the gate and is only emailed, never printed", async () => {
+    const { sender, sent } = recording();
+    const code = await runPhotoLinkCli(
+      ["alpha-roofing"],
+      io,
+      deps({ backend: "postgres", linkMail: { sender, replyTo: REPLY_TO, recipient: async () => OWNER } }),
+    );
+    expect(code).toBe(0);
+    expect(err.join("\n")).not.toContain("refused");
+    expect(world.state.requests).toHaveLength(1);
+    expect(sent).toHaveLength(1);
+    expect(out.join("\n")).not.toContain("/u/");
   });
 
   it("against the database a link is only emailed, never printed: without a sender, reply-to or address nothing is minted", async () => {
@@ -291,8 +306,8 @@ describe("the link email (U2: the watched reply-to on the send; U7: spec 9.7's r
     expect(watchedReplyTo({ NORTHLIGHT_REPLY_TO: "a@b.test, c@d.test" })).toBeNull();
   });
 
-  it("U2 and U7 stay unmet while no provider sender carries the template, so the real-owner refusal holds", () => {
-    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: true });
+  it("U2 and U7 are met on the delivered proof (issue #66), G1 stays met, so the real-owner gate is open", () => {
+    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: true, u7RecommendedLinkEmail: true, g1GalleryTakedownLedger: true });
   });
 });
 

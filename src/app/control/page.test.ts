@@ -546,8 +546,9 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     });
     // Issue #129: the card reads the owner side's own switch, so it cannot claim what owners cannot get.
     expect(FEATURE_CONDITIONS.command_service).toBe(commandServiceOn());
-    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service holds since CONTACT_INBOX_LIVE flipped (#134).
-    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true, command_service: true });
+    // PHONE_EVERY_PAGE_CONFIRMED is on since #78; command_service holds since CONTACT_INBOX_LIVE flipped (#134);
+    // photo_links holds since U2 and U7 flipped on the delivered link email (#66).
+    expect(FEATURE_CONDITIONS).toEqual({ ...NO_CONDITIONS_MET, fact_confirm: true, phone_every_page: true, command_service: true, photo_links: true });
   });
 
   it("with today's flags every waiting and unbuilt line is tagged Coming soon; the lines that ship stay included", () => {

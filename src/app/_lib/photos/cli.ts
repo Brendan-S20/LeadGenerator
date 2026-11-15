@@ -90,6 +90,8 @@ export interface PhotoLinkCliDeps {
     readonly replyTo: string | null;
     readonly recipient: (slug: string) => Promise<string | null>;
   };
+  /** The INV-14 real-owner gate. Absent, the code constants in copy.ts decide; tests inject a refusal. */
+  readonly realOwnerConditionsMet?: () => boolean;
   readonly now?: () => Date;
   readonly newId?: () => string;
   readonly random?: (size: number) => Uint8Array;
@@ -286,14 +288,14 @@ export async function runPhotoLinkCli(argv: readonly string[], io: PhotoLinkCliI
   }
 
   const notRealOwner = flags.get("--not-a-real-owner") === true;
-  if (deps.backend === "postgres" && !realOwnerConditionsMet() && !notRealOwner) {
+  if (deps.backend === "postgres" && !(deps.realOwnerConditionsMet ?? realOwnerConditionsMet)() && !notRealOwner) {
     const unmet = Object.entries(REAL_OWNER_LINK_CONDITIONS)
       .filter(([, met]) => !met)
       .map(([name]) => name)
       .join(", ");
-    io.err(`refused   a link against the database may reach a real owner, and the INV-14 ruling's conditions are unmet: ${unmet}.`);
-    io.err("          They are met only when a live transactional adapter delivers the link email (a provider key and sending domain, Brendan-side),");
-    io.err("          and a gallery photo's takedown writes its ledger row and notice (G1, issue #66).");
+    io.err(`refused   a link against the database may reach a real owner, and the INV-14 ruling's conditions are unmet${unmet ? `: ${unmet}` : ""}.`);
+    io.err("          Each holds only with its evidence on record: a delivered link email with a watched reply-to (U2, U7),");
+    io.err("          and a gallery photo's takedown writing its ledger row and notice (G1, issue #66).");
     io.err("          For a test tenant, rerun with --not-a-real-owner.");
     return 1;
   }

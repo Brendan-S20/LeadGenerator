@@ -33,30 +33,35 @@ import { LIVE_OWNER_PHOTOS_PER_TENANT, PHOTO_LINK_MAX_PHOTOS, PHOTO_LINK_TTL_DAY
  * link email is the one sent) are proven mechanically: the provider's closed
  * template union requires the reply-to on both photo emails, and the 9.7
  * text is pinned through the provider (`providers/email/photo-emails.test.ts`)
- * and through the mint (`cli.test.ts`). They stay FALSE here on purpose,
- * because they are about delivery being real: no live transactional adapter
- * exists (the email tree hands postgres mode no sender at all, and the dev
- * outbox delivers nothing). They flip only when one does, which is
- * Brendan-side: a provider key and a transactional sending domain. Until
- * then `REAL_OWNER_LINK_CONDITIONS` keeps the mint refused against the
- * database (`DATA_BACKEND=postgres`) unless the operator states, by flag,
- * that the link is not for a real owner; and even then the database path
- * mints only when the link email can be sent, never printing a link.
+ * and through the mint (`cli.test.ts`). They are also proven by delivery: SMTP
+ * is the live transactional sender, and one photo-link email, sent on
+ * Brendan's approval of 2026-11-14 to the bot test inbox for a cr-test-
+ * tenant, was really delivered with Reply-To set to the watched support inbox
+ * (`CONTACT_INBOX` in launch-flags.ts, spelled only there, issue #26) and
+ * subject "Photos for your site" (spec 9.7). Product
+ * checked the headers and posted them on issue #66:
+ * https://github.com/Brendan-S20/LeadGenerator/issues/66#issuecomment-6889057492
+ * The flip rule is in comments 6808794550 (what closes U2 and U7) and
+ * 6878389248 (Brendan's decision for the one send). So both are TRUE.
+ * The database path still mints only when the link email can be sent, with a
+ * configured sender and a well-formed watched reply-to, and never prints a
+ * link (`cli.ts`, `ops/photo-link-send.ts`).
  */
 
 /** The approved `site_photos` consent wording version, the one every new grant records. */
 export const PHOTO_CONSENT_WORDING_VERSION = 2;
 
 /**
- * The ruling's delivery conditions. Proven mechanically (see above); flipped
- * only in the commit that wires a live transactional adapter, because a
- * reply-to on an email nobody receives is not a takedown channel.
+ * The ruling's delivery conditions. Proven mechanically and by a delivered
+ * link email (see above): a reply-to on an email nobody receives is not a
+ * takedown channel, so U2 and U7 were flipped only with the delivered proof
+ * on issue #66 (comment 6889057492).
  */
 export const REAL_OWNER_LINK_CONDITIONS = {
   /** U2: the link email's reply-to is a watched inbox, on an email that is really delivered. */
-  u2WatchedReplyTo: false,
+  u2WatchedReplyTo: true,
   /** U7: the recommended link email (spec 9.7) is the one really delivered. */
-  u7RecommendedLinkEmail: false,
+  u7RecommendedLinkEmail: true,
   /**
    * G1, the compliance review of #66 (finding 1): a photo that shows only
    * through the owner's gallery (`owner_gallery_pairs`, issue #66) and is
@@ -70,8 +75,14 @@ export const REAL_OWNER_LINK_CONDITIONS = {
   g1GalleryTakedownLedger: true,
 } as const;
 
-export function realOwnerConditionsMet(): boolean {
-  return Object.values(REAL_OWNER_LINK_CONDITIONS).every(Boolean);
+export type RealOwnerLinkConditions = { readonly [K in keyof typeof REAL_OWNER_LINK_CONDITIONS]: boolean };
+
+/**
+ * True only when every condition holds. The parameter exists for tests of the
+ * gate itself; production reads the constants above.
+ */
+export function realOwnerConditionsMet(conditions: RealOwnerLinkConditions = REAL_OWNER_LINK_CONDITIONS): boolean {
+  return Object.values(conditions).every(Boolean);
 }
 
 /**
