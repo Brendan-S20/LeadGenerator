@@ -291,7 +291,13 @@ export async function readFailure(db: Db, slug: string): Promise<FailureRecord |
 }
 
 export async function writeFailure(db: Db, slug: string, failure: FailureRecord): Promise<void> {
-  const input = { error: failure.error, at: failure.at, ...(failure.qa ? { qaReport: failure.qa } : {}) };
+  const input = {
+    error: failure.error,
+    at: failure.at,
+    ...(failure.qa ? { qaReport: failure.qa } : {}),
+    ...(failure.costUsd !== undefined ? { costUsd: failure.costUsd } : {}),
+    ...(failure.ms !== undefined ? { ms: failure.ms } : {}),
+  };
   const siteId = takeBegun(db, slug);
   if (siteId) {
     try {

@@ -703,6 +703,8 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     if (failure.planJson !== undefined) record.planJson = clone(failure.planJson);
     if (failure.channel !== undefined) record.channel = failure.channel;
     if (failure.startedAt !== undefined) record.startedAt = stamp(op, failure.startedAt);
+    if (failure.costUsd !== undefined) record.costUsd = failure.costUsd;
+    if (failure.ms !== undefined) record.ms = Math.round(failure.ms);
     return siteRow(record);
   }
 

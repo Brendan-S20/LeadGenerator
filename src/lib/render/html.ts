@@ -514,7 +514,8 @@ function proofStrip(facts: BusinessFacts, proof?: ProofFeed): string {
     /* The five stars sit beside the number and are counted with it. */
     cells.push(proofCell(`${n} ${stars(proof.averageRating)}`, `${n} *****`, attribution.label));
   }
-  const licence = facts.licenses.find((l) => l.number);
+  // Never a placeholder: a licence is drawn only with a number someone can look up (CR #66 v6).
+  const licence = facts.licenses.find((l) => (l.number ?? "").trim() !== "");
   if (licence) {
     cells.push(proofCell(`#${esc(licence.number!)}`, `#${licence.number!}`, licence.kind));
   }
@@ -2866,7 +2867,8 @@ ${tailHtml.join("\n")}
 ${stickyBar(facts, industry, page, pages, direction)}
 </div>`;
 
-  const licence = facts.licenses.find((l) => l.number);
+  // Never a placeholder: a licence is drawn only with a number someone can look up (CR #66 v6).
+  const licence = facts.licenses.find((l) => (l.number ?? "").trim() !== "");
 
   /* The claim path entrance. Home page only, preview only: an interior page
      is not where the pitch belongs, and a real customer's own live site never

@@ -259,6 +259,10 @@ export interface GenerationFailure {
   readonly planJson?: Jsonb;
   readonly channel?: string;
   readonly startedAt?: string;
+  /** Model spend before the failure, stored in `gen_cost_usd`. Absent when not known. At least 0. */
+  readonly costUsd?: number;
+  /** Time spent before the failure, stored in `gen_ms` (rounded). Absent when not known. At least 0. */
+  readonly ms?: number;
 }
 
 export interface SiteRow {

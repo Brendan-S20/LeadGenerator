@@ -154,6 +154,9 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
       error: `QA gate failed: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
       at: finishedAt.toISOString(),
       qa: { findings: result.qa.findings },
+      // CR #66 v6 (d): a failed attempt's spend is recorded as a ready one's is.
+      costUsd: result.costUsd,
+      ms: result.ms,
     };
     return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: result.qa };
   }
@@ -238,6 +241,8 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
         error: `QA gate failed on the stored pages with owner photos: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
         at: finishedAt.toISOString(),
         qa: { findings },
+        costUsd: result.costUsd,
+        ms: result.ms,
       };
       return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: { passed: false, metrics: gated.qa.metrics, findings } };
     }

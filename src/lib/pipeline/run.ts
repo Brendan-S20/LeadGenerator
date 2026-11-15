@@ -16,6 +16,8 @@ import type { OwnerImage } from "@/lib/photos/stock";
 import { refuseSample } from "@/lib/schemas/sample";
 import { capSitePlan } from "@/lib/seo";
 import { planCall, writeCall } from "./model-calls";
+import { dropEmptyLicenceLines, ensureHomeContactAnchor, rewriteUnplannedLinks } from "./pre-gate";
+import { applyRewrites, NUMBER_RULE, repairTargets, requestRewrites } from "./number-repair";
 
 /**
  * The generation pipeline. docs/02-architecture.md section 4.
@@ -301,10 +303,37 @@ export function backedPlan(plan: SitePlan, facts: BusinessFacts): SitePlan {
   return pages.length > 0 ? { ...plan, pages } : plan;
 }
 
-export async function generateSite(
-  facts: BusinessFacts,
-  options: GenerateSiteOptions = {},
-): Promise<GenerationResult> {
+/** Where a thrown run's model spend rides on its error (CR #66 v6). Not enumerable, so it never prints. */
+const SPEND_KEY = "generationSpendUsd";
+
+/** The model spend a failed run had made before it threw, or undefined when the error carries none. */
+export function spendOfError(err: unknown): number | undefined {
+  const value = err && typeof err === "object" ? (err as Record<string, unknown>)[SPEND_KEY] : undefined;
+  return typeof value === "number" ? value : undefined;
+}
+
+function withSpend(err: unknown, usd: number): unknown {
+  if (err && typeof err === "object") {
+    try {
+      Object.defineProperty(err, SPEND_KEY, { value: usd, enumerable: false, configurable: true });
+    } catch {
+      // A frozen error keeps its own shape; the spend is then unknown.
+    }
+  }
+  return err;
+}
+
+export async function generateSite(facts: BusinessFacts, options: GenerateSiteOptions = {}): Promise<GenerationResult> {
+  // The running spend, so a run that throws still says what it cost (d).
+  const spent = { usd: 0 };
+  try {
+    return await runGeneration(facts, options, spent);
+  } catch (err) {
+    throw withSpend(err, spent.usd);
+  }
+}
+
+async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions, spent: { usd: number }): Promise<GenerationResult> {
   const started = Date.now();
   // SG1: a made-up business never reaches a publish run, and never spends a
   // model call trying. docs/03 INV-10, ruling 2026-09-29 (sprint kk).
@@ -316,30 +345,37 @@ export async function generateSite(
   const claimsContract: ClaimsContract = options.claimsContract ?? 1;
   if (options.channel === API_CHANNEL && claimsContract !== 2) throw new ClaimsContractError(options.channel);
   const { models } = providers();
-  let costUsd = 0;
 
   const modelPlan = await models.structured(planCall(facts, options.pack));
-  costUsd += modelPlan.costUsd;
+  spent.usd += modelPlan.costUsd;
   // The pin, applied after PLAN and before everything that reads the plan.
   // The model's theme choice is discarded, not merged; plan fit below judges
   // the pinned theme against the pack, so a pin the pack does not allow fails
   // the gate rather than being quietly swapped for one it does.
   const themed = pinned ? { ...modelPlan.value, theme: pinned.theme } : modelPlan.value;
-  const planned = { ...modelPlan, value: capSitePlan(backedPlan(themed, facts), facts, options.tier) };
+  // CR #66 v6: the home page always has a contact or cta section, so an
+  // estimate link always has a real place to land (see rewriteUnplannedLinks).
+  const planned = { ...modelPlan, value: ensureHomeContactAnchor(capSitePlan(backedPlan(themed, facts), facts, options.tier)) };
 
   // Pages share a cached prompt prefix. That caching is the difference between
   // roughly eighteen cents and sixty cents per site.
   const written: SitePage[] = [];
   for (const spec of planned.value.pages) {
     const page = await models.structured(writeCall(facts, planned.value, spec, claimsContract));
-    costUsd += page.costUsd;
+    spent.usd += page.costUsd;
     written.push(page.value);
   }
 
   // DRESS: page composition. The standard close on a page WRITE left without
   // one, and the neutral reviews heading on service pages. No model is asked;
   // the gate below judges, and the caller stores, exactly these pages.
-  const pages = composePages(written, facts, planned.value);
+  // CR #66 v6, before the gate: an internal link with no page behind it is
+  // pointed at the contact target, and a licence line with no number on
+  // record is dropped. Neither adds a fact or a page; the gate judges the
+  // result unchanged.
+  const linked = rewriteUnplannedLinks(composePages(written, facts, planned.value));
+  const licensed = dropEmptyLicenceLines(linked.pages, facts);
+  let pages: SitePage[] = licensed.pages;
 
   // DRESS: stock placement. Design data and the tenant's identity pick; no
   // model is asked anything. INV-29, ADR-0020 decision 3.
@@ -384,55 +420,97 @@ export async function generateSite(
   // only where the map the gate passed says it is. No model sees a photo.
   const offered = options.ownerPhotos ? snapshotOwnerMap(options.ownerPhotos.mapFor(planned.value.pack)) : {};
   const offeredIds = new Set(Object.values(offered).map((p) => (p as OwnerPhotoRender).mediaId));
-  let ownerPlaced: OwnerPhotoMap = {};
-  let unstable = false;
-  // QA over what will be served: every page rendered with its stock and owner
-  // photos and gated for image hosts (S2), stock placement in the markup (S5),
-  // the band's placement and media row, and the owner image rule. The caller
-  // renders again to store; the inputs that decide an image URL are the same
-  // ones passed here.
-  let rendered: { path: string; html: string }[];
-  if (offeredIds.size === 0) {
-    rendered = renderAll({});
-  } else {
-    const drawn = new Set([...mediaIdsDrawn(renderAll(offered))].filter((id) => offeredIds.has(id)));
-    ownerPlaced = drawnOnly(offered, drawn);
-    rendered = renderAll(ownerPlaced);
-    const drawnAgain = new Set([...mediaIdsDrawn(rendered)].filter((id) => offeredIds.has(id)));
-    unstable = drawnAgain.size !== drawn.size || [...drawn].some((id) => !drawnAgain.has(id));
-  }
-  const owners: OwnerImage[] = (Object.entries(ownerPlaced) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
-    source: "owner",
-    slotKind: kind,
-    slotId: options.ownerPhotos?.slotIdOf?.(photo.mediaId) ?? kind,
-    mediaId: photo.mediaId,
-    alt: photo.alt,
-  }));
-  const ownerCount = owners.length;
+  const runGate = (): { qa: QaReport; ownerPlaced: OwnerPhotoMap; ownerCount: number } => {
+    let ownerPlaced: OwnerPhotoMap = {};
+    let unstable = false;
+    // QA over what will be served: every page rendered with its stock and owner
+    // photos and gated for image hosts (S2), stock placement in the markup (S5),
+    // the band's placement and media row, and the owner image rule. The caller
+    // renders again to store; the inputs that decide an image URL are the same
+    // ones passed here.
+    let rendered: { path: string; html: string }[];
+    if (offeredIds.size === 0) {
+      rendered = renderAll({});
+    } else {
+      const drawn = new Set([...mediaIdsDrawn(renderAll(offered))].filter((id) => offeredIds.has(id)));
+      ownerPlaced = drawnOnly(offered, drawn);
+      rendered = renderAll(ownerPlaced);
+      const drawnAgain = new Set([...mediaIdsDrawn(rendered)].filter((id) => offeredIds.has(id)));
+      unstable = drawnAgain.size !== drawn.size || [...drawn].some((id) => !drawnAgain.has(id));
+    }
+    const owners: OwnerImage[] = (Object.entries(ownerPlaced) as [SlotKind, OwnerPhotoRender][]).map(([kind, photo]) => ({
+      source: "owner",
+      slotKind: kind,
+      slotId: options.ownerPhotos?.slotIdOf?.(photo.mediaId) ?? kind,
+      mediaId: photo.mediaId,
+      alt: photo.alt,
+    }));
+    const ownerCount = owners.length;
 
-  const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface, undefined, claimsContract, options.tier);
-  qa.findings.push(...checkPlanFit(planned.value));
-  qa.findings.push(...checkPlacedStock([...placement.images, ...owners], pages, facts, planned.value.pack));
-  if (unstable) {
-    qa.findings.push({
-      severity: "blocker",
-      rule: "ADR-0019 render-unstable",
-      where: "owner photos",
-      detail: "The renderer drew a different set of owner photos from the kept map than from the offered map.",
-    });
+    const qa = runQaGate(pages, facts, planned.value.pack, options.proof, surface, undefined, claimsContract, options.tier);
+    qa.findings.push(...checkPlanFit(planned.value));
+    qa.findings.push(...checkPlacedStock([...placement.images, ...owners], pages, facts, planned.value.pack));
+    if (unstable) {
+      qa.findings.push({
+        severity: "blocker",
+        rule: "ADR-0019 render-unstable",
+        where: "owner photos",
+        detail: "The renderer drew a different set of owner photos from the kept map than from the offered map.",
+      });
+    }
+    qa.findings.push(
+      ...gateRenderedSite(rendered, {
+        ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
+        stock: placement.images,
+        media: placement.media,
+        // KK7-F1: the record and pack, so the free offer's drawn terms are checked.
+        pack: planned.value.pack,
+        facts,
+        ...(ownerCount > 0 ? { ownerPhotos: ownerPlaced } : {}),
+      }),
+    );
+    qa.passed = qa.findings.every((f) => f.severity !== "blocker");
+    return { qa, ownerPlaced, ownerCount };
+  };
+
+  let { qa, ownerPlaced } = runGate();
+  for (const r of linked.rewritten) {
+    qa.findings.push({ severity: "warning", rule: "link rewritten-to-contact", where: `${r.path} action "${r.label}"`, detail: `Pointed at ${r.from}, which is not a page on this site; sent to ${r.to} before the gate.` });
   }
-  qa.findings.push(
-    ...gateRenderedSite(rendered, {
-      ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
-      stock: placement.images,
-      media: placement.media,
-      // KK7-F1: the record and pack, so the free offer's drawn terms are checked.
-      pack: planned.value.pack,
-      facts,
-      ...(ownerCount > 0 ? { ownerPhotos: ownerPlaced } : {}),
-    }),
-  );
-  qa.passed = qa.findings.every((f) => f.severity !== "blocker");
+  for (const d of licensed.dropped) {
+    qa.findings.push({ severity: "warning", rule: "licence line-dropped", where: d.path, detail: `"${d.text}" cited licenses, and no licence on record has a number, so the line was dropped before the gate.` });
+  }
+
+  // CR #66 v6 (c): one bounded repair pass. Only when every blocker is a
+  // number-not-on-record finding on a sentence it can find exactly; one model
+  // call, the gate once more, and a recorded note of what it did. Still
+  // failing, the run fails as before.
+  if (!qa.passed) {
+    const targets = repairTargets(qa.findings, pages);
+    if (targets) {
+      const flagged = targets.length;
+      let note: string;
+      try {
+        const reply = await requestRewrites(models, facts, claimsContract, targets);
+        spent.usd += reply.costUsd;
+        const applied = applyRewrites(pages, targets, reply.value);
+        const reparsed = applied.pages.map((p) => SitePage.safeParse(p));
+        if (applied.applied.length > 0 && reparsed.every((r) => r.success)) {
+          pages = reparsed.map((r) => r.data!);
+          const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped");
+          ({ qa, ownerPlaced } = runGate());
+          qa.findings.push(...carried);
+          const what = applied.applied.map((a) => `${a.where}: "${a.original}" became "${a.replacement}"`).join("; ");
+          note = `One repair pass rewrote ${applied.applied.length} of ${flagged} sentences flagged ${NUMBER_RULE}, and the gate ran again: ${qa.passed ? "passed" : "still failed"}. ${what}`;
+        } else {
+          note = `One repair pass was tried on ${flagged} sentences flagged ${NUMBER_RULE}; the reply had no usable rewrite, so nothing changed and the run fails as before.`;
+        }
+      } catch (err) {
+        note = `One repair pass was tried on ${flagged} sentences flagged ${NUMBER_RULE}; the model call failed (${err instanceof Error ? err.message.slice(0, 200) : String(err)}), so nothing changed and the run fails as before.`;
+      }
+      qa.findings.push({ severity: "warning", rule: "INV-9 number-repair", where: "pipeline", detail: note.slice(0, 2000) });
+    }
+  }
 
   return {
     ...(claimsContract === 2 ? { claimsContract: 2 as const } : {}),
@@ -441,7 +519,7 @@ export async function generateSite(
     qa,
     stock: placement.images,
     stockSkipped: placement.skipped,
-    costUsd,
+    costUsd: spent.usd,
     ms: Date.now() - started,
     ...(pinned ? { presentation: { ...pinned } } : {}),
     ...(options.ownerPhotos ? { ownerPhotos: ownerPlaced } : {}),
