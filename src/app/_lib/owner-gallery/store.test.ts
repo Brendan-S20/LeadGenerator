@@ -185,12 +185,12 @@ describe("owner gallery: a pair off the site says why in /account (compliance re
   });
 });
 
-describe("owner gallery: the real-owner gate stays where it is (#58)", () => {
-  it("does not open the photo link: U2 and U7 stay false until #58 proves a real send and a watched inbox, while G1 is met by the gallery takedown ledger (#133)", async () => {
-    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: false, u7RecommendedLinkEmail: false, g1GalleryTakedownLedger: true });
+describe("owner gallery: the real-owner gate follows the INV-14 conditions (#66)", () => {
+  it("opens the photo link: U2 and U7 are met on the delivered link email (#66), and G1 is met by the gallery takedown ledger (#133)", async () => {
+    expect(REAL_OWNER_LINK_CONDITIONS).toEqual({ u2WatchedReplyTo: true, u7RecommendedLinkEmail: true, g1GalleryTakedownLedger: true });
     const { world } = setup();
     const view = await ownerGalleryView(SLUG, GROWTH, "trades_replacement", world.tables, world.store);
     expect(view?.photoLinkOn).toBe(realOwnerConditionsMet());
-    expect(view?.photoLinkOn).toBe(false);
+    expect(view?.photoLinkOn).toBe(true);
   });
 });

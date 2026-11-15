@@ -45,7 +45,7 @@ vi.mock("@/app/_lib/ops/photo-link-send", async (original) => ({
 }));
 
 import OpsSendPhotoLinkPage from "./page";
-import { sealReceipt, type LinkReceipt, type PhotoLinkSendDeps } from "@/app/_lib/ops/photo-link-send";
+import { sealReceipt, unmetRealOwnerConditions, type LinkReceipt, type PhotoLinkSendDeps } from "@/app/_lib/ops/photo-link-send";
 import { photoWorld } from "@/app/_lib/photos/testing";
 
 const TOKEN = "e".repeat(OPS_TOKEN_MIN_LENGTH);
@@ -127,11 +127,14 @@ describe("the confirm step", () => {
     expect(shared.sends).toBe(0);
   });
 
-  it("refuses a real tenant by name while U2 and U7 are false, with no Send button", async () => {
+  it("refuses a real tenant by name while the real-owner gate is shut, with no Send button", async () => {
     shared.write = { operator: { displayName: "Dana Ops" } };
     const html = await render({ slug: "alpha-roofing" });
     expect(html).toContain("Cannot send to alpha-roofing");
-    expect(html).toContain("u2WatchedReplyTo, u7RecommendedLinkEmail");
+    expect(html).toContain("the INV-14 conditions for that are not met yet");
+    // The unmet names come from the code constants; with U2, U7 and G1 met there are none to list.
+    expect(unmetRealOwnerConditions()).toEqual([]);
+    expect(html).not.toContain("Unmet:");
     expect(html).not.toContain('value="send_link"');
   });
 });
