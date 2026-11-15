@@ -203,7 +203,10 @@ function contract2Findings(section: Section, where: string): Finding[] {
   const owned = [
     ...section.claims.map((c) => ({ field: c.sourceField, what: `Claim "${c.text}"` })),
     ...section.signals.map((sg) => ({ field: sg.sourceField, what: `Trust signal "${sg.value} ${sg.label}"` })),
-  ].filter((x) => isTemplateOwned(x.field));
+    // Judged on the key the citation names (CR #66 v6 review): INV-9 now
+    // resolves `business_facts.warranty` and `warranty.years` to `warranty`,
+    // so the template-owned check must read the same key, or it is skipped.
+  ].filter((x) => isTemplateOwned(citedKey(x.field)));
   for (const x of owned) {
     out.push({
       severity: "blocker",

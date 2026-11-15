@@ -90,6 +90,41 @@ describe("(b) licence citations: the gate checks the record the writer was given
   });
 });
 
+describe("(b) review fix: a template-owned citation in any form still raises ADR-0026 at contract 2", () => {
+  // The record has a warranty and a founding year, so INV-9 alone would pass these.
+  const facts = factsWith([TENANT_LICENCE]);
+  const withClaim = (text: string, sourceField: string) => {
+    const hero = { ...homeJson.sections[0]!, claims: [{ text, sourceField }] };
+    return SitePage.parse({ ...homeJson, sections: [hero, ...homeJson.sections.slice(1)] });
+  };
+  const templateOwned = (page: SitePage) =>
+    runQaGate([page], facts, "trades_replacement", undefined, "preview", undefined, 2).findings.filter(
+      (f) => f.rule === "ADR-0026 template-owned-source" && f.where.startsWith("/ section[0]"),
+    );
+
+  for (const [text, field] of [
+    ["Lifetime workmanship warranty on every roof", "business_facts.warranty"],
+    ["Lifetime workmanship warranty on every roof", "business_facts.warranty.years"],
+    ["Lifetime workmanship warranty on every roof", "warranty"],
+    ["Family run for decades", "business_facts.yearFounded"],
+    ["Family run for decades", "yearFounded"],
+  ] as const) {
+    it(`cites ${field}: blocks as ADR-0026 template-owned-source`, () => {
+      expect(templateOwned(withClaim(text, field))).toHaveLength(1);
+    });
+  }
+
+  it("a non-template field cited with the prefix is not template-owned", () => {
+    expect(templateOwned(withClaim("License: TEST-000000", "business_facts.licenses"))).toEqual([]);
+  });
+
+  it("contract 1 is unchanged: the template-owned check does not apply", () => {
+    const page = withClaim("Lifetime workmanship warranty on every roof", "business_facts.warranty");
+    const findings = runQaGate([page], facts, "trades_replacement", undefined, "preview", undefined, 1).findings;
+    expect(findings.some((f) => f.rule === "ADR-0026 template-owned-source")).toBe(false);
+  });
+});
+
 describe("(a) links to pages the plan never had", () => {
   const action = (href: string) => ({ label: "Get My Estimate", href, kind: "form" as const });
   const page = (path: string, kinds: string[], hrefs: string[] = []) =>
