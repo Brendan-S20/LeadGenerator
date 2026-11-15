@@ -433,6 +433,9 @@ function textFindings(text: string, where: string, banned: readonly string[]): F
  * pages. One definition, shared with DRESS, so the gate and the reviews
  * heading rule never disagree about which pages these are.
  */
+/** Opens every preview finding that waits on the owner (issue #225), so the record can say what is waived and why. */
+export const PREVIEW_TODO_PREFIX = "Preview: waived until the owner adds it; blocks publish.";
+
 export function isServicePagePath(path: string): boolean {
   return path !== "/" && !/^\/(about|contact|privacy|terms)/.test(path);
 }
@@ -1302,20 +1305,47 @@ export function runQaGate(
     // the state is unknown, and optional in a known state with none (ADR-0033).
     const state = normalizeState(facts.region);
     const stateRule = licenseRuleFor(state, industry.id);
+    //
+    // Issue #225: on a preview this is the owner's to-do list, not a refusal.
+    // A preview is built from public info first, and public info almost never
+    // carries price ranges or job photos, so a missing field is a warning that
+    // `ownerTodosFrom` (./owner-todos.ts) turns into an owner to-do. On publish
+    // it stays a blocker, unchanged. A state-rule field (a licence the state
+    // requires in advertising, ADR-0033) is a legal requirement, not owner
+    // data, and stays a blocker on every surface.
     for (const { field, why, stateRule: byState } of industry.requiredData) {
       if (byState && state && !stateRule) continue;
       if (!known.has(field)) {
+        const waived = surface === "preview" && !byState;
         findings.push({
-          severity: "blocker",
+          severity: waived ? "warning" : "blocker",
           rule: "pack missing-required-data",
           where: `business_facts.${field}`,
-          detail: `The ${industry.label} pack cannot publish without ${field}. ${why}`,
+          detail: waived
+            ? `${PREVIEW_TODO_PREFIX} The ${industry.label} pack cannot publish without ${field}. ${why}`
+            : `The ${industry.label} pack cannot publish without ${field}. ${why}`,
         });
       }
     }
 
     for (const required of industry.required) {
       if (!present.has(required)) {
+        // Issue #225: on a preview, a required section the record has no data
+        // for (gallery with no gallery, pricing with no price ranges) is left
+        // out and waived. Nothing is invented to fill it, and stock is never a
+        // gallery. A section with no backing field list (reviews, hero,
+        // process) is never waived: its absence is a writer miss.
+        const backing = SECTION_FACTS[required];
+        const unbacked = backing !== undefined && backing.length > 0 && !backing.some((f) => known.has(f));
+        if (surface === "preview" && unbacked) {
+          findings.push({
+            severity: "warning",
+            rule: "pack required-section-waived",
+            where: home.path,
+            detail: `${PREVIEW_TODO_PREFIX} The ${industry.label} pack requires a "${required}" section, and the record has no ${backing.join(" or ")} to build it from, so it is left out until the owner adds it. Nothing is invented for it.`,
+          });
+          continue;
+        }
         findings.push({
           severity: "blocker",
           rule: "pack missing-required-section",

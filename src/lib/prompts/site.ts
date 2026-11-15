@@ -1,6 +1,7 @@
 import { withoutRoutingFacts, type BusinessFacts, type ClaimsContract, type SitePlan } from "@/lib/schemas/site";
 import { maskTemplateOwned, writeMaskLine } from "@/lib/industry/fact-templates";
 import { ctaFor, pack } from "@/lib/industry/packs";
+import { isServicePagePath } from "@/lib/pipeline/qa";
 
 /**
  * Prompts are code. They are reviewed, versioned, and tested against fixtures
@@ -280,5 +281,31 @@ export function writeUser(
     `PAGE: ${spec.path} (${spec.title})`,
     `PURPOSE: ${spec.purpose}`,
     `SECTIONS, in order: ${spec.sections.join(", ")}`,
+    ...(contract2 ? writePageRules(spec, industry.words) : []),
   ].join("\n\n");
+}
+
+/**
+ * Issue #225: the page rules the QA gate enforces, stated to WRITE so the page
+ * meets them on the first try. The run that prompted this lost two service
+ * pages to "no honest question" and wrote a 195 word home page against a 275
+ * floor. Prompt text only: the page schema gains no field (its structured
+ * output form is already over Anthropic's optional-parameter limit). Contract 2
+ * only, the API channel, so every recorded contract 1 prompt is unchanged.
+ */
+export function writePageRules(spec: SitePlan["pages"][number], words: { min: number; target: number; max: number }): string[] {
+  const rules = [`WRITE EVERY SECTION IN SECTIONS, in that order, each with its "kind" set to the listed name. Leave none out.`];
+  if (spec.path === "/") {
+    rules.push(
+      `HOME PAGE LENGTH: the whole page, every heading, line and item counted, is ${words.min} to ${words.max} words. Under ${words.min} fails. Aim for ${words.target}.`,
+    );
+  } else if (isServicePagePath(spec.path)) {
+    const faq = spec.sections.includes("faq")
+      ? ` The "faq" section has at least three real customer questions as its items, and at least one of them has "honest": true: a question whose honest answer could send the reader elsewhere, such as how many estimates to get, or when a repair is the better call than a replacement. Answer it honestly.`
+      : "";
+    rules.push(
+      `SERVICE PAGE RULES: the first section carries a "takeaways" list of two to five short lines that answer this page for a reader who will not scroll.${faq}`,
+    );
+  }
+  return rules;
 }
