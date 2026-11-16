@@ -15,6 +15,7 @@ import {
   createProspectFromIntake,
   defaultIntakeProspectDeps,
   mintOpsPreviewLink,
+  setProspectPack,
   type IntakeProspectDeps,
 } from "./intake-prospect";
 import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-email";
@@ -33,6 +34,9 @@ import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-em
  *   send_preview_email  sends that link to the address on the matching /start
  *                       request, from the support inbox, only on this click.
  *                       Refused while `PREVIEW_LINK_EMAIL_APPROVED` is false.
+ *   set_pack            records the industry pack on a prospect whose
+ *                       `tenants.vertical` is null (issue #221). Only one of
+ *                       our pack ids; a recorded vertical is never changed.
  *
  * The route's first statement is `requireWriteOperator()`; this checks the
  * origin and the per-session CSRF token before reading a field, and every
@@ -40,7 +44,7 @@ import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-em
  * id, never a link, a token or an address.
  */
 
-export const INTAKE_WRITE_ACTIONS = ["create_prospect", "preview_link", "send_preview_email"] as const;
+export const INTAKE_WRITE_ACTIONS = ["create_prospect", "preview_link", "send_preview_email", "set_pack"] as const;
 export type IntakeWriteAction = (typeof INTAKE_WRITE_ACTIONS)[number];
 
 export interface IntakeWriteDeps {
@@ -102,12 +106,21 @@ export async function applyIntakeWrite(req: NextRequest, gate: ResolvedOpsSessio
     const audited =
       outcome.kind === "created"
         ? await recordOpsAudit({ operatorId: gate.operator.id, action: "intake.create_prospect", target: outcome.slug, detail: { request: intakeId, pack: outcome.pack } })
-        : true;
+        : outcome.packRecorded
+          ? await recordOpsAudit({ operatorId: gate.operator.id, action: "prospect.set_pack", target: outcome.slug, detail: { pack: outcome.pack, from: null, via: "create_prospect", request: intakeId } })
+          : true;
     return seeOther(req, withAuditFlag(`/ops/prospects/${outcome.slug}?intake=${outcome.kind}`, audited));
   }
 
   const slug = String(form.get("slug") ?? "");
   if (!PreviewSlug.safeParse(slug).success) return intakeWriteRefusal();
+
+  if (action === "set_pack") {
+    const set = await setProspectPack(slug, String(form.get("pack") ?? ""), deps.prospect);
+    if (set.kind === "refused") return seeOther(req, `/ops/prospects/${slug}?pack=${set.reason}`);
+    const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "prospect.set_pack", target: slug, detail: { pack: set.pack, from: null, via: "ops" } });
+    return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?pack=set`, audited));
+  }
 
   if (action === "preview_link") {
     const minted = await mintOpsPreviewLink(slug, deps.link);

@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
-import { tradePack } from "@/app/_lib/intake/schema";
+import { packForTrade } from "@/app/_lib/intake/schema";
 import type { StoredIntake } from "@/app/_lib/intake/store";
-import { loadProspect, saveProspect, type ProspectRecord } from "@/app/_lib/sites/store";
+import type { PackId } from "@/lib/industry/packs";
+import { isPackId } from "@/app/_lib/photos/link";
+import { loadProspect, loadProspectVertical, saveProspect, saveProspectVertical, type ProspectRecord } from "@/app/_lib/sites/store";
 import { previewLinkDeps, type PreviewLinkDeps } from "@/app/_lib/media/preview-link-cli";
 import { PreviewSlug } from "@/app/_lib/preview-token";
 import { intakeReaderFor, type TradeIntakeReader } from "./intake";
@@ -24,23 +26,42 @@ import { intakeReaderFor, type TradeIntakeReader } from "./intake";
  * The record carries an empty proof feed: the requester supplied no reviews,
  * so a reviews section can only fail the QA gate on its own content, never
  * on a missing feed (INV-22).
+ *
+ * Issue #221: the record also carries the industry pack, `tenants.vertical`,
+ * from the request's trade through the one trade-to-pack map
+ * (`packForTrade`, `INTAKE_TRADES`). A trade that maps to no pack refuses
+ * with `no_pack` and writes nothing: a tenant without a pack cannot get a
+ * photo link, and the operator is told why rather than finding out later. A
+ * second click on a request whose prospect has no pack yet records it.
  */
 
 export interface IntakeProspectDeps {
   readonly reader: TradeIntakeReader;
   readonly load: (slug: string) => Promise<ProspectRecord | null>;
   readonly save: (record: ProspectRecord) => Promise<void>;
+  /** The recorded pack (`tenants.vertical`), or null. */
+  readonly vertical: (slug: string) => Promise<string | null>;
+  /** Records the pack on an existing prospect and nothing else. */
+  readonly setVertical: (slug: string, pack: PackId) => Promise<void>;
   readonly newId: () => string;
 }
 
 export function defaultIntakeProspectDeps(): IntakeProspectDeps {
-  return { reader: intakeReaderFor(), load: (slug) => loadProspect(slug), save: (record) => saveProspect(record), newId: randomUUID };
+  return {
+    reader: intakeReaderFor(),
+    load: (slug) => loadProspect(slug),
+    save: (record) => saveProspect(record),
+    vertical: (slug) => loadProspectVertical(slug),
+    setVertical: (slug, pack) => saveProspectVertical(slug, pack),
+    newId: randomUUID,
+  };
 }
 
 export type CreateProspectOutcome =
   | { readonly kind: "created"; readonly slug: string; readonly pack: string }
-  | { readonly kind: "existing"; readonly slug: string; readonly pack: string }
-  | { readonly kind: "refused"; readonly reason: "no_request" | "unreadable" | "no_slug" };
+  /** `packRecorded`: this click wrote the pack onto a prospect that had none (issue #221). */
+  | { readonly kind: "existing"; readonly slug: string; readonly pack: string; readonly packRecorded: boolean }
+  | { readonly kind: "refused"; readonly reason: "no_request" | "unreadable" | "no_slug" | "no_pack" };
 
 function formatPhone(digits: string): string {
   return /^\d{10}$/.test(digits) ? `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` : digits;
@@ -102,15 +123,42 @@ export async function createProspectFromIntake(intakeId: string, deps: IntakePro
   const row = await findIntake(intakeId, deps.reader);
   if (!row) return { kind: "refused", reason: "no_request" };
   if (row.error) return { kind: "refused", reason: "unreadable" };
-  const pack = tradePack(row.trade);
+  // Issue #221: no pack, no prospect. Checked before any slug is tried, so nothing is written.
+  const pack = packForTrade(row.trade);
+  if (pack === null) return { kind: "refused", reason: "no_pack" };
   for (const slug of slugCandidates(row.businessName, row.city)) {
     const existing = await deps.load(slug);
-    if (existing && sameBusiness(existing, row)) return { kind: "existing", slug, pack };
+    if (existing && sameBusiness(existing, row)) {
+      // Made before #221 with no pack: this click records it. A pack already recorded is never changed here.
+      const recorded = await deps.vertical(slug);
+      if (recorded !== null) return { kind: "existing", slug, pack: recorded, packRecorded: false };
+      await deps.setVertical(slug, pack);
+      return { kind: "existing", slug, pack, packRecorded: true };
+    }
     if (existing) continue;
-    await deps.save({ slug, facts: factsFromIntake(row, deps.newId()), proof: ProofFeed.parse({ reviews: [] }) });
+    await deps.save({ slug, facts: factsFromIntake(row, deps.newId()), proof: ProofFeed.parse({ reviews: [] }), vertical: pack });
     return { kind: "created", slug, pack };
   }
   return { kind: "refused", reason: "no_slug" };
+}
+
+export type SetPackOutcome =
+  | { readonly kind: "set"; readonly slug: string; readonly pack: PackId }
+  | { readonly kind: "refused"; readonly reason: "invalid_pack" | "no_prospect" | "already_set" };
+
+/**
+ * Issue #221: an operator records the pack on an existing prospect whose
+ * `tenants.vertical` is null. Only one of our pack ids is accepted, checked
+ * before anything is read. A recorded vertical, valid or not, is never
+ * overwritten from here: changing a pack re-pins generation and is a larger
+ * decision than filling a gap. The route gates the operator and audits.
+ */
+export async function setProspectPack(slug: string, packInput: string, deps: IntakeProspectDeps = defaultIntakeProspectDeps()): Promise<SetPackOutcome> {
+  if (!isPackId(packInput)) return { kind: "refused", reason: "invalid_pack" };
+  if ((await deps.load(slug)) === null) return { kind: "refused", reason: "no_prospect" };
+  if ((await deps.vertical(slug)) !== null) return { kind: "refused", reason: "already_set" };
+  await deps.setVertical(slug, packInput);
+  return { kind: "set", slug, pack: packInput };
 }
 
 export type PreviewLinkOutcome = { readonly kind: "link"; readonly url: string } | { readonly kind: "refused"; readonly reason: "no_prospect" | "no_secret" };

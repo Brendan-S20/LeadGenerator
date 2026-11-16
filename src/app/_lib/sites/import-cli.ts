@@ -1,5 +1,5 @@
 import type { Db } from "@/lib/providers/db/types";
-import type { PackId } from "@/lib/industry/packs";
+import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { licensedTitlesInNameUnsupported } from "@/lib/industry/offers";
 import { opsAccounts, type OpsAccounts } from "@/app/_lib/ops/accounts-db";
 import * as files from "./files";
@@ -164,9 +164,15 @@ export async function runImportCli(argv: readonly string[], io: ImportIo, deps: 
       areaNote = `  practice area ${area}, verified against ${source}, by ${audited.operator}`;
     }
     if (area !== undefined) await warnAreaOffPack(slug, db, deps, io);
+    // Issue #221: the pack rides along from the record (`vertical.json`, else a recorded `plan.json`).
+    // A facts file names no trade, so a missing pack is not refused here, but it is never silent.
+    const recordedPack = record.vertical ?? files.loadProspectVertical(slug, deps.roots);
+    const pack = recordedPack !== null && isPackId(recordedPack) ? recordedPack : undefined;
     try {
-      const existed = (await db.tenants.getBySlug(slug)) !== null;
-      await postgres.saveProspect(db, record);
+      const existing = await db.tenants.getBySlug(slug);
+      const existed = existing !== null;
+      if (!pack && !existing?.vertical) warnNoPack(io, slug);
+      await postgres.saveProspect(db, pack ? { ...record, vertical: pack } : record);
       io.out(`${existed ? "updated " : "imported"}        ${slug}${areaNote}`);
     } catch (err) {
       io.out(`failed          ${slug}  ${nameOf(err)}`);
@@ -224,11 +230,21 @@ async function warnAreaOffPack(slug: string, db: Db, deps: ImportDeps, io: Impor
   io.err("  The area routes only professional_b2b sales; the owner will still see it on the confirm step and be asked to confirm it.");
 }
 
+/** Issue #221: a tenant with no pack is refused a photo link (`no_pack`). */
+function warnNoPack(io: ImportIo, slug: string): void {
+  io.err(`WARNING: ${slug} records no industry pack (no vertical.json or plan.json).`);
+  io.err("  A photo link will be refused (no_pack) until an operator sets the pack on its /ops page.");
+}
+
 /** Loud on purpose: the cutover's preview detour was this, silently. */
 function warnNoProof(io: ImportIo, slug: string): void {
   io.err(`WARNING: ${slug} has no proof.json.`);
   io.err("  Any reviews section on this prospect's site will fail the QA gate under INV-22");
   io.err("  (reviews-no-proof-feed), and the preview will serve 503 until an operator clears the failure.");
+}
+
+function isPackId(value: string): value is PackId {
+  return (PACK_IDS as readonly string[]).includes(value);
 }
 
 /** Name and kind only: a message could quote a fact value. */

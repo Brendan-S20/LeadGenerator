@@ -45,10 +45,21 @@ export type IntakeTradeId = (typeof INTAKE_TRADES)[number]["id"];
 
 const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTradeId[]];
 
+/**
+ * The industry pack for a trade id, or null when the trade is not one we
+ * build for. The one trade-to-pack map (issue #221): the intake form, the
+ * prospect writer (`tenants.vertical`), the directory and the backfill
+ * migration's mirror all read `INTAKE_TRADES`, never a copy of it.
+ */
+export function packForTrade(trade: string | null | undefined): PackId | null {
+  if (typeof trade !== "string") return null;
+  return INTAKE_TRADES.find((t) => t.id === trade)?.pack ?? null;
+}
+
 export function tradePack(trade: IntakeTradeId): PackId {
-  const found = INTAKE_TRADES.find((t) => t.id === trade);
+  const found = packForTrade(trade);
   if (!found) throw new Error(`unknown trade ${trade}`);
-  return found.pack;
+  return found;
 }
 
 export function tradeLabel(trade: string): string {

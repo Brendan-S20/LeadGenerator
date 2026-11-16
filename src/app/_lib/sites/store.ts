@@ -38,6 +38,8 @@ import * as postgres from "./postgres";
  *     disk here. INV-21, INV-22.
  *   - `meta.json`, optional: `{ "seed": "..." }`, the ADR-0010 seed override.
  *   - `plan.json`, optional: a recorded `SitePlan`, read only for its pack id.
+ *   - `vertical.json`, optional: `{ "pack": "<pack id>" }`, the files
+ *     backend's `tenants.vertical` (issue #221).
  * A slug with no `facts.json` is not a record: `loadProspect` returns `null`
  * and the caller renders the same 404 an unshared slug gets.
  *
@@ -93,8 +95,10 @@ export interface ProspectRecord {
   seed?: string;
   /**
    * The industry pack the tenant record names (`tenants.vertical`), when it is
-   * one of ours. Generation pins PLAN to it. Absent on the files backend and
-   * for a tenant with no vertical, where the model picks, as before.
+   * one of ours. Generation pins PLAN to it. Absent for a tenant with no
+   * vertical, where the model picks, as before.
+   * `saveProspect` writes it when set and leaves a recorded one alone when
+   * absent (issue #221); the files backend holds it in `vertical.json`.
    */
   vertical?: PackId;
 }
@@ -235,6 +239,17 @@ export async function listProspectSlugs(roots: StoreRoots = defaultRoots()): Pro
 /** The recorded industry pack id for a prospect, or null when none is recorded. */
 export async function loadProspectVertical(slug: string, roots: StoreRoots = defaultRoots()): Promise<string | null> {
   return BACKEND === "files" ? files.loadProspectVertical(slug, roots) : postgres.loadProspectVertical(storeDb(), slug);
+}
+
+/**
+ * Records the industry pack on an existing prospect and touches nothing else
+ * (issue #221): `tenants.vertical` (postgres) or `vertical.json` (files). The
+ * caller checks the pack id and who may set it; this only writes.
+ */
+export async function saveProspectVertical(slug: string, pack: PackId, roots: StoreRoots = defaultRoots()): Promise<void> {
+  refuseSampleTenant(slug, "tenant_store");
+  if (BACKEND === "files") files.saveProspectVertical(slug, pack, roots);
+  else await postgres.saveProspectVertical(storeDb(), slug, pack);
 }
 
 export async function readStoredSite(slug: string, roots: StoreRoots = defaultRoots()): Promise<StoredSite | null> {

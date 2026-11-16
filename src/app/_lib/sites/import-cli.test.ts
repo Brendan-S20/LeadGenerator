@@ -32,12 +32,15 @@ afterEach(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-function seed(slug: string, opts: { proof?: boolean; seed?: string } = {}): void {
+/** `pack`: the record's `vertical.json` (issue #221); null writes none. */
+function seed(slug: string, opts: { proof?: boolean; seed?: string; pack?: string | null } = {}): void {
   const pdir = join(roots.prospectsRoot, slug);
   mkdirSync(pdir, { recursive: true });
   copyFileSync(join(FIXTURE, "facts.json"), join(pdir, "facts.json"));
   if (opts.proof) copyFileSync(join(FIXTURE, "proof.json"), join(pdir, "proof.json"));
   if (opts.seed) writeFileSync(join(pdir, "meta.json"), JSON.stringify({ seed: opts.seed }));
+  const pack = opts.pack === undefined ? "trades_replacement" : opts.pack;
+  if (pack !== null) writeFileSync(join(pdir, "vertical.json"), JSON.stringify({ pack }));
 }
 
 const run = (argv: string[]) => runImportCli(argv, { out: (l) => out.push(l), err: (l) => err.push(l) }, { db: () => db, roots });
@@ -115,6 +118,29 @@ describe("scripts/import-prospect.ts: a record with no proof.json (INV-22)", () 
     expect(await run(["--no-proof", "op-proofed1"])).toBe(0);
     expect(out).toEqual(["imported        op-proofed1", "updated         op-proofed1"]);
     expect(err).toEqual([]);
+  });
+
+  it("issue #221: carries the record's pack into tenants.vertical", async () => {
+    seed("op-pack", { proof: true, pack: "trades_emergency" });
+    expect(await run(["op-pack"])).toBe(0);
+    expect((await db.tenants.getBySlug("op-pack"))?.vertical).toBe("trades_emergency");
+    expect(err).toEqual([]);
+  });
+
+  it("issue #221: a record with no pack still imports, with a loud warning, and the vertical stays null", async () => {
+    seed("op-nopack", { proof: true, pack: null });
+    expect(await run(["op-nopack"])).toBe(0);
+    expect(out).toEqual(["imported        op-nopack"]);
+    expect(err[0]).toBe("WARNING: op-nopack records no industry pack (no vertical.json or plan.json).");
+    expect(err[1]).toContain("photo link will be refused (no_pack)");
+    expect((await db.tenants.getBySlug("op-nopack"))?.vertical).toBeNull();
+  });
+
+  it("issue #221: a pack that is not one of ours is not written", async () => {
+    seed("op-badpack", { proof: true, pack: "roofing" });
+    expect(await run(["op-badpack"])).toBe(0);
+    expect((await db.tenants.getBySlug("op-badpack"))?.vertical).toBeNull();
+    expect(err.join("\n")).toContain("records no industry pack");
   });
 
   it("refuses only the proofless slug in a mixed run and imports the rest", async () => {

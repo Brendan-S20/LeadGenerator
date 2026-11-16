@@ -97,6 +97,8 @@ describe("import-prospect", () => {
     const facts = JSON.parse(readFileSync(join(FIXTURE, "facts.json"), "utf8")) as Record<string, unknown>;
     writeFileSync(join(pdir, "facts.json"), JSON.stringify({ ...facts, ...(area ? { practiceArea: area } : {}), ...extra }));
     copyFileSync(join(FIXTURE, "proof.json"), join(pdir, "proof.json"));
+    // Issue #221: a recorded pack, so the import's no-pack warning stays out of these assertions.
+    writeFileSync(join(pdir, "vertical.json"), JSON.stringify({ pack: "trades_replacement" }));
   }
 
   beforeEach(() => {
