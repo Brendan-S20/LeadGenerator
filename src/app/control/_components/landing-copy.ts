@@ -120,7 +120,7 @@ export function interestAfterSubmit(billingLive: boolean): string {
  * businesses anywhere in the US. It names the reader, not us. The headline
  * below does not say it again.
  */
-export const HERO_EYEBROW = "For contractors and local shops across the US";
+export const HERO_EYEBROW = "For contractors and repair shops across the US";
 
 /**
  * The hero headline. It replaced K3-H2's "See your finished website before you
@@ -379,17 +379,18 @@ export const WHO_LEAD_V5 = "Each kind of business has its own must-haves.";
  * 13.2 rows, in the order of `WHO_PACKS` in ./landing.tsx, the pack each
  * names. The second line of each is a
  * `requiredData` or required-section blocker in `runQaGate` (the ruling's
- * "Changed" notes say which words it had to lose). Bookkeeping ships because
- * the hold covers law only; PB1 (claim and checkout refuse law, insurance and
- * financial advice before `BILLING_LIVE_ENABLED`) is platform's.
+ * "Changed" notes say which words it had to lose). Issue #218: every trade a
+ * row names is one `/start` accepts (`INTAKE_TRADES`), and `../page.test.ts`
+ * holds them a subset of it. Concrete, collision, the showroom row and the
+ * bookkeeping row came off because `/start` offers none of them.
  */
 export const WHO_ROWS = [
   { kinds: "Plumbing, drains, emergency heating and cooling, locksmiths.", site: "The site has a section on when you answer calls. We don't build it without that." },
-  { kinds: "Roofing, siding, windows, concrete, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license where your state requires one." },
-  { kinds: "Auto repair, collision, marine service.", site: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." },
-  { kinds: "Flooring, furniture, kitchen and bath, lighting.", site: "The site shows your hours and the brands you carry." },
-  { kinds: "Bookkeeping.", site: "The site names who does the work and posts your fees." },
-] as const;
+  { kinds: "Roofing, siding, windows, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license where your state requires one." },
+  { kinds: "Auto repair, marine service.", site: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." }] as const;
+
+/** Issue #218: under the rows, for a trade `/start` does not offer yet, then the inbox as a link. Renders only while the inbox does (KK10-C1). */
+export const WHO_OTHER_LEAD = "Other trades: email";
 
 /**
  * 13.3, the five designs, and 13.5 rows 2 and 3 are retired (sprint ll1,
@@ -403,7 +404,7 @@ export const LISTING_HEADING = "Your Google listing and your website are two dif
 export const LISTING_PROFILE = { label: "Your Google Business Profile.", noWork: "No plan includes work on your profile today." } as const;
 export const LISTING_SITE = { label: "Your website.", build: "We build the site and host it." } as const;
 
-/** 13.5. Row 1 refused (INV-16). Rows 2 and 3 retired with 13.3 (ll1). Row 5 is off while the bookkeeping row ships. */
+/** 13.5. Row 1 refused (INV-16). Rows 2 and 3 retired with 13.3 (ll1). Row 5 stays off: it shipped off with the bookkeeping row, and turning it on is its own review. */
 export const CHECKED_HEADING = "Checked before you see it";
 /** Row 4, C2: off in any commit that adds an outside load. */
 export const CHECKED_OFFHOST = "Files your site loads from another company's server.";

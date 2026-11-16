@@ -7,6 +7,7 @@ import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TIER_PAGE_CAPS, TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
+import { INTAKE_TRADES } from "@/app/_lib/intake/schema";
 import {
   DISCLOSURE_GBP,
   DOMAIN_IF_WE_REGISTER,
@@ -1435,6 +1436,7 @@ const LABELS = new Set<string>([
 const K4_LINES: string[] = [
   COPY.WHO_HEADING,
   ...COPY.WHO_ROWS.flatMap((r) => [r.kinds, r.site]),
+  COPY.WHO_OTHER_LEAD,
   COPY.LISTING_HEADING,
   COPY.LISTING_PROFILE.label,
   COPY.LISTING_PROFILE.noWork,
@@ -1870,7 +1872,8 @@ describe("kk3: the page, section by section", () => {
     const html = await landing();
     const at = (s: string) => html.indexOf(s);
     // K3-H1 as amended 2026-10-17 (issue #35): nationwide, and nowhere a Michigan or Metro Detroit line.
-    expect(HERO_EYEBROW).toBe("For contractors and local shops across the US");
+    // Amended 2026-11-16 (issue #218): the only shops /start accepts are auto repair and marine service.
+    expect(HERO_EYEBROW).toBe("For contractors and repair shops across the US");
     expect(html).not.toMatch(/Metro Detroit/);
     expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
     expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
@@ -2265,6 +2268,37 @@ describe("kk5 S1: CSS generated content in the landing and chrome sheets is empt
   });
 });
 
+/** Issue #218: the 13.2 row headings as rendered, in order. */
+function whoKinds(html: string): string[] {
+  return [...html.matchAll(/<p class="who-kinds">([^<]+)<\/p>/g)].map((m) => m[1] as string);
+}
+
+/** One row heading as the trades it names: "Auto repair, marine service." to ["auto repair", "marine service"]. */
+function whoTerms(kinds: string): string[] {
+  return kinds
+    .replace(/\.$/, "")
+    .split(/,\s*/)
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+/**
+ * The /start trade a row term names, or null. Read from `INTAKE_TRADES`, the
+ * select's own source, never a copy: a term matches a trade's id, its label,
+ * or its label without the parenthetical, allowing a plural and the
+ * emergency row's "emergency" qualifier.
+ */
+function intakeTradeFor(term: string): string | null {
+  const forms = new Set([term, term.replace(/^emergency /, "")]);
+  for (const f of [...forms]) if (f.endsWith("s")) forms.add(f.slice(0, -1));
+  for (const t of INTAKE_TRADES) {
+    const label = t.label.toLowerCase();
+    const names = [t.id.replace(/_/g, " "), label, label.replace(/\s*\([^)]*\)\s*$/, "")];
+    if (names.some((n) => forms.has(n))) return t.id;
+  }
+  return null;
+}
+
 /**
  * docs/03 "Ruling 2026-09-29 (sprint kk4)": section 13. Every line is a kk4
  * pin; the counts are computed; the measured rows print only from a complete
@@ -2335,11 +2369,43 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(html.slice(html.indexOf('id="ask-anyone"'), html.indexOf('id="questions"'))).not.toContain("tier-ladder");
   });
 
-  it("13.2 carries bookkeeping, so row 5 stays off", async () => {
+  it("13.5 row 5 stays off: it shipped off with the bookkeeping row, and turning it on is its own review (issue #218)", async () => {
     const html = text(await landing());
-    expect(html).toContain("Bookkeeping.");
     expect(html).not.toContain("Grade 7");
     expect(html).not.toContain("The reading level we write your home page to");
+  });
+
+  it("issue #218: every trade the rendered 13.2 rows name is one /start accepts, read from INTAKE_TRADES", async () => {
+    for (const html of [await landing(), await landing("1"), view(ALL_ON)]) {
+      const rows = whoKinds(html);
+      expect(rows).toEqual(COPY.WHO_ROWS.map((r) => r.kinds));
+      for (const kinds of rows) {
+        const terms = whoTerms(kinds);
+        expect(terms.length, kinds).toBeGreaterThan(0);
+        for (const term of terms) expect(intakeTradeFor(term), `${kinds}: "${term}" has no /start option`).not.toBeNull();
+      }
+    }
+  });
+
+  it("issue #218: the retired trades are gone from the band and the hero, and the check bites on each", async () => {
+    const html = await landing();
+    const band = text(html.slice(html.indexOf('id="who-we-build-for"'), html.indexOf("</section>", html.indexOf('id="who-we-build-for"'))));
+    for (const gone of ["concrete", "collision", "Flooring", "furniture", "kitchen and bath", "lighting", "Bookkeeping", "brands you carry", "posts your fees"]) {
+      expect(band, gone).not.toContain(gone);
+    }
+    expect(text(html)).not.toMatch(/local shops/);
+    // The retired rows each name a trade /start cannot take, so the check above would fail on them.
+    for (const retired of ["Roofing, siding, windows, concrete, remodeling.", "Auto repair, collision, marine service.", "Flooring, furniture, kitchen and bath, lighting.", "Bookkeeping."]) {
+      expect(whoTerms(retired).some((t) => intakeTradeFor(t) === null), retired).toBe(true);
+    }
+  });
+
+  it("issue #218: the other-trades line names the inbox only while the inbox renders (KK10-C1)", () => {
+    const on = view({ inbox: CONTACT_INBOX });
+    expect(on).toContain(`<p class="who-other">${COPY.WHO_OTHER_LEAD} <a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+    const off = view({ inbox: null });
+    expect(off).not.toContain('class="who-other"');
+    expect(off).not.toContain(COPY.WHO_OTHER_LEAD);
   });
 
   it("the refused lines never render: row 1, the traceable-claim line, accounting and insurance", async () => {
@@ -2536,7 +2602,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     // Served today: the flag is on (#134), so the inbox block is the footer's, beside the operator contact (issue #26).
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-      expect(html.split(CONTACT_INBOX).length - 1).toBe(4);
+      // The footer's inbox pair, the operator contact pair (issue #26) and the 13.2 other-trades pair (issue #218).
+      expect(html.split(CONTACT_INBOX).length - 1).toBe(6);
       expect(kk10Violations(html, BASE)).toEqual([]);
     }
     // Off, by injection: no inbox block on any branch, and the address renders once, as the operator contact.
@@ -2550,8 +2617,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
       }
     }
     const on = view({ inbox: CONTACT_INBOX });
-    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26).
-    expect(on.split(CONTACT_INBOX).length - 1).toBe(4);
+    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26) and in 13.2 (issue #218).
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(6);
     expect(kk10Violations(on, { ...BASE, inbox: CONTACT_INBOX })).toEqual([]);
   });
 
@@ -2968,10 +3035,10 @@ describe("mm1 ruling: landing v6", () => {
     for (const html of [await landing(), await landing("1"), ...V6_BRANCHES.map((b) => view(b))]) {
       expect(drawViolations(html)).toEqual([]);
     }
-    // There are drawings to check: band 5's phone, the five pack icons and
-    // fragments, a drawing per step and per card, and band 10's three icons.
+    // There are drawings to check: band 5's phone, the three pack icons and
+    // fragments (issue #218), a drawing per step and per card, and band 10's three icons.
     // The photo card counts here, so the count is taken with photo links on.
-    expect((view({ photoLinks: true }).match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 10 + 5 + 3 + 3);
+    expect((view({ photoLinks: true }).match(DRAW_OPEN) ?? []).length).toBeGreaterThanOrEqual(1 + 6 + 5 + 3 + 3);
     expect((view({ photoLinks: true }).match(DRAW_OPEN) ?? []).length - (view({ photoLinks: false }).match(DRAW_OPEN) ?? []).length).toBe(1);
     // With the gates on: band 5's form, band 9's five tiles, band 10's fourth icon.
     const gated = view({ leadsReachOwner: true, leadCaptureLive: true, termsPage: true });
