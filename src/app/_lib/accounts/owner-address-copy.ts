@@ -37,7 +37,7 @@ export const OWNER_ADDRESS_ON_RECORD_LABEL = "City, state and ZIP on record";
  */
 export const OWNER_ADDRESS_ATTEST_LINE = "By saving, you confirm this is your business street address as it appears on your license.";
 
-export const OWNER_ADDRESS_BUTTON = "Save Address";
+export const OWNER_ADDRESS_BUTTON = "Save address";
 
 /** After a save (`?address=saved`). */
 export const OWNER_ADDRESS_SAVED_LINE =
@@ -50,7 +50,7 @@ export const OWNER_ADDRESS_ERROR_LINES = {
   street_invalid: "Enter the number and street where your business is.",
   street_too_long: "That street address is too long. Enter just the number and street.",
   city_missing: "Enter your city.",
-  zip_invalid: "Enter your 5 digit ZIP code.",
+  zip_invalid: "Enter your 5-digit ZIP code.",
   address_unavailable: "We could not save your address right now. Nothing changed. Try again later.",
 } as const;
 
