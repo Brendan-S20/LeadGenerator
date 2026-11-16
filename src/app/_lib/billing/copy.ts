@@ -68,6 +68,13 @@ export const LADDER_LINE = {
  */
 export const FOUNDATION_PHOTO_SENTENCE = "We send you a link so you can add photos from your phone.";
 
+/**
+ * Issue #66 (Brendan, 2026-11-16, via Helm): the before and after pair is back
+ * on the Foundation card, so through "Everything in Foundation" it is on every
+ * plan. The pricing FAQ must never list it as unbuilt or left out.
+ */
+export const FOUNDATION_PAIR_ITEM = "One before and after pair from your own job photos";
+
 export interface TierSummary {
   /** What a buyer of this tier has the day he pays (PS1). */
   readonly ship: string;
@@ -200,6 +207,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "Hosting and SSL", key: true },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
+      // Issue #66 (Brendan, 2026-11-16): back on the card. The operator's promote places one owner pair, but
+      // only packs whose photo slots ask for a before and after (trades_replacement today, slots.ts) can fill it.
+      // Compliance review of this change: BLOCK under PS1 for the other packs until Brendan rules (see the PR).
+      // It rides `photo_links`, since a real owner's photos arrive only through the photo link.
+      { text: FOUNDATION_PAIR_ITEM, key: true, liveWhen: "photo_links" },
       { text: "One change a quarter, done by us within 5 business days", key: true },
       // The domain clause left with the private link: there is no domain to own until `domain_flow`.
       { text: "Month to month, no setup fee" },
@@ -210,9 +222,9 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "More pages and more changes each month.",
     leadIn: "Everything in Foundation, plus",
     features: [
-      // Issue #129: Growth is for sale, so the card lists only what is included today. The before and after
-      // gallery (#66, waits on `photo_links`), request texts, instant quote replies, review request emails (#65),
+      // Issue #129: Growth is for sale, so the card lists only what is included today. Request texts, instant quote replies, review request emails (#65),
       // the offer banner and Google Business Profile work came off the card and the table until each ships.
+      // Issue #66: the gallery is built and `photo_links` holds; its pair reaches Growth through "Everything in Foundation".
       { text: pageCapFeature("growth"), key: true },
       { text: "Two changes a month within 3 business days", key: true },
     ],
@@ -520,6 +532,7 @@ export const PRICING_PAGE = {
       // COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE are both on (#134), so they are no longer listed as unbuilt.
       // Whether they return to the Command card is Brendan's call (the #129 test keeps them off it).
       // Issue #66: the before and after gallery is built (Growth and Command, drawn at serve), so it is no longer listed.
+      // Issue #66 (Brendan, 2026-11-16): one pair is on every plan (FOUNDATION_PAIR_ITEM), so no answer may call it unbuilt.
       q: "What are you still building?",
       a: "Google Business Profile updates, review request emails, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
     },
@@ -551,7 +564,9 @@ export const PRICING_PAGE = {
         { label: "Hosting and SSL", cells: all },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        // Issue #129: the gallery (#66, waits on `photo_links`) and the offer banner came off with their card lines.
+        // Issue #66 (Brendan, 2026-11-16): the pair is back on every plan, so its row restates the Foundation line.
+        { label: FOUNDATION_PAIR_ITEM, cells: all, liveWhen: "photo_links" },
+        // Issue #129: the offer banner came off with its card line.
         // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
       ],
     },
