@@ -358,3 +358,54 @@ export function factsLabel(facts: FactsApproval | null): string {
 export function pagesLabel(pages: PagesApproval | null): string {
   return pages === null ? `Pages ${APPROVAL_UNKNOWN_LABEL}` : PAGES_APPROVAL_LABEL[pages];
 }
+
+// ------------------------------------------------------- owner wording
+
+/**
+ * The site dimension in a business owner's words, for the subscriber portal
+ * (issue #172). The operator labels above say what the record says ("Outreach
+ * site", "Customer-approved live site"); an owner needs the same facts said
+ * to them. Every owner label maps from one `SiteVisibility` plus the pages
+ * approval, never from a guess, so the portal and the back house cannot
+ * disagree about whether a site is live.
+ *
+ *   paid_live        customer_live, pages approved or not read
+ *   live_unreviewed  customer_live, pages awaiting review (still served)
+ *   awaiting_review  private_draft, a review is open and not confirmed
+ *   private_preview  private_draft otherwise
+ *   public_preview   outreach: public with the unreviewed notice, not bought
+ *   offline          offline, for any cause
+ */
+export type OwnerSiteStatus = "paid_live" | "live_unreviewed" | "awaiting_review" | "private_preview" | "public_preview" | "offline";
+
+export const OWNER_SITE_LABEL: Readonly<Record<OwnerSiteStatus, string>> = {
+  paid_live: "Paid site live",
+  live_unreviewed: "Paid site live, awaiting your review",
+  awaiting_review: "Awaiting your review",
+  private_preview: "Private preview",
+  public_preview: "Preview, not yet yours",
+  offline: "Not live",
+};
+
+/** One plain sentence under the owner label. */
+export const OWNER_SITE_NOTE: Readonly<Record<OwnerSiteStatus, string>> = {
+  paid_live: "Your site is public and your plan serves it.",
+  live_unreviewed: "Your site is public. Look over the pages so we know they are right.",
+  awaiting_review: "Look over your pages. They go public when you confirm them.",
+  private_preview: "Only people with your private link can see it.",
+  public_preview: "This preview is public with a notice that you have not reviewed it.",
+  offline: "Visitors cannot see your site right now.",
+};
+
+export function ownerSiteStatusOf(site: Pick<SiteStanding, "visibility">, pages: PagesApproval | null): OwnerSiteStatus {
+  switch (site.visibility) {
+    case "customer_live":
+      return pages === "awaiting_review" ? "live_unreviewed" : "paid_live";
+    case "private_draft":
+      return pages === "awaiting_review" ? "awaiting_review" : "private_preview";
+    case "outreach":
+      return "public_preview";
+    case "offline":
+      return "offline";
+  }
+}

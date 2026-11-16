@@ -29,6 +29,8 @@ import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag
 import { publicAddressLine } from "@/app/_lib/publish/copy";
 import { FactsStep, ownerAddressShows, type OwnerAddressStepProps } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
+import type { PortalTab } from "./portal/tabs";
+import { PORTAL_PRIVATE_LINK_TEXT } from "./portal/copy";
 
 /**
  * The account page's markup, a pure render of what `page.tsx` read: no
@@ -134,6 +136,15 @@ export interface AccountViewProps {
   readonly publicAddress?: string | null;
   /** The review step (`PublishSection`), already rendered, under the status card. */
   readonly publish?: ReactNode;
+  /**
+   * Issue #172: the subscriber portal tab this render is for. Set, the view
+   * draws only that tab's sections, with no header and no `<main>` of its own
+   * (the portal shell draws both), and no "Your site" panel (Overview answers
+   * it). Omitted, every section in one page, exactly as before the portal.
+   */
+  readonly tab?: PortalTab;
+  /** Plan & domain only: sections drawn after the plan controls and before cancel (the domain). */
+  readonly beforeCancel?: ReactNode;
 }
 
 export function AccountView({
@@ -163,6 +174,8 @@ export function AccountView({
   timeZone,
   publicAddress,
   publish,
+  tab,
+  beforeCancel,
   tierSale,
   packId,
   shopAddonOffered,
@@ -181,9 +194,14 @@ export function AccountView({
   const address = paymentConfirming !== true && ownerAddressShows(ownerAddress) ? ownerAddress : undefined;
   // With the step on, a plan button renders only for confirmed facts.
   const plansOpen = !factsGate || checkoutAllowed(factsGate);
+  // Issue #172: which tab's sections draw. No tab, all of them.
+  const on = (t: PortalTab) => tab === undefined || tab === t;
+  const Wrap = tab === undefined ? LegacyMain : PortalFragment;
+  const cancelShows = (subscription.state === "active" || subscription.state === "past_due") && !cancelScheduledLine;
   return (
-    <main className="account np-container-narrow">
+    <Wrap>
       <style>{ACCOUNT_CSS}</style>
+      {tab === undefined ? (
       <header>
         <a href="/" className="np-eyebrow">
           CustomerReady
@@ -200,6 +218,7 @@ export function AccountView({
           ) : null}
         </div>
       </header>
+      ) : null}
 
       {query.canceled && subscription.canceledAt ? (
         <p className="confirm" role="status">
@@ -213,11 +232,16 @@ export function AccountView({
       ) : null}
       {errorMessage(query.error)}
 
-      {statusPanel ?? null}
+      {tab === undefined ? (statusPanel ?? null) : null}
 
+      {on("plan") ? (
       <section className="status np-card">
         <AccountStatusLine view={statusView} />
-        {cancelScheduledLine ? <p className="np-body cancel-scheduled">{cancelScheduledLine}</p> : null}
+        {cancelScheduledLine ? (
+          <p className="np-body cancel-scheduled" id="cancel">
+            {cancelScheduledLine}
+          </p>
+        ) : null}
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
             ruling): past due only, under the state line, the same in both
             modes and never waiting on the live flag or the read. The action
@@ -233,19 +257,26 @@ export function AccountView({
           </div>
         ) : null}
         {subscription.state === "active" || subscription.state === "past_due" ? (
-          <PublishedPanel subscription={subscription} previewLink={previewLink} renewal={renewal} publicAddress={publicAddress ?? null} />
+          <PublishedPanel
+            subscription={subscription}
+            previewLink={previewLink}
+            renewal={renewal}
+            publicAddress={publicAddress ?? null}
+            linkText={tab === undefined ? undefined : PORTAL_PRIVATE_LINK_TEXT}
+          />
         ) : (
           previewLink && (
             <p className="preview-link np-small">
-              Preview: <a href={previewLink}>{previewLink}</a>
+              Preview: <a href={previewLink}>{tab === undefined ? previewLink : PORTAL_PRIVATE_LINK_TEXT}</a>
             </p>
           )
         )}
       </section>
+      ) : null}
 
-      {publish ?? null}
+      {on("site") ? (publish ?? null) : null}
 
-      {(step || address) && confirmFactsAction && reportFactsAction ? (
+      {on("site") && (step || address) && confirmFactsAction && reportFactsAction ? (
         <FactsStep
           gate={step}
           confirmAction={confirmFactsAction}
@@ -258,13 +289,13 @@ export function AccountView({
 
       {/* PB1a: the hold wins. A claimed tenant's status line already says it;
           a canceled one gets it here, once, in the plans' place. */}
-      {held && subscription.state === "canceled" ? (
+      {on("plan") && held && subscription.state === "canceled" ? (
         <section className="pick">
           <p className="np-body plans-held">{held}</p>
         </section>
       ) : null}
 
-      {choosable && !held && (
+      {on("plan") && choosable && !held && (
         <section className="pick" id="plans">
           <h2 className="np-h2">{subscription.state === "canceled" ? "Resubscribe" : "Choose a plan"}</h2>
           {phoneMissing ? (
@@ -286,7 +317,7 @@ export function AccountView({
       )}
 
       {/* Issue #62: an active plan with somewhere to move, and no cancel scheduled. */}
-      {subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
+      {on("plan") && subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
         <section className="plan-switch" id="change-plan">
           <h2 className="np-h2">{PLAN_CHANGE_SECTION.heading}</h2>
           <p className="np-small">{PLAN_CHANGE_SECTION.intro}</p>
@@ -302,8 +333,10 @@ export function AccountView({
         </section>
       ) : null}
 
-      {(subscription.state === "active" || subscription.state === "past_due") && !cancelScheduledLine && (
-        <section className="cancel">
+      {on("plan") ? (beforeCancel ?? null) : null}
+
+      {on("plan") && cancelShows && (
+        <section className="cancel" id="cancel">
           <form action={cancelAction}>
             <button type="submit" className="np-btn np-btn-ghost cancel-btn">
               Cancel subscription
@@ -315,12 +348,12 @@ export function AccountView({
         </section>
       )}
 
-      {leadCounts ?? null}
+      {on("requests") ? (leadCounts ?? null) : null}
       {changeRequests ?? null}
 
       {/* One row per paid charge, each chosen by its own receipt's flag; a
           row without one is left out. DISCLOSURE_GBP never waits on a flag. */}
-      {subscription.receipts.length > 0 ? (
+      {on("plan") && subscription.receipts.length > 0 ? (
         <section className="receipts">
           {receiptRows.length > 0 ? (
             <>
@@ -341,8 +374,16 @@ export function AccountView({
           <p className="np-disclosure">{DISCLOSURE_GBP}</p>
         </section>
       ) : null}
-    </main>
+    </Wrap>
   );
+}
+
+function LegacyMain({ children }: { children: ReactNode }) {
+  return <main className="account np-container-narrow">{children}</main>;
+}
+
+function PortalFragment({ children }: { children: ReactNode }) {
+  return <>{children}</>;
 }
 
 function PublishedPanel({
@@ -350,11 +391,14 @@ function PublishedPanel({
   previewLink,
   renewal,
   publicAddress,
+  linkText,
 }: {
   subscription: SubscriptionRecord;
   previewLink: string | null;
   renewal: string | null;
   publicAddress: string | null;
+  /** Issue #172: the portal names the private link in words, so the share token never shows as text. The public address still shows. */
+  linkText?: string;
 }) {
   const tier = subscription.tier ? tierById(subscription.tier) : null;
   // ADR-0034: the real address only while the site is live; until then the
@@ -378,7 +422,7 @@ function PublishedPanel({
       {renewal ? <p className="np-small renewal">{renewal}</p> : null}
       {siteHref ? (
         <p className="preview-link np-small">
-          Your site: <a href={siteHref}>{siteHref}</a>
+          Your site: <a href={siteHref}>{publicAddress || !linkText ? siteHref : linkText}</a>
         </p>
       ) : null}
     </div>
