@@ -34,7 +34,8 @@ export const START_SECTIONS = {
 
 export const START_LABELS = {
   businessName: "Business name",
-  trade: "Your trade",
+  // Issue #240 (Product review on PR #241): any local business can pick, so the label names no trade.
+  trade: "Type of business",
   tradePlaceholder: "Pick one",
   // Issue #240: the label is OTHER_TRADE.label in src/app/_lib/intake/schema.ts.
   tradeDescription: "What does your business do?",

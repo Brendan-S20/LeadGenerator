@@ -238,7 +238,7 @@ export function plainLine(raw: string | undefined): string {
 export const TradeIntake = z
   .object({
     businessName: required("your business name", INTAKE_MAX.businessName),
-    trade: z.enum(CHOICE_IDS, { errorMap: () => ({ message: "Pick your trade." }) }),
+    trade: z.enum(CHOICE_IDS, { errorMap: () => ({ message: "Pick your type of business." }) }),
     // Read only when trade is "other"; checked in crossFieldIssues.
     tradeDescription: z.string().max(ECHO_MAX_DESCRIPTION, "That description is too long.").optional(),
     website: optional("the website address", INTAKE_MAX.website),

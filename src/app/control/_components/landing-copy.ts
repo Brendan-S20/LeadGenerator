@@ -131,7 +131,8 @@ export const HERO_EYEBROW = "For local businesses across the US";
  * returns only when a visitor can get a preview from this page. "Coming soon." came off
  * on Brendan's go of 2026-10-18 (PR #50): the product no longer calls itself coming soon.
  */
-export const HERO_HEADLINE = "Websites for local trade businesses.";
+// Issue #240 (Product review 5924792743 on PR #241): "trade" came off with the eyebrow's, so the hero does not contradict itself.
+export const HERO_HEADLINE = "Websites for local businesses.";
 
 /** K3-H3, the changed subhead. Not "facts you confirm", not "No contract." */
 export const HERO_SUBHEAD =

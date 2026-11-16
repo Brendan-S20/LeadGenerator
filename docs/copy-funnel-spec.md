@@ -3080,6 +3080,13 @@ the header. No "Designs" link exists and none is added.
 **Kept today:**
 - Eyebrow: K3-H1, "For local businesses across the US" (amended 2026-10-17, issue #35, 2026-11-16, issue #218, and 2026-11-16, issue #240).
 - Headline: K3-H2, "See your finished website before you pay for it."
+  Amended 2026-11-16 (issue #240, Product review on PR #241): the headline that ships is "Websites for local
+  businesses." (it replaced K3-H2 on issue #26 as "Websites for local trade businesses."). The home title
+  ("CustomerReady | Websites for local businesses"), the home description ("Websites for local businesses
+  anywhere in the US. Foundation is $149 a month, month to month."), the share image line ("Websites for
+  local businesses across the US.") and the system mail signature tagline ("Websites for local businesses")
+  follow it, and `/start` labels its select "Type of business" with the refusal "Pick your type of
+  business.". Recorded as Approved under K3-H1 in docs/03. Prices, Terms and Privacy are unchanged.
 - Subhead: K3-H3.
 - Button: K3-H5, "Ask for Yours".
 - Price line: K3-H4, then `DISCLOSURE_GBP`.

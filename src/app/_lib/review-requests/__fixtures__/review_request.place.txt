@@ -25,7 +25,7 @@ Unsubscribe: https://app.customerready.test/api/unsubscribe?a=cGF0QGV4YW1wbGUudG
 
 -- 
 CustomerReady
-Websites for local trade businesses
+Websites for local businesses
 Email: support@customerready.app
 Web: https://customerready.app
 

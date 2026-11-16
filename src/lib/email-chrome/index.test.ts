@@ -101,7 +101,7 @@ describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)"
     expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png" width="176" height="58" alt="CustomerReady"');
     expect(html).toContain('<a href="https://customerready.app" style="text-decoration:none"><img');
     expect(html).toContain(">CustomerReady</td>");
-    expect(html).toContain(">Websites for local trade businesses</td>");
+    expect(html).toContain(">Websites for local businesses</td>");
     expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
     expect(html).toContain('>customerready.app</a>');
     expect(html).toContain("color:#0f766e");
@@ -114,14 +114,14 @@ describe("email chrome: the company footer (Gmail signature layout, 2026-11-09)"
   it("is in every shell, after the caller's footer markup, at the given asset origin", () => {
     const html = emailShell({ title: "T", bodyHtml: "<p>b</p>", footerHtml: "<p>LEGAL</p>", assetOrigin: "https://cdn.example" });
     expect(html).toContain(companyFooterHtml({ assetOrigin: "https://cdn.example" }));
-    expect(html.indexOf("<p>LEGAL</p>")).toBeLessThan(html.indexOf("Websites for local trade businesses"));
+    expect(html.indexOf("<p>LEGAL</p>")).toBeLessThan(html.indexOf("Websites for local businesses"));
     expect(brandedHtmlFromText({ subject: "S", text: "Hi." })).toContain(companyFooterHtml());
   });
 
   it("has a plain-text twin, appended once", () => {
     const block = companyFooterText();
     expect(block).toBe(
-      ["-- ", "CustomerReady", "Websites for local trade businesses", `Email: ${CONTACT_INBOX}`, "Web: https://customerready.app", "", ATTRIBUTION, ADDRESS].join("\n"),
+      ["-- ", "CustomerReady", "Websites for local businesses", `Email: ${CONTACT_INBOX}`, "Web: https://customerready.app", "", ATTRIBUTION, ADDRESS].join("\n"),
     );
     expect(block.split("\n")).toContain("a product of The North Consulting");
     const once = withCompanyFooterText("Hello.\n");

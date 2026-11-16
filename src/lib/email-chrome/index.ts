@@ -58,7 +58,7 @@ export const DEFAULT_EMAIL_ASSET_ORIGIN = "https://customerready.app";
  * signature on system mail, separate from the gated chrome support line.
  */
 export const COMPANY_BRAND_NAME = "CustomerReady";
-export const COMPANY_TAGLINE = "Websites for local trade businesses";
+export const COMPANY_TAGLINE = "Websites for local businesses";
 export const COMPANY_SUPPORT_ADDRESS = CONTACT_INBOX;
 export const COMPANY_WEB_URL = "https://customerready.app";
 export const COMPANY_WEB_LABEL = "customerready.app";
