@@ -92,8 +92,8 @@ export const DESTINATIONS: readonly Destination[] = [
     label: "Work queue",
     job: "Tasks with owners and due dates",
     pages: [
-      { href: "/ops/work", label: "Change requests" },
-      { href: "/ops/work/takedowns", label: "Take-downs" },
+      { href: "/ops/work", label: "All tasks" },
+      { href: "/ops/work/takedowns", label: "Take-down ledger" },
       { href: "/ops/indexing", label: "Indexing", also: ["/ops/indexing/"] },
     ],
   },

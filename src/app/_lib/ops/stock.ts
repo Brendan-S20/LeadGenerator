@@ -103,3 +103,19 @@ export async function tenantsUsingStockPhotoForOps(tables: StockTables, stockPho
   const rows = await tables.stockMedia.listForOps({ stockPhotoId });
   return [...new Set(rows.map((r) => r.slug))].sort();
 }
+
+/**
+ * Issue #171: the businesses one stock photo is placed on, for the review
+ * view's "where it is used", or null when the library is not in this backend
+ * (files mode) or the read failed. Through the same fenced cross-tenant read
+ * the withdraw uses.
+ */
+export async function loadStockUsageForOps(stockPhotoId: string, deps: StockLoaderDeps = {}): Promise<string[] | null> {
+  const tables = resolveTables(deps);
+  if (tables === "files") return null;
+  try {
+    return await tenantsUsingStockPhotoForOps(tables, stockPhotoId);
+  } catch {
+    return null;
+  }
+}

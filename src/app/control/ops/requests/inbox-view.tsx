@@ -15,6 +15,7 @@ import {
 } from "@/app/_lib/ops/request-inbox";
 import type { LedgerReadState } from "@/app/_lib/ops/request-inbox-read";
 import { Badge, EmptyState } from "@/app/control/ops/_components/page-head";
+import { etStamp } from "@/app/_lib/ops/et-time";
 
 /**
  * The Requests inbox (issue #170), pure so a test and the screenshot run
@@ -79,12 +80,8 @@ export const INBOX_CSS = `
 }
 `;
 
-const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Detroit" });
-
 function when(iso: string | null): string {
-  if (!iso) return "not recorded";
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? `${FMT.format(new Date(t))} ET` : iso;
+  return iso ? etStamp(iso) : "not recorded";
 }
 
 function formatPhone(raw: string | null): string | null {

@@ -53,10 +53,13 @@ describe("loadStockLibraryForOps", () => {
 });
 
 describe("/ops/stock write controls are gated on a write-capable session (INV-28 clause 5 amendment)", () => {
-  const page = readFileSync(join(process.cwd(), "src/app/control/ops/media/page.tsx"), "utf8");
+  // Issue #171: the page reads and gates; its markup moved to `stock-view.tsx`.
+  // Both are scanned as one, so every property below still holds of what renders.
+  const route = readFileSync(join(process.cwd(), "src/app/control/ops/media/page.tsx"), "utf8");
+  const page = route + readFileSync(join(process.cwd(), "src/app/control/ops/media/stock-view.tsx"), "utf8");
 
   it("gates first, and shows the prominent Pexels link and the per-photo Pexels page", () => {
-    const body = page.slice(page.indexOf("export default async function"));
+    const body = route.slice(route.indexOf("export default async function"));
     expect(body.split("\n")[1]?.trim()).toBe("await requireOperator();");
     expect(page).toContain("view.providerLink.url");
     expect(page).toContain("photo.providerPageUrl");
@@ -66,9 +69,12 @@ describe("/ops/stock write controls are gated on a write-capable session (INV-28
   it("draws the write controls only behind the write-session gate", () => {
     // The controls exist now (slice 3), but only when currentWriteSession resolves
     // a live write-capable operator; a read-only session's `write` is null and the
-    // Actions column is not rendered (`showActions`).
+    // decision is not rendered (`StockDecision` returns before any form).
     expect(page).toContain("currentWriteSession");
-    expect(page).toContain("const showActions = write !== null");
+    expect(page).toContain("write={session && csrf ? { operator: session.operator, csrf } : null}");
+    const decision = page.slice(page.indexOf("function StockDecision"));
+    expect(decision.indexOf("if (!write)")).toBeGreaterThan(-1);
+    expect(decision.indexOf("if (!write)")).toBeLessThan(decision.indexOf("<form"));
     // No client JavaScript and no server action: plain HTML POST forms only.
     for (const marker of ["use server", "onClick", "formAction", "fetch("]) {
       expect(page, marker).not.toContain(marker);
@@ -83,6 +89,6 @@ describe("/ops/stock write controls are gated on a write-capable session (INV-28
     expect(page).toContain("/ops/stock/confirm?action=reject");
     expect(page).toContain("/ops/stock/confirm?action=withdraw");
     // Approve carries the verbatim bound-3 attestation the row records.
-    expect(page).toContain("stockAttestation(pack, write.operator, photo.altText)");
+    expect(page).toContain("stockAttestation(pack, write.operator.displayName, photo.altText)");
   });
 });

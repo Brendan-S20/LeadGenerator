@@ -25,7 +25,7 @@ import { loadSiteStatuses, type SiteStatusDeps, type SiteStatusSummary } from ".
 import { loadFactsKind, prospectStageOf } from "./prospect-status";
 import { loadIntakeView } from "./intake";
 import { pipelineOf, type PipelineView } from "./pipeline";
-import type { FactsGateKind } from "@/app/_lib/status/model";
+import type { CustomerStage, FactsGateKind } from "@/app/_lib/status/model";
 
 /**
  * Everything the rebuilt Overview shows: KPI tiles, a needs-attention queue,
@@ -174,6 +174,13 @@ export interface DashboardView {
   readonly pipeline?: PipelineView;
   /** Slug to business name, for Home's action rows. Always set by `collectDashboard`; optional for hand-built views. */
   readonly businessNames?: ReadonlyMap<string, string>;
+  /**
+   * Issue #171: slug to customer stage (null where it could not be read), the
+   * same stages the pipeline counts, so the Work queue can list the businesses
+   * awaiting their owner's review. Always set by `collectDashboard`; optional
+   * for hand-built views.
+   */
+  readonly stagesBySlug?: ReadonlyMap<string, CustomerStage | null>;
 }
 
 export interface DashboardDeps {
@@ -744,6 +751,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
   }
   const pipeline = pipelineOf(stages, siteStatus, newRequests);
   const businessNames = new Map(prospects.filter((p) => p.businessName).map((p) => [p.slug, p.businessName as string]));
+  const stagesBySlug = new Map(prospects.map((p, i) => [p.slug, stages[i] ?? null]));
 
   return {
     backend,
@@ -751,6 +759,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     siteStatus,
     pipeline,
     businessNames,
+    stagesBySlug,
     activeSubscriptions: overview.subscriptionsByState.active,
     revenue: revenueFrom(subscriptions),
     outbound,
