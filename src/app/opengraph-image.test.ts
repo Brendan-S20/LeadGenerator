@@ -10,9 +10,9 @@ describe("the share image route", () => {
   it("is 1200 x 630 PNG, with the approved line and alt text", () => {
     expect(size).toEqual({ width: 1200, height: 630 });
     expect(contentType).toBe("image/png");
-    expect(OG_LINE).toBe("Websites for local trade businesses across the US.");
+    expect(OG_LINE).toBe("Websites for local businesses across the US.");
     expect(alt).toBe(OG_ALT);
-    expect(alt).toBe("CustomerReady. Websites for local trade businesses across the US.");
+    expect(alt).toBe("CustomerReady. Websites for local businesses across the US.");
     for (const code of [0x2013, 0x2014]) expect(`${OG_LINE} ${alt}`).not.toContain(String.fromCharCode(code));
   });
 
@@ -48,9 +48,9 @@ describe("the root layout's share tags", () => {
   it("keeps the title and description, and asks for the large image card", async () => {
     const { metadata } = await import("./layout");
     // Issue #139: the waitlist line came off; the description states the offer in every state.
-    const description = "Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.";
+    const description = "Websites for local businesses anywhere in the US. Foundation is $149 a month, month to month.";
     // Issue #60: the title says what CustomerReady is, not only the brand.
-    const title = "CustomerReady | Websites for local trade businesses";
+    const title = "CustomerReady | Websites for local businesses";
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
     expect(metadata.openGraph).toEqual({ title, description });

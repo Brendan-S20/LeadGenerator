@@ -99,6 +99,25 @@ describe("the new request alert", () => {
     expect(logs).toEqual([]);
   });
 
+  it("issue #240: an Other request sends one alert naming 'Other business: manual review', never the owner's description", async () => {
+    const { deps, sent, logs } = harness();
+    const description = "TEST call Jim 616-555-0100 or jim@example.com, dog grooming and boarding for the whole county";
+    const result = await submitIntake(roofingForm({ trade: "other", tradeDescription: description, license: "" }), {
+      store: filesIntakeStore(() => dir),
+      throttle: allow,
+      client: "x",
+      notify: (r) => alertIntakeReceived(r, deps),
+    });
+    expect(result).toEqual({ status: "sent" });
+    // The harness sender runs the real validator, so this alert passed it.
+    expect(sent).toHaveLength(1);
+    expect(logs).toEqual([]);
+    expect((sent[0]!.data as { trade: string }).trade).toBe("Other business: manual review");
+    const { subject, text } = renderMail(sent[0]!);
+    const all = `${JSON.stringify(sent[0])}\n${subject}\n${text}`;
+    for (const secret of ["616-555-0100", "jim", "grooming", "county"]) expect(all, secret).not.toContain(secret);
+  });
+
   it("carries no phone number, email, owner name or license number, in the data or the rendered mail", async () => {
     const { deps, sent } = harness();
     await submitIntake(roofingForm(), { store: filesIntakeStore(() => dir), throttle: allow, client: "x", notify: (r) => alertIntakeReceived(r, deps) });

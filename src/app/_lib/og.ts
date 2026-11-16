@@ -8,7 +8,8 @@ import { join } from "node:path";
  */
 
 /** The share image's one line, as approved on issue #26, without "Coming soon." (PR #50, Brendan, 2026-10-18). */
-export const OG_LINE = "Websites for local trade businesses across the US.";
+// Issue #240: without "trade" (Product review on PR #241).
+export const OG_LINE = "Websites for local businesses across the US.";
 
 /** The image's alt text, written to `og:image:alt`. */
 export const OG_ALT = `CustomerReady. ${OG_LINE}`;

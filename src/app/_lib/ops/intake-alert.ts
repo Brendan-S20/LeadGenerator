@@ -1,5 +1,5 @@
 import { controlDomainOf } from "@/app/_lib/origin";
-import { tradeLabel } from "@/app/_lib/intake/schema";
+import { isOtherTrade, OTHER_REVIEW_LABEL, tradeLabel } from "@/app/_lib/intake/schema";
 import type { TradeIntakeRecord } from "@/app/_lib/intake/store";
 import { buildIntakeReceivedAlert, transactionalEmailFromEnv, type EmailMessage } from "@/lib/providers/email";
 import { thrownKind } from "./write-audit";
@@ -66,7 +66,9 @@ export async function alertIntakeReceived(record: TradeIntakeRecord, deps: Intak
       {
         kind: "intake_received",
         businessName: plain(record.businessName),
-        trade: plain(tradeLabel(record.trade)),
+        // Issue #240: an Other request sends the fixed review label, never the owner's own description,
+        // which is free text and could carry a phone or an email (the 2026-10-17 ruling on this alert).
+        trade: plain(isOtherTrade(record.trade) ? OTHER_REVIEW_LABEL : tradeLabel(record.trade)),
         city: plain(record.city),
         state: record.state ?? null,
         link: intakeListLink(deps.env),

@@ -299,7 +299,7 @@ describe("issue #126: every transactional email carries a plain-text part and a 
       expect(html).toContain(`mailto:${CONTACT_INBOX}`);
       // 2026-11-09: the company signature block closes every message, with no personal name.
       expect(html).toContain('src="https://customerready.app/brand/customerready-logo.png"');
-      expect(html).toContain("Websites for local trade businesses");
+      expect(html).toContain("Websites for local businesses");
       expect(html).toContain(`href="mailto:${CONTACT_INBOX}"`);
       // Issue #126 (Brendan, 2026-11-11): the footer line reads exactly "a product of The North Consulting".
       expect(html).toContain(">a product of The North Consulting<br>2222 West Grand River Avenue STE A, Okemos, MI 48864</td>");

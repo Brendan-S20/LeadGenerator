@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { INTAKE_TRADES, type IntakeTradeId } from "@/app/_lib/intake/schema";
+import { INTAKE_TRADES, isOtherTrade, type IntakeTradeId, type OtherTradeValue } from "@/app/_lib/intake/schema";
 import { currentIntakeBackend, defaultIntakeDir, type StoredIntake } from "@/app/_lib/intake/store";
 import { storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import type { Db } from "@/lib/providers/db/types";
@@ -26,10 +26,20 @@ export interface TradeIntakeReader {
 
 const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTradeId[]];
 
+/**
+ * A stored `trade`: one of the form's trades, or an Other request
+ * (`other: <description>`, issue #240), which ops reviews by hand. Anything
+ * else, such as a trade the form no longer offers, lists as unreadable.
+ */
+const StoredTradeField = z.union([
+  z.enum(TRADE_IDS),
+  z.string().refine((t): t is OtherTradeValue => isOtherTrade(t)),
+]);
+
 /** What a stored file must hold. A file that fails lists as unreadable, never as a guessed request. */
 const StoredRecord = z.object({
   businessName: z.string(),
-  trade: z.enum(TRADE_IDS),
+  trade: StoredTradeField,
   website: z.string().nullable(),
   ownerName: z.string(),
   email: z.string(),

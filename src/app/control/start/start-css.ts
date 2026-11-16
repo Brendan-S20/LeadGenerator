@@ -42,6 +42,9 @@ export const START_CSS = minifyCss(`
 .st-radio:has(input:checked){border-color:var(--np-accent);background:var(--np-accent-tint)}
 .st-has-error .st-radio{border-color:var(--np-danger)}
 
+/* Issue #240: the Other business description shows only while Other is picked. Without :has it always shows, and its help says when it is required. */
+.st-grid:has(#st-trade option[value="other"]:not(:checked)) .st-field:has(>#st-tradeDescription){display:none}
+
 /* The honeypot: off screen, never display:none (some fillers skip hidden fields). */
 .st-hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
 

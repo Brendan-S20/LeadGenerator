@@ -5,6 +5,7 @@
 - Related: ADR-0003 (render from confirmed facts), ADR-0005 (providers), ADR-0017 (store swap and
   the ops fence), docs/03 ruling 2026-09-29 sprint kk F1 (the one email a visitor asks for), issue #25.
 - Number: renumbered from 0031, which ADR-0031 (Stripe checkout and signed webhook, PR #28) holds.
+- Amended 2026-11-16: decision 1, the "Other business" choice (issue #240).
 
 ## Context
 The landing's "Choose Foundation" scrolls to a three-field interest form that cannot start a build.
@@ -18,6 +19,24 @@ trades (Mich. Admin. Code R 338.1532(1)).
    Hours and an emergency answer are required exactly where the pack requires `responsePromise`;
    a license number exactly where it requires `licenses`. A test derives both from `PACKS`, so a
    pack change that drops or adds the requirement fails the schema test until the form follows.
+   **Amended 2026-11-16 (issue #240, Brendan: "CR: yes, open sign-up to any business").** The
+   select adds one more choice after the ten, "Other business, tell us what you do"
+   (`OTHER_TRADE`), with a required free-text field, "What does your business do?"
+   (`tradeDescription`, at most 200 characters after whitespace is collapsed and trimmed, plain
+   text: no `<` or `>`). An empty or blank description is refused beside the field. The choice
+   names no pack, so hours, emergency and license are not required for it; services still are,
+   because `trade_intake_requests.services` must hold one. **No migration:** the request is stored
+   in the existing `trade` text column as `other: <description>` (section 5: `trade` is any
+   non-empty text), and every other field is stored as for a trade. The ops reader accepts a trade
+   id or that prefixed form and nothing else; `/ops/requests` marks such a request "Other business:
+   manual review", shows the description, and offers no "Create prospect" control. The operator
+   decides yes or no by hand and replies by email (decision 7). Nothing is built, generated,
+   published or charged from an Other request, and no pack is assigned automatically:
+   `packForTrade` maps it to null, so `createProspectFromIntake` refuses it with `no_pack` and
+   writes nothing, and decision 8 (no billing import) still holds. The new request alert to ops
+   names an Other request only as "Other business: manual review": the description is free text
+   and never goes into that email. A pack for a new kind of
+   business is built only when real requests show up, as its own change.
 2. **Nothing submitted is a fact.** A request is a build request. Ops confirms each field before it
    reaches `business_facts` (ADR-0003, INV-9). The renderer never reads the intake table.
 3. **One zod schema, server side.** Field errors render back on the page with the typed values,
