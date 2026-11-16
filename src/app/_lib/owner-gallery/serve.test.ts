@@ -5,7 +5,7 @@ import { THEME_IDS } from "@/lib/design/themes";
 import { ownerRenderOf } from "@/app/_lib/photos/promote";
 import type { OwnerPhotoMap } from "@/lib/photos/owner";
 import { addOwnerPair } from "./store";
-import { serveWithOwnerGallery, type GalleryServeDeps } from "./serve";
+import { serveWithOwnerGallery, serveWithOwnerGalleryAt, type GalleryServeDeps } from "./serve";
 import { galleryWorld } from "./testing";
 
 /**
@@ -213,5 +213,111 @@ describe("the owner gallery on a served page (issue #66)", () => {
     const html = await serve(page("/"));
     expect(html).toContain("Roof &amp; gutters &lt;b&gt;Okemos&lt;/b&gt;");
     expect(html).not.toContain("<b>Okemos</b>");
+  });
+});
+
+/**
+ * Issue #66, the read-only review of 2026-11-15: a record with no confirmed
+ * gallery job has no gallery band (`requiredHomeSections`, #225), so a Growth
+ * or Command owner's pairs had nowhere to draw. `serveWithOwnerGalleryAt` adds
+ * the band to the home page for them; Foundation, a lapsed plan, an owner
+ * with no pairs and every other page are unchanged.
+ */
+describe("the owner gallery on a home page with no gallery band (issue #66)", () => {
+  const NO_GALLERY = BusinessFacts.parse({ ...FACTS, gallery: [] });
+  const BARE_PLAN = SitePlan.parse({ ...PLAN, pages: PLAN.pages.map((p) => (p.path === "/" ? { ...p, sections: ["hero", "reviews", "cta"] } : p)) });
+  const BARE_PAGES = [
+    SitePage.parse({ ...PAGES[0]!, sections: [{ kind: "hero", heading: "Roofing in Okemos" }, { kind: "reviews", heading: "What neighbors say" }, { kind: "cta", heading: "Get a number" }] }),
+    PAGES[1]!,
+  ];
+  const bare = (activePath: string, theme: (typeof THEME_IDS)[number] = "ironwood", previewBanner = false) =>
+    renderSite({ facts: NO_GALLERY, plan: { ...BARE_PLAN, theme }, pages: BARE_PAGES, activePath, siteUrl: "https://cr-test-roofing.customerready.app", previewBanner });
+
+  async function world(sub: { state: "active" | "past_due" | "canceled"; tier: "foundation" | "growth" | "command" }, pairs = true) {
+    const w = galleryWorld();
+    const deps: GalleryServeDeps = {
+      store: () => w.store,
+      tables: () => w.tables,
+      subscription: async () => sub,
+      record: async () => ({ facts: NO_GALLERY, packId: "trades_replacement" }),
+    };
+    if (pairs) {
+      const ctx = { facts: NO_GALLERY, packId: "trades_replacement" as const, tables: w.tables, store: w.store, now: NOW };
+      const b = w.photo(SLUG, "job1_before");
+      const a = w.photo(SLUG, "job1_after");
+      const growth = { state: "active" as const, tier: "growth" as const };
+      expect(await addOwnerPair(SLUG, growth, { beforeMediaId: b, afterMediaId: a, caption: "Tear-off and new roof in Okemos", setBy: "acct_test" }, ctx)).toEqual({ ok: true });
+    }
+    return (html: string, path: string) => serveWithOwnerGalleryAt(html, SLUG, path, NOW, deps);
+  }
+
+  it("the stored home page has no gallery band to draw into", () => {
+    expect(bare("/")).not.toContain('<section id="gallery" ');
+  });
+
+  for (const sub of [
+    { state: "active", tier: "growth" },
+    { state: "past_due", tier: "growth" },
+    { state: "active", tier: "command" },
+    { state: "past_due", tier: "command" },
+  ] as const) {
+    it(`${sub.tier} ${sub.state} with pairs: the home page gains a gallery band with the pair, before the reviews`, async () => {
+      const serve = await world(sub);
+      const html = await serve(bare("/"), "/");
+      expect(html).toContain('<section id="gallery" class="band k-gallery');
+      expect(figures(html)).toHaveLength(1);
+      expect(html).toContain("<h2>Before and after</h2>");
+      expect(html).toContain("Tear-off and new roof in Okemos");
+      expect(html.indexOf('<section id="gallery" ')).toBeLessThan(html.indexOf('<section id="reviews" '));
+      expect(html).toContain("<style>");
+      expect(balanced(html)).toBe(true);
+    });
+  }
+
+  it("draws in every theme, with balanced markup", async () => {
+    const serve = await world({ state: "active", tier: "growth" });
+    for (const theme of THEME_IDS) {
+      const html = await serve(bare("/", theme), "/");
+      expect(figures(html), theme).toHaveLength(1);
+      expect(balanced(html), theme).toBe(true);
+    }
+  });
+
+  it("Foundation, a lapsed plan and an owner with no pairs keep the page byte for byte", async () => {
+    for (const serve of [
+      await world({ state: "active", tier: "foundation" }),
+      await world({ state: "canceled", tier: "growth" }),
+      await world({ state: "active", tier: "growth" }, false),
+    ]) {
+      expect(await serve(bare("/"), "/")).toBe(bare("/"));
+    }
+  });
+
+  it("only the home page gains the band", async () => {
+    const serve = await world({ state: "active", tier: "growth" });
+    expect(await serve(bare("/about"), "/about")).toBe(bare("/about"));
+  });
+
+  it("a page that already has a gallery band draws into it as before, adding none", async () => {
+    const serve = await world({ state: "active", tier: "growth" });
+    const html = await serve(page("/"), "/");
+    expect(html.match(/<section id="gallery" /g)).toHaveLength(1);
+    expect(figures(html)).toHaveLength(1);
+  });
+
+  it("a pair that no longer draws leaves no empty band behind", async () => {
+    const w = galleryWorld();
+    const deps: GalleryServeDeps = {
+      store: () => w.store,
+      tables: () => w.tables,
+      subscription: async () => ({ state: "active", tier: "growth" }),
+      record: async () => ({ facts: NO_GALLERY, packId: "trades_replacement" }),
+    };
+    const ctx = { facts: NO_GALLERY, packId: "trades_replacement" as const, tables: w.tables, store: w.store, now: NOW };
+    const b = w.photo(SLUG, "job1_before");
+    const a = w.photo(SLUG, "job1_after");
+    await addOwnerPair(SLUG, { state: "active", tier: "growth" }, { beforeMediaId: b, afterMediaId: a, caption: "Tear-off and new roof in Okemos", setBy: "acct_test" }, ctx);
+    w.withdraw(a);
+    expect(await serveWithOwnerGalleryAt(bare("/"), SLUG, "/", NOW, deps)).toBe(bare("/"));
   });
 });

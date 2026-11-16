@@ -7,7 +7,7 @@ import {
   type WithdrawResult,
 } from "@/app/_lib/ops/photo-write";
 import type { PromoteOutcome, PromoteRefusal, SkippedPhoto } from "@/app/_lib/photos/promote";
-import { APPROVE_BANNER, AUDIT_FAILED_BANNER, WITHDRAW_BANNER, approveBanner, auditFailedBanner, withdrawBanner } from "./banners";
+import { APPROVE_BANNER, AUDIT_FAILED_BANNER, WITHDRAW_BANNER, approveBanner, approvePlacementLine, auditFailedBanner, withdrawBanner } from "./banners";
 
 /**
  * Operator truth on /ops/uploads (slice 4 compliance review follow-up): every
@@ -204,5 +204,38 @@ describe("the audit=failed banner (withAuditFlag, INV-28 clause 5 amendment cond
     expect(AUDIT_FAILED_BANNER).toContain("operator audit row did not save");
     expect(AUDIT_FAILED_BANNER).toContain("Record what you did in the journal.");
     expect(AUDIT_FAILED_BANNER.includes(String.fromCharCode(0x2014))).toBe(false);
+  });
+});
+
+describe("the approve banner names what the promote placed (issue #66, review of 2026-11-15)", () => {
+  it("names the slot and the position it went to, and the other half a completed pair put up", () => {
+    expect(approvePlacementLine({ approve: "promoted", slot: "job1_after", placed: "pair", added: "job1_before,job1_after" })).toBe(
+      "Placed: photo job1_after, in the before and after pair. The same promote also put up photo job1_before.",
+    );
+    expect(approvePlacementLine({ approve: "promoted", slot: "truck", placed: "hero", added: "truck" })).toBe(
+      "Placed: photo truck, as the main photo at the top of the page.",
+    );
+    expect(approvePlacementLine({ approve: "promoted_unnotified", slot: "crew", placed: "page" })).toBe("Placed: photo crew, on the page.");
+    expect(approvePlacementLine({ approve: "promoted", placed: "site" })).toBe("Placed: this photo, on the site.");
+  });
+
+  it("says nothing was placed, for that slot, beside the first line's reason", () => {
+    expect(approveBanner("not_placed")).toContain("not on the site");
+    expect(approvePlacementLine({ approve: "not_placed", slot: "job1_before", placed: "none" })).toBe("Nothing was placed on the site for photo job1_before.");
+    expect(approvePlacementLine({ approve: "no_email_sender", slot: "crew", placed: "none" })).toBe("Nothing was placed on the site for photo crew.");
+  });
+
+  it("shows no line for an older link, an unknown result or position, and never echoes a malformed slot", () => {
+    expect(approvePlacementLine({ approve: "promoted" })).toBeNull();
+    expect(approvePlacementLine({ approve: "made_up", placed: "pair" })).toBeNull();
+    expect(approvePlacementLine({ approve: "promoted", placed: "roof" })).toBeNull();
+    const line = approvePlacementLine({ approve: "promoted", slot: "<b>x</b>", placed: "pair", added: "<i>,job1_before" });
+    expect(line).toBe("Placed: this photo, in the before and after pair. The same promote also put up photo job1_before.");
+    expect(approvePlacementLine({ approve: "promoted", slot: ["crew", "truck"], placed: "page" })).toBe("Placed: this photo, on the page.");
+  });
+
+  it("carries no em dash", () => {
+    const line = approvePlacementLine({ approve: "promoted", slot: "job1_after", placed: "pair", added: "job1_before" }) ?? "";
+    expect(line.includes(String.fromCharCode(0x2014))).toBe(false);
   });
 });

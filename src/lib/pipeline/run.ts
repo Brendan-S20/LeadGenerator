@@ -279,6 +279,13 @@ export interface GenerateSiteOptions {
    * pack is never defaulted.
    */
   pack?: PackId;
+  /**
+   * Issue #66: true when the tenant is a Growth or Command owner (active or
+   * past due) with owner gallery pairs. PLAN is then told a gallery the record
+   * cannot back is added at serve from those pairs, not waiting for the owner
+   * (`requiredHomeSections`). Omitted, the prompt is exactly as before.
+   */
+  ownerGalleryPairs?: boolean;
 }
 
 /**
@@ -346,7 +353,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   if (options.channel === API_CHANNEL && claimsContract !== 2) throw new ClaimsContractError(options.channel);
   const { models } = providers();
 
-  const modelPlan = await models.structured(planCall(facts, options.pack));
+  const modelPlan = await models.structured(planCall(facts, options.pack, options.ownerGalleryPairs === true ? { ownerGalleryPairs: true } : {}));
   spent.usd += modelPlan.costUsd;
   // The pin, applied after PLAN and before everything that reads the plan.
   // The model's theme choice is discarded, not merged; plan fit below judges
