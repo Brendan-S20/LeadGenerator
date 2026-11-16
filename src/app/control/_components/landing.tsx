@@ -70,6 +70,7 @@ import {
   WHO_HEADING,
   WHO_LEAD_V5,
   WHO_ROWS,
+  WHO_OTHER_LEAD,
   FAQ_CALLS_COUNT,
   GET_QUOTE_FORM,
   HERO_HEADLINE_LEADS,
@@ -304,7 +305,7 @@ export function Landing({ state }: { state: LandingState }) {
         <OnAPhone state={state} wireFull={heroShot !== null} />
 
         {/* Band 6 (15.8). */}
-        <WhoWeBuildFor />
+        <WhoWeBuildFor inbox={state.inbox} />
 
         {/* Band 7: 8.5 steps 1 and 2, V5-W1 to W4 under the confirm step, the
             pay step by the live gate, then after you pay; a drawing per step. */}
@@ -1004,15 +1005,15 @@ function OnAPhone({ state, wireFull }: { state: LandingState; wireFull: boolean 
 }
 
 /** 13.2's rows in order, the pack each names. Its icon is the pack's own mark from the trade icon set. */
-const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine", "showroom_retail", "professional_b2b"];
+const WHO_PACKS: readonly PackId[] = ["trades_emergency", "trades_replacement", "auto_marine"];
 
 function PackIcon({ pack }: { pack: PackId }) {
   // The same inline SVG a tenant site draws: aria-hidden, focusable false, no text. A band 6 drawing like the rest.
   return <div className="lp-draw tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: iconSvg(packIcon(pack)) }} />;
 }
 
-/** Band 6 (15.8): five cards, three and two at desktop, each with its pack icon and a text-free fragment of its must-have. */
-function WhoWeBuildFor() {
+/** Band 6 (15.8): three cards, one row at desktop (issue #218: only trades `/start` accepts), then the other-trades line while the inbox renders (KK10-C1), each with its pack icon and a text-free fragment of its must-have. */
+function WhoWeBuildFor({ inbox }: { inbox: string | null }) {
   return (
     <section className="np-section tone-alt" id="who-we-build-for">
       <div className="np-container">
@@ -1033,6 +1034,11 @@ function WhoWeBuildFor() {
             );
           })}
         </ul>
+        {inbox ? (
+          <p className="who-other">
+            {WHO_OTHER_LEAD} <a href={`mailto:${inbox}`}>{inbox}</a>
+          </p>
+        ) : null}
       </div>
     </section>
   );
@@ -1623,14 +1629,14 @@ export const LANDING_CSS = minifyCss(`
 .df-card .df-tall{height:40px}
 .df-card b{height:26px;margin-top:4px;border-radius:var(--np-radius-s);background:var(--np-accent)}
 
-/* Band 6: five cards, three and two, each closing on its must-have fragment. */
-.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(6,minmax(0,1fr))}
-.who-card{grid-column:span 2;display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
+/* Band 6: three cards in one row, each closing on its must-have fragment, then the other-trades line. */
+.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+.who-card{display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
-.who-card:nth-child(n+4){grid-column:span 3}
 .who-card .tile{margin-bottom:4px}
 .who-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
 .who-site{margin:0;color:var(--np-ink-muted)}
+.who-other{margin:var(--np-gap) 0 0;color:var(--np-ink-muted);overflow-wrap:anywhere}
 .who-card>.lp-draw:last-child{margin-top:auto;padding:14px;border-radius:var(--np-radius-m);background:var(--np-surface-alt)}
 .d-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .d-week i,.d-week b{height:28px;border-radius:6px}
@@ -1788,7 +1794,7 @@ export const LANDING_CSS = minifyCss(`
 @media (max-width:900px){
   .ph-cols-2,.ph-cols-3{grid-template-columns:1fr}
   .who-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .who-card,.who-card:nth-child(n+4){grid-column:auto}
+  .who-card:last-child:nth-child(odd){grid-column:1/-1}
   .req-grid{grid-template-columns:1fr}
   .lp .req-grid .sec-title{position:static}
   .own-list,.own-list-4{grid-template-columns:1fr}
