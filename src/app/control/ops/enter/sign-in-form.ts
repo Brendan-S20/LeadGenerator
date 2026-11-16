@@ -1,4 +1,5 @@
 import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
+import { OPS_RETURN_PARAM, safeOpsReturnPath } from "@/app/_lib/ops/return-path";
 import { OPS_CSS } from "../_components/ops-surface";
 
 /**
@@ -54,8 +55,19 @@ export const SIGN_IN_FAILURE_DELAY_MS = 400;
  * urlencoded); a body larger than this is not it. */
 export const SIGN_IN_MAX_BODY_BYTES = 4096;
 
-export function renderSignInForm(opts: { failed: boolean }): string {
+/** The field that carries the page to return to after sign-in (issue #195). */
+export const RETURN_FIELD = OPS_RETURN_PARAM;
+
+/**
+ * The form. `returnPath`, when it is a safe `/ops` path, rides in a hidden
+ * field so a successful POST lands back on the page the operator asked for
+ * (issue #195). It is re-checked here, so an unsafe value never reaches the
+ * page, and escaped, though a safe path holds no character that needs it.
+ */
+export function renderSignInForm(opts: { failed: boolean; returnPath?: string | null }): string {
   const failure = opts.failed ? `\n<p class="np-error ops-enter-error" role="alert">${SIGN_IN_FAILED_LINE}</p>` : "";
+  const safe = safeOpsReturnPath(opts.returnPath ?? null);
+  const carried = safe === null ? "" : `\n<input type="hidden" name="${RETURN_FIELD}" value="${escapeAttribute(safe)}">`;
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -66,7 +78,7 @@ export function renderSignInForm(opts: { failed: boolean }): string {
 </head><body><div class="np"><main class="ops ops-enter">
 <div class="ops-head"><h1>Back house</h1></div>
 <p class="ops-note">Sign in with your operator email and password. The session lasts 12 hours. To use the shared read-only key, leave the email blank and type the key as the password.</p>${failure}
-<form method="post" action="/ops/enter">
+<form method="post" action="/ops/enter">${carried}
 <div class="np-field"><label for="${EMAIL_FIELD}">Email</label>
 <input class="np-input" id="${EMAIL_FIELD}" name="${EMAIL_FIELD}" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="254" autofocus></div>
 <div class="np-field"><label for="${PASSPHRASE_FIELD}">Password</label>
@@ -74,4 +86,8 @@ export function renderSignInForm(opts: { failed: boolean }): string {
 <button type="submit" class="np-btn np-btn-primary np-btn-block">Sign in</button>
 </form>
 </main></div></body></html>`;
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

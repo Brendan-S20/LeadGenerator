@@ -6690,6 +6690,47 @@ commit that changes its card.**
 - **T5.** Proof that it was delivered to a test tenant end to end: a walkthrough or screenshots, per
   rule 5.
 
+**Amendment 2026-11-16, a sign-in screen instead of the 404 on a signed-out page GET (issue #195):
+PENDING this office's review.** Brendan in writing, 2026-11-16 1:13 AM ET, on issue #195: "yes, show
+a sign-in link instead of a 404". CustomerReady Product's acceptance is on the issue. **Label:** a
+product decision by the owner, not a measured finding; no outside source is cited because none
+governs it. It changes clauses 1 and 3 as follows, and nothing else in this invariant.
+
+- **Clause 3, the one new answer.** A GET or HEAD of an ops page (a `page.tsx` under `/control/ops`,
+  reached through the `/ops` rewrite) from a visitor with no live operator session gets a sign-in
+  screen with a 401: one heading, one line and one link to `/ops/enter`
+  (`src/app/control/unauthorized.tsx`). It holds no ops data, no tenant name and no count, imports
+  nothing that reads a store, and carries `noindex` as a robots meta and as `X-Robots-Tag`. The check
+  still runs first and still reads no store behind the console. Every other refusal is the 404 it
+  was: every route handler (the stored-site viewer, its media, the upload thumbnails, every `act`
+  write route, sign-out), every method but GET and HEAD, an unsafe or missing page-GET mark, and a
+  visitor who carries a well-formed customer account session cookie (the product's "signed-in
+  non-operator keeps today's refusal"). `unauthorized()` is called by `requireOperator` alone, and the
+  scan pins that. The screen confirms that a console exists at `/ops`; the sign-in form at
+  `/ops/enter` already did, and Brendan accepted that in the decision above.
+- **Clause 1, the one URL read.** The page asked for rides to the form as `/ops/enter?next=<path>`,
+  then in a hidden form field, and a successful sign-in 303s there instead of to `/ops`. It is a page
+  path and never a credential: the credential still enters only as the urlencoded body of a POST to
+  `/ops/enter`, and the form is still plain HTML with no script. Every reader passes the value
+  through `safeOpsReturnPath` (`src/app/_lib/ops/return-path.ts`), which answers a same-origin `/ops`
+  path or nothing: an absolute or scheme-relative URL, a backslash, a control character, a fragment,
+  any percent escape in the path, a dot or empty segment, a path outside `/ops`, the form itself and
+  sign-out are all refused, and a refused value sends the sign-in to `/ops`. The middleware sets the
+  page-GET mark itself on every `/ops` request and drops any client-sent copy. The scan's clause (e)
+  permits exactly one URL read under `enter/`, written as
+  `safeOpsReturnPath(req.nextUrl.searchParams.get(OPS_RETURN_PARAM))`, once, inside GET; a second
+  read, a read in POST, an unwrapped read or another parameter fails it, and each is a planted case.
+- **Clause 4 and the uniform failure, unchanged.** A refused POST re-renders the plain form without
+  the return path, byte for byte the failure it was before. A refusal at the cap never reads the body,
+  so carrying the field only on other failures would tell a guesser which refusal they got. The
+  400 ms delay, the cap of 100 comparisons in any rolling 24 hours, the shared `OPS_TOKEN` read-only
+  path and the absence of any web reset are untouched.
+- **Tests.** `require-operator.test.ts` (the sign-in screen for a signed-out page GET, the 404 kept
+  for every other case), `return-path.test.ts` (the open-redirect cases), `enter/route.test.ts`
+  (carried, honored, dropped, and the failure unchanged), `middleware.test.ts` (the mark on GET and
+  HEAD only, never passed through from a client) and `inv28.test.ts` (clause (e) as amended, and the
+  `unauthorized()` caller and screen-import pins).
+
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
 **Sources, all read 2026-09-25.** The method is given for each source because it sets the label.

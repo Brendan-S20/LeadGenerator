@@ -15,14 +15,26 @@ import { mintOperatorSession, OPS_SESSION_COOKIE, OPS_TOKEN_MIN_LENGTH } from ".
 
 const shared = vi.hoisted(() => ({
   cookie: undefined as string | undefined,
+  accountCookie: undefined as string | undefined,
+  // The middleware's page-GET mark (OPS_RETURN_HEADER). Undefined is what
+  // every request but a GET or HEAD of an /ops path carries.
+  returnHeader: undefined as string | undefined,
   notFoundCalls: 0,
+  unauthorizedCalls: 0,
 }));
 
 vi.mock("next/headers", () => ({
   cookies: () =>
     Promise.resolve({
-      get: (name: string) =>
-        name === "nl_ops_session" && shared.cookie !== undefined ? { name, value: shared.cookie } : undefined,
+      get: (name: string) => {
+        if (name === "nl_ops_session" && shared.cookie !== undefined) return { name, value: shared.cookie };
+        if (name === "nl_account_session" && shared.accountCookie !== undefined) return { name, value: shared.accountCookie };
+        return undefined;
+      },
+    }),
+  headers: () =>
+    Promise.resolve({
+      get: (name: string) => (name === "x-cr-ops-return" && shared.returnHeader !== undefined ? shared.returnHeader : null),
     }),
 }));
 
@@ -31,11 +43,17 @@ vi.mock("next/navigation", () => ({
     shared.notFoundCalls += 1;
     throw new Error("NEXT_NOT_FOUND");
   },
+  unauthorized: () => {
+    shared.unauthorizedCalls += 1;
+    throw new Error("NEXT_HTTP_ERROR_FALLBACK;401");
+  },
 }));
 
 // Imported after the `vi.mock` calls for readability only: Vitest hoists them
 // above every import in this file, so this binding already sees the fakes.
 import { requireOperator } from "./require-operator";
+import { OPS_RETURN_HEADER } from "./return-path";
+import { ACCOUNT_SESSION_COOKIE } from "@/app/_lib/accounts/session";
 
 const TOKEN = "o".repeat(OPS_TOKEN_MIN_LENGTH);
 const originalToken = process.env.OPS_TOKEN;
@@ -48,7 +66,10 @@ function session(now: Date = new Date()): string {
 
 beforeEach(() => {
   shared.cookie = undefined;
+  shared.accountCookie = undefined;
+  shared.returnHeader = undefined;
   shared.notFoundCalls = 0;
+  shared.unauthorizedCalls = 0;
   process.env.OPS_TOKEN = TOKEN;
 });
 
@@ -101,10 +122,96 @@ describe("requireOperator", () => {
     expect(shared.notFoundCalls).toBe(1);
   });
 
+  it("never offers the sign-in screen to a request the middleware did not mark as a page GET", async () => {
+    // Every refusal above ran with no return header: a POST, PUT or any
+    // other method to a page path, which keeps today's 404 (#195 acceptance 3).
+    await expect(requireOperator()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(shared.unauthorizedCalls).toBe(0);
+  });
+
+  it("reads the header and cookie names the middleware and the account session actually use", () => {
+    expect(OPS_RETURN_HEADER).toBe("x-cr-ops-return");
+    expect(ACCOUNT_SESSION_COOKIE).toBe("nl_account_session");
+  });
+
   it("reads the cookie this module actually sets", () => {
     // Guards the mock above against drifting from the real cookie name: if
     // OPS_SESSION_COOKIE is renamed and the mock is not, every assertion here
     // would pass for the wrong reason.
     expect(OPS_SESSION_COOKIE).toBe("nl_ops_session");
+  });
+});
+
+/**
+ * Issue #195: a signed-out GET of an ops page gets the sign-in screen
+ * (`unauthorized()`, rendered by `src/app/control/unauthorized.tsx`) instead
+ * of the 404. Everything else keeps the 404.
+ */
+describe("requireOperator, the signed-out page GET (#195)", () => {
+  const ACCOUNT_ID = "01234567-89ab-4def-8123-456789abcdef";
+
+  it("a signed-out GET of an ops page gets the sign-in screen, not the 404", async () => {
+    shared.returnHeader = "/ops/businesses";
+    await expect(requireOperator()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;401");
+    expect(shared.unauthorizedCalls).toBe(1);
+    expect(shared.notFoundCalls).toBe(0);
+  });
+
+  it.each([
+    ["no cookie", () => undefined],
+    ["a tampered signature", () => `${session().slice(0, -1)}${session().endsWith("A") ? "B" : "A"}`],
+    ["an expired session", () => session(new Date(Date.now() - 13 * 60 * 60 * 1000))],
+    ["the retired raw-token shape", () => TOKEN],
+    ["an empty value", () => ""],
+  ])("treats %s as signed out", async (_label, cookie) => {
+    shared.cookie = cookie();
+    shared.returnHeader = "/ops";
+    await expect(requireOperator()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;401");
+    expect(shared.unauthorizedCalls).toBe(1);
+  });
+
+  it("a live session on a page GET is admitted, not shown the sign-in screen", async () => {
+    shared.cookie = session();
+    shared.returnHeader = "/ops/businesses";
+    await expect(requireOperator()).resolves.toBeUndefined();
+    expect(shared.unauthorizedCalls).toBe(0);
+    expect(shared.notFoundCalls).toBe(0);
+  });
+
+  it.each(["https://evil.example/ops", "//evil.example/ops", "/account", "/ops\\evil", ""])(
+    "an unsafe return header (%j) keeps the 404",
+    async (value) => {
+      shared.returnHeader = value;
+      await expect(requireOperator()).rejects.toThrow("NEXT_NOT_FOUND");
+      expect(shared.unauthorizedCalls).toBe(0);
+    },
+  );
+
+  it("a signed-in customer who is not an operator keeps today's 404 (acceptance 4)", async () => {
+    shared.accountCookie = ACCOUNT_ID;
+    shared.returnHeader = "/ops/businesses";
+    await expect(requireOperator()).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(shared.unauthorizedCalls).toBe(0);
+    expect(shared.notFoundCalls).toBe(1);
+  });
+
+  it("a malformed account cookie is not a session: the visitor is signed out", async () => {
+    shared.accountCookie = "../../etc/passwd";
+    shared.returnHeader = "/ops";
+    await expect(requireOperator()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;401");
+  });
+
+  it("an operator who also holds a customer session is admitted", async () => {
+    shared.cookie = session();
+    shared.accountCookie = ACCOUNT_ID;
+    shared.returnHeader = "/ops";
+    await expect(requireOperator()).resolves.toBeUndefined();
+  });
+
+  it("an unset OPS_TOKEN with a page GET shows the sign-in screen, which reveals nothing the form does not", async () => {
+    shared.cookie = session();
+    delete process.env.OPS_TOKEN;
+    shared.returnHeader = "/ops";
+    await expect(requireOperator()).rejects.toThrow("NEXT_HTTP_ERROR_FALLBACK;401");
   });
 });

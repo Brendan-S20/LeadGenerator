@@ -3,6 +3,10 @@ import type { NextConfig } from "next";
 const config: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
+  // Issue #195: `unauthorized()` and `src/app/control/unauthorized.tsx`, the
+  // operator console's sign-in screen for a signed-out page GET. Only
+  // `requireOperator` calls it (pinned by the INV-28 scan).
+  experimental: { authInterrupts: true },
   // INV-30 B3: the `/_fonts/[file]` route reads the vendored woff2 files from
   // src/lib/design/fonts at request time (`fontFileForPath`), so they are
   // traced into that function's bundle. The OFL.txt files ride along for the

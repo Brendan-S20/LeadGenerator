@@ -5,6 +5,7 @@ import { LEAD_PATH, SURFACE_HEADER } from "@/app/_lib/leads/contract";
 import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
 import { resolveCustomDomain } from "@/lib/domains/resolve";
 import { isPublicTenant } from "@/lib/domains/published";
+import { OPS_HOME, OPS_RETURN_HEADER, safeOpsReturnPath } from "@/app/_lib/ops/return-path";
 
 /**
  * Host-based multi-tenant routing. ADR-0001.
@@ -246,7 +247,7 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return isIconFilePath(url.pathname) ? NextResponse.next() : refuse(false);
   }
 
-  if (isControlHost(host)) return withControlSecurityHeaders(controlHost(url, host));
+  if (isControlHost(host)) return withControlSecurityHeaders(controlHost(req, url, host));
 
   return tenantOrDomain(req, url, host);
 }
@@ -276,7 +277,7 @@ export function withControlSecurityHeaders(res: NextResponse): NextResponse {
   return res;
 }
 
-function controlHost(url: URL, host: string): NextResponse {
+function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
   // Stock bytes serve on a tenant host only, behind that tenant's gate.
   // Refused here by construction, not by the absence of a control route.
   if (isMediaPath(url.pathname)) return refuse(false);
@@ -296,8 +297,9 @@ function controlHost(url: URL, host: string): NextResponse {
   }
   const ops = isOpsPath(url.pathname);
   const samplePage = isSamplePagePath(url.pathname);
+  const opsReturn = ops ? opsReturnFor(req, url) : null;
   url.pathname = `/control${url.pathname}`;
-  const res = NextResponse.rewrite(url);
+  const res = ops ? NextResponse.rewrite(url, { request: { headers: opsRequestHeaders(req, opsReturn) } }) : NextResponse.rewrite(url);
   // The deployment address is a viewing convenience, never the canonical
   // home. Once a product domain exists this address would duplicate it in
   // search, and nothing served on a vercel.app host is ever meant to be
@@ -316,6 +318,26 @@ function controlHost(url: URL, host: string): NextResponse {
   }
   if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
+}
+
+/**
+ * Issue #195: the page a signed-out GET of `/ops/...` asked for, handed to
+ * `requireOperator` in `OPS_RETURN_HEADER` so its sign-in screen can link to
+ * `/ops/enter` carrying it. GET and HEAD only: every other method gets no
+ * header, so a signed-out POST to a page path keeps today's 404. A path that
+ * is not a safe return path (with or without its query) returns to `/ops`.
+ */
+function opsReturnFor(req: NextRequest, url: URL): string | null {
+  if (req.method !== "GET" && req.method !== "HEAD") return null;
+  return safeOpsReturnPath(`${url.pathname}${url.search}`) ?? safeOpsReturnPath(url.pathname) ?? OPS_HOME;
+}
+
+/** The request headers for an `/ops` rewrite: any client-sent return header dropped, ours set when there is one. */
+function opsRequestHeaders(req: NextRequest, opsReturn: string | null): Headers {
+  const headers = new Headers(req.headers);
+  headers.delete(OPS_RETURN_HEADER);
+  if (opsReturn !== null) headers.set(OPS_RETURN_HEADER, opsReturn);
+  return headers;
 }
 
 async function tenantOrDomain(req: NextRequest, url: URL, host: string): Promise<NextResponse> {

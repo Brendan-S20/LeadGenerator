@@ -24,7 +24,12 @@
  *       `await requireOperator()`, imported from `require-operator.ts`;
  *   (e) no `searchParams` or `nextUrl` read (nor `useSearchParams`, nor a
  *       `.search` or `.hash` property) in `gate.ts`, `require-operator.ts`,
- *       `session-cookie.ts` or anything under `enter/`;
+ *       `session-cookie.ts`, `return-path.ts` or anything under `enter/`,
+ *       but one (issue #195, clause 1 as amended 2026-11-16): the sign-in
+ *       route's GET may read the return path exactly as
+ *       `safeOpsReturnPath(req.nextUrl.searchParams.get(OPS_RETURN_PARAM))`,
+ *       once, both names imported from `return-path.ts`. A page path, never
+ *       a credential, and never trusted unchecked;
  *   (f) the gate-state table's interface (`opsSigninFailures`, or the table
  *       name `ops_signin_failures` in a string) is used nowhere outside the
  *       sign-in path (`enter/`), the db provider and its fake
@@ -150,6 +155,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
 const SESSION_COOKIE = join(OPS_LIB, "session-cookie.ts");
+const RETURN_PATH = join(OPS_LIB, "return-path.ts");
 const DB_TYPES = join(DB_DIR, "types.ts");
 
 /**
@@ -484,10 +490,35 @@ function ungatedPageViolations(file: string, source: string): string[] {
 
 // --------------------------------------------------------------- clause e
 
+/**
+ * Issue #195, the one URL read clause (e) permits: the sign-in route's GET
+ * reading `?next=` straight into `safeOpsReturnPath`. Exactly this text,
+ * exactly once, inside the exported GET, with both names imported from
+ * `return-path.ts`. Anything else (a second read, a read in POST, a read not
+ * wrapped in the check, a different parameter) exempts nothing.
+ */
+const RETURN_PATH_READ = "safeOpsReturnPath(req.nextUrl.searchParams.get(OPS_RETURN_PARAM))";
+
+function permittedReturnRead(file: string, sf: ts.SourceFile): ts.Node | null {
+  if (file !== SIGN_IN_ROUTE) return null;
+  if (!importsFrom(file, sf, "safeOpsReturnPath", RETURN_PATH) || !importsFrom(file, sf, "OPS_RETURN_PARAM", RETURN_PATH)) return null;
+  const all: ts.CallExpression[] = [];
+  walk(sf, (n) => {
+    if (ts.isCallExpression(n) && n.getText(sf) === RETURN_PATH_READ) all.push(n);
+  });
+  if (all.length !== 1) return null;
+  const get = exportsOf(sf).get("GET")?.node ?? null;
+  const [only] = all as [ts.CallExpression];
+  if (get === null || only.getStart(sf) < get.getStart(sf) || only.getEnd() > get.getEnd()) return null;
+  return only.arguments[0] ?? null;
+}
+
 function urlReadViolations(file: string, source: string): string[] {
   const sf = parse(file, source);
   const out: string[] = [];
+  const permitted = permittedReturnRead(file, sf);
   walk(sf, (n) => {
+    if (permitted !== null && n.getStart(sf) >= permitted.getStart(sf) && n.getEnd() <= permitted.getEnd()) return;
     if (ts.isIdentifier(n) && URL_IDENTIFIERS.has(n.text)) out.push(`${rel(file)}:${lineOf(sf, n)} reads ${n.text}`);
     if (ts.isPropertyAccessExpression(n) && URL_PROPERTIES.has(n.name.text)) {
       out.push(`${rel(file)}:${lineOf(sf, n)} reads .${n.name.text}`);
@@ -938,7 +969,7 @@ function unauditedWriterViolations(route: string, readFile: (file: string) => st
 
 const routeFiles = () => served(OPS_ROUTES).filter((f) => ROUTE_FILE.test(basename(f)));
 const pageFiles = () => served(OPS_ROUTES).filter((f) => PAGE_FILE.test(basename(f)));
-const urlFiles = () => [GATE, REQUIRE_OPERATOR, SESSION_COOKIE, ...served(ENTER)];
+const urlFiles = () => [GATE, REQUIRE_OPERATOR, SESSION_COOKIE, RETURN_PATH, ...served(ENTER)];
 
 function scan(files: string[], check: (file: string, source: string) => string[]): string[] {
   return files.flatMap((f) => check(f, read(f)));
@@ -1277,6 +1308,54 @@ describe("each clause bites: planted sources fail", () => {
       expect(urlReadViolations(f, source).length, source).toBeGreaterThan(0);
     }
     expect(urlReadViolations(f, "const body = new URLSearchParams(text);\n// req.nextUrl.searchParams\n")).toEqual([]);
+  });
+
+  it("(e) #195: the one return-path read passes only exactly as written, once, in GET, through the check", () => {
+    const real = read(SIGN_IN_ROUTE);
+    expect(urlReadViolations(SIGN_IN_ROUTE, real)).toEqual([]);
+    const READ = "safeOpsReturnPath(req.nextUrl.searchParams.get(OPS_RETURN_PARAM))";
+    expect(real.split(READ).length - 1, "the real route reads it exactly once").toBe(1);
+    const plants: Array<[string, string]> = [
+      ["unwrapped", real.replace(READ, "req.nextUrl.searchParams.get(OPS_RETURN_PARAM)")],
+      ["another parameter", real.replace(READ, 'safeOpsReturnPath(req.nextUrl.searchParams.get("t"))')],
+      ["read twice", real.replace(READ, `${READ} ?? ${READ}`)],
+      [
+        "read in POST too",
+        real.replace("const creds = await readCredentials(req);", `const creds = await readCredentials(req);\n  void ${READ};`),
+      ],
+      [
+        "check not imported from return-path",
+        real.replace('import { OPS_HOME, OPS_RETURN_PARAM, safeOpsReturnPath } from "@/app/_lib/ops/return-path";', 'import { OPS_HOME, OPS_RETURN_PARAM } from "@/app/_lib/ops/return-path";\nconst safeOpsReturnPath = (v: unknown) => v;'),
+      ],
+    ];
+    for (const [label, source] of plants) {
+      expect(source, `${label}: the plant changed the source`).not.toBe(real);
+      expect(urlReadViolations(SIGN_IN_ROUTE, source).length, label).toBeGreaterThan(0);
+    }
+    // The same text in any other scanned file exempts nothing.
+    expect(urlReadViolations(GATE, `import { OPS_RETURN_PARAM, safeOpsReturnPath } from "./return-path";\nexport function GET(req) { return ${READ}; }\n`).length).toBeGreaterThan(0);
+  });
+
+  it("#195: only requireOperator calls unauthorized(), and the sign-in screen imports nothing that reads a store", () => {
+    const callers: string[] = [];
+    for (const file of listSources(SRC)) {
+      if (isTest(file)) continue;
+      const sf = parse(file, read(file));
+      walk(sf, (n) => {
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "unauthorized") callers.push(rel(file));
+      });
+    }
+    expect(callers).toEqual([rel(REQUIRE_OPERATOR)]);
+
+    const screen = join(SRC, "app/control/unauthorized.tsx");
+    const sf = parse(screen, read(screen));
+    const specs = sf.statements
+      .filter(ts.isImportDeclaration)
+      .map((s) => (s.moduleSpecifier as ts.StringLiteral).text)
+      .sort();
+    expect(specs).toEqual(["./ops/_components/ops-surface", "@/app/_lib/ops/return-path", "next/headers"]);
+    expect(read(join(SRC, "app/control/ops/_components/ops-surface.ts"))).not.toMatch(/^import /m);
+    expect(read(RETURN_PATH)).not.toMatch(/^import /m);
   });
 
   it("(f) gate state from an ops page, a store, or a raw table name; allowed in enter, the provider and tests", () => {

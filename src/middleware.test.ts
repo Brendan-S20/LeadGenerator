@@ -628,6 +628,48 @@ describe("operator console headers on the control host (L2)", () => {
     }
   });
 
+  // Issue #195: the page a GET asked for, handed to requireOperator for the
+  // sign-in screen's link. Next carries an overridden request header to the
+  // app as `x-middleware-request-<name>`.
+  const RETURN = "x-middleware-request-x-cr-ops-return";
+
+  it("a GET or HEAD of an /ops path carries the page asked for to the app (#195)", async () => {
+    for (const [p, want] of [
+      ["/ops", "/ops"],
+      ["/ops/businesses", "/ops/businesses"],
+      ["/ops/work?filter=open", "/ops/work?filter=open"],
+      ["/ops/enter", "/ops"],
+      ["/ops/a%20b", "/ops"],
+      ["/ops/work?x=%zz", "/ops/work"],
+    ] as const) {
+      for (const method of ["GET", "HEAD"]) {
+        const res = await middleware(new NextRequest(new URL(`http://localhost${p}`), { method, headers: { host: "localhost" } }));
+        expect(res.headers.get(RETURN), `${method} ${p}`).toBe(want);
+      }
+    }
+  });
+
+  it("any other method carries no return path, so a signed-out POST keeps the 404 (#195)", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"]) {
+      const res = await middleware(
+        new NextRequest(new URL("http://localhost/ops/businesses"), { method, headers: { host: "localhost", "x-cr-ops-return": "/ops" } }),
+      );
+      expect(res.headers.get("x-middleware-rewrite") ?? "", method).toContain("/control/ops/businesses");
+      expect(res.headers.get(RETURN), method).toBeNull();
+      expect(res.headers.get("x-middleware-override-headers") ?? "", method).not.toContain("x-cr-ops-return");
+    }
+  });
+
+  it("a client-sent return header is replaced, never passed through (#195)", async () => {
+    const res = await middleware(request("localhost", "/ops/businesses", { headers: { "x-cr-ops-return": "//evil.example" } }));
+    expect(res.headers.get(RETURN)).toBe("/ops/businesses");
+  });
+
+  it("a non-ops control path carries no return header (#195)", async () => {
+    const res = await middleware(request("localhost", "/claim", { headers: { "x-cr-ops-return": "/ops" } }));
+    expect(res.headers.get(RETURN)).toBeNull();
+  });
+
   it("a path that only starts with the letters is not the console", async () => {
     const res = await middleware(request("localhost", "/opsx"));
     expect(res.headers.get("Cache-Control")).toBeNull();
