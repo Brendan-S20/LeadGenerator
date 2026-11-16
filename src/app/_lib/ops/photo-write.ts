@@ -273,9 +273,11 @@ async function approve(req: NextRequest, slug: string, id: string, gate: Resolve
     const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id, promote: "threw", error: thrownKind(err) } }, deps.audit);
     return seeOther(req, withAuditFlag("/ops/uploads?approve=promote_error", audited));
   }
-  const onSite = await isOnServedSite(slug, id, outcome, deps);
+  const placed = await servedPlacement(slug, id, outcome, deps);
   const audited = await recordOpsAudit({ ...entry, detail: { slug, mediaId: id } }, deps.audit);
-  return seeOther(req, withAuditFlag(`/ops/uploads?approve=${approveResultOf(id, outcome, onSite)}`, audited));
+  const result = approveResultOf(id, outcome, placed !== null);
+  const where = await approvePlacementQuery(slug, id, outcome, placed, deps);
+  return seeOther(req, withAuditFlag(`/ops/uploads?approve=${result}${where}`, audited));
 }
 
 async function reject(req: NextRequest, slug: string, id: string, gate: ResolvedOpsSession, deps: PhotoWriteDeps): Promise<Response> {
@@ -562,18 +564,82 @@ export function withdrawResultOf(id: string, outcome: PromoteOutcome, wasOnPage:
 }
 
 /**
- * Whether the served pages draw `id` after an approve's promote. Read only
- * for promoted and unchanged. A failed read falls back to what the outcome
- * itself says (an added id, or a placed one), and never fails the request:
- * the approval and its promote have already happened.
+ * Where on the site an approved photo went (issue #66, the read-only review of
+ * 2026-11-15): half of the before and after pair, the hero, elsewhere on a
+ * page, or `site` when the served pages could not be read and only the
+ * outcome says it is up. Carried on the approve redirect as `placed=`, with the
+ * photo's slot as `slot=` and the slots this promote put up as `added=`, so
+ * the banner names what went on the site, or that nothing did, not just that
+ * the row was approved.
  */
-async function isOnServedSite(slug: string, id: string, outcome: PromoteOutcome, deps: PhotoWriteDeps): Promise<boolean> {
-  if (outcome.kind !== "promoted" && outcome.kind !== "unchanged") return false;
-  const fallback = outcome.kind === "promoted" ? outcome.added.includes(id) : outcome.placed.includes(id);
+export type ApprovePlacement = "pair" | "hero" | "page" | "site";
+
+const SLOT_ID = /^[a-z][a-z0-9_]{0,39}$/;
+
+/** Where `id` is drawn in the served pages, or null when no page draws it. */
+export function placementIn(pages: Record<string, string>, id: string): Exclude<ApprovePlacement, "site"> | null {
+  const ref = `/_media/${id}/`;
+  let found: Exclude<ApprovePlacement, "site"> | null = null;
+  for (const html of Object.values(pages)) {
+    for (let at = html.indexOf(ref); at >= 0; at = html.indexOf(ref, at + ref.length)) {
+      const enclosed = (open: string, close: string) => {
+        const start = html.lastIndexOf(open, at);
+        return start >= 0 && html.indexOf(close, start) > at;
+      };
+      if (enclosed('<figure class="job filled', "</figure>")) return "pair";
+      if (enclosed('<section class="hero', "</section>")) found = "hero";
+      else found ??= "page";
+    }
+  }
+  return found;
+}
+
+/**
+ * Where the served pages draw `id` after an approve's promote, or null when
+ * they do not. Read only for promoted and unchanged. A failed read falls back
+ * to what the outcome itself says (an added id, or a placed one) as `site`,
+ * and never fails the request: the approval and its promote have already
+ * happened.
+ */
+async function servedPlacement(slug: string, id: string, outcome: PromoteOutcome, deps: PhotoWriteDeps): Promise<ApprovePlacement | null> {
+  if (outcome.kind !== "promoted" && outcome.kind !== "unchanged") return null;
+  const fallback = (outcome.kind === "promoted" ? outcome.added.includes(id) : outcome.placed.includes(id)) ? "site" : null;
   try {
     const served = await deps.promote.sites.readServed(slug);
-    return served ? mediaIdsIn(served.pages).has(id) : fallback;
+    return served ? placementIn(served.pages, id) : fallback;
   } catch {
     return fallback;
   }
+}
+
+/**
+ * The approve redirect's placement fields: `&slot=` (this photo's slot),
+ * `&placed=` (where it went, or `none`), and for a promote that put photos up,
+ * `&added=` (their slots). A row read that fails leaves a field out; the
+ * banner then says less, never something untrue.
+ */
+async function approvePlacementQuery(
+  slug: string,
+  id: string,
+  outcome: PromoteOutcome,
+  placed: ApprovePlacement | null,
+  deps: PhotoWriteDeps,
+): Promise<string> {
+  const slotOf = async (mediaId: string): Promise<string | null> => {
+    try {
+      const slot = (await deps.tables.ownerMedia.getById(slug, mediaId))?.slot ?? null;
+      return slot !== null && SLOT_ID.test(slot) ? slot : null;
+    } catch {
+      return null;
+    }
+  };
+  const params = new URLSearchParams();
+  const slot = await slotOf(id);
+  if (slot) params.set("slot", slot);
+  params.set("placed", placed ?? "none");
+  if (outcome.kind === "promoted" && outcome.added.length > 0) {
+    const added = (await Promise.all(outcome.added.slice(0, 8).map(slotOf))).filter((x): x is string => x !== null);
+    if (added.length > 0) params.set("added", added.join(","));
+  }
+  return `&${params.toString()}`;
 }

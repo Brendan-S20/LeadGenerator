@@ -38,7 +38,7 @@ const store = await import("@/app/_lib/sites/store");
 const { promoteOwnerPhotos } = await import("@/app/_lib/photos/promote");
 const { approvePhotos } = await import("@/app/_lib/photos/review");
 const { photoWorld, sendOwnerPhotos } = await import("@/app/_lib/photos/testing");
-const { applyPhotoWrite } = await import("./photo-write");
+const { applyPhotoWrite, placementIn } = await import("./photo-write");
 const { opsCsrfToken } = await import("./csrf");
 const { OPS_SESSION_COOKIE } = await import("./gate");
 type PromoteDeps = import("@/app/_lib/photos/promote").PromoteDeps;
@@ -149,13 +149,43 @@ describe("approve fires the promote and writes both ledgers", () => {
     const { ids, grantId } = await sendOwnerPhotos(world, SLUG, ["crew"]);
     const res = await applyPhotoWrite(req({ action: "approve", slug: SLUG, id: ids.crew as string, confirm: "1" }), GATE, () => writeDeps());
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promoted");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promoted&slot=crew&placed=hero&added=crew");
     expect((await store.readServedSite(SLUG, roots))!.pages["/"]).toContain(ids.crew as string);
 
     const rows = await world.review.siteActions.listBySlug(SLUG);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ consentGrantId: grantId, class: "site_photos", action: "site_photos.promote", payload: { added: [ids.crew], removed: [] } });
     expect(audit).toEqual([{ operatorId: "op-1", action: "photo.approve", target: `${SLUG}/${ids.crew}`, detail: { slug: SLUG, mediaId: ids.crew } }]);
+  });
+});
+
+describe("approve names what the promote placed (issue #66, review of 2026-11-15)", () => {
+  it("a before alone places nothing and says so for its slot; its after completes the pair, and both slots are named", async () => {
+    const first = await sendOwnerPhotos(world, SLUG, ["job1_before"]);
+    const before = first.ids.job1_before as string;
+    const res1 = await applyPhotoWrite(req({ action: "approve", slug: SLUG, id: before, confirm: "1" }), GATE, () => writeDeps());
+    expect(res1.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=not_placed&slot=job1_before&placed=none");
+
+    const second = await sendOwnerPhotos(world, SLUG, ["job1_after"]);
+    const after = second.ids.job1_after as string;
+    const res2 = await applyPhotoWrite(req({ action: "approve", slug: SLUG, id: after, confirm: "1" }), GATE, () => writeDeps());
+    const location = new URL(res2.headers.get("location") as string);
+    expect(location.searchParams.get("approve")).toBe("promoted");
+    expect(location.searchParams.get("slot")).toBe("job1_after");
+    expect(location.searchParams.get("placed")).toBe("pair");
+    expect(location.searchParams.get("added")?.split(",").sort()).toEqual(["job1_after", "job1_before"]);
+    const home = (await store.readServedSite(SLUG, roots))!.pages["/"]!;
+    expect(home).toContain(before);
+    expect(home).toContain(after);
+  });
+
+  it("placementIn reads the position from the served pages: the pair, the hero, the page, or nowhere", () => {
+    const id = "11111111-1111-4111-8111-111111111111";
+    const img = `<img src="/_media/${id}/640.webp">`;
+    expect(placementIn({ "/": `<figure class="job filled"><div class="pair">${img}</div></figure>` }, id)).toBe("pair");
+    expect(placementIn({ "/": `<section class="hero stacked"><div>${img}</div></section>` }, id)).toBe("hero");
+    expect(placementIn({ "/about": `<section id="team" class="band">${img}</section>` }, id)).toBe("page");
+    expect(placementIn({ "/": "<section class=\"hero stacked\"></section>" }, id)).toBeNull();
   });
 });
 
@@ -169,7 +199,7 @@ describe("approve reports what the promote actually did (operator truth)", () =>
       () => writeDeps({ backend: "postgres", promote: promoteDeps(null) }),
     );
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_email_sender");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_email_sender&slot=crew&placed=none");
     expect(res.headers.get("location")).not.toContain("approve=promoted");
 
     // The approval stands and is audited, exactly as before.
@@ -191,7 +221,7 @@ describe("approve reports what the promote actually did (operator truth)", () =>
       GATE,
       () => writeDeps({ promote: { ...base, sites: { ...base.sites, readServed: async () => null } } }),
     );
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_served_site");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_served_site&slot=crew&placed=none");
     expect((await world.tables.ownerMedia.getById(SLUG, ids.crew as string))!.reviewStatus).toBe("approved");
     expect(audit.map((e) => e.action)).toEqual(["photo.approve"]);
   });
@@ -471,7 +501,7 @@ describe("an audit-write failure never hides what the write did", () => {
       GATE,
       () => writeDeps({ audit: failingAudit }),
     );
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promoted&audit=failed");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=promoted&slot=crew&placed=hero&added=crew&audit=failed");
     expect((await store.readServedSite(SLUG, roots))!.pages["/"]).toContain(ids.crew as string);
   });
 });

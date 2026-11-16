@@ -903,6 +903,9 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     for (const item of ["an instant reply to quote requests", "a seasonal offer banner", "a text back to missed callers", "two-way texting"]) {
       expect(building, item).toContain(item);
     }
+    // Issue #66: the before and after gallery is built, so the answer must not call it unbuilt, and the list still reads.
+    expect(building).not.toMatch(/before and after|gallery/i);
+    expect(building).toMatch(/^Google Business Profile updates, review request emails, an instant reply to quote requests, /);
     // Issue #72: the #70 lines reach Command owners while command_service holds, so the answer must not call them unbuilt.
     expect(FEATURE_CONDITIONS.command_service).toBe(true);
     for (const item of ["quarterly page refresh", "landing pages for ad campaigns", "quarterly call", "named contact"]) {

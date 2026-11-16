@@ -1127,6 +1127,41 @@ function galleryBlock(ctx: Ctx, section: Section): string {
   return `<div class="gallery${plate ? " has-plate" : ""}">${plate}${list}</div>`;
 }
 
+/**
+ * Words that promise a photograph: a band that draws none must not say them.
+ * "Look at it" or "see the job" can mean the house, so they are not here; a
+ * line has to name a photo, a picture, an image or a before and after.
+ */
+const PHOTO_TALK = /\b(photos?|photograph(?:s|ed|y)?|pictures?|pics?|images?|snapshots?|before[\s-]+(?:and|&)[\s-]+after|before\s*\/\s*after)\b/i;
+
+/** Exported for the test that pins it. True when the text talks about photos. */
+export function talksAboutPhotos(text: string | undefined): boolean {
+  return text !== undefined && PHOTO_TALK.test(text);
+}
+
+/**
+ * The gallery band's heading, eyebrow, lead and takeaways for a published page
+ * that draws no pair (issue #66, the read-only review of 2026-11-15). The live
+ * cr-test-roofing plan led its job cards with "This is a real job in East
+ * Lansing. Look at the before and after photos of the roof." over a page with
+ * no photographs. Each sentence of the lead, and each takeaway, that talks
+ * about photos is dropped and the rest kept; a heading that does is replaced
+ * by a plain one, and such an eyebrow is dropped. With nothing under the band
+ * (`hasBody` false) the lead goes too, since a job it names is not shown.
+ * Nothing is added that the plan did not say, apart from the plain heading.
+ */
+function photoNeutralHead(section: Section, hasBody: boolean): Section {
+  const sentences = (section.body ?? "").split(/(?<=[.!?])\s+/).filter((x) => x.trim() !== "" && !talksAboutPhotos(x));
+  const body = hasBody && sentences.length > 0 ? sentences.join(" ") : undefined;
+  return {
+    ...section,
+    heading: talksAboutPhotos(section.heading) ? "Recent jobs" : section.heading,
+    eyebrow: talksAboutPhotos(section.eyebrow) ? undefined : section.eyebrow,
+    body,
+    takeaways: section.takeaways.filter((x) => !talksAboutPhotos(x)),
+  };
+}
+
 function pricingBlock(section: Section): string {
   if (section.prices.length === 0) return "";
   const rows = section.prices
@@ -1345,10 +1380,7 @@ function band(
      square ones on others. */
   const isCta = section.kind === "cta";
   const tone = inverted ? " invert" : !isCta && index % 2 === phase ? " alt" : "";
-  const body = section.body ? `<p class="band-lead">${esc(section.body)}</p>` : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
-
-  const takeaways = takeawaysBlock(section);
   const method = section.kind === "process" ? methodologyBadge(facts) : "";
 
   let inner = "";
@@ -1395,6 +1427,13 @@ function band(
       }
   }
 
+  /* Issue #66 (the read-only review of 2026-11-15): a published gallery band
+     that draws no before and after pair does not talk about photos. The
+     preview keeps the plan's words, under the frame that asks for them. */
+  const head = section.kind === "gallery" && !ctx.preview && !inner.includes('class="job filled"') ? photoNeutralHead(section, inner !== "") : section;
+  const body = head.body ? `<p class="band-lead">${esc(head.body)}</p>` : "";
+  const takeaways = takeawaysBlock(head);
+
   /* Issue #196: a direction's work or town photo beside the list, and its
      price board from the record, on the bands the direction names. */
   const shot = featureShot(ctx, section);
@@ -1405,8 +1444,8 @@ function band(
   return `<section id="${section.kind}" class="band k-${section.kind}${tone}${isCta ? " final" : ""}${side}${shot ? " has-shot" : ""}">${grained}
     <div class="wrap">
       <div class="band-head">
-      ${rule}${eyebrow(t, section.eyebrow)}${mark}
-      <h2>${esc(section.heading)}</h2>
+      ${rule}${eyebrow(t, head.eyebrow)}${mark}
+      <h2>${esc(head.heading)}</h2>
       ${body}
       ${method}
       ${takeaways}

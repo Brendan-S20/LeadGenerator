@@ -164,8 +164,68 @@ export function withOwnerGallery(html: string, pairs: readonly OwnerGalleryRende
   return `${out.slice(0, at)}<style>${OWNER_GALLERY_CSS}</style>\n${out.slice(at)}`;
 }
 
+/** The bands an added gallery band goes in front of, first found wins; else the end of `<main>`. */
+const ADD_BEFORE = ['<section id="reviews" ', '<section id="faq" ', '<section id="cta" '];
+const ACCENT_BAR = '<span class="bar" aria-hidden="true"></span>';
+
+/**
+ * The home page with an empty gallery band added, for `withOwnerGallery` to
+ * fill, or null when the page has nowhere to put one. Issue #66 (the read-only
+ * review of 2026-11-15): a record with no confirmed gallery job has no gallery
+ * band (`requiredHomeSections`, #225), so a Growth or Command owner's pairs had
+ * nowhere to draw. The band is the renderer's own markup, `band` in
+ * `src/lib/render/html.ts`, so the theme styles it as any gallery band; its
+ * tone is the opposite of the band before it, so two tinted bands never touch.
+ * The heading says what the pairs are, and nothing else: no lead, no claim.
+ */
+function withGalleryBand(html: string): string | null {
+  const main = html.indexOf('<main id="main">');
+  const mainEnd = html.indexOf("</main>");
+  if (main < 0 || mainEnd < 0) return null;
+  const at = ADD_BEFORE.map((m) => html.indexOf(m, main)).find((i) => i >= 0 && i < mainEnd) ?? mainEnd;
+  const prev = html.lastIndexOf("<section ", at - 1);
+  const prevClass = prev > main ? (/class="([^"]*)"/.exec(html.slice(prev, html.indexOf(">", prev)))?.[1] ?? "") : "";
+  const tone = /\b(alt|invert)\b/.test(prevClass) ? "" : " alt";
+  const rule = html.includes(`${BAND_HEAD}\n      ${ACCENT_BAR}`) ? ACCENT_BAR : "";
+  const band = `${GALLERY_BAND}class="band k-gallery${tone}">
+    <div class="wrap">
+      ${BAND_HEAD}
+      ${rule}
+      <h2>Before and after</h2>
+      </div>
+    </div>
+  </section>`;
+  return `${html.slice(0, at)}${band}${html.slice(at)}`;
+}
+
+/**
+ * The home page with the owner's pairs in a gallery band it did not have, or
+ * the page unchanged. Added only when there are pairs to draw and at least one
+ * draws, so an empty band is never left behind.
+ */
+function withAddedOwnerGallery(html: string, pairs: readonly OwnerGalleryRenderPair[]): string {
+  if (pairs.length === 0) return html;
+  const banded = withGalleryBand(html);
+  if (banded === null) return html;
+  const out = withOwnerGallery(banded, pairs);
+  return out === banded ? html : out;
+}
+
 /** The page with this tenant's owner gallery, or the page unchanged. */
 export async function serveWithOwnerGallery(html: string, slug: string, now: Date = new Date(), deps: GalleryServeDeps = defaultGalleryServeDeps): Promise<string> {
   if (!html.includes(GALLERY_BAND)) return html;
   return withOwnerGallery(html, await galleryPairsFor(slug, now, deps));
+}
+
+/**
+ * `serveWithOwnerGallery` for a page at `path`. The home page ("/") of a
+ * Growth or Command owner (active or past due) with pairs that draw gets a
+ * gallery band even when the stored page has none, because the record has no
+ * confirmed gallery job (`requiredHomeSections` with `ownerGalleryPairs`).
+ * Every other page, Foundation, and an owner with no pairs are exactly
+ * `serveWithOwnerGallery`: `galleryPairsFor` holds the plan and pair rules.
+ */
+export async function serveWithOwnerGalleryAt(html: string, slug: string, path: string, now: Date = new Date(), deps: GalleryServeDeps = defaultGalleryServeDeps): Promise<string> {
+  if (html.includes(GALLERY_BAND) || path !== "/") return serveWithOwnerGallery(html, slug, now, deps);
+  return withAddedOwnerGallery(html, await galleryPairsFor(slug, now, deps));
 }

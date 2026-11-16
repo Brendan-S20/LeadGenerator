@@ -108,6 +108,29 @@ describe("PLAN and WRITE are told the rules (prompt only, no schema change)", ()
     expect(requiredHomeSections("trades_replacement", FULL_FACTS).waiting).toEqual([]);
   });
 
+  it("issue #66: with the owner's gallery pairs, a gallery the record cannot back is served, not waiting, and never written", () => {
+    const withPairs = requiredHomeSections("trades_replacement", FACTS, { ownerGalleryPairs: true });
+    expect(withPairs.served).toEqual(["gallery"]);
+    expect(withPairs.waiting.map((w) => w.kind)).toEqual(["pricing"]);
+    expect(withPairs.write).toEqual(["hero", "trust_bar", "reviews", "process", "service_area"]);
+    // Foundation, or an owner with no pairs, passes nothing (or false) and is unchanged.
+    for (const opts of [undefined, {}, { ownerGalleryPairs: false }]) {
+      const r = requiredHomeSections("trades_replacement", FACTS, opts);
+      expect(r.served).toEqual([]);
+      expect(r.waiting.map((w) => w.kind)).toEqual(["gallery", "pricing"]);
+    }
+    // A record that carries gallery jobs writes the section, pairs or not.
+    expect(requiredHomeSections("trades_replacement", FULL_FACTS, { ownerGalleryPairs: true }).served).toEqual([]);
+    expect(requiredHomeSections("trades_replacement", FULL_FACTS, { ownerGalleryPairs: true }).write).toContain("gallery");
+
+    const line = packLine("trades_replacement", FACTS, { ownerGalleryPairs: true });
+    expect(line).toContain("LEFT OUT UNTIL THE OWNER ADDS THE DATA: pricing (no priceRanges or diagnosticFee on record).");
+    expect(line).toContain("ADDED WHEN THE PAGE IS SERVED, FROM THE OWNER'S OWN PHOTO PAIRS: gallery. Do not plan these sections; nothing is written for them.");
+    expect(line).not.toContain(EM_DASH);
+    expect(packLine("trades_replacement", FACTS, {})).toBe(packLine("trades_replacement", FACTS));
+    expect(packLine("trades_replacement", FACTS)).not.toContain("ADDED WHEN THE PAGE IS SERVED");
+  });
+
   it("the pinned PLAN line names the required home sections, the waiting ones, and the service-page FAQ", () => {
     const line = packLine("trades_replacement", FACTS);
     expect(line).toContain('Set "pack" to exactly "trades_replacement"');

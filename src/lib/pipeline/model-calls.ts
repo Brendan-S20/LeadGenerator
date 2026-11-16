@@ -2,7 +2,7 @@ import { SitePage, type BusinessFacts, type ClaimsContract, type SitePlan } from
 import { PLAN_SYSTEM, planUser, WRITE_SYSTEM, writeUser } from "@/lib/prompts/site";
 import type { PackId } from "@/lib/industry/packs";
 import type { ModelProvider } from "@/lib/providers/types";
-import { normalizePlanShape, packLine, planSchemaFor } from "./plan-shape";
+import { normalizePlanShape, packLine, planSchemaFor, type HomeSectionOptions } from "./plan-shape";
 
 /**
  * The exact PLAN and WRITE requests the pipeline hands the model provider, in
@@ -12,12 +12,12 @@ import { normalizePlanShape, packLine, planSchemaFor } from "./plan-shape";
 type Call<T> = Parameters<ModelProvider["structured"]>[0] & { parse: (raw: unknown) => T };
 
 /** PLAN: pinned to the tenant record's pack when it names one, never defaulted. */
-export function planCall(facts: BusinessFacts, pack?: PackId): Call<SitePlan> {
+export function planCall(facts: BusinessFacts, pack?: PackId, home: HomeSectionOptions = {}): Call<SitePlan> {
   const schema = planSchemaFor(pack);
   return {
     stage: "plan",
     system: PLAN_SYSTEM,
-    user: pack ? planUser(facts) + packLine(pack, facts) : planUser(facts),
+    user: pack ? planUser(facts) + packLine(pack, facts, home) : planUser(facts),
     parse: (raw): SitePlan => schema.parse(normalizePlanShape(raw)),
     schema,
   };

@@ -166,6 +166,15 @@ function galleryReadsFor(backend: DataBackend, roots?: StoreRoots): PromoteDeps[
   };
 }
 
+/**
+ * The owner photo ids the gallery draws now, alone: for a read-only caller
+ * (the withdraw confirm, issue #66) that must not build the promote's bytes
+ * store or sender just to ask what is on the site.
+ */
+export function galleryShowingFor(backend: DataBackend = selectDataBackend(), roots?: StoreRoots): (slug: string) => Promise<ReadonlySet<string>> {
+  return galleryReadsFor(backend, roots)!.showing;
+}
+
 export function promoteDepsFor(
   backend: DataBackend = selectDataBackend(),
   env: Readonly<Record<string, string | undefined>> = process.env,

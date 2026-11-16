@@ -279,7 +279,7 @@ describe("a write-capable operator, with CSRF and same-origin, can act", () => {
     expect(res.status).toBe(303);
     // This world wires no email sender, so the promote refuses and the redirect
     // says so: the approval is recorded, and the photo is not reported as live.
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_email_sender");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/uploads?approve=no_email_sender&slot=job1_before&placed=none");
     expect(await status(pendingId)).toBe("approved");
     expect(auditRows).toEqual([{ operatorId, action: "photo.approve", target: `${SLUG}/${pendingId}`, detail: { slug: SLUG, mediaId: pendingId } }]);
   });

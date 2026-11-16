@@ -3,6 +3,7 @@ import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { WITHDRAW_PARTNER_UNKNOWN, withdrawPartnerForConfirm } from "@/app/_lib/ops/withdraw-partner";
+import { WITHDRAW_PLACEMENT_LINE, withdrawPlacementForConfirm } from "@/app/_lib/ops/withdraw-placement";
 
 /**
  * /ops/uploads/confirm. The confirm step for the two destructive owner-photo
@@ -46,7 +47,7 @@ const WHAT: Readonly<Record<"reject" | "withdraw", string>> = {
   reject:
     "Reject moves this pending photo to rejected and deletes the stored object (ADR-0019 decision 3). It can never be placed on a site. This cannot be undone from the console. A pending photo is not on any live site.",
   withdraw:
-    "Withdraw takes this approved photo off the customer's live site. The stored object is removed, the row is marked withdrawn, and the served page is rebuilt through the QA gate to drop the frame (ADR-0019 decision 6, the B4 promote).",
+    "Withdraw removes this approved photo. The stored object is removed and the row is marked withdrawn. When the photo is on the site, the served page is rebuilt through the QA gate to drop the frame (ADR-0019 decision 6, the B4 promote).",
 };
 
 export default async function OpsUploadsConfirmPage({
@@ -68,6 +69,9 @@ export default async function OpsUploadsConfirmPage({
   // The half-pair ruling, item 5: the operator is told, before he acts, which
   // partner comes off with this photo and that it stays approved.
   const partner = typed ? await withdrawPartnerForConfirm(slug, id) : null;
+  // Issue #66 (review of 2026-11-15): the owner's removal email goes only for
+  // a photo that was on the site, so only then is it promised here.
+  const placement = typed ? await withdrawPlacementForConfirm(slug, id) : null;
 
   return (
     <main className="ops-confirm">
@@ -81,10 +85,13 @@ export default async function OpsUploadsConfirmPage({
           {WHAT[action]}
         </p>
 
-        {typed ? (
-          <p className="ops-blast">
-            This is a write on the customer&apos;s own live property. The photo comes off <code>{slug}</code>&apos;s served site
-            at once. The owner is emailed that the photo is down (the promote&apos;s notice).
+        {placement === "on_site" ? (
+          <p className="ops-blast ops-placement" data-placement={placement}>
+            This is a write on the customer&apos;s own live property, <code>{slug}</code>. {WITHDRAW_PLACEMENT_LINE.on_site}
+          </p>
+        ) : placement !== null ? (
+          <p className="ops-note ops-placement" data-placement={placement}>
+            {WITHDRAW_PLACEMENT_LINE[placement]}
           </p>
         ) : null}
 

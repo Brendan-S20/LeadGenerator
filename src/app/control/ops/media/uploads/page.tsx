@@ -6,7 +6,7 @@ import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail"
 import { Fragment } from "react";
 import { TableRegion } from "@/app/control/ops/_components/table-region";
 import { PageHead } from "@/app/control/ops/_components/page-head";
-import { approveBanner, auditFailedBanner, withdrawBanner } from "@/app/control/ops/uploads/banners";
+import { approveBanner, approvePlacementLine, auditFailedBanner, withdrawBanner } from "@/app/control/ops/uploads/banners";
 
 /**
  * /ops/uploads. Owner photos waiting for review, and the approved ones, with the
@@ -198,7 +198,7 @@ function UploadsTable({ view, status, thumbs, write }: { view: PendingUploadsVie
 export default async function OpsUploadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ photo?: string; approve?: string; withdraw?: string; audit?: string | string[] }>;
+  searchParams: Promise<{ photo?: string; approve?: string; slot?: string; placed?: string; added?: string; withdraw?: string; audit?: string | string[] }>;
 }) {
   await requireOperator();
   const q = await searchParams;
@@ -207,6 +207,8 @@ export default async function OpsUploadsPage({
   // (`applyPhotoWrite`), so a recorded approval that is not on the site never
   // reads as success.
   const approveNote = approveBanner(q.approve);
+  // Issue #66: what that promote actually placed (slot and position), or that nothing was.
+  const placedNote = approvePlacementLine(q);
   const withdrawNote = withdrawBanner(q.withdraw);
   // The write landed but its ops_audit row did not (`withAuditFlag`). Shown
   // after the outcome banner, never instead of it.
@@ -249,6 +251,12 @@ export default async function OpsUploadsPage({
       {approveNote ? (
         <p className="ops-banner" role="status">
           {approveNote}
+          {placedNote ? (
+            <>
+              <br />
+              <span className="ops-placed">{placedNote}</span>
+            </>
+          ) : null}
         </p>
       ) : null}
       {withdrawNote ? (

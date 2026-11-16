@@ -82,6 +82,46 @@ export function approveBanner(key: unknown): string | null {
   return lookup(APPROVE_BANNER, key);
 }
 
+const SLOT_ID = /^[a-z][a-z0-9_]{0,39}$/;
+
+const WHERE: Readonly<Record<string, string>> = {
+  pair: "in the before and after pair",
+  hero: "as the main photo at the top of the page",
+  page: "on the page",
+  site: "on the site",
+};
+
+/** One query value as a string, or undefined; a repeated parameter counts as none. */
+const one = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+
+/**
+ * The second line of an approve banner (issue #66, the read-only review of
+ * 2026-11-15): what the promote actually placed, from the redirect's `slot=`,
+ * `placed=` and `added=` (`approvePlacementQuery` in
+ * `src/app/_lib/ops/photo-write.ts`). It names the photo's slot and where it
+ * went, and any other photo the same promote put up (the other half of a pair
+ * the approval completed); or, when nothing was placed, says so for that slot,
+ * beside the first line's reason. Null when the redirect carries no placement,
+ * so an older link shows the first line alone. Unknown or malformed values
+ * are left out, never echoed.
+ */
+export function approvePlacementLine(q: { approve?: unknown; slot?: unknown; placed?: unknown; added?: unknown }): string | null {
+  if (approveBanner(q.approve) === null) return null;
+  const placed = one(q.placed);
+  if (placed === undefined) return null;
+  const slotValue = one(q.slot);
+  const slot = slotValue !== undefined && SLOT_ID.test(slotValue) ? slotValue : null;
+  const name = slot ? `photo ${slot}` : "this photo";
+  if (placed === "none") return `Nothing was placed on the site for ${name}.`;
+  const where = Object.hasOwn(WHERE, placed) ? WHERE[placed] : null;
+  if (where === null) return null;
+  const others = (one(q.added) ?? "")
+    .split(",")
+    .filter((x) => SLOT_ID.test(x) && x !== slot);
+  const also = others.length > 0 ? ` The same promote also put up ${others.map((x) => `photo ${x}`).join(" and ")}.` : "";
+  return `Placed: ${name}, ${where}.${also}`;
+}
+
 /** The withdraw banner for a `?withdraw=` value, or null for none or an unknown one. */
 export function withdrawBanner(key: unknown): string | null {
   return lookup(WITHDRAW_BANNER, key);
