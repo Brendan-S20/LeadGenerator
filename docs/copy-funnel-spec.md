@@ -2132,9 +2132,12 @@ FX2, which needs a servable sample (G1 to G4).
 Eyebrow, approved 2026-10-17 (Brendan's decision, issue #35, ADR-0033: we serve local trade
 businesses anywhere in the US; recorded as amended under K3-H1 in docs/03):
 
-- **"For contractors and repair shops across the US"** (amended 2026-11-16, issue #218: no showroom
-  trade can sign up at /start, and the only shops it accepts are auto repair and marine service; the
-  "local shops" eyebrow is retired, recorded under K3-H1 in docs/03)
+- **"For local businesses across the US"** (amended 2026-11-16, issue #240: /start takes any local
+  business through its "Other business" choice, reviewed by hand; recorded under K3-H1 in docs/03)
+
+Retired 2026-11-16 by issue #240: "For contractors and repair shops across the US" (issue #218: no
+showroom trade could sign up at /start, and the only shops it accepted were auto repair and marine
+service; the "local shops" eyebrow was retired then).
 
 The headline below it does not repeat "across the US". The earlier options ("For contractors and
 local shops across the US", "For contractors and local shops in Metro Detroit", and "For contractors and local shops") are retired, and the eyebrow
@@ -2769,7 +2772,7 @@ Re-checked 2026-09-29 against the standing rulings and the sprint kk rulings.
 
 | # | Item | Status |
 |---|---|---|
-| 1 | Hero headline A, subhead A, the eyebrow, the price line, the interim button "Ask for Yours" (12.3) | Ready for compliance. Eyebrow approved 2026-10-17: "For contractors and local shops across the US" (issue #35), amended 2026-11-16 to "For contractors and repair shops across the US" (issue #218) |
+| 1 | Hero headline A, subhead A, the eyebrow, the price line, the interim button "Ask for Yours" (12.3) | Ready for compliance. Eyebrow approved 2026-10-17: "For contractors and local shops across the US" (issue #35), amended 2026-11-16 to "For contractors and repair shops across the US" (issue #218), then to "For local businesses across the US" (issue #240) |
 | 2 | The new gallery intro, A recommended, B fallback (12.4, G3). Label, bar, alt text and noindex are ruled (SG4, SG5) and imported | Ready for compliance |
 | 3 | Every bullet of 12.5 and the double render of the ladder lines | Ready for compliance |
 | 4 | Steps 1, 2, 5 and 6 in 12.6 and their conditions | Ready for compliance. Step 4 waits on Brendan (address, corrections). Step 6's cancel timing waits on Brendan |
@@ -3075,7 +3078,7 @@ the header. No "Designs" link exists and none is added.
 ## 14.3 Hero
 
 **Kept today:**
-- Eyebrow: K3-H1, "For contractors and repair shops across the US" (amended 2026-10-17, issue #35, and 2026-11-16, issue #218).
+- Eyebrow: K3-H1, "For local businesses across the US" (amended 2026-10-17, issue #35, 2026-11-16, issue #218, and 2026-11-16, issue #240).
 - Headline: K3-H2, "See your finished website before you pay for it."
 - Subhead: K3-H3.
 - Button: K3-H5, "Ask for Yours".

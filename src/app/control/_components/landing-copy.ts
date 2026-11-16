@@ -116,11 +116,13 @@ export function interestAfterSubmit(billingLive: boolean): string {
 // ---------------------------------------------------------------------------
 
 /**
- * K3-H1, as amended 2026-10-17 (issue #35, ADR-0033): we serve local trade
+ * K3-H1, as amended 2026-10-17 (issue #35, ADR-0033): we serve local
  * businesses anywhere in the US. It names the reader, not us. The headline
- * below does not say it again.
+ * below does not say it again. Amended 2026-11-16 (issue #240, Brendan: open
+ * sign-up to any business): `/start` takes any local business through its
+ * "Other business" choice, so the eyebrow no longer names trades.
  */
-export const HERO_EYEBROW = "For contractors and repair shops across the US";
+export const HERO_EYEBROW = "For local businesses across the US";
 
 /**
  * The hero headline. It replaced K3-H2's "See your finished website before you
@@ -389,8 +391,15 @@ export const WHO_ROWS = [
   { kinds: "Roofing, siding, windows, remodeling.", site: "The site shows your price ranges and your past jobs. We don't build it without them, or without your license where your state requires one." },
   { kinds: "Auto repair, marine service.", site: "The site covers your diagnostic fee, your warranty and your techs. We don't build it without them." }] as const;
 
-/** Issue #218: under the rows, for a trade `/start` does not offer yet, then the inbox as a link. Renders only while the inbox does (KK10-C1). */
-export const WHO_OTHER_LEAD = "Other trades: email";
+/**
+ * Issue #240, in place of #218's "Other trades: email" line: a fourth card
+ * after the three example rows, for any business outside them. Its button
+ * opens `/start`, whose "Other business" choice takes it for a manual review.
+ * Like the hero button it follows `START_FORM_LIVE` (`HERO_BUTTON`,
+ * `WAITLIST_HREF`): "Get your site started" to `/start` while the flag is on.
+ */
+export const WHO_ANY_KINDS = "Any other local business";
+export const WHO_ANY_CTA = HERO_BUTTON;
 
 /**
  * 13.3, the five designs, and 13.5 rows 2 and 3 are retired (sprint ll1,

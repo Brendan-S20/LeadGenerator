@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { tradeLabel, tradePack } from "@/app/_lib/intake/schema";
+import { OTHER_REVIEW_LABEL, otherDescription, tradeLabel, tradePack, type IntakeTradeId } from "@/app/_lib/intake/schema";
 import type { StoredIntake } from "@/app/_lib/intake/store";
 import { stateName } from "@/lib/geo/us-states";
 
@@ -14,6 +14,11 @@ import { stateName } from "@/lib/geo/us-states";
  * per-session CSRF token), each readable request carries one control, "Create
  * prospect", posting to `/ops/intake/act`. It copies the typed facts into a
  * preview tenant, unconfirmed; it sends nothing.
+ *
+ * Issue #240: an Other business request (no pack) is marked "Other business:
+ * manual review" with the owner's own description, and carries no control.
+ * The operator decides yes or no by hand; nothing builds from it, and no
+ * pack is assigned to it here.
  */
 
 export const INTAKE_LIST_CSS = `
@@ -27,6 +32,9 @@ export const INTAKE_LIST_CSS = `
 .ix-fields dd{margin:2px 0 0;overflow-wrap:anywhere;white-space:pre-line}
 .ix-fields ul{margin:0;padding-left:18px}
 .ix-act{margin:14px 0 0}
+.ix-review{display:inline-block;margin:0 0 8px;padding:2px 10px;border:2px solid var(--np-ink);border-radius:var(--np-radius-s);
+  font-size:13px;font-weight:800;letter-spacing:.02em}
+.ix-review-note{margin:14px 0 0;font-size:14px;color:var(--np-ink-muted)}
 .ix-act button{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border:2px solid var(--np-ink);
   border-radius:var(--np-radius-s);background:var(--np-ink);color:#fff;font:inherit;font-weight:800;cursor:pointer}
 @media (min-width:900px){.ix-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ix-wide{grid-column:1/-1}}
@@ -73,14 +81,27 @@ export function IntakeItem({ row, write = null }: { row: StoredIntake; write?: {
       </li>
     );
   }
+  const other = otherDescription(row.trade);
   return (
-    <li className="ix-item">
+    <li className={other === null ? "ix-item" : "ix-item ix-other"}>
+      {other !== null ? <p className="ix-review">{OTHER_REVIEW_LABEL}</p> : null}
       <h2>{row.businessName}</h2>
-      <p className="ix-meta">
-        <span className="ops-mono">{stamp(row.submittedAt)}</span> · {tradeLabel(row.trade)} · pack{" "}
-        <span className="ops-mono">{tradePack(row.trade)}</span> · <span className="ops-mono">{row.id}</span>
-      </p>
+      {other === null ? (
+        <p className="ix-meta">
+          <span className="ops-mono">{stamp(row.submittedAt)}</span> · {tradeLabel(row.trade)} · pack{" "}
+          <span className="ops-mono">{tradePack(row.trade as IntakeTradeId)}</span> · <span className="ops-mono">{row.id}</span>
+        </p>
+      ) : (
+        <p className="ix-meta">
+          <span className="ops-mono">{stamp(row.submittedAt)}</span> · Other business · no pack · <span className="ops-mono">{row.id}</span>
+        </p>
+      )}
       <dl className="ix-fields">
+        {other !== null ? (
+          <Field label="What the business does" wide>
+            {other}
+          </Field>
+        ) : null}
         <Field label="Owner">{row.ownerName}</Field>
         <Field label="Email">{row.email}</Field>
         <Field label="Business phone">{formatPhone(row.phone)}</Field>
@@ -102,7 +123,9 @@ export function IntakeItem({ row, write = null }: { row: StoredIntake; write?: {
         </Field>
         <Field label="Email consent">{row.consentEmail ? "Agreed to email about this request" : "No"}</Field>
       </dl>
-      {write ? (
+      {other !== null ? (
+        <p className="ix-review-note">No pack is assigned and nothing is built from this request. Decide yes or no, then reply by email.</p>
+      ) : write ? (
         <form className="ix-act" action="/ops/intake/act" method="post">
           <input type="hidden" name="action" value="create_prospect" />
           <input type="hidden" name="request" value={row.id} />

@@ -1436,7 +1436,7 @@ const LABELS = new Set<string>([
 const K4_LINES: string[] = [
   COPY.WHO_HEADING,
   ...COPY.WHO_ROWS.flatMap((r) => [r.kinds, r.site]),
-  COPY.WHO_OTHER_LEAD,
+  COPY.WHO_ANY_KINDS,
   COPY.LISTING_HEADING,
   COPY.LISTING_PROFILE.label,
   COPY.LISTING_PROFILE.noWork,
@@ -1873,7 +1873,8 @@ describe("kk3: the page, section by section", () => {
     const at = (s: string) => html.indexOf(s);
     // K3-H1 as amended 2026-10-17 (issue #35): nationwide, and nowhere a Michigan or Metro Detroit line.
     // Amended 2026-11-16 (issue #218): the only shops /start accepts are auto repair and marine service.
-    expect(HERO_EYEBROW).toBe("For contractors and repair shops across the US");
+    // Amended 2026-11-16 (issue #240): /start takes any local business, so the eyebrow names no trade.
+    expect(HERO_EYEBROW).toBe("For local businesses across the US");
     expect(html).not.toMatch(/Metro Detroit/);
     expect(html).toContain(`<p class="np-eyebrow hero-eyebrow">${HERO_EYEBROW}</p><h1 class="np-display">${HERO_HEADLINE}</h1>`);
     expect(html).toContain(`<p class="np-lead hero-sub">${firstSentence(HERO_SUBHEAD)}</p>`);
@@ -2375,7 +2376,7 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     expect(html).not.toContain("The reading level we write your home page to");
   });
 
-  it("issue #218: every trade the rendered 13.2 rows name is one /start accepts, read from INTAKE_TRADES", async () => {
+  it("issue #218, amended by #240: every trade a card names is a /start option, and the 'Any other local business' card links to /start", async () => {
     for (const html of [await landing(), await landing("1"), view(ALL_ON)]) {
       const rows = whoKinds(html);
       expect(rows).toEqual(COPY.WHO_ROWS.map((r) => r.kinds));
@@ -2384,6 +2385,10 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
         expect(terms.length, kinds).toBeGreaterThan(0);
         for (const term of terms) expect(intakeTradeFor(term), `${kinds}: "${term}" has no /start option`).not.toBeNull();
       }
+      // The fourth card is not a trade list: it names no trade, and its one link is /start.
+      const any = html.slice(html.indexOf('<li class="who-card who-any">'), html.indexOf("</ul>", html.indexOf('<li class="who-card who-any">')));
+      expect(any).toContain(COPY.WHO_ANY_KINDS);
+      expect([...any.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([WAITLIST_HREF]);
     }
   });
 
@@ -2400,12 +2405,24 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
     }
   });
 
-  it("issue #218: the other-trades line names the inbox only while the inbox renders (KK10-C1)", () => {
-    const on = view({ inbox: CONTACT_INBOX });
-    expect(on).toContain(`<p class="who-other">${COPY.WHO_OTHER_LEAD} <a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-    const off = view({ inbox: null });
-    expect(off).not.toContain('class="who-other"');
-    expect(off).not.toContain(COPY.WHO_OTHER_LEAD);
+  it("issue #240: after the three example cards, an 'Any other local business' card links to /start, and the email line is gone", async () => {
+    expect(COPY.WHO_ANY_KINDS).toBe("Any other local business");
+    expect(COPY.WHO_ANY_CTA).toBe("Get your site started");
+    expect(WAITLIST_HREF).toBe("/start");
+    for (const html of [await landing(), await landing("1"), view(ALL_ON), view({ inbox: CONTACT_INBOX }), view({ inbox: null })]) {
+      const band = html.slice(html.indexOf('id="who-we-build-for"'), html.indexOf("</section>", html.indexOf('id="who-we-build-for"')));
+      // Three example cards, then the fourth, last in the list.
+      expect((band.match(/<li class="who-card"/g) ?? []).length).toBe(3);
+      const any = band.slice(band.indexOf('<li class="who-card who-any">'));
+      expect(band.indexOf('<li class="who-card who-any">')).toBeGreaterThan(band.lastIndexOf('<li class="who-card">'));
+      expect(any).toContain(`<p class="who-any-kinds">${COPY.WHO_ANY_KINDS}</p>`);
+      expect(any).toContain(`<a class="np-btn np-btn-primary" href="${WAITLIST_HREF}">${COPY.WHO_ANY_CTA}</a>`);
+      expect(any.indexOf("</li>")).toBeLessThan(any.indexOf("</ul>"));
+      // The #218 email line is retired: no inbox in the band, in any branch.
+      expect(band).not.toContain('class="who-other"');
+      expect(band).not.toContain("Other trades");
+      expect(band).not.toContain("mailto:");
+    }
   });
 
   it("the refused lines never render: row 1, the traceable-claim line, accounting and insurance", async () => {
@@ -2602,8 +2619,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     // Served today: the flag is on (#134), so the inbox block is the footer's, beside the operator contact (issue #26).
     for (const html of [await landing(), await landing("1")]) {
       expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-      // The footer's inbox pair, the operator contact pair (issue #26) and the 13.2 other-trades pair (issue #218).
-      expect(html.split(CONTACT_INBOX).length - 1).toBe(6);
+      // The footer's inbox pair and the operator contact pair (issue #26). The 13.2 other-trades pair (issue #218) retired with issue #240.
+      expect(html.split(CONTACT_INBOX).length - 1).toBe(4);
       expect(kk10Violations(html, BASE)).toEqual([]);
     }
     // Off, by injection: no inbox block on any branch, and the address renders once, as the operator contact.
@@ -2617,8 +2634,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
       }
     }
     const on = view({ inbox: CONTACT_INBOX });
-    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26) and in 13.2 (issue #218).
-    expect(on.split(CONTACT_INBOX).length - 1).toBe(6);
+    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26).
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(4);
     expect(kk10Violations(on, { ...BASE, inbox: CONTACT_INBOX })).toEqual([]);
   });
 
