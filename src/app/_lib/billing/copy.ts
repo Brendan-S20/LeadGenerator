@@ -7,6 +7,8 @@ import { CONTACT_INBOX_LIVE, LEADS_REACH_OWNER, PHONE_EVERY_PAGE_CONFIRMED } fro
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { PRIVATE_LINK_ONLY, PURCHASE_INCLUDES_DOMAIN_FLOW } from "@/lib/render/html";
 import { DEFAULT_CONTROL_DOMAIN } from "@/app/_lib/origin";
+import { slotsFor } from "@/lib/photos/slots";
+import type { PackId } from "@/lib/industry/packs";
 
 /**
  * Funnel copy for billing and checkout. Canonical source:
@@ -67,6 +69,42 @@ export const LADDER_LINE = {
  * ship line never claims what the lineup tags (PS1).
  */
 export const FOUNDATION_PHOTO_SENTENCE = "We send you a link so you can add photos from your phone.";
+
+/**
+ * Issue #66 (Brendan, 2026-11-16, via Helm): the before and after pair is back
+ * on the Foundation card, so through "Everything in Foundation" it is on every
+ * plan. The pricing FAQ must never list it as unbuilt or left out.
+ *
+ * Product GATE on PR #234 and the compliance check (PS1): only packs whose
+ * photo slots ask for a before and after can fill a pair, which today is
+ * trades_replacement alone (`src/lib/photos/slots.ts`). So the public line
+ * names those trades, and a buyer whose pack is known and takes no pairs does
+ * not see the line at all (`packTakesPairs`, read by `tierLineup` and
+ * `compareGroups`).
+ */
+export const FOUNDATION_PAIR_ITEM = "One before and after pair from your own job photos (roofing, siding, windows and remodeling)";
+
+/** The comparison cell for Growth and Command: they get the owner gallery, not one pair (issue #66). */
+export const GALLERY_PAIR_CELL = "Full before and after gallery";
+
+/**
+ * True when the pack's photo slots ask for a before and after, so a pair can be
+ * filled. A pure read of `slotsFor`, so this module loads no database layer.
+ */
+export function packTakesPairs(pack: PackId): boolean {
+  const kinds = new Set(slotsFor(pack).map((slot) => slot.kind));
+  return kinds.has("job_before") && kinds.has("job_after");
+}
+
+/**
+ * Whether an item that needs pairs shows for this buyer. `pack` is undefined
+ * or null on the public page and for a buyer whose pack is not known: the line
+ * shows, and names the trades it covers. A known pack shows it only when it
+ * takes pairs.
+ */
+function pairsShownFor(pack: PackId | null | undefined): boolean {
+  return pack === undefined || pack === null || packTakesPairs(pack);
+}
 
 export interface TierSummary {
   /** What a buyer of this tier has the day he pays (PS1). */
@@ -130,6 +168,8 @@ export interface TierFeature {
    * which gives the item a `liveWhen` if it ships behind a flag.
    */
   readonly notBuilt?: boolean;
+  /** Only for a pack whose photo slots ask for a before and after; left out for a known pack that does not. */
+  readonly needsPairs?: boolean;
 }
 
 export interface TierLineup {
@@ -200,6 +240,11 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "Hosting and SSL", key: true },
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
+      // Issue #66 (Brendan, 2026-11-16): back on the card. The operator's promote places one owner pair, but
+      // only packs whose photo slots ask for a before and after (trades_replacement today, slots.ts) can fill it,
+      // so the line names those trades and a known pack without pairs drops it (Product GATE on PR #234, PS1).
+      // It rides `photo_links`, since a real owner's photos arrive only through the photo link.
+      { text: FOUNDATION_PAIR_ITEM, key: true, liveWhen: "photo_links", needsPairs: true },
       { text: "One change a quarter, done by us within 5 business days", key: true },
       // The domain clause left with the private link: there is no domain to own until `domain_flow`.
       { text: "Month to month, no setup fee" },
@@ -210,9 +255,9 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
     promise: "More pages and more changes each month.",
     leadIn: "Everything in Foundation, plus",
     features: [
-      // Issue #129: Growth is for sale, so the card lists only what is included today. The before and after
-      // gallery (#66, waits on `photo_links`), request texts, instant quote replies, review request emails (#65),
+      // Issue #129: Growth is for sale, so the card lists only what is included today. Request texts, instant quote replies, review request emails (#65),
       // the offer banner and Google Business Profile work came off the card and the table until each ships.
+      // Issue #66: the gallery is built and `photo_links` holds; its pair reaches Growth through "Everything in Foundation".
       { text: pageCapFeature("growth"), key: true },
       { text: "Two changes a month within 3 business days", key: true },
     ],
@@ -239,10 +284,16 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
  * while its condition is unmet. Planned stays Planned whatever the conditions,
  * and a `notBuilt` item stays Coming soon whatever the conditions.
  */
-export function tierLineup(id: TierId, conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): ResolvedLineup {
+export function tierLineup(
+  id: TierId,
+  conditions: FeatureConditions = FEATURE_CONDITIONS,
+  extras: PlanExtras = planExtrasOf(),
+  pack?: PackId | null,
+): ResolvedLineup {
   const lineup = TIER_LINEUPS[id];
   const until = lineup.promiseUntil;
-  const features = lineup.features.map((feature): LineupItem => ({
+  const pairs = pairsShownFor(pack);
+  const features = lineup.features.filter((feature) => pairs || feature.needsPairs !== true).map((feature): LineupItem => ({
     text: feature.text,
     key: feature.key === true,
     tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
@@ -471,6 +522,8 @@ export interface CompareRow {
   readonly liveWhen?: FeatureCondition;
   /** As `TierFeature.notBuilt`: every included cell renders Coming soon. */
   readonly notBuilt?: boolean;
+  /** As `TierFeature.needsPairs`: the row is left out for a known pack that takes no pairs. */
+  readonly needsPairs?: boolean;
 }
 
 /** A trust row item. One with `liveWhen` is left out, not tagged, while its condition is unmet. */
@@ -520,6 +573,7 @@ export const PRICING_PAGE = {
       // COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE are both on (#134), so they are no longer listed as unbuilt.
       // Whether they return to the Command card is Brendan's call (the #129 test keeps them off it).
       // Issue #66: the before and after gallery is built (Growth and Command, drawn at serve), so it is no longer listed.
+      // Issue #66 (Brendan, 2026-11-16): one pair is on every plan (FOUNDATION_PAIR_ITEM), so no answer may call it unbuilt.
       q: "What are you still building?",
       a: "Google Business Profile updates, review request emails, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
     },
@@ -551,7 +605,15 @@ export const PRICING_PAGE = {
         { label: "Hosting and SSL", cells: all },
         { label: "Reviews, license, insurance, warranty and financing shown from your facts", cells: all },
         { label: "Pricing ranges and FAQ sections", cells: all },
-        // Issue #129: the gallery (#66, waits on `photo_links`) and the offer banner came off with their card lines.
+        // Issue #66 (Brendan, 2026-11-16): the pair is back on every plan, so its row restates the Foundation line.
+        // Growth and Command get the owner gallery, not one pair, so their cells say so (Product GATE on PR #234).
+        {
+          label: FOUNDATION_PAIR_ITEM,
+          cells: { foundation: true, growth: GALLERY_PAIR_CELL, command: GALLERY_PAIR_CELL },
+          liveWhen: "photo_links",
+          needsPairs: true,
+        },
+        // Issue #129: the offer banner came off with its card line.
         // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
       ],
     },
@@ -575,16 +637,22 @@ export const PRICING_PAGE = {
  * The comparison groups a surface renders: a row whose condition is unmet, or
  * that is not built, shows Coming soon in every cell that would say included.
  */
-export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): readonly CompareGroup[] {
+export function compareGroups(
+  conditions: FeatureConditions = FEATURE_CONDITIONS,
+  extras: PlanExtras = planExtrasOf(),
+  pack?: PackId | null,
+): readonly CompareGroup[] {
   const extra = extraCompareGroup(extras);
+  const pairs = pairsShownFor(pack);
   // Issue #181: the store and social group sits above Billing, the last group; with both flags off it is absent.
   const groups = extra === null ? PRICING_PAGE.groups : [...PRICING_PAGE.groups.slice(0, -1), extra, ...PRICING_PAGE.groups.slice(-1)];
   return groups.map((group) => ({
     title: group.title,
-    rows: group.rows.map((row): CompareRow => {
+    rows: group.rows.filter((row) => pairs || row.needsPairs !== true).map((row): CompareRow => {
       if (!waiting(row, conditions)) return row;
       const cells: Record<TierId, CompareCell> = { ...row.cells };
-      for (const id of Object.keys(cells) as TierId[]) if (cells[id] === true) cells[id] = "coming_soon";
+      // A waiting row's value cells wait too (issue #66: the gallery cell rides `photo_links` with the pair).
+      for (const id of Object.keys(cells) as TierId[]) if (cells[id] !== false && cells[id] !== "planned") cells[id] = "coming_soon";
       return { ...row, cells };
     }),
   }));
@@ -597,10 +665,14 @@ export function compareGroups(conditions: FeatureConditions = FEATURE_CONDITIONS
  * for sale). The answers are unchanged, so a tag that returns when a switch
  * turns off (fact_confirm) is still explained.
  */
-export function pricingFaq(conditions: FeatureConditions = FEATURE_CONDITIONS, extras: PlanExtras = planExtrasOf()): readonly { readonly q: string; readonly a: string }[] {
+export function pricingFaq(
+  conditions: FeatureConditions = FEATURE_CONDITIONS,
+  extras: PlanExtras = planExtrasOf(),
+  pack?: PackId | null,
+): readonly { readonly q: string; readonly a: string }[] {
   const shown = new Set<FeatureTag>();
-  for (const id of Object.keys(TIER_LINEUPS) as TierId[]) for (const f of tierLineup(id, conditions, extras).features) if (f.tag) shown.add(f.tag);
-  for (const row of compareGroups(conditions, extras).flatMap((g) => g.rows)) {
+  for (const id of Object.keys(TIER_LINEUPS) as TierId[]) for (const f of tierLineup(id, conditions, extras, pack).features) if (f.tag) shown.add(f.tag);
+  for (const row of compareGroups(conditions, extras, pack).flatMap((g) => g.rows)) {
     for (const cell of Object.values(row.cells)) if (cell === "planned" || cell === "coming_soon") shown.add(cell);
   }
   const tagQuestion = new Map((Object.keys(FEATURE_TAG_LABELS) as FeatureTag[]).map((tag) => [`What does ${FEATURE_TAG_LABELS[tag]} mean?`, tag]));

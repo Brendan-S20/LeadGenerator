@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { PackId } from "@/lib/industry/packs";
 import { tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
@@ -64,6 +65,8 @@ export interface AccountViewProps {
   readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string; readonly plan?: string };
   /** Issue #62: which tiers the plan buttons may choose (`checkoutTierSale`). Omitted, the available ones. */
   readonly tierSale?: TierSale;
+  /** Issue #66: the business's pack, when known, so the plan cards leave out the pair line for a pack that takes no pairs. */
+  readonly packId?: PackId | null;
   /** Issue #181: the Choose forms offer the $79 a month store add-on box (`shopAddonOffered`). Omitted, no box. */
   readonly shopAddonOffered?: boolean;
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
@@ -154,6 +157,7 @@ export function AccountView({
   publicAddress,
   publish,
   tierSale,
+  packId,
   shopAddonOffered,
   planTargets,
 }: AccountViewProps) {
@@ -248,16 +252,16 @@ export function AccountView({
           {phoneMissing ? (
             <>
               <p className="np-body plans-wait no-phone">{NO_PHONE_LINE}</p>
-              <TierLadder />
+              <TierLadder pack={packId} />
             </>
           ) : plansOpen ? (
-            <TierLadder onAction={chooseTierAction} sale={tierSale} shopAddon={shopAddonOffered === true} />
+            <TierLadder onAction={chooseTierAction} sale={tierSale} shopAddon={shopAddonOffered === true} pack={packId} />
           ) : (
             <>
               {/* L10-kk2: the ladder stays informational, with no button,
                   until the owner has confirmed the facts above. */}
               {factsGate?.kind === "needs_confirmation" ? <p className="np-small plans-wait">{FACTS_PLANS_WAIT_LINE}</p> : null}
-              <TierLadder />
+              <TierLadder pack={packId} />
             </>
           )}
         </section>

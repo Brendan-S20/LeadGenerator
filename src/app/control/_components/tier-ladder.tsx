@@ -18,6 +18,7 @@ import {
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
+import type { PackId } from "@/lib/industry/packs";
 import { planExtrasOf, SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE, type PlanExtras } from "@/app/_lib/billing/plan-extras";
 
 /**
@@ -82,6 +83,7 @@ export function TierLadder({
   sale = "available_only",
   shopAddon = false,
   extras,
+  pack,
 }: {
   onAction?: (formData: FormData) => void | Promise<void>;
   anchorTo?: string;
@@ -97,6 +99,12 @@ export function TierLadder({
   shopAddon?: boolean;
   /** Issue #181: the flagged store and social lines. Today's flags by default; tests pass their own. */
   extras?: PlanExtras;
+  /**
+   * Issue #66: the signed-in buyer's pack, when known. A pack whose photo slots
+   * take no before and after drops the pair line (`tierLineup`). Absent on the
+   * public page, where the line names the trades it covers.
+   */
+  pack?: PackId | null;
 }) {
   const planExtras = extras ?? planExtrasOf();
   const addonNote = shopAddonNote(planExtras);
@@ -117,7 +125,7 @@ export function TierLadder({
       <ul className="tiers" style={{ "--tier-rows": rows } as CSSProperties}>
         {TIERS.map((tier) => {
           const recommended = mayRecommend(tier);
-          const lineup = tierLineup(tier.id, conditions, planExtras);
+          const lineup = tierLineup(tier.id, conditions, planExtras, pack);
           const features = compact ? lineup.features.filter((feature) => feature.key) : lineup.features;
           const testOnly = !tier.available && onAction !== undefined && !anchorTo && tierSellable(tier.id, sale);
           const classes = ["tier", recommended ? "tier-highlight" : "", tier.available || testOnly ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
