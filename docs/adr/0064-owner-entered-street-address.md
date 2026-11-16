@@ -1,10 +1,10 @@
-# ADR-0063: The owner-entered street address, stored as a typed fact with no migration
+# ADR-0064: The owner-entered street address, stored as a typed fact with no migration
 
 - Status: **Proposed** 2026-11-16, on the PR for issue #227 (labels needs-brendan, approval: visual).
   No migration. Copy status `pending_compliance_review` in `src/app/_lib/accounts/owner-address-copy.ts`.
 - Date: 2026-11-16
 - Related: issue #227 (spec comment 6920721437), ADR-0033 (state license rules), ADR-0003, ADR-0011,
-  ADR-0017, INV-9, INV-11, INV-21. Numbering: if an open PR already holds 0063, renumber this file.
+  ADR-0017, INV-9, INV-11, INV-21. Numbering: renumbered from 0063 to 0064 on 2026-11-16 (CustomerReady Product ruling: PR #236 keeps 0063).
 
 ## Context
 The Michigan builder rule (R 338.1532(1), `mi-builder` in `src/lib/industry/state-rules.ts`) needs the
