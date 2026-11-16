@@ -421,7 +421,7 @@ function seeOther(req: NextRequest, path: string): NextResponse {
   return res;
 }
 
-const listPath = (params: Record<string, string>) => `/ops/subscriptions?${new URLSearchParams(params).toString()}`;
+const listPath = (params: Record<string, string>) => `/ops/businesses/subscriptions?${new URLSearchParams(params).toString()}`;
 const refusedPath = (slug: string, code: LifecycleRefusal, extra: Record<string, string> = {}) =>
   listPath({ life: "refused", code, slug, ...extra });
 const confirmPath = (action: CustomerWriteAction, slug: string, extra: Record<string, string> = {}) =>

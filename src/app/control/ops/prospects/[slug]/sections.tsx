@@ -341,7 +341,7 @@ export function TenantExtrasSection({ slug, extras, publishing = null }: { slug:
 }
 
 /** Compliance kk31: the area by its approved label, and what its import recorded, names only. */
-function PracticeAreaBlock({ view }: { view: NonNullable<TenantExtras["practiceArea"]> }) {
+export function PracticeAreaBlock({ view }: { view: NonNullable<TenantExtras["practiceArea"]> }) {
   const a = view.audit;
   return (
     <>
@@ -370,7 +370,7 @@ function PracticeAreaBlock({ view }: { view: NonNullable<TenantExtras["practiceA
   );
 }
 
-function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
+export function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
   const s = extras.subscription;
   return (
     <>
@@ -432,7 +432,7 @@ export function PublishingBlock({ extras }: { extras: TenantExtras }) {
   );
 }
 
-function PhotosBlock({ slug, extras }: { slug: string; extras: TenantExtras }) {
+export function PhotosBlock({ slug, extras }: { slug: string; extras: TenantExtras }) {
   const hasOwner = extras.ownerPhotos.length > 0;
   const hasStock = extras.stockPhotos !== null && extras.stockPhotos.length > 0;
   return (
@@ -484,7 +484,7 @@ function PhotosBlock({ slug, extras }: { slug: string; extras: TenantExtras }) {
   );
 }
 
-function ActionLogBlock({ extras }: { extras: TenantExtras }) {
+export function ActionLogBlock({ extras }: { extras: TenantExtras }) {
   return (
     <>
       <h2 className="np-h3 ops-sec">Action log (site_photos)</h2>

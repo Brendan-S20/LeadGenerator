@@ -66,8 +66,8 @@ export const DESTINATIONS: readonly Destination[] = [
     label: "Requests",
     job: "Triage inquiries and start work",
     pages: [
-      { href: "/ops/requests", label: "Start requests" },
-      { href: "/ops/requests/interest", label: "Interest" },
+      { href: "/ops/requests", label: "Inbox" },
+      { href: "/ops/requests/interest", label: "Interest form list" },
     ],
   },
   {
@@ -76,7 +76,7 @@ export const DESTINATIONS: readonly Destination[] = [
     label: "Businesses",
     job: "Find a business and manage its full record",
     pages: [
-      { href: "/ops/businesses", label: "Prospects", also: ["/ops/prospects/", "/ops/generation/"] },
+      { href: "/ops/businesses", label: "All businesses", also: ["/ops/prospects/", "/ops/generation/"] },
       { href: "/ops/businesses/subscriptions", label: "Subscriptions", also: ["/ops/subscriptions/"] },
       { href: "/ops/businesses/domains", label: "Domains", also: ["/ops/domains/"] },
       { href: "/ops/businesses/command", label: "Command" },

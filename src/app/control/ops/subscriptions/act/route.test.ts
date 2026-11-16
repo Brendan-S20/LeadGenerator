@@ -217,7 +217,7 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, pauseFields(opsCsrfToken(writeCookie) as string)));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/subscriptions?life=paused&notice=sent&slug=${SLUG}`);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=paused&notice=sent&slug=${SLUG}`);
     expect(await stillUnpaused()).toBe(false);
     expect(rows.map((r) => r.action)).toEqual(["subscription.pause"]);
     const [message] = outboxMessages();
@@ -230,7 +230,7 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
   it("cancels through the default wiring: the site record is up, one row, the approved notice says the site is still up", async () => {
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, cancelFields(opsCsrfToken(writeCookie) as string)));
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/subscriptions?life=canceled&notice=sent&slug=${SLUG}`);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=canceled&notice=sent&slug=${SLUG}`);
     expect((await currentFakeBilling().subscriptions.inspect({ sessionId })).status).toBe("canceled");
     expect(rows.map((r) => r.action)).toEqual(["subscription.cancel"]);
     const [message] = outboxMessages();
@@ -242,7 +242,7 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
   it("resends the sign-in link to the stored address, and the ops_audit row carries no link or address", async () => {
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, { ...resendFields(opsCsrfToken(writeCookie) as string), email: "someone@else.example" }));
-    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/subscriptions?life=signin_sent&notice=sent&slug=${SLUG}`);
+    expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=signin_sent&notice=sent&slug=${SLUG}`);
     const [message] = outboxMessages();
     expect(message).toMatchObject({ to: OWNER, template: "magic_link" });
     expect(rows).toHaveLength(1);

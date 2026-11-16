@@ -6,7 +6,7 @@ import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { loadProspectDetail } from "@/app/_lib/ops/candidates";
 import { loadTenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteHref } from "@/app/_lib/ops/site-view";
-import { CandidatesSection, ProspectSummary, SECTION_CSS, TenantExtrasSection } from "./sections";
+import { ActionLogBlock, CandidatesSection, PhotosBlock, PracticeAreaBlock, ProspectSummary, PublishingBlock, SECTION_CSS, SubscriptionBlock } from "./sections";
 import { readRegenerateDiscard } from "@/app/_lib/sites/store";
 import { auditFailedBanner } from "../../uploads/banners";
 import { GenerationControls } from "./generation-controls";
@@ -34,7 +34,16 @@ import { OpsSmsSection } from "./sms-section";
 import { loadSiteStatuses } from "@/app/_lib/ops/site-status";
 import { loadFactsKind, pagesReviewOf, prospectStatusOf } from "@/app/_lib/ops/prospect-status";
 import { AccessNote } from "../../_components/access-note";
-import { STATUS_SUMMARY_CSS, StatusSummary } from "../../_components/status-summary";
+import { STATUS_SUMMARY_CSS } from "../../_components/status-summary";
+import { nextActionOf, recordHref, type BusinessTab } from "@/app/_lib/ops/business-list";
+import { businessTasksBySlug } from "@/app/_lib/ops/business-tasks";
+import { activityOf, ACTIVITY_ACTIONS } from "@/app/_lib/ops/business-activity";
+import { lifecycleLedger, type LedgerRow } from "@/app/_lib/ops/customer-write";
+import { loadRequestInbox } from "@/app/_lib/ops/request-inbox-read";
+import { isOpen, requestsForSlug } from "@/app/_lib/ops/request-inbox";
+import { ActivityPanel, publicUrlOf, RecordAnswers, RecordHeader, RecordTabs, RECORD_CSS, RequestsPanel, tabFromQuery } from "./record-view";
+
+const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 /**
  * /ops/prospects/<slug>. One prospect's crawl, read only.
@@ -72,6 +81,14 @@ import { STATUS_SUMMARY_CSS, StatusSummary } from "../../_components/status-summ
  * says what this session can do here: the forms below write for a named
  * operator and are hidden for the shared passphrase.
  *
+ * Issue #170: the record is seven tabs on this one address (`?tab=`):
+ * Overview, Facts, Site, Requests, Photos, Billing & domain, Activity
+ * (`record-view.tsx`). The header answers what is public, what the business
+ * approved, what is paid and the next safe action. Each control sits on the
+ * tab of the state it changes, with its own typed confirm unchanged; a write
+ * route's redirect lands on the tab its result belongs to (`tabFromQuery`).
+ * The slug and the crawl internals are under Diagnostics on Overview.
+ *
  * Refusal posture: a missing token, an invalid slug and a slug with neither
  * file all end in the same `notFound()`, so nothing distinguishes "no such
  * prospect" from "not allowed to look".
@@ -102,6 +119,7 @@ export default async function OpsProspectDetailPage({
     edit?: string | string[];
     cr?: string | string[];
     correction?: string | string[];
+    tab?: string | string[];
   }>;
 }) {
   await requireOperator();
@@ -146,85 +164,209 @@ export default async function OpsProspectDetailPage({
   const pagesReview = publishing?.kind === "read" ? pagesReviewOf(publishing.review, readiness?.ref ?? null) : null;
   const status = detail.prospect ? prospectStatusOf(detail.prospect, siteStatus, factsKind, pagesReview) : null;
 
+  // Issue #170: the tab, the header's next action and public address, and the reads only some tabs need.
+  const tab: BusinessTab = tabFromQuery(q);
+  const now = new Date();
+  const tasks = detail.prospect ? ((await businessTasksBySlug(now)).get(detail.slug) ?? []) : [];
+  const stage = status?.stage ?? null;
+  const next = detail.prospect ? nextActionOf({ prospect: detail.prospect, site: siteStatus, stage, tasks }) : null;
+  const publicUrl = publicUrlOf(detail.slug, siteStatus?.publish.bucket ?? null, siteStatus?.domain ?? null, TENANT_ROOT);
+  const name = detail.prospect?.businessName ?? detail.slug;
+  const inbox = tab === "requests" || tab === "activity" ? await loadRequestInbox(now).catch(() => null) : null;
+  const linked = inbox ? requestsForSlug(inbox.rows, detail.slug) : [];
+  const writeCtl = csrf ? { csrf } : null;
+
+  let activity: { entries: ReturnType<typeof activityOf>["entries"]; unread: string[] } | null = null;
+  if (tab === "activity") {
+    const ledger = lifecycleLedger();
+    let rows: readonly LedgerRow[] | null = null;
+    if (ledger) rows = await ledger.list({ actions: ACTIVITY_ACTIONS, target: detail.slug, since: new Date(0) }).catch(() => null);
+    const last = publishing?.kind === "read" ? publishing.last : null;
+    activity = activityOf({
+      ledger: rows,
+      requests: linked,
+      factEdits:
+        factView.kind === "ready" && factView.history
+          ? factView.history.map((h) => ({ at: new Date(h.edit.createdAt).toISOString(), by: h.edit.operatorName, fields: h.fieldLabels, source: h.sourceLabel }))
+          : null,
+      photoActions: extras.actions.map((a) => ({ at: a.performedAt, action: a.action, notified: a.notifiedAt !== null })),
+      lastPublish: last ? { at: last.at, action: last.action, result: last.result, actor: last.actor } : null,
+      generation: { finishedAt: detail.prospect?.finishedAt ?? null, failedAt: detail.prospect?.failure?.at ?? null },
+      plan: { claimedAt: extras.subscription.claimedAt, startedAt: extras.subscription.startedAt, canceledAt: extras.subscription.canceledAt },
+    });
+    if (inbox === null) activity.unread.push("the requests");
+  }
+
   return (
     <main>
       <style>{SECTION_CSS}</style>
       <style>{STATUS_SUMMARY_CSS}</style>
-      <p className="ops-note" style={{ marginBottom: 8 }}>
-        <a href="/ops/businesses">All businesses</a>
-        {/* Issue #175: the tenant's product catalog, linked only while SHOP_ENABLED is on. */}
-        {shopEnabled() ? (
-          <>
-            {" · "}
-            <a href={`/ops/shop/catalog/${detail.slug}`}>Shop catalog</a>
-          </>
-        ) : null}
-      </p>
-      <div className="ops-head">
-        <h1 className="ops-mono ops-slug">{detail.slug}</h1>
-        <AccessNote write={write} pageHasActions={true} />
-      </div>
-      {detail.prospect ? <StatusSummary model={status} /> : null}
-      <p className="ops-note">
-        {detail.prospect?.generation === "ready" ? (
-          <a href={opsSiteHref(detail.slug, "/")}>View the stored site</a>
-        ) : (
-          "No ready site is stored for this prospect."
-        )}
-      </p>
-      <GenerationControls
-        slug={detail.slug}
-        row={detail.prospect}
-        write={csrf ? { csrf } : null}
-        banner={banner}
-        auditNote={factsCode ? null : auditNote}
-        discard={discard}
-      />
-      <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
-      <PackControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={packResult(q)} />
-      <p className="ops-note">
-        {/* Issue #219: a claimed tenant's photo-upload link. The next page shows who it goes to, then sends. */}
-        <a href={`/ops/uploads/link?slug=${detail.slug}`}>Send photo link</a>
-      </p>
-      {domainRow || domainLine ? (
-        <div id="domain">
-          <style>{DOMAIN_BLOCK_CSS}</style>
-          {domainLine ? (
-            <p className="ops-dom-banner" role="status">
-              {domainLine}
+      <style>{RECORD_CSS}</style>
+      <RecordHeader name={name} publicUrl={publicUrl} next={next} aside={<AccessNote write={write} pageHasActions={true} />} />
+      <RecordTabs slug={detail.slug} current={tab} counts={{ requests: linked.length || undefined }} />
+
+      {tab === "overview" ? (
+        <section className="br-panel" aria-label="Overview">
+          {detail.prospect ? (
+            <RecordAnswers model={status} publicUrl={publicUrl} domain={siteStatus?.domain ?? null} next={next} />
+          ) : (
+            <p className="ops-note">This slug has crawl candidates but no business record yet, so there is no status to show.</p>
+          )}
+          {tasks.length > 0 ? (
+            <>
+              <h2 className="np-h3">Open tasks</h2>
+              <ul className="ops-list">
+                {tasks.map((t) => (
+                  <li key={t.key}>
+                    {t.overdue ? <span className="ops-err">Late: </span> : null}
+                    {t.task}: {t.detail} {t.href ? <a href={t.href}>{t.actionLabel}</a> : <span className="ops-note">{t.cli}</span>}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <h2 className="np-h3">Go to</h2>
+          <ul className="br-links">
+            <li>
+              <a className="ops-btn ops-btn-s" href={recordHref(detail.slug, "facts")}>
+                Facts and their sources
+              </a>
+            </li>
+            <li>
+              {detail.prospect?.generation === "ready" ? (
+                <a className="ops-btn ops-btn-s" href={opsSiteHref(detail.slug, "/")}>
+                  View the stored site
+                </a>
+              ) : (
+                <span className="ops-note">No ready site is stored for this business.</span>
+              )}
+            </li>
+            <li>
+              <a className="ops-btn ops-btn-s" href="/ops/businesses/offers">
+                Offers (Businesses tab)
+              </a>
+            </li>
+            <li>
+              <a className="ops-btn ops-btn-s" href="/ops/businesses/command">
+                Command work
+              </a>
+            </li>
+            {/* Issue #175: the tenant's product catalog, linked only while SHOP_ENABLED is on. */}
+            {shopEnabled() ? (
+              <li>
+                <a className="ops-btn ops-btn-s" href={`/ops/shop/catalog/${detail.slug}`}>
+                  Shop catalog
+                </a>
+              </li>
+            ) : null}
+          </ul>
+          {q.intake === "created" || q.intake === "existing" ? (
+            <p className="ops-note" role="status">
+              {q.intake === "created" ? "Business record created from the request. Its facts are unconfirmed until the owner confirms them." : "This request's business already had a record; nothing new was made."}
             </p>
           ) : null}
-          {domainRow ? <DomainBlock row={domainRow} write={csrf ? { csrf } : null} from="prospect" showTenant={false} /> : null}
-        </div>
+          <details className="ops-diag">
+            <summary>Diagnostics</summary>
+            <div>
+              <p className="ops-note">
+                Slug <span className="ops-mono">{detail.slug}</span>. Record {detail.prospect?.record ?? "none"}. Vertical{" "}
+                <span className="ops-mono">{detail.prospect?.vertical ?? "not recorded"}</span>.
+              </p>
+              <CandidatesSection view={detail.candidates} />
+            </div>
+          </details>
+        </section>
       ) : null}
-      <FactEditSection
-        slug={detail.slug}
-        view={factView}
-        write={csrf ? { csrf } : null}
-        banner={factEditBanner(factsCode)}
-        savedEditId={factsCode === "saved" ? one(q.edit) : null}
-        linkRequestId={one(q.cr)}
-        auditNote={factsCode ? auditNote : null}
-        correctionUnresolved={one(q.correction) === "unresolved"}
-      />
-      <ProspectSummary row={detail.prospect} />
-      <TenantExtrasSection
-        slug={detail.slug}
-        extras={extras}
-        publishing={
-          <PublishingControls
+
+      {tab === "facts" ? (
+        <section className="br-panel" aria-label="Facts tab">
+          <FactEditSection
             slug={detail.slug}
-            readiness={readiness}
-            write={csrf ? { csrf } : null}
-            banner={pubBanner}
-            auditNote={pubBanner ? auditNote : null}
+            view={factView}
+            write={writeCtl}
+            banner={factEditBanner(factsCode)}
+            savedEditId={factsCode === "saved" ? one(q.edit) : null}
+            linkRequestId={one(q.cr)}
+            auditNote={factsCode ? auditNote : null}
+            correctionUnresolved={one(q.correction) === "unresolved"}
           />
-        }
-      />
-      {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
-      {smsView ? <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} /> : null}
-      <ReviewRepliesBlock view={replyView} />
-      <CandidatesSection view={detail.candidates} />
+          {extras.practiceArea ? <PracticeAreaBlock view={extras.practiceArea} /> : null}
+        </section>
+      ) : null}
+
+      {tab === "site" ? (
+        <section className="br-panel" aria-label="Site tab">
+          <p className="ops-note">
+            {detail.prospect?.generation === "ready" ? (
+              <>
+                <a href={opsSiteHref(detail.slug, "/")}>Preview the stored site</a> before you regenerate or publish. The readiness check under
+                Publishing is a dry run and changes nothing.
+              </>
+            ) : (
+              "No ready site is stored for this business yet."
+            )}
+          </p>
+          <GenerationControls slug={detail.slug} row={detail.prospect} write={writeCtl} banner={banner} auditNote={factsCode ? null : auditNote} discard={discard} />
+          <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={writeCtl} result={previewLinkResult(q)} />
+          <PackControls slug={detail.slug} row={detail.prospect} write={writeCtl} result={packResult(q)} />
+          <PublishingBlock extras={extras} />
+          <PublishingControls slug={detail.slug} readiness={readiness} write={writeCtl} banner={pubBanner} auditNote={pubBanner ? auditNote : null} />
+          <ProspectSummary row={detail.prospect} />
+          {callView ? <OpsCallTrackingSection view={callView} timeZone={callZone} live={CALL_TRACKING_LIVE} /> : null}
+          {smsView ? <OpsSmsSection view={smsView} timeZone={callZone || ownerTimeZone(null)} live={SMS_LIVE_NOW} /> : null}
+          <ReviewRepliesBlock view={replyView} />
+        </section>
+      ) : null}
+
+      {tab === "requests" ? (
+        <RequestsPanel
+          linked={linked}
+          suggested={inbox ? inbox.rows.filter((r) => isOpen(r.triage.status) && r.matches.some((m) => m.slug === detail.slug)) : []}
+          businesses={inbox?.businesses ?? []}
+          changeRequests={factView.kind === "ready" ? factView.changeRequests : null}
+          slug={detail.slug}
+        />
+      ) : null}
+
+      {tab === "photos" ? (
+        <section className="br-panel" aria-label="Photos tab">
+          <p className="ops-note">
+            {/* Issue #219: a claimed tenant's photo-upload link. The next page shows who it goes to, then sends. */}
+            <a className="ops-btn ops-btn-s" href={`/ops/uploads/link?slug=${detail.slug}`}>
+              Send photo link
+            </a>{" "}
+            Owner photos are reviewed in <a href="/ops/media/uploads">Media, Owner uploads</a>.
+          </p>
+          <PhotosBlock slug={detail.slug} extras={extras} />
+          <ActionLogBlock extras={extras} />
+        </section>
+      ) : null}
+
+      {tab === "billing" ? (
+        <section className="br-panel" aria-label="Billing and domain tab">
+          <SubscriptionBlock extras={extras} />
+          <p className="ops-note">
+            Pause, cancel and plan notices are on <a href="/ops/businesses/subscriptions">Businesses, Subscriptions</a>, each with its own
+            typed confirm.
+          </p>
+          <h2 className="np-h3 ops-sec">Own domain</h2>
+          {domainRow || domainLine ? (
+            <div id="domain">
+              <style>{DOMAIN_BLOCK_CSS}</style>
+              {domainLine ? (
+                <p className="ops-dom-banner" role="status">
+                  {domainLine}
+                </p>
+              ) : null}
+              {domainRow ? <DomainBlock row={domainRow} write={writeCtl} from="prospect" showTenant={false} /> : null}
+            </div>
+          ) : (
+            <p className="ops-empty">No own domain is set for this business. It is served at its platform address.</p>
+          )}
+        </section>
+      ) : null}
+
+      {tab === "activity" && activity ? <ActivityPanel entries={activity.entries} unread={activity.unread} /> : null}
     </main>
   );
 }

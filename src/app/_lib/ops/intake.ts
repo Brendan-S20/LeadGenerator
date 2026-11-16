@@ -5,6 +5,7 @@ import { INTAKE_TRADES, type IntakeTradeId } from "@/app/_lib/intake/schema";
 import { currentIntakeBackend, defaultIntakeDir, type StoredIntake } from "@/app/_lib/intake/store";
 import { storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import type { Db } from "@/lib/providers/db/types";
+import { isOtherRequestTrade } from "./other-request";
 
 /**
  * Start requests (/start, ADR-0032), newest first, for /ops/intake. Inside
@@ -29,7 +30,8 @@ const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTra
 /** What a stored file must hold. A file that fails lists as unreadable, never as a guessed request. */
 const StoredRecord = z.object({
   businessName: z.string(),
-  trade: z.enum(TRADE_IDS),
+  // Issue #170: an Other business request (`other: <description>`, #240) lists too; the inbox marks it for manual review.
+  trade: z.union([z.enum(TRADE_IDS), z.string().refine(isOtherRequestTrade)]),
   website: z.string().nullable(),
   ownerName: z.string(),
   email: z.string(),
@@ -81,7 +83,7 @@ function readIntakeFile(dir: string, name: string): StoredIntake {
   }
   const parsed = StoredRecord.safeParse(raw);
   if (!parsed.success) return unreadable(name, "the file does not match the intake record shape");
-  return { ...parsed.data, id: name, error: null };
+  return { ...parsed.data, id: name, error: null } as StoredIntake;
 }
 
 function newestFirst(a: StoredIntake, b: StoredIntake): number {
@@ -115,7 +117,7 @@ export function postgresIntakeReader(db: () => Db = storeDb): TradeIntakeReader 
       return rows.map((row) => {
         const parsed = StoredRecord.safeParse(row);
         if (!parsed.success) return unreadable(row.id, "the row does not match the intake record shape");
-        return { ...parsed.data, id: row.id, error: null };
+        return { ...parsed.data, id: row.id, error: null } as StoredIntake;
       });
     },
   };

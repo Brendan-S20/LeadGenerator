@@ -92,10 +92,10 @@ afterEach(() => {
   }
 });
 
-async function render(slug: string): Promise<string> {
+async function render(slug: string, q: Record<string, string> = {}): Promise<string> {
   const element = await OpsProspectDetailPage({
     params: Promise.resolve({ slug }),
-    searchParams: Promise.resolve({}),
+    searchParams: Promise.resolve(q),
   });
   return renderToStaticMarkup(element);
 }
@@ -136,13 +136,16 @@ describe("/ops/prospects/[slug] content", () => {
     shared.cookie = session();
   });
 
-  it("renders the prospect summary above the candidates and the crawl log", async () => {
+  it("renders the prospect summary on the Site tab, and the candidates above the crawl log under Overview's Diagnostics (issue #170)", async () => {
+    const site = await render("lakeshore", { tab: "site" });
+    expect(site).toContain("Prospect record");
+    expect(site).toContain("Testbed Roofing");
     const html = await render("lakeshore");
-    const summary = html.indexOf("Prospect record");
+    const diagnostics = html.indexOf("Diagnostics");
     const candidates = html.indexOf("Crawl candidates");
     const log = html.indexOf("Crawl log");
-    expect(summary).toBeGreaterThan(-1);
-    expect(candidates).toBeGreaterThan(summary);
+    expect(diagnostics).toBeGreaterThan(-1);
+    expect(candidates).toBeGreaterThan(diagnostics);
     expect(log).toBeGreaterThan(candidates);
     expect(html).toContain("Testbed Roofing");
   });
@@ -178,10 +181,10 @@ describe("/ops/prospects/[slug] content", () => {
   });
 
   it("links the stored site view only when a ready site exists, as a plain link", async () => {
-    expect(await render("lakeshore")).toContain("No ready site is stored for this prospect.");
+    expect(await render("lakeshore")).toContain("No ready site is stored for this business.");
     await writeSite(fixture.roots, "lakeshore");
     const html = await render("lakeshore");
-    expect(html).toContain('<a href="/ops/prospects/lakeshore/site">View the stored site</a>');
+    expect(html).toContain('<a class="ops-btn ops-btn-s" href="/ops/prospects/lakeshore/site">View the stored site</a>');
     expect(html).not.toContain("No ready site is stored");
   });
 
@@ -193,7 +196,7 @@ describe("/ops/prospects/[slug] content", () => {
       limiter: new DomainLimiter(),
     });
     writeCandidates("crawl-only", result, fixture.roots.prospectsRoot);
-    const html = await render("crawl-only");
+    const html = (await render("crawl-only")) + (await render("crawl-only", { tab: "site" }));
     // The note names the backend's own notion of a record (src/app/_lib/ops/source.ts).
     expect(html).toContain(
       TEST_BACKEND === "postgres"
@@ -290,7 +293,7 @@ describe("/ops/prospects/[slug] generation results (ADR-0023, ADR-0024)", () => 
       },
       fixture.roots,
     );
-    const html = await renderWith("lakeshore", {});
+    const html = await renderWith("lakeshore", { tab: "site" });
     expect(html).toContain("Last discarded regenerate at 2026-09-27T10:01:01.000Z: the candidate failed the QA gate");
     expect(html).toContain("pack theme-mismatch");
     expect(html).toContain("spent $0.45, 61 s. The live site was not changed.");
@@ -313,7 +316,7 @@ describe("/ops/prospects/[slug] generation results (ADR-0023, ADR-0024)", () => 
         },
         fixture.roots,
       );
-      const html = await renderWith("lakeshore", {});
+      const html = await renderWith("lakeshore", { tab: "site" });
       expect(html, reason).toContain(words);
       expect(html, reason).toContain("so the live site keeps the photo (1 served owner photo (crew) would leave the site unasked");
       expect(html, reason).not.toContain("failed the QA gate");
