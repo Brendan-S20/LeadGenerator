@@ -70,7 +70,8 @@ import {
   WHO_HEADING,
   WHO_LEAD_V5,
   WHO_ROWS,
-  WHO_OTHER_LEAD,
+  WHO_ANY_KINDS,
+  WHO_ANY_CTA,
   FAQ_CALLS_COUNT,
   GET_QUOTE_FORM,
   HERO_HEADLINE_LEADS,
@@ -305,7 +306,7 @@ export function Landing({ state }: { state: LandingState }) {
         <OnAPhone state={state} wireFull={heroShot !== null} />
 
         {/* Band 6 (15.8). */}
-        <WhoWeBuildFor inbox={state.inbox} />
+        <WhoWeBuildFor />
 
         {/* Band 7: 8.5 steps 1 and 2, V5-W1 to W4 under the confirm step, the
             pay step by the live gate, then after you pay; a drawing per step. */}
@@ -1012,8 +1013,13 @@ function PackIcon({ pack }: { pack: PackId }) {
   return <div className="lp-draw tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: iconSvg(packIcon(pack)) }} />;
 }
 
-/** Band 6 (15.8): three cards, one row at desktop (issue #218: only trades `/start` accepts), then the other-trades line while the inbox renders (KK10-C1), each with its pack icon and a text-free fragment of its must-have. */
-function WhoWeBuildFor({ inbox }: { inbox: string | null }) {
+/**
+ * Band 6 (15.8): three example cards (issue #218: only trades `/start`
+ * accepts), each with its pack icon and a text-free fragment of its
+ * must-have, then a fourth card for any other local business, linking to
+ * `/start` (issue #240). One row at desktop.
+ */
+function WhoWeBuildFor() {
   return (
     <section className="np-section tone-alt" id="who-we-build-for">
       <div className="np-container">
@@ -1033,12 +1039,16 @@ function WhoWeBuildFor({ inbox }: { inbox: string | null }) {
               </li>
             );
           })}
+          <li className="who-card who-any">
+            <div className="lp-draw tile" aria-hidden="true" dangerouslySetInnerHTML={{ __html: iconSvg("tag") }} />
+            <p className="who-any-kinds">{WHO_ANY_KINDS}</p>
+            <p className="who-any-cta">
+              <a className="np-btn np-btn-primary" href={WAITLIST_HREF}>
+                {WHO_ANY_CTA}
+              </a>
+            </p>
+          </li>
         </ul>
-        {inbox ? (
-          <p className="who-other">
-            {WHO_OTHER_LEAD} <a href={`mailto:${inbox}`}>{inbox}</a>
-          </p>
-        ) : null}
       </div>
     </section>
   );
@@ -1630,13 +1640,14 @@ export const LANDING_CSS = minifyCss(`
 .df-card b{height:26px;margin-top:4px;border-radius:var(--np-radius-s);background:var(--np-accent)}
 
 /* Band 6: three cards in one row, each closing on its must-have fragment, then the other-trades line. */
-.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr))}
+.who-grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(4,minmax(0,1fr))}
 .who-card{display:flex;flex-direction:column;gap:12px;padding:24px;background:var(--np-surface);
   border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
 .who-card .tile{margin-bottom:4px}
 .who-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
 .who-site{margin:0;color:var(--np-ink-muted)}
-.who-other{margin:var(--np-gap) 0 0;color:var(--np-ink-muted);overflow-wrap:anywhere}
+.who-any-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.who-any-cta{margin:auto 0 0}
 .who-card>.lp-draw:last-child{margin-top:auto;padding:14px;border-radius:var(--np-radius-m);background:var(--np-surface-alt)}
 .d-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .d-week i,.d-week b{height:28px;border-radius:6px}
@@ -1790,6 +1801,7 @@ export const LANDING_CSS = minifyCss(`
   .ph-cols-3{grid-template-columns:repeat(2,minmax(0,1fr))}
   .ph-cols-3 .chk-proof{grid-column:1/-1}
   .own-list-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .who-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:900px){
   .ph-cols-2,.ph-cols-3{grid-template-columns:1fr}
@@ -1806,8 +1818,8 @@ export const LANDING_CSS = minifyCss(`
   .who-grid{grid-template-columns:1fr;gap:12px}
   .who-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:8px;padding:20px}
   .who-card .tile{margin:0}
-  .who-kinds{padding-top:9px}
-  .who-site,.who-card>.lp-draw:last-child{grid-column:1/-1}
+  .who-kinds,.who-any-kinds{padding-top:9px}
+  .who-site,.who-card>.lp-draw:last-child,.who-any-cta{grid-column:1/-1}
   .get-card{display:grid;grid-template-columns:44px minmax(0,1fr);column-gap:16px;row-gap:4px;padding:20px}
   .d-card{grid-row:1/span 2;align-self:start;height:auto;padding:0;margin:0;background:none}
   .d-card .dc-art{display:none!important}

@@ -7,7 +7,8 @@ import { MARKETING_ORIGIN } from "./crawl";
  */
 
 /** The home page's title, also the default for any control page without its own. */
-export const HOME_TITLE = "CustomerReady | Websites for local trade businesses";
+/** Issue #240: "trade" came off with the hero's (Product review on PR #241). */
+export const HOME_TITLE = "CustomerReady | Websites for local businesses";
 
 /**
  * The home page's description, also the default for any control page without
@@ -15,7 +16,7 @@ export const HOME_TITLE = "CustomerReady | Websites for local trade businesses";
  * The figure is Foundation's price; `page-meta.test.ts` checks it against the tier.
  */
 export const HOME_DESCRIPTION =
-  "Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.";
+  "Websites for local businesses anywhere in the US. Foundation is $149 a month, month to month.";
 
 export const ACCOUNT_TITLE = "Your account | CustomerReady";
 

@@ -26,6 +26,14 @@ import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
  *                        Michigan for trades_replacement, R 338.1532(1))
  *
  * Only packs we build for are offered: no medical, legal or insurance.
+ *
+ * Issue #240 (ADR-0032 decision 1, amended 2026-11-16): one more choice,
+ * "Other business", for a business outside the ten. It names no pack and
+ * carries a required plain text description, stored in the existing `trade`
+ * text column as `other: <description>` (ADR-0032 section 5: `trade` is any
+ * non-empty text), so no migration. Ops reads it as "Other business: manual
+ * review". Nothing is built, generated, published or charged from it, and
+ * `packForTrade` maps it to no pack, so "Create prospect" refuses it.
  */
 
 export const INTAKE_TRADES = [
@@ -45,6 +53,38 @@ export type IntakeTradeId = (typeof INTAKE_TRADES)[number]["id"];
 
 const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTradeId[]];
 
+/** Issue #240: the select's "Other business" choice. Not a trade: it names no pack. */
+export const OTHER_TRADE = { id: "other", label: "Other business, tell us what you do" } as const;
+export type OtherTradeId = typeof OTHER_TRADE.id;
+/** What the select may post. */
+export type IntakeTradeChoice = IntakeTradeId | OtherTradeId;
+const CHOICE_IDS = [...TRADE_IDS, OTHER_TRADE.id] as [IntakeTradeChoice, ...IntakeTradeChoice[]];
+
+/** How an Other request's `trade` is stored: the prefix, then the owner's own words. */
+export const OTHER_TRADE_PREFIX = "other: ";
+export type OtherTradeValue = `${typeof OTHER_TRADE_PREFIX}${string}`;
+/** What a stored request's `trade` holds: a trade id, or an Other request's prefixed description. */
+export type StoredTrade = IntakeTradeId | OtherTradeValue;
+
+/** The label ops reads on an Other request. */
+export const OTHER_REVIEW_LABEL = "Other business: manual review";
+
+/** The stored `trade` for an Other request. */
+export function otherTradeValue(description: string): OtherTradeValue {
+  return `${OTHER_TRADE_PREFIX}${description}`;
+}
+
+/** The owner's description when `trade` is an Other request, else null. An empty description is not one. */
+export function otherDescription(trade: string | null | undefined): string | null {
+  if (typeof trade !== "string" || !trade.startsWith(OTHER_TRADE_PREFIX)) return null;
+  const rest = trade.slice(OTHER_TRADE_PREFIX.length).trim();
+  return rest.length > 0 ? rest : null;
+}
+
+export function isOtherTrade(trade: string | null | undefined): trade is OtherTradeValue {
+  return otherDescription(trade) !== null;
+}
+
 /**
  * The industry pack for a trade id, or null when the trade is not one we
  * build for. The one trade-to-pack map (issue #221): the intake form, the
@@ -63,6 +103,8 @@ export function tradePack(trade: IntakeTradeId): PackId {
 }
 
 export function tradeLabel(trade: string): string {
+  const other = otherDescription(trade);
+  if (other !== null) return `${OTHER_REVIEW_LABEL} (${other})`;
   return INTAKE_TRADES.find((t) => t.id === trade)?.label ?? trade;
 }
 
@@ -98,12 +140,14 @@ export const INTAKE_MAX = {
   hours: 200,
   license: 60,
   notes: 600,
+  tradeDescription: 200,
 } as const;
 
 /** The form's field names, in the order the page draws them. */
 export const INTAKE_FIELDS = [
   "businessName",
   "trade",
+  "tradeDescription",
   "website",
   "ownerName",
   "email",
@@ -126,6 +170,9 @@ export const STATE_ERROR = "Pick your state.";
 
 /** The honeypot. A person never sees it; a form filler fills it. */
 export const INTAKE_HONEYPOT = "fax_number";
+
+/** A raw description past this is refused outright, before it is trimmed and checked against `INTAKE_MAX.tradeDescription`. */
+const ECHO_MAX_DESCRIPTION = 2000;
 
 const required = (label: string, max: number) =>
   z
@@ -179,10 +226,21 @@ export function normalizeWebsite(raw: string): string | null {
   }
 }
 
+/** Issue #240: shown when "Other business" is picked and the description is empty or blank. */
+export const OTHER_DESCRIPTION_ERROR = "Tell us what your business does.";
+export const OTHER_DESCRIPTION_PLAIN_ERROR = "Use plain words only, no < or > signs.";
+
+/** One line of plain text: whitespace runs (line breaks too) become one space, then trimmed. */
+export function plainLine(raw: string | undefined): string {
+  return (raw ?? "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
 export const TradeIntake = z
   .object({
     businessName: required("your business name", INTAKE_MAX.businessName),
-    trade: z.enum(TRADE_IDS, { errorMap: () => ({ message: "Pick your trade." }) }),
+    trade: z.enum(CHOICE_IDS, { errorMap: () => ({ message: "Pick your type of business." }) }),
+    // Read only when trade is "other"; checked in crossFieldIssues.
+    tradeDescription: z.string().max(ECHO_MAX_DESCRIPTION, "That description is too long.").optional(),
     website: optional("the website address", INTAKE_MAX.website),
     ownerName: required("your name", INTAKE_MAX.ownerName),
     email: required("your email", INTAKE_MAX.email).pipe(z.string().email("Enter an email address like name@example.com.")),
@@ -202,9 +260,10 @@ export const TradeIntake = z
   })
   .transform((v, ctx) => {
     for (const issue of crossFieldIssues(v)) ctx.addIssue({ code: "custom", path: [issue.field], message: issue.message });
+    const trade: StoredTrade = v.trade === OTHER_TRADE.id ? otherTradeValue(plainLine(v.tradeDescription)) : v.trade;
     return {
       businessName: v.businessName,
-      trade: v.trade,
+      trade,
       website: v.website ? normalizeWebsite(v.website) : null,
       ownerName: v.ownerName,
       email: v.email,
@@ -223,7 +282,8 @@ export const TradeIntake = z
   });
 
 interface CrossFieldInput {
-  trade?: IntakeTradeId;
+  trade?: IntakeTradeChoice;
+  tradeDescription?: string;
   state?: UsStateCode;
   phone?: string;
   website?: string | null;
@@ -241,6 +301,13 @@ interface CrossFieldInput {
  */
 function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; message: string }> {
   const out: Array<{ field: IntakeField; message: string }> = [];
+  if (v.trade === OTHER_TRADE.id) {
+    const description = plainLine(v.tradeDescription);
+    if (description.length === 0) out.push({ field: "tradeDescription", message: OTHER_DESCRIPTION_ERROR });
+    else if (description.length > INTAKE_MAX.tradeDescription) {
+      out.push({ field: "tradeDescription", message: `Keep it under ${INTAKE_MAX.tradeDescription} characters.` });
+    } else if (/[<>]/.test(description)) out.push({ field: "tradeDescription", message: OTHER_DESCRIPTION_PLAIN_ERROR });
+  }
   const phone = v.phone?.trim();
   if (phone && !phoneDigits(phone)) out.push({ field: "phone", message: "Enter a 10 digit phone number." });
 
@@ -265,18 +332,19 @@ function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; messa
     out.push({ field: "services", message: `Keep each service under ${INTAKE_MAX.service} characters.` });
   }
 
-  if (v.trade && tradeNeedsHours(v.trade)) {
+  const trade = v.trade && v.trade !== OTHER_TRADE.id ? v.trade : undefined;
+  if (trade && tradeNeedsHours(trade)) {
     if (!v.hours?.trim()) out.push({ field: "hours", message: "Tell us when you answer calls. Your site has to say it." });
     if (!v.emergency) out.push({ field: "emergency", message: "Tell us if you take emergency calls." });
   }
-  if (v.trade && v.state && tradeNeedsLicense(v.trade, v.state) && !v.license?.trim()) {
+  if (trade && v.state && tradeNeedsLicense(trade, v.state) && !v.license?.trim()) {
     out.push({ field: "license", message: `Enter your license number. ${ruleStateName(v.state)} requires it on your site.` });
   }
   return out;
 }
 
-function isTrade(v: string | undefined): v is IntakeTradeId {
-  return v !== undefined && (TRADE_IDS as readonly string[]).includes(v);
+function isTrade(v: string | undefined): v is IntakeTradeChoice {
+  return v !== undefined && (CHOICE_IDS as readonly string[]).includes(v);
 }
 
 function isState(v: string | undefined): v is UsStateCode {
@@ -324,6 +392,7 @@ export function parseIntakeForm(form: FormData): IntakeParse {
   const raw = {
     businessName: text(form, "businessName"),
     trade: text(form, "trade") || undefined,
+    tradeDescription: text(form, "tradeDescription"),
     website: text(form, "website"),
     ownerName: text(form, "ownerName"),
     email: text(form, "email"),

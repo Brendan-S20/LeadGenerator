@@ -104,11 +104,11 @@ describe("/start as served in files mode", () => {
     expect(html).toContain('name="emergency" value="no"');
   });
 
-  it("offers only the trades we build for", async () => {
+  it("offers the trades we build for, then Other business (issue #240)", async () => {
     const html = await renderPage("files");
     const trade = html.match(/<select[^>]*name="trade"[\s\S]*?<\/select>/)?.[0] ?? "";
     const options = [...trade.matchAll(/<option value="([a-z_]*)"/g)].map((m) => m[1]);
-    expect(options).toEqual(["", "plumbing", "drains", "hvac", "locksmith", "roofing", "siding", "windows", "remodeling", "auto_repair", "marine"]);
+    expect(options).toEqual(["", "plumbing", "drains", "hvac", "locksmith", "roofing", "siding", "windows", "remodeling", "auto_repair", "marine", "other"]);
     expect(html).not.toMatch(/dental|medical|legal|insurance|law firm/i);
   });
 

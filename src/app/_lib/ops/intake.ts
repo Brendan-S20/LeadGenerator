@@ -1,11 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { INTAKE_TRADES, type IntakeTradeId } from "@/app/_lib/intake/schema";
+import { INTAKE_TRADES, isOtherTrade, type IntakeTradeId, type OtherTradeValue } from "@/app/_lib/intake/schema";
 import { currentIntakeBackend, defaultIntakeDir, type StoredIntake } from "@/app/_lib/intake/store";
 import { storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import type { Db } from "@/lib/providers/db/types";
-import { isOtherRequestTrade } from "./other-request";
 
 /**
  * Start requests (/start, ADR-0032), newest first, for /ops/intake. Inside
@@ -27,11 +26,20 @@ export interface TradeIntakeReader {
 
 const TRADE_IDS = INTAKE_TRADES.map((t) => t.id) as [IntakeTradeId, ...IntakeTradeId[]];
 
+/**
+ * A stored `trade`: one of the form's trades, or an Other request
+ * (`other: <description>`, issue #240), which ops reviews by hand. Anything
+ * else, such as a trade the form no longer offers, lists as unreadable.
+ */
+const StoredTradeField = z.union([
+  z.enum(TRADE_IDS),
+  z.string().refine((t): t is OtherTradeValue => isOtherTrade(t)),
+]);
+
 /** What a stored file must hold. A file that fails lists as unreadable, never as a guessed request. */
 const StoredRecord = z.object({
   businessName: z.string(),
-  // Issue #170: an Other business request (`other: <description>`, #240) lists too; the inbox marks it for manual review.
-  trade: z.union([z.enum(TRADE_IDS), z.string().refine(isOtherRequestTrade)]),
+  trade: StoredTradeField,
   website: z.string().nullable(),
   ownerName: z.string(),
   email: z.string(),
@@ -83,7 +91,7 @@ function readIntakeFile(dir: string, name: string): StoredIntake {
   }
   const parsed = StoredRecord.safeParse(raw);
   if (!parsed.success) return unreadable(name, "the file does not match the intake record shape");
-  return { ...parsed.data, id: name, error: null } as StoredIntake;
+  return { ...parsed.data, id: name, error: null };
 }
 
 function newestFirst(a: StoredIntake, b: StoredIntake): number {
@@ -117,7 +125,7 @@ export function postgresIntakeReader(db: () => Db = storeDb): TradeIntakeReader 
       return rows.map((row) => {
         const parsed = StoredRecord.safeParse(row);
         if (!parsed.success) return unreadable(row.id, "the row does not match the intake record shape");
-        return { ...parsed.data, id: row.id, error: null } as StoredIntake;
+        return { ...parsed.data, id: row.id, error: null };
       });
     },
   };

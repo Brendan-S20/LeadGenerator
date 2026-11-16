@@ -112,7 +112,7 @@ describe("parseIntakeForm: a valid request", () => {
 describe("parseIntakeForm: each required field missing", () => {
   const REQUIRED: Array<[string, RegExp]> = [
     ["businessName", /business name/],
-    ["trade", /Pick your trade/],
+    ["trade", /Pick your type of business/],
     ["ownerName", /your name/],
     ["email", /your email/],
     ["phone", /business phone/],
@@ -154,7 +154,7 @@ describe("parseIntakeForm: each required field missing", () => {
 
   it("refuses an email that is not one, and a trade we do not build for", () => {
     expect(errorsFor({ ...VALID, email: "ana at example" }).email).toMatch(/email address/);
-    expect(errorsFor({ ...VALID, trade: "dental" }).trade).toMatch(/Pick your trade/);
+    expect(errorsFor({ ...VALID, trade: "dental" }).trade).toMatch(/Pick your type of business/);
   });
 });
 

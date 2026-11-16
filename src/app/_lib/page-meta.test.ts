@@ -20,7 +20,7 @@ import { tierById } from "@/lib/providers/billing";
 /** Issue #60: each public control page has its own title, description and canonical URL. */
 describe("public page metadata (issue #60)", () => {
   it("pins the titles and descriptions word for word, with no em or en dash", () => {
-    expect(HOME_TITLE).toBe("CustomerReady | Websites for local trade businesses");
+    expect(HOME_TITLE).toBe("CustomerReady | Websites for local businesses");
     expect(ACCOUNT_TITLE).toBe("Your account | CustomerReady");
     expect(PRIVACY_DESCRIPTION).toBe(
       "What CustomerReady collects when you use our site, why we keep it, how long we keep it, and what you can ask us to do.",
@@ -70,7 +70,7 @@ describe("public page metadata (issue #60)", () => {
   });
 
   it("issue #139: the root description, og and twitter carry the offer, never the waitlist, in every state", () => {
-    expect(HOME_DESCRIPTION).toBe("Websites for local trade businesses anywhere in the US. Foundation is $149 a month, month to month.");
+    expect(HOME_DESCRIPTION).toBe("Websites for local businesses anywhere in the US. Foundation is $149 a month, month to month.");
     expect(HOME_DESCRIPTION).toContain(`$${tierById("foundation").priceUsd} a month`);
     const og = rootMetadata.openGraph as { description?: string } | undefined;
     const twitter = rootMetadata.twitter as { description?: string } | undefined;

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
+import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, OTHER_TRADE, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
 import {
@@ -289,8 +289,19 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
                     {t.label}
                   </option>
                 ))}
+                {/* Issue #240: any other local business. Ops reviews it by hand; it names no pack. */}
+                <option value={OTHER_TRADE.id}>{OTHER_TRADE.label}</option>
               </select>
             </FieldShell>
+            {/* Always in the markup, so the form works with JavaScript off. CSS hides it unless Other is picked (start-css.ts). */}
+            <TextField
+              name="tradeDescription"
+              label={START_LABELS.tradeDescription}
+              help={START_HELP.tradeDescription}
+              max={INTAKE_MAX.tradeDescription}
+              wide
+              {...common}
+            />
             <TextField name="website" label={START_LABELS.website} help={START_HELP.website} inputMode="url" autoComplete="url" max={INTAKE_MAX.website} wide {...common} />
           </div>
         </fieldset>

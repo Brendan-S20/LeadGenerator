@@ -55,7 +55,7 @@ describe("PageHead", () => {
 
   it("marks the tab a record sits under, lists a flagged page when its flag is on, and draws no tabs for Home", () => {
     const record = renderToStaticMarkup(createElement(PageHead, { current: "/ops/prospects/acme-roofing", title: "Acme", flags: { gbp: true, shop: false } }));
-    expect(record).toContain('<a href="/ops/businesses" aria-current="page">Prospects</a>');
+    expect(record).toContain('<a href="/ops/businesses" aria-current="page">All businesses</a>');
     expect(record).toContain('<a href="/ops/gbp">Business Profile</a>');
     const home = renderToStaticMarkup(createElement(PageHead, { current: "/ops", title: "Home", flags: FLAGS_OFF }));
     expect(home).not.toContain("<nav");

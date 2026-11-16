@@ -34,8 +34,11 @@ export const START_SECTIONS = {
 
 export const START_LABELS = {
   businessName: "Business name",
-  trade: "Your trade",
+  // Issue #240 (Product review on PR #241): any local business can pick, so the label names no trade.
+  trade: "Type of business",
   tradePlaceholder: "Pick one",
+  // Issue #240: the label is OTHER_TRADE.label in src/app/_lib/intake/schema.ts.
+  tradeDescription: "What does your business do?",
   website: "Current website (optional)",
   ownerName: "Your name",
   email: "Email",
@@ -56,6 +59,8 @@ export const START_LABELS = {
 
 export const START_HELP = {
   businessName: "The name customers know you by.",
+  // Issue #240: an Other request may be turned down by hand, so this line makes no build promise.
+  tradeDescription: "Required if you picked Other business. For example: Dog grooming. A person reads it and tells you by email if we can build your site.",
   website: "We read it when we build your site. Leave it blank if you have none.",
   email: "We use it only for this request.",
   phone: "The number customers call. It goes on your site.",
