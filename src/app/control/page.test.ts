@@ -498,7 +498,7 @@ const COMMAND_SERVICE_ITEMS = ["Seasonal refresh of your pages each quarter", "L
 const CONDITIONAL_ITEMS: readonly [string, FeatureCondition][] = [
   ["Written only from facts you confirm", "fact_confirm"],
   // Issue #66 (Brendan, 2026-11-16): the pair is back on the Foundation card, behind the photo link.
-  ["One before and after pair from your own job photos", "photo_links"],
+  ["One before and after pair from your own job photos (roofing, siding, windows and remodeling)", "photo_links"],
 ];
 /** Foundation lines that are not built and have no switch yet. Issue #139: the preview line shipped, so none. */
 const NOT_BUILT_ITEMS: string[] = [];

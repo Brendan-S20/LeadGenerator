@@ -216,11 +216,11 @@ export default async function AccountPage({
   // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
   const offerView = await ownerOfferView(session.slug, subscription, dayIn(timeZone, new Date())).catch(() => null);
   // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs.
-  const galleryView = await loadProspectVertical(session.slug)
-    .then((vertical) =>
-      ownerGalleryView(session.slug, subscription, isPackId(vertical) ? vertical : null, galleryPhotoTables(), undefined, prospect?.facts),
-    )
+  // Issue #66: the pack also decides whether the plan cards carry the before and after pair line (null: unknown, line shown).
+  const packId = await loadProspectVertical(session.slug)
+    .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
+  const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
   // Issue #69: drafted replies to Google reviews, Command only, behind REVIEW_REPLIES_LIVE (false: nothing renders, nothing is read).
@@ -318,6 +318,7 @@ export default async function AccountPage({
       timeZone={timeZone}
       publicAddress={publicAddress}
       tierSale={checkoutTierSale(process.env)}
+      packId={packId}
       shopAddonOffered={shopAddonOffered(process.env)}
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
       planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
