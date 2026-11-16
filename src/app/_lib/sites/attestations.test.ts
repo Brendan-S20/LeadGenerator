@@ -327,6 +327,10 @@ describe("no page is built from this store", () => {
     "app/_lib/accounts/fact-confirm-copy.ts",
     "app/_lib/accounts/fact-confirm-gate.ts",
     "app/_lib/ops/dashboard.ts",
+    // Issue #227: the owner-entered address ledger takes only the facts root
+    // and the value digest from this module; it reads no confirmation, no
+    // correction and no note, and builds no page.
+    "app/_lib/sites/owner-entered-facts.ts",
     "app/control/account/actions.ts",
     "app/control/account/page.tsx",
     "app/control/account/view.tsx",

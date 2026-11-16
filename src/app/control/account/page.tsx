@@ -21,6 +21,8 @@ import {
   tooManyRequestsLine,
 } from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
+import { ownerAddressView, ownerPackOf } from "@/app/_lib/accounts/owner-address";
+import { saveOwnerAddressAction } from "./address-actions";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
@@ -119,7 +121,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -220,6 +222,8 @@ export default async function AccountPage({
   const packId = await loadProspectVertical(session.slug)
     .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
+  // Issue #227: the owner address step, where a state license rule needs a street none is on record for.
+  const ownerAddress = ownerAddressView(prospect?.facts, packId ?? (await ownerPackOf(session.slug).catch(() => null)));
   const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
@@ -315,6 +319,7 @@ export default async function AccountPage({
       paymentConfirming={confirming}
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
+      ownerAddress={{ view: ownerAddress, action: saveOwnerAddressAction, notice: q.address }}
       timeZone={timeZone}
       publicAddress={publicAddress}
       tierSale={checkoutTierSale(process.env)}

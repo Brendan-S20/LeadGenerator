@@ -1474,7 +1474,9 @@ export function runQaGate(
             severity: "blocker",
             rule: `INV-11 ${stateRule.id}-address`,
             where: "business_facts.street",
-            detail: `${stateRule.citation} requires an actual business street address. A phone number or PO box alone is expressly insufficient.`,
+            // Issue #227: the owner reads this. It names the /account step
+            // that collects the street (`src/app/_lib/accounts/owner-address.ts`).
+            detail: `${where} requires your business street address on your site for this trade (${stateRule.citation}). A PO box or a phone number alone does not count. Add your street address on your account page, in the step that checks your business facts.`,
           });
         }
       }

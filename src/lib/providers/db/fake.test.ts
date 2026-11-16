@@ -630,6 +630,8 @@ describe("the interface exposes exactly eleven deletes and two delete probes: th
       "factEdits.listBySlug",
       "interest.listForOps",
       // One tenant's before and after pairs, slug first (0041).
+      // Issue #227: one tenant's owner-typed address rows, slug first (0001's fact_attestations).
+      "ownerEnteredFacts.listBySlug",
       "ownerGallery.list",
       // The ops view of owner gallery pairs (0041, issue #66): captions and media ids, no customer contact.
       "ownerGallery.listForOps",

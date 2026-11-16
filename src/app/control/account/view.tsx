@@ -27,7 +27,7 @@ import { FACTS_ERROR_LINES, FACTS_PLANS_WAIT_LINE } from "@/app/_lib/accounts/fa
 import { checkoutAllowed, draftPending, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { publicAddressLine } from "@/app/_lib/publish/copy";
-import { FactsStep } from "./facts-step";
+import { FactsStep, ownerAddressShows, type OwnerAddressStepProps } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
 
 /**
@@ -86,6 +86,12 @@ export interface AccountViewProps {
   readonly factsGate?: FactsGate;
   readonly confirmFactsAction?: FormAction;
   readonly reportFactsAction?: FormAction;
+  /**
+   * Issue #227: the owner address step (`ownerAddressView`), drawn at the top
+   * of the facts step. Shown with or without the confirm gate, and under a
+   * sale hold too (a hold for no site is the case the street unblocks).
+   */
+  readonly ownerAddress?: OwnerAddressStepProps;
   /**
    * PB1a: the sale hold's line (`PACK_HELD_LINE`, or the F2 unavailable line
    * for a hold that is not about the kind of business). Set, the confirm step
@@ -147,6 +153,7 @@ export function AccountView({
   factsGate,
   confirmFactsAction,
   reportFactsAction,
+  ownerAddress,
   heldLine,
   phoneMissing,
   paymentConfirming,
@@ -168,6 +175,10 @@ export function AccountView({
   const draftWaiting = factsGate !== undefined && draftPending(factsGate) && paymentConfirming !== true;
   const step =
     (choosable || draftWaiting) && !held && factsGate && factsGate.kind !== "off" && confirmFactsAction && reportFactsAction ? factsGate : null;
+  // Issue #227: the address step, also under a sale hold: a tenant with no
+  // site yet (hold `no_site`) is exactly the one whose build waits on the
+  // street. Not while a payment confirms.
+  const address = paymentConfirming !== true && ownerAddressShows(ownerAddress) ? ownerAddress : undefined;
   // With the step on, a plan button renders only for confirmed facts.
   const plansOpen = !factsGate || checkoutAllowed(factsGate);
   return (
@@ -234,8 +245,15 @@ export function AccountView({
 
       {publish ?? null}
 
-      {step && confirmFactsAction && reportFactsAction ? (
-        <FactsStep gate={step} confirmAction={confirmFactsAction} reportAction={reportFactsAction} notice={query.facts} timeZone={timeZone} />
+      {(step || address) && confirmFactsAction && reportFactsAction ? (
+        <FactsStep
+          gate={step}
+          confirmAction={confirmFactsAction}
+          reportAction={reportFactsAction}
+          notice={query.facts}
+          timeZone={timeZone}
+          address={address}
+        />
       ) : null}
 
       {/* PB1a: the hold wins. A claimed tenant's status line already says it;

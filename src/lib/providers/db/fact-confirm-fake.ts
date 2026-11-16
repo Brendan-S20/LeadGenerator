@@ -13,14 +13,24 @@ import { DbError } from "./errors";
 import {
   byAttestationOrder,
   byCorrectionOrder,
+  byOwnerEnteredOrder,
   LOWER_UUID,
   refuseSourceOffArea,
   sameResolveAct,
   validConfirmation,
   validCorrection,
+  validOwnerEntered,
   validResolveAct,
 } from "./fact-confirm";
-import type { FactAttestationRow, FactAttestationsTable, FactCorrectionRow, FactCorrectionsTable, TenantRow } from "./types";
+import type {
+  FactAttestationRow,
+  FactAttestationsTable,
+  FactCorrectionRow,
+  FactCorrectionsTable,
+  OwnerEnteredFactRow,
+  OwnerEnteredFactsTable,
+  TenantRow,
+} from "./types";
 
 export interface FakeFactConfirmContext {
   /** The tenant for a slug, or `not_found` under `op`. */
@@ -31,6 +41,8 @@ export interface FakeFactConfirmContext {
 export interface FakeFactConfirmTables {
   readonly factAttestations: FactAttestationsTable;
   readonly factCorrections: FactCorrectionsTable;
+  /** Issue #227: owner-typed `fact_attestations` rows, in the same table as far as purge and counts go. */
+  readonly ownerEnteredFacts: OwnerEnteredFactsTable;
   counts(): { factAttestations: number; factCorrections: number };
   /** 0019's `fact_attestations` purge blocker for one tenant (a correction is not one: 0021's restrict FK refuses the delete instead). */
   purgeBlockersOf(tenantId: string): string[];
@@ -40,6 +52,7 @@ export interface FakeFactConfirmTables {
 
 type AttestationRecord = FactAttestationRow & { readonly tenantId: string };
 type CorrectionRecord = FactCorrectionRow & { readonly tenantId: string };
+type OwnerEnteredRecord = OwnerEnteredFactRow & { readonly tenantId: string };
 
 const clone = <T>(value: T): T => structuredClone(value);
 
@@ -54,13 +67,36 @@ function correctionRow({ tenantId: _tenant, ...row }: CorrectionRecord): FactCor
 export function fakeFactConfirmTables(ctx: FakeFactConfirmContext): FakeFactConfirmTables {
   const attestations: AttestationRecord[] = [];
   const corrections = new Map<string, CorrectionRecord>();
+  // Issue #227: rows of the same `fact_attestations` table, kept apart only so
+  // `factAttestations.listBySlug` never sees them (it reads versioned rows only).
+  const ownerEntered: OwnerEnteredRecord[] = [];
 
   return {
-    counts: () => ({ factAttestations: attestations.length, factCorrections: corrections.size }),
+    counts: () => ({ factAttestations: attestations.length + ownerEntered.length, factCorrections: corrections.size }),
 
-    purgeBlockersOf: (tenantId) => (attestations.some((a) => a.tenantId === tenantId) ? ["fact_attestations"] : []),
+    purgeBlockersOf: (tenantId) =>
+      attestations.some((a) => a.tenantId === tenantId) || ownerEntered.some((a) => a.tenantId === tenantId) ? ["fact_attestations"] : [],
 
-    attestationCountOf: (tenantId) => attestations.filter((a) => a.tenantId === tenantId).length,
+    attestationCountOf: (tenantId) =>
+      attestations.filter((a) => a.tenantId === tenantId).length + ownerEntered.filter((a) => a.tenantId === tenantId).length,
+
+    ownerEnteredFacts: {
+      async insert(slug, input) {
+        const op = "ownerEnteredFacts.insert";
+        const rows = validOwnerEntered(op, input);
+        const tenant = ctx.tenantOrThrow(op, slug);
+        ownerEntered.push(...rows.map((row) => ({ ...row, id: randomUUID(), tenantId: tenant.id })));
+      },
+
+      async listBySlug(slug) {
+        const tenant = ctx.tenantBySlug(slug);
+        if (!tenant) return [];
+        return ownerEntered
+          .filter((a) => a.tenantId === tenant.id)
+          .map(({ tenantId: _tenant, ...row }) => clone(row))
+          .sort(byOwnerEnteredOrder);
+      },
+    },
 
     factAttestations: {
       async insertConfirmation(slug, input) {

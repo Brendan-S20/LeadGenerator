@@ -1613,6 +1613,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     sitePhotoActions: photos.sitePhotoActions,
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
+    ownerEnteredFacts: facts.ownerEnteredFacts,
     siteLeads: leads.siteLeads,
     changeRequests: changeRequests.changeRequests,
     factEdits: edits.factEdits,

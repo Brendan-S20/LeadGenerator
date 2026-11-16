@@ -1745,6 +1745,43 @@ export interface FactAttestationsTable {
   listBySlug(slug: string): Promise<FactAttestationRow[]>;
 }
 
+/**
+ * Issue #227: the street address (and, when missing, the city and ZIP) the
+ * signed-in owner typed on /account because a state license rule needs it.
+ * Stored as a `fact_attestations` row of 0001's own shape: provenance
+ * `typed`, no suggestion, no `facts_version` and no `confirmation_id`, so it
+ * is never read as a confirmation of the site's facts (`listBySlug` above
+ * skips every row without a version). Never the value: its sha256 only.
+ */
+export const OWNER_ENTERED_FACT_FIELDS = ["street", "city", "postalCode"] as const;
+export type OwnerEnteredFactField = (typeof OWNER_ENTERED_FACT_FIELDS)[number];
+
+export interface OwnerEnteredFactInsert {
+  readonly field: OwnerEnteredFactField;
+  /** The owner typed it. Never adopted from a suggestion, never a discovery guess. */
+  readonly provenance: "typed";
+  readonly suggestionShown: false;
+  readonly suggestionMatch: "no_suggestion_shown";
+  /** sha256 of the value as saved. Never the value. */
+  readonly confirmedValueSha256: string;
+  /** The exact words shown beside the field, verbatim. */
+  readonly attestationWording: string;
+  /** The signed-in owner's account id. */
+  readonly actor: string;
+  readonly createdAt: string;
+}
+
+export interface OwnerEnteredFactRow extends OwnerEnteredFactInsert {
+  readonly id: string;
+}
+
+export interface OwnerEnteredFactsTable {
+  /** Every row of one save in one statement: all or none. `not_found` for an unknown slug. */
+  insert(slug: string, rows: readonly OwnerEnteredFactInsert[]): Promise<void>;
+  /** This tenant's owner-typed rows (provenance `typed`, no version, an actor), oldest first. Unknown slug: empty. */
+  listBySlug(slug: string): Promise<OwnerEnteredFactRow[]>;
+}
+
 export interface FactCorrectionInsert {
   readonly factsVersion: string;
   /** Distinct fields from 0021's list; may be empty when the note says something. */
@@ -2422,6 +2459,8 @@ export interface Db {
   readonly factAttestations: FactAttestationsTable;
   /** `fact_corrections` (0021): the owner's reports that a fact is wrong. Resolved once, never deleted. */
   readonly factCorrections: FactCorrectionsTable;
+  /** Issue #227: `fact_attestations` rows the owner typed (provenance `typed`, no version). Append-only. */
+  readonly ownerEnteredFacts: OwnerEnteredFactsTable;
   /** `site_leads` (0025): quote requests from a tenant's live form. Tenant-keyed; the cross-tenant reads are counts only (LF7). */
   readonly siteLeads: SiteLeadsTable;
   /** `change_requests` (0026): after-purchase owner site changes. Tenant-keyed. */

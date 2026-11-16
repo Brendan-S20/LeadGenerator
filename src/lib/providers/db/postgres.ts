@@ -2253,6 +2253,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     sitePhotoActions: photos.sitePhotoActions,
     factAttestations: facts.factAttestations,
     factCorrections: facts.factCorrections,
+    ownerEnteredFacts: facts.ownerEnteredFacts,
     siteLeads,
     changeRequests,
     factEdits,
