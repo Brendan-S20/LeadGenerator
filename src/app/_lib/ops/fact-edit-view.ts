@@ -17,6 +17,7 @@ import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
 import { editableFields, FIELD_HINTS, FIELD_LABELS, formatField, isMultiline, paidTenantHeld, SOURCE_LABELS, stageOf } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
 import { redactLiveLinks } from "./outbox";
+import { daysOf, hoursStructurable, type DayValue, type WeekDay } from "./fact-structured";
 
 /**
  * What the fact edit section on /ops/prospects/<slug> shows (issue #99):
@@ -69,6 +70,55 @@ export interface OwnerReviewView {
   readonly publish: "current" | "stale" | "none" | "unknown";
 }
 
+/**
+ * Issue #170: the four list facts as the structured inputs draw them. Hours
+ * are null when the record holds a key that is not a weekday, so the form
+ * keeps the one-box editor for them rather than drop a line.
+ */
+export interface StructuredFactsView {
+  readonly hours: Readonly<Record<WeekDay, DayValue>> | null;
+  readonly areas: readonly string[];
+  readonly services: ReadonlyArray<{ readonly name: string; readonly description: string }>;
+  readonly licenses: ReadonlyArray<{ readonly kind: string; readonly number: string }>;
+}
+
+/** Issue #170: where each fact on record came from and whether the business has confirmed it. */
+export interface FactProvenanceView {
+  readonly key: FactEditField;
+  readonly label: string;
+  readonly value: string;
+  /** The source the last edit of this field named, or null when no edit touched it (the request or the import set it). */
+  readonly source: string | null;
+  readonly editedAt: string | null;
+  readonly editedBy: string | null;
+}
+
+export function structuredFactsOf(facts: BusinessFacts): StructuredFactsView {
+  return {
+    hours: hoursStructurable(facts.hours) ? daysOf(facts.hours) : null,
+    areas: [...(facts.serviceArea ?? [])],
+    services: (facts.services ?? []).map((s) => ({ name: s.name, description: s.description ?? "" })),
+    licenses: (facts.licenses ?? []).map((l) => ({ kind: l.kind, number: l.number ?? "" })),
+  };
+}
+
+export function provenanceOf(fields: readonly FactFieldView[], edits: readonly FactEditRow[] | null): FactProvenanceView[] {
+  return fields
+    .filter((f) => f.value !== "")
+    .map((f) => {
+      // Newest first: the first edit naming the field is the one that set it.
+      const last = edits?.find((e) => (e.fields as readonly string[]).includes(f.key)) ?? null;
+      return {
+        key: f.key,
+        label: f.label,
+        value: f.value,
+        source: last ? SOURCE_LABELS[last.source] : null,
+        editedAt: last ? new Date(last.createdAt).toISOString() : null,
+        editedBy: last ? last.operatorName : null,
+      };
+    });
+}
+
 export type FactEditView =
   | { readonly kind: "no_record" }
   | { readonly kind: "unavailable" }
@@ -94,6 +144,9 @@ export type FactEditView =
       readonly history: readonly EditHistoryView[] | null;
       readonly owner: OwnerReviewView | null;
       readonly practiceAreaSources: readonly string[];
+      /** Issue #170. Optional so a view built before it still renders the one-box editor. */
+      readonly structured?: StructuredFactsView;
+      readonly provenance?: readonly FactProvenanceView[];
     };
 
 export function ownerFactsReview(gate: FactsGate): { facts: OwnerFactsReview; confirmedAt: string | null } {
@@ -212,6 +265,13 @@ export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}
   const lastEdit = edits?.find((_, i) => places[i] === "current");
   const lastEditAt = lastEdit ? new Date(lastEdit.createdAt).toISOString() : null;
   const draft = paid ? await soft(() => (deps.draftStatus ?? draftStatusOf)(slug, factsVersion, lastEditAt)) : null;
+  const fields: FactFieldView[] = editableFields(stage).map((key) => ({
+    key,
+    label: FIELD_LABELS[key],
+    hint: FIELD_HINTS[key] ?? null,
+    value: formatField(facts, key),
+    multiline: isMultiline(key),
+  }));
   return {
     kind: "ready",
     stage,
@@ -219,13 +279,7 @@ export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}
     paid,
     draft,
     factsVersion,
-    fields: editableFields(stage).map((key) => ({
-      key,
-      label: FIELD_LABELS[key],
-      hint: FIELD_HINTS[key] ?? null,
-      value: formatField(facts, key),
-      multiline: isMultiline(key),
-    })),
+    fields,
     sources: sourcesFor(stage).map((value) => ({ value, label: SOURCE_LABELS[value] })),
     corrections,
     changeRequests: requests,
@@ -239,5 +293,7 @@ export async function loadFactEditView(slug: string, deps: FactEditViewDeps = {}
       : null,
     owner,
     practiceAreaSources: PRACTICE_AREA_SOURCES,
+    structured: structuredFactsOf(facts),
+    provenance: provenanceOf(fields, edits),
   };
 }

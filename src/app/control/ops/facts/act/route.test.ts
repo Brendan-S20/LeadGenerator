@@ -467,3 +467,105 @@ describe("a change request, the edit that answers it, and Mark done", () => {
     expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
   });
 });
+
+describe("structured fact inputs (issue #170): hours by day, service areas, services, licenses", () => {
+  /** The form as the Facts tab draws it: every structured field, as the record holds it, with `patch` over it. */
+  async function structuredForm(patch: (f: URLSearchParams) => void = () => undefined): Promise<URLSearchParams> {
+    const facts = (await loadProspect(SLUG))!.facts;
+    const f = new URLSearchParams({
+      action: "edit",
+      slug: SLUG,
+      csrf: opsCsrfToken(writeCookie) as string,
+      factsVersion: factsDigest(facts),
+      typedSlug: SLUG,
+      source: "business_website",
+      f_phone: formatField(facts, "phone"),
+      s_fields: "hours,serviceArea,services,licenses",
+    });
+    const days: Record<string, [string, string, string]> = {
+      mon: ["open", "07:00", "17:00"], tue: ["open", "07:00", "17:00"], wed: ["open", "07:00", "17:00"], thu: ["open", "07:00", "17:00"],
+      fri: ["open", "07:00", "16:00"], sat: ["keep", "", ""], sun: ["closed", "", ""],
+    };
+    for (const [day, [mode, open, close]] of Object.entries(days)) {
+      f.set(`s_hours_${day}_mode`, mode);
+      f.set(`s_hours_${day}_open`, open);
+      f.set(`s_hours_${day}_close`, close);
+    }
+    for (const area of facts.serviceArea ?? []) f.append("s_area", area);
+    f.append("s_area", "");
+    for (const s of facts.services ?? []) {
+      f.append("s_service_name", s.name);
+      f.append("s_service_desc", s.description ?? "");
+    }
+    for (const l of facts.licenses ?? []) {
+      f.append("s_license_kind", l.kind);
+      f.append("s_license_number", l.number ?? "");
+    }
+    patch(f);
+    return f;
+  }
+
+  async function send(f: URLSearchParams): Promise<string> {
+    shared.cookie = writeCookie;
+    const headers = { host: "localhost:3000", "content-type": "application/x-www-form-urlencoded", origin: "http://localhost:3000", cookie: `${OPS_SESSION_COOKIE}=${writeCookie}` };
+    const res = await POST(new NextRequest("http://localhost/control/ops/facts/act", { method: "POST", headers, body: f.toString() }));
+    expect(res.status).toBe(303);
+    return res.headers.get("location") ?? "";
+  }
+
+  it("the form unchanged is no edit: untouched hours, kept days and lists come back as the record holds them", async () => {
+    expect(await send(await structuredForm())).toContain("facts=no_change");
+    expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
+  });
+
+  it("saves day-by-day hours, a new area, a new service and a second license through the same edit act", async () => {
+    const location = await send(
+      await structuredForm((f) => {
+        f.set("s_hours_sat_mode", "open");
+        f.set("s_hours_sat_open", "08:00");
+        f.set("s_hours_sat_close", "12:00");
+        f.set("s_hours_sun_mode", "none");
+        f.append("s_area", "Warren");
+        f.append("s_service_name", "Skylights");
+        f.append("s_service_desc", "Install and repair");
+        f.append("s_license_kind", "Test Board License");
+        f.append("s_license_number", "TB-0001");
+      }),
+    );
+    expect(location).toMatch(/facts=saved&edit=/);
+    const facts = (await loadProspect(SLUG))!.facts;
+    expect(facts.hours).toEqual({ mon: "7:00-17:00", tue: "7:00-17:00", wed: "7:00-17:00", thu: "7:00-17:00", fri: "7:00-16:00", sat: "8:00-12:00" });
+    expect(facts.serviceArea?.at(-1)).toBe("Warren");
+    expect(facts.services?.at(-1)).toEqual({ name: "Skylights", description: "Install and repair" });
+    expect(facts.licenses).toHaveLength(2);
+    const [edit] = await factEditStore().listBySlug(SLUG);
+    expect([...edit!.fields].sort()).toEqual(["hours", "licenses", "serviceArea", "services"]);
+  });
+
+  const refused: Array<[string, (f: URLSearchParams) => void]> = [
+    ["hours_order", (f) => (f.set("s_hours_mon_open", "17:00"), f.set("s_hours_mon_close", "09:00"))],
+    ["hours_order", (f) => (f.set("s_hours_mon_open", "09:00"), f.set("s_hours_mon_close", "09:00"))],
+    ["hours_missing_time", (f) => f.set("s_hours_tue_close", "")],
+    ["hours_bad_time", (f) => f.set("s_hours_wed_open", "25:00")],
+    ["hours_bad_time", (f) => f.set("s_hours_wed_open", "7am")],
+    ["hours_bad_mode", (f) => f.set("s_hours_thu_mode", "sometimes")],
+    ["area_duplicate", (f) => f.append("s_area", "  eastpointe ")],
+    ["area_bad", (f) => f.append("s_area", "<b>Detroit</b>")],
+    ["service_duplicate", (f) => (f.append("s_service_name", "GUTTERS"), f.append("s_service_desc", ""))],
+    ["service_bad", (f) => (f.append("s_service_name", ""), f.append("s_service_desc", "A description with no name"))],
+    ["service_bad", (f) => (f.append("s_service_name", "Roofs: and more"), f.append("s_service_desc", ""))],
+    ["license_duplicate", (f) => (f.append("s_license_kind", "Another kind"), f.append("s_license_number", "2102214887"))],
+    ["license_bad", (f) => (f.append("s_license_kind", ""), f.append("s_license_number", "123"))],
+    ["license_bad", (f) => (f.append("s_license_kind", "Test"), f.append("s_license_number", "12<3"))],
+  ];
+
+  for (const [code, patch] of refused) {
+    it(`refuses ${code} before anything is written (${patch.toString().slice(6, 60)})`, async () => {
+      const before = await digestNow();
+      expect(await send(await structuredForm(patch))).toContain(`facts=${code}#facts`);
+      expect(await digestNow()).toBe(before);
+      expect(await factEditStore().listBySlug(SLUG)).toEqual([]);
+      expect(auditRows).toEqual([]);
+    });
+  }
+});

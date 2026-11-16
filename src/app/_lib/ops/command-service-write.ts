@@ -93,7 +93,7 @@ export async function applyCommandServiceWrite(req: NextRequest, gate: ResolvedO
   const by = `ops:${gate.operator.id}`;
   const done = async (action: string, target: string | null, detail: Record<string, string | number>, anchor: string) => {
     const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: `command.${action}`, target, detail });
-    return Response.redirect(new URL(withAuditFlag(`/ops/command#${anchor}`, audited), req.url), 303);
+    return Response.redirect(new URL(withAuditFlag(`/ops/businesses/command#${anchor}`, audited), req.url), 303);
   };
   const needsSlug = !["slot_add", "slot_withdraw"].includes(verb);
   if (needsSlug && !SLUG.test(slug)) return commandRefusal();

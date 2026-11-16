@@ -172,7 +172,7 @@ describe("Check again, write-capable operator", () => {
     provider.setSsl(DOMAIN, "issued");
     const res = await POST(actReq(writeCookie, { action: "check", slug: SLUG, csrf: opsCsrfToken(writeCookie) as string }));
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=checked#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=checked#domain");
     const row = await table.getForTenant(SLUG);
     expect(row).toMatchObject({ status: "verified", ssl: "issued", verifiedAt: NOW.toISOString(), lastCheckedAt: NOW.toISOString() });
     expect(row?.records.length).toBeGreaterThan(0);
@@ -194,7 +194,7 @@ describe("Check again, write-capable operator", () => {
     events = [];
     provider.setStatus(DOMAIN, "verified");
     const res = await POST(actReq(writeCookie, { action: "check", slug: SLUG, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=rate_limited#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=rate_limited#domain");
     expect((await table.getForTenant(SLUG))?.status).toBe("pending");
     expect(events).toEqual([]);
     expect(auditRows).toEqual([]);
@@ -206,7 +206,7 @@ describe("Check again, write-capable operator", () => {
       provider: { ...provider, check: async () => Promise.reject(new DomainProviderError("unavailable", "domains.check", "down")) },
     });
     const res = await POST(actReq(writeCookie, { action: "check", slug: SLUG, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=provider#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=provider#domain");
     expect(events.map((e) => e.result)).toEqual(["error_unavailable"]);
     expect(auditRows.map((r) => r.detail)).toEqual([{ host: DOMAIN, result: "provider" }]);
   });
@@ -216,7 +216,7 @@ describe("Remove, write-capable operator", () => {
   it("with the typed domain: Vercel lets go, the row goes, an operator_remove event and one ops_audit row", async () => {
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, { action: "remove", slug: SLUG, typedDomain: ` ${DOMAIN.toUpperCase()} `, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=removed#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=removed#domain");
     expect(provider.has(DOMAIN)).toBe(false);
     expect(await table.getForTenant(SLUG)).toBeNull();
     expect(events).toEqual([{ domain: DOMAIN, action: "operator_remove", actor: `operator:${operatorId}`, result: "removed", at: NOW }]);
@@ -248,7 +248,7 @@ describe("Remove, write-capable operator", () => {
       provider: { ...provider, remove: async () => Promise.reject(new DomainProviderError("unavailable", "domains.remove", "down")) },
     });
     const res = await POST(actReq(writeCookie, { action: "remove", slug: SLUG, typedDomain: DOMAIN, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=provider#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=provider#domain");
     expect(await table.getForTenant(SLUG)).not.toBeNull();
     expect(events.map((e) => [e.action, e.result])).toEqual([["operator_remove", "error_unavailable"]]);
     expect(auditRows.map((r) => r.action)).toEqual(["domain.remove"]);
@@ -258,7 +258,7 @@ describe("Remove, write-capable operator", () => {
     shared.cookie = writeCookie;
     await table.remove(SLUG, DOMAIN);
     const res = await POST(actReq(writeCookie, { action: "remove", slug: SLUG, typedDomain: DOMAIN, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=none#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=none#domain");
     expect(events).toEqual([]);
     expect(auditRows).toEqual([]);
   });
@@ -267,7 +267,7 @@ describe("Remove, write-capable operator", () => {
     shared.cookie = writeCookie;
     shared.deps = deps({ table: null });
     const res = await POST(actReq(writeCookie, { action: "check", slug: SLUG, csrf: opsCsrfToken(writeCookie) as string }));
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/domains?domain=unsupported#domain");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/businesses/domains?domain=unsupported#domain");
     expect(auditRows).toEqual([]);
   });
 });
