@@ -36,6 +36,7 @@
  * from a body reaches an error or a log.
  */
 
+import { assertTestRequestSafe, ProductionTestEnvError } from "@/lib/env/prod-guard";
 import { assertServerRuntime, readDbConfig, type EnvSource } from "../db/guard";
 import { DbError } from "../db/errors";
 import { StorageError, type StorageErrorKind, type StorageScope } from "./errors";
@@ -201,6 +202,8 @@ export function storageHttp(bucket: string, scope: StorageScope, options: Storag
   try {
     config = readDbConfig(options.env ?? process.env);
   } catch (error) {
+    // #96, #223: the test guard's refusal passes through as itself.
+    if (error instanceof ProductionTestEnvError) throw error;
     // DbError messages here are fixed text naming env variables, never values.
     const detail = error instanceof DbError ? error.message : "configuration unreadable";
     const what = scope === "owner" ? "Owner photo storage" : "Stock storage";
@@ -227,6 +230,9 @@ export function storageHttp(bucket: string, scope: StorageScope, options: Storag
 
   async function send(op: Op, rendition: StockRenditionName | undefined, url: string, init: RequestInit): Promise<Response> {
     const tag = rendition !== undefined ? { rendition } : {};
+    // #96, #223: under vitest, never out through the real fetch to a
+    // non-loopback host. Outside the retry loop, so it is never retried.
+    assertTestRequestSafe(url, options.fetchImpl);
     for (let attempt = 1; ; attempt += 1) {
       const started = Date.now();
       const deadline = AbortSignal.timeout(timeoutMs);

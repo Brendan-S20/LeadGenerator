@@ -17,6 +17,7 @@
  * chain of runtime imports.
  */
 
+import { assertDbConfigSafeUnderTest } from "@/lib/env/prod-guard";
 import { DbError } from "./errors";
 
 export const SERVER_ONLY_MESSAGE =
@@ -70,6 +71,10 @@ export function readDbConfig(env: EnvSource): DbConfig {
   const key = env[KEY_ENV]?.trim();
   if (!key) throw new DbError("not_configured", CONFIG_OP, {}, `${KEY_ENV} is not set.`);
   assertServiceRoleKey(key);
+
+  // #96, #223: under vitest, refuse the live project whatever config started
+  // the run. Throws ProductionTestEnvError, naming variables only.
+  assertDbConfigSafeUnderTest(url, key);
 
   return { url, serviceRoleKey: key };
 }

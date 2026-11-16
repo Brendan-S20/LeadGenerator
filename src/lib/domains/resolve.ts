@@ -14,6 +14,8 @@
  * there is no cross-isolate purge. A shorter window means more lookups.
  */
 
+import { assertDbConfigSafeUnderTest, assertTestRequestSafe } from "@/lib/env/prod-guard";
+
 export const POSITIVE_TTL_MS = 60_000;
 export const NEGATIVE_TTL_MS = 30_000;
 export const LOOKUP_DEADLINE_MS = 1_500;
@@ -71,11 +73,17 @@ export async function resolveCustomDomain(host: string, deps: ResolveDeps = {}):
   const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!base || !key || !/^https:\/\//.test(base)) return null;
 
+  // #96, #223: under vitest, refuse the live project and any unanswered
+  // request to a hosted host before it leaves. Outside the try, so the
+  // refusal throws instead of reading as a miss.
+  const url = `${base.replace(/\/+$/, "")}/rest/v1/rpc/resolve_custom_domain`;
+  assertDbConfigSafeUnderTest(base, key);
+  assertTestRequestSafe(url, deps.fetch);
   const doFetch = deps.fetch ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LOOKUP_DEADLINE_MS);
   try {
-    const res = await doFetch(`${base.replace(/\/+$/, "")}/rest/v1/rpc/resolve_custom_domain`, {
+    const res = await doFetch(url, {
       method: "POST",
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ p_domain: host }),

@@ -106,6 +106,18 @@ These are enforced by lint, by CI, or by the compliance officer. Do not work aro
    the way a competent person writes.
 12. **Transactional and cold email never share infrastructure.** See INV-8.
 13. **Secrets never land in the repo.** `.env.local` only, `.env.example` documents the shape.
+14. **Tests never touch Supabase or production.** A `DATA_BACKEND=postgres` test run uses scratch
+   Postgres only (the scratch-postgres stack, `src/app/_lib/testing/scratch-postgres.ts`,
+   `docs/11-running-locally.md`), never Supabase and never production. Running vitest with live
+   Supabase env (any `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `DATABASE_URL`, `POSTGRES_URL` or
+   similar naming a hosted project or the live ref) is forbidden, in any backend. The vitest global
+   setup (`src/test/vitest-global-setup.ts`) enforces it and aborts the run before any test file
+   loads. Because a global setup belongs to one config file, the db and storage adapters and the
+   scratch stack also refuse under any vitest config (`VITEST` set): the live ref in the URL or key,
+   and any real-fetch request to a non-loopback host. A custom domain for the project would not
+   carry the ref; only the postgres-mode loopback rule and the request-time check catch it, so
+   adding one means revisiting `src/lib/env/prod-guard.ts`. Do not bypass it; unset the variables.
+   See #96 and #223.
 
 ## Conventions
 
