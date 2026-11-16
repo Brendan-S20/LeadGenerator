@@ -12,6 +12,7 @@ import { auditFailedBanner } from "../../uploads/banners";
 import { GenerationControls } from "./generation-controls";
 import { generationBanner } from "./generation-banners";
 import { PreviewLinkControls, previewLinkResult } from "./preview-link-controls";
+import { PackControls, packResult } from "./pack-controls";
 import { tenantDomainForOps } from "@/app/_lib/ops/domains";
 import { DOMAIN_BLOCK_CSS, DomainBlock, domainResult } from "../../domains/domain-block";
 import { publishReadiness } from "@/app/_lib/publish/outreach";
@@ -93,6 +94,7 @@ export default async function OpsProspectDetailPage({
     intake?: string | string[];
     link?: string | string[];
     preview_email?: string | string[];
+    pack?: string | string[];
     domain?: string | string[];
     pub?: string | string[];
     requests?: string | string[];
@@ -179,6 +181,7 @@ export default async function OpsProspectDetailPage({
         discard={discard}
       />
       <PreviewLinkControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={previewLinkResult(q)} />
+      <PackControls slug={detail.slug} row={detail.prospect} write={csrf ? { csrf } : null} result={packResult(q)} />
       <p className="ops-note">
         {/* Issue #219: a claimed tenant's photo-upload link. The next page shows who it goes to, then sends. */}
         <a href={`/ops/uploads/link?slug=${detail.slug}`}>Send photo link</a>

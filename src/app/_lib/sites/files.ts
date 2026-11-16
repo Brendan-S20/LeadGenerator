@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BusinessFacts, FixtureProofFeed, SitePlan } from "@/lib/schemas/site";
+import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { loadFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { REGENERATE_DISCARD_REASONS, type RegenerateDiscardReason } from "@/lib/providers/db/types";
@@ -41,8 +42,25 @@ export function loadProspect(slug: string, roots: StoreRoots): ProspectRecord | 
   refuseSampleTenant(slug, "tenant_store", facts);
   const proof = loadFixtureProof(dir);
   const seed = readSeed(dir);
+  const vertical = readVertical(dir);
 
-  return seed ? { slug, facts, proof, seed } : { slug, facts, proof };
+  return { slug, facts, proof, ...(seed ? { seed } : {}), ...(vertical ? { vertical } : {}) };
+}
+
+/**
+ * `vertical.json`, `{ "pack": "<pack id>" }`: the files backend's
+ * `tenants.vertical` (issue #221). Written by `saveProspect` when the record
+ * names a pack; a value that is not one of our packs reads as none.
+ */
+function readVertical(dir: string): PackId | undefined {
+  const file = join(dir, "vertical.json");
+  if (!existsSync(file)) return undefined;
+  try {
+    const raw = JSON.parse(readFileSync(file, "utf8")) as { pack?: unknown };
+    return typeof raw.pack === "string" && (PACK_IDS as readonly string[]).includes(raw.pack) ? (raw.pack as PackId) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function readSeed(dir: string): string | undefined {
@@ -67,6 +85,15 @@ export function saveProspect(record: ProspectRecord, roots: StoreRoots): void {
   else rmSync(join(dir, "proof.json"), { force: true });
   if (record.seed) writeFileSync(join(dir, "meta.json"), JSON.stringify({ seed: record.seed }, null, 2), "utf8");
   else rmSync(join(dir, "meta.json"), { force: true });
+  // As postgres: a record with no vertical leaves a recorded one alone.
+  if (record.vertical) writeFileSync(join(dir, "vertical.json"), JSON.stringify({ pack: record.vertical }, null, 2), "utf8");
+}
+
+/** Writes `vertical.json` beside an existing record's `facts.json`. Throws when there is no record. */
+export function saveProspectVertical(slug: string, pack: PackId, roots: StoreRoots): void {
+  const dir = join(roots.prospectsRoot, slug);
+  if (!existsSync(join(dir, "facts.json"))) throw new Error(`No prospect record for ${slug}.`);
+  writeFileSync(join(dir, "vertical.json"), JSON.stringify({ pack }, null, 2), "utf8");
 }
 
 /** Every prospect directory, sorted. A directory without `facts.json` is
@@ -88,13 +115,14 @@ export function listProspectSlugs(roots: StoreRoots): string[] {
  */
 export function loadProspectVertical(slug: string, roots: StoreRoots): string | null {
   const file = join(roots.prospectsRoot, slug, "plan.json");
-  if (!existsSync(file)) return null;
+  if (!existsSync(file)) return readVertical(join(roots.prospectsRoot, slug)) ?? null;
   try {
     const parsed = SitePlan.safeParse(JSON.parse(readFileSync(file, "utf8")) as unknown);
-    return parsed.success ? parsed.data.pack : null;
+    if (parsed.success) return parsed.data.pack;
   } catch {
-    return null;
+    // fall through to vertical.json
   }
+  return readVertical(join(roots.prospectsRoot, slug)) ?? null;
 }
 
 function siteDir(slug: string, roots: StoreRoots): string {

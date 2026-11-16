@@ -58,6 +58,11 @@ function prospectDeps(): IntakeProspectDeps {
     reader: { listForOps: async () => rows },
     load: async (slug) => store.get(slug) ?? null,
     save: async (record) => void store.set(record.slug, record),
+    vertical: async (slug) => store.get(slug)?.vertical ?? null,
+    setVertical: async (slug, pack) => {
+      const record = store.get(slug);
+      if (record) store.set(slug, { ...record, vertical: pack });
+    },
     newId: () => `00000000-0000-4000-8000-${String((ids += 1)).padStart(12, "0")}`,
   };
 }
@@ -140,7 +145,8 @@ describe("createProspectFromIntake", () => {
   it("creates an unconfirmed preview record with an empty proof feed, and a second click makes nothing new", async () => {
     expect(await createProspectFromIntake(REQUEST.id, prospectDeps())).toEqual({ kind: "created", slug: "kowalski-plumbing", pack: "trades_emergency" });
     expect(store.get("kowalski-plumbing")?.proof).toEqual({ reviews: [] });
-    expect(await createProspectFromIntake(REQUEST.id, prospectDeps())).toEqual({ kind: "existing", slug: "kowalski-plumbing", pack: "trades_emergency" });
+    expect(store.get("kowalski-plumbing")?.vertical).toBe("trades_emergency");
+    expect(await createProspectFromIntake(REQUEST.id, prospectDeps())).toEqual({ kind: "existing", slug: "kowalski-plumbing", pack: "trades_emergency", packRecorded: false });
     expect(store.size).toBe(1);
   });
 

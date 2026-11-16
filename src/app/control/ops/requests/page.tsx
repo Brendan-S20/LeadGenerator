@@ -64,4 +64,5 @@ const CREATE_REFUSED: Readonly<Record<string, string>> = {
   no_request: "No prospect was made: that request is no longer in the list.",
   unreadable: "No prospect was made: that request could not be read.",
   no_slug: "No prospect was made: no free address could be made from the business name. Use the CLI import with a slug you choose.",
+  no_pack: "No prospect was made: that request's trade maps to no industry pack, so the site and its photo link could not be built for it. Nothing was written.",
 };

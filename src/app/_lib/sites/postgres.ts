@@ -114,6 +114,9 @@ export async function saveProspect(db: Db, record: ProspectRecord): Promise<void
     previewFacts: facts,
     previewProof: proof,
     presentationSeed: record.seed ?? null,
+    // Issue #221: the pack is written when the record names one, and an
+    // absent one leaves `tenants.vertical` as it is (never cleared here).
+    ...(record.vertical ? { vertical: record.vertical } : {}),
   };
   const existing = await db.tenants.getBySlug(record.slug);
   if (existing) {
@@ -139,6 +142,11 @@ export async function listProspectSlugs(db: Db): Promise<string[]> {
 export async function loadProspectVertical(db: Db, slug: string): Promise<string | null> {
   const tenant = await db.tenants.getBySlug(slug);
   return tenant?.vertical ?? null;
+}
+
+/** `tenants.vertical` only. Throws `DbError` kind `not_found` when the slug has no row. */
+export async function saveProspectVertical(db: Db, slug: string, pack: PackId): Promise<void> {
+  await db.tenants.updatePreview(slug, { vertical: pack });
 }
 
 export async function readStoredSite(db: Db, slug: string): Promise<StoredSite | null> {
