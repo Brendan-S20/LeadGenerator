@@ -1,4 +1,4 @@
-import { dueWords } from "@/app/_lib/ops/home-actions";
+import { OPS_ZONE, etDueWords } from "@/app/_lib/ops/et-time";
 import {
   assigneeWords,
   matchesFilter,
@@ -78,7 +78,7 @@ export const WORK_CSS = `
 @media (min-width:861px){.work-meta{display:contents}}
 `;
 
-const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: OPS_ZONE });
 
 function when(at: string | null): string {
   if (at === null) return "No time recorded";
@@ -208,7 +208,7 @@ function TaskRow({ task, now, write, csrf }: { task: WorkTask; now: Date; write:
           </span>
           <span className={`work-due${task.overdue ? " late" : ""}`}>
             <span className="work-label">Due </span>
-            {task.done ? "Closed" : dueWords(task.due, now)}
+            {task.done ? "Closed" : etDueWords(task.due, now)}
             {task.overdue ? ", late" : ""}
           </span>
           <span>

@@ -8,6 +8,7 @@ import type { OpsChangeRequestRow, OpsDoneChangeRequestRow } from "./change-requ
 import { matchesFilter, parseWorkFilter, workQueue, type WorkQueueInput } from "./work-queue";
 import { WorkQueueView } from "@/app/control/ops/work/work-queue-view";
 import { FLAGS_OFF } from "@/app/control/ops/_components/ops-nav";
+import { endOfEtDay, etStamp } from "./et-time";
 
 /** Issue #171: the Work queue's sources, pins, filters and history. */
 
@@ -237,5 +238,57 @@ describe("WorkQueueView", () => {
   it("says what to do when a filter is empty", () => {
     const html = renderToStaticMarkup(createElement(WorkQueueView, { view: workQueue(input()), filter: "completed", now: NOW, write: null, csrf: null, flags: FLAGS_OFF }));
     expect(html).toContain("No completed tasks yet.");
+  });
+});
+
+describe("Work queue due times in Eastern (GATE review on #245)", () => {
+  // 02:30 UTC on Nov 14 is 9:30 PM ET on Nov 13 (EST, UTC-5): past midnight in UTC, not in ET.
+  const crossing: OpsChangeRequestRow = {
+    request: request({ id: ID(12), slug: "cedar-test-plumbing", summary: "New van photo", requestedAt: "2026-11-11T14:00:00.000Z" }),
+    tier: "growth",
+    dueAt: "2026-11-14T02:30:00.000Z",
+    urgency: "due_soon",
+    edits: [],
+  };
+  const render = (now: Date) =>
+    renderToStaticMarkup(createElement(WorkQueueView, { view: workQueue(input({ now, openChangeRequests: [crossing] })), filter: "open", now, write: null, csrf: null, flags: FLAGS_OFF }));
+
+  it("shows the ET date and time, in the Requests inbox format, on an earlier day", () => {
+    const html = render(NOW);
+    expect(html).toContain("Nov 13, 9:30 PM ET");
+    expect(html).not.toContain("UTC");
+    expect(html).not.toContain("Nov 14");
+  });
+
+  it("decides Today in ET, for the label and the Today filter, before the due time", () => {
+    // 6 PM ET on Nov 13, still Nov 13 in UTC; the due time is Nov 14 in UTC.
+    const now = new Date("2026-11-13T23:00:00.000Z");
+    const out = workQueue(input({ now, openChangeRequests: [crossing] }));
+    const task = out.tasks[0];
+    expect(task?.overdue).toBe(false);
+    expect(task?.status).toBe("Open");
+    expect(task?.pin).toBeNull();
+    expect(task && matchesFilter(task, "today", now)).toBe(true);
+    expect(task && matchesFilter(task, "overdue", now)).toBe(false);
+    const html = render(now);
+    expect(html).toContain("Today, 9:30 PM ET");
+    expect(html).not.toContain(", late");
+  });
+
+  it("keeps late and overdue computed on the instant, once the due time has passed", () => {
+    // 10 PM ET on Nov 13 is 03:00 UTC on Nov 14: half an hour past due.
+    const now = new Date("2026-11-14T03:00:00.000Z");
+    const task = workQueue(input({ now, openChangeRequests: [crossing] })).tasks[0];
+    expect(task?.overdue).toBe(true);
+    expect(task?.status).toBe("Open");
+    expect(task?.pin).toBeNull();
+    expect(task && matchesFilter(task, "overdue", now)).toBe(true);
+    expect(render(now)).toContain("Today, 9:30 PM ET, late");
+  });
+
+  it("ends the ET day at local midnight in both seasons", () => {
+    expect(new Date(endOfEtDay(new Date("2026-11-13T23:00:00.000Z"))).toISOString()).toBe("2026-11-14T05:00:00.000Z");
+    expect(new Date(endOfEtDay(new Date("2026-07-01T03:30:00.000Z"))).toISOString()).toBe("2026-07-01T04:00:00.000Z");
+    expect(etStamp("2026-11-16T14:00:00.000Z")).toBe("Nov 16, 9:00 AM ET");
   });
 });

@@ -7,6 +7,7 @@ import type { NeedsAttentionView } from "./dashboard";
 import { FIELD_LABELS } from "./fact-edit";
 import type { FactEditField } from "@/lib/providers/db/fact-edits";
 import { homeActions, type ActionGroupKey } from "./home-actions";
+import { endOfEtDay } from "./et-time";
 
 /**
  * The Work queue (issue #171, phase 4 of #167): every task an operator or a
@@ -382,11 +383,6 @@ export function compareTasks(a: WorkTask, b: WorkTask): number {
   return a.business.localeCompare(b.business);
 }
 
-/** The end of the operator's day, in UTC, as every due time on these pages is shown. */
-function endOfDayUtc(now: Date): number {
-  return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-}
-
 export function matchesFilter(task: WorkTask, filter: WorkFilter, now: Date): boolean {
   switch (filter) {
     case "completed":
@@ -401,7 +397,7 @@ export function matchesFilter(task: WorkTask, filter: WorkFilter, now: Date): bo
       if (task.done || task.owner === "business") return false;
       if (task.overdue || task.pin !== null || task.priority === "now") return true;
       const t = task.due === null ? Number.NaN : Date.parse(task.due);
-      return Number.isFinite(t) && t < endOfDayUtc(now);
+      return Number.isFinite(t) && t < endOfEtDay(now);
     }
   }
 }
