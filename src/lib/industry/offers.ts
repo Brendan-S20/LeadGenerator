@@ -2346,6 +2346,55 @@ export function unsupportedNumbers(
 }
 
 /* ------------------------------------------------------------------ */
+/* License numbers (issue #227)                                         */
+/* ------------------------------------------------------------------ */
+
+/**
+ * A license number as copy writes one: "License #2102214887", "Lic. No.
+ * 2102214887", "License number: TEST-000000", "Licence # 21-02214887". The
+ * word, then "#", "No.", "number" or a colon, then a token holding a digit.
+ * Under Mich. Admin. Code R 338.1532 a wrong license number in advertising is
+ * a compliance defect, and INV-9's citation test only asks that `licenses` be
+ * populated, so the number itself is read here.
+ */
+const LICENSE_NUMBER_IN_COPY =
+  /\b(?:licen[cs]e|lic\b\.?)\s*(?:(?:no\b\.?|nos?\.|num\b\.?|number)\s*[:.]?\s*#?|#|:)\s*((?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]*)/gi;
+
+/** Case, whitespace and a leading "#" do not make two license numbers differ. */
+export function normalizeLicenseNumber(raw: string): string {
+  return raw.replace(/\s+/g, "").replace(/^#+/, "").toUpperCase();
+}
+
+export interface LicenseNumberInCopy {
+  /** The phrase as written, "License #9999999". */
+  match: string;
+  /** The number alone, "9999999". */
+  number: string;
+  index: number;
+}
+
+/** Every license number stated in a piece of copy. */
+export function licenseNumbersIn(text: string): LicenseNumberInCopy[] {
+  const out: LicenseNumberInCopy[] = [];
+  for (const m of foldTypography(text).matchAll(LICENSE_NUMBER_IN_COPY)) {
+    const number = m[1]!.replace(/-+$/, "");
+    out.push({ match: m[0].replace(/-+$/, ""), number, index: m.index ?? 0 });
+  }
+  return out;
+}
+
+/**
+ * License numbers in copy that equal no `licenses[].number` on record, after
+ * normalizing case, whitespace and a leading "#" (issue #227).
+ */
+export function unrecordedLicenseNumbers(text: string, facts: Pick<BusinessFacts, "licenses">): LicenseNumberInCopy[] {
+  const onRecord = new Set(
+    (facts.licenses ?? []).map((l) => (l.number ? normalizeLicenseNumber(l.number) : "")).filter((n) => n.length > 0),
+  );
+  return licenseNumbersIn(text).filter((n) => !onRecord.has(normalizeLicenseNumber(n.number)));
+}
+
+/* ------------------------------------------------------------------ */
 /* Repayment periods (KK18-F1b)                                         */
 /* ------------------------------------------------------------------ */
 

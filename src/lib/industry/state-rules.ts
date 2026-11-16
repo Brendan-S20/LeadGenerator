@@ -25,8 +25,15 @@ export interface StateLicenseRule {
   pack: PackId;
   citation: string;
   requires: readonly LicenseDetail[];
-  /** Which license kinds the rule covers. A license of another kind is not held to it. */
+  /** License kinds the rule names outright. */
   licenseKind: RegExp;
+  /**
+   * License kinds that clearly name a different license, which the rule does
+   * not cover (issue #227). A license whose kind matches neither this nor
+   * `licenseKind` (a generic "License", an empty kind, an unknown word) is held
+   * to the rule: an unclear kind must not skip a legal requirement.
+   */
+  otherKinds: RegExp;
 }
 
 export const STATE_LICENSE_RULES: Partial<Record<UsStateCode, readonly StateLicenseRule[]>> = {
@@ -40,6 +47,10 @@ export const STATE_LICENSE_RULES: Partial<Record<UsStateCode, readonly StateLice
       citation: "R 338.1532(1)",
       requires: ["licensedName", "licenseNumber", "streetAddress"],
       licenseKind: /builder|maintenance|alteration/i,
+      // Licenses issued under other Michigan acts: the Electrical, Plumbing and
+      // Mechanical (HVAC) Acts, boilers, fire alarm and suppression.
+      otherKinds:
+        /electric|plumb|mechanical|hvac|heating|cooling|refrigerat|air condition|boiler|fire alarm|fire suppression|sprinkler|journeyman|master (?:electrician|plumber)/i,
     },
   ],
 };
@@ -49,6 +60,18 @@ export function licenseRuleFor(state: string | null | undefined, pack: PackId): 
   if (!state) return null;
   const rules = STATE_LICENSE_RULES[state as UsStateCode];
   return rules?.find((r) => r.pack === pack) ?? null;
+}
+
+/**
+ * True when the rule holds this license (issue #227). A kind the rule names is
+ * held; a kind that clearly names a different license is not; anything else,
+ * a generic, empty or unknown kind, is held, so "License" cannot skip
+ * R 338.1532(1).
+ */
+export function ruleCoversLicense(rule: StateLicenseRule, kind: string | null | undefined): boolean {
+  const k = (kind ?? "").trim();
+  if (rule.licenseKind.test(k)) return true;
+  return !rule.otherKinds.test(k);
 }
 
 /**

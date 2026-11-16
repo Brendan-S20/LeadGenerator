@@ -17,13 +17,14 @@ import {
   licensedTitlesInNameUnsupported,
   unsupportedAction,
   unsupportedNumbers,
+  unrecordedLicenseNumbers,
   unsupportedOffers,
   type UnsupportedOffer,
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
 import { pageCapViolations } from "@/lib/seo";
 import { normalizeState } from "@/lib/geo/us-states";
-import { licenseRuleFor, packHasStateLicenseRule, ruleStateName } from "@/lib/industry/state-rules";
+import { licenseRuleFor, packHasStateLicenseRule, ruleCoversLicense, ruleStateName } from "@/lib/industry/state-rules";
 import { bannedPhrasePattern } from "./banned-phrase";
 import { citedKey } from "./pre-gate";
 
@@ -259,6 +260,23 @@ function numberFindings(
     detail:
       `"${n.match}" states a ${n.measure.replace(/^time:/, "span in ").replace(/^count:/, "count of ")} that the confirmed record does not hold with the same measure. ` +
       "A claim number (a time, money, a percentage or a business quantity) must equal a number on record bound to the same measure. Drop it; never add a fact to keep it.",
+  }));
+}
+
+/**
+ * Issue #227: a license number in copy must equal a `licenses[].number` on
+ * record. INV-9's citation test passes "License #9999999" citing `licenses`
+ * whenever any license is on record, and R 338.1532 makes a wrong number in
+ * advertising a compliance defect, so it blocks on preview and on publish.
+ */
+function licenseNumberFindings(text: string, where: string, facts: BusinessFacts): Finding[] {
+  return unrecordedLicenseNumbers(text, facts).map((n) => ({
+    severity: "blocker" as const,
+    rule: "INV-9 license-number-not-on-record",
+    where,
+    detail:
+      `"${n.match}" states a license number that equals no license number on record. ` +
+      "A license number in copy must match business_facts.licenses exactly. R 338.1532. Drop it or correct it from the record; never add a license to keep it.",
   }));
 }
 
@@ -803,6 +821,7 @@ export function runQaGate(
     ] as const) {
       findings.push(...textFindings(text, `${page.path} ${field}`, banned));
       findings.push(...ratingFinding(text, `${page.path} ${field}`));
+      findings.push(...licenseNumberFindings(text, `${page.path} ${field}`, facts));
       if (claimNumbers) findings.push(...numberFindings(text, `${page.path} ${field}`, facts, claimNumbers.support, claimsContract));
 
       for (const hit of unsupportedOffers(text, facts, undefined, { claimsContract })) {
@@ -829,6 +848,7 @@ export function runQaGate(
       const offerHits = unsupportedOffers(writtenCopy, facts, undefined, { financingSection: section.kind === "financing", claimsContract });
       // KK15-P3: every string a reader sees on the section, signals joined.
       findings.push(...ratingFinding(writtenCopy, where));
+      findings.push(...licenseNumberFindings(writtenCopy, where, facts));
       // KK15-P1: the same strings, less an FAQ item's title (E2: the
       // customer's own question, in the customer's voice, is not a claim).
       const claimCopy =
@@ -1428,9 +1448,19 @@ export function runQaGate(
       }
     } else if (stateRule) {
       const where = ruleStateName(state);
-      const licensed = facts.licenses.some((l) => stateRule.licenseKind.test(l.kind));
-      if (licensed) {
-        const hasNumber = facts.licenses.some((l) => l.number && l.number.trim().length > 0);
+      // Issue #227: a generic, empty or unknown kind ("License") is held to the
+      // rule. Only a kind that clearly names another license is let through.
+      const covered = facts.licenses.filter((l) => ruleCoversLicense(stateRule, l.kind));
+      if (covered.length > 0) {
+        const hasNumber = covered.some((l) => l.number && l.number.trim().length > 0);
+        if (stateRule.requires.includes("licensedName") && !facts.legalName.trim() && !facts.displayName.trim()) {
+          findings.push({
+            severity: "blocker",
+            rule: `INV-11 ${stateRule.id}-name`,
+            where: "business_facts.legalName",
+            detail: `${where} requires the licensed name in advertising for this trade. ${stateRule.citation}. Collect it before publishing.`,
+          });
+        }
         if (stateRule.requires.includes("licenseNumber") && !hasNumber) {
           findings.push({
             severity: "blocker",
@@ -1439,7 +1469,7 @@ export function runQaGate(
             detail: `${where} requires the license number in advertising for this trade. ${stateRule.citation}. Collect it before publishing.`,
           });
         }
-        if (stateRule.requires.includes("streetAddress") && !facts.street) {
+        if (stateRule.requires.includes("streetAddress") && !facts.street?.trim()) {
           findings.push({
             severity: "blocker",
             rule: `INV-11 ${stateRule.id}-address`,
