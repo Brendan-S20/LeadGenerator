@@ -60,16 +60,16 @@ export function nextActionOf(row: BusinessListRow): NextAction {
     case "new_request":
     case "researching":
       return row.prospect.generation === "generating"
-        ? { label: "Wait for the draft build", href: recordHref(slug, "site"), late: false }
+        ? { label: "Wait for the draft build", href: recordHref(slug, "site"), late: false, waiting: true }
         : { label: "Build the draft site", href: recordHref(slug, "site"), late: false };
     case "draft_ready":
       return visibility === "outreach"
         ? { label: "Wait for the owner to claim it", href: recordHref(slug), late: false, waiting: true }
         : { label: "Review the draft site", href: recordHref(slug, "site"), late: false };
     case "awaiting_business_review":
-      return { label: "Wait for the business to confirm its facts", href: recordHref(slug, "facts"), late: false };
+      return { label: "Wait for the business to confirm its facts", href: recordHref(slug, "facts"), late: false, waiting: true };
     case "ready_to_subscribe":
-      return { label: "Wait for the business to subscribe", href: recordHref(slug, "billing"), late: false };
+      return { label: "Wait for the business to subscribe", href: recordHref(slug, "billing"), late: false, waiting: true };
     case "active_customer":
       return visibility === "offline"
         ? { label: "Find out why the paid site is offline", href: recordHref(slug, "site"), late: false }
