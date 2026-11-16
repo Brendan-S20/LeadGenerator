@@ -17,11 +17,14 @@ import {
   FACT_CORRECTION_NOTE_MAX,
   FACT_CORRECTION_RESOLUTIONS,
   FACT_CORRECTION_VERIFIED_SOURCES,
+  OWNER_ENTERED_FACT_FIELDS,
   type FactAttestationInsert,
   type FactAttestationRow,
   type FactCorrectionInsert,
   type FactCorrectionResolveAct,
   type FactCorrectionRow,
+  type OwnerEnteredFactInsert,
+  type OwnerEnteredFactRow,
 } from "./types";
 
 export const FACT_ATTESTATIONS_TABLE = "fact_attestations";
@@ -77,6 +80,41 @@ const Confirmation = z
     });
   });
 
+/** Issue #227: one owner-typed row. 0001's shape, with no version and no confirmation id. */
+const OwnerEnteredInsert = z
+  .object({
+    field: z.enum(OWNER_ENTERED_FACT_FIELDS),
+    provenance: z.literal("typed"),
+    suggestionShown: z.literal(false),
+    suggestionMatch: z.literal("no_suggestion_shown"),
+    confirmedValueSha256: Sha256,
+    attestationWording: NonBlank,
+    actor: NonBlank,
+    createdAt: Instant,
+  })
+  .strict();
+
+const OwnerEntered = z
+  .array(OwnerEnteredInsert)
+  .min(1)
+  .max(OWNER_ENTERED_FACT_FIELDS.length)
+  .superRefine((rows, ctx) => {
+    const first = rows[0];
+    if (!first) return;
+    const fields = new Set<string>();
+    rows.forEach((row, i) => {
+      if (
+        row.actor !== first.actor ||
+        row.attestationWording !== first.attestationWording ||
+        new Date(row.createdAt).getTime() !== new Date(first.createdAt).getTime()
+      ) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i], message: "one save is one act" });
+      }
+      if (fields.has(row.field)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [i, "field"], message: "repeated" });
+      fields.add(row.field);
+    });
+  });
+
 const CorrectionInsert = z
   .object({
     factsVersion: Sha256,
@@ -110,6 +148,21 @@ export function validConfirmation(op: string, rows: readonly FactAttestationInse
   const parsed = Confirmation.safeParse(rows);
   if (!parsed.success) refuse(op, "confirmation", parsed.error);
   return parsed.data.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
+}
+
+/** Issue #227: the rows of one owner save, validated, with `createdAt` normalized; throws `invalid_request`. */
+export function validOwnerEntered(op: string, rows: readonly OwnerEnteredFactInsert[]): OwnerEnteredFactInsert[] {
+  const parsed = OwnerEntered.safeParse(rows);
+  if (!parsed.success) refuse(op, "owner entry", parsed.error);
+  return parsed.data.map((row) => ({ ...row, createdAt: new Date(row.createdAt).toISOString() }));
+}
+
+const OWNER_FIELD_INDEX = new Map<string, number>(OWNER_ENTERED_FACT_FIELDS.map((key, i) => [key, i]));
+
+/** `ownerEnteredFacts.listBySlug`'s order, shared so both implementations agree. */
+export function byOwnerEnteredOrder(a: OwnerEnteredFactRow, b: OwnerEnteredFactRow): number {
+  const t = a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0;
+  return t || (OWNER_FIELD_INDEX.get(a.field) ?? 0) - (OWNER_FIELD_INDEX.get(b.field) ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** A correction, validated, with `reportedAt` normalized and `fields` copied; throws `invalid_request`. */

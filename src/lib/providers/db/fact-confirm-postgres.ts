@@ -28,6 +28,7 @@ import { DbError } from "./errors";
 import {
   byAttestationOrder,
   byCorrectionOrder,
+  byOwnerEnteredOrder,
   FACT_ATTESTATIONS_TABLE,
   FACT_CORRECTIONS_TABLE,
   LOWER_UUID,
@@ -35,6 +36,7 @@ import {
   sameResolveAct,
   validConfirmation,
   validCorrection,
+  validOwnerEntered,
   validResolveAct,
 } from "./fact-confirm";
 import type { PgHelpers } from "./photos-postgres";
@@ -43,11 +45,14 @@ import {
   FACT_CONFIRM_FIELDS,
   FACT_CORRECTION_RESOLUTIONS,
   FACT_CORRECTION_STORED_SOURCES,
+  OWNER_ENTERED_FACT_FIELDS,
   currentVerifiedSource,
   type FactAttestationRow,
   type FactAttestationsTable,
   type FactCorrectionRow,
   type FactCorrectionsTable,
+  type OwnerEnteredFactRow,
+  type OwnerEnteredFactsTable,
 } from "./types";
 
 const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
@@ -95,6 +100,35 @@ function toAttestation(raw: z.infer<typeof AttestationRaw>): FactAttestationRow 
   };
 }
 
+const OWNER_ENTERED_COLS = "id, field, provenance, suggestion_shown, suggestion_match, confirmed_value_sha256, attestation_wording, actor, created_at";
+
+/** Issue #227: an owner-typed row, strict on the literals like a confirmation row. */
+const OwnerEnteredRaw = z.object({
+  id: z.string().regex(LOWER_UUID),
+  field: z.enum(OWNER_ENTERED_FACT_FIELDS),
+  provenance: z.literal("typed"),
+  suggestion_shown: z.literal(false),
+  suggestion_match: z.literal("no_suggestion_shown"),
+  confirmed_value_sha256: z.string().regex(SHA256_HEX),
+  attestation_wording: z.string().min(1),
+  actor: z.string().min(1),
+  created_at: Timestamp,
+});
+
+function toOwnerEntered(raw: z.infer<typeof OwnerEnteredRaw>): OwnerEnteredFactRow {
+  return {
+    id: raw.id,
+    field: raw.field,
+    provenance: raw.provenance,
+    suggestionShown: raw.suggestion_shown,
+    suggestionMatch: raw.suggestion_match,
+    confirmedValueSha256: raw.confirmed_value_sha256,
+    attestationWording: raw.attestation_wording,
+    actor: raw.actor,
+    createdAt: iso(raw.created_at),
+  };
+}
+
 /** `verified_source` is 0023's: this adapter needs 0023 applied before it serves a read. */
 const CORRECTION_COLS = "id, facts_version, fields, note, reported_by, reported_at, resolved_at, resolved_by, resolution, verified_source";
 
@@ -130,6 +164,7 @@ function toCorrection(raw: z.infer<typeof CorrectionRaw>): FactCorrectionRow {
 export function postgresFactConfirmTables(h: PgHelpers): {
   factAttestations: FactAttestationsTable;
   factCorrections: FactCorrectionsTable;
+  ownerEnteredFacts: OwnerEnteredFactsTable;
 } {
   const { client, run, rows, one, pageAll, tenantIdFor } = h;
 
@@ -195,6 +230,66 @@ export function postgresFactConfirmTables(h: PgHelpers): {
               .range(from, to),
           );
           return raws.map(toAttestation).sort(byAttestationOrder);
+        }),
+    },
+
+    // Issue #227: 0001's own row shape in the same table, provenance `typed`,
+    // with no facts_version and no confirmation_id (0021's version group CHECK
+    // admits both null), so `factAttestations.listBySlug` never reads one.
+    ownerEnteredFacts: {
+      insert: (slug, input) =>
+        run("ownerEnteredFacts.insert", async () => {
+          const op = "ownerEnteredFacts.insert";
+          const entered = validOwnerEntered(op, input);
+          const tenantId = await tenantIdFor(op, slug);
+          const records = entered.map((row) => ({
+            id: randomUUID(),
+            tenant_id: tenantId,
+            field: row.field,
+            provenance: row.provenance,
+            suggestion_shown: row.suggestionShown,
+            suggestion_match: row.suggestionMatch,
+            confirmed_value_sha256: row.confirmedValueSha256,
+            attestation_wording: row.attestationWording,
+            actor: row.actor,
+            created_at: row.createdAt,
+            facts_version: null,
+            confirmation_id: null,
+          }));
+          const ids = new Set<string>(records.map((r) => r.id));
+          const inserted = await rows(
+            op,
+            IdRow,
+            client.from(FACT_ATTESTATIONS_TABLE).upsert(records, { onConflict: "id", ignoreDuplicates: true }).select("id"),
+          );
+          if (inserted.length === records.length && inserted.every((r) => ids.has(r.id))) return;
+          if (inserted.length === 0) {
+            const landed = await rows(
+              op,
+              IdRow,
+              client.from(FACT_ATTESTATIONS_TABLE).select("id").eq("tenant_id", tenantId).in("id", [...ids]),
+            );
+            if (landed.length === records.length && landed.every((r) => ids.has(r.id))) return;
+          }
+          throw new DbError("malformed_response", op, {}, "The insert did not return exactly this save's rows.");
+        }),
+
+      listBySlug: (slug) =>
+        run("ownerEnteredFacts.listBySlug", async () => {
+          const raws = await pageAll("ownerEnteredFacts.listBySlug", OwnerEnteredRaw.merge(Slug), (from, to) =>
+            client
+              .from(FACT_ATTESTATIONS_TABLE)
+              .select(`${OWNER_ENTERED_COLS}, tenants!inner(slug)`)
+              .eq("tenants.slug", slug)
+              .eq("provenance", "typed")
+              .is("facts_version", null)
+              .not("actor", "is", null)
+              .in("field", [...OWNER_ENTERED_FACT_FIELDS])
+              .order("created_at", { ascending: true })
+              .order("id", { ascending: true })
+              .range(from, to),
+          );
+          return raws.map(toOwnerEntered).sort(byOwnerEnteredOrder);
         }),
     },
 
