@@ -8,6 +8,7 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, beforeEach } from "vitest";
 import { postgresDb, silentDbLogger, type Db } from "@/lib/providers/db";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
+import { assertTestEnvIsSafe, LIVE_PROJECT_REF } from "@/lib/env/prod-guard";
 
 /**
  * The scratch-Postgres stack for `*.pg.test.ts` (ADR-0017, test posture). Not
@@ -35,7 +36,6 @@ import { setStoreDbForTests } from "@/app/_lib/data-backend";
 
 const run = promisify(execFile);
 
-const LIVE_PROJECT_REF = "elbcbgvlkhavoebnepes";
 const MIGRATIONS_DIR = join(process.cwd(), "supabase/migrations");
 
 export interface ScratchConfig {
@@ -54,6 +54,11 @@ export function scratchAvailability(env: NodeJS.ProcessEnv = process.env): Scrat
   if (adminUrl.includes(LIVE_PROJECT_REF)) {
     throw new Error("NORTHLIGHT_SCRATCH_PG_URL names the live project ref. Refusing: only the queen runs anything live.");
   }
+  // #96, #223: the whole env, not only the admin URL, the same check the
+  // vitest global setup runs. Holds under any config, global setup or not.
+  // These suites set DATA_BACKEND=postgres themselves and pass the stack's own
+  // loopback URL to the client, so only an unset SUPABASE_URL is let through.
+  assertTestEnvIsSafe(env, { postgresRequiresUrl: false });
   if (!adminUrl) return { ok: false, reason: "NORTHLIGHT_SCRATCH_PG_URL is not set" };
   if (!postgrestBin) return { ok: false, reason: "NORTHLIGHT_POSTGREST_BIN is not set" };
   if (!existsSync(postgrestBin)) return { ok: false, reason: `NORTHLIGHT_POSTGREST_BIN does not exist` };

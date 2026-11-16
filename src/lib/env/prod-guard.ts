@@ -94,7 +94,20 @@ function isLoopbackUrl(raw: string): boolean {
  * A local scratch stack passes: a loopback SUPABASE_URL, and a
  * NORTHLIGHT_SCRATCH_PG_URL on 127.0.0.1, localhost or a local socket.
  */
-export function testEnvProductionHazards(env: EnvSource = process.env): string[] {
+export interface HazardOptions {
+  /**
+   * Whether DATA_BACKEND=postgres with no SUPABASE_URL at all is a hazard.
+   * True for the global setup (a run that cannot say where its database is
+   * never starts). The scratch stack passes false: its suites set
+   * DATA_BACKEND=postgres themselves and hand the client the stack's own
+   * loopback URL directly, so an unset SUPABASE_URL is expected there. A set,
+   * non-loopback SUPABASE_URL is refused either way.
+   */
+  readonly postgresRequiresUrl?: boolean;
+}
+
+export function testEnvProductionHazards(env: EnvSource = process.env, options: HazardOptions = {}): string[] {
+  const postgresRequiresUrl = options.postgresRequiresUrl ?? true;
   const hazards: string[] = [];
   const names = Object.keys(env).sort();
 
@@ -113,7 +126,9 @@ export function testEnvProductionHazards(env: EnvSource = process.env): string[]
 
   if (env.DATA_BACKEND?.trim() === "postgres") {
     const url = env.SUPABASE_URL?.trim() ?? "";
-    if (url === "") hazards.push("DATA_BACKEND is postgres and SUPABASE_URL is missing");
+    if (url === "") {
+      if (postgresRequiresUrl) hazards.push("DATA_BACKEND is postgres and SUPABASE_URL is missing");
+    }
     else if (!isLoopbackUrl(url)) {
       const already = hazards.some((h) => h.startsWith("SUPABASE_URL "));
       if (!already) hazards.push("DATA_BACKEND is postgres and SUPABASE_URL is unparseable or not a loopback scratch PostgREST");
@@ -136,7 +151,73 @@ export class ProductionTestEnvError extends Error {
 }
 
 /** Throws `ProductionTestEnvError` when `testEnvProductionHazards` finds anything. */
-export function assertTestEnvIsSafe(env: EnvSource = process.env): void {
-  const hazards = testEnvProductionHazards(env);
+export function assertTestEnvIsSafe(env: EnvSource = process.env, options: HazardOptions = {}): void {
+  const hazards = testEnvProductionHazards(env, options);
   if (hazards.length > 0) throw new ProductionTestEnvError(hazards);
+}
+
+// ------------------------------------------------- the adapter-level guard
+
+/**
+ * True inside a vitest worker. Vitest sets VITEST in every worker whatever
+ * config started it, so this holds for a one-off `--config` file, a
+ * workspace project, or any config that leaves out the global setup.
+ */
+export function isUnderVitest(env: EnvSource = process.env): boolean {
+  const v = env.VITEST?.trim() ?? "";
+  return v !== "" && v !== "false" && v !== "0";
+}
+
+/** The `ref` claim of a legacy Supabase JWT key, or null. Never throws. */
+export function jwtProjectRef(key: string): string | null {
+  const parts = key.trim().split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8")) as { ref?: unknown };
+    return typeof payload.ref === "string" ? payload.ref : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Called by the db and storage adapters' `readDbConfig` under vitest. The
+ * global setup is a property of one config file; this is not. It refuses the
+ * live project however the run was started: the ref in SUPABASE_URL, in the
+ * service-role key, or in the key's JWT `ref` claim.
+ *
+ * Why not the whole `testEnvProductionHazards` here: dozens of adapter tests
+ * pass a fabricated hosted URL (`https://<fake>.supabase.co`) together with a
+ * stubbed fetch, on purpose, to exercise the real adapter offline. Those are
+ * safe because nothing leaves the process, which `assertTestRequestSafe`
+ * checks at request time.
+ */
+export function assertDbConfigSafeUnderTest(url: string, serviceRoleKey: string, env: EnvSource = process.env): void {
+  if (!isUnderVitest(env)) return;
+  const hazards: string[] = [];
+  if (url.includes(LIVE_PROJECT_REF)) hazards.push("SUPABASE_URL names the live project ref");
+  if (serviceRoleKey.includes(LIVE_PROJECT_REF) || jwtProjectRef(serviceRoleKey) === LIVE_PROJECT_REF) {
+    hazards.push("SUPABASE_SERVICE_ROLE_KEY is a key for the live project");
+  }
+  if (hazards.length > 0) throw new ProductionTestEnvError(hazards);
+}
+
+/**
+ * The platform fetch, captured when this module first loads (in a test file,
+ * at import time, before any `beforeEach` stubs it).
+ */
+const PLATFORM_FETCH: typeof fetch | undefined = typeof globalThis.fetch === "function" ? globalThis.fetch : undefined;
+
+/**
+ * Called by the db and storage adapters before every request. Under vitest, a
+ * request through the platform's real fetch to anything but loopback is
+ * refused before it goes out: a test reaches a database only through an
+ * injected or stubbed fetch, or the scratch stack on 127.0.0.1. This also
+ * covers a hosted URL with no ref in it (a custom domain).
+ */
+export function assertTestRequestSafe(requestUrl: string, fetchImpl: unknown, env: EnvSource = process.env): void {
+  if (!isUnderVitest(env)) return;
+  if (PLATFORM_FETCH === undefined || fetchImpl !== PLATFORM_FETCH) return;
+  if (isLoopbackUrl(requestUrl)) return;
+  throw new ProductionTestEnvError(["a database request under vitest is leaving for a non-loopback host through the real fetch"]);
 }
