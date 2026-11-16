@@ -56,12 +56,35 @@ describe("the adapter-level guard holds under any vitest config (#96, #223, PR #
     }
   });
 
-  it("a request through the real fetch to a hosted host is refused before it goes out; a stub or loopback passes", () => {
+  it("a hosted request is allowed only when the test answers it: an injected fetch, or a global vitest mock with an implementation", () => {
     const real = globalThis.fetch;
-    expect(() => assertTestRequestSafe(`${FAKE_HOSTED_URL}/rest/v1/tenants`, real)).toThrow(ProductionTestEnvError);
-    expect(() => assertTestRequestSafe("https://db.custom-domain.example/rest/v1/tenants", real)).toThrow(ProductionTestEnvError);
-    expect(() => assertTestRequestSafe("http://127.0.0.1:54321/rest/v1/tenants", real)).not.toThrow();
-    expect(() => assertTestRequestSafe(`${FAKE_HOSTED_URL}/rest/v1/tenants`, vi.fn())).not.toThrow();
+    const hosted = `${FAKE_HOSTED_URL}/rest/v1/tenants`;
+    const answer = async () => new Response("[]");
+    // Refused: the real fetch, injected or by fallback; a custom domain is no different.
+    expect(() => assertTestRequestSafe(hosted, real)).toThrow(ProductionTestEnvError);
+    expect(() => assertTestRequestSafe(hosted, undefined)).toThrow(ProductionTestEnvError);
+    expect(() => assertTestRequestSafe("https://db.custom-domain.example/rest/v1/tenants", undefined)).toThrow(ProductionTestEnvError);
+    // Allowed: loopback; an injected stub; a global mock with an implementation.
+    expect(() => assertTestRequestSafe("http://127.0.0.1:54321/rest/v1/tenants", undefined)).not.toThrow();
+    expect(() => assertTestRequestSafe(hosted, answer)).not.toThrow();
+    expect(() => assertTestRequestSafe(hosted, vi.fn(answer))).not.toThrow();
+    vi.stubGlobal("fetch", vi.fn(answer));
+    expect(() => assertTestRequestSafe(hosted, undefined)).not.toThrow();
+  });
+
+  it("a pass-through spy or a plain wrapper on the global fetch does not count as answered (PR #230 re-review)", () => {
+    const hosted = `${FAKE_HOSTED_URL}/rest/v1/tenants`;
+    const spy = vi.spyOn(globalThis, "fetch");
+    try {
+      // Fallback to the spied global, and the spy injected explicitly: both call the real fetch.
+      expect(() => assertTestRequestSafe(hosted, undefined)).toThrow(ProductionTestEnvError);
+      expect(() => assertTestRequestSafe(hosted, globalThis.fetch)).toThrow(ProductionTestEnvError);
+    } finally {
+      spy.mockRestore();
+    }
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => real(input, init));
+    expect(() => assertTestRequestSafe(hosted, undefined)).toThrow(ProductionTestEnvError);
   });
 
   it("the db client: a query to a hosted URL through the real fetch never sends", async () => {
@@ -102,7 +125,7 @@ describe("a throwaway vitest config with no global setup is still refused at the
   const scratch = mkdtempSync(join(tmpdir(), "northlight-altcfg-"));
   afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
-  it("runs the adapter canary under --config <alt> with a fabricated hosted SUPABASE_URL: the test runs, the adapter refuses", () => {
+  it("runs the adapter canary under --config <alt> with a fabricated hosted SUPABASE_URL: the test runs, the db client and both domain lookups refuse", () => {
     const root = process.cwd();
     const config = join(scratch, "alt.vitest.config.mjs");
     // Same include and alias as the real config, and deliberately no globalSetup.
@@ -134,7 +157,7 @@ describe("a throwaway vitest config with no global setup is still refused at the
     expect(r.status, output).toBe(0);
     // ...and the adapter refused the request before it left.
     expect(existsSync(marker)).toBe(true);
-    expect(readFileSync(marker, "utf8")).toBe("refused\n");
+    expect(JSON.parse(readFileSync(marker, "utf8"))).toEqual({ db: true, customDomain: true, published: true });
     expect(output).not.toContain(FAKE_SECRET);
   }, 60_000);
 });

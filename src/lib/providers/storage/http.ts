@@ -232,7 +232,7 @@ export function storageHttp(bucket: string, scope: StorageScope, options: Storag
     const tag = rendition !== undefined ? { rendition } : {};
     // #96, #223: under vitest, never out through the real fetch to a
     // non-loopback host. Outside the retry loop, so it is never retried.
-    assertTestRequestSafe(url, doFetch);
+    assertTestRequestSafe(url, options.fetchImpl);
     for (let attempt = 1; ; attempt += 1) {
       const started = Date.now();
       const deadline = AbortSignal.timeout(timeoutMs);

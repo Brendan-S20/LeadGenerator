@@ -173,7 +173,9 @@ export function jwtProjectRef(key: string): string | null {
   const parts = key.trim().split(".");
   if (parts.length !== 3) return null;
   try {
-    const payload = JSON.parse(Buffer.from(parts[1] ?? "", "base64url").toString("utf8")) as { ref?: unknown };
+    // atob, not Buffer: this module also runs in middleware (Edge runtime).
+    const b64 = (parts[1] ?? "").replace(/-/g, "+").replace(/_/g, "/");
+    const payload = JSON.parse(atob(b64 + "=".repeat((4 - (b64.length % 4)) % 4))) as { ref?: unknown };
     return typeof payload.ref === "string" ? payload.ref : null;
   } catch {
     return null;
@@ -206,18 +208,55 @@ export function assertDbConfigSafeUnderTest(url: string, serviceRoleKey: string,
  * The platform fetch, captured when this module first loads (in a test file,
  * at import time, before any `beforeEach` stubs it).
  */
-const PLATFORM_FETCH: typeof fetch | undefined = typeof globalThis.fetch === "function" ? globalThis.fetch : undefined;
+const PLATFORM_FETCH: unknown = typeof globalThis.fetch === "function" ? globalThis.fetch : undefined;
+
+type MockLike = { getMockImplementation: () => unknown };
+
+function isVitestMock(f: unknown): f is MockLike {
+  return typeof f === "function" && typeof (f as Partial<MockLike>).getMockImplementation === "function";
+}
 
 /**
- * Called by the db and storage adapters before every request. Under vitest, a
- * request through the platform's real fetch to anything but loopback is
- * refused before it goes out: a test reaches a database only through an
- * injected or stubbed fetch, or the scratch stack on 127.0.0.1. This also
- * covers a hosted URL with no ref in it (a custom domain).
+ * A fetch that would put bytes on the network: the platform fetch itself, or
+ * a vitest mock with no implementation of its own. A pass-through
+ * `vi.spyOn(globalThis, "fetch")` is the second kind: it calls the real
+ * fetch. (A `vi.fn()` with only `...Once` answers is too; such a test must
+ * inject its fetch instead.)
  */
-export function assertTestRequestSafe(requestUrl: string, fetchImpl: unknown, env: EnvSource = process.env): void {
+function reachesNetwork(f: unknown): boolean {
+  if (f === PLATFORM_FETCH) return true;
+  return isVitestMock(f) && f.getMockImplementation() === undefined;
+}
+
+/**
+ * Called before every request by the db and storage adapters and by the
+ * middleware's direct RPC lookups (`src/lib/domains`). Under vitest, a request
+ * to anything but loopback is allowed only when the test answers it:
+ *
+ * - `injectedFetch`: the fetch the caller was explicitly handed through its
+ *   options (`fetchImpl`, `deps.fetch`); undefined when it fell back to the
+ *   global. Allowed when it does not reach the network.
+ * - Otherwise the global fetch is used, and it must be a vitest mock with an
+ *   implementation (`vi.stubGlobal("fetch", vi.fn(impl))`, `mockResolvedValue`,
+ *   `spyOn(...).mockImplementation`). A plain function or a pass-through spy
+ *   is refused: identity alone cannot tell a stub from a wrapper around the
+ *   real fetch.
+ *
+ * Refused before the request goes out. Loopback (the scratch stack) passes.
+ * Residual, by design: a test that writes an implementation which itself
+ * calls the real fetch defeats any in-process check; the live-ref checks in
+ * `assertDbConfigSafeUnderTest` still hold there.
+ */
+export function assertTestRequestSafe(requestUrl: string, injectedFetch: unknown, env: EnvSource = process.env): void {
   if (!isUnderVitest(env)) return;
-  if (PLATFORM_FETCH === undefined || fetchImpl !== PLATFORM_FETCH) return;
   if (isLoopbackUrl(requestUrl)) return;
-  throw new ProductionTestEnvError(["a database request under vitest is leaving for a non-loopback host through the real fetch"]);
+  if (injectedFetch !== undefined) {
+    if (!reachesNetwork(injectedFetch)) return;
+  } else {
+    const global = globalThis.fetch as unknown;
+    if (isVitestMock(global) && !reachesNetwork(global)) return;
+  }
+  throw new ProductionTestEnvError([
+    "a database request under vitest is leaving for a non-loopback host without an injected or mocked fetch",
+  ]);
 }

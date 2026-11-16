@@ -119,7 +119,7 @@ export function resilientFetch(options: DbClientOptions = {}): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     // #96, #223: under vitest, never out through the real fetch to a
     // non-loopback host. Outside the retry loop, so it is never retried.
-    assertTestRequestSafe(urlOf(input), doFetch);
+    assertTestRequestSafe(urlOf(input), options.fetchImpl);
     const method = methodOf(input, init);
     const table = tableOf(urlOf(input));
     const repeatable = isRepeatSafe(method, headerValue(init, "Prefer"));

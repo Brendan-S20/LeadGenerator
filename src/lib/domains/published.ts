@@ -19,6 +19,8 @@
  * This module imports nothing, so the Edge bundle stays small.
  */
 
+import { assertDbConfigSafeUnderTest, assertTestRequestSafe } from "@/lib/env/prod-guard";
+
 /**
  * A test-mode plan (Stripe test mode, `subscriptions.live = false`) may serve
  * a published site only while this is true. False: a test-mode plan never
@@ -71,11 +73,17 @@ export async function resolvePublishedTenant(slug: string, deps: PublishedDeps =
   const key = env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!base || !key || !/^https:\/\//.test(base)) return null;
 
+  // #96, #223: under vitest, refuse the live project and any unanswered
+  // request to a hosted host before it leaves. Outside the try, so the
+  // refusal throws instead of reading as a miss.
+  const url = `${base.replace(/\/+$/, "")}/rest/v1/rpc/resolve_published_tenant`;
+  assertDbConfigSafeUnderTest(base, key);
+  assertTestRequestSafe(url, deps.fetch);
   const doFetch = deps.fetch ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LOOKUP_DEADLINE_MS);
   try {
-    const res = await doFetch(`${base.replace(/\/+$/, "")}/rest/v1/rpc/resolve_published_tenant`, {
+    const res = await doFetch(url, {
       method: "POST",
       headers: { apikey: key, authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({ p_slug: slug }),
