@@ -5,7 +5,15 @@ import { inMemoryOpsAccounts, installOpsAccounts } from "@/app/_lib/ops/accounts
 import { fakeDb } from "@/lib/providers/db";
 import { setGateStateForTests } from "./gate-state";
 import { GET, POST } from "./route";
-import { OPERATOR_FIELD, PASSPHRASE_FIELD, SIGN_IN_FAILED_LINE, SIGN_IN_MAX_BODY_BYTES } from "./sign-in-form";
+import {
+  OPERATOR_FIELD,
+  PASSPHRASE_FIELD,
+  RETURN_FIELD,
+  SIGN_IN_FAILED_LINE,
+  SIGN_IN_FAILURE_DELAY_MS,
+  SIGN_IN_MAX_BODY_BYTES,
+  renderSignInForm,
+} from "./sign-in-form";
 
 /**
  * The way into the back house, called the way Next calls it. These are gate
@@ -236,5 +244,114 @@ describe("POST /ops/enter, named operator sign-in", () => {
     const res = await POST(namedReq("Bren North", "not the passphrase at all"));
     expect(res.status).toBe(200);
     expect(sessionCookie(res)).toBeUndefined();
+  });
+});
+
+/**
+ * Issue #195: the sign-in link on the signed-out screen carries the page asked
+ * for as `?next=`, the form carries it on in a hidden field, and a success
+ * lands there. Only a same-origin `/ops` path is ever honored.
+ */
+describe("the return path (#195)", () => {
+  const HIDDEN = (path: string) => `<input type="hidden" name="${RETURN_FIELD}" value="${path}">`;
+
+  function signIn(next: string | null, opts: { query?: string } = {}): Promise<Response> {
+    const body = new URLSearchParams({ passphrase: PASSPHRASE });
+    if (next !== null) body.set(RETURN_FIELD, next);
+    return POST(postReq(body.toString(), opts));
+  }
+
+  it("GET carries a safe ?next= into the form as a hidden field", async () => {
+    const res = GET(getReq("?next=%2Fops%2Fwork%3Ffilter%3Dopen"));
+    expectForm(res);
+    const html = await res.text();
+    expect(html).toContain(HIDDEN("/ops/work?filter=open"));
+    expect(html).toContain('<form method="post" action="/ops/enter">');
+  });
+
+  it.each([
+    "https://evil.example/ops",
+    "//evil.example",
+    "/\\evil.example",
+    "/ops/%2e%2e/account",
+    "/account",
+    "/ops/enter",
+    "/opsx",
+  ])("GET drops an unsafe ?next= (%j): the plain form", async (next) => {
+    const res = GET(getReq(`?next=${encodeURIComponent(next)}`));
+    expectForm(res);
+    const html = await res.text();
+    expect(html).not.toContain(`name="${RETURN_FIELD}"`);
+    expect(html).not.toContain("evil.example");
+  });
+
+  it("GET with no ?next= is byte for byte the form it was before", async () => {
+    const plain = await GET(getReq()).text();
+    expect(plain).toBe(renderSignInForm({ failed: false }));
+    expect(plain).not.toContain(`name="${RETURN_FIELD}"`);
+  });
+
+  it("a successful sign-in 303s to the carried page, with the session cookie", async () => {
+    const res = await signIn("/ops/work?filter=open");
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/work?filter=open");
+    expect(sessionCookie(res)).toBeDefined();
+  });
+
+  it("a successful sign-in with no return path still 303s to /ops", async () => {
+    const res = await signIn(null);
+    expect(res.status).toBe(303);
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops");
+  });
+
+  it.each([
+    "https://evil.example/ops",
+    "http://evil.example",
+    "//evil.example",
+    "//evil.example/ops",
+    "/\\evil.example",
+    "\\\\evil.example",
+    "/ops\\..\\..\\evil",
+    "/ops/%2F%2Fevil.example",
+    "/ops/%2e%2e/account",
+    "/ops//evil.example",
+    "/ops/../account",
+    "/account",
+    "/opsx",
+    "javascript:alert(1)",
+    "/ops\r\nLocation: https://evil.example",
+    "/ops/enter",
+    "/ops/sign-out",
+  ])("an unsafe return path (%j) is dropped: the sign-in lands on /ops, our own origin", async (next) => {
+    const res = await signIn(next);
+    expect(res.status).toBe(303);
+    const location = res.headers.get("location") ?? "";
+    expect(location).toBe("http://localhost:3000/ops");
+    expect(new URL(location).origin).toBe("http://localhost:3000");
+  });
+
+  it("the POST takes the return path from the body only, never its query string", async () => {
+    const res = await signIn(null, { query: "?next=%2Fops%2Fwork" });
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops");
+  });
+
+  it("a failed sign-in is the same plain failure, after the same delay, with or without a return path", async () => {
+    const body = new URLSearchParams({ passphrase: "not it", [RETURN_FIELD]: "/ops/work" }).toString();
+    const { value: res, ms } = await timed(() => POST(postReq(body)));
+    expectForm(res);
+    expect(ms).toBeGreaterThanOrEqual(SIGN_IN_FAILURE_DELAY_MS - 20);
+    const withPath = await res.text();
+    const without = await (await POST(postReq(form("not it")))).text();
+    expect(withPath).toBe(without);
+    expect(withPath).toBe(renderSignInForm({ failed: true }));
+    expect(withPath).toContain(SIGN_IN_FAILED_LINE);
+    expect(withPath).not.toContain(`name="${RETURN_FIELD}"`);
+  });
+
+  it("the credential never rides in the return path: the sign-in link and the form carry only a page path", async () => {
+    const html = await GET(getReq(`?next=${encodeURIComponent("/ops/work")}`)).text();
+    expect(html).not.toContain(PASSPHRASE);
+    expect(html).not.toMatch(/<script/i);
+    expect(html).toContain('method="post"');
   });
 });

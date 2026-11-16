@@ -1,7 +1,9 @@
-import { cookies } from "next/headers";
-import { notFound } from "next/navigation";
+import { cookies, headers } from "next/headers";
+import { notFound, unauthorized } from "next/navigation";
+import { ACCOUNT_SESSION_COOKIE, isSessionId } from "@/app/_lib/accounts/session";
 import { checkOperatorSession, OPS_SESSION_COOKIE, type OpsVerdict } from "./gate";
 import { opsAccounts, type ResolvedOpsSession } from "./accounts-db";
+import { OPS_RETURN_HEADER, safeOpsReturnPath } from "./return-path";
 
 /**
  * The enforcement point. Every page and layout under `/control/ops` calls this
@@ -20,14 +22,42 @@ import { opsAccounts, type ResolvedOpsSession } from "./accounts-db";
  * does not, because it is the way in; sign-out takes the signature only, so a
  * revoked session can still clear its own cookie.
  *
- * `notFound()` rather than a 401, per ADR-0008's refusal posture and the note
- * in `gate.ts`. It throws, so callers write `await requireOperator()` and then
- * carry on as if access were certain.
+ * A refusal is one of two answers (issue #195, Brendan 2026-11-16: "show a
+ * sign-in link instead of a 404"; INV-28 clause 3 as amended 2026-11-16):
+ *   - a signed-out GET or HEAD of a page gets `unauthorized()`, which renders
+ *     the sign-in screen (`src/app/control/unauthorized.tsx`): a 401 with one
+ *     link to `/ops/enter` carrying the page asked for, and no ops data;
+ *   - everything else gets `notFound()`, as before: any other method, a
+ *     request the middleware did not mark as a page GET, and a visitor who is
+ *     signed in to a customer account but is not an operator (product
+ *     acceptance 4: a signed-in non-operator keeps today's refusal).
+ * "Signed out" means no live operator session: none, a malformed, tampered,
+ * expired or revoked one, or an unset signing key. Both answers throw, so
+ * callers write `await requireOperator()` and then carry on as if access were
+ * certain. Either way no store behind the console has been read.
  */
 export async function requireOperator(): Promise<void> {
   const store = await cookies();
   const verdict = checkOperatorSession(store.get(OPS_SESSION_COOKIE)?.value ?? null);
-  if (!(await operatorSessionIsLive(verdict))) notFound();
+  if (await operatorSessionIsLive(verdict)) return;
+  if (await mayOfferSignIn(store.get(ACCOUNT_SESSION_COOKIE)?.value ?? null)) unauthorized();
+  notFound();
+}
+
+/**
+ * True only for a page GET the middleware marked (its return header is a safe
+ * `/ops` path) from a visitor who carries no customer account session cookie.
+ * Fails closed to false, so to the 404: a missing or unsafe header refuses as
+ * before, and so does any well-formed account session cookie. The cookie is
+ * judged by its shape, not by reading the session store: a read would let a
+ * files-mode expiry sweep delete a file from an ops page, and INV-28 clause 5
+ * allows no write here. A stale account cookie therefore keeps the 404 too,
+ * which is the refusal, never a leak.
+ */
+async function mayOfferSignIn(accountSessionCookie: string | null): Promise<boolean> {
+  const requestHeaders = await headers();
+  if (safeOpsReturnPath(requestHeaders.get(OPS_RETURN_HEADER)) === null) return false;
+  return !isSessionId(accountSessionCookie);
 }
 
 /**

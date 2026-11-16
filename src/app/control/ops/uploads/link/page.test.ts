@@ -26,6 +26,9 @@ vi.mock("next/headers", () => ({
         return undefined;
       },
     }),
+  // Issue #195: no page-GET mark from the middleware, so a refusal is the
+  // 404 these tests assert (the sign-in screen is require-operator.test.ts).
+  headers: () => Promise.resolve(new Headers()),
 }));
 
 vi.mock("next/navigation", () => ({
