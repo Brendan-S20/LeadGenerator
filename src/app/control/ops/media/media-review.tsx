@@ -35,7 +35,7 @@ export const MEDIA_CSS = `
   background:var(--np-surface);text-decoration:none;color:var(--np-ink)}
 .media-card a:hover{border-color:var(--np-edge);background:var(--np-accent-tint)}
 .media-card a[aria-current="true"]{border:2px solid var(--np-accent);padding:7px}
-.media-thumb{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:var(--np-radius-s);background:var(--np-surface-alt)}
+.media-thumb{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover;border-radius:var(--np-radius-s);background:var(--np-surface-alt)}
 .media-thumb-none{display:flex;align-items:center;justify-content:center;width:100%;aspect-ratio:3/2;border-radius:var(--np-radius-s);background:var(--np-surface-alt);
   color:var(--np-ink-muted);font-size:12px;line-height:1.35;text-align:center;padding:0 10px;box-sizing:border-box}
 .media-card-title{font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}

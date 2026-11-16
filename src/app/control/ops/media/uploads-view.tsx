@@ -381,7 +381,7 @@ export function GalleryMediaView({ rows, filter, reviewId, names, approvedThumbs
             links={
               <>
                 <span className="media-card-sub" style={{ width: "100%" }}>
-                  Above: after. Before:
+                  Above, the after photo. Below, the before photo.
                 </span>
                 <Thumb thumb={half(selected.pair.slug, selected.pair.beforeMediaId, "Before")} />
               </>
