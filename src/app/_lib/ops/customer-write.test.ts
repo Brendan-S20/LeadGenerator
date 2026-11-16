@@ -235,7 +235,7 @@ describe("L1: typed slug for pause and cancel, plain confirm for resend", () => 
 describe("L2: one ops_audit row per completed write, with no link, address or free text", () => {
   it("a pause writes exactly one row naming the operator, reason, resume, billing mode and notice outcome", async () => {
     const res = await applyCustomerWrite(req(pause()), gate, deps());
-    expect(location(res)).toBe(`http://localhost:3000/ops/subscriptions?life=paused&notice=sent&slug=${SLUG}`);
+    expect(location(res)).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=paused&notice=sent&slug=${SLUG}`);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       action: "subscription.pause",
@@ -282,7 +282,7 @@ describe("L3: the preflight refuses by name before any billing call", () => {
       const over = setup() ?? {};
       for (const fields of [pause(), cancel()]) {
         const res = await applyCustomerWrite(req(fields), gate, deps(over));
-        expect(location(res)).toBe(`http://localhost:3000/ops/subscriptions?life=refused&code=${code}&slug=${SLUG}`);
+        expect(location(res)).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=refused&code=${code}&slug=${SLUG}`);
       }
       expect(calls).toEqual([]);
       expect(rows).toEqual([]);
@@ -634,7 +634,7 @@ describe("L7: no action_log row", () => {
 describe("L8: resend a sign-in link", () => {
   it("goes to the stored address only; a posted address is ignored; the link is in no row and no redirect", async () => {
     const res = await applyCustomerWrite(req(resend({ email: "attacker@evil.example", to: "attacker@evil.example" })), gate, deps());
-    expect(location(res)).toBe(`http://localhost:3000/ops/subscriptions?life=signin_sent&notice=sent&slug=${SLUG}`);
+    expect(location(res)).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=signin_sent&notice=sent&slug=${SLUG}`);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: OWNER, template: "magic_link" });
     const link = (sent[0] as Extract<EmailMessage, { template: "magic_link" }>).data.linkUrl;
@@ -657,7 +657,7 @@ describe("L8: resend a sign-in link", () => {
     // A second link inside 2 minutes is refused, with the minutes left; an `override` field changes nothing.
     at(60_000);
     expect(location(await applyCustomerWrite(req(resend({ override: "1" })), gate, deps()))).toBe(
-      `http://localhost:3000/ops/subscriptions?life=refused&code=rate_limited&slug=${SLUG}&retry=1`,
+      `http://localhost:3000/ops/businesses/subscriptions?life=refused&code=rate_limited&slug=${SLUG}&retry=1`,
     );
     // A lost or closed link: a second send goes out after 2 minutes, not 10.
     at(2 * 60_000);
@@ -764,7 +764,7 @@ describe("resendRetryAfterMs: sent rows only, the later of the two windows", () 
 describe("ADR-0024: the audit write never throws and never undoes the change", () => {
   it("a failed ops_audit insert adds audit=failed beside the true outcome", async () => {
     const res = await applyCustomerWrite(req(pause()), gate, deps({ audit: async () => { throw new Error("insert failed"); } }));
-    expect(location(res)).toBe(`http://localhost:3000/ops/subscriptions?life=paused&notice=sent&slug=${SLUG}&audit=failed`);
+    expect(location(res)).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=paused&notice=sent&slug=${SLUG}&audit=failed`);
     expect(sent).toHaveLength(1);
   });
 });

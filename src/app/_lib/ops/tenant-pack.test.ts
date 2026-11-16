@@ -156,7 +156,7 @@ describe("an unmappable trade is refused clearly", () => {
     rows = [{ ...REQUEST, trade: "dentistry" as StoredIntake["trade"] }];
     const res = await applyIntakeWrite(createReq(), GATE, { ...defaultIntakeWriteDeps(), prospect: deps(), cookie: () => COOKIE });
     expect(res.status).toBe(303);
-    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/intake?create=no_pack");
+    expect(res.headers.get("location")).toBe("http://localhost:3000/ops/requests?create=no_pack");
     expect(await listProspectSlugs()).toEqual([]);
     expect(audit).toEqual([]);
   });

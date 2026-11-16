@@ -157,9 +157,11 @@ its standing rulings, including the banned Hibu twelve-month claim and the two-s
 rule, are in `.claude/hive/STATE.md` and bind all customer-facing copy.
 The operator console has one status model (#168, ADR in `src/app/_lib/status/model.ts`) and, from
 #169, a shared shell with six destinations (Home, Requests, Businesses, Work queue, Media, Settings;
-ADR-0057) and a Home that leads with today's actions; every old `/ops` path redirects. Phases 3 to 5
-of #167 (the Requests inbox and business record, the work queue and media review, the subscriber
-portal) are not yet built.
+ADR-0057) and a Home that leads with today's actions; every old `/ops` path redirects. #170 (PR #243,
+pending Brendan's visual) adds the Requests inbox (triage read back from `ops_audit`, ADR-0065, no
+migration; Other business requests are manual review only), a name-first Businesses list with phone
+cards, a seven-tab business record and structured fact inputs. Phases 4 and 5 of #167 (the work queue
+and media review, the subscriber portal) are not yet built.
 
 The critical path item remains Brendan submitting the Google Business Profile API access
 application, which has a multi-week approval latency and blocks all of Phase 3.

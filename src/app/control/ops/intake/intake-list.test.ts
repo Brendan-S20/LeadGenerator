@@ -109,11 +109,11 @@ describe("/ops/requests page (was /ops/intake)", () => {
 
   it("starts with the operator gate, like its siblings", () => {
     // Issue #56: the page reads ?create= for its refusal line; the gate is still the first statement.
-    expect(source).toMatch(/export default async function OpsIntakePage\([\s\S]*?\) \{\n {2}await requireOperator\(\);/);
+    expect(source).toMatch(/export default async function OpsRequestsPage\([\s\S]*?\) \{\n {2}await requireOperator\(\);/);
   });
 
   it("is the Requests destination's first page, and the old path redirects to it", () => {
-    expect(destinationById("requests").pages[0]).toEqual({ href: "/ops/requests", label: "Start requests" });
+    expect(destinationById("requests").pages[0]).toEqual({ href: "/ops/requests", label: "Inbox" });
     expect(MOVED["/ops/intake"]).toBe("/ops/requests");
   });
 });

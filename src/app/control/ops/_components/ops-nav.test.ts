@@ -61,7 +61,7 @@ describe("the six destinations", () => {
     const on = navPages({ gbp: true, shop: true }).map((p) => p.href);
     expect(on).toEqual(expect.arrayContaining(["/ops/gbp", "/ops/shop", "/ops/shop/catalog"]));
     expect(visiblePages(destinationById("businesses"), { gbp: false, shop: false }).map((p) => p.label)).toEqual([
-      "Prospects",
+      "All businesses",
       "Subscriptions",
       "Domains",
       "Command",
@@ -98,11 +98,11 @@ describe("every old /ops URL still answers", () => {
   });
 
   it("places a record, a confirm step and a moved path under the right destination and tab", () => {
-    expect(pageOf("/ops/prospects/acme-roofing")).toMatchObject({ destination: { id: "businesses" }, page: { label: "Prospects" } });
+    expect(pageOf("/ops/prospects/acme-roofing")).toMatchObject({ destination: { id: "businesses" }, page: { label: "All businesses" } });
     expect(pageOf("/ops/stock/confirm?action=reject")).toMatchObject({ destination: { id: "media" }, page: { label: "Stock" } });
     expect(pageOf("/ops/subscriptions/confirm")).toMatchObject({ destination: { id: "businesses" }, page: { label: "Subscriptions" } });
     expect(pageOf("/ops/indexing/acme-roofing")).toMatchObject({ destination: { id: "work" }, page: { label: "Indexing" } });
-    expect(pageOf("/ops/generation/confirm")).toMatchObject({ destination: { id: "businesses" }, page: { label: "Prospects" } });
+    expect(pageOf("/ops/generation/confirm")).toMatchObject({ destination: { id: "businesses" }, page: { label: "All businesses" } });
     expect(destinationOf("/ops/change-requests")?.id).toBe("work");
     expect(destinationOf("/ops")?.id).toBe("home");
     expect(destinationOf("/ops/nowhere")).toBeNull();

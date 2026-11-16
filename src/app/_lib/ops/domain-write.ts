@@ -72,7 +72,7 @@ function isAction(value: string): value is DomainWriteAction {
 
 /** Where the operator came from: the domains list or the tenant's own page. Nothing else. */
 function backTo(from: string | null, slug: string): string {
-  return from === "prospect" ? `/ops/prospects/${slug}` : "/ops/domains";
+  return from === "prospect" ? `/ops/prospects/${slug}` : "/ops/businesses/domains";
 }
 
 function resultOf(action: DomainWriteAction, r: DomainActionResult): DomainWriteResult {

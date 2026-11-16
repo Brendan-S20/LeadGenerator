@@ -12,6 +12,7 @@ import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { isPaidState } from "@/app/_lib/sites/facts-confirmed";
 import { applyFactEdit, paidTenantHeld, stageOf, type FactEditDeps } from "./fact-edit";
 import { factEditStore } from "./fact-edit-store";
+import { structuredFields } from "./fact-structured";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
 import { recordOpsAudit, withAuditFlag } from "./write-audit";
@@ -148,6 +149,16 @@ export async function applyFactWrite(
     // writes an unpublished draft for the owner to confirm. With the draft
     // path off, the 2026-10-28 hold refuses before any ledger row or fact write.
     if (paidTenantHeld(state, deps.draftsEnabled)) return back("facts=paid_tenant_held");
+    // Issue #170: the structured inputs (hours by day, service areas, services,
+    // licenses) become the same field text, after their format and duplicate
+    // checks. A problem writes nothing and names itself.
+    if (body.get("s_fields")) {
+      const record = await deps.load(slug).catch(() => null);
+      if (!record) return back("facts=no_record");
+      const structured = structuredFields(body, record.facts);
+      if (!structured.ok) return back(`facts=${structured.error}`);
+      Object.assign(submitted, structured.submitted);
+    }
     const stage = stageOf(state !== "none");
     const outcome = await applyFactEdit(
       {

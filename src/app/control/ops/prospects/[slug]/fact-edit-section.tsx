@@ -1,5 +1,6 @@
-import type { FactEditView, OwnerReviewView } from "@/app/_lib/ops/fact-edit-view";
+import type { FactEditView, FactFieldView, FactProvenanceView, OwnerReviewView, StructuredFactsView } from "@/app/_lib/ops/fact-edit-view";
 import type { FactDraftStatus } from "@/app/_lib/sites/fact-draft";
+import { BLANK_ROWS, DAY_LABEL, STRUCTURED_ERROR_TEXT, WEEK, type StructuredField } from "@/app/_lib/ops/fact-structured";
 
 /**
  * The fact edit section on a prospect's detail page (issue #99, ADR-0039).
@@ -54,6 +55,32 @@ export const FACT_EDIT_CSS = `
 .ops-facts ol.ops-facts-history{margin:0;padding-left:20px}
 .ops-facts ol.ops-facts-history li{margin:0 0 8px;line-height:1.45;overflow-wrap:anywhere}
 .ops-facts ol.ops-facts-history li.hit{font-weight:700}
+.ops-facts fieldset{margin:0;padding:0;border:0;min-width:0}
+.ops-facts legend{font-weight:800;margin-bottom:4px;padding:0}
+.ops-facts .ops-days{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.ops-facts .ops-day{display:grid;grid-template-columns:110px minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center}
+.ops-facts .ops-day .ops-day-name{font-weight:700}
+.ops-facts .ops-day label{font-weight:600;font-size:12px;margin:0}
+.ops-facts input[type=time]{box-sizing:border-box;width:100%;min-height:40px;padding:6px 8px;border:1px solid var(--np-line);
+  border-radius:var(--np-radius-s);background:var(--np-surface);font:inherit;color:inherit}
+.ops-facts .ops-rows{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.ops-facts .ops-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px}
+@media (max-width:640px){
+  .ops-facts .ops-day{grid-template-columns:1fr 1fr;grid-template-areas:"name mode" "open close"}
+  .ops-facts .ops-day .ops-day-name{grid-area:name}
+  .ops-facts .ops-day .ops-day-mode{grid-area:mode}
+  .ops-facts .ops-pair{grid-template-columns:1fr}
+}
+.ops-facts .ops-prov{width:100%;border-collapse:collapse;font-size:13px}
+.ops-facts .ops-prov th,.ops-facts .ops-prov td{padding:8px 10px;border-bottom:1px solid var(--np-line);text-align:left;vertical-align:top}
+.ops-facts .ops-prov th{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--np-ink-muted)}
+.ops-facts .ops-prov td{overflow-wrap:anywhere;white-space:pre-line}
+@media (max-width:640px){
+  .ops-facts .ops-prov thead{display:none}
+  .ops-facts .ops-prov tr{display:block;padding:8px 0;border-bottom:1px solid var(--np-line)}
+  .ops-facts .ops-prov td{display:block;border:0;padding:2px 0}
+  .ops-facts .ops-prov td::before{content:attr(data-label) ": ";font-weight:700;color:var(--np-ink-muted)}
+}
 `;
 
 const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Detroit" });
@@ -80,6 +107,9 @@ const BANNERS: Readonly<Record<string, { text: string; bad: boolean }>> = {
   resolve_unconfirmed: { text: "Nothing resolved. Tick the box to confirm.", bad: true },
   resolved_no_change_needed: { text: "Report resolved: no change needed. The owner confirms the facts again on their account page.", bad: false },
   resolved_facts_updated: { text: "Report resolved: facts updated. The owner confirms the new facts on their account page.", bad: false },
+  no_record: { text: "Nothing saved. There is no record to edit.", bad: true },
+  // Issue #170: the structured inputs' own checks, before anything is written.
+  ...Object.fromEntries(Object.entries(STRUCTURED_ERROR_TEXT).map(([code, text]) => [code, { text, bad: true }])),
 };
 
 export function factEditBanner(code: string | null): { text: string; bad: boolean } | null {
@@ -181,6 +211,12 @@ export function FactEditSection({
   const saved = savedEditId ? view.history?.find((h) => h.edit.id === savedEditId) : undefined;
   const draft = view.paid && view.draft ? DRAFT_LINE[view.draft] : null;
   const buildDraft = view.paid && (view.draft === "needed" || view.draft === "failed");
+  // Issue #170: which list facts this form draws as structured inputs (hours only when the record's keys are all weekdays).
+  const structuredDrawn: StructuredField[] = view.structured
+    ? (["hours", "serviceArea", "services", "licenses"] as const).filter(
+        (k) => view.fields.some((f) => f.key === k) && (k !== "hours" || view.structured?.hours !== null),
+      )
+    : [];
 
   return (
     <section id="facts" className="ops-facts" aria-label="Facts">
@@ -304,6 +340,8 @@ export function FactEditSection({
         </>
       ) : null}
 
+      {view.provenance ? <ProvenanceTable rows={view.provenance} owner={view.owner} claimed={claimed} /> : null}
+
       {view.held ? (
         <p className="ops-facts-banner" role="note">
           Fact edits on a paying customer are on hold until the rebuild and confirm order is worked out (INV-9, ruled 2026-10-28).
@@ -315,8 +353,12 @@ export function FactEditSection({
           <input type="hidden" name="csrf" value={write.csrf} />
           <input type="hidden" name="factsVersion" value={view.factsVersion} />
           <h3>Edit facts</h3>
+          {structuredDrawn.length > 0 ? <input type="hidden" name="s_fields" value={structuredDrawn.join(",")} /> : null}
           <div className="ops-facts-grid">
-            {view.fields.map((f) => (
+            {view.fields.map((f) =>
+              view.structured && structuredDrawn.includes(f.key as StructuredField) ? (
+                <StructuredInput key={f.key} field={f} data={view.structured} />
+              ) : (
               <div key={f.key} className={f.key === "description" || f.key === "services" ? "ops-facts-wide" : undefined}>
                 <label htmlFor={`f-${f.key}`}>{f.label}</label>
                 {f.hint ? (
@@ -330,7 +372,8 @@ export function FactEditSection({
                   <input type="text" id={`f-${f.key}`} name={`f_${f.key}`} defaultValue={f.value} aria-describedby={f.hint ? `h-${f.key}` : undefined} />
                 )}
               </div>
-            ))}
+              ),
+            )}
           </div>
           <div className="ops-facts-row">
             <div>
@@ -407,5 +450,135 @@ export function FactEditSection({
         </ol>
       )}
     </section>
+  );
+}
+
+/** Issue #170: each fact on record, where it came from, and whether the business has confirmed it. */
+function ProvenanceTable({ rows, owner, claimed }: { rows: readonly FactProvenanceView[]; owner: OwnerReviewView | null; claimed: boolean }) {
+  const status = !claimed
+    ? "Unconfirmed: not claimed yet"
+    : owner?.facts === "confirmed"
+      ? "Confirmed by the business"
+      : owner?.facts === "off"
+        ? "Confirm step off"
+        : "Unconfirmed: waiting on the business";
+  return (
+    <>
+      <h3>Facts on record</h3>
+      {rows.length === 0 ? (
+        <p className="ops-note">No editable fact holds a value yet.</p>
+      ) : (
+        <table className="ops-prov">
+          <thead>
+            <tr>
+              <th scope="col">Fact</th>
+              <th scope="col">Value</th>
+              <th scope="col">Source</th>
+              <th scope="col">Verification</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td data-label="Fact">{r.label}</td>
+                <td data-label="Value">{r.value}</td>
+                <td data-label="Source">
+                  {r.source ? `${r.source}${r.editedAt ? `, ${FMT.format(new Date(r.editedAt))}` : ""}${r.editedBy ? `, by ${r.editedBy}` : ""}` : "The request or the import that made the record"}
+                </td>
+                <td data-label="Verification">{status}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </>
+  );
+}
+
+/** Issue #170: one list fact as structured inputs. Blank rows are for adding; clearing a row removes it. */
+function StructuredInput({ field, data }: { field: FactFieldView; data: StructuredFactsView }) {
+  const hint = "Clear a row to remove it. A duplicate is refused before anything is saved.";
+  if (field.key === "hours" && data.hours) {
+    const hours = data.hours;
+    return (
+      <fieldset className="ops-facts-wide">
+        <legend>{field.label}</legend>
+        <span className="ops-facts-hint">Each day: open with its times, closed, or not listed. A day must close after it opens; hours past midnight are not supported.</span>
+        <ul className="ops-days">
+          {WEEK.map((day) => {
+            const d = hours[day];
+            return (
+              <li key={day} className="ops-day">
+                <span className="ops-day-name" id={`d-${day}`}>
+                  {DAY_LABEL[day]}
+                </span>
+                <select className="ops-day-mode" name={`s_hours_${day}_mode`} defaultValue={d.mode} aria-labelledby={`d-${day}`}>
+                  <option value="open">Open</option>
+                  <option value="closed">Closed</option>
+                  <option value="none">Not listed</option>
+                  {d.kept !== null ? <option value="keep">Keep: {d.kept}</option> : null}
+                </select>
+                <label>
+                  Opens
+                  <input type="time" name={`s_hours_${day}_open`} defaultValue={d.open} aria-label={`${DAY_LABEL[day]} opens`} />
+                </label>
+                <label>
+                  Closes
+                  <input type="time" name={`s_hours_${day}_close`} defaultValue={d.close} aria-label={`${DAY_LABEL[day]} closes`} />
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </fieldset>
+    );
+  }
+  if (field.key === "serviceArea") {
+    const rows = [...data.areas, ...Array.from({ length: BLANK_ROWS }, () => "")];
+    return (
+      <fieldset>
+        <legend>{field.label}</legend>
+        <span className="ops-facts-hint">One place per box. {hint}</span>
+        <ul className="ops-rows">
+          {rows.map((v, i) => (
+            <li key={i}>
+              <input type="text" name="s_area" defaultValue={v} aria-label={`Service area ${i + 1}`} />
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+    );
+  }
+  if (field.key === "services") {
+    const rows = [...data.services, ...Array.from({ length: BLANK_ROWS }, () => ({ name: "", description: "" }))];
+    return (
+      <fieldset className="ops-facts-wide">
+        <legend>{field.label}</legend>
+        <span className="ops-facts-hint">A name, and a short description if you have one. {hint}</span>
+        <ul className="ops-rows">
+          {rows.map((v, i) => (
+            <li key={i} className="ops-pair">
+              <input type="text" name="s_service_name" defaultValue={v.name} aria-label={`Service ${i + 1} name`} placeholder="Name" />
+              <input type="text" name="s_service_desc" defaultValue={v.description} aria-label={`Service ${i + 1} description`} placeholder="Description (optional)" />
+            </li>
+          ))}
+        </ul>
+      </fieldset>
+    );
+  }
+  const rows = [...data.licenses, ...Array.from({ length: BLANK_ROWS }, () => ({ kind: "", number: "" }))];
+  return (
+    <fieldset>
+      <legend>{field.label}</legend>
+      <span className="ops-facts-hint">The kind, and the number if there is one. {hint}</span>
+      <ul className="ops-rows">
+        {rows.map((v, i) => (
+          <li key={i} className="ops-pair">
+            <input type="text" name="s_license_kind" defaultValue={v.kind} aria-label={`License ${i + 1} kind`} placeholder="Kind" />
+            <input type="text" name="s_license_number" defaultValue={v.number} aria-label={`License ${i + 1} number`} placeholder="Number (optional)" />
+          </li>
+        ))}
+      </ul>
+    </fieldset>
   );
 }

@@ -14,11 +14,14 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 import {
   createProspectFromIntake,
   defaultIntakeProspectDeps,
+  findIntake,
   mintOpsPreviewLink,
   setProspectPack,
   type IntakeProspectDeps,
 } from "./intake-prospect";
 import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-email";
+import { listInterest, type InterestRow } from "./interest";
+import { isCloseReason, parseRequestKey, REQUEST_AUDIT } from "./request-inbox";
 
 /**
  * `POST /ops/intake/act` (issue #56): a /start request becomes a prospect, a
@@ -38,13 +41,38 @@ import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-em
  *                       `tenants.vertical` is null (issue #221). Only one of
  *                       our pack ids; a recorded vertical is never changed.
  *
+ * Issue #170, the Requests inbox's triage (ADR-0065). Each writes ONE
+ * `ops_audit` row and nothing else: no request row, no prospect, no fact, no
+ * mail. The row is the record of the act, so a row that does not land is
+ * reported as "not recorded", never as done.
+ *
+ *   request_research    marks a request as being researched by this operator
+ *                       (they become its assignee).
+ *   request_link        links a request to a business record we already hold.
+ *   request_close       closes a request with one of the fixed reasons.
+ *   request_reopen      undoes a close.
+ *
+ * A request is named by its inbox key (`start:<id>` or `interest:<id>`) and
+ * must still be in its list; a link names a slug that has a record. The row
+ * carries the key, the slug, the reason code and the operator's display name,
+ * never a name, address, phone number or the owner's own words.
+ *
  * The route's first statement is `requireWriteOperator()`; this checks the
  * origin and the per-session CSRF token before reading a field, and every
  * write lands one ops_audit row (ADR-0024) that names the slug and the request
  * id, never a link, a token or an address.
  */
 
-export const INTAKE_WRITE_ACTIONS = ["create_prospect", "preview_link", "send_preview_email", "set_pack"] as const;
+export const INTAKE_WRITE_ACTIONS = [
+  "create_prospect",
+  "preview_link",
+  "send_preview_email",
+  "set_pack",
+  "request_research",
+  "request_link",
+  "request_close",
+  "request_reopen",
+] as const;
 export type IntakeWriteAction = (typeof INTAKE_WRITE_ACTIONS)[number];
 
 export interface IntakeWriteDeps {
@@ -55,6 +83,8 @@ export interface IntakeWriteDeps {
   readonly approved: boolean;
   /** The operator's session cookie on this request, which the CSRF token is checked against. */
   readonly cookie: (req: NextRequest) => string | null;
+  /** The interest submissions, for a triage act on one (issue #170). Defaults to the interest store. */
+  readonly interest?: () => Promise<InterestRow[]>;
 }
 
 export function defaultIntakeWriteDeps(): IntakeWriteDeps {
@@ -102,7 +132,8 @@ export async function applyIntakeWrite(req: NextRequest, gate: ResolvedOpsSessio
     const intakeId = String(form.get("request") ?? "");
     if (!INTAKE_ID.test(intakeId)) return intakeWriteRefusal();
     const outcome = await createProspectFromIntake(intakeId, deps.prospect);
-    if (outcome.kind === "refused") return seeOther(req, `/ops/intake?create=${outcome.reason}`);
+    // Straight to the Requests inbox, not through the /ops/intake redirect stub (issue #170, the #203 follow-up).
+    if (outcome.kind === "refused") return seeOther(req, `/ops/requests?create=${outcome.reason}`);
     const audited =
       outcome.kind === "created"
         ? await recordOpsAudit({ operatorId: gate.operator.id, action: "intake.create_prospect", target: outcome.slug, detail: { request: intakeId, pack: outcome.pack } })
@@ -110,6 +141,10 @@ export async function applyIntakeWrite(req: NextRequest, gate: ResolvedOpsSessio
           ? await recordOpsAudit({ operatorId: gate.operator.id, action: "prospect.set_pack", target: outcome.slug, detail: { pack: outcome.pack, from: null, via: "create_prospect", request: intakeId } })
           : true;
     return seeOther(req, withAuditFlag(`/ops/prospects/${outcome.slug}?intake=${outcome.kind}`, audited));
+  }
+
+  if (action === "request_research" || action === "request_link" || action === "request_close" || action === "request_reopen") {
+    return applyRequestTriage(req, gate, action, form, deps);
   }
 
   const slug = String(form.get("slug") ?? "");
@@ -149,6 +184,45 @@ export async function applyIntakeWrite(req: NextRequest, gate: ResolvedOpsSessio
   }
   const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "intake.send_preview_email", target: slug, detail: { request: request.id } });
   return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?preview_email=sent`, audited));
+}
+
+type TriageAction = "request_research" | "request_link" | "request_close" | "request_reopen";
+
+/** Issue #170: one triage act, one ledger row. Back to the inbox with the outcome, and to the request's own entry. */
+async function applyRequestTriage(req: NextRequest, gate: ResolvedOpsSession, action: TriageAction, form: FormData, deps: IntakeWriteDeps): Promise<Response> {
+  const key = parseRequestKey(String(form.get("request") ?? ""));
+  if (key === null) return intakeWriteRefusal();
+  const back = (code: string) => seeOther(req, `/ops/requests?triage=${code}&filter=all#req-${encodeURIComponent(`${key.kind}-${key.id}`)}`);
+
+  let exists: boolean;
+  try {
+    exists =
+      key.kind === "start"
+        ? (await findIntake(key.id, deps.prospect.reader)) !== null
+        : (await (deps.interest ?? (() => listInterest()))()).some((r) => r.file === key.id);
+  } catch {
+    return back("unavailable");
+  }
+  if (!exists) return back("no_request");
+
+  const by = gate.operator.displayName;
+  const target = `${key.kind}:${key.id}`;
+  let entry: { action: string; detail: Record<string, string> };
+  if (action === "request_link") {
+    const slug = String(form.get("slug") ?? "");
+    if (!PreviewSlug.safeParse(slug).success) return back("no_business");
+    const record = await deps.prospect.load(slug).catch(() => null);
+    if (!record) return back("no_business");
+    entry = { action: REQUEST_AUDIT.link, detail: { by, slug } };
+  } else if (action === "request_close") {
+    const reason = String(form.get("reason") ?? "");
+    if (!isCloseReason(reason)) return back("no_reason");
+    entry = { action: REQUEST_AUDIT.close, detail: { by, reason } };
+  } else {
+    entry = { action: action === "request_research" ? REQUEST_AUDIT.research : REQUEST_AUDIT.reopen, detail: { by } };
+  }
+  const recorded = await recordOpsAudit({ operatorId: gate.operator.id, action: entry.action, target, detail: entry.detail });
+  return back(recorded ? action.replace("request_", "") : "not_recorded");
 }
 
 /** The /start request this prospect was made from: the same name and phone. */
