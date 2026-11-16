@@ -1,6 +1,7 @@
 import { selectDataBackend, storeDb, type DataBackend } from "@/app/_lib/data-backend";
 import { loadPhotoStateFile } from "@/app/_lib/photos/files";
 import { stateOwnerMediaOpsReads, type OwnerMediaOpsReads, type OwnerUploadOpsRow } from "./uploads-reads";
+import type { OwnerReviewStatus } from "@/lib/providers/db/types";
 
 /**
  * Owner photos by review status, as `/ops/uploads` shows them. ADR-0019
@@ -39,7 +40,7 @@ export async function loadPendingUploadsForOps(deps: UploadsLoaderDeps = {}): Pr
 }
 
 /** Every tenant's owner photos in one review status, grouped by slug. */
-export async function loadUploadsForOps(reviewStatus: "pending" | "approved", deps: UploadsLoaderDeps = {}): Promise<PendingUploadsView> {
+export async function loadUploadsForOps(reviewStatus: OwnerReviewStatus, deps: UploadsLoaderDeps = {}): Promise<PendingUploadsView> {
   const backend = deps.backend ?? selectDataBackend();
   const reads = deps.reads ?? resolveReads(backend);
   if (!reads) return { state: "not_wired" };
