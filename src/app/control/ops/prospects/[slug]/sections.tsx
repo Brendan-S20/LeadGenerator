@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { CandidatesView, CrawlSummary, FieldGroup } from "@/app/_lib/ops/candidates";
 import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
 import { failureCauseLabel } from "@/app/_lib/sites/failure-cause";
@@ -30,9 +30,12 @@ export const SECTION_CSS = `
 .ops-photos{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 8px;padding:0;list-style:none}
 .ops-photo{width:180px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden;background:var(--np-surface)}
 .ops-photo img{display:block;width:100%;height:120px;object-fit:cover;background:var(--np-surface-alt)}
+.ops-photo .ops-photo-gone{display:flex;align-items:center;justify-content:center;height:120px;padding:0 12px;text-align:center;
+  font-size:13px;font-weight:600;color:var(--np-ink-muted);background:var(--np-surface-alt)}
 .ops-photo .ops-photo-meta{padding:8px 10px;font-size:12px;line-height:1.4}
 .ops-photo .ops-photo-meta .ops-mono{font-size:11px;word-break:break-all}
 .ops-list{margin:0;padding-left:18px}
+.ops-email-part{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom}
 `;
 
 export function ProspectSummary({ row }: { row: ProspectRow | null }) {
@@ -382,7 +385,7 @@ export function SubscriptionBlock({ extras }: { extras: TenantExtras }) {
         </KV>
         <KV label="Tier">{s.tierName ?? (s.tier ?? none())}</KV>
         <KV label="Price">{s.priceUsd === null ? none() : `$${s.priceUsd}/mo`}</KV>
-        <KV label="Owner email">{s.ownerEmail ?? none()}</KV>
+        <KV label="Owner email">{s.ownerEmail ? <EmailText email={s.ownerEmail} /> : none()}</KV>
         <KV label="Claimed">{s.claimedAt ? day(s.claimedAt) : none()}</KV>
         <KV label="Started">{s.startedAt ? day(s.startedAt) : none()}</KV>
         <KV label="Period end">{s.currentPeriodEnd ? day(s.currentPeriodEnd) : none()}</KV>
@@ -445,7 +448,14 @@ export function PhotosBlock({ slug, extras }: { slug: string; extras: TenantExtr
         <ul className="ops-photos">
           {extras.ownerPhotos.map((p) => (
             <li key={p.mediaId} className="ops-photo">
-              <img src={opsSiteMediaHref(slug, p.mediaId, "640.webp")} alt={p.altText} loading="lazy" width={180} height={120} />
+              {/* Issue #244: a withdrawn upload's bytes are removed and the media route refuses it, so its thumbnail is never requested. */}
+              {p.reviewStatus === "withdrawn" ? (
+                <div className="ops-photo-gone" data-photo="withdrawn">
+                  Withdrawn, file removed
+                </div>
+              ) : (
+                <img src={opsSiteMediaHref(slug, p.mediaId, "640.webp")} alt={p.altText} loading="lazy" width={180} height={120} />
+              )}
               <div className="ops-photo-meta">
                 <div>
                   {p.slot} · {p.reviewStatus}
@@ -526,6 +536,26 @@ export function ActionLogBlock({ extras }: { extras: TenantExtras }) {
         </TableRegion>
       )}
     </>
+  );
+}
+
+/**
+ * Issue #244: an email address that wraps only after "@" or ".", never in the
+ * middle of a name and never at a hyphen. Each part is one unbreakable box;
+ * a part wider than the line on its own is cut with an ellipsis instead of
+ * overflowing. The full address is the title, for hover.
+ */
+export function EmailText({ email }: { email: string }) {
+  const parts = email.split(/(?<=[@.])/);
+  return (
+    <span className="ops-email" title={email}>
+      {parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 ? <wbr /> : null}
+          <span className="ops-email-part">{part}</span>
+        </Fragment>
+      ))}
+    </span>
   );
 }
 

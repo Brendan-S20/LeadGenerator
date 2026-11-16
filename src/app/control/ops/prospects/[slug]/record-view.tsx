@@ -24,6 +24,7 @@ export const RECORD_CSS = `
 .br-next .br-next-label{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--np-ink-muted)}
 .br-next .ops-btn{white-space:normal;text-align:left;height:auto;padding:8px 14px}
 .br-next .late{color:var(--np-danger);font-weight:800}
+.br-next .br-next-wait{font-size:14px;font-weight:600;line-height:1.4;color:var(--np-ink)}
 .br-tabs{display:flex;flex-wrap:wrap;gap:2px 16px;margin:6px 0 18px;padding:0;list-style:none;border-bottom:1px solid var(--np-line)}
 .br-tabs a{display:inline-flex;align-items:center;min-height:40px;padding:0 2px;font-size:14px;font-weight:700;text-decoration:none;
   color:var(--np-ink-muted);border-bottom:3px solid transparent;margin-bottom:-1px}
@@ -101,9 +102,11 @@ export function RecordHeader({
           <div className="br-next">
             <span className="br-next-label">Next safe action</span>
             {next.waiting ? (
-              <strong>{next.label}</strong>
+              <span className="br-next-wait" data-next="waiting">
+                {next.label}
+              </span>
             ) : (
-              <a className="ops-btn ops-btn-primary" href={next.href}>
+              <a className="ops-btn ops-btn-primary" href={next.href} data-next="action">
                 {next.late ? <span className="late">Late: </span> : null}
                 {next.label}
               </a>
