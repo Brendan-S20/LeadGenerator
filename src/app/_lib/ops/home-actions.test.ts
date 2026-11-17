@@ -51,13 +51,13 @@ describe("homeActions", () => {
           row({ slug: "brackwell-plumbing", at: "2026-11-09T17:00:00.000Z", secondary: "Late: swap the hero", href: "/ops/work" }),
         ],
       },
-      // Received Friday Nov 6 at 15:00, due Monday Nov 9 at 15:00 (1 business day), overdue by the 11th.
-      takedownsOverdue: { modeled: true, rows: [row({ slug: "harrowgate-pest", at: "2026-11-06T15:00:00.000Z", hrefLabel: "open the business" })] },
+      // Received Thursday Nov 5 at 10 AM ET, due by the end of Friday Nov 6 ET (#250), overdue by the 11th.
+      takedownsOverdue: { modeled: true, rows: [row({ slug: "harrowgate-pest", at: "2026-11-05T15:00:00.000Z", hrefLabel: "open the business" })] },
       total: 5,
     });
     const out = homeActions(v, NOW, names);
     expect(out.rows.map((r) => [r.business, r.task, r.work.priority, r.work.due, r.overdue])).toEqual([
-      ["harrowgate-pest", "Take-down request", "now", "2026-11-09T15:00:00.000Z", true],
+      ["harrowgate-pest", "Take-down request", "now", "2026-11-07T04:59:59.999Z", true],
       ["Brackwell Plumbing", "Change request", "now", "2026-11-09T17:00:00.000Z", true],
       ["Dunmore Roofing", "Change request", "soon", "2026-11-13T17:00:00.000Z", false],
       ["Brackwell Plumbing", "Generation failed", "soon", null, false],
@@ -69,15 +69,16 @@ describe("homeActions", () => {
     expect(out.rows.every((r) => r.work.owner === "operator")).toBe(true);
   });
 
-  it("dates an owner notice 48 hours after the action and a take-down 1 business day after receipt", () => {
+  it("dates an owner notice 48 hours after the action and a take-down by the end of the next Eastern business day after receipt", () => {
     const v = view({
       unnotified: { modeled: true, rows: [row({ slug: "a", at: "2026-11-09T12:00:00.000Z" })] },
-      takedownsOverdue: { modeled: true, rows: [row({ slug: "b", at: "2026-11-10T12:00:00.000Z" })] },
+      // Received Monday Nov 9, 7 AM ET: due by the end of Tuesday Nov 10 ET (#250).
+      takedownsOverdue: { modeled: true, rows: [row({ slug: "b", at: "2026-11-09T12:00:00.000Z" })] },
       total: 2,
     });
     const out = homeActions(v, NOW);
     expect(out.rows.find((r) => r.slug === "a")?.work.due).toBe("2026-11-11T12:00:00.000Z");
-    expect(out.rows.find((r) => r.slug === "b")?.work.due).toBe("2026-11-11T12:00:00.000Z");
+    expect(out.rows.find((r) => r.slug === "b")?.work.due).toBe("2026-11-11T04:59:59.999Z");
     expect(out.overdue).toBe(2);
   });
 

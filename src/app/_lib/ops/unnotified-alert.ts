@@ -261,9 +261,10 @@ export function ownerLedgerStatusOf(outcome: OwnerLedgerAlertOutcome): number {
  * overview and /ops/takedowns until Take offline.
  *
  * HOLIDAYS are not counted: `takedownDueAt` skips Saturday and Sunday only,
- * in UTC, so a US holiday is a business day and the weekend runs from
- * Saturday 00:00 UTC (Friday 8 PM ET) to Monday 00:00 UTC. An early alert
- * is the safe direction for an internal one.
+ * counted in Eastern (#250), so a US holiday is a business day. A deadline is
+ * the end of an Eastern business day (11:59:59.999 PM ET, 03:59 or 04:59
+ * UTC), so it falls in the [00:00, 06:00) UTC slot and the 06:00 UTC run
+ * alerts it. An early alert is the safe direction for an internal one.
  */
 export type TakedownOverdueAlertOutcome = UnnotifiedAlertOutcome;
 

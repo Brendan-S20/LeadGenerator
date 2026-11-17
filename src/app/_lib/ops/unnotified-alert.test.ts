@@ -196,9 +196,11 @@ describe("the loader", () => {
 });
 
 describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once per request)", () => {
-  // The cron fires on the 6-hour UTC grid. This run is the Thursday 18:00Z one, 3 minutes late;
-  // its window is the deadlines in [12:00Z, 18:00Z) that Thursday 2026-09-24.
-  const RUN = new Date("2026-09-24T18:03:00.000Z");
+  // The cron fires on the 6-hour UTC grid. A deadline is the end of an Eastern business day (#250),
+  // 11:59:59.999 PM EDT, which is 03:59:59.999Z, so the 06:00Z run alerts it. This run is the
+  // Thursday 06:00Z one, 3 minutes late; its window is the deadlines in [00:00Z, 06:00Z) that
+  // Thursday 2026-09-24, which holds the end of Wednesday Sep 23 ET.
+  const RUN = new Date("2026-09-24T06:03:00.000Z");
   const request = (id: string, slug: string, receivedAt: string, resolvedAt: string | null = null): TakedownRequestRow => ({
     id,
     slug,
@@ -212,15 +214,15 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
     resolution: resolvedAt ? "taken_offline" : null,
   });
   const TAKEDOWNS = [
-    // Due Thursday 16:30Z and 14:00Z: both in this run's window.
-    request("d", "delta-roofing", "2026-09-23T16:30:00.000Z"),
-    request("a", "alpha-roofing", "2026-09-23T14:00:00.000Z"),
-    // Due Friday 08:00Z: still open, not overdue.
-    request("b", "beta-hvac", "2026-09-24T08:00:00.000Z"),
+    // Received Tuesday 12:30 PM and 10 AM ET: due by the end of Wednesday ET, both in this run's window.
+    request("d", "delta-roofing", "2026-09-22T16:30:00.000Z"),
+    request("a", "alpha-roofing", "2026-09-22T14:00:00.000Z"),
+    // Received Wednesday 4 AM ET: due by the end of Thursday ET, still open, not overdue.
+    request("b", "beta-hvac", "2026-09-23T08:00:00.000Z"),
     // Resolved: never alerted.
     request("c", "gamma-paint", "2026-09-21T10:00:00.000Z", "2026-09-22T10:00:00.000Z"),
-    // Due Wednesday 10:00Z: overdue since the Wednesday 12:00Z run, which alerted it; not this run's.
-    request("e", "epsilon-electric", "2026-09-22T10:00:00.000Z"),
+    // Received Monday: due by the end of Tuesday ET, alerted by the Wednesday 06:00Z run; not this run's.
+    request("e", "epsilon-electric", "2026-09-21T10:00:00.000Z"),
   ];
   const at = (iso: string) => ({ now: () => new Date(iso) });
 
@@ -237,8 +239,8 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
       checkedAt: RUN,
       count: 2,
       rows: [
-        { slug: "alpha-roofing", receivedAt: new Date("2026-09-23T14:00:00.000Z"), dueAt: new Date("2026-09-24T14:00:00.000Z") },
-        { slug: "delta-roofing", receivedAt: new Date("2026-09-23T16:30:00.000Z"), dueAt: new Date("2026-09-24T16:30:00.000Z") },
+        { slug: "alpha-roofing", receivedAt: new Date("2026-09-22T14:00:00.000Z"), dueAt: new Date("2026-09-24T03:59:59.999Z") },
+        { slug: "delta-roofing", receivedAt: new Date("2026-09-22T16:30:00.000Z"), dueAt: new Date("2026-09-24T03:59:59.999Z") },
       ],
     });
     expect(JSON.stringify(message)).not.toMatch(/pat@|Pat|please|epsilon/);
@@ -252,25 +254,32 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
       expect(takedownAlertWindow(new Date(iso)), iso).toEqual(window);
     }
     expect(takedownAlertWindow(new Date("2026-09-25T00:00:00.000Z"))).toEqual({ from: window.to, to: new Date("2026-09-25T00:00:00.000Z") });
-    // A deadline on the slot's edge belongs to exactly one window: the later one.
-    const edge = [request("x", "edge", "2026-09-23T18:00:00.000Z")];
-    expect(takedownsToAlert(edge, new Date("2026-09-24T18:03:00.000Z"))).toEqual([]);
-    expect(takedownsToAlert(edge, new Date("2026-09-25T00:03:00.000Z"))).toEqual(edge);
+    // An Eastern end-of-day deadline belongs to exactly one window: the 06:00Z run's, in EDT and in EST.
+    const edt = [request("x", "edt", "2026-09-23T18:00:00.000Z")]; // Wednesday 2 PM EDT, due 2026-09-25T03:59:59.999Z
+    expect(takedownsToAlert(edt, new Date("2026-09-25T00:03:00.000Z"))).toEqual([]);
+    expect(takedownsToAlert(edt, new Date("2026-09-25T06:03:00.000Z"))).toEqual(edt);
+    expect(takedownsToAlert(edt, new Date("2026-09-25T12:03:00.000Z"))).toEqual([]);
+    const est = [request("y", "est", "2026-11-10T20:00:00.000Z")]; // Tuesday 3 PM EST, due 2026-11-12T04:59:59.999Z
+    expect(takedownsToAlert(est, new Date("2026-11-12T00:03:00.000Z"))).toEqual([]);
+    expect(takedownsToAlert(est, new Date("2026-11-12T06:03:00.000Z"))).toEqual(est);
+    expect(takedownsToAlert(est, new Date("2026-11-12T12:03:00.000Z"))).toEqual([]);
   });
 
   it("two consecutive runs send exactly one email for the same overdue request; a request newly overdue by a later run sends another, listing only it", async () => {
     const sameRequest = [TAKEDOWNS[1]!];
-    const first = harness({ readTakedowns: async () => sameRequest, ...at("2026-09-24T18:03:00.000Z") });
+    const first = harness({ readTakedowns: async () => sameRequest, ...at("2026-09-24T06:03:00.000Z") });
     expect(await runTakedownOverdueAlert(first.deps)).toEqual({ status: "sent", count: 1 });
     expect(first.sent).toHaveLength(1);
 
-    const second = harness({ readTakedowns: async () => sameRequest, ...at("2026-09-25T00:01:00.000Z") });
+    const second = harness({ readTakedowns: async () => sameRequest, ...at("2026-09-24T12:01:00.000Z") });
     expect(await runTakedownOverdueAlert(second.deps)).toEqual({ status: "none_late" });
     expect(second.sent).toEqual([]);
     expect(second.logs).toEqual([]);
 
-    // Received Thursday 03:00Z, due Friday 03:00Z: not overdue at the Friday 00:00Z run, overdue and in the window at 06:00Z.
-    const newer = request("f", "zeta-plumbing", "2026-09-24T03:00:00.000Z");
+    // Received Wednesday 11 AM ET, due by the end of Thursday ET (2026-09-25T03:59:59.999Z): overdue and in the window at the Friday 06:00Z run.
+    const newer = request("f", "zeta-plumbing", "2026-09-23T15:00:00.000Z");
+    const before = harness({ readTakedowns: async () => [...sameRequest, newer], ...at("2026-09-25T00:01:00.000Z") });
+    expect(await runTakedownOverdueAlert(before.deps)).toEqual({ status: "none_late" });
     const third = harness({ readTakedowns: async () => [...sameRequest, newer], ...at("2026-09-25T06:02:00.000Z") });
     expect(await runTakedownOverdueAlert(third.deps)).toEqual({ status: "sent", count: 1 });
     const data = third.sent[0]!.data as { rows: readonly { slug: string }[] };
@@ -281,7 +290,7 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
     const rows = [TAKEDOWNS[1]!];
     const failed = harness({
       readTakedowns: async () => rows,
-      ...at("2026-09-24T18:03:00.000Z"),
+      ...at("2026-09-24T06:03:00.000Z"),
       sender: () => ({
         async send() {
           throw Object.assign(new Error("smtp 450"), { name: "EmailError", kind: "upstream" });
@@ -289,7 +298,7 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
       }),
     });
     expect(await runTakedownOverdueAlert(failed.deps)).toEqual({ status: "send_failed", count: 1, error: "EmailError.upstream" });
-    const retry = harness({ readTakedowns: async () => rows, ...at("2026-09-24T18:40:00.000Z") });
+    const retry = harness({ readTakedowns: async () => rows, ...at("2026-09-24T06:40:00.000Z") });
     expect(await runTakedownOverdueAlert(retry.deps)).toEqual({ status: "sent", count: 1 });
     expect(retry.sent).toHaveLength(1);
   });
@@ -335,7 +344,7 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
 
   it("more newly overdue requests than one alert lists: the count says all of them, the list is capped and passes the provider's gate", async () => {
     const total = OPS_ALERT_MAX_ROWS + 5;
-    const many = Array.from({ length: total }, (_, i) => request(`r${i}`, `tenant-${i}`, "2026-09-23T14:00:00.000Z"));
+    const many = Array.from({ length: total }, (_, i) => request(`r${i}`, `tenant-${i}`, "2026-09-22T14:00:00.000Z"));
     const { deps, sent } = harness({ readTakedowns: async () => many, ...at(RUN.toISOString()) });
     expect(await runTakedownOverdueAlert(deps)).toEqual({ status: "sent", count: total });
     const data = sent[0]!.data as { count: number; rows: readonly unknown[] };

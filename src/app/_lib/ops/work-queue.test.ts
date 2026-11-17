@@ -116,7 +116,8 @@ describe("workQueue", () => {
     expect(first?.pin).toBe("takedown");
     expect(first?.business).toBe("Willow Test Roofing");
     expect(first?.status).toBe("Overdue");
-    expect(first?.history.map((h) => h.at)).toEqual(["2026-11-06T15:00:00.000Z", "2026-11-09T15:00:00.000Z"]);
+    // Received Friday Nov 6, 10 AM ET: due by the end of Monday Nov 9 ET (#250).
+    expect(first?.history.map((h) => h.at)).toEqual(["2026-11-06T15:00:00.000Z", "2026-11-10T04:59:59.999Z"]);
     expect(first?.history[0]?.text).toContain("Received from the owner");
     expect(second?.pin).toBe("late_plan");
     expect(second?.task).toBe("Change request");
