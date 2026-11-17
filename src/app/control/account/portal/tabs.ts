@@ -63,6 +63,7 @@ const CODE_TAB: ReadonlyArray<readonly [string, PortalTab]> = [
   ["cancel", "plan"],
   ["checkout_session", "plan"],
   ["call", "help"],
+  ["gallery", "photos"],
 ];
 
 export function tabFor(query: Readonly<Record<string, string | undefined>>): PortalTab {

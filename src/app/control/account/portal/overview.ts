@@ -78,6 +78,8 @@ export interface OverviewInput {
    * null otherwise. The scheduled-cancel line, when set, wins; either wins over the panel's test-mode note.
    */
   readonly planStateLine?: string | null;
+  /** The owner pays or has paid: only then is the export link offered (the export card shows only then). */
+  readonly exportOffered?: boolean;
   readonly cancelScheduledLine?: string | null;
   readonly timeZone: string;
 }
@@ -110,6 +112,25 @@ export function dueLabel(iso: string, timeZone: string): string {
 
 function onPlan(state: SubscriptionRecord["state"]): boolean {
   return state === "active" || state === "past_due";
+}
+
+/**
+ * The account's own state line to show under Plan on Overview. Past due and
+ * canceled only. Paused stays out until #251 settles the pause rule: its
+ * approved line says the site stays up, and an operator pause unpublishes.
+ */
+export function planStateLineFor(displayState: string, line: string | null): string | null {
+  return displayState === "past_due" || displayState === "canceled" ? line : null;
+}
+
+/**
+ * Paid or previously paid: the only owners the export lines ("The site and
+ * the writing are yours. Ask and we export them to you.") speak to, as before
+ * the portal. An unpaid claimed owner is not offered them; widening that is
+ * Brendan's legal call (Product GATE on PR #247).
+ */
+export function exportOfferedFor(subscription: Pick<SubscriptionRecord, "state" | "startedAt">): boolean {
+  return subscription.state === "active" || subscription.state === "past_due" || subscription.state === "canceled" || subscription.startedAt !== null;
 }
 
 export function portalOverview(input: OverviewInput): PortalOverview {
@@ -145,7 +166,7 @@ export function portalOverview(input: OverviewInput): PortalOverview {
   if (change !== null) link("request_change", tabHref("requests", "change-requests-h"));
   link("get_help", tabHref("help"));
   if (onPlan(subscription.state)) link("cancel", tabHref("plan", "cancel"));
-  link("export", tabHref("help", "export"));
+  if (input.exportOffered !== false) link("export", tabHref("help", "export"));
 
   return {
     site: { status: input.ownerSite, label: OWNER_SITE_LABEL[input.ownerSite], note: OWNER_SITE_NOTE[input.ownerSite], href: siteHref },

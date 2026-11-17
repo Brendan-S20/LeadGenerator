@@ -27,6 +27,7 @@ describe("the portal tabs (issue #172)", () => {
     expect(tabFor({ publish: "live" })).toBe("site");
     expect(tabFor({ address: "saved" })).toBe("site");
     expect(tabFor({ call: "booked" })).toBe("help");
+    expect(tabFor({ gallery: "added" })).toBe("photos");
     // An error draws on every tab, so it does not move the owner.
     expect(tabFor({ error: "cancel_failed" })).toBe("overview");
   });

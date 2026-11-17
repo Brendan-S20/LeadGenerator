@@ -33,9 +33,12 @@ async function main(): Promise<void> {
   const { buildCandidate } = await import("@/app/_lib/sites/candidate");
   const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
   const { publishStore } = await import("@/app/_lib/publish/store");
+  const { seedGalleryPhotoRecords } = await import("@/app/_lib/accounts/portal-fixtures");
+  const { photoTablesFor, reviewTablesFor } = await import("@/app/_lib/photos/wiring");
+  const { fakeOwnerBytesStore } = await import("@/lib/providers/storage/owner-memory");
 
   const fixtureDir = join(process.cwd(), "src/lib/pipeline/__fixtures__/cobbanridge-roofing");
-  const facts = BusinessFacts.parse({ ...(JSON.parse(readFileSync(join(fixtureDir, "facts.json"), "utf8")) as object), sample: false });
+  const baseFacts = { ...(JSON.parse(readFileSync(join(fixtureDir, "facts.json"), "utf8")) as object), sample: false };
   const proof = parseFixtureProof(readFileSync(join(fixtureDir, "proof.json"), "utf8"), join(fixtureDir, "proof.json"));
   setProviders({
     models: fakeModelProvider(fixtureDir),
@@ -47,6 +50,8 @@ async function main(): Promise<void> {
   });
 
   for (const f of Object.values(PORTAL_FIXTURES)) {
+    // Each fixture business has its own tenant id, so no two share photo or pair records.
+    const facts = BusinessFacts.parse({ ...baseFacts, tenantId: f.tenantId });
     await saveProspect({ slug: f.slug, facts, proof, vertical: "trades_replacement" });
     const record = await loadProspect(f.slug);
     if (!record) throw new Error(`the ${f.id} fixture did not save`);
@@ -57,16 +62,21 @@ async function main(): Promise<void> {
     await saveSubscription({ ...emptySubscription(f.slug), state: "claimed", ownerEmail: f.email, accountId: f.accountId, claimedAt: new Date().toISOString() });
 
     const publish = publishStore();
-    if (f.id === "clear") {
+    if (f.id === "clear" || f.id === "gallery") {
       const at = new Date();
       await publish.setState(f.slug, { status: "live", publishedAt: at.toISOString() });
-      await publish.logEvent(f.slug, { action: "publish", result: "live", actor: `owner:${f.accountId}`, siteRef: "fixture-portal-clear", rules: [], at });
+      await publish.logEvent(f.slug, { action: "publish", result: "live", actor: `owner:${f.accountId}`, siteRef: f.slug, rules: [], at });
     } else {
       await publish.setState(f.slug, { status: "preview" });
     }
+    if (f.id === "gallery") {
+      // Six approved TEST job photos (synthetic stripes). The bytes store here only measures the masters; the
+      // sign-in route puts the same bytes into the dev process's own in-memory store.
+      await seedGalleryPhotoRecords(f, facts.displayName, { tables: photoTablesFor(), review: reviewTablesFor(), bytes: fakeOwnerBytesStore() });
+    }
     console.log(`seeded the ${f.id} TEST subscriber`);
   }
-  console.log("Next: start next dev with DATA_BACKEND=files and a local PREVIEW_SHARE_SECRET, then open /account/fixture-sign-in?as=pending or ?as=clear.");
+  console.log("Next: start next dev with DATA_BACKEND=files and a local PREVIEW_SHARE_SECRET, then open /account/fixture-sign-in?as=pending, ?as=clear or ?as=gallery (the gallery one also needs NORTHLIGHT_OWNER_BYTES=memory).");
 }
 
 main().catch((err) => {

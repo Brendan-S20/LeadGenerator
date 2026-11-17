@@ -106,7 +106,7 @@ export function portalFixtureBody(kind: FixtureKind, tab: PortalTab, logoSrc?: s
     publicHost: publicAddress,
     reviewNeeded,
   });
-  const ownerSite = ownerSiteStatusOf({ visibility: kind === "clear" ? "customer_live" : "private_draft" }, pagesApprovalOf(publishView));
+  const ownerSite = ownerSiteStatusOf({ visibility: kind === "clear" ? "customer_live" : "private_draft" }, pagesApprovalOf(publishView), subscription.state, subscription.live);
   const overview = portalOverview({
     subscription,
     ownerSite,
@@ -212,7 +212,7 @@ export function portalFixtureOverview(kind: FixtureKind) {
   });
   return portalOverview({
     subscription,
-    ownerSite: ownerSiteStatusOf({ visibility: kind === "clear" ? "customer_live" : "private_draft" }, pagesApprovalOf(publishView)),
+    ownerSite: ownerSiteStatusOf({ visibility: kind === "clear" ? "customer_live" : "private_draft" }, pagesApprovalOf(publishView), subscription.state, subscription.live),
     publicAddress,
     previewLink: `https://${FIXTURE_SLUG[kind]}.${ROOT}/?k=TESTTOKEN`,
     facts: "off",

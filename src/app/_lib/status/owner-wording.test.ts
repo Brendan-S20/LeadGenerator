@@ -22,7 +22,7 @@ describe("ownerSiteStatusOf", () => {
     expect(ownerSiteStatusOf({ visibility: "private_draft" }, null)).toBe("private_preview");
     expect(ownerSiteStatusOf({ visibility: "offline" }, "approved")).toBe("offline");
     for (const [status, label] of Object.entries(OWNER_SITE_LABEL)) {
-      if (!["paid_live", "live_unreviewed", "live_past_due"].includes(status)) expect(label, status).not.toMatch(/^Paid|(?<!Not )\blive\b/i);
+      if (!["paid_live", "live_unreviewed", "live_past_due", "test_live", "test_live_unreviewed"].includes(status)) expect(label, status).not.toMatch(/^Paid|(?<!Not )\blive\b/i);
     }
   });
 
@@ -38,5 +38,18 @@ describe("money words (INV-28)", () => {
     expect(ownerSiteStatusOf({ visibility: "customer_live" }, null, "past_due")).toBe("live_past_due");
     expect(OWNER_SITE_LABEL.live_past_due).not.toMatch(/paid/i);
     expect(OWNER_SITE_NOTE.live_past_due).not.toMatch(/paid/i);
+  });
+});
+
+describe("test plans (Product GATE on PR #247)", () => {
+  it("say Site live (test plan), never Paid", () => {
+    expect(ownerSiteStatusOf({ visibility: "customer_live" }, null, "active", false)).toBe("test_live");
+    expect(ownerSiteStatusOf({ visibility: "customer_live" }, "awaiting_review", "active", false)).toBe("test_live_unreviewed");
+    expect(ownerSiteStatusOf({ visibility: "customer_live" }, null, "active", true)).toBe("paid_live");
+    expect(OWNER_SITE_LABEL.test_live).toBe("Site live (test plan)");
+    for (const k of ["test_live", "test_live_unreviewed"] as const) {
+      expect(OWNER_SITE_LABEL[k]).not.toMatch(/paid/i);
+      expect(OWNER_SITE_NOTE[k]).not.toMatch(/paid/i);
+    }
   });
 });

@@ -61,8 +61,10 @@ describe("Overview, a subscriber with items pending", () => {
 describe("Overview, a subscriber with nothing pending", () => {
   const o = portalFixtureOverview("clear");
 
-  it("says the paid site is live", () => {
-    expect(o.site.label).toBe("Paid site live");
+  it("says the site is live, and on a TEST plan never says Paid", () => {
+    expect(o.site.status).toBe("test_live");
+    expect(o.site.label).toBe("Site live (test plan)");
+    expect(o.site.label).not.toMatch(/paid/i);
   });
 
   it("says nothing needs approval and no request is open", () => {
@@ -117,5 +119,35 @@ describe("Overview under a plan that is not simply active", () => {
     expect(o.planDetail).toBe(ACCOUNT_STATE_COPY.canceled);
     expect(o.links.map((l) => l.key)).toEqual(["get_help", "export"]);
     expect(portalOverview({ ...base, planStateLine: "x", cancelScheduledLine: "Your plan ends Dec 2." }).planDetail).toBe("Your plan ends Dec 2.");
+  });
+});
+
+describe("Product GATE on PR #247", () => {
+  it("leaves paused out of the Overview plan line until #251, and keeps past due and canceled", async () => {
+    const { planStateLineFor } = await import("./overview");
+    const { ACCOUNT_STATE_COPY } = await import("@/app/_lib/accounts/copy");
+    expect(planStateLineFor("paused", ACCOUNT_STATE_COPY.paused)).toBeNull();
+    expect(planStateLineFor("active", "x")).toBeNull();
+    expect(planStateLineFor("past_due", ACCOUNT_STATE_COPY.past_due)).toBe(ACCOUNT_STATE_COPY.past_due);
+    expect(planStateLineFor("canceled", ACCOUNT_STATE_COPY.canceled)).toBe(ACCOUNT_STATE_COPY.canceled);
+  });
+
+  it("offers the export lines only to an owner who pays or has paid", async () => {
+    const { exportOfferedFor } = await import("./overview");
+    expect(exportOfferedFor({ state: "claimed", startedAt: null })).toBe(false);
+    expect(exportOfferedFor({ state: "none", startedAt: null })).toBe(false);
+    expect(exportOfferedFor({ state: "active", startedAt: "2026-11-02T15:00:00.000Z" })).toBe(true);
+    expect(exportOfferedFor({ state: "past_due", startedAt: "2026-11-02T15:00:00.000Z" })).toBe(true);
+    expect(exportOfferedFor({ state: "canceled", startedAt: "2026-11-02T15:00:00.000Z" })).toBe(true);
+  });
+
+  it("drops the Overview export link for an unpaid owner, and Help draws no export card", async () => {
+    const { HelpSection } = await import("./portal-view");
+    const { EXPORT_SITE_NO_DOMAIN } = await import("@/lib/render/html");
+    const help = renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: null, canCancel: false }));
+    expect(help).not.toContain(EXPORT_SITE_NO_DOMAIN);
+    expect(help).not.toContain('id="export"');
+    const paid = renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: EXPORT_SITE_NO_DOMAIN, canCancel: true }));
+    expect(paid).toContain(EXPORT_SITE_NO_DOMAIN);
   });
 });

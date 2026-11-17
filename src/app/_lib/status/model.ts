@@ -372,17 +372,27 @@ export function pagesLabel(pages: PagesApproval | null): string {
  *   paid_live        customer_live on an active plan, pages approved or not read
  *   live_unreviewed  customer_live on an active plan, pages awaiting review (still served)
  *   live_past_due    customer_live on a past-due plan: served, but not paid (INV-28: never "Paid")
+ *   test_live        customer_live on an active TEST plan (`subscriptions.live` false): never "Paid"
+ *   test_live_unreviewed  the same, pages awaiting review
  *   awaiting_review  private_draft, a review is open and not confirmed
  *   private_preview  private_draft otherwise
  *   public_preview   outreach: public with the unreviewed notice, not bought
  *   offline          offline, for any cause
  */
-export type OwnerSiteStatus = "paid_live" | "live_unreviewed" | "live_past_due" | "awaiting_review" | "private_preview" | "public_preview" | "offline";
+export type OwnerSiteStatus =
+  | "paid_live"
+  | "live_unreviewed"
+  | "live_past_due"
+  | "test_live"
+  | "test_live_unreviewed"
+  | "awaiting_review" | "private_preview" | "public_preview" | "offline";
 
 export const OWNER_SITE_LABEL: Readonly<Record<OwnerSiteStatus, string>> = {
   paid_live: "Paid site live",
   live_unreviewed: "Paid site live, awaiting your review",
   live_past_due: "Site live, payment past due",
+  test_live: "Site live (test plan)",
+  test_live_unreviewed: "Site live (test plan), awaiting your review",
   awaiting_review: "Awaiting your review",
   private_preview: "Private preview",
   public_preview: "Preview, not yet yours",
@@ -394,6 +404,8 @@ export const OWNER_SITE_NOTE: Readonly<Record<OwnerSiteStatus, string>> = {
   paid_live: "Your site is public and your plan serves it.",
   live_unreviewed: "Your site is public. Look over the pages so we know they are right.",
   live_past_due: "Your site is public. Update your card on Plan & domain.",
+  test_live: "Your site is public on a test plan.",
+  test_live_unreviewed: "Your site is public on a test plan. Look over the pages so we know they are right.",
   awaiting_review: "Look over your pages. They go public when you confirm them.",
   private_preview: "Only people with your private link can see it.",
   public_preview: "This preview is public with a notice that you have not reviewed it.",
@@ -401,14 +413,22 @@ export const OWNER_SITE_NOTE: Readonly<Record<OwnerSiteStatus, string>> = {
 };
 
 /**
- * `plan` is the subscription state: "Paid" is said only on an active plan
- * (INV-28, sprint hh ruling). A past-due plan is still served, so the site is
- * live, but it is not paid. Omitted, active is assumed for `customer_live`.
+ * `plan` is the subscription state and `live` its own mode flag: "Paid" is
+ * said only on an active plan whose record says live money (INV-28, sprint hh
+ * ruling). A past-due plan is still served, so the site is live, but it is
+ * not paid; a TEST plan's site is live on a test plan. Omitted, an active
+ * live plan is assumed for `customer_live`.
  */
-export function ownerSiteStatusOf(site: Pick<SiteStanding, "visibility">, pages: PagesApproval | null, plan?: SubscriptionState): OwnerSiteStatus {
+export function ownerSiteStatusOf(
+  site: Pick<SiteStanding, "visibility">,
+  pages: PagesApproval | null,
+  plan?: SubscriptionState,
+  live?: boolean | null,
+): OwnerSiteStatus {
   switch (site.visibility) {
     case "customer_live":
       if (plan !== undefined && plan !== "active") return "live_past_due";
+      if (live === false) return pages === "awaiting_review" ? "test_live_unreviewed" : "test_live";
       return pages === "awaiting_review" ? "live_unreviewed" : "paid_live";
     case "private_draft":
       return pages === "awaiting_review" ? "awaiting_review" : "private_preview";

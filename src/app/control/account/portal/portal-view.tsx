@@ -224,10 +224,12 @@ export function SiteCard({ overview }: { overview: PortalOverview }) {
   );
 }
 
-export function PhotosSection({ claimed, inbox = contactInbox() }: { claimed: boolean; inbox?: string | null }) {
+export function PhotosSection({ claimed, inbox = contactInbox(), gallery }: { claimed: boolean; inbox?: string | null; gallery?: ReactNode }) {
   return (
     <section className="portal-photos" aria-labelledby="photos-h">
       <TabHeading id="photos-h">{PHOTOS_HEADING}</TabHeading>
+      {/* Issue #66 and PR #234: Growth and Command build their before and after gallery here, behind its own gates. */}
+      {gallery ?? null}
       <div className="np-card portal-card">
         {claimed ? (
           <>
@@ -262,8 +264,13 @@ export function HelpSection({
 }: {
   /** `exportProfileSentence(...)`: only with manager access, else null. */
   exportProfile: string | null;
-  /** `exportSiteSentence(...)`, the approved ownership sentence for this tenant. */
-  exportSite: string;
+  /**
+   * `exportSiteSentence(...)`, the approved ownership sentence for this
+   * tenant, only for an owner who pays or has paid (`exportOffered`). Null,
+   * no export card: an unpaid claimed owner is not told the site is theirs
+   * (Product GATE on PR #247; widening it is Brendan's legal call).
+   */
+  exportSite: string | null;
   /** An active or past-due plan with no cancel scheduled: the cancel button is on Plan & domain. */
   canCancel: boolean;
   /** The approved scheduled-cancel line, when a cancel is already scheduled: the plan runs to the period end. */
@@ -293,6 +300,7 @@ export function HelpSection({
 
       {extra ?? null}
 
+      {exportSite !== null ? (
       <div className="np-card portal-card" id="export">
         <h3 className="np-h3">{EXPORT_HEADING}</h3>
         {/* INV-26: profile first where both appear, never the profile line alone, separate paragraphs. */}
@@ -309,6 +317,7 @@ export function HelpSection({
           <p className="np-body">{CONTACT_UNAVAILABLE}</p>
         )}
       </div>
+      ) : null}
 
       <div className="np-card portal-card" id="cancel-help">
         <h3 className="np-h3">{CANCEL_HEADING}</h3>
@@ -372,7 +381,7 @@ export const PORTAL_CSS = `
 .portal-q{margin:0;font-size:var(--np-micro);font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--np-accent)}
 .portal-site{margin:0;display:flex;align-items:center;gap:10px;font-size:var(--np-h3);font-weight:800;line-height:1.3}
 .portal-dot{width:10px;height:10px;flex:0 0 auto;border-radius:999px;background:var(--np-ink-muted)}
-.portal-site-paid_live .portal-dot,.portal-site-live_unreviewed .portal-dot{background:var(--np-accent)}
+.portal-site-paid_live .portal-dot,.portal-site-live_unreviewed .portal-dot,.portal-site-test_live .portal-dot,.portal-site-test_live_unreviewed .portal-dot{background:var(--np-accent)}
 .portal-site-live_past_due .portal-dot{background:var(--np-danger)}
 .portal-site-awaiting_review .portal-dot{background:var(--np-accent);box-shadow:0 0 0 3px var(--np-accent-tint)}
 .portal-site-offline .portal-dot{background:var(--np-danger)}
@@ -397,6 +406,15 @@ export const PORTAL_CSS = `
 .portal-links ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
 .portal-page>section{margin:0 0 8px}
 .portal-page .status,.portal-page .publish,.portal-page .facts,.portal-page .change-requests{margin-top:0}
+/* Plan & domain: the plan switch, the domain card and cancel each get room of their own. */
+.portal-page .plan-switch{margin:28px 0 0;padding-top:4px}
+.portal-page .plan-switch h2{margin:0 0 8px}
+.portal-page .plan-switch ul{margin-top:14px;gap:12px}
+.portal-page .plan-switch .np-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;line-height:1.3;text-align:center;text-decoration:none}
+@media (max-width:640px){.portal-page .plan-switch .np-btn{display:flex;width:100%}}
+.portal-page .domain{margin:28px 0 0}
+.portal-page .cancel{margin-top:32px;padding-top:20px;border-top:1px solid var(--np-line)}
+.portal-page .receipts{margin-top:28px}
 @media (max-width:640px){
   .portal-links ul{display:grid;grid-template-columns:1fr 1fr}
   .portal-links .portal-btn{width:100%}

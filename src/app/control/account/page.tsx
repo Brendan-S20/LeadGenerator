@@ -95,8 +95,12 @@ import { ShopConnectSection, shopMessage } from "./shop-connect";
 import { connectStripeAction } from "./shop-actions";
 import { shopEnabled } from "@/app/_lib/shop/flag";
 import { ShopCatalogLink } from "./shop-catalog-link";
+import { ownerGalleryView } from "@/app/_lib/owner-gallery/store";
+import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
+import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
+import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
 import { tabFor, tabHref } from "./portal/tabs";
-import { portalOverview } from "./portal/overview";
+import { exportOfferedFor, planStateLineFor, portalOverview } from "./portal/overview";
 import { ownerSiteOf } from "./portal/site-standing";
 import { HelpSection, OverviewSection, PhotosSection, PortalShell, SiteCard, TabHeading } from "./portal/portal-view";
 import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "./portal/copy";
@@ -213,13 +217,16 @@ export default async function AccountPage({
   const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
-  // Issue #172: the offer banner (#67) and the before and after gallery (#66)
-  // are not drawn in the portal: the public pricing says neither is in a plan
-  // today, and the portal shows only what the plan has now. Nothing of them is read.
+  // Issue #172: the offer banner (#67) is not drawn in the portal: the public
+  // pricing says it is in no plan today, and the portal shows only what the plan
+  // has now. Nothing of it is read. The before and after gallery (#66) is in
+  // Growth and Command since PR #234, so it is read below and drawn on Photos.
   // Issue #66: the pack decides whether the plan cards carry the before and after pair line (null: unknown, line shown).
   const packId = await loadProspectVertical(session.slug)
     .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
+  // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs (its own gates, in `ownerGalleryView`).
+  const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #227: the owner address step, where a state license rule needs a street none is on record for.
   const ownerAddress = ownerAddressView(prospect?.facts, packId ?? (await ownerPackOf(session.slug).catch(() => null)));
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
@@ -299,6 +306,8 @@ export default async function AccountPage({
   const tab = tabFor(q);
   const ownerSite = await ownerSiteOf(session.slug, subscription, publishView).catch(() => "private_preview" as const);
   const reviewNeeded = publishView.kind === "review" && publishView.confirmedAt === null;
+  // Paid or previously paid: the only owners the export lines speak to (Product GATE on PR #247; wider is Brendan's legal call).
+  const paidEver = exportOfferedFor(subscription);
   const overview = portalOverview({
     subscription,
     ownerSite,
@@ -311,7 +320,9 @@ export default async function AccountPage({
     change: changeView,
     cancelScheduled: cancelScheduledLine !== null,
     cancelScheduledLine,
-    planStateLine: model.displayState === "paused" || model.displayState === "past_due" || model.displayState === "canceled" ? statusView.line : null,
+    // Paused stays out until #251 settles the pause rule: its line says the site stays up, which an operator pause does not keep true.
+    planStateLine: planStateLineFor(model.displayState, statusView.line),
+    exportOffered: paidEver,
     timeZone,
   });
   const onPlan = subscription.state === "active" || subscription.state === "past_due";
@@ -462,7 +473,23 @@ export default async function AccountPage({
     body = (
       <>
         {view}
-        <PhotosSection claimed={subscription.state === "claimed" || onPlan} />
+        <PhotosSection
+          claimed={subscription.state === "claimed" || onPlan}
+          gallery={
+            <>
+              <style>{GALLERY_CSS}</style>
+              <OwnerGallerySection
+                view={galleryView}
+                addAction={addPairAction}
+                captionAction={captionPairAction}
+                moveAction={movePairAction}
+                removeAction={removePairAction}
+                message={galleryMessage(q.gallery, q.gallery_why)}
+                draft={galleryDraft(q)}
+              />
+            </>
+          }
+        />
       </>
     );
   } else if (tab === "plan") {
@@ -482,8 +509,8 @@ export default async function AccountPage({
       <>
         {view}
         <HelpSection
-          exportProfile={exportProfileSentence(managerAccess)}
-          exportSite={exportSiteSentence(domain)}
+          exportProfile={paidEver ? exportProfileSentence(managerAccess) : null}
+          exportSite={paidEver ? exportSiteSentence(domain) : null}
           canCancel={onPlan && cancelScheduledLine === null}
           cancelScheduledLine={cancelScheduledLine}
           extra={
