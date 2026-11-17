@@ -1,4 +1,5 @@
 import { overdueLabel, takedownDueAt, takedownUrgency } from "@/app/_lib/takedown/deadline";
+import { etDay } from "@/app/_lib/ops/et-time";
 import type { TakedownRequestRow } from "@/lib/providers/db";
 import { TableRegion } from "../_components/table-region";
 import { PageHead } from "@/app/control/ops/_components/page-head";
@@ -15,7 +16,8 @@ const RELATIONSHIP: Readonly<Record<TakedownRequestRow["relationship"], string>>
   other: "Other",
 };
 
-const day = (iso: string) => iso.slice(0, 10);
+/** The Eastern calendar day (#250): the deadline is counted on Eastern days, so the columns show them. */
+const day = (iso: string) => etDay(Date.parse(iso));
 
 export function OpsTakedownsView({ rows: read, now }: { rows: { rows: TakedownRequestRow[]; unread: boolean }; now: Date }) {
   const { rows, unread } = read;
