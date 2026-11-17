@@ -68,6 +68,13 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
   const sent = notice === "sent";
   switch (outcome) {
     case "paused":
+      // Issue #251: the take-down failed, so the notice (which says the public site is offline) is held.
+      if (notice === "held_unpublish_failed") {
+        return {
+          tone: "warn",
+          text: `Paused ${slug}, but the public site could not be taken down, so the notice is held. It is listed under needs attention; repeat the same pause to retry the take-down and send it.`,
+        };
+      }
       return sent
         ? { tone: "ok", text: `Paused ${slug}. The customer was sent the pause notice.` }
         : { tone: "warn", text: `Paused ${slug}, but the notice did not send. It is listed under needs attention; repeat the same pause to send it.` };

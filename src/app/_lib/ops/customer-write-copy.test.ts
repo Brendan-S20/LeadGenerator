@@ -35,7 +35,7 @@ const PINS = {
   /** Version 2, the one the sign-in email (and so the resend) composes from. Version 1 stays pinned in accounts/notices.test.ts as the record. */
   magic_link: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
   /** Version 2 (issue #251): body.4 says the public site is offline while paused. */
-  subscription_paused_by_operator: "b4ff63afa997013879cc90f9c1d2671c078ff105ff45597f71ba7cc2e5f4c724",
+  subscription_paused_by_operator: "488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e",
   subscription_canceled_by_operator: "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc",
 } as const;
 
@@ -87,7 +87,7 @@ describe("the pause notice is the approved block, byte for byte", () => {
     const block = asBlock(PAUSE_NOTICE_ENTRIES);
     expect(block).not.toMatch(/stays up/);
     expect(PAUSE_NOTICE_ENTRIES.find(([k]) => k === "body.4")?.[1]).toBe(
-      "Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works.",
+      "Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link to the site still works.",
     );
     const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
     expect(doc).toContain("| `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |");
@@ -197,7 +197,7 @@ describe("composing the pause notice", () => {
         "Hi,",
         "We paused Vandenberg Roofing's Growth plan on Sunday, September 27, as you asked.",
         "You won't be charged for the time it's paused.",
-        "Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works.",
+        "Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link to the site still works.",
         "To turn your plan back on, reply to this email. Once it's back on, you're charged on your usual billing date again.",
         "If you have a question, or this looks wrong, reply to this email.",
         "CustomerReady, a product of The North.",

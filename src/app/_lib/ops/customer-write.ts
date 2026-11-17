@@ -34,6 +34,8 @@ import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
 import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
 import { unpublishTenant, type UnpublishCause, type UnpublishOutcome } from "@/app/_lib/publish/publish";
+import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
+import { listSubscriptionSlugs } from "@/app/_lib/billing/store";
 import {
   CANCEL_NOTICE_APPROVED,
   composeCancelNotice,
@@ -149,7 +151,7 @@ export type LifecycleRefusal =
 export type LifecycleOutcome = "paused" | "canceled" | "held" | "notice_sent" | "unchanged" | "signin_sent";
 
 /** The notice part of an audit row: sent, or the reason it was not. */
-export type NoticeOutcome = "sent" | "send_failed" | "held_invoices_not_voided" | "notice_facts_missing";
+export type NoticeOutcome = "sent" | "send_failed" | "held_invoices_not_voided" | "held_unpublish_failed" | "notice_facts_missing";
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
@@ -317,6 +319,28 @@ export async function outstandingNotice(ledger: LifecycleLedger, slug: string): 
   return noticeFactsOf(latest) === null ? null : latest;
 }
 
+/**
+ * Issue #251 (compliance condition 2): a pause made at the provider (the
+ * Stripe Dashboard) takes the site down through the billing webhook, which
+ * sends no email. That leaves the owner's pause notice owed. It cannot be an
+ * `ops_audit` row (the webhook has no operator, and `operator_id` is required),
+ * so it is read from what exists: the tenant is `paused`, its newest unpublish
+ * row is `paused` by `billing`, and no pause notice has gone out since. The
+ * operator's pause from the console then sends the approved notice through
+ * the follow-up path, with the reason and resume choice the operator gives.
+ * Returns when the site came down, or null.
+ */
+export async function billingPauseOwedAt(ledger: LifecycleLedger, slug: string, store: PublishStore = publishStore()): Promise<string | null> {
+  if ((await store.state(slug)).status !== "paused") return null;
+  const down = await store.latestEvent(slug, "unpublish");
+  if (!down || down.result !== "paused" || down.actor !== "billing") return null;
+  const since = await ledger.list({ actions: NOTICE_ACTIONS, target: slug, since: new Date(down.at) });
+  return since.some((r) => r.detail?.kind === "pause" && r.detail?.notice === "sent") ? null : down.at;
+}
+
+/** The notice code a Stripe-side pause's owed notice lists under. */
+export const BILLING_PAUSE_OWED = "owed_stripe_pause";
+
 export interface LifecycleAttention {
   readonly slug: string;
   readonly kind: "pause" | "cancel";
@@ -325,7 +349,10 @@ export interface LifecycleAttention {
 }
 
 /** Every tenant with a lifecycle notice still owed (L5, L6), oldest first. Null when the ledger cannot be read. */
-export async function lifecycleNeedsAttention(ledger: LifecycleLedger | null = lifecycleLedger()): Promise<LifecycleAttention[] | null> {
+export async function lifecycleNeedsAttention(
+  ledger: LifecycleLedger | null = lifecycleLedger(),
+  deps: { readonly slugs?: () => Promise<readonly string[]>; readonly publish?: PublishStore } = {},
+): Promise<LifecycleAttention[] | null> {
   if (ledger === null) return null;
   let rows: readonly LedgerRow[];
   try {
@@ -340,6 +367,24 @@ export async function lifecycleNeedsAttention(ledger: LifecycleLedger | null = l
     const facts = noticeFactsOf(row);
     if (facts === null || row.detail?.notice === "sent") continue;
     out.push({ slug, kind: facts.kind, notice: String(row.detail?.notice ?? "unknown"), at: row.at });
+  }
+  // Issue #251: a Stripe-side pause whose notice is owed (`billingPauseOwedAt`).
+  // A tenant already listed from the ledger keeps that row. A read that fails
+  // is logged and skips that tenant; it never hides the ledger's rows.
+  const listed = new Set(out.map((o) => o.slug));
+  try {
+    const store = deps.publish ?? publishStore();
+    for (const slug of await (deps.slugs ?? (() => listSubscriptionSlugs()))()) {
+      if (listed.has(slug)) continue;
+      try {
+        const at = await billingPauseOwedAt(ledger, slug, store);
+        if (at !== null) out.push({ slug, kind: "pause", notice: BILLING_PAUSE_OWED, at });
+      } catch (err) {
+        console.error(`[ops] stripe pause notice check failed for one tenant: ${thrownKind(err)}`);
+      }
+    }
+  } catch (err) {
+    console.error(`[ops] stripe pause notice check could not list tenants: ${thrownKind(err)}`);
   }
   return out.sort((a, b) => a.at.localeCompare(b.at));
 }
@@ -374,6 +419,8 @@ export interface CustomerWriteDeps {
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
   /** Takes a published site off its public address (ADR-0034). Absent, `unpublishTenant`. */
   readonly unpublish?: (slug: string, cause: UnpublishCause, actor: string) => Promise<UnpublishOutcome>;
+  /** Issue #251: the publish record, read for a Stripe-side pause's owed notice. Absent, `publishStore()`. */
+  readonly publish?: PublishStore;
   /** The business's own zone for the owner's notice (ADR-0033). Absent, notices read Eastern. */
   readonly timeZone?: (slug: string) => Promise<string>;
 }
@@ -492,6 +539,12 @@ interface PreflightOk {
   readonly tierName: string | null;
   readonly replyTo: string | null;
   readonly outstanding: LedgerRow | null;
+  /**
+   * Issue #251: when a Stripe-side pause took the site down (the webhook's
+   * `unpublish / paused / billing` row) and no pause notice has gone out since,
+   * the time it came down. The operator's pause then sends the approved notice.
+   */
+  readonly billingPauseOwed: string | null;
   /** What the provider said about the subscription at preflight. Null for a resend, which reads no billing. */
   readonly inspection: SubscriptionInspection | null;
   /** The business's own zone for the notice's dates (ADR-0033). Absent reads Eastern. */
@@ -577,7 +630,7 @@ export async function lifecyclePreflight(
     const businessName = await deps.businessName(slug);
     if (!businessName) return "notice_facts_missing";
     if ((await resendRetryAfter(ledger, slug, now)) !== null) return "rate_limited";
-    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, inspection: null };
+    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, billingPauseOwed: null, inspection: null };
   }
 
   if (record.state === "none" || record.state === "claimed" || !record.activeSessionId) return "no_subscription";
@@ -643,7 +696,10 @@ export async function lifecyclePreflight(
   if (refused !== null) return refused;
   // A failed read of the zone falls back to Eastern; it never stops a notice.
   const timeZone = deps.timeZone ? await deps.timeZone(slug).catch(() => undefined) : undefined;
-  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, inspection, ...(timeZone ? { timeZone } : {}) };
+  // Issue #251: a Stripe-side pause's notice still owed. A read that fails reads as none: it never blocks an act.
+  const billingPauseOwed =
+    fields.action === "pause" && outstanding === null ? await billingPauseOwedAt(ledger, slug, deps.publish ?? publishStore()).catch(() => null) : null;
+  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, billingPauseOwed, inspection, ...(timeZone ? { timeZone } : {}) };
 }
 
 /**
@@ -942,7 +998,16 @@ export async function applyCustomerWrite(
     // ADR-0034: a paused plan's site leaves its public address. Run on every
     // landed pause, a repeat included, so a write that failed once is retried.
     const down = await (deps.unpublish ?? unpublishTenant)(slug, "paused", `ops:${operatorId}`);
-    if (!result.changed) return followUp(req, slug, pre, deps, audit, "pause");
+    if (!result.changed) return followUp(req, slug, pre, deps, audit, "pause", undefined, { fields, down });
+    // Issue #251 (compliance condition 3): the notice says the public site is
+    // offline. If the take-down failed that is not true, so the notice is held
+    // (the held_invoices_not_voided pattern): the row lists under needs
+    // attention, and the operator's repeat pause retries the take-down and
+    // sends the notice once the site is down.
+    if (down === "failed") {
+      const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, notice: "held_unpublish_failed", unpublish: "failed" });
+      return seeOther(req, withAuditFlag(listPath({ life: "paused", notice: "held_unpublish_failed", slug }), audited));
+    }
     const sent = await sendNotice(facts, pre, slug, deps);
     const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, ...sent, ...unpublishDetail(down) });
     return seeOther(req, withAuditFlag(listPath({ life: "paused", notice: sent.notice, slug }), audited));
@@ -1009,13 +1074,31 @@ async function followUp(
   audit: (action: string, detail: Record<string, unknown>) => Promise<boolean>,
   kind: "pause" | "cancel",
   effectiveAt?: Date,
+  pause?: { readonly fields: Extract<Fields, { action: "pause" }>; readonly down: UnpublishOutcome },
 ): Promise<Response> {
   const held = pre.outstanding ? noticeFactsOf(pre.outstanding) : null;
-  if (held === null || held.kind !== kind) return seeOther(req, listPath({ life: "unchanged", slug }));
-  const facts: NoticeRecordFacts =
-    held.kind === "cancel" && held.timing === "immediately" && effectiveAt ? { ...held, effectiveAt: effectiveAt.toISOString() } : held;
+  let facts: NoticeRecordFacts;
+  let stripePause = false;
+  if (held !== null && held.kind === kind) {
+    facts = held.kind === "cancel" && held.timing === "immediately" && effectiveAt ? { ...held, effectiveAt: effectiveAt.toISOString() } : held;
+  } else if (held === null && kind === "pause" && pause && pre.billingPauseOwed !== null) {
+    // Issue #251: the owed notice of a Stripe-side pause, with the operator's
+    // own reason and resume choice (the provider just confirmed they match).
+    facts = {
+      kind: "pause",
+      reason: pause.fields.reason,
+      resumesAt: pause.fields.resumesAt ? pause.fields.resumesAt.toISOString() : null,
+      confirmedAt: pre.billingPauseOwed,
+      billing: pre.inspection?.test === false ? "live" : "test",
+    };
+    stripePause = true;
+  } else {
+    return seeOther(req, listPath({ life: "unchanged", slug }));
+  }
+  // Issue #251: the pause notice says the public site is offline; while the take-down fails it stays held.
+  if (kind === "pause" && pause?.down === "failed") return seeOther(req, listPath({ life: "paused", notice: "held_unpublish_failed", slug }));
   const sent = await sendNotice(facts, pre, slug, deps);
-  const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.notice, { ...facts, followUp: true, ...sent });
+  const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.notice, { ...facts, followUp: true, ...(stripePause ? { source: "stripe_pause" } : {}), ...sent });
   return seeOther(req, withAuditFlag(listPath({ life: "notice_sent", notice: sent.notice, slug }), audited));
 }
 

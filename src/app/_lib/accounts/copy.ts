@@ -138,7 +138,7 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
   claimed: "Pick a plan below when you're ready.",
   active: "Billed in test mode. Your site is built and paid for.",
   paused:
-    "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link still works.",
+    "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link still works.",
   past_due:
     "Your last payment didn't go through. Update your card and we'll try again. Nothing on your site changes while we retry.",
   canceled: "Your plan is canceled. You won't be charged again.",

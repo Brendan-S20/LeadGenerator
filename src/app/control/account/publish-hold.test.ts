@@ -183,6 +183,6 @@ describe("the owner reads a line, not the form (issue #251)", () => {
       takedown_requested:
         "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works.",
     });
-    expect(HELD_HEADING).toBe("Your site is offline");
+    expect(HELD_HEADING).toBe("Your public site is offline");
   });
 });

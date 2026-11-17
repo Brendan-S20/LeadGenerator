@@ -5872,7 +5872,7 @@ removed once added.
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
 | `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
 | `stock_photo_removed` | 1 | `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef` |
-| `subscription_paused_by_operator` | 2 | `b4ff63afa997013879cc90f9c1d2671c078ff105ff45597f71ba7cc2e5f4c724` |
+| `subscription_paused_by_operator` | 2 | `488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e` |
 
 **The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
 `customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
@@ -6750,7 +6750,7 @@ The return is conditional, and the words say so. The resume brings the site back
 publish step, which accepts the owner's existing review only while it names the same version and
 bytes. If the site changed while paused (a regenerate, a photo, a fact), the step refuses until the
 owner reviews the new version, and the business record shows the refusal to ops. So the lines say
-"offline until your plan turns back on" and "If your site changed while it was paused, it goes back up
+"offline until your plan turns back on" and "If your site changed while it was paused, it can go back up
 after you review it." A site ops took offline during the pause (a hold or a take-down request), or one
 with a take-down request still open, does not come back on resume at all. That is ops' decision. The
 lines promise only that the site is offline at least until the plan turns back on, not a return in
@@ -6763,7 +6763,7 @@ subject = Your CustomerReady plan is paused
 body.1 = Hi,
 body.2 = {reason_line}
 body.3 = You won't be charged for the time it's paused.
-body.4 = Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works.
+body.4 = Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link to the site still works.
 body.5 = {resume_line}
 body.6 = If you have a question, or this looks wrong, reply to this email.
 body.7 = {test_line}
@@ -6775,13 +6775,13 @@ resume_line.resumes_on = Your plan turns back on by itself on {resumes_on}. Afte
 test_line.test = This is a test. No real card was ever charged.
 ```
 
-Pin `b4ff63afa997013879cc90f9c1d2671c078ff105ff45597f71ba7cc2e5f4c724`. Only body.4 differs from
+Pin `488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e`. Only body.4 differs from
 version 1. The email's site fact becomes `offline_while_paused`, the only branch; `stays_up` is
 retired and not representable.
 
 **The account page's paused line** (`ACCOUNT_STATE_COPY.paused`, `src/app/_lib/accounts/copy.ts`)
 becomes: "Your plan is paused. You won't be charged for the time it's paused. Your public site is
-offline until your plan turns back on. If your site changed while it was paused, it goes back up
+offline until your plan turns back on. If your site changed while it was paused, it can go back up
 after you review it. Your private link still works." It replaces "Your plan is paused. You won't be
 charged for the time it's paused, and your site stays up."
 
@@ -6802,8 +6802,8 @@ since "your site stay up" is false then too.
 **The owner's held lines** (`HELD_HEADING` and `HELD_LINES`, `src/app/_lib/publish/copy.ts`, shown on
 /account in place of the review form, and as the answer to a refused Confirm and publish). After a
 resume, the owner's publish refuses while ops holds the site, while it is down at the business's
-request, or while a take-down request is open; only an operator puts it back up. Heading: "Your site
-is offline". Lines:
+request, or while a take-down request is open; only an operator puts it back up. Heading: "Your public
+site is offline". Lines:
 
 - ops hold: "We took your site offline for now, so it can't go public from here. Your private link
   still works. If you have a question, contact us."
@@ -6814,9 +6814,17 @@ is offline". Lines:
 
 None names who asked (the request may not be the owner's), and none says when it comes back.
 
-**This office's review is still owed.** The read in the #251 PR body is the repo's own read against
-this document by the implementing session, not a compliance-officer ruling. This entry stays
-PROPOSED until the compliance officer reviews it and Brendan approves it in writing.
+**When the pause notice goes out** (compliance conditions 2 and 3 of the review at 35d6427). The
+console's pause holds the notice when the take-down fails (`held_unpublish_failed`), because the
+notice says the public site is offline; the repeat pause retries the take-down and sends it once the
+site is down. A pause made in the Stripe Dashboard sends nothing; ops Home lists it as a pause notice
+owed, and the console's pause sends the same approved notice. Ops pauses only from the console
+(`docs/12-go-live.md` section 5, ADR-0034 decision 24).
+
+**This office's review.** The compliance officer reviewed head 35d6427 on the #251 PR (PASS WITH
+CONDITIONS); a review at the final head is owed. The "Compliance read" in the PR body is the
+implementing session's own read, not this office's. This entry stays PROPOSED until Brendan approves
+it in writing.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 

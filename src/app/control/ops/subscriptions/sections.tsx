@@ -54,6 +54,10 @@ const KIND_LABEL: Readonly<Record<LifecycleAttention["kind"], string>> = { pause
 const NOTICE_LABEL: Readonly<Record<string, string>> = {
   send_failed: "the notice did not send",
   held_invoices_not_voided: "notice held: an open invoice was not voided",
+  // Issue #251.
+  held_unpublish_failed: "notice held: the public site could not be taken down",
+  owed_stripe_pause:
+    "paused at Stripe, not from here: the public site came down and the owner was not told. Pause it here with the reason and the same resume choice as at Stripe; that sends the approved notice",
   notice_facts_missing: "the notice could not be composed",
 };
 
@@ -75,7 +79,9 @@ export function LifecycleAttentionView({ items }: { items: readonly LifecycleAtt
         {items.map((item) => (
           <li key={item.slug}>
             <span className="ops-mono">{item.slug}</span>: {KIND_LABEL[item.kind]}, {NOTICE_LABEL[item.notice] ?? item.notice}.{" "}
-            <a href={`/ops/subscriptions/confirm?action=${item.kind}&slug=${item.slug}`}>Repeat the {KIND_LABEL[item.kind]}</a>
+            <a href={`/ops/subscriptions/confirm?action=${item.kind}&slug=${item.slug}`}>
+              {item.notice === "owed_stripe_pause" ? "Pause from here" : `Repeat the ${KIND_LABEL[item.kind]}`}
+            </a>
           </li>
         ))}
       </ul>

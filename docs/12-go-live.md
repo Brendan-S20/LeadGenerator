@@ -378,6 +378,12 @@ Note: the account page reads pause and cancel state from Stripe. Until a Stripe 
 is set in Vercel, an active customer's account page shows no plan status line at all rather than
 guess, because both lines make a money claim.
 
+**Pause only from the ops console, never from the Stripe Dashboard (issue #251).** A pause takes
+the public site offline either way, but only the console's pause sends the owner the approved pause
+notice. A pause made in the Dashboard emails nobody; it shows under ops Home's needs attention as
+"pause notice owed", and pausing it again from the console, with the same resume choice, sends the
+notice.
+
 Billing runs on test keys today. When you are ready to charge:
 
 1. Stripe dashboard, activate the account (business details, bank).

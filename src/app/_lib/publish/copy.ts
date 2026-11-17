@@ -31,7 +31,7 @@ export function publicAddressLine(address: string): string {
  * a publish attempt is refused for it. Proposed on the #251 draft PR, pending
  * legal.
  */
-export const HELD_HEADING = "Your site is offline";
+export const HELD_HEADING = "Your public site is offline";
 export const HELD_LINES = Object.freeze({
   offline_hold: "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us.",
   takedown: "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works.",
