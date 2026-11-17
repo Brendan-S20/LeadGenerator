@@ -805,7 +805,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
         reason,
         pausedAt: confirmedAt,
         resumesAt,
-        site: "stays_up",
+        site: "offline_while_paused",
         subject: copy.subject,
         text: copy.text,
         test,

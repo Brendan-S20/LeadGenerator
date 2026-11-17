@@ -47,13 +47,16 @@ export function isCancelReason(value: unknown): value is CancelReason {
   return typeof value === "string" && (CANCEL_REASONS as readonly string[]).includes(value);
 }
 
-/** `subscription_paused_by_operator`, version 1, in the approved block's order. */
+/**
+ * `subscription_paused_by_operator`, version 2 (issue #251), in the block's order. Version 1's
+ * body.4 said the site stays up; a pause takes the public site down (ADR-0034 decision 9).
+ */
 export const PAUSE_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["subject", "Your CustomerReady plan is paused"],
   ["body.1", "Hi,"],
   ["body.2", "{reason_line}"],
   ["body.3", "You won't be charged for the time it's paused."],
-  ["body.4", "Your site stays up while your plan is paused."],
+  ["body.4", "Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works."],
   ["body.5", "{resume_line}"],
   ["body.6", "If you have a question, or this looks wrong, reply to this email."],
   ["body.7", "{test_line}"],

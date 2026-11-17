@@ -34,17 +34,18 @@ import {
 const PINS = {
   /** Version 2, the one the sign-in email (and so the resend) composes from. Version 1 stays pinned in accounts/notices.test.ts as the record. */
   magic_link: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
-  subscription_paused_by_operator: "24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5",
+  /** Version 2 (issue #251): body.4 says the public site is offline while paused. */
+  subscription_paused_by_operator: "f6ec77c5768131f22d7dc9d2c308c0f6507e5bf3494f2ca9790d8a4e363362a3",
   subscription_canceled_by_operator: "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc",
 } as const;
 
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 const asBlock = (entries: readonly NoticeEntry[]) => entries.map(([key, value]) => `${key} = ${value}`).join("\n");
 
-/** The pinned version per template: every notice here is version 1 except the magic_link the resend sends. */
+/** The pinned version per template: version 1 except the magic_link the resend sends and the pause notice (issue #251). */
 const VERSIONS: Readonly<Record<keyof typeof PINS, number>> = {
   magic_link: 2,
-  subscription_paused_by_operator: 1,
+  subscription_paused_by_operator: 2,
   subscription_canceled_by_operator: 1,
 };
 
@@ -80,6 +81,16 @@ describe("the pause notice is the approved block, byte for byte", () => {
   it("the footer is EMAIL_FOOTER, and the flag stands on these proofs", () => {
     expect(PAUSE_NOTICE_ENTRIES.find(([k]) => k === "body.8")?.[1]).toBe(EMAIL_FOOTER);
     expect(PAUSE_NOTICE_APPROVED).toBe(true);
+  });
+
+  it("issue #251: version 2 no longer says the site stays up, and version 1 stays on the record", () => {
+    const block = asBlock(PAUSE_NOTICE_ENTRIES);
+    expect(block).not.toMatch(/stays up/);
+    expect(PAUSE_NOTICE_ENTRIES.find(([k]) => k === "body.4")?.[1]).toBe(
+      "Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works.",
+    );
+    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    expect(doc).toContain("| `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |");
   });
 
   it("a one-character change breaks both the byte-equality and the pin (the test bites)", () => {
@@ -186,7 +197,7 @@ describe("composing the pause notice", () => {
         "Hi,",
         "We paused Vandenberg Roofing's Growth plan on Sunday, September 27, as you asked.",
         "You won't be charged for the time it's paused.",
-        "Your site stays up while your plan is paused.",
+        "Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works.",
         "To turn your plan back on, reply to this email. Once it's back on, you're charged on your usual billing date again.",
         "If you have a question, or this looks wrong, reply to this email.",
         "CustomerReady, a product of The North.",

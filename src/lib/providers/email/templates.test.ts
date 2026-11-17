@@ -102,7 +102,7 @@ describe("EmailMessage template union", () => {
         reason: "customer_request",
         pausedAt: new Date(),
         resumesAt: null,
-        site: "stays_up",
+        site: "offline_while_paused",
         subject: "S",
         text: "T",
         test: true,

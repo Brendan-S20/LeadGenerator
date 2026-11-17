@@ -522,11 +522,11 @@ export function replyToProblemOf(message: EmailMessage): string | null {
     return `The ${message.template} template needs a reason from the closed cancel list.`;
   }
   // The site line is one of the approved branches, past a cast too (INV-28
-  // ruling 2026-09-27 items 2 and 3): a pause keeps the site up, and a cancel
-  // says up, a dated takedown, or offline, nothing else.
+  // ruling 2026-09-27 items 2 and 3, and issue #251): a pause takes the public
+  // site offline, and a cancel says up, a dated takedown, or offline, nothing else.
   const site = (message.data as { site?: unknown }).site;
-  if (message.template === "subscription_paused_by_operator" && site !== "stays_up") {
-    return `The ${message.template} template's site stays up; no other branch is approved.`;
+  if (message.template === "subscription_paused_by_operator" && site !== "offline_while_paused") {
+    return `The ${message.template} template's site is offline while paused; no other branch is approved.`;
   }
   if (message.template === "subscription_canceled_by_operator" && !isApprovedCancelSite(site)) {
     return `The ${message.template} template needs a site case from the approved branches.`;

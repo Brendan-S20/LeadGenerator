@@ -57,7 +57,7 @@ const paused = (reason: string): EmailMessage =>
       reason,
       pausedAt: new Date(),
       resumesAt: null,
-      site: "stays_up",
+      site: "offline_while_paused",
       subject: "Your CustomerReady plan is paused",
       text: "Hi,",
       test: true,

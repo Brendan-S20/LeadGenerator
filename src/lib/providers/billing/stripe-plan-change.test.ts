@@ -191,8 +191,25 @@ describe("webhook: customer.subscription.updated (issue #62)", () => {
     const outcome = await billing.receiveWebhook(signedEvent("customer.subscription.updated", subscription({}, PRICES.command)));
     expect(outcome.outcome).toBe("delivered");
     expect(delivered).toEqual([
-      { type: "subscription.updated", sessionId: SESSION, tenantSlug: SLUG, tier: "command", occurredAt: new Date(CREATED * 1000), test: true, providerEventId: "evt_test_plan1" },
+      { type: "subscription.updated", sessionId: SESSION, tenantSlug: SLUG, tier: "command", occurredAt: new Date(CREATED * 1000), test: true, providerEventId: "evt_test_plan1", paused: false },
     ]);
+  });
+
+  it("issue #251: carries whether collection is paused, from pause_collection, and says nothing when the field is absent", async () => {
+    const paused = stripe();
+    await paused.billing.receiveWebhook(signedEvent("customer.subscription.updated", subscription({ pause_collection: { behavior: "void", resumes_at: null } }, PRICES.growth)));
+    expect(paused.delivered[0]).toMatchObject({ type: "subscription.updated", tier: "growth", paused: true });
+
+    const running = stripe();
+    await running.billing.receiveWebhook(signedEvent("customer.subscription.updated", subscription({ pause_collection: null }, PRICES.growth)));
+    expect(running.delivered[0]).toMatchObject({ type: "subscription.updated", paused: false });
+
+    const silent = stripe();
+    const body = subscription({}, PRICES.growth) as Record<string, unknown>;
+    delete body.pause_collection;
+    await silent.billing.receiveWebhook(signedEvent("customer.subscription.updated", body));
+    expect(silent.delivered[0]).toBeDefined();
+    expect(silent.delivered[0]).not.toHaveProperty("paused");
   });
 
   it("the price wins over the checkout's stale metadata tier", async () => {

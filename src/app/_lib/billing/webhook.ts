@@ -1,7 +1,8 @@
 import type { BillingEvent, InvoicePaidEvent } from "@/lib/providers/billing";
 import { tierById } from "@/lib/providers/billing";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
-import { unpublishTenant } from "@/app/_lib/publish/publish";
+import { publishSite, unpublishTenant, type PublishOutcome } from "@/app/_lib/publish/publish";
+import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { disconnectOnCancel } from "@/app/_lib/gbp/cancel";
 import { assertTransition, IllegalTransitionError } from "./state";
 import {
@@ -102,6 +103,35 @@ function lastTierAppliedAt(record: SubscriptionRecord): number {
   return last;
 }
 
+/**
+ * Issue #251: the time of the last `subscription.updated` whose pause state
+ * was acted on, kept in the processed-key ledger as `pause_state_at:<ISO>` the
+ * same way as the tier, so no column or migration is needed. Stripe does not
+ * deliver in order: an update older than this moves no site, so a late pause
+ * cannot take down a site a newer resume already brought back.
+ */
+const PAUSE_STATE_AT = "pause_state_at:";
+
+function lastPauseStateAt(record: SubscriptionRecord): number {
+  let last = 0;
+  for (const key of record.processedEventKeys) {
+    if (!key.startsWith(PAUSE_STATE_AT)) continue;
+    const at = Date.parse(key.slice(PAUSE_STATE_AT.length));
+    if (Number.isFinite(at) && at > last) last = at;
+  }
+  return last;
+}
+
+/** What the handler may do to the published site. Each is defaulted; tests pass their own. */
+export interface BillingPublishDeps {
+  readonly unpublish?: typeof unpublishTenant;
+  readonly disconnectGbp?: typeof disconnectOnCancel;
+  /** Issue #251: the one publish step, for a resume. Absent, `publishSite`. */
+  readonly republish?: (slug: string, actor: string) => Promise<PublishOutcome>;
+  /** Issue #251: read to decide whether a resume has a site to bring back. Absent, `publishStore()`. */
+  readonly store?: PublishStore;
+}
+
 /** True while the record holds a plan that another subscription's events must not move. */
 function protectsPlan(record: SubscriptionRecord): boolean {
   return record.state === "active" || record.state === "past_due";
@@ -135,7 +165,7 @@ function providerEventKey(event: BillingEvent): string | null {
 export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
-  publish: { readonly unpublish?: typeof unpublishTenant; readonly disconnectGbp?: typeof disconnectOnCancel } = {},
+  publish: BillingPublishDeps = {},
 ): Promise<HandleBillingEventResult> {
   // SG1: no billing event moves a made-up sample, before its record is read.
   refuseSampleTenant(event.tenantSlug, "billing");
@@ -151,6 +181,10 @@ export async function handleBillingEvent(
   if (protectsPlan(record) && event.sessionId !== record.activeSessionId) {
     throw new ForeignSubscriptionEventError(event.type === "checkout.completed" ? "duplicate_checkout" : "foreign_subscription_event", record.activeSessionId, event.sessionId);
   }
+
+  // Issue #251: whether this update says where a paused plan's site stands.
+  // Only a running plan's own update, never one older than the last applied.
+  let pauseState: boolean | null = null;
 
   switch (event.type) {
     case "checkout.completed": {
@@ -190,6 +224,10 @@ export async function handleBillingEvent(
         record.tier = event.tier;
         record.processedEventKeys.push(`${TIER_APPLIED_AT}${event.occurredAt.toISOString()}`);
       }
+      if (typeof event.paused === "boolean" && protectsPlan(record) && event.occurredAt.getTime() >= lastPauseStateAt(record)) {
+        pauseState = event.paused;
+        record.processedEventKeys.push(`${PAUSE_STATE_AT}${event.occurredAt.toISOString()}`);
+      }
       break;
     }
     case "payment.failed": {
@@ -223,7 +261,54 @@ export async function handleBillingEvent(
     // like the unpublish; the outcome is logged for ops.
     await (publish.disconnectGbp ?? disconnectOnCancel)(event.tenantSlug);
   }
+  if (pauseState !== null) await applyPauseToSite(event.tenantSlug, pauseState, publish);
   return { applied: true, record };
+}
+
+/**
+ * Issue #251, ADR-0034 decision 9: one rule for both pause paths. A paused
+ * plan's site leaves its public address, the way the operator pause does
+ * (`customer-write.ts`), and the private link keeps working. A resume brings
+ * it back through the one publish step, `publishSite`, which reads the
+ * provider's pause again and accepts the owner's existing review only while
+ * it names these exact bytes: no new review unless the content changed.
+ *
+ * Runs after the record is saved, and never throws (ADR-0024's posture):
+ *   paused   `unpublishTenant(slug, "paused", "billing")`. A site that is not
+ *            live answers `not_live` and nothing is written, so a repeat, or
+ *            Stripe's echo of an operator pause, changes nothing.
+ *   resumed  only a site a pause took down: the tenant is `paused` and its
+ *            last unpublish row says `paused`. A site ops took offline
+ *            (`operator_hold`, `owner_takedown_request`) stays down, and a
+ *            site that is live, or never was, is left alone, so a repeat
+ *            publishes nothing twice. A refusal (QA, a stale review, the
+ *            launch hold, a pause the provider still holds) writes its
+ *            `refused` row with the code inside `publishSite`, which the ops
+ *            business record shows, and the site stays down. No other path
+ *            puts it up.
+ */
+async function applyPauseToSite(slug: string, paused: boolean, publish: BillingPublishDeps): Promise<void> {
+  if (paused) {
+    await (publish.unpublish ?? unpublishTenant)(slug, "paused", "billing");
+    return;
+  }
+  try {
+    const store = publish.store ?? publishStore();
+    const state = await store.state(slug);
+    if (state.status !== "paused") return;
+    const last = await store.latestEvent(slug, "unpublish");
+    if (last?.result !== "paused") return;
+  } catch (err) {
+    // A read that fails cannot tell what took the site down, so nothing is put up.
+    console.error(JSON.stringify({ event: "billing.resume_republish_unread", slug, error: err instanceof Error ? err.name : "unknown" }));
+    return;
+  }
+  try {
+    await (publish.republish ?? ((s: string, actor: string) => publishSite(s, actor)))(slug, "billing");
+  } catch (err) {
+    // `publishSite` answers refusals and never throws; this guards a step that did anyway.
+    console.error(JSON.stringify({ event: "billing.resume_republish_failed", slug, error: err instanceof Error ? err.name : "unknown" }));
+  }
 }
 
 function applyCheckoutCompleted(

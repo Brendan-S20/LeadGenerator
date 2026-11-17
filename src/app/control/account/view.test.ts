@@ -138,7 +138,7 @@ describe("the account page for an active test plan (unchanged)", () => {
 
   it("paused: the approved paused line, no active line, no renewal date, and the customer's own cancel still offered", () => {
     const html = render(record(false), inspection({ paused: true, nextChargeAt: null }));
-    expect(html).toContain("Your plan is paused. You won't be charged for the time it's paused, and your site stays up.");
+    expect(html).toContain("Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.");
     expect(html).not.toContain(ACCOUNT_STATE_COPY.active);
     expect(html).not.toContain("Next renewal");
     expect(html).toContain("Cancel subscription");

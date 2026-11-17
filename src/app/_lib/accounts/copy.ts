@@ -125,6 +125,9 @@ export const SEND_LINK_BUTTON = "Send My Link";
  * naming stopped work returns only when that work exists, reviewed first.
  * `paused` is not a subscription state: it is an active plan whose collection
  * is paused (behavior void, ADR-0025), shown in place of the active line.
+ * Issue #251: a paused plan's site leaves its public address (ADR-0034
+ * decision 9, both pause paths), so the line no longer says the site stays
+ * up. Proposed on the #251 draft PR, pending legal.
  *
  * The canceled state's old second line (the "you keep" sweep) is withdrawn
  * with no replacement (INV-26 ruling 2026-09-27). The canceled page renders
@@ -134,7 +137,8 @@ export const SEND_LINK_BUTTON = "Send My Link";
 export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_due" | "canceled", string> = {
   claimed: "Pick a plan below when you're ready.",
   active: "Billed in test mode. Your site is built and paid for.",
-  paused: "Your plan is paused. You won't be charged for the time it's paused, and your site stays up.",
+  paused:
+    "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.",
   past_due:
     "Your last payment didn't go through. Update your card and we'll try again. Nothing on your site changes while we retry.",
   canceled: "Your plan is canceled. You won't be charged again.",

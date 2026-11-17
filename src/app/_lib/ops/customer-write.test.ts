@@ -455,13 +455,14 @@ describe("L4: pause preconditions; the site keeps serving", () => {
     expect(location(res)).toContain("life=paused");
   });
 
-  it("the pause notice says the site stays up, with the approved reason line and resume line", async () => {
+  it("the pause notice says the public site is offline while paused (issue #251), with the approved reason line and resume line", async () => {
     await applyCustomerWrite(req(pause({ reason: "billing_question", resume: "resumes_on", resumeOn: "2026-10-15" })), gate, deps());
     const [message] = sent;
     expect(message?.template).toBe("subscription_paused_by_operator");
     const data = (message as Extract<EmailMessage, { template: "subscription_paused_by_operator" }>).data;
-    expect(data.site).toBe("stays_up");
-    expect(data.text).toContain("Your site stays up while your plan is paused.");
+    expect(data.site).toBe("offline_while_paused");
+    expect(data.text).toContain("Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works.");
+    expect(data.text).not.toMatch(/stays up/);
     expect(data.text).toContain("while we look into a question about your bill.");
     expect(data.text).toContain("Your plan turns back on by itself on Thursday, October 15.");
     expect(data.text).toContain("This is a test. No real card was ever charged.");

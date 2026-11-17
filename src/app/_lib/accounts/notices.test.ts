@@ -296,7 +296,11 @@ describe("INV-26 ruling 2026-09-27: the export sentence on a tenant's own surfac
 describe("the account page lines (INV-28 ruling 2026-09-27)", () => {
   it("canceled and paused are the ruling's words", () => {
     expect(copy.ACCOUNT_STATE_COPY.canceled).toBe("Your plan is canceled. You won't be charged again.");
-    expect(copy.ACCOUNT_STATE_COPY.paused).toBe("Your plan is paused. You won't be charged for the time it's paused, and your site stays up.");
+    // Issue #251: the paused line says the public site is offline, not that it stays up.
+    expect(copy.ACCOUNT_STATE_COPY.paused).toBe(
+      "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.",
+    );
+    expect(copy.ACCOUNT_STATE_COPY.paused).not.toMatch(/stays up/);
   });
 
   it("the retired exports are gone from the copy module", () => {
