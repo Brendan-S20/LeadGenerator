@@ -1,4 +1,5 @@
 import { takedownDueAt } from "@/app/_lib/takedown/deadline";
+import { etDueWords } from "./et-time";
 import { WORK_OWNER_LABEL, WORK_PRIORITY_LABEL, type WorkItem, type WorkOwner, type WorkPriority } from "@/app/_lib/status/model";
 import type { AttentionGroup, AttentionRow, NeedsAttentionView } from "./dashboard";
 
@@ -144,17 +145,13 @@ function capitalize(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** "Today 14:00", "Tue Nov 3", "no due date"; "late" is drawn by the row, not said here. */
+/**
+ * "Today, 9:30 PM ET", "Nov 13, 9:30 PM ET", "No due date"; "late" is drawn by
+ * the row, not said here. The day word is decided in Eastern (#248), the same
+ * helper the Work queue uses; the overdue test stays an instant comparison.
+ */
 export function dueWords(due: string | null, now: Date): string {
-  if (due === null) return "No due date";
-  const t = Date.parse(due);
-  if (!Number.isFinite(t)) return due;
-  const d = new Date(t);
-  const sameDay = d.toISOString().slice(0, 10) === now.toISOString().slice(0, 10);
-  const hm = d.toISOString().slice(11, 16);
-  if (sameDay) return `Today ${hm} UTC`;
-  const day = d.toISOString().slice(0, 10);
-  return `${day} ${hm} UTC`;
+  return etDueWords(due, now);
 }
 
 export function ownerWords(owner: WorkOwner): string {

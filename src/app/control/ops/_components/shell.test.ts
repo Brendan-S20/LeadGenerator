@@ -84,7 +84,8 @@ describe("Home", () => {
     expect(rows[1]).toContain("Take-down request");
     expect(rows[1]).toContain("Priority </span>");
     expect(rows[1]).toContain(">Now</span>");
-    expect(rows[1]).toContain("Due </span>2026-11-09 14:00 UTC, late");
+    expect(rows[1]).toContain("Due </span>Nov 9, 9:00 AM ET, late");
+    expect(html).not.toContain("UTC");
     expect(rows[1]).toContain("Owner </span>Operator");
     expect(rows[1]).toContain('<a class="ops-btn ops-btn-s ops-btn-primary" href="/ops/prospects/harrowgate-pest">Open the business</a>');
     expect(rows[2]).toContain("Dunmore Roofing");

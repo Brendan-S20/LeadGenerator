@@ -35,4 +35,13 @@ describe("the take-down deadline", () => {
     expect(overdueLabel(row("2026-11-16T09:00:00.000Z"), now)).toBe("1 business day late");
     expect(overdueLabel(row("2026-11-17T09:00:00.000Z"), new Date("2026-11-18T09:00:01.000Z"))).toBe("1 business day late");
   });
+
+  // #248: the rule counts weekdays in UTC, so near UTC midnight it differs from an Eastern count.
+  // This pins what the comment in deadline.ts says; the rule itself is unchanged.
+  it("counts weekdays in UTC: Thursday and Friday evening ET requests are both due Sunday evening ET", () => {
+    // Thursday Nov 12, 8 PM ET (EST) is Friday 01:00 UTC: due Monday 01:00 UTC, Sunday 8 PM ET.
+    expect(takedownDueAt(new Date("2026-11-13T01:00:00.000Z")).toISOString()).toBe("2026-11-16T01:00:00.000Z");
+    // Friday Nov 13, 8 PM ET is Saturday 01:00 UTC: also due Monday 01:00 UTC.
+    expect(takedownDueAt(new Date("2026-11-14T01:00:00.000Z")).toISOString()).toBe("2026-11-16T01:00:00.000Z");
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AttentionGroup, AttentionRow, NeedsAttentionView } from "./dashboard";
+import { etDay } from "./et-time";
 import { ACTION_RULES, dueWords, homeActions } from "./home-actions";
 import { pipelineOf, pipelineTiles } from "./pipeline";
 
@@ -89,8 +90,53 @@ describe("homeActions", () => {
 
   it("says a due time in words", () => {
     expect(dueWords(null, NOW)).toBe("No due date");
-    expect(dueWords("2026-11-11T17:30:00.000Z", NOW)).toBe("Today 17:30 UTC");
-    expect(dueWords("2026-11-13T09:00:00.000Z", NOW)).toBe("2026-11-13 09:00 UTC");
+    expect(dueWords("2026-11-11T17:30:00.000Z", NOW)).toBe("Today, 12:30 PM ET");
+    expect(dueWords("2026-11-13T09:00:00.000Z", NOW)).toBe("Nov 13, 4:00 AM ET");
+    expect(dueWords("not a time", NOW)).toBe("not a time");
+  });
+
+  // #248: 02:30 UTC on Nov 14 is 9:30 PM ET on Nov 13 (EST, UTC-5). The day word is
+  // decided in Eastern; whether the row is late is still an instant comparison.
+  describe("across UTC midnight", () => {
+    const DUE = "2026-11-14T02:30:00.000Z";
+    // A plan notice is due when its write landed, so the row's due time is DUE itself.
+    const notice = (): NeedsAttentionView => view({ lifecycle: { modeled: true, rows: [row({ slug: "harrowgate-pest", at: DUE })] } });
+
+    it("falls on Nov 13 in ET, not Nov 14 as in UTC", () => {
+      expect(etDay(Date.parse(DUE))).toBe("2026-11-13");
+      expect(new Date(DUE).toISOString().slice(0, 10)).toBe("2026-11-14");
+    });
+
+    it("is Today in the evening of Nov 13 ET, even though UTC has moved to Nov 14", () => {
+      // 6 PM ET on Nov 13 is 23:00 UTC: the same ET day as the due time.
+      const now = new Date("2026-11-13T23:00:00.000Z");
+      expect(dueWords(DUE, now)).toBe("Today, 9:30 PM ET");
+      // Due in 3.5 hours: not late.
+      const out = homeActions(notice(), now);
+      expect(out.rows[0]?.work.due).toBe(DUE);
+      expect(out.rows[0]?.overdue).toBe(false);
+      expect(out.overdue).toBe(0);
+    });
+
+    it("is a dated label once the ET day has moved on, though the UTC day has not", () => {
+      // 1 AM ET on Nov 14 is 06:00 UTC on Nov 14: the UTC day of the due time, a new ET day.
+      const now = new Date("2026-11-14T06:00:00.000Z");
+      expect(dueWords(DUE, now)).toBe("Nov 13, 9:30 PM ET");
+      // Past the due instant: late, as before.
+      const out = homeActions(notice(), now);
+      expect(out.rows[0]?.overdue).toBe(true);
+      expect(out.rows[0]?.work.priority).toBe("now");
+      expect(out.overdue).toBe(1);
+    });
+
+    it("is late one second past the instant and not late one second before, whatever the day word", () => {
+      const before = new Date(Date.parse(DUE) - 1000);
+      const after = new Date(Date.parse(DUE) + 1000);
+      expect(homeActions(notice(), before).rows[0]?.overdue).toBe(false);
+      expect(homeActions(notice(), after).rows[0]?.overdue).toBe(true);
+      expect(dueWords(DUE, before)).toBe("Today, 9:30 PM ET");
+      expect(dueWords(DUE, after)).toBe("Today, 9:30 PM ET");
+    });
   });
 });
 

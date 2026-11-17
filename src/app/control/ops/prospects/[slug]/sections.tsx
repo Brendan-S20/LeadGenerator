@@ -4,6 +4,7 @@ import type { PreviewLink, ProspectRow } from "@/app/_lib/ops/prospects";
 import { failureCauseLabel } from "@/app/_lib/sites/failure-cause";
 import type { TenantExtras } from "@/app/_lib/ops/tenant-detail";
 import { opsSiteMediaHref } from "@/app/_lib/ops/site-view";
+import { etStamp } from "@/app/_lib/ops/et-time";
 import { currentOpsSourceLabels } from "@/app/_lib/ops/source";
 import { SourceText } from "@/app/_lib/ops/source-text";
 import { TableRegion } from "../../_components/table-region";
@@ -587,6 +588,7 @@ function day(iso: string): string {
   return iso.slice(0, 10);
 }
 
+/** An instant in Eastern, the operator console's zone (#248): "Nov 16, 9:00 AM ET". */
 function stamp(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
+  return etStamp(iso);
 }
