@@ -88,7 +88,7 @@ const { ACCOUNT_STATE_COPY, CLAIMED_FACTS_LINES, PACK_HELD_LINE, PACK_HELD_TITLE
 const copy = await import("@/app/_lib/accounts/fact-confirm-copy");
 
 async function page(): Promise<string> {
-  const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) }));
+  const html = renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({ tab: "plan" }) }));
   return html.replace(/&#x27;/g, "'");
 }
 

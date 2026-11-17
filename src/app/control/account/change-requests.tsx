@@ -13,6 +13,22 @@ const PERIOD_LABEL: Readonly<Record<OwnerChangeRequestView["allowance"]["period"
   month: "month",
 };
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/**
+ * Issue #172: the period in words. The allowance's label is a key
+ * ("2026-11", "2026 Q4"); an owner reads "November 2026" and "Q4 2026".
+ */
+export function periodWords(label: string): string {
+  const month = /^(\d{4})-(\d{2})$/.exec(label);
+  if (month) {
+    const name = MONTHS[Number(month[2]) - 1];
+    return name ? `${name} ${month[1]}` : label;
+  }
+  const quarter = /^(\d{4}) Q([1-4])$/.exec(label);
+  return quarter ? `Q${quarter[2]} ${quarter[1]}` : label;
+}
+
 const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 type Action = (formData: FormData) => Promise<void>;
@@ -44,7 +60,7 @@ export function ChangeRequestsSection({
 
       <p className="np-body change-promise">
         We make each change within {view.allowance.turnaroundBusinessDays} business days of your request, not counting
-        weekends. {left} left in {view.periodLabel}.
+        weekends. {left} left in {periodWords(view.periodLabel)}.
       </p>
       {message ? (
         <p className="np-error" role="alert">
