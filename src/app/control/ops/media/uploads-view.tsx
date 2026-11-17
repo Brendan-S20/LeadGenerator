@@ -359,7 +359,7 @@ function HoldControl({ photo, write, held }: { photo: OwnerUploadOpsRow; write: 
       <input type="hidden" name="slug" value={photo.slug} />
       <input type="hidden" name="mediaId" value={photo.mediaId} />
       <input type="hidden" name="csrf" value={write.csrf} />
-      <label htmlFor={`hold-reason-${photo.mediaId}`}>Reason for the hold (who asked, and how)</label>
+      <label htmlFor={`hold-reason-${photo.mediaId}`}>Reason (no names or email addresses)</label>
       <input
         id={`hold-reason-${photo.mediaId}`}
         name="reason"

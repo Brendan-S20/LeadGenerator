@@ -280,7 +280,7 @@ function TaskAction({ task, write, csrf }: { task: WorkTask; write: boolean; csr
         {td.scope === "photo" && td.holdOpen && td.mediaId ? (
           <TakedownForm verb="photo_restore" slug={td.slug} requestId={td.requestId} mediaId={td.mediaId} csrf={csrf} label="Restore" />
         ) : null}
-        <TakedownForm verb="takedown_decline" slug={td.slug} requestId={td.requestId} csrf={csrf} label="Decline" />
+        {td.requestId ? <TakedownForm verb="takedown_decline" slug={td.slug} requestId={td.requestId} csrf={csrf} label="Decline" /> : null}
       </>
     );
   }
@@ -326,7 +326,7 @@ function TakedownForm({ verb, slug, requestId, mediaId, csrf, label }: { verb: s
     <form action="/ops/publishing/act" method="post">
       <input type="hidden" name="action" value={verb} />
       <input type="hidden" name="slug" value={slug} />
-      <input type="hidden" name="requestId" value={requestId} />
+      {requestId ? <input type="hidden" name="requestId" value={requestId} /> : null}
       {mediaId ? <input type="hidden" name="mediaId" value={mediaId} /> : null}
       <input type="hidden" name="csrf" value={csrf} />
       <button type="submit">{label}</button>

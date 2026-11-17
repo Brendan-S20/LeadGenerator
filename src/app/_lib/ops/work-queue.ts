@@ -271,6 +271,37 @@ function takedownTask(r: TakedownRequestRow, now: Date, names: ReadonlyMap<strin
   };
 }
 
+/** Issue #257, compliance condition C1: an open manual hold, due 1 business day after it was placed, with Restore and Remove for good. */
+function manualHoldTask(h: SitePhotoHoldRow, now: Date, names: ReadonlyMap<string, string>, kinds: ReadonlyMap<string, MediaKind>): WorkTask {
+  const due = takedownDueAt(new Date(h.heldAt)).toISOString();
+  const overdue = takedownUrgency({ receivedAt: h.heldAt, resolvedAt: null }, now) === "overdue";
+  return {
+    key: `hold-${h.id}`,
+    source: "takedown",
+    business: nameOf(h.slug, h.slug, names),
+    slug: h.slug,
+    task: "Photo held by ops (photo held)",
+    detail: `Held by ${h.heldBy}. The reason is in the ops audit row.`,
+    priority: "now",
+    due,
+    owner: "operator",
+    status: overdue ? "Overdue" : "Open",
+    done: false,
+    overdue,
+    pin: "takedown",
+    history: [
+      { at: h.heldAt, text: "Photo held by ops: the placeholder shows on the site." },
+      { at: due, text: "Due: remove it for good or restore it within 1 business day." },
+    ],
+    href: null,
+    actionLabel: "Open business",
+    cli: "Remove for good or Restore",
+    changeRequest: null,
+    takedown: { slug: h.slug, requestId: "", scope: "photo", mediaId: h.mediaId, holdOpen: true, removeHref: removeHrefOf(h.slug, h.mediaId, kinds) },
+    thumb: `/ops/prospects/${h.slug}/site-media/${h.mediaId}/640.webp`,
+  };
+}
+
 function editText(edit: FactEditRow): string {
   return `Fact edit by ${edit.operatorName}: ${edit.fields.map((f) => FIELD_LABELS[f as FactEditField] ?? f).join(", ")}.`;
 }
@@ -490,6 +521,8 @@ export function workQueue(input: WorkQueueInput): WorkQueueView {
 
   if (input.takedowns === null) problems.push("The take-down queue could not be read, so take-down requests cannot be listed.");
   else tasks.push(...input.takedowns.map((r) => takedownTask(r, now, names, input.holds ?? [], input.mediaKinds ?? new Map())));
+  // Compliance condition C1 (#257): a manual hold (ops held it, no request) is a task of its own, with the same deadline.
+  if (input.takedowns !== null) tasks.push(...(input.holds ?? []).filter((h) => h.requestId === null && h.releasedAt === null).map((h) => manualHoldTask(h, now, names, input.mediaKinds ?? new Map())));
   if (input.holds === null) problems.push("The photo holds could not be read (0067 not applied, or a read failed), so hold state is not shown.");
 
   if (input.openChangeRequests === null) problems.push("The open change requests could not be read.");

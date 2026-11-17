@@ -325,6 +325,30 @@ describe("ops: Restore, Decline, Remove for good, Hold this photo", () => {
     expect(done.history.at(-1)?.text).toBe("Closed: the photo was removed.");
   });
 
+  it("a manual hold is a pinned Work queue task with Restore and Remove for good, and goes overdue on Home past 1 business day", async () => {
+    await memorySitePhotoHolds().hold(SLUG, { mediaId: M1, requestId: null, heldBy: "operator:test", at: new Date("2026-11-13T15:00:00.000Z") });
+    const holds = await memorySitePhotoHolds().listForOps();
+    const view = workQueue({
+      now: AT,
+      takedowns: [],
+      openChangeRequests: [],
+      doneChangeRequests: [],
+      needsAttention: { groups: {} } as never,
+      names: new Map(),
+      stages: new Map(),
+      holds,
+      mediaKinds: new Map([[M1, { kind: "owner" as const }]]),
+    });
+    const task = view.tasks.find((t) => t.key === `hold-${holds[0]!.id}`)!;
+    expect(task).toMatchObject({ pin: "takedown", done: false, overdue: true });
+    expect(task.takedown).toMatchObject({ requestId: "", mediaId: M1, holdOpen: true, removeHref: `/ops/uploads/confirm?action=withdraw&slug=${SLUG}&id=${M1}` });
+    const group = await takedownsOverdueGroup(new Date("2026-11-18T12:00:00.000Z"), async () => [], async () => holds);
+    expect(group.rows[0]?.secondary).toContain("Photo held by ops, held 2026-11-13");
+    // Restore with no request releases the manual hold.
+    expect(where(await applyPublishWrite(req({ action: "photo_restore", mediaId: M1 }), gate, writeDeps()))).toBe("/ops/work?takedown=restored");
+    expect((await memorySitePhotoHolds().openForTenant(SLUG)).length).toBe(0);
+  });
+
   it("the Home overdue line shows its date in Eastern and marks a held photo", async () => {
     // Received Friday 9 PM ET (01:00Z Saturday): the UTC date would say Saturday.
     await submitTakedown(SLUG, form({ ...person, scope: "photo", target: `/_media/${M1}/640.webp` }), deps({ now: new Date("2026-11-14T02:00:00.000Z") }));

@@ -53,8 +53,17 @@ and the claimed owner sees `PHOTO_HELD_LINE` on My site and Photos for as long a
 build's position: a placeholder that lasts 1 business day or less and ends in Restore needs no
 INV-2 email, because the site ends as it began; a hold that ends in Remove for good is told by the
 existing removal notices (the B5 owner removal email through the promote, or `stock_photo_removed`),
-unchanged. No new email is added. The compliance officer either confirms this or names the line
-the restore case needs.
+unchanged. No new email is added. Compliance review of the draft (C2a): a hold still open past its
+deadline is a change on the live site; the owner gets the INV-2 email within 48 hours of the hold.
+That email is not built in this PR; every open hold, manual ones included, is a pinned Work queue
+task with the 1 business day deadline and the Home overdue alert, so it is not left open unseen.
+
+**P4, INV-28 clause 5 (compliance review C4).** The 2026-10-28 ruling's condition (e) asks for an
+entry for anything new on `POST /ops/publishing/act`. New verbs: `photo_hold` (Hold this photo,
+with a reason, no typed confirm because it hides and never deletes, and Restore undoes it),
+`photo_restore` and `takedown_decline`. Each needs the write session, CSRF and an `ops_audit` row.
+The hold reason is labeled "Reason (no names or email addresses)", so requester contact details do
+not land in `ops_audit` (condition (d)).
 
 **What this does not change.** No billing table or billing code. No new email, SMS or outbound
 path. No Google Business Profile, Places or review surface. The take-down notice on outreach sites

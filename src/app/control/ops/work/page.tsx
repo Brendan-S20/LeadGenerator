@@ -34,7 +34,7 @@ export default async function OpsWorkQueuePage({ searchParams }: { searchParams:
   const csrf = write && cookie ? opsCsrfToken(cookie) : null;
   // Issue #257: the photo holds and, for Remove for good, where each named photo lives.
   const holds = await listOpsHolds().catch(() => null);
-  const mediaKinds = await mediaKindsFor(takedowns ?? []);
+  const mediaKinds = await mediaKindsFor(takedowns ?? [], holds ?? []);
   const view = workQueue({
     now,
     takedowns,

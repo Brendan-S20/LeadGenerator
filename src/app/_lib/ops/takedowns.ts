@@ -38,9 +38,22 @@ export async function takedownsOverdueGroup(
     const reason = err instanceof Error ? err.name : "Error";
     return { modeled: true, rows: [], problem: `The take-down queue could not be read (${reason}), so overdue requests cannot be listed.` };
   }
+  const manual = overdueTakedowns(
+    holds.filter((h) => h.requestId === null && h.releasedAt === null).map((h) => ({ ...h, receivedAt: h.heldAt, resolvedAt: null })),
+    now,
+  ).map((h) => ({
+    slug: h.slug,
+    primary: h.slug,
+    secondary: `Photo held by ops, held ${etDay(Date.parse(h.heldAt))}: remove it for good or restore it within 1 business day. (photo held)`,
+    at: h.heldAt,
+    href: "/ops/work",
+    hrefLabel: "open the Work queue",
+    cli: "Remove for good or Restore, in the Work queue",
+    openFor: overdueLabel({ receivedAt: h.heldAt }, now),
+  }));
   return {
     modeled: true,
-    rows: overdueTakedowns(rows, now).map((r) => ({
+    rows: [...overdueTakedowns(rows, now).map((r) => ({
       slug: r.slug,
       primary: r.slug,
       // Issue #257: the received date is the Eastern calendar day (#250), and a held photo says so.
@@ -50,7 +63,7 @@ export async function takedownsOverdueGroup(
       hrefLabel: "open the business",
       cli: "Take offline with the business's request as the reason, on the prospect page",
       openFor: overdueLabel(r, now),
-    })),
+    })), ...manual],
   };
 }
 
@@ -65,9 +78,12 @@ export async function listOpsHolds(store: () => SitePhotoHoldsTable = holdsStore
  * stock library withdraw. A photo found in neither is left out (no link).
  * Never throws.
  */
-export async function mediaKindsFor(rows: readonly TakedownRequestRow[]): Promise<ReadonlyMap<string, MediaKind>> {
+export async function mediaKindsFor(rows: readonly TakedownRequestRow[], holds: readonly SitePhotoHoldRow[] = []): Promise<ReadonlyMap<string, MediaKind>> {
   const out = new Map<string, MediaKind>();
-  const named = rows.filter((r) => r.resolvedAt === null && r.mediaId !== null);
+  const named = [
+    ...rows.filter((r) => r.resolvedAt === null && r.mediaId !== null),
+    ...holds.filter((h) => h.releasedAt === null).map((h) => ({ slug: h.slug, mediaId: h.mediaId })),
+  ];
   if (named.length === 0) return out;
   try {
     const { photoTablesFor } = await import("@/app/_lib/photos/wiring");
