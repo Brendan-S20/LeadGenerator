@@ -11,7 +11,12 @@ import type { TakedownRequestRow } from "@/lib/providers/db";
  * the change request allowance uses. Holidays are not counted, and the
  * weekday edges are midnight UTC, which is 7 PM ET in winter (EST) and 8 PM
  * ET in summer (EDT), so the weekend runs Friday evening to Sunday evening
- * ET and a deadline can land early by a day; early is the safe side.
+ * ET. Near those edges the deadline can differ from an Eastern calendar
+ * count in both directions: a request on Friday evening ET (already
+ * Saturday UTC) is due Sunday evening ET, a day early; a request on
+ * Thursday evening ET (already Friday UTC) is also due Sunday evening ET,
+ * two days later than the Friday evening an Eastern count gives. Only the
+ * shown times are in ET (#248); this rule still counts in UTC.
  */
 
 export const TAKEDOWN_BUSINESS_DAYS = 1;

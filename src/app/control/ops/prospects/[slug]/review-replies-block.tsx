@@ -1,3 +1,4 @@
+import { etStamp } from "@/app/_lib/ops/et-time";
 import type { OpsReplyView } from "@/app/_lib/review-replies/ops";
 import { TableRegion } from "../../_components/table-region";
 
@@ -7,7 +8,8 @@ import { TableRegion } from "../../_components/table-region";
  * with `renderToStaticMarkup`.
  */
 
-const stamp = (iso: string) => `${iso.slice(0, 10)} ${iso.slice(11, 19)} UTC`;
+/** Reply times in Eastern, the operator console's zone (#248). */
+const stamp = etStamp;
 const none = (text = "none") => <span className="ops-none">{text}</span>;
 
 export function ReviewRepliesBlock({ view }: { view: OpsReplyView }) {

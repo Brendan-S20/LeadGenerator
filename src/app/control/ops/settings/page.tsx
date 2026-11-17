@@ -19,6 +19,7 @@ import {
   READ_ONLY_NOTE,
 } from "@/app/control/ops/account/copy";
 import { PageHead } from "@/app/control/ops/_components/page-head";
+import { etStamp } from "@/app/_lib/ops/et-time";
 
 /**
  * /ops/account, the signed-in operator's own account (ADR-0029 decision 8).
@@ -54,7 +55,8 @@ function when(iso: string | null | undefined): string {
   if (!iso) return "not recorded";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "not recorded";
-  return d.toISOString().replace("T", " ").slice(0, 16) + " UTC";
+  // Eastern, the operator console's zone (#248).
+  return etStamp(d.toISOString());
 }
 
 export default async function OpsAccountPage({
