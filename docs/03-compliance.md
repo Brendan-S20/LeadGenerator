@@ -6814,6 +6814,11 @@ site is offline". Lines:
 
 None names who asked (the request may not be the owner's), and none says when it comes back.
 
+**Where these lines also show** (no new wording). The account portal's Overview shows the paused line
+under Plan, as Plan & domain does, and while a site is held its site card reads the same held line as
+My site. Neither a paused plan nor a held site is offered a next step there ("Nothing to do right
+now.") or a change request link.
+
 **When the pause notice goes out** (compliance conditions 2 and 3 of the review at 35d6427). The
 console's pause holds the notice when the take-down fails (`held_unpublish_failed`), because the
 notice says the public site is offline; the repeat pause retries the take-down and sends it once the

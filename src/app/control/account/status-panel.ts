@@ -85,6 +85,11 @@ export interface StatusPanelInput {
   readonly publicHost?: string | null;
   /** ADR-0034: the review step is open and these pages are not confirmed yet. Omitted, false. */
   readonly reviewNeeded?: boolean;
+  /**
+   * Issue #251: ops holds the public site offline (a hold, a take-down, or an
+   * open take-down request) and the owner's publish is refused. Omitted, false.
+   */
+  readonly publishHeld?: boolean;
 }
 
 /**
@@ -238,6 +243,10 @@ export function nextStep(input: StatusPanelInput): NextStep {
   if (subscription.state !== "active") return NONE;
   // ADR-0041: an operator updated the facts and a draft waits for the owner.
   if (facts === "needs_confirmation") return step("confirm_facts", "Confirm your facts", PANEL_ANCHORS.facts);
+  // Issue #251: a paused plan's public site is offline, and a held one cannot go
+  // public from here, so neither is invited to publish, connect a domain or ask
+  // for a change. The owner turns a pause off by replying to us, not from a page.
+  if (input.displayState === "paused" || input.publishHeld === true) return NONE;
   if (input.reviewNeeded === true) return step("review_site", "Review your site and publish it", PANEL_ANCHORS.publish);
   if (domain.kind === "none") return step("connect_domain", "Connect your domain", PANEL_ANCHORS.domain);
   if (domain.kind === "connected" && liveDomainOf(domain) === null) {

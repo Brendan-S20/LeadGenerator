@@ -299,6 +299,7 @@ export default async function AccountPage({
     paymentConfirming: confirming,
     publicHost: publicAddress,
     reviewNeeded: publishView.kind === "review" && publishView.confirmedAt === null,
+    publishHeld: publishView.kind === "held",
   });
 
   // Issue #172: the portal. One tab draws at a time; a code from an action
@@ -320,8 +321,9 @@ export default async function AccountPage({
     change: changeView,
     cancelScheduled: cancelScheduledLine !== null,
     cancelScheduledLine,
-    // Paused stays out until #251 settles the pause rule: its line says the site stays up, which an operator pause does not keep true.
+    // Paused, past due and canceled: the same line Plan & domain shows (paused joined with #251).
     planStateLine: planStateLineFor(model.displayState, statusView.line),
+    held: publishView.kind === "held" ? publishView.reason : null,
     exportOffered: paidEver,
     timeZone,
   });

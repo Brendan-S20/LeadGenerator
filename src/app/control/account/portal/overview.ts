@@ -1,6 +1,8 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
 import { OWNER_SITE_LABEL, OWNER_SITE_NOTE, type OwnerSiteStatus } from "@/app/_lib/status/model";
+import { HELD_LINES } from "@/app/_lib/publish/copy";
+import type { OwnerHoldReason } from "@/app/_lib/publish/publish";
 import type { ClaimedFactsState } from "../status";
 import type { StatusPanel } from "../status-panel";
 import { tabHref } from "./tabs";
@@ -81,6 +83,12 @@ export interface OverviewInput {
   /** The owner pays or has paid: only then is the export link offered (the export card shows only then). */
   readonly exportOffered?: boolean;
   readonly cancelScheduledLine?: string | null;
+  /**
+   * Issue #251: why ops holds the public site offline, when My site shows the
+   * held box in place of Confirm and publish; null or omitted otherwise. The
+   * site card then reads the same held line, and no change request is offered.
+   */
+  readonly held?: OwnerHoldReason | null;
   readonly timeZone: string;
 }
 
@@ -115,12 +123,12 @@ function onPlan(state: SubscriptionRecord["state"]): boolean {
 }
 
 /**
- * The account's own state line to show under Plan on Overview. Past due and
- * canceled only. Paused stays out until #251 settles the pause rule: its
- * approved line says the site stays up, and an operator pause unpublishes.
+ * The account's own state line to show under Plan on Overview: paused, past
+ * due and canceled, the same line Plan & domain shows. Paused joined with
+ * #251, whose line says the public site is offline while paused.
  */
 export function planStateLineFor(displayState: string, line: string | null): string | null {
-  return displayState === "past_due" || displayState === "canceled" ? line : null;
+  return displayState === "paused" || displayState === "past_due" || displayState === "canceled" ? line : null;
 }
 
 /**
@@ -163,13 +171,15 @@ export function portalOverview(input: OverviewInput): PortalOverview {
 
   const links: OverviewLink[] = [];
   const link = (key: LinkKey, href: string) => links.push({ key, label: LINK_LABEL[key], href });
-  if (change !== null) link("request_change", tabHref("requests", "change-requests-h"));
+  // Issue #251: a held site cannot go public from here, so no change is invited.
+  const held = input.held ?? null;
+  if (change !== null && held === null) link("request_change", tabHref("requests", "change-requests-h"));
   link("get_help", tabHref("help"));
   if (onPlan(subscription.state)) link("cancel", tabHref("plan", "cancel"));
   if (input.exportOffered !== false) link("export", tabHref("help", "export"));
 
   return {
-    site: { status: input.ownerSite, label: OWNER_SITE_LABEL[input.ownerSite], note: OWNER_SITE_NOTE[input.ownerSite], href: siteHref },
+    site: { status: input.ownerSite, label: OWNER_SITE_LABEL[input.ownerSite], note: held !== null ? HELD_LINES[held] : OWNER_SITE_NOTE[input.ownerSite], href: siteHref },
     waiting,
     waitingNote: waiting.length === 0 && input.facts === "held" ? FACT_REPORT_OPEN : null,
     openRequests,
