@@ -50,7 +50,8 @@ export const HELP_HEADING = "Help";
 export const CONTACT_HEADING = "Contact us";
 export const contactLine = (inbox: string) => `Email us at ${inbox}. Write from the address you sign in with so we can find your account.`;
 export const CONTACT_UNAVAILABLE = "Our support inbox is not open yet. Reply to any email we have sent you and it reaches us.";
-export const EXPORT_HEADING = "Get a copy of your site";
+/** Neutral on purpose (INV-26): the profile sentence's seven days must not read as the site export's window. */
+export const EXPORT_HEADING = "What is yours if you leave";
 export const EXPORT_HOW = "There is no download button yet. Email us and we will send your export.";
 export const EXPORT_EMAIL_SUBJECT = "Export request";
 export const EXPORT_BUTTON = "Request an export";

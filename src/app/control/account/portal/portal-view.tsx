@@ -255,6 +255,7 @@ export function HelpSection({
   exportProfile,
   exportSite,
   canCancel,
+  cancelScheduledLine = null,
   extra,
   inbox = contactInbox(),
   legal = { terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED },
@@ -265,6 +266,8 @@ export function HelpSection({
   exportSite: string;
   /** An active or past-due plan with no cancel scheduled: the cancel button is on Plan & domain. */
   canCancel: boolean;
+  /** The approved scheduled-cancel line, when a cancel is already scheduled: the plan runs to the period end. */
+  cancelScheduledLine?: string | null;
   /** Sections behind their own flags (the named contact and quarterly call). */
   extra?: ReactNode;
   inbox?: string | null;
@@ -317,6 +320,8 @@ export function HelpSection({
               {CANCEL_GO}
             </a>
           </>
+        ) : cancelScheduledLine ? (
+          <p className="np-body">{cancelScheduledLine}</p>
         ) : (
           <p className="np-body">{CANCEL_NO_PLAN}</p>
         )}
@@ -368,6 +373,7 @@ export const PORTAL_CSS = `
 .portal-site{margin:0;display:flex;align-items:center;gap:10px;font-size:var(--np-h3);font-weight:800;line-height:1.3}
 .portal-dot{width:10px;height:10px;flex:0 0 auto;border-radius:999px;background:var(--np-ink-muted)}
 .portal-site-paid_live .portal-dot,.portal-site-live_unreviewed .portal-dot{background:var(--np-accent)}
+.portal-site-live_past_due .portal-dot{background:var(--np-danger)}
 .portal-site-awaiting_review .portal-dot{background:var(--np-accent);box-shadow:0 0 0 3px var(--np-accent-tint)}
 .portal-site-offline .portal-dot{background:var(--np-danger)}
 .portal-note,.portal-none{margin:0}

@@ -62,6 +62,14 @@ export const LIVE_ENV_NAMES: readonly string[] = [
   "STRIPE_SECRET_KEY",
   "VERCEL",
   "VERCEL_ENV",
+  // Provider credentials a local .env could hold: a fixture session must reach none of them.
+  "HOSTING_VERCEL_TOKEN",
+  "VERCEL_API_TOKEN",
+  "RESEND_API_KEY",
+  "NORTHLIGHT_SMTP_HOST",
+  "NORTHLIGHT_SMTP_PASS",
+  "GBP_MANAGER_REFRESH_TOKEN",
+  "TWILIO_AUTH_TOKEN",
 ];
 
 /**

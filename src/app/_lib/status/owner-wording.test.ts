@@ -22,12 +22,21 @@ describe("ownerSiteStatusOf", () => {
     expect(ownerSiteStatusOf({ visibility: "private_draft" }, null)).toBe("private_preview");
     expect(ownerSiteStatusOf({ visibility: "offline" }, "approved")).toBe("offline");
     for (const [status, label] of Object.entries(OWNER_SITE_LABEL)) {
-      if (status !== "paid_live" && status !== "live_unreviewed") expect(label, status).not.toMatch(/^Paid|(?<!Not )\blive\b/i);
+      if (!["paid_live", "live_unreviewed", "live_past_due"].includes(status)) expect(label, status).not.toMatch(/^Paid|(?<!Not )\blive\b/i);
     }
   });
 
   it("uses the issue's own wording", () => {
     expect(OWNER_SITE_LABEL.paid_live).toBe("Paid site live");
     expect(OWNER_SITE_LABEL.awaiting_review).toBe("Awaiting your review");
+  });
+});
+
+describe("money words (INV-28)", () => {
+  it("says Paid only on an active plan; a past-due plan's served site is live but not paid", () => {
+    expect(ownerSiteStatusOf({ visibility: "customer_live" }, null, "active")).toBe("paid_live");
+    expect(ownerSiteStatusOf({ visibility: "customer_live" }, null, "past_due")).toBe("live_past_due");
+    expect(OWNER_SITE_LABEL.live_past_due).not.toMatch(/paid/i);
+    expect(OWNER_SITE_NOTE.live_past_due).not.toMatch(/paid/i);
   });
 });

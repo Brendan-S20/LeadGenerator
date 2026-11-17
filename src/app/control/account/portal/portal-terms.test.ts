@@ -68,3 +68,16 @@ describe("the scan is not vacuous", () => {
     expect(page).not.toMatch(/<OfferBannerSection|<OwnerGallerySection|ownerOfferView|ownerGalleryView/);
   });
 });
+
+describe("Help under a scheduled cancel", () => {
+  it("says the scheduled line, never that there is no plan to cancel", async () => {
+    const { HelpSection } = await import("./portal-view");
+    const { CANCEL_NO_PLAN } = await import("./copy");
+    const { createElement } = await import("react");
+    const html = renderToStaticMarkup(
+      createElement(HelpSection, { exportProfile: null, exportSite: "x", canCancel: false, cancelScheduledLine: "Your plan ends Dec 2." }),
+    );
+    expect(html).toContain("Your plan ends Dec 2.");
+    expect(html).not.toContain(CANCEL_NO_PLAN);
+  });
+});

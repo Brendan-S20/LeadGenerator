@@ -36,5 +36,5 @@ export async function ownerSiteOf(
   } catch {
     standing = { visibility: view.kind === "live" ? "customer_live" : "private_draft", cause: null, publishedAt: null };
   }
-  return ownerSiteStatusOf(standing, pagesApprovalOf(view));
+  return ownerSiteStatusOf(standing, pagesApprovalOf(view), subscription.state);
 }

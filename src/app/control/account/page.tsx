@@ -485,6 +485,7 @@ export default async function AccountPage({
           exportProfile={exportProfileSentence(managerAccess)}
           exportSite={exportSiteSentence(domain)}
           canCancel={onPlan && cancelScheduledLine === null}
+          cancelScheduledLine={cancelScheduledLine}
           extra={
             <CommandServiceSection
               view={commandView}
