@@ -55,6 +55,9 @@ export function PublishingControls({
   auditNote?: string | null;
 }) {
   const live = readiness?.status === "live" || readiness?.status === "publishing";
+  // Issue #251: a paused site (a billing pause, or an earlier hold) can still take a hold or a
+  // take-down. It records the reason so a plan resume does not put the site back up.
+  const paused = readiness?.status === "paused";
   return (
     <section className="ops-pub" aria-label="Publish controls">
       <style>{PUBLISHING_CONTROLS_CSS}</style>
@@ -131,7 +134,11 @@ export function PublishingControls({
           <form action="/ops/publishing/act" method="post">
             <h3>Take offline</h3>
             <p className="ops-note">
-              {live ? "The public address goes back to asking for the share link. Billing is not touched." : "The site is not live, so there is nothing to take offline."}
+              {live
+                ? "The public address goes back to asking for the share link. Billing is not touched."
+                : paused
+                  ? "The site is already offline. This records the reason, so it stays offline when the plan resumes. Billing is not touched."
+                  : "The site is not live, so there is nothing to take offline."}
             </p>
             <input type="hidden" name="action" value="take_offline" />
             <input type="hidden" name="slug" value={slug} />
@@ -147,7 +154,7 @@ export function PublishingControls({
             </fieldset>
             <label htmlFor="off-typed">Type {slug} to confirm</label>
             <input id="off-typed" type="text" name="typedSlug" autoComplete="off" spellCheck={false} required />
-            <button type="submit" className="ops-pub-danger" disabled={!live}>
+            <button type="submit" className="ops-pub-danger" disabled={!live && !paused}>
               Take offline
             </button>
           </form>

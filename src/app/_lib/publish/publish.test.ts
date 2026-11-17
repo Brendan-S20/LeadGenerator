@@ -253,6 +253,36 @@ describe("unpublishTenant", () => {
     expect(await unpublishTenant(SLUG, "paused", "billing", { store: broken })).toBe("failed");
   });
 
+  it("issue #251: a hold or take-down on an already paused tenant records its cause (recorded), status unchanged", async () => {
+    for (const cause of ["operator_hold", "owner_takedown_request"] as const) {
+      const { store } = setup();
+      await store.setState(SLUG, { status: "live", publishedAt: AT.toISOString() });
+      expect(await unpublishTenant(SLUG, "paused", "billing", { store, now: () => AT })).toBe("unpublished");
+      expect(await unpublishTenant(SLUG, cause, "operator:op1", { store, now: () => AT })).toBe("recorded");
+      expect((await store.state(SLUG)).status).toBe("paused");
+      expect(await store.latestEvent(SLUG, "unpublish")).toMatchObject({ action: "unpublish", result: cause, actor: "operator:op1" });
+    }
+  });
+
+  it("issue #251: a billing cause on a paused tenant still writes nothing, and a never-published tenant takes no hold", async () => {
+    const { store } = setup();
+    await store.setState(SLUG, { status: "live", publishedAt: AT.toISOString() });
+    await unpublishTenant(SLUG, "paused", "billing", { store, now: () => AT });
+    const before = await store.latestEvent(SLUG);
+    expect(await unpublishTenant(SLUG, "paused", "billing", { store })).toBe("not_live");
+    expect(await store.latestEvent(SLUG)).toEqual(before);
+    const fresh = setup().store;
+    expect(await unpublishTenant(SLUG, "operator_hold", "operator:op1", { store: fresh })).toBe("not_live");
+    expect(await fresh.latestEvent(SLUG)).toBeNull();
+  });
+
+  it("issue #251: a hold on a paused tenant whose record cannot be written says failed", async () => {
+    const { store } = setup();
+    await store.setState(SLUG, { status: "paused" });
+    const broken: PublishStore = { ...store, logEvent: async () => Promise.reject(new Error("down")) };
+    expect(await unpublishTenant(SLUG, "operator_hold", "operator:op1", { store: broken })).toBe("failed");
+  });
+
   it("a paused tenant can publish again once it is reviewed", async () => {
     const { store, deps } = setup();
     await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });

@@ -29,6 +29,7 @@ beforeEach(async () => {
   store = filesPublishStore({ publishRoot: join(dir, "publish") });
   unpublishCalls = [];
   republishCalls = [];
+  openRequests = 0;
   await saveSubscription({ ...emptySubscription(SLUG), state: "active", live: true, tier: "growth", activeSessionId: SESSION }, root);
   await store.setState(SLUG, { status: "live", publishedAt: "2026-10-17T21:00:00.000Z" });
 });
@@ -55,7 +56,8 @@ const republishOk = async (slug: string, actor: string): Promise<PublishOutcome>
   return { ok: true, publishedAt, ref: "v1" };
 };
 
-const deps = (over: Partial<BillingPublishDeps> = {}): BillingPublishDeps => ({ unpublish, republish: republishOk, store, ...over });
+let openRequests: number;
+const deps = (over: Partial<BillingPublishDeps> = {}): BillingPublishDeps => ({ unpublish, republish: republishOk, store, openTakedowns: async () => openRequests, ...over });
 
 let evtSeq = 0;
 const updated = (paused: boolean | undefined, at: string, extra: Record<string, unknown> = {}): BillingEvent =>
@@ -225,5 +227,61 @@ describe("issue #251: a resume the publish step refuses leaves the site down and
     const result = await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps({ store: broken }));
     expect(result.applied).toBe(true);
     expect(republishCalls).toEqual([]);
+  });
+});
+
+describe("issue #251: a take-down or hold during a pause is never undone by a resume", () => {
+  it("ops' Take offline on the paused site (take-down) is recorded, and the resume leaves it down", async () => {
+    await handleBillingEvent(updated(true, "2026-11-01T12:00:00.000Z"), root, deps());
+    expect(await unpublishTenant(SLUG, "owner_takedown_request", "operator:op_1", { store })).toBe("recorded");
+    await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps());
+    expect(republishCalls).toEqual([]);
+    expect((await store.state(SLUG)).status).toBe("paused");
+    expect(await store.latestEvent(SLUG, "unpublish")).toMatchObject({ result: "owner_takedown_request" });
+  });
+
+  it("ops' hold on the paused site is recorded, and the resume leaves it down", async () => {
+    await handleBillingEvent(updated(true, "2026-11-01T12:00:00.000Z"), root, deps());
+    expect(await unpublishTenant(SLUG, "operator_hold", "operator:op_1", { store })).toBe("recorded");
+    await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps());
+    expect(republishCalls).toEqual([]);
+    expect((await store.state(SLUG)).status).toBe("paused");
+  });
+
+  it("a take-down request still open (ops has not acted) holds the resume, with a refused row ops can see", async () => {
+    await handleBillingEvent(updated(true, "2026-11-01T12:00:00.000Z"), root, deps());
+    openRequests = 1;
+    await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps());
+    expect(republishCalls).toEqual([]);
+    expect((await store.state(SLUG)).status).toBe("paused");
+    expect(await store.latestEvent(SLUG)).toMatchObject({ action: "refused", result: "takedown_requested", actor: "billing" });
+    // Once the request is closed without a take-down (and no hold recorded), a later update brings it back.
+    openRequests = 0;
+    await handleBillingEvent(updated(false, "2026-11-03T12:00:00.000Z"), root, deps());
+    expect(republishCalls).toEqual([`${SLUG}:billing`]);
+  });
+
+  it("the default reader counts the slug's open requests in the take-down queue, not another slug's or a closed one", async () => {
+    const { installMemoryTakedownRequestsForTests, memoryTakedownRequests } = await import("@/app/_lib/takedown/memory");
+    installMemoryTakedownRequestsForTests(null);
+    const queue = memoryTakedownRequests();
+    await queue.insert("other-slug", { requesterName: "Sam Other", requesterEmail: "sam@other.example.invalid", relationship: "owner", message: null, at: new Date("2026-11-01T13:00:00.000Z") });
+    await handleBillingEvent(updated(true, "2026-11-01T12:00:00.000Z"), root, deps());
+    const { openTakedowns: _drop, ...withDefault } = deps();
+    await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, withDefault);
+    expect(republishCalls).toEqual([`${SLUG}:billing`]);
+
+    await unpublishTenant(SLUG, "paused", "billing", { store });
+    await queue.insert(SLUG, { requesterName: "Pat Acme", requesterEmail: "pat@acme.example.invalid", relationship: "owner", message: null, at: new Date("2026-11-03T13:00:00.000Z") });
+    await handleBillingEvent(updated(false, "2026-11-04T12:00:00.000Z"), root, withDefault);
+    expect(republishCalls).toHaveLength(1);
+    installMemoryTakedownRequestsForTests(null);
+  });
+
+  it("a take-down queue that cannot be read puts nothing up", async () => {
+    await handleBillingEvent(updated(true, "2026-11-01T12:00:00.000Z"), root, deps());
+    await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps({ openTakedowns: async () => Promise.reject(new Error("db away")) }));
+    expect(republishCalls).toEqual([]);
+    expect((await store.state(SLUG)).status).toBe("paused");
   });
 });

@@ -233,7 +233,9 @@ async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpubl
     detail: { slug, cause, outcome, requestsClosed, indexRevoked },
   });
   const closed = requestsClosed === "failed" ? "&requests=failed" : "";
-  return seeOther(req, withAuditFlag(`${base}?pub=offline_${cause}${closed}`, audited));
+  // Issue #251: `recorded` is a site that was already paused; the reason now stands over a plan resume.
+  const result = outcome === "recorded" ? `recorded_${cause}` : `offline_${cause}`;
+  return seeOther(req, withAuditFlag(`${base}?pub=${result}${closed}`, audited));
 }
 
 async function approveIndex(req: NextRequest, slug: string, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {

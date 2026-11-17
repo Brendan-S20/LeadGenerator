@@ -5872,7 +5872,7 @@ removed once added.
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
 | `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
 | `stock_photo_removed` | 1 | `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef` |
-| `subscription_paused_by_operator` | 2 | `f6ec77c5768131f22d7dc9d2c308c0f6507e5bf3494f2ca9790d8a4e363362a3` |
+| `subscription_paused_by_operator` | 2 | `b4ff63afa997013879cc90f9c1d2671c078ff105ff45597f71ba7cc2e5f4c724` |
 
 **The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
 `customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
@@ -6746,10 +6746,15 @@ supersedes the 2026-09-27 ruling's "An operator pause keeps the site up: approve
 address: the private link keeps working, the public site does not. Nothing about charges changes:
 the pause is still `pause_collection` with `void` (L4), and body.3 is unchanged.
 
-One caveat for the reader. "It comes back when your plan turns back on" is what the resume does when
-the publish step passes. If the owner's site changed while paused (a regenerate, a photo, a fact),
-the step refuses until the owner reviews the new version, and the business record shows the refusal
-to ops. Legal may want that said; the proposal keeps the line short.
+The return is conditional, and the words say so. The resume brings the site back only through the
+publish step, which accepts the owner's existing review only while it names the same version and
+bytes. If the site changed while paused (a regenerate, a photo, a fact), the step refuses until the
+owner reviews the new version, and the business record shows the refusal to ops. So the lines say
+"offline until your plan turns back on" and "If your site changed while it was paused, it goes back up
+after you review it." A site ops took offline during the pause (a hold or a take-down request), or one
+with a take-down request still open, does not come back on resume at all. That is ops' decision. The
+lines promise only that the site is offline at least until the plan turns back on, not a return in
+every case.
 
 **Approved verbatim as transactional notice `subscription_paused_by_operator`, version 2**
 
@@ -6758,7 +6763,7 @@ subject = Your CustomerReady plan is paused
 body.1 = Hi,
 body.2 = {reason_line}
 body.3 = You won't be charged for the time it's paused.
-body.4 = Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works.
+body.4 = Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works.
 body.5 = {resume_line}
 body.6 = If you have a question, or this looks wrong, reply to this email.
 body.7 = {test_line}
@@ -6770,15 +6775,28 @@ resume_line.resumes_on = Your plan turns back on by itself on {resumes_on}. Afte
 test_line.test = This is a test. No real card was ever charged.
 ```
 
-Pin `f6ec77c5768131f22d7dc9d2c308c0f6507e5bf3494f2ca9790d8a4e363362a3`. Only body.4 differs from
+Pin `b4ff63afa997013879cc90f9c1d2671c078ff105ff45597f71ba7cc2e5f4c724`. Only body.4 differs from
 version 1. The email's site fact becomes `offline_while_paused`, the only branch; `stays_up` is
 retired and not representable.
 
 **The account page's paused line** (`ACCOUNT_STATE_COPY.paused`, `src/app/_lib/accounts/copy.ts`)
 becomes: "Your plan is paused. You won't be charged for the time it's paused. Your public site is
-offline while it's paused and comes back when your plan turns back on. Your private link still
-works." It replaces "Your plan is paused. You won't be charged for the time it's paused, and your
-site stays up."
+offline until your plan turns back on. If your site changed while it was paused, it goes back up
+after you review it. Your private link still works." It replaces "Your plan is paused. You won't be
+charged for the time it's paused, and your site stays up."
+
+**The cancel fine print while paused** (`CANCEL_BUTTON_FINE_PRINT_PAUSED`, same file, shown under the
+cancel button only when the account reads paused): "Month to month, no retention offer, no fee for
+canceling. You are not charged again. Your plan ends at the end of the current billing period, and your
+public site stays offline." Every other state keeps `CANCEL_BUTTON_FINE_PRINT` unchanged, whose
+"Your plan and your site stay up until the end of the period you already paid for." is false of a
+paused plan. A cancel while paused runs to the period end (the account page's cancel is
+`at_period_end`, issue #52), nothing is charged meanwhile (`void`, L4), and the site stays at the
+private link only.
+
+**This office's review is still owed.** The read in the #251 PR body is the repo's own read against
+this document by the implementing session, not a compliance-officer ruling. This entry stays
+PROPOSED until the compliance officer reviews it and Brendan approves it in writing.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 

@@ -298,7 +298,7 @@ describe("the account page lines (INV-28 ruling 2026-09-27)", () => {
     expect(copy.ACCOUNT_STATE_COPY.canceled).toBe("Your plan is canceled. You won't be charged again.");
     // Issue #251: the paused line says the public site is offline, not that it stays up.
     expect(copy.ACCOUNT_STATE_COPY.paused).toBe(
-      "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.",
+      "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link still works.",
     );
     expect(copy.ACCOUNT_STATE_COPY.paused).not.toMatch(/stays up/);
   });

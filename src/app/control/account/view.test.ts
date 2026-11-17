@@ -11,6 +11,7 @@ import {
   UPDATE_CARD_BUTTON,
   UPDATE_CARD_LINE,
   CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_BUTTON_FINE_PRINT_PAUSED,
   CANCEL_PENDING_CHARGES_LINE,
 } from "@/app/_lib/accounts/copy";
 import { scheduledCancelLine, type AfterLastRetry, type BillingRead } from "@/app/_lib/accounts/billing-lines";
@@ -138,11 +139,21 @@ describe("the account page for an active test plan (unchanged)", () => {
 
   it("paused: the approved paused line, no active line, no renewal date, and the customer's own cancel still offered", () => {
     const html = render(record(false), inspection({ paused: true, nextChargeAt: null }));
-    expect(html).toContain("Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.");
+    expect(html).toContain("Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link still works.");
     expect(html).not.toContain(ACCOUNT_STATE_COPY.active);
     expect(html).not.toContain("Next renewal");
     expect(html).toContain("Cancel subscription");
     expect(html).toContain("Your site:");
+  });
+
+  it("issue #251: paused shows the paused cancel fine print, never the general line's \"stay up\"", () => {
+    const html = render(record(false), inspection({ paused: true, nextChargeAt: null })).replace(/\s+/g, " ");
+    expect(html).toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
+    expect(html).not.toContain(CANCEL_LINE);
+    expect(html).not.toMatch(/site stay up/);
+    const running = render(record(false), inspection()).replace(/\s+/g, " ");
+    expect(running).toContain(CANCEL_LINE);
+    expect(running).not.toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
   });
 
   it("the read failed: neither the paused nor the active line, no renewal date; the site link and cancel remain", () => {

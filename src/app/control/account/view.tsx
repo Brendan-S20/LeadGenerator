@@ -7,6 +7,7 @@ import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
 import {
   ACCOUNT_PRIVATE_LINK_LINE,
   CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_BUTTON_FINE_PRINT_PAUSED,
   CANCEL_PENDING_CHARGES_LINE,
   cancelConfirmation,
   PORTAL_FAILED_LINE,
@@ -310,7 +311,8 @@ export function AccountView({
             </button>
           </form>
           <p className="np-small fine">
-            {CANCEL_BUTTON_FINE_PRINT}
+            {/* Issue #251: a paused plan's public site is offline, so the general line's "stay up" is not shown. */}
+            {statusView.state === "paused" ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT}
           </p>
         </section>
       )}

@@ -56,7 +56,7 @@ export const PAUSE_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["body.1", "Hi,"],
   ["body.2", "{reason_line}"],
   ["body.3", "You won't be charged for the time it's paused."],
-  ["body.4", "Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works."],
+  ["body.4", "Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works."],
   ["body.5", "{resume_line}"],
   ["body.6", "If you have a question, or this looks wrong, reply to this email."],
   ["body.7", "{test_line}"],

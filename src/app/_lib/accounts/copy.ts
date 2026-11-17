@@ -138,7 +138,7 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
   claimed: "Pick a plan below when you're ready.",
   active: "Billed in test mode. Your site is built and paid for.",
   paused:
-    "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline while it's paused and comes back when your plan turns back on. Your private link still works.",
+    "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link still works.",
   past_due:
     "Your last payment didn't go through. Update your card and we'll try again. Nothing on your site changes while we retry.",
   canceled: "Your plan is canceled. You won't be charged again.",
@@ -175,6 +175,17 @@ export const PACK_HELD_TITLE = "Not open yet";
  * period (Brendan, 2026-10-18), so the old "Immediate ... Billing stops the
  * moment you confirm" is retired. Says what Terms section 8 says.
  */
+/**
+ * Issue #251: under the cancel button while the plan is paused. The general
+ * line says the site stays up until the period ends, which is false of a
+ * paused plan: its public site is already offline and stays offline. The
+ * cancel still runs to the end of the period, and nothing more is charged
+ * (the pause voids what it would bill). Proposed on the #251 draft PR,
+ * pending legal.
+ */
+export const CANCEL_BUTTON_FINE_PRINT_PAUSED =
+  "Month to month, no retention offer, no fee for canceling. You are not charged again. Your plan ends at the end of the current billing period, and your public site stays offline.";
+
 export const CANCEL_BUTTON_FINE_PRINT =
   "Month to month, no retention offer, no fee for canceling. You are not charged again. Your plan and your site stay up until the end of the period you already paid for.";
 

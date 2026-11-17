@@ -461,7 +461,7 @@ describe("L4: pause preconditions; the site keeps serving", () => {
     expect(message?.template).toBe("subscription_paused_by_operator");
     const data = (message as Extract<EmailMessage, { template: "subscription_paused_by_operator" }>).data;
     expect(data.site).toBe("offline_while_paused");
-    expect(data.text).toContain("Your public site is offline while your plan is paused. It comes back when your plan turns back on. Your private link to the site still works.");
+    expect(data.text).toContain("Your public site is offline until your plan turns back on. If your site changed while it was paused, it goes back up after you review it. Your private link to the site still works.");
     expect(data.text).not.toMatch(/stays up/);
     expect(data.text).toContain("while we look into a question about your bill.");
     expect(data.text).toContain("Your plan turns back on by itself on Thursday, October 15.");

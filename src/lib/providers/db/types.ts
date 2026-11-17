@@ -2410,6 +2410,12 @@ export interface TakedownRequestsTable {
   insert(slug: string, input: TakedownRequestInput): Promise<TakedownRequestRow>;
   /** Closes every open request for this tenant. Returns rows closed; an unknown slug closes none. */
   resolveOpenForTenant(slug: string, input: TakedownResolveInput): Promise<number>;
+  /**
+   * Issue #251: how many of this tenant's requests are still open, and nothing
+   * else (no requester detail). Per tenant, so it sits outside the ops fence:
+   * the billing webhook holds a resume while one is open. An unknown slug is 0.
+   */
+  openCountForTenant(slug: string): Promise<number>;
   /** The ops queue: every request, open first, oldest first within each. Requester contact included; ops only. */
   listForOps(): Promise<TakedownRequestRow[]>;
 }

@@ -4,6 +4,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { publishSite, unpublishTenant, type PublishOutcome } from "@/app/_lib/publish/publish";
 import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { disconnectOnCancel } from "@/app/_lib/gbp/cancel";
+import { takedownStore } from "@/app/_lib/takedown/store";
 import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
@@ -130,6 +131,13 @@ export interface BillingPublishDeps {
   readonly republish?: (slug: string, actor: string) => Promise<PublishOutcome>;
   /** Issue #251: read to decide whether a resume has a site to bring back. Absent, `publishStore()`. */
   readonly store?: PublishStore;
+  /** Issue #251: how many take-down requests for this slug are still open. Absent, read from `takedownStore()`. */
+  readonly openTakedowns?: (slug: string) => Promise<number>;
+}
+
+/** Open take-down requests for one slug: a count, read per tenant (never the ops queue), with no requester detail. */
+function openTakedownCount(slug: string): Promise<number> {
+  return takedownStore().openCountForTenant(slug);
 }
 
 /** True while the record holds a plan that another subscription's events must not move. */
@@ -281,7 +289,9 @@ export async function handleBillingEvent(
  *            last unpublish row says `paused`. A site ops took offline
  *            (`operator_hold`, `owner_takedown_request`) stays down, and a
  *            site that is live, or never was, is left alone, so a repeat
- *            publishes nothing twice. A refusal (QA, a stale review, the
+ *            publishes nothing twice. While any take-down request for the
+ *            slug is still open, nothing is put up either: the business
+ *            asked for it to come down, and ops has not answered yet. A refusal (QA, a stale review, the
  *            launch hold, a pause the provider still holds) writes its
  *            `refused` row with the code inside `publishSite`, which the ops
  *            business record shows, and the site stays down. No other path
@@ -298,8 +308,15 @@ async function applyPauseToSite(slug: string, paused: boolean, publish: BillingP
     if (state.status !== "paused") return;
     const last = await store.latestEvent(slug, "unpublish");
     if (last?.result !== "paused") return;
+    if ((await (publish.openTakedowns ?? openTakedownCount)(slug)) > 0) {
+      // Shown to ops on the business record's Publishing row, like any publish refusal.
+      await store
+        .logEvent(slug, { action: "refused", result: "takedown_requested", actor: "billing", siteRef: null, rules: [], at: new Date() })
+        .catch(() => console.error(JSON.stringify({ event: "billing.resume_held_takedown_open", slug })));
+      return;
+    }
   } catch (err) {
-    // A read that fails cannot tell what took the site down, so nothing is put up.
+    // A read that fails cannot tell what took the site down, or whether a take-down is open, so nothing is put up.
     console.error(JSON.stringify({ event: "billing.resume_republish_unread", slug, error: err instanceof Error ? err.name : "unknown" }));
     return;
   }

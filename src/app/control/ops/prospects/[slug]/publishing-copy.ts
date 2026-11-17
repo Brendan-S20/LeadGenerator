@@ -43,6 +43,10 @@ const RESULT: Readonly<Record<string, string>> = {
   offline_operator_hold: "Taken offline. The public address now asks for the share link. Billing was not touched.",
   offline_owner_takedown_request:
     "Taken offline at the business's request. The public address now asks for the share link, billing was not touched, and its open take-down requests are closed.",
+  // Issue #251: Take offline on a site that was already offline (paused).
+  recorded_operator_hold: "Recorded. The site was already offline; it stays offline when the plan resumes. Billing was not touched.",
+  recorded_owner_takedown_request:
+    "Recorded at the business's request. The site was already offline; it stays offline when the plan resumes, billing was not touched, and its open take-down requests are closed.",
   failed: "The publish stopped before it started: the plan could not be read. Nothing changed.",
 };
 

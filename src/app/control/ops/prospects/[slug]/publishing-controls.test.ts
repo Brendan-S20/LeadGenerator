@@ -42,6 +42,12 @@ describe("PublishingControls", () => {
     expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Take offline/);
   });
 
+  it("issue #251: take offline stays open on a paused site, and says it records the reason over a resume", () => {
+    const html = render({ slug: "alpha-roofing", readiness: readiness([], { status: "paused" }), write: { csrf: "tok" }, banner: null });
+    expect(html).not.toMatch(/<button[^>]*disabled[^>]*>Take offline/);
+    expect(html).toContain("The site is already offline. This records the reason, so it stays offline when the plan resumes.");
+  });
+
   it("take offline is disabled when the site is not live", () => {
     const html = render({ slug: "alpha-roofing", readiness: readiness([]), write: { csrf: "tok" }, banner: null });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Take offline/);

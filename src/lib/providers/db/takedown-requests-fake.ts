@@ -51,6 +51,12 @@ export function fakeTakedownRequests(ctx: FakeTakedownContext): { takedownReques
         return n;
       },
 
+      async openCountForTenant(slug) {
+        const tenant = ctx.tenantBySlug(slug);
+        if (!tenant) return 0;
+        return rows.filter((r) => r.tenantId === tenant.id && r.resolvedAt === null).length;
+      },
+
       async listForOps() {
         return rows.map(toRow).sort(compareTakedownRows);
       },

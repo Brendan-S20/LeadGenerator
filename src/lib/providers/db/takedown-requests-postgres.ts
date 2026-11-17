@@ -91,6 +91,21 @@ export function postgresTakedownRequests(h: PgHelpers): TakedownRequestsTable {
         return closed.length;
       }),
 
+    openCountForTenant: (slug) =>
+      run("takedownRequests.openCountForTenant", async () => {
+        const op = "takedownRequests.openCountForTenant";
+        let tenantId: string;
+        try {
+          tenantId = await tenantIdFor(op, slug);
+        } catch (error) {
+          if (error instanceof DbError && error.kind === "not_found") return 0;
+          throw error;
+        }
+        // Only the ids of open rows are read: no requester name, email or message.
+        const open = await rows(op, IdRow, client.from(TAKEDOWN_REQUESTS_TABLE).select("id").eq("tenant_id", tenantId).is("resolved_at", null));
+        return open.length;
+      }),
+
     listForOps: () =>
       run("takedownRequests.listForOps", async () => {
         const op = "takedownRequests.listForOps";

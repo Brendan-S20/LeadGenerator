@@ -206,7 +206,14 @@ export type UnpublishCause = "paused" | "canceled" | "offboarding" | "operator_h
 export const OPERATOR_UNPUBLISH_CAUSES = ["operator_hold", "owner_takedown_request"] as const satisfies readonly UnpublishCause[];
 export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
 
-export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
+/**
+ * `recorded` (issue #251): an operator's Take offline on a site a billing
+ * pause already took down. Nothing was live to move, but the cause is written
+ * as the newest unpublish row, so a resume cannot put the site back over it.
+ */
+export type UnpublishOutcome = "unpublished" | "recorded" | "not_live" | "failed";
+
+const isOperatorCause = (cause: UnpublishCause): cause is OperatorUnpublishCause => (OPERATOR_UNPUBLISH_CAUSES as readonly string[]).includes(cause);
 
 /** The `index_approval_events.reason` an unpublish writes: billing causes share one code. */
 export const INDEX_REVOKE_REASON_FOR: Readonly<Record<UnpublishCause, "billing_unpublish" | "operator_hold" | "owner_takedown_request">> = {
@@ -242,6 +249,18 @@ export async function unpublishTenant(
   const now = (deps.now ?? (() => new Date()))();
   const indexing = deps.indexing ?? indexingStore();
   try {
+    // Issue #251: an operator hold or take-down on a site that is already
+    // paused (a billing pause took it down) records its cause, so the resume
+    // webhook, which republishes only a site whose last unpublish cause is
+    // `paused`, leaves it down. The status stays `paused`; nothing else moves.
+    if (isOperatorCause(cause) && (await store.state(slug)).status === "paused") {
+      // The same cause already on top is a repeat: nothing new to record.
+      if ((await store.latestEvent(slug, "unpublish"))?.result === cause) return "not_live";
+      await store.logEvent(slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
+      const revoked = await revokeIndexQuietly(indexing, slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
+      deps.onIndexRevoke?.(revoked);
+      return "recorded";
+    }
     // 0059: one transaction when the backend offers it.
     if (indexing.unpublishAndRevoke) {
       const one = await indexing.unpublishAndRevoke(slug, { status: STATUS_FOR[cause], cause, actor, reason: INDEX_REVOKE_REASON_FOR[cause], at: now });

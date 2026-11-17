@@ -49,7 +49,7 @@ import { applyPublishWrite, defaultPublishWriteDeps, PUBLISH_AUDIT, type Publish
 import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
-import { publishSite } from "@/app/_lib/publish/publish";
+import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, builtServed, ownerSuppliedProof, stubSource, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@/app/_lib/takedown/memory";
@@ -312,6 +312,27 @@ describe("Take offline", () => {
     expect(rows.find((r) => r.slug === SLUG)).toMatchObject({ resolution: "taken_offline", resolvedBy: `operator:${operatorId}` });
     expect(rows.find((r) => r.slug === "beta-roofing")).toMatchObject({ resolvedAt: null });
     expect(auditRows[0]).toMatchObject({ detail: { cause: "owner_takedown_request", requestsClosed: 1 } });
+  });
+
+  it("issue #251: on a site a billing pause already took down, a take-down records its reason and closes the requests", async () => {
+    const queue = memoryTakedownRequests();
+    await queue.insert(SLUG, { requesterName: "Pat Alpha", requesterEmail: "pat@alpha.example.invalid", relationship: "owner", message: null, at: new Date("2026-10-28T13:00:00.000Z") });
+    await goLive();
+    await unpublishTenant(SLUG, "paused", "billing", { store, indexing });
+    const res = await POST(actReq(writeCookie, { action: "take_offline", cause: "owner_takedown_request", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }));
+    expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=recorded_owner_takedown_request`);
+    expect((await store.state(SLUG)).status).toBe("paused");
+    expect(await store.latestEvent(SLUG, "unpublish")).toMatchObject({ result: "owner_takedown_request", actor: `operator:${operatorId}` });
+    expect((await queue.listForOps()).find((r) => r.slug === SLUG)).toMatchObject({ resolution: "taken_offline" });
+    expect(auditRows[0]).toMatchObject({ detail: { cause: "owner_takedown_request", outcome: "recorded", requestsClosed: 1 } });
+  });
+
+  it("issue #251: a hold on a paused site records its reason", async () => {
+    await goLive();
+    await unpublishTenant(SLUG, "paused", "billing", { store, indexing });
+    const res = await POST(actReq(writeCookie, { action: "take_offline", cause: "operator_hold", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }));
+    expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=recorded_operator_hold`);
+    expect(await store.latestEvent(SLUG, "unpublish")).toMatchObject({ result: "operator_hold" });
   });
 
   it("a site that is not live changes nothing and records nothing", async () => {
