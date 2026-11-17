@@ -44,7 +44,15 @@ export interface OverviewLink {
 }
 
 export interface PortalOverview {
-  readonly site: { readonly status: OwnerSiteStatus; readonly label: string; readonly note: string; readonly href: string | null };
+  readonly site: {
+    readonly status: OwnerSiteStatus;
+    readonly label: string;
+    /** Overview's note: the held line while ops holds the site (issue #251), else the status note. */
+    readonly note: string;
+    /** The status note alone. My site's card reads this: its offline box already says the held line. */
+    readonly statusNote: string;
+    readonly href: string | null;
+  };
   readonly waiting: readonly WaitingItem[];
   /** A line under an empty list, when something is being handled by us. */
   readonly waitingNote: string | null;
@@ -89,6 +97,8 @@ export interface OverviewInput {
    * site card then reads the same held line, and no change request is offered.
    */
   readonly held?: OwnerHoldReason | null;
+  /** Issue #251: the plan reads paused. No change request is offered (the plan is unpaid and the site offline). */
+  readonly paused?: boolean;
   readonly timeZone: string;
 }
 
@@ -171,15 +181,22 @@ export function portalOverview(input: OverviewInput): PortalOverview {
 
   const links: OverviewLink[] = [];
   const link = (key: LinkKey, href: string) => links.push({ key, label: LINK_LABEL[key], href });
-  // Issue #251: a held site cannot go public from here, so no change is invited.
+  // Issue #251: a held site cannot go public from here, and a paused plan is
+  // unpaid with its site offline, so neither invites a change request.
   const held = input.held ?? null;
-  if (change !== null && held === null) link("request_change", tabHref("requests", "change-requests-h"));
+  if (change !== null && held === null && input.paused !== true) link("request_change", tabHref("requests", "change-requests-h"));
   link("get_help", tabHref("help"));
   if (onPlan(subscription.state)) link("cancel", tabHref("plan", "cancel"));
   if (input.exportOffered !== false) link("export", tabHref("help", "export"));
 
   return {
-    site: { status: input.ownerSite, label: OWNER_SITE_LABEL[input.ownerSite], note: held !== null ? HELD_LINES[held] : OWNER_SITE_NOTE[input.ownerSite], href: siteHref },
+    site: {
+      status: input.ownerSite,
+      label: OWNER_SITE_LABEL[input.ownerSite],
+      note: held !== null ? HELD_LINES[held] : OWNER_SITE_NOTE[input.ownerSite],
+      statusNote: OWNER_SITE_NOTE[input.ownerSite],
+      href: siteHref,
+    },
     waiting,
     waitingNote: waiting.length === 0 && input.facts === "held" ? FACT_REPORT_OPEN : null,
     openRequests,

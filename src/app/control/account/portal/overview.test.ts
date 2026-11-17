@@ -201,6 +201,7 @@ describe("issue #251: Overview says nothing rosier than My site while paused or 
       cancelScheduled: false,
       planStateLine: planStateLineFor(opts.displayState, opts.displayState === "paused" ? ACCOUNT_STATE_COPY.paused : null),
       held: opts.held,
+      paused: opts.displayState === "paused",
       timeZone: "America/Detroit",
     });
     return Object.assign(o, { next: panel.next });
@@ -213,6 +214,9 @@ describe("issue #251: Overview says nothing rosier than My site while paused or 
     expect(o.planDetail).toBe(ACCOUNT_STATE_COPY.paused);
     expect(o.waiting).toEqual([]);
     expect(o.next).toEqual({ key: "none", label: NOTHING_TO_DO, href: null });
+    // Product review 5932507784: no change request on an unpaid, offline plan.
+    expect(o.links.map((l) => l.key)).not.toContain("request_change");
+    expect(o.links.map((l) => l.key)).toContain("get_help");
   });
 
   for (const reason of ["offline_hold", "takedown", "takedown_requested"] as const) {
@@ -236,4 +240,45 @@ describe("issue #251: Overview says nothing rosier than My site while paused or 
     expect(o.links.map((l) => l.key)).toContain("request_change");
     expect(o.site.note).toBe(OWNER_SITE_NOTE.offline);
   });
+});
+
+describe("issue #251: the held line shows once on My site, and on Overview's card", () => {
+  for (const reason of ["offline_hold", "takedown", "takedown_requested"] as const) {
+    it(`${reason}: My site's card keeps the status note and the offline box says the held line once; Overview's card says the held line`, async () => {
+      const { createElement: h, Fragment } = await import("react");
+      const { portalOverview } = await import("./overview");
+      const { SiteCard, OverviewSection } = await import("./portal-view");
+      const { PublishSection } = await import("../publish");
+      const { HELD_LINES, HELD_HEADING } = await import("@/app/_lib/publish/copy");
+      const { OWNER_SITE_NOTE } = await import("@/app/_lib/status/model");
+      const o = portalOverview({
+        subscription: { state: "active" },
+        ownerSite: "offline",
+        publicAddress: null,
+        previewLink: "https://fixture-held.customerready.example.invalid/?k=tok",
+        facts: "off",
+        reviewNeeded: false,
+        addressNeeded: false,
+        panel: { rows: [], next: { key: "none", label: "Nothing to do right now.", href: null } },
+        change: null,
+        cancelScheduled: false,
+        held: reason,
+        timeZone: "America/Detroit",
+      });
+      const count = (html: string, needle: string) => html.split(needle).length - 1;
+      const unescape = (html: string) => html.replace(/&#x27;/g, "'");
+
+      const mySite = unescape(
+        renderToStaticMarkup(
+          h(Fragment, null, h(SiteCard, { overview: o }), h(PublishSection, { view: { kind: "held", reason }, action: async () => undefined, message: null })),
+        ),
+      );
+      expect(count(mySite, HELD_LINES[reason])).toBe(1);
+      expect(mySite).toContain(HELD_HEADING);
+      expect(mySite).toContain(OWNER_SITE_NOTE.offline);
+
+      const overview = unescape(renderToStaticMarkup(h(OverviewSection, { overview: o, nextStep: { label: "Nothing to do right now.", href: null } })));
+      expect(overview).toContain(HELD_LINES[reason]);
+    });
+  }
 });

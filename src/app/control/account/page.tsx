@@ -324,6 +324,7 @@ export default async function AccountPage({
     // Paused, past due and canceled: the same line Plan & domain shows (paused joined with #251).
     planStateLine: planStateLineFor(model.displayState, statusView.line),
     held: publishView.kind === "held" ? publishView.reason : null,
+    paused: model.displayState === "paused",
     exportOffered: paidEver,
     timeZone,
   });

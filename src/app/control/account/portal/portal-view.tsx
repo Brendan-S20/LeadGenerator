@@ -206,7 +206,11 @@ export function OverviewSection({ overview, nextStep }: { overview: PortalOvervi
   );
 }
 
-/** My site's first card: the status label, its note and the link to the site. */
+/**
+ * My site's first card: the status label, its note and the link to the site.
+ * Issue #251: the status note, never the held line, which My site's offline
+ * box already says once.
+ */
 export function SiteCard({ overview }: { overview: PortalOverview }) {
   return (
     <div className="np-card portal-card" data-q="site">
@@ -214,7 +218,7 @@ export function SiteCard({ overview }: { overview: PortalOverview }) {
         <span className="portal-dot" aria-hidden="true" />
         {overview.site.label}
       </p>
-      <p className="np-body portal-note">{overview.site.note}</p>
+      <p className="np-body portal-note">{overview.site.statusNote}</p>
       {overview.site.href ? (
         <a className="np-btn np-btn-ghost portal-btn" href={overview.site.href}>
           {OPEN_SITE}
