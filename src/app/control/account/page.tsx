@@ -358,6 +358,7 @@ export default async function AccountPage({
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
       planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
+      publicSiteHeld={publishView.kind === "held"}
       leadCounts={
         <>
           <LeadCountSection weeks={leadWeeks} notRequestControl={notRequestControl} />
@@ -513,6 +514,7 @@ export default async function AccountPage({
           exportSite={paidEver ? exportSiteSentence(domain) : null}
           canCancel={onPlan && cancelScheduledLine === null}
           cancelScheduledLine={cancelScheduledLine}
+          paused={model.displayState === "paused" || publishView.kind === "held"}
           extra={
             <CommandServiceSection
               view={commandView}

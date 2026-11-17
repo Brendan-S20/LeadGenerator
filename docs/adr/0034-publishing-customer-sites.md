@@ -195,6 +195,14 @@ was false after an operator pause.
     cause as the newest unpublish row and revokes the index approval, answering `recorded` (a
     repeat of the same cause answers `not_live`). Decision 20's resume reads that row and leaves the
     site down; a take-down still closes the slug's open requests.
+23. **Only an operator publishes over ops** (Product review 5931586252). `publishSite` refuses
+    every actor but `operator:<id>` while the site is down with an operator hold or a take-down as
+    its newest unpublish cause (`offline_hold`, `takedown`), or while a take-down request for the
+    slug is open (`takedown_requested`), through one check, `ownerPublishHold`. The owner's Confirm
+    and publish and the billing resume are both held; the ops console's Publish is not. /account
+    shows the owner a held line in place of the review form. A read that fails refuses. This
+    narrows decision 16: a site the business asked us to remove no longer goes back up when the
+    owner buys it and publishes; an operator publishes it, once ops is satisfied the buyer may.
 
 ### Consequences
 - A Stripe-side pause sends no owner email, as before; only the operator pause sends the notice.

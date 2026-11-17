@@ -150,4 +150,17 @@ describe("Product GATE on PR #247", () => {
     const paid = renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: EXPORT_SITE_NO_DOMAIN, canCancel: true }));
     expect(paid).toContain(EXPORT_SITE_NO_DOMAIN);
   });
+
+  it("issue #251: Help's cancel card shows the paused cancel line while paused, and the general line otherwise", async () => {
+    const { HelpSection } = await import("./portal-view");
+    const { CANCEL_BUTTON_FINE_PRINT, CANCEL_BUTTON_FINE_PRINT_PAUSED } = await import("@/app/_lib/accounts/copy");
+    const unescape = (html: string) => html.replace(/&#x27;/g, "'");
+    const paused = unescape(renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: null, canCancel: true, paused: true })));
+    expect(paused).toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
+    expect(paused).not.toContain(CANCEL_BUTTON_FINE_PRINT);
+    expect(paused).not.toMatch(/site stay up/);
+    const running = unescape(renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: null, canCancel: true })));
+    expect(running).toContain(CANCEL_BUTTON_FINE_PRINT);
+    expect(running).not.toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
+  });
 });

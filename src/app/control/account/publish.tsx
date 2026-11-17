@@ -1,6 +1,8 @@
 import type { ReactElement } from "react";
 import { noticeDate } from "@/app/_lib/accounts/notices";
 import {
+  HELD_HEADING,
+  HELD_LINES,
   PUBLISH_BUTTON,
   PUBLISH_HOLD_LINE,
   REVIEW_CHECKBOX,
@@ -35,6 +37,19 @@ export function PublishSection({
   now?: Date;
 }): ReactElement | null {
   if (view.kind === "hidden" || view.kind === "live") return null;
+  if (view.kind === "held") {
+    // Issue #251: no form. Only an operator can put a held or taken-down site back up.
+    return (
+      <section className="publish np-card" id="publish" aria-labelledby="publish-h" data-held={view.reason}>
+        <style>{PUBLISH_CSS}</style>
+        <p className="np-eyebrow">Going public</p>
+        <h2 className="np-h2" id="publish-h">
+          {HELD_HEADING}
+        </h2>
+        <p className="np-body publish-held">{HELD_LINES[view.reason]}</p>
+      </section>
+    );
+  }
   return (
     <section className="publish np-card" id="publish" aria-labelledby="publish-h">
       <style>{PUBLISH_CSS}</style>

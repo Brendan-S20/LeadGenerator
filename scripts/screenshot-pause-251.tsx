@@ -1,6 +1,9 @@
 /**
- * Visual proof for issue #251: /account in the paused state and the rendered
- * pause notice (version 2), at 390 and 1440. Local only: fixture data, a
+ * Visual proof for issue #251, at 390 and 1440: /account in the paused state,
+ * the rendered pause notice (version 2), the owner's held line in place of
+ * Confirm and publish for each refusal (an ops hold, a take-down, an open
+ * take-down request) once the plan is running again, and the Help tab's
+ * cancel card while paused. Local only: fixture data, a
  * made-up business with @example.invalid addresses, a test-mode record, no
  * server, no network, no database, nothing sent. Writes no file inside the
  * repository unless SHOTS_DIR points there (out/ is gitignored).
@@ -16,9 +19,11 @@
  * CSS, and the email through `composePauseNotice` and the SMTP adapter's own
  * `renderMail` / `renderMailHtml`. There is no Next dev indicator to hide.
  *
- * Writes account-paused-{390,1440}.png, pause-email-{390,1440}.png, the HTML
- * each was shot from, pause-email.txt (subject and text part), and meta.json
- * with the head SHA. Exits nonzero if any shot scrolls sideways.
+ * Writes, each at 390 and 1440: account-paused, pause-email,
+ * held-offline_hold, held-takedown, held-takedown_requested and
+ * help-paused-cancel PNGs; the HTML each was shot from; pause-email.txt
+ * (subject and text part); and meta.json with the head SHA. Exits nonzero if
+ * any shot scrolls sideways.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -31,6 +36,9 @@ import { AccountView } from "@/app/control/account/view";
 import { accountModel } from "@/app/control/account/model";
 import { composePauseNotice } from "@/app/_lib/ops/customer-write-copy";
 import { renderMail, renderMailHtml } from "@/lib/providers/email/smtp";
+import { PublishSection } from "@/app/control/account/publish";
+import { HelpSection, PORTAL_CSS } from "@/app/control/account/portal/portal-view";
+import type { OwnerHoldReason } from "@/app/_lib/publish/publish";
 import type { EmailMessage } from "@/lib/providers/email";
 
 const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -78,6 +86,49 @@ const pausedRead: BillingRead = {
   },
 };
 
+const page = (title: string, body: string, css = ""): string =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title}</title><style>${PRODUCT_SURFACE_CSS}${css}</style></head><body class="np">${body}</body></html>`;
+
+/** The plan running again after the pause (collection back on), as the provider would answer. */
+const runningRead: BillingRead = {
+  kind: "read",
+  inspection: { ...(pausedRead as Extract<BillingRead, { kind: "read" }>).inspection, paused: false, nextChargeAt: new Date("2026-12-01T12:00:00.000Z") },
+};
+
+/** /account once the plan resumed, with the owner's review step answering held for this reason. */
+function heldHtml(reason: OwnerHoldReason): string {
+  const model = accountModel(record, runningRead, NOW);
+  const body = renderToStaticMarkup(
+    <AccountView
+      businessName={BUSINESS}
+      email={OWNER}
+      subscription={record}
+      previewLink={`https://${SLUG}.customerready.example.invalid/?k=fixture-token`}
+      renewal={model.renewal}
+      receiptRows={model.receiptRows}
+      statusView={{ state: model.displayState, line: model.line, canceledSiteLine: null, exportProfile: null, exportSite: null }}
+      cancelScheduledLine={null}
+      query={{}}
+      cancelAction={noop}
+      chooseTierAction={noop}
+      updateCardAction={noop}
+      publish={<PublishSection view={{ kind: "held", reason }} action={noop} message={null} now={NOW} />}
+      publicSiteHeld
+    />,
+  );
+  return page(`Account, held (${reason})`, body);
+}
+
+/** The Help tab's cancel card while the plan is paused. */
+function helpPausedHtml(): string {
+  const body = renderToStaticMarkup(
+    <main className="portal-main" style={{ maxWidth: 880, margin: "0 auto", padding: "24px 16px" }}>
+      <HelpSection exportProfile={null} exportSite={null} canCancel paused inbox="help@example.invalid" legal={{ terms: false, privacy: false }} />
+    </main>,
+  );
+  return page("Help, paused", body, PORTAL_CSS);
+}
+
 function accountHtml(): string {
   const model = accountModel(record, pausedRead, NOW);
   const body = renderToStaticMarkup(
@@ -116,13 +167,16 @@ async function main(): Promise<void> {
   const mail = renderMail(message);
   writeFileSync(join(OUT, "pause-email.html"), renderMailHtml(message), "utf8");
   writeFileSync(join(OUT, "pause-email.txt"), `Subject: ${mail.subject}\n\n${mail.text}\n`, "utf8");
+  const HELD: readonly OwnerHoldReason[] = ["offline_hold", "takedown", "takedown_requested"];
+  for (const reason of HELD) writeFileSync(join(OUT, `held-${reason}.html`), heldHtml(reason), "utf8");
+  writeFileSync(join(OUT, "help-paused-cancel.html"), helpPausedHtml(), "utf8");
 
   const { chromium } = await import("playwright");
   const explicit = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
   const browser = existsSync(explicit) ? await chromium.launch({ executablePath: explicit }) : await chromium.launch();
   const page = await (await browser.newContext({ deviceScaleFactor: 2 })).newPage();
   const shots: { file: string; width: number; scrollWidth: number }[] = [];
-  for (const name of ["account-paused", "pause-email"]) {
+  for (const name of ["account-paused", "pause-email", "held-offline_hold", "held-takedown", "held-takedown_requested", "help-paused-cancel"]) {
     await page.goto(`file://${join(OUT, `${name}.html`)}`, { waitUntil: "load" });
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 });
@@ -143,8 +197,9 @@ async function main(): Promise<void> {
         pr: 252,
         head,
         takenAt: new Date().toISOString(),
-        data: "fixture only: Maple Street Plumbing, maple-street-plumbing, @example.invalid, test-mode record, paused provider read",
-        render: "AccountView via accountModel (as page.tsx composes it); composePauseNotice via renderMailHtml; static, no server",
+        data: "fixture only: Maple Street Plumbing, maple-street-plumbing, @example.invalid, test-mode record, paused (and resumed) provider read",
+        render:
+          "AccountView via accountModel (as page.tsx composes it), with PublishSection's held view for each refusal; HelpSection with paused; composePauseNotice via renderMailHtml; static, no server",
         deviceScaleFactor: 2,
         shots,
       },

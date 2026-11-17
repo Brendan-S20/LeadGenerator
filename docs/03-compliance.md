@@ -6794,6 +6794,26 @@ paused plan. A cancel while paused runs to the period end (the account page's ca
 `at_period_end`, issue #52), nothing is charged meanwhile (`void`, L4), and the site stays at the
 private link only.
 
+The Help tab's cancel card (`src/app/control/account/portal/portal-view.tsx`, from #247) shows the
+same paused line while the plan is paused, and the general line otherwise. Both cancel lines also show
+the paused line while the plan runs but ops holds the public site offline (the held cases below),
+since "your site stay up" is false then too.
+
+**The owner's held lines** (`HELD_HEADING` and `HELD_LINES`, `src/app/_lib/publish/copy.ts`, shown on
+/account in place of the review form, and as the answer to a refused Confirm and publish). After a
+resume, the owner's publish refuses while ops holds the site, while it is down at the business's
+request, or while a take-down request is open; only an operator puts it back up. Heading: "Your site
+is offline". Lines:
+
+- ops hold: "We took your site offline for now, so it can't go public from here. Your private link
+  still works. If you have a question, contact us."
+- take-down: "We took your site offline because we got a request to remove it. It can't go public
+  from here. Contact us to put it back up. Your private link still works."
+- open take-down request: "We got a request to take your site down, and we're looking into it. Your
+  site can't go public from here until we're done. Your private link still works."
+
+None names who asked (the request may not be the owner's), and none says when it comes back.
+
 **This office's review is still owed.** The read in the #251 PR body is the repo's own read against
 this document by the implementing session, not a compliance-officer ruling. This entry stays
 PROPOSED until the compliance officer reviews it and Brendan approves it in writing.
