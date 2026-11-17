@@ -118,8 +118,9 @@ export function fixtureAttention(kind: "items" | "empty"): NeedsAttentionView {
         {
           slug: "harrowgate-pest",
           primary: "harrowgate-pest",
-          secondary: "Take-down request from the owner, received 2026-11-06: the notice promises removal within 1 business day.",
-          at: "2026-11-06T14:00:00.000Z",
+          secondary: "Take-down request from the owner, received 2026-11-05: the notice promises removal within 1 business day.",
+          // Thursday Nov 5, 9 AM ET: due by the end of Friday Nov 6 ET (#250), 2 business days late on Wednesday Nov 11.
+          at: "2026-11-05T14:00:00.000Z",
           href: "/ops/prospects/harrowgate-pest",
           hrefLabel: "open the business",
           cli: "Take offline with the business's request as the reason, on the prospect page",

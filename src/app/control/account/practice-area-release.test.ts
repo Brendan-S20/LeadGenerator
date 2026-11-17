@@ -106,7 +106,7 @@ const tierForm = () => {
 
 async function page(slug: string): Promise<string> {
   state.slug = slug;
-  return renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({}) })).replace(/&#x27;/g, "'");
+  return renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve({ tab: "plan" }) })).replace(/&#x27;/g, "'");
 }
 
 beforeAll(async () => {

@@ -1,4 +1,4 @@
-import { addBusinessDays } from "@/app/_lib/change-requests/allowance";
+import { endOfEtDay, etDay } from "@/app/_lib/ops/et-time";
 import type { TakedownRequestRow } from "@/lib/providers/db";
 
 /**
@@ -6,24 +6,43 @@ import type { TakedownRequestRow } from "@/lib/providers/db";
  * business day." The site is noindex the moment a request is logged
  * (`submitTakedown`); removal is the operator's Take offline, so a request
  * still open past its deadline has to be visible. This is the deadline
- * rule, shared by /ops/takedowns and the overview's needs-attention queue.
- * Business days skip Saturday and Sunday (`addBusinessDays`), the same count
- * the change request allowance uses. Holidays are not counted, and the
- * weekday edges are midnight UTC, which is 7 PM ET in winter (EST) and 8 PM
- * ET in summer (EDT), so the weekend runs Friday evening to Sunday evening
- * ET. Near those edges the deadline can differ from an Eastern calendar
- * count in both directions: a request on Friday evening ET (already
- * Saturday UTC) is due Sunday evening ET, a day early; a request on
- * Thursday evening ET (already Friday UTC) is also due Sunday evening ET,
- * two days later than the Friday evening an Eastern count gives. Only the
- * shown times are in ET (#248); this rule still counts in UTC.
+ * rule, the one function the Work queue, Home, /ops/takedowns and the
+ * overdue alert all read, so they cannot disagree.
+ *
+ * Issue #250: business days are counted in Eastern (`OPS_ZONE`,
+ * America/Detroit), the zone a business reading the notice lives in. A
+ * request is due by the end of the next Eastern business day after the
+ * Eastern calendar day it arrived on: Thursday 7:30 PM ET is due by the end
+ * of Friday ET, and Friday evening, Saturday or Sunday are due by the end of
+ * Monday ET. Monday to Friday are business days; Saturday and Sunday are
+ * not. Holidays are not counted (a US holiday is a business day) unless
+ * Legal decides they should be. The due instant is the last millisecond of
+ * that Eastern day, 11:59:59.999 PM ET, so it is shown on the right day and
+ * a request turns overdue at Eastern midnight. Stored `received_at` instants
+ * are unchanged; only this count moved from UTC to Eastern.
  */
 
 export const TAKEDOWN_BUSINESS_DAYS = 1;
 
-/** The instant by which an open request must be honored. */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The last instant of the Eastern business day `days` business days after the Eastern day `at` falls on. */
+function endOfEtBusinessDaysAfter(at: Date, days: number): Date {
+  // "2026-11-13" read as a civil date on a UTC calendar: its weekday is the Eastern weekday of that date.
+  let civil = Date.parse(`${etDay(at.getTime())}T00:00:00.000Z`);
+  let left = days;
+  while (left > 0) {
+    civil += DAY_MS;
+    const weekday = new Date(civil).getUTCDay();
+    if (weekday !== 0 && weekday !== 6) left -= 1;
+  }
+  // 17:00 UTC is noon or 1 PM Eastern, always inside that Eastern date.
+  return new Date(endOfEtDay(new Date(civil + 17 * 60 * 60 * 1000)) - 1);
+}
+
+/** The instant by which an open request must be honored: the end of the next Eastern business day. */
 export function takedownDueAt(receivedAt: Date): Date {
-  return addBusinessDays(receivedAt, TAKEDOWN_BUSINESS_DAYS);
+  return endOfEtBusinessDaysAfter(receivedAt, TAKEDOWN_BUSINESS_DAYS);
 }
 
 export type TakedownUrgency = "resolved" | "overdue" | "open";
@@ -39,12 +58,12 @@ export function overdueTakedowns<T extends Pick<TakedownRequestRow, "receivedAt"
   return rows.filter((r) => takedownUrgency(r, now) === "overdue").sort((a, b) => (a.receivedAt < b.receivedAt ? -1 : a.receivedAt > b.receivedAt ? 1 : 0));
 }
 
-/** "3 business days late" for the row's wait past its deadline, whole business days, at least 1. */
+/** "3 business days late" for the row's wait past its deadline, whole Eastern business days, at least 1. */
 export function overdueLabel(row: Pick<TakedownRequestRow, "receivedAt">, now: Date): string {
   let days = 0;
   let cursor = takedownDueAt(new Date(row.receivedAt));
-  while (addBusinessDays(cursor, 1).getTime() <= now.getTime()) {
-    cursor = addBusinessDays(cursor, 1);
+  while (endOfEtBusinessDaysAfter(cursor, 1).getTime() <= now.getTime()) {
+    cursor = endOfEtBusinessDaysAfter(cursor, 1);
     days += 1;
   }
   const late = Math.max(1, days);

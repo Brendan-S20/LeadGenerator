@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import { ACCOUNT_TITLE } from "@/app/_lib/page-meta";
 import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
@@ -47,19 +48,11 @@ import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
 import { planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
-import { StatusPanelSection } from "./status-panel-view";
 import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
 import { publishLine } from "@/app/_lib/publish/copy";
 import { PublishSection } from "./publish";
 import { publishAction } from "./publish-actions";
-import { dayIn, ownerOfferView } from "@/app/_lib/site-offers/store";
-import { OFFER_CSS, OfferBannerSection, offerDraft, offerMessage } from "./offer-banner";
-import { removeOfferAction, saveOfferAction } from "./offer-actions";
-import { ownerGalleryView } from "@/app/_lib/owner-gallery/store";
-import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
-import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
-import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
 import { ownerReviewView } from "@/app/_lib/review-requests/store";
 import { REVIEW_CSS, ReviewRequestsSection, reviewMessage } from "./review-requests";
 import { addReviewCustomerAction, cancelReviewReminderAction, removeReviewCustomerAction, uploadReviewCustomersAction } from "./review-request-actions";
@@ -102,6 +95,15 @@ import { ShopConnectSection, shopMessage } from "./shop-connect";
 import { connectStripeAction } from "./shop-actions";
 import { shopEnabled } from "@/app/_lib/shop/flag";
 import { ShopCatalogLink } from "./shop-catalog-link";
+import { ownerGalleryView } from "@/app/_lib/owner-gallery/store";
+import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
+import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
+import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
+import { tabFor, tabHref } from "./portal/tabs";
+import { exportOfferedFor, planStateLineFor, portalOverview } from "./portal/overview";
+import { ownerSiteOf } from "./portal/site-standing";
+import { HelpSection, OverviewSection, PhotosSection, PortalShell, SiteCard, TabHeading } from "./portal/portal-view";
+import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "./portal/copy";
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
@@ -121,7 +123,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -215,16 +217,18 @@ export default async function AccountPage({
   const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
-  // Issue #67: the offer banner, Growth and Command only. Dates read in the business's own zone.
-  const offerView = await ownerOfferView(session.slug, subscription, dayIn(timeZone, new Date())).catch(() => null);
-  // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs.
-  // Issue #66: the pack also decides whether the plan cards carry the before and after pair line (null: unknown, line shown).
+  // Issue #172: the offer banner (#67) is not drawn in the portal: the public
+  // pricing says it is in no plan today, and the portal shows only what the plan
+  // has now. Nothing of it is read. The before and after gallery (#66) is in
+  // Growth and Command since PR #234, so it is read below and drawn on Photos.
+  // Issue #66: the pack decides whether the plan cards carry the before and after pair line (null: unknown, line shown).
   const packId = await loadProspectVertical(session.slug)
     .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
+  // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs (its own gates, in `ownerGalleryView`).
+  const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #227: the owner address step, where a state license rule needs a street none is on record for.
   const ownerAddress = ownerAddressView(prospect?.facts, packId ?? (await ownerPackOf(session.slug).catch(() => null)));
-  const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #65: review request emails, Growth and Command, behind REVIEW_REQUESTS_ENABLED (false: nothing renders).
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
   // Issue #69: drafted replies to Google reviews, Command only, behind REVIEW_REPLIES_LIVE (false: nothing renders, nothing is read).
@@ -297,8 +301,35 @@ export default async function AccountPage({
     reviewNeeded: publishView.kind === "review" && publishView.confirmedAt === null,
   });
 
-  return (
+  // Issue #172: the portal. One tab draws at a time; a code from an action
+  // lands on the tab that draws its line (`tabFor`).
+  const tab = tabFor(q);
+  const ownerSite = await ownerSiteOf(session.slug, subscription, publishView).catch(() => "private_preview" as const);
+  const reviewNeeded = publishView.kind === "review" && publishView.confirmedAt === null;
+  // Paid or previously paid: the only owners the export lines speak to (Product GATE on PR #247; wider is Brendan's legal call).
+  const paidEver = exportOfferedFor(subscription);
+  const overview = portalOverview({
+    subscription,
+    ownerSite,
+    publicAddress,
+    previewLink,
+    facts: factsGate.kind,
+    reviewNeeded,
+    addressNeeded: ownerAddress.kind === "needed",
+    panel,
+    change: changeView,
+    cancelScheduled: cancelScheduledLine !== null,
+    cancelScheduledLine,
+    // Paused stays out until #251 settles the pause rule: its line says the site stays up, which an operator pause does not keep true.
+    planStateLine: planStateLineFor(model.displayState, statusView.line),
+    exportOffered: paidEver,
+    timeZone,
+  });
+  const onPlan = subscription.state === "active" || subscription.state === "past_due";
+
+  const view = (
     <AccountView
+      tab={tab}
       businessName={businessName}
       email={session.email}
       subscription={subscription}
@@ -307,7 +338,6 @@ export default async function AccountPage({
       receiptRows={model.receiptRows}
       statusView={statusView}
       cancelScheduledLine={cancelScheduledLine}
-      statusPanel={<StatusPanelSection panel={panel} />}
       query={q}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
@@ -334,7 +364,7 @@ export default async function AccountPage({
           <LeadRequestsSection rows={leadRows} files={leadFiles} deleteAction={deleteLeadAction} notRequestAction={notRequestLeadAction} timeZone={timeZone} />
         </>
       }
-      changeRequests={
+      beforeCancel={
         <>
           <style>{DOMAIN_CSS}</style>
           <DomainSection
@@ -345,96 +375,180 @@ export default async function AccountPage({
             message={domainMessage(q.domain)}
             timeZone={timeZone}
           />
-          <ChangeRequestsSection
-            view={changeView}
-            submitAction={submitChangeRequestAction}
-            message={changeRequestMessage(q.change)}
-          />
-          <style>{OFFER_CSS}</style>
-          <OfferBannerSection
-            view={offerView}
-            saveAction={saveOfferAction}
-            removeAction={removeOfferAction}
-            message={offerMessage(q.offer, q.offer_why)}
-            draft={offerDraft(q)}
-          />
-          <style>{GALLERY_CSS}</style>
-          <OwnerGallerySection
-            view={galleryView}
-            addAction={addPairAction}
-            captionAction={captionPairAction}
-            moveAction={movePairAction}
-            removeAction={removePairAction}
-            message={galleryMessage(q.gallery, q.gallery_why)}
-            draft={galleryDraft(q)}
-          />
-          {reviewView && reviewView.kind !== "hidden" ? <style>{REVIEW_CSS}</style> : null}
-          <ReviewRequestsSection
-            view={reviewView}
-            addAction={addReviewCustomerAction}
-            uploadAction={uploadReviewCustomersAction}
-            removeAction={removeReviewCustomerAction}
-            cancelReminderAction={cancelReviewReminderAction}
-            message={reviewMessage(q)}
-            timeZone={timeZone}
-          />
-          <ReviewRepliesSection
-            view={replyView}
-            saveAction={saveReplyAction}
-            approveAction={approveReplyAction}
-            skipAction={skipReplyAction}
-            turnOnAction={turnOnRepliesAction}
-            turnOffAction={turnOffRepliesAction}
-            message={replyMessage(q.replies)}
-            timeZone={timeZone}
-          />
-          <CommandServiceSection
-            view={commandView}
-            timeZone={timeZone}
-            bookAction={bookCallAction}
-            moveAction={moveCallAction}
-            cancelAction={cancelCallAction}
-            message={callMessage(q.call)}
-          />
-          <CallTrackingSection
-            view={callView}
-            timeZone={timeZone}
-            provisionAction={provisionNumberAction}
-            callerIdAction={callerIdAction}
-            recordingOnAction={recordingOnAction}
-            recordingOffAction={recordingOffAction}
-            message={callTrackingMessage(q.calls)}
-          />
-          <OwnerAlertsSection
-            view={alertsView}
-            timeZone={timeZone}
-            onAction={alertsOnAction}
-            offAction={alertsOffAction}
-            numberAction={growthNumberAction}
-            message={ownerAlertsMessage(q.alerts)}
-          />
-          <SmsSection
-            view={smsView}
-            timeZone={timeZone}
-            replyAction={smsReplyAction}
-            templateAction={smsTemplateAction}
-            templateOffAction={smsTemplateOffAction}
-            message={smsMessage(q.texts)}
-          />
-          <DirectorySection
-            view={directoryView}
-            optInAction={directoryOptInAction}
-            withdrawAction={directoryWithdrawAction}
-            message={directoryMessage(q.directory)}
-          />
-          <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={gbpMessage(q.gbp)} />
-          <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
-          {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
-          <ShopCatalogLink enabled={shopEnabled()} />
         </>
+      }
+      changeRequests={
+        tab === "requests" ? (
+          <>
+            <ChangeRequestsSection view={changeView} submitAction={submitChangeRequestAction} message={changeRequestMessage(q.change)} />
+            {changeView === null ? <p className="np-body">{REQUESTS_NO_PLAN}</p> : null}
+            <CallTrackingSection
+              view={callView}
+              timeZone={timeZone}
+              provisionAction={provisionNumberAction}
+              callerIdAction={callerIdAction}
+              recordingOnAction={recordingOnAction}
+              recordingOffAction={recordingOffAction}
+              message={callTrackingMessage(q.calls)}
+            />
+            <OwnerAlertsSection
+              view={alertsView}
+              timeZone={timeZone}
+              onAction={alertsOnAction}
+              offAction={alertsOffAction}
+              numberAction={growthNumberAction}
+              message={ownerAlertsMessage(q.alerts)}
+            />
+            <SmsSection
+              view={smsView}
+              timeZone={timeZone}
+              replyAction={smsReplyAction}
+              templateAction={smsTemplateAction}
+              templateOffAction={smsTemplateOffAction}
+              message={smsMessage(q.texts)}
+            />
+          </>
+        ) : tab === "site" ? (
+          <>
+            {reviewView && reviewView.kind !== "hidden" ? <style>{REVIEW_CSS}</style> : null}
+            <ReviewRequestsSection
+              view={reviewView}
+              addAction={addReviewCustomerAction}
+              uploadAction={uploadReviewCustomersAction}
+              removeAction={removeReviewCustomerAction}
+              cancelReminderAction={cancelReviewReminderAction}
+              message={reviewMessage(q)}
+              timeZone={timeZone}
+            />
+            <ReviewRepliesSection
+              view={replyView}
+              saveAction={saveReplyAction}
+              approveAction={approveReplyAction}
+              skipAction={skipReplyAction}
+              turnOnAction={turnOnRepliesAction}
+              turnOffAction={turnOffRepliesAction}
+              message={replyMessage(q.replies)}
+              timeZone={timeZone}
+            />
+            <DirectorySection
+              view={directoryView}
+              optInAction={directoryOptInAction}
+              withdrawAction={directoryWithdrawAction}
+              message={directoryMessage(q.directory)}
+            />
+            <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={gbpMessage(q.gbp)} />
+            <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
+            {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
+            <ShopCatalogLink enabled={shopEnabled()} />
+          </>
+        ) : null
       }
     />
   );
+
+  let body: ReactNode;
+  if (tab === "overview") {
+    body = (
+      <>
+        {view}
+        <OverviewSection overview={overview} nextStep={portalNextStep(panel.next)} />
+      </>
+    );
+  } else if (tab === "site") {
+    body = (
+      <>
+        <TabHeading id="site-h">{SITE_HEADING}</TabHeading>
+        <SiteCard overview={overview} />
+        {view}
+      </>
+    );
+  } else if (tab === "requests") {
+    body = (
+      <>
+        <TabHeading id="requests-h">{REQUESTS_HEADING}</TabHeading>
+        {view}
+      </>
+    );
+  } else if (tab === "photos") {
+    body = (
+      <>
+        {view}
+        <PhotosSection
+          claimed={subscription.state === "claimed" || onPlan}
+          gallery={
+            <>
+              <style>{GALLERY_CSS}</style>
+              <OwnerGallerySection
+                view={galleryView}
+                addAction={addPairAction}
+                captionAction={captionPairAction}
+                moveAction={movePairAction}
+                removeAction={removePairAction}
+                message={galleryMessage(q.gallery, q.gallery_why)}
+                draft={galleryDraft(q)}
+              />
+            </>
+          }
+        />
+      </>
+    );
+  } else if (tab === "plan") {
+    body = (
+      <>
+        <TabHeading id="plan-h">{PLAN_HEADING}</TabHeading>
+        {view}
+      </>
+    );
+  } else {
+    // Help: the export sentences are the approved INV-26 pair, chosen from this tenant's own records.
+    const [managerAccess, domain] = await Promise.all([
+      profileManagerAccessOf(session.slug).catch(() => false),
+      tenantDomainOf(session.slug).catch(() => ({ kind: "none" as const })),
+    ]);
+    body = (
+      <>
+        {view}
+        <HelpSection
+          exportProfile={paidEver ? exportProfileSentence(managerAccess) : null}
+          exportSite={paidEver ? exportSiteSentence(domain) : null}
+          canCancel={onPlan && cancelScheduledLine === null}
+          cancelScheduledLine={cancelScheduledLine}
+          extra={
+            <CommandServiceSection
+              view={commandView}
+              timeZone={timeZone}
+              bookAction={bookCallAction}
+              moveAction={moveCallAction}
+              cancelAction={cancelCallAction}
+              message={callMessage(q.call)}
+            />
+          }
+        />
+      </>
+    );
+  }
+
+  return (
+    <PortalShell businessName={businessName} email={session.email} active={tab} signOutAction={signOutAction}>
+      {body}
+    </PortalShell>
+  );
+}
+
+/** The panel's next step, pointed at the tab that draws its section. */
+function portalNextStep(next: { key: string; label: string; href: string | null }): { label: string; href: string | null } {
+  if (next.href === null) return next;
+  const anchor = next.href.replace(/^#/, "");
+  const tabOf: Record<string, Parameters<typeof tabHref>[0]> = {
+    "facts-heading": "site",
+    "publish-h": "site",
+    plans: "plan",
+    "update-card": "plan",
+    "domain-h": "plan",
+    "change-requests-h": "requests",
+  };
+  const t = tabOf[anchor];
+  return t ? { label: next.label, href: tabHref(t, anchor) } : next;
 }
 
 const isPackId = (v: string | null): v is PackId => v !== null && (PACK_IDS as readonly string[]).includes(v);

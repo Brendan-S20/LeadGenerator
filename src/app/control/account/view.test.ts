@@ -371,7 +371,7 @@ describe("issue #52: a cancel scheduled for the end of the paid period", () => {
     const read = inspection({ cancelAtPeriodEnd: true, cancelAt: OFF_ON, cancelScheduled: true, nextChargeAt: null });
     const line = scheduledCancelLine(read, NOW, "America/New_York");
     const html = render(record(false), read, { cancelScheduledLine: line });
-    expect(html).toContain(`<p class="np-body cancel-scheduled">${line}</p>`);
+    expect(html).toContain(`<p class="np-body cancel-scheduled" id="cancel">${line}</p>`);
     expect(html).not.toContain("Cancel subscription");
     expect(html).not.toContain(CANCEL_LINE);
     // The plan is still active until the period ends.

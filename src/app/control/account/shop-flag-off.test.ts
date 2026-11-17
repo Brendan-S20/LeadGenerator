@@ -84,7 +84,7 @@ const throwingProvider = {
 const BUTTONS = Object.values(CONNECT_BUTTON).filter((b): b is string => b !== null);
 let saved: string | undefined;
 
-async function page(q: Record<string, string> = {}): Promise<string> {
+async function page(q: Record<string, string> = { tab: "site" }): Promise<string> {
   return renderToStaticMarkup(await AccountPage({ searchParams: Promise.resolve(q) })).replace(/&#x27;/g, "'");
 }
 
