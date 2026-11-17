@@ -15,6 +15,7 @@ import {
   GPS_MARKER,
   gpsJpeg,
   linkRequest,
+  multipartPost,
   photoWorld,
   rawPost,
   stepPost,
@@ -474,10 +475,11 @@ describe("the body and the file boundary", () => {
 
   it("a form body over the cap is refused on its size even when the file inside is under 4 MB", async () => {
     const token = await agreed();
-    const form = new FormData();
-    form.set("photo", new Blob([new Uint8Array(await syntheticImage("jpeg"))], { type: "image/jpeg" }), "IMG_0002.JPG");
-    form.set("padding", "x".repeat(4 * 1024 * 1024 + 32 * 1024));
-    const html = await (await send(linkRequest(token, { method: "POST", query: "?step=photo&slot=crew", body: form }))).text();
+    const req = multipartPost(token, "crew", [
+      { name: "photo", bytes: await syntheticImage("jpeg"), fileName: "IMG_0002.JPG", type: "image/jpeg" },
+      { name: "padding", value: "x".repeat(4 * 1024 * 1024 + 32 * 1024) },
+    ]);
+    const html = await (await send(req)).text();
     expect(html).toContain(escapeHtml(copy.REFUSAL_LINES.too_big_to_send));
     expect(world.bytes.puts).toBe(0);
   });
@@ -511,9 +513,7 @@ describe("the body and the file boundary", () => {
 
   it("a post with no file says so and stores nothing", async () => {
     const token = await agreed();
-    const form = new FormData();
-    form.set("note", "x");
-    const html = await (await send(linkRequest(token, { method: "POST", query: "?step=photo&slot=crew", body: form }))).text();
+    const html = await (await send(multipartPost(token, "crew", [{ name: "note", value: "x" }]))).text();
     expect(html).toContain(escapeHtml(copy.REFUSAL_LINES.no_file));
     expect(world.state.media).toHaveLength(0);
   });
