@@ -16,6 +16,8 @@ import type {
   StockVariantWidth,
 } from "@/lib/providers/storage/types";
 import type { PhotoTables } from "@/app/_lib/photos/tables";
+import { heldMediaIds } from "@/app/_lib/takedown/holds";
+import { placeholderVariant } from "./placeholder";
 import { STOCK_MEDIA_SLOT, stockTablesFrom, type StockTables } from "./stock-tables";
 
 /**
@@ -82,6 +84,15 @@ import { STOCK_MEDIA_SLOT, stockTablesFrom, type StockTables } from "./stock-tab
  * never serves: `read` takes variant paths only. In files mode the owner
  * store is the keyless dev fake when `NORTHLIGHT_OWNER_BYTES=memory` is set,
  * and absent (the 404) otherwise.
+ *
+ * HELD PHOTOS (issue #257). A media id with an open hold on the host tenant
+ * (`site_photo_holds`, a take-down request named it or ops held it) serves
+ * the plain placeholder (`./placeholder.ts`) in the asked format, after the
+ * same gate and parse and with the same headers, from the next request. The
+ * real bytes are not read. A restore or a removal closes the hold, and the
+ * next request serves the photo again or refuses it as withdrawn. The
+ * operator's back-office serve (`src/app/_lib/ops/site-media.ts`) calls
+ * `resolveServableVariant` directly and still shows the real photo.
  */
 
 export const MEDIA_WIDTHS = ["640", "1280", "1920"] as const;
@@ -289,6 +300,8 @@ export async function serveMedia(
     now?: Date;
     resolveDomain?: (apex: string) => Promise<string | null>;
     isPublished?: (slug: string) => Promise<boolean>;
+    /** Issue #257: the ids held on this tenant. Omitted, `heldMediaIds`, which never throws. */
+    held?: (slug: string) => Promise<ReadonlySet<string>>;
   } = {},
 ): Promise<NextResponse> {
   const headerSlug = req.headers.get("x-northlight-slug");
@@ -316,6 +329,9 @@ export async function serveMedia(
 
   const parsed = MediaPath.safeParse({ mediaId: segments.mediaId, file: segments.file });
   if (!parsed.success) return mediaRefusal();
+
+  // Issue #257: a held photo is the placeholder until ops removes or restores it.
+  if ((await (opts.held ?? heldMediaIds)(hostSlug)).has(parsed.data.mediaId)) return mediaServed(placeholderVariant(parsed.data.format));
 
   let deps: MediaServeDeps | null;
   try {

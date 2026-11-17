@@ -348,7 +348,7 @@ describe("a prospect (unclaimed, outreach) site", () => {
     form.set("relationship", "owner");
     expect(
       await submitTakedown(SLUG, form, { store: memoryTakedownRequests, throttle: async () => ({ ok: true }), client: "203.0.113.9", known: async () => true, now: AT }),
-    ).toEqual({ status: "sent" });
+    ).toEqual({ status: "sent", scope: "site" });
     expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
     const requestId = (await memoryTakedownRequests().listForOps())[0]?.id;
     expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: `takedown:${requestId}`, reason: "takedown_request" });

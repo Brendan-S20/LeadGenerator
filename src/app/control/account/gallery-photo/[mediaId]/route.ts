@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { resolveOwnerGalleryThumbnail, type OwnerThumbnailOutcome } from "@/app/_lib/owner-gallery/thumbnail";
+import { placeholderVariant } from "@/app/_lib/media/placeholder";
+import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import { ownerBytesFor, photoTablesFor } from "@/app/_lib/photos/wiring";
 import { refusalBody } from "@/app/_lib/preview-gate";
 
@@ -11,6 +13,9 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * refusal is the plain 404, a storage failure is a 503, and every answer is
  * `no-store, private`, noindex and nosniff, with the bytes in the body: no
  * bucket URL, no redirect.
+ *
+ * Issue #257: a photo held on the owner's site shows here as the same plain
+ * placeholder the site serves, with the same headers, until ops decides.
  */
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +47,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ med
   const session = await currentSession();
   if (!session) return refuse();
   const { mediaId } = await params;
+  if (typeof mediaId === "string" && (await heldMediaIds(session.slug)).has(mediaId)) return answer({ kind: "ok", object: placeholderVariant("webp") });
   try {
     const tables = photoTablesFor();
     return answer(await resolveOwnerGalleryThumbnail(session.slug, mediaId, { tables, bytes: ownerBytesFor() }));

@@ -34,6 +34,9 @@ const NOW = new Date("2026-11-18T12:00:00.000Z");
 
 const row = (id: string, slug: string, name: string, relationship: TakedownRequestRow["relationship"], receivedAt: string, resolvedAt: string | null = null): TakedownRequestRow => ({
   id,
+  scope: "site",
+  target: null,
+  mediaId: null,
   slug,
   requesterName: name,
   requesterEmail: `${name.split(" ")[0]?.toLowerCase()}@${slug.split("-")[0]}.example`,

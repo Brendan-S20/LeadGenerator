@@ -2372,8 +2372,18 @@ export interface CommandServiceTable {
 /** Who is asking, as the requester says. Kept to a closed list so no free text lands in a column ops sorts by. */
 export type TakedownRelationship = "owner" | "staff" | "other";
 
-/** How ops closed a request: the site came down, or ops decided not to act and recorded why elsewhere. */
-export type TakedownResolution = "taken_offline" | "declined";
+/**
+ * How ops closed a request: the site came down, ops decided not to act and
+ * recorded why elsewhere, the named photo was removed for good, or the named
+ * line was fixed in the facts (issue #257, 0067).
+ */
+export type TakedownResolution = "taken_offline" | "declined" | "photo_removed" | "text_fixed";
+
+/**
+ * Issue #257, 0067: what a request asks to come down. Every row before 0067
+ * reads as `site`. Only `site` requests hold a publish or a billing resume.
+ */
+export type TakedownScope = "site" | "photo" | "text";
 
 /** A business asking us to take its outreach site down (issue #98, item 5). */
 export interface TakedownRequestInput {
@@ -2383,6 +2393,12 @@ export interface TakedownRequestInput {
   /** Optional, up to 1000 characters. */
   readonly message: string | null;
   readonly at: Date;
+  /** Issue #257. Omitted, `site`. */
+  readonly scope?: TakedownScope;
+  /** The page or photo address, or a description, 1 to 500 characters, one line. Required for `photo` and `text`. */
+  readonly target?: string | null;
+  /** The tenant media id a `photo` request resolved to. Only for `photo`. */
+  readonly mediaId?: string | null;
 }
 
 export interface TakedownRequestRow {
@@ -2396,6 +2412,10 @@ export interface TakedownRequestRow {
   readonly resolvedAt: string | null;
   readonly resolvedBy: string | null;
   readonly resolution: TakedownResolution | null;
+  /** Issue #257, 0067. `site` for every row before it. */
+  readonly scope: TakedownScope;
+  readonly target: string | null;
+  readonly mediaId: string | null;
 }
 
 export interface TakedownResolveInput {
@@ -2411,13 +2431,67 @@ export interface TakedownRequestsTable {
   /** Closes every open request for this tenant. Returns rows closed; an unknown slug closes none. */
   resolveOpenForTenant(slug: string, input: TakedownResolveInput): Promise<number>;
   /**
-   * Issue #251: how many of this tenant's requests are still open, and nothing
-   * else (no requester detail). Per tenant, so it sits outside the ops fence:
-   * the billing webhook holds a resume while one is open. An unknown slug is 0.
+   * Issue #251: how many of this tenant's WHOLE-SITE requests are still open,
+   * and nothing else (no requester detail). Per tenant, so it sits outside the
+   * ops fence: the billing webhook holds a resume while one is open. Issue
+   * #257: a `photo` or `text` request is not counted, so it never holds a
+   * publish or a resume. An unknown slug is 0.
    */
   openCountForTenant(slug: string): Promise<number>;
   /** The ops queue: every request, open first, oldest first within each. Requester contact included; ops only. */
   listForOps(): Promise<TakedownRequestRow[]>;
+  /**
+   * Issue #257: closes one open request of this tenant by id (Decline,
+   * Restore, Remove for good, Mark fixed). False when there is no such open
+   * request, so a repeat closes nothing.
+   */
+  resolveOne(slug: string, id: string, input: TakedownResolveInput): Promise<boolean>;
+}
+
+// ------------------------------------------------------------ site photo holds (0067)
+
+/** How a hold ended: the photo came off for good, or it was put back. */
+export type SitePhotoHoldOutcome = "removed" | "restored";
+
+/** Issue #257: one tenant photo served as a plain placeholder while a request about it is reviewed. */
+export interface SitePhotoHoldRow {
+  readonly id: string;
+  readonly slug: string;
+  readonly mediaId: string;
+  /** The take-down request that put it on hold, or null for a manual hold by ops. */
+  readonly requestId: string | null;
+  readonly heldAt: string;
+  /** `takedown:<request id>` or `operator:<id>`. */
+  readonly heldBy: string;
+  readonly releasedAt: string | null;
+  readonly releasedBy: string | null;
+  readonly outcome: SitePhotoHoldOutcome | null;
+}
+
+export interface SitePhotoHoldInput {
+  readonly mediaId: string;
+  readonly requestId: string | null;
+  readonly heldBy: string;
+  readonly at: Date;
+}
+
+export interface SitePhotoHoldRelease {
+  readonly outcome: SitePhotoHoldOutcome;
+  readonly releasedBy: string;
+  readonly at: Date;
+}
+
+export interface SitePhotoHoldsTable {
+  /** Opens a hold. `conflict` when this tenant already has an open hold on the id; `not_found` for an unknown slug. */
+  hold(slug: string, input: SitePhotoHoldInput): Promise<SitePhotoHoldRow>;
+  /** Releases the open hold on this id. Null when none is open, so a repeat releases nothing. */
+  release(slug: string, mediaId: string, input: SitePhotoHoldRelease): Promise<SitePhotoHoldRow | null>;
+  /** This tenant's open holds, oldest first. Read on every serve; an unknown slug has none. */
+  openForTenant(slug: string): Promise<SitePhotoHoldRow[]>;
+  /** How many holds a take-down request opened on this tenant at or after `since` (the automatic hold cap). */
+  automaticSince(slug: string, since: Date): Promise<number>;
+  /** Every hold, open first, oldest first. Ops only. */
+  listForOps(): Promise<SitePhotoHoldRow[]>;
 }
 
 // ------------------------------------------------------------------- the db
@@ -2483,6 +2557,8 @@ export interface Db {
   readonly siteOffers: SiteOffersTable;
   /** `takedown_requests` (0039, issue #98): removal requests for outreach sites. Tenant-keyed; listForOps is the ops queue. */
   readonly takedownRequests: TakedownRequestsTable;
+  /** Issue #257, 0067. */
+  readonly sitePhotoHolds: SitePhotoHoldsTable;
   /** `owner_gallery_pairs` (0041, issue #66): the owner's before and after pairs. Tenant-keyed. */
   readonly ownerGallery: OwnerGalleryTable;
   /** `review_request_customers` (0042, issue #65): past customers for review requests. Tenant-keyed; listForOpsDue is the cron's read. */

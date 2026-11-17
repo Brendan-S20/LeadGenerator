@@ -203,6 +203,9 @@ describe("runTakedownOverdueAlert (issue #41, the 1 business day deadline, once 
   const RUN = new Date("2026-09-24T06:03:00.000Z");
   const request = (id: string, slug: string, receivedAt: string, resolvedAt: string | null = null): TakedownRequestRow => ({
     id,
+    scope: "site",
+    target: null,
+    mediaId: null,
     slug,
     requesterName: "Pat",
     requesterEmail: "pat@alpha.example",

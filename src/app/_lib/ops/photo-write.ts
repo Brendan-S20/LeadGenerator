@@ -15,6 +15,7 @@ import {
   storeTenantFacts,
 } from "@/app/_lib/photos/wiring";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { closeRemovedHold, type RemovedHoldResult } from "./takedown-holds";
 import { writeOpsAudit, type OpsAuditEntry, type ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
@@ -140,6 +141,8 @@ export interface PhotoWriteDeps {
   readonly promote: PromoteDeps;
   readonly tenant: TenantFacts;
   readonly audit: (entry: OpsAuditEntry) => Promise<void>;
+  /** Issue #257: Remove for good's last step, closing the photo's hold and requests. Omitted, `closeRemovedHold`. */
+  readonly closeHold?: (slug: string, mediaId: string, actor: string, at: Date) => Promise<RemovedHoldResult>;
   readonly now?: () => Date;
 }
 
@@ -329,7 +332,7 @@ async function withdraw(req: NextRequest, slug: string, id: string, gate: Resolv
   // (condition 2), whichever later step throws.
   const firstWithdraw = row.reviewStatus !== "withdrawn";
   let bytesRemoved = false;
-  const audit = (detail: Record<string, unknown>) => recordOpsAudit({ ...entry, detail: { slug, mediaId: id, ...detail } }, deps.audit);
+  let audit = (detail: Record<string, unknown>) => recordOpsAudit({ ...entry, detail: { slug, mediaId: id, ...detail } }, deps.audit);
 
   // Bytes first, as the CLI withdraw does: the takedown's substance is the
   // object, and a re-run after a failure finishes both.
@@ -347,6 +350,15 @@ async function withdraw(req: NextRequest, slug: string, id: string, gate: Resolv
     if (!(firstWithdraw && bytesRemoved)) return seeOther(req, "/ops/uploads?photo=failed");
     const audited = await audit({ ...(step === "markWithdrawn" ? { bytesRemoved: true } : {}), [step]: "threw", error: thrownKind(err) });
     return seeOther(req, withAuditFlag("/ops/uploads?photo=failed", audited));
+  }
+  // Issue #257: Remove for good. The photo is off, so its hold and the
+  // photo requests naming it close; the audit row below says how that went.
+  if (firstWithdraw) {
+    const takedown = await (deps.closeHold ?? closeRemovedHold)(slug, row.id, `operator:${gate.operator.id}`, now());
+    if (takedown.released || takedown.requestsClosed > 0) {
+      const plain = audit;
+      audit = (detail) => plain({ ...detail, hold: takedown });
+    }
   }
   // B4: finish the takedown in this request. The media route already refuses
   // a withdrawn row; the promote drops the frame off the served version and

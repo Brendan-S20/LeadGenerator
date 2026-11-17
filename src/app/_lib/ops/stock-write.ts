@@ -6,6 +6,7 @@ import { isStockWithdrawReason, noticeSettled, outcomeLabel, redressSettled, tak
 import { takedownWiring, type TakedownWiring } from "@/app/_lib/media/stock-takedown-wiring";
 import type { StockBytesHygiene } from "@/lib/providers/storage/types";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { closeRemovedHold } from "./takedown-holds";
 import type { ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
@@ -242,9 +243,32 @@ async function applyStockTakedown(req: NextRequest, gate: ResolvedOpsSession, id
     return seeOther(req, "/ops/stock");
   }
   if (report.kind !== "done") return seeOther(req, "/ops/stock");
+  // Issue #257: Remove for good on a stock photo. Every tenant copy is now
+  // withdrawn, so each copy's hold and the photo requests naming it close.
+  // The takedown's own audit row is already written; this adds one row only
+  // when something closed, naming the operator.
+  await closeStockHolds(id, operatorId, tables);
   const tenants = report.tenants ?? [];
   const attention =
     tenants.filter((t) => !redressSettled(outcomeLabel(t.outcome)) || (t.notice !== null && !noticeSettled(t.notice))).length + (report.threw ? 1 : 0);
   const outcome = attention > 0 ? "attention" : "done";
   return seeOther(req, withAuditFlag(`/ops/stock?takedown=${outcome}&sites=${tenants.length}&open=${attention}`, report.audited));
+}
+
+/** Issue #257: closes the holds and photo requests on every tenant copy of a withdrawn library photo. Never throws. */
+async function closeStockHolds(stockPhotoId: string, operatorId: string, tables: StockTables): Promise<void> {
+  try {
+    const copies = await tables.stockMedia.listForOps({ stockPhotoId });
+    const at = new Date();
+    const closed: { slug: string; mediaId: string; released: boolean; requestsClosed: number }[] = [];
+    for (const copy of copies) {
+      const r = await closeRemovedHold(copy.slug, copy.mediaId, `operator:${operatorId}`, at);
+      if (r.released || r.requestsClosed > 0) closed.push({ slug: copy.slug, mediaId: copy.mediaId, ...r });
+    }
+    if (closed.length > 0) {
+      await recordOpsAudit({ operatorId, action: "takedown.photo_removed", target: stockPhotoId, detail: { stockPhotoId, closed } });
+    }
+  } catch {
+    // The withdraw stands; an open hold stays in the Work queue for Restore or Decline.
+  }
 }

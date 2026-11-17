@@ -2,7 +2,7 @@ import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { listOpenChangeRequests, listRecentDoneChangeRequests } from "@/app/_lib/ops/change-requests";
-import { listOpsTakedowns } from "@/app/_lib/ops/takedowns";
+import { listOpsHolds, listOpsTakedowns, mediaKindsFor } from "@/app/_lib/ops/takedowns";
 import { collectDashboard } from "@/app/_lib/ops/dashboard";
 import { parseWorkFilter, workQueue } from "@/app/_lib/ops/work-queue";
 import { auditFailedBanner } from "@/app/control/ops/uploads/banners";
@@ -32,6 +32,9 @@ export default async function OpsWorkQueuePage({ searchParams }: { searchParams:
     opsSessionCookieValue(),
   ]);
   const csrf = write && cookie ? opsCsrfToken(cookie) : null;
+  // Issue #257: the photo holds and, for Remove for good, where each named photo lives.
+  const holds = await listOpsHolds().catch(() => null);
+  const mediaKinds = await mediaKindsFor(takedowns ?? []);
   const view = workQueue({
     now,
     takedowns,
@@ -40,6 +43,8 @@ export default async function OpsWorkQueuePage({ searchParams }: { searchParams:
     needsAttention: dashboard.needsAttention,
     names: dashboard.businessNames ?? new Map(),
     stages: dashboard.stagesBySlug ?? new Map(),
+    holds,
+    mediaKinds,
   });
   return (
     <WorkQueueView

@@ -340,7 +340,7 @@ export const STEP_BUILD = {
 } as const;
 export const STEP_LOOK = {
   title: "You look at the work.",
-  body: "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.",
+  body: "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
 } as const;
 
 /** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */

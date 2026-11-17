@@ -7,6 +7,7 @@ import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { OWNER_GALLERY_CSS, ownerGalleryHtml, type OwnerGalleryRenderPair } from "@/lib/render/owner-gallery";
 import type { OwnerGalleryTable } from "@/lib/providers/db/types";
 import type { BusinessFacts } from "@/lib/schemas/site";
+import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import { ownerGalleryAvailable, ownerGalleryStore, packTakesPairs, usableHalf, type GalleryPhotoTables } from "./store";
 
 /**
@@ -22,6 +23,10 @@ import { ownerGalleryAvailable, ownerGalleryStore, packTakesPairs, usableHalf, t
  * the rows as they stand: this tenant's approved owner upload, sent for the
  * right half, under a live grant, the pair floor, and the caption against the
  * record. A pair that fails any of them is left out; the rest draw.
+ *
+ * Issue #257: a pair with a held photo (a take-down request named it, or ops
+ * held it) is left out too, until ops removes or restores the photo. Half a
+ * pair never draws, so the whole pair drops, as for a withdrawn half.
  */
 
 export interface GalleryServeDeps {
@@ -29,6 +34,8 @@ export interface GalleryServeDeps {
   readonly tables: () => Pick<GalleryPhotoTables, "ownerMedia" | "sitePhotoGrants">;
   readonly subscription: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "tier">>;
   readonly record: (slug: string) => Promise<{ facts: BusinessFacts; packId?: PackId } | null>;
+  /** Issue #257: the ids held on this tenant. Omitted, none are. */
+  readonly held?: (slug: string) => Promise<ReadonlySet<string>>;
 }
 
 const isPackId = (v: string | null): v is PackId => v !== null && (PACK_IDS as readonly string[]).includes(v);
@@ -45,6 +52,7 @@ export const defaultGalleryServeDeps: GalleryServeDeps = {
     if (!prospect) return null;
     return { facts: prospect.facts, ...(isPackId(vertical) ? { packId: vertical } : {}) };
   },
+  held: (slug) => heldMediaIds(slug),
 };
 
 /** For /account's view, the same tables the serve path reads, plus the approved list. */
@@ -62,8 +70,10 @@ export async function galleryPairsFor(slug: string, now: Date = new Date(), deps
     const record = await deps.record(slug);
     if (!record?.packId || !packTakesPairs(record.packId)) return [];
     const tables = deps.tables();
+    const held = deps.held ? await deps.held(slug) : new Set<string>();
     const out: OwnerGalleryRenderPair[] = [];
     for (const row of rows) {
+      if (held.has(row.beforeMediaId) || held.has(row.afterMediaId)) continue;
       if (!checkGalleryCaption(row.caption, record.facts, record.packId, now).ok) continue;
       const before = await usableHalf(slug, row.beforeMediaId, "job_before", record.packId, tables);
       const after = before ? await usableHalf(slug, row.afterMediaId, "job_after", record.packId, tables) : null;

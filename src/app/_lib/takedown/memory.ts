@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
-import type { TakedownRequestRow, TakedownRequestsTable } from "@/lib/providers/db";
+import type { SitePhotoHoldsTable, TakedownRequestRow, TakedownRequestsTable } from "@/lib/providers/db";
+import { inMemorySitePhotoHolds } from "@/lib/providers/db/site-photo-holds";
 import { compareTakedownRows, validTakedownRequest, validTakedownResolve } from "@/lib/providers/db/takedown-requests";
 
 /**
@@ -24,6 +25,9 @@ const table: TakedownRequestsTable = {
       resolvedAt: null,
       resolvedBy: null,
       resolution: null,
+      scope: v.scope ?? "site",
+      target: v.target ?? null,
+      mediaId: v.mediaId ?? null,
     };
     rows.push(row);
     return row;
@@ -41,7 +45,18 @@ const table: TakedownRequestsTable = {
   },
 
   async openCountForTenant(slug) {
-    return rows.filter((r) => r.slug === slug && r.resolvedAt === null).length;
+    return rows.filter((r) => r.slug === slug && r.scope === "site" && r.resolvedAt === null).length;
+  },
+
+  async resolveOne(slug, id, input) {
+    const v = validTakedownResolve("takedownRequests.resolveOne", input);
+    let hit = false;
+    rows = rows.map((r) => {
+      if (r.id !== id || r.slug !== slug || r.resolvedAt !== null) return r;
+      hit = true;
+      return { ...r, resolvedAt: v.at.toISOString(), resolvedBy: v.resolvedBy, resolution: v.resolution };
+    });
+    return hit;
   },
 
   async listForOps() {
@@ -56,4 +71,25 @@ export function memoryTakedownRequests(): TakedownRequestsTable {
 export function installMemoryTakedownRequestsForTests(store: TakedownRequestsTable | null): void {
   installed = store;
   rows = [];
+  holds.clear();
+  installedHolds = null;
+}
+
+// ------------------------------------------------------------ photo holds (issue #257)
+
+/**
+ * The files backend's photo holds, in process like the requests above. A
+ * local server forgets them on restart; a hold is seeded by sending a photo
+ * request through /takedown/<slug> or by "Hold this photo" in /ops/media.
+ */
+const holds = inMemorySitePhotoHolds();
+let installedHolds: SitePhotoHoldsTable | null = null;
+
+export function memorySitePhotoHolds(): SitePhotoHoldsTable {
+  return installedHolds ?? holds.table;
+}
+
+export function installMemorySitePhotoHoldsForTests(store: SitePhotoHoldsTable | null): void {
+  installedHolds = store;
+  holds.clear();
 }

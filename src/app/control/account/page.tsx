@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { heldMediaIds } from "@/app/_lib/takedown/holds";
+import { PhotoHeldNote } from "./photo-held";
 import type { ReactNode } from "react";
 import { ACCOUNT_TITLE } from "@/app/_lib/page-meta";
 import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
@@ -450,6 +452,9 @@ export default async function AccountPage({
     />
   );
 
+  // Issue #257: a photo held behind the placeholder shows a line on My site and Photos.
+  const photoHeld = tab === "site" || tab === "photos" ? (await heldMediaIds(session.slug)).size > 0 : false;
+
   let body: ReactNode;
   if (tab === "overview") {
     body = (
@@ -462,6 +467,7 @@ export default async function AccountPage({
     body = (
       <>
         <TabHeading id="site-h">{SITE_HEADING}</TabHeading>
+        <PhotoHeldNote held={photoHeld} />
         <SiteCard overview={overview} />
         {view}
       </>
@@ -476,6 +482,7 @@ export default async function AccountPage({
   } else if (tab === "photos") {
     body = (
       <>
+        <PhotoHeldNote held={photoHeld} />
         {view}
         <PhotosSection
           claimed={subscription.state === "claimed" || onPlan}

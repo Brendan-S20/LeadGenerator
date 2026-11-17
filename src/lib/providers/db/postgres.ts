@@ -43,6 +43,7 @@ import { postgresOwnerGallery } from "./owner-gallery-postgres";
 import { postgresReviewCustomers } from "./review-customers-postgres";
 import { postgresCommandService } from "./command-service-postgres";
 import { postgresTakedownRequests } from "./takedown-requests-postgres";
+import { postgresSitePhotoHolds } from "./site-photo-holds-postgres";
 import { postgresTenantDomains } from "./tenant-domains-postgres";
 import { postgresPublishing } from "./publishing-postgres";
 import { postgresTermsAcceptances } from "./terms-acceptances-postgres";
@@ -1372,6 +1373,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
   const reviewCustomers = postgresReviewCustomers({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const commandService = postgresCommandService({ client, run, exec, rows, one, pageAll, tenantIdFor });
   const takedownRequests = postgresTakedownRequests({ client, run, exec, rows, one, pageAll, tenantIdFor });
+  const sitePhotoHolds = postgresSitePhotoHolds({ client, run, exec, rows, one, pageAll, tenantIdFor });
 
   // ---- the interface
 
@@ -2265,6 +2267,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     reviewCustomers,
     commandService,
     takedownRequests,
+    sitePhotoHolds,
   };
   helpersByDb.set(db, { client, run, exec, rows, one, pageAll, tenantIdFor });
   return db;

@@ -1,5 +1,5 @@
 import { requireOperator } from "@/app/_lib/ops/require-operator";
-import { listOpsTakedowns } from "@/app/_lib/ops/takedowns";
+import { listOpsHolds, listOpsTakedowns } from "@/app/_lib/ops/takedowns";
 import { OpsTakedownsView } from "@/app/control/ops/takedowns/view";
 
 export const dynamic = "force-dynamic";
@@ -15,5 +15,11 @@ export const dynamic = "force-dynamic";
  */
 export default async function OpsTakedownsPage() {
   await requireOperator();
-  return <OpsTakedownsView rows={await listOpsTakedowns().then((r) => ({ rows: r, unread: false })).catch(() => ({ rows: [], unread: true }))} now={new Date()} />;
+  return (
+    <OpsTakedownsView
+      rows={await listOpsTakedowns().then((r) => ({ rows: r, unread: false })).catch(() => ({ rows: [], unread: true }))}
+      holds={await listOpsHolds().catch(() => [])}
+      now={new Date()}
+    />
+  );
 }

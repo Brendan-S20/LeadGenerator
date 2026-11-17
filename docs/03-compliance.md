@@ -12,6 +12,54 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-11-17 (issue #257), PROPOSED: photo take-downs and the plain placeholder
+
+**Status: proposed, pending this office's review.** Written with the build so the review has one
+text to rule on. Until the compliance officer signs it, nothing below is a ruling, and the PR stays
+draft with `needs-brendan`. Brendan's decisions on issue #257: "CR #257: yes, placeholder for now
+and keep the site up" (Nov 17 2026, 10:50 AM ET); "CR #257: yes, approve the wording" (12:02 PM
+ET, the three public lines); "CR #257: yes, approve migration 0067" (12:05 PM ET).
+
+**What changed.** A take-down request now says what should come down: the whole site, a photo, or
+something written on it (`takedown_requests.scope`, 0067, default `site`). A photo request whose
+address resolves to a media id the tenant itself draws (its served pages or its owner gallery) puts
+that id on hold (`site_photo_holds`) when the request is stored. A held id serves a plain
+placeholder from the next request; the site stays up and indexed. Ops removes it for good (the
+existing owner withdraw or the stock library withdraw, `rights_request`) or restores it, within the
+existing 1 business day. Automatic holds are capped at 3 per site per Eastern day; past the cap the
+request waits for ops. Ops can also hold a photo by hand, with a reason, for a complaint that came
+by email.
+
+**P1, the placeholder is not stock (INV-29 bound 8).** Bound 8 forbids adding or swapping stock on a
+published site without the customer's recorded agreement. The placeholder
+(`src/app/_lib/media/placeholder.ts`) is one flat neutral fill, #e5e5e5, with no picture, text or
+mark, made by us, not from any library, licence or provider row. It depicts nothing, so it cannot
+be representational, needs no credit, and carries no `media` row. Its `<img>` gets an empty alt
+(`src/app/_lib/takedown/held-page.ts`), so it says nothing about the business. It is a removal
+pending a decision, not a new image: nothing on the site gains content. A stock replacement for a
+held photo stays out of scope and, when designed, comes back here under bound 8.
+
+**P2, the scope rule.** Only a `site` request revokes the index approval, holds the owner's publish
+and holds the billing resume (`takedownRequests.openCountForTenant` counts `scope = 'site'` only;
+the billing code is unchanged and reads the same count). A `text` request revokes the index
+approval as a whole-site request does, because the disputed words are on every crawl until ops
+fixes them, but it holds no publish and no resume. A `photo` request revokes nothing: the disputed
+photo is already off the page. The form answers the same for an unknown slug and for a photo that
+did not resolve, so it reveals nothing about which businesses or photos we hold.
+
+**P3, INV-2: the open question for this office.** INV-2 asks for a notice within 48 hours of any
+change made on the client's behalf. A hold is made on a third party's request, not the client's,
+and the claimed owner sees `PHOTO_HELD_LINE` on My site and Photos for as long as it lasts. The
+build's position: a placeholder that lasts 1 business day or less and ends in Restore needs no
+INV-2 email, because the site ends as it began; a hold that ends in Remove for good is told by the
+existing removal notices (the B5 owner removal email through the promote, or `stock_photo_removed`),
+unchanged. No new email is added. The compliance officer either confirms this or names the line
+the restore case needs.
+
+**What this does not change.** No billing table or billing code. No new email, SMS or outbound
+path. No Google Business Profile, Places or review surface. The take-down notice on outreach sites
+(`outreach-notice.ts`) and the prospect notice are unchanged.
+
 ## Ruling 2026-11-12 (issue #177, PR #193): shop checkout, orders and buyer PII
 
 **Verdict:** PASS WITH CONDITIONS. PR #193 may merge as a dark build. Migration 0066 may not be applied until S1 to S4 hold, and `SHOP_ENABLED` and `SHOP_ORDER_EMAIL_APPROVED` may not flip until the conditions named for each hold.

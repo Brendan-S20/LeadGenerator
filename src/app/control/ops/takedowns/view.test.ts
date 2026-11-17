@@ -11,6 +11,9 @@ const NOW = new Date("2026-11-18T12:00:00.000Z");
 
 const row = (id: string, slug: string, receivedAt: string, resolvedAt: string | null = null): TakedownRequestRow => ({
   id,
+  scope: "site",
+  target: null,
+  mediaId: null,
   slug,
   requesterName: "Pat",
   requesterEmail: "pat@example.test",

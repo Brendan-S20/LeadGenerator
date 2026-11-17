@@ -24,7 +24,7 @@ Each plan's card on our website lists how many pages it includes and how many ch
 
 Before you pay, your site's preview is at a private link. Only people with the link can see it.
 
-We may also publish your site on a customerready.app address, before anyone talks to you. The site says you have not reviewed it, and search engines are told not to list it. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business.
+We may also publish your site on a customerready.app address, before anyone talks to you. The site says you have not reviewed it, and search engines are told not to list it. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.
 
 If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.
 

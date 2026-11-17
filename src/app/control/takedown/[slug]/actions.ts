@@ -27,5 +27,7 @@ export async function submitTakedownAction(slug: string, _prev: TakedownState, f
     known: async (s) => (await loadProspect(s)) !== null,
   });
   if (result.status !== "sent") return result;
-  redirect(`/takedown/${slug}?sent=1` as Parameters<typeof redirect>[0]);
+  // Issue #257: the thank-you follows the scope the visitor chose, never whether the slug or photo was found.
+  const sent = result.scope === "site" ? "1" : result.scope;
+  redirect(`/takedown/${slug}?sent=${sent}` as Parameters<typeof redirect>[0]);
 }

@@ -1,6 +1,6 @@
 import { takedownDueAt, takedownUrgency } from "@/app/_lib/takedown/deadline";
 import { WORK_OWNER_LABEL, WORK_PRIORITY_LABEL, type CustomerStage, type WorkOwner, type WorkPriority } from "@/app/_lib/status/model";
-import type { TakedownRequestRow } from "@/lib/providers/db";
+import type { SitePhotoHoldRow, TakedownRequestRow, TakedownScope } from "@/lib/providers/db";
 import type { FactEditRow } from "@/lib/providers/db/types";
 import type { OpsChangeRequestRow, OpsDoneChangeRequestRow } from "./change-requests";
 import type { NeedsAttentionView } from "./dashboard";
@@ -81,6 +81,25 @@ export interface ChangeRequestControls {
   readonly editId: string | null;
 }
 
+/**
+ * Issue #257: a take-down request's controls, drawn only for a write-capable
+ * operator. Restore and Decline post to the allowlisted
+ * `/ops/publishing/act`; Remove for good is a link to the existing withdraw
+ * confirm (owner photo or stock library), which closes the hold itself.
+ */
+export interface TakedownControls {
+  readonly slug: string;
+  readonly requestId: string;
+  readonly scope: TakedownScope;
+  readonly mediaId: string | null;
+  readonly holdOpen: boolean;
+  /** The withdraw confirm for this photo, or null when its kind is unknown. */
+  readonly removeHref: string | null;
+}
+
+/** Where a held photo's media id lives, for Remove for good. */
+export type MediaKind = { readonly kind: "owner" } | { readonly kind: "stock"; readonly stockPhotoId: string };
+
 export interface WorkTask {
   readonly key: string;
   readonly source: WorkSource;
@@ -103,6 +122,10 @@ export interface WorkTask {
   /** What acts on it when there is no page. */
   readonly cli: string | null;
   readonly changeRequest: ChangeRequestControls | null;
+  /** Issue #257. Absent on every task but an open take-down request. */
+  readonly takedown?: TakedownControls | null;
+  /** Issue #257: the back office's view of the named photo (the real bytes), or absent. */
+  readonly thumb?: string | null;
 }
 
 export interface WorkQueueInput {
@@ -118,6 +141,10 @@ export interface WorkQueueInput {
   readonly names: ReadonlyMap<string, string>;
   /** Slug to customer stage, for the businesses awaiting their owner. */
   readonly stages: ReadonlyMap<string, CustomerStage | null>;
+  /** Issue #257: every photo hold, or null when the read failed (or 0067 is not applied). Omitted, none. */
+  readonly holds?: readonly SitePhotoHoldRow[] | null;
+  /** Issue #257: media id to where it lives, for Remove for good. Omitted, none known. */
+  readonly mediaKinds?: ReadonlyMap<string, MediaKind>;
 }
 
 export interface WorkQueueView {
@@ -157,36 +184,90 @@ function nameOf(slug: string | null, fallback: string, names: ReadonlyMap<string
   return slug ? (names.get(slug) ?? fallback) : fallback;
 }
 
-function takedownTask(r: TakedownRequestRow, now: Date, names: ReadonlyMap<string, string>): WorkTask {
+/** Issue #257: what the request asks to come down, in the operator's words. */
+export const SCOPE_WORDS: Readonly<Record<TakedownScope, string>> = {
+  site: "the whole site",
+  photo: "a photo",
+  text: "a line on the site",
+};
+
+function removeHrefOf(slug: string, mediaId: string, kinds: ReadonlyMap<string, MediaKind>): string | null {
+  const kind = kinds.get(mediaId);
+  if (!kind) return null;
+  return kind.kind === "owner"
+    ? `/ops/uploads/confirm?action=withdraw&slug=${slug}&id=${mediaId}`
+    : `/ops/stock/confirm?action=withdraw&id=${kind.stockPhotoId}`;
+}
+
+function takedownTask(r: TakedownRequestRow, now: Date, names: ReadonlyMap<string, string>, holds: readonly SitePhotoHoldRow[], kinds: ReadonlyMap<string, MediaKind>): WorkTask {
   const due = takedownDueAt(new Date(r.receivedAt)).toISOString();
   const urgency = takedownUrgency(r, now);
   const done = r.resolvedAt !== null;
+  const mine = holds.filter((h) => h.slug === r.slug && r.mediaId !== null && h.mediaId === r.mediaId && (h.requestId === r.id || h.requestId === null));
+  const open = mine.find((h) => h.releasedAt === null) ?? null;
+  const restored = mine.some((h) => h.outcome === "restored");
   const history: WorkHistoryEntry[] = [
-    { at: r.receivedAt, text: `Received from ${RELATIONSHIP_WORDS[r.relationship]} (${r.requesterName}) through the outreach site's take-down link.` },
+    { at: r.receivedAt, text: `Received from ${RELATIONSHIP_WORDS[r.relationship]} (${r.requesterName}) through the outreach site's take-down link, about ${SCOPE_WORDS[r.scope]}.` },
+    ...mine.map((h) => ({ at: h.heldAt, text: h.requestId === null ? "Photo held by ops: the placeholder shows on the site." : "Photo held: the placeholder shows on the site." })),
     { at: due, text: "Due: the notice promises removal within 1 business day." },
   ];
   if (r.resolvedAt !== null) {
-    history.push({ at: r.resolvedAt, text: r.resolution === "taken_offline" ? "Closed: the site was taken offline." : "Closed: declined." });
+    const closedText =
+      r.resolution === "taken_offline"
+        ? "Closed: the site was taken offline."
+        : r.resolution === "photo_removed"
+          ? "Closed: the photo was removed."
+          : r.resolution === "text_fixed"
+            ? "Closed: the line was fixed."
+            : r.scope === "photo" && restored
+              ? "Closed: the photo was put back."
+              : "Closed: declined.";
+    history.push({ at: r.resolvedAt, text: closedText });
   }
+  const doneStatus =
+    r.resolution === "taken_offline"
+      ? "Taken offline"
+      : r.resolution === "photo_removed"
+        ? "Photo removed"
+        : r.resolution === "text_fixed"
+          ? "Fixed"
+          : r.scope === "photo" && restored
+            ? "Photo put back"
+            : "Declined";
+  const target = r.target ? `"${r.target}"` : null;
+  const held = open !== null ? " (photo held)" : r.scope === "photo" && r.mediaId === null && !done ? " (no photo on the site matched)" : "";
+  const from = r.message ? `"${r.message}"` : `From ${r.requesterName}, ${r.requesterEmail}`;
+  const isSite = r.scope === "site";
   return {
     key: `takedown-${r.id}`,
     source: "takedown",
     business: nameOf(r.slug, r.slug, names),
     slug: r.slug,
-    task: "Take-down request",
-    detail: r.message ? `"${r.message}"` : `From ${r.requesterName}, ${r.requesterEmail}`,
+    task: isSite ? "Take-down request" : `Take-down request: ${SCOPE_WORDS[r.scope]}${held}`,
+    detail: target ? `${target}. ${from}` : from,
     priority: done ? "later" : "now",
     due: done ? null : due,
     owner: "operator",
-    status: done ? (r.resolution === "taken_offline" ? "Taken offline" : "Declined") : urgency === "overdue" ? "Overdue" : "Open",
+    status: done ? doneStatus : urgency === "overdue" ? "Overdue" : "Open",
     done,
     overdue: !done && urgency === "overdue",
     pin: done ? null : "takedown",
     history,
-    href: done ? null : `/ops/prospects/${r.slug}`,
+    href: done || !isSite ? null : `/ops/prospects/${r.slug}`,
     actionLabel: "Open business to take offline",
-    cli: done ? null : "Take offline with the business's request as the reason, on the business page",
+    cli: done ? null : isSite ? "Take offline with the business's request as the reason, on the business page" : r.scope === "text" ? "Fix the line in the facts, then Decline" : "Remove for good or Restore",
     changeRequest: null,
+    takedown: done
+      ? null
+      : {
+          slug: r.slug,
+          requestId: r.id,
+          scope: r.scope,
+          mediaId: r.mediaId,
+          holdOpen: open !== null,
+          removeHref: r.mediaId === null ? null : removeHrefOf(r.slug, r.mediaId, kinds),
+        },
+    thumb: r.mediaId === null ? null : `/ops/prospects/${r.slug}/site-media/${r.mediaId}/640.webp`,
   };
 }
 
@@ -408,7 +489,8 @@ export function workQueue(input: WorkQueueInput): WorkQueueView {
   const tasks: WorkTask[] = [];
 
   if (input.takedowns === null) problems.push("The take-down queue could not be read, so take-down requests cannot be listed.");
-  else tasks.push(...input.takedowns.map((r) => takedownTask(r, now, names)));
+  else tasks.push(...input.takedowns.map((r) => takedownTask(r, now, names, input.holds ?? [], input.mediaKinds ?? new Map())));
+  if (input.holds === null) problems.push("The photo holds could not be read (0067 not applied, or a read failed), so hold state is not shown.");
 
   if (input.openChangeRequests === null) problems.push("The open change requests could not be read.");
   else tasks.push(...input.openChangeRequests.map((r) => changeRequestTask(r, now, names)));

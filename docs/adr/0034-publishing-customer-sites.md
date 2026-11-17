@@ -228,3 +228,47 @@ was false after an operator pause.
 - A site held only because a take-down request was open comes back on the next update once the
   request is closed without a take-down. Stripe sends no update just for that, so ops publishes it
   from the console if the plan is already running.
+
+## Amendment 2026-11-17: photo-scoped take-downs and holds (issue #257)
+
+- Status: **Proposed** on the #257 draft PR. Migration 0067 (not applied). Brendan approved the
+  product decision ("CR #257: yes, placeholder for now and keep the site up", Nov 17 2026, 10:50 AM
+  ET), the three public lines (12:02 PM ET) and the migration (12:05 PM ET). `approval: visual` and
+  the compliance officer's review (docs/03, "Ruling 2026-11-17 (issue #257), PROPOSED") remain.
+
+### Context
+Decision 13's form asked only who was writing, so every request read as a request about the whole
+site, and decision 16's Take offline was the only way to honor one. A complaint about one photo took
+a paying customer's whole site down, and an open request held the owner's publish (decision 23) and
+the billing resume (decision 20). Brendan decided on Nov 17 2026 that billing continues while a site
+is held or taken down, and that a disputed photo is replaced while its request is reviewed.
+
+### Decision
+25. **Photo-scoped take-downs and holds.**
+    - The form asks what should come down (`site`, `photo`, `text`) and which one. 0067 adds
+      `takedown_requests.scope` (default `site`, so every earlier row keeps today's behavior),
+      `target` and `media_id`, the resolutions `photo_removed` and `text_fixed`, and
+      `site_photo_holds` (one open hold per tenant and media id, RLS and grants as 0039).
+    - A photo request whose address names a media id the tenant draws (`mediaIdsIn` over the served
+      pages, `galleryShowingIds`) is stored with it and held at once, at most 3 automatic holds per
+      site per Eastern day. Anything else is stored for ops. The answer page is the same for every
+      slug.
+    - A held id serves the plain placeholder on `/_media` and the owner's gallery thumbnail, with
+      the same gate headers; its `<img>` alt is emptied per response; a gallery pair with a held
+      half drops. The ops back-office serve still shows the real photo.
+    - Only `site` requests count in `openCountForTenant`, so only they hold the owner's publish
+      (decision 23) and the billing resume (decision 20). The billing code is unchanged. A `site`
+      or `text` request revokes the index approval; a `photo` request does not.
+    - Ops: Remove for good is the existing owner withdraw or stock library withdraw, which now
+      close the hold (`removed`) and the request (`photo_removed`); Restore and Decline are new
+      writes on `POST /ops/publishing/act` (no new route; decision 18's allowlist entry), each with
+      an `ops_audit` row; Hold this photo (with a reason) is the same route. Take offline still
+      closes every open request for the slug.
+
+### Consequences
+- A disputed photo is off the page from the next view, and the business keeps its site, its index
+  approval and its plan.
+- Files mode keeps holds in process, like the requests: a restart forgets them.
+- A manual hold of a stock copy is not offered in the console yet (owner uploads only); a stock
+  photo named in a request is still held automatically and removed through the stock withdraw.
+- A stock replacement for a held photo would be a bound 8 change and is a later issue.

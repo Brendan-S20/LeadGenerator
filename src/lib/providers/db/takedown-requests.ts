@@ -1,18 +1,23 @@
 import { DbError } from "./errors";
 import { isValidInstant } from "./rules";
-import type { TakedownRelationship, TakedownRequestInput, TakedownResolution, TakedownResolveInput } from "./types";
+import type { TakedownRelationship, TakedownRequestInput, TakedownResolution, TakedownResolveInput, TakedownScope } from "./types";
 
 /**
  * Issue #98, item 5: a business asking us to take its outreach site down. The
  * table name, the lists and the lengths are kept in step with
- * 0039_outreach_publish.sql (outreach-publish-migration.test.ts), so the fake
- * refuses what the database refuses.
+ * 0039_outreach_publish.sql (outreach-publish-migration.test.ts) and, for the
+ * scope, target, media id and the wider resolution list, with
+ * 0067_takedown_scope_and_photo_holds.sql (takedown-scope-migration.test.ts),
+ * so the fake refuses what the database refuses.
  */
 
 export const TAKEDOWN_REQUESTS_TABLE = "takedown_requests";
 
 export const TAKEDOWN_RELATIONSHIPS: readonly TakedownRelationship[] = ["owner", "staff", "other"];
-export const TAKEDOWN_RESOLUTIONS: readonly TakedownResolution[] = ["taken_offline", "declined"];
+export const TAKEDOWN_RESOLUTIONS: readonly TakedownResolution[] = ["taken_offline", "declined", "photo_removed", "text_fixed"];
+/** Issue #257, 0067. The first is the column default, so every row before 0067 reads as a whole-site request. */
+export const TAKEDOWN_SCOPES: readonly TakedownScope[] = ["site", "photo", "text"];
+export const TAKEDOWN_TARGET_MAX = 500;
 export const TAKEDOWN_NAME_MAX = 120;
 export const TAKEDOWN_EMAIL_MAX = 320;
 export const TAKEDOWN_MESSAGE_MAX = 1000;
@@ -31,8 +36,17 @@ export function validTakedownRequest(op: string, input: TakedownRequestInput): T
   if (!TAKEDOWN_RELATIONSHIPS.includes(input.relationship)) refuse(op, "relationship is not one of the allowed values.");
   const message = input.message === null || input.message.trim() === "" ? null : input.message.trim();
   if (message !== null && (message.length > TAKEDOWN_MESSAGE_MAX || message.includes("\0"))) refuse(op, "message is too long.");
-  return { requesterName: name, requesterEmail: email, relationship: input.relationship, message, at: input.at };
+  const scope = input.scope ?? "site";
+  if (!TAKEDOWN_SCOPES.includes(scope)) refuse(op, "scope is not one of the allowed values.");
+  const target = input.target === undefined || input.target === null || input.target.trim() === "" ? null : input.target.trim();
+  if (target !== null && (target.length > TAKEDOWN_TARGET_MAX || /[\0\r\n]/.test(target))) refuse(op, "target is too long or not one line.");
+  if (scope !== "site" && target === null) refuse(op, "target is required for a photo or text request.");
+  const mediaId = input.mediaId ?? null;
+  if (mediaId !== null && (scope !== "photo" || !LOWER_UUID.test(mediaId))) refuse(op, "mediaId is only for a photo request, as a uuid.");
+  return { requesterName: name, requesterEmail: email, relationship: input.relationship, message, at: input.at, scope, target, mediaId };
 }
+
+const LOWER_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export function validTakedownResolve(op: string, input: TakedownResolveInput): TakedownResolveInput {
   if (!(input.at instanceof Date) || !isValidInstant(input.at)) refuse(op, "at must be a valid instant.");

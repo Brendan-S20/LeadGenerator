@@ -4,6 +4,8 @@ import { hasDialablePhone, publishOutreach, type OutreachOutcome } from "@/app/_
 import { readPublishable } from "@/app/_lib/publish/pages";
 import { OPERATOR_UNPUBLISH_CAUSES, publishSite, unpublishTenant, type OperatorUnpublishCause, type PublishOutcome, type UnpublishOutcome } from "@/app/_lib/publish/publish";
 import { takedownStore } from "@/app/_lib/takedown/store";
+import { holdsStore } from "@/app/_lib/takedown/holds";
+import type { SitePhotoHoldsTable, TakedownRequestsTable } from "@/lib/providers/db";
 import { approveIndexing, revokeIndexing, type IndexApproveOutcome, type IndexRevokeOutcome, type IndexRevokeReason } from "@/app/_lib/indexing/approve";
 import { isIndexApprover } from "@/app/_lib/indexing/approver";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -55,6 +57,29 @@ import { recordOpsAudit, withAuditFlag } from "./write-audit";
  *                 cause as the reason, so a site that comes back later is
  *                 noindex until Brendan approves it again.
  *
+ *   photo_hold    Issue #257: "Hold this photo" in /ops/media, for a
+ *                 complaint that came in by email. A manual hold (no
+ *                 request) on one of this tenant's media ids, with the
+ *                 operator's reason in the audit row (0067 keeps no reason
+ *                 column). The photo serves as the plain placeholder from the
+ *                 next request. No typed confirm: it hides, never deletes,
+ *                 and Restore undoes it.
+ *
+ *   photo_restore Issue #257, the Work queue's Restore: releases the hold
+ *                 as `restored`, so the photo serves again on the next page
+ *                 view, and closes the request it came from as `declined`
+ *                 (the photo stays). Remove for good is not here: it is the
+ *                 existing owner withdraw (`/ops/uploads/act`) or stock
+ *                 withdraw (`/ops/stock/act`), which close the hold and the
+ *                 request themselves.
+ *
+ *   takedown_decline  Issue #257: closes one open request as `declined`
+ *                 without taking the site down. A hold the request opened
+ *                 is released as `restored` with it.
+ *
+ *                 A text request is fixed in the facts first, then
+ *                 declined here (the ops note on /ops/work/takedowns).
+ *
  * One `ops_audit` row per publish attempt that reached the publish step
  * (published or refused, since a refusal writes its own ledger row), per
  * site taken offline, and per index approve and revoke (the audit row the
@@ -63,7 +88,15 @@ import { recordOpsAudit, withAuditFlag } from "./write-audit";
  * write nothing and record nothing.
  */
 
-export const PUBLISH_WRITE_ACTIONS = ["publish", "take_offline", "approve_indexing", "revoke_indexing"] as const;
+export const PUBLISH_WRITE_ACTIONS = [
+  "publish",
+  "take_offline",
+  "approve_indexing",
+  "revoke_indexing",
+  "photo_hold",
+  "photo_restore",
+  "takedown_decline",
+] as const;
 export type PublishWriteAction = (typeof PUBLISH_WRITE_ACTIONS)[number];
 
 export const PUBLISH_AUDIT = {
@@ -71,7 +104,14 @@ export const PUBLISH_AUDIT = {
   takeOffline: "site.take_offline",
   indexApprove: "site.index_approve",
   indexRevoke: "site.index_revoke",
+  photoHold: "takedown.photo_hold",
+  photoRestore: "takedown.photo_restore",
+  decline: "takedown.decline",
 } as const;
+
+/** The longest hold reason the audit row keeps. */
+export const HOLD_REASON_MAX = 500;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const MAX_BODY_BYTES = 4096;
@@ -90,6 +130,11 @@ export interface PublishWriteDeps {
   readonly revokeIndex: (slug: string, actor: string, reason: IndexRevokeReason) => Promise<IndexRevokeOutcome>;
   /** Omitted, `isIndexApprover` over `OPS_INDEX_APPROVER_ID`. */
   readonly approver?: (operatorId: string) => boolean;
+  /** Issue #257: the requests and photo holds. Omitted, this backend's. */
+  readonly requests?: () => TakedownRequestsTable;
+  readonly holds?: () => SitePhotoHoldsTable;
+  /** Issue #257: whether this media id is one of the tenant's own (drawn on its site, or in its owner or stock rows). Omitted, read. */
+  readonly ownsMedia?: (slug: string, mediaId: string) => Promise<boolean>;
   readonly now?: () => Date;
 }
 
@@ -164,6 +209,21 @@ export async function applyPublishWrite(req: NextRequest, gate: ResolvedOpsSessi
   }
 
   if (action === "revoke_indexing") return revokeIndex(req, slug, gate, deps);
+  if (action === "photo_hold") {
+    const mediaId = body.get("mediaId") ?? "";
+    const reason = (body.get("reason") ?? "").trim();
+    if (!UUID.test(mediaId)) return publishWriteRefusal();
+    if (reason.length < 1 || reason.length > HOLD_REASON_MAX) return seeOther(req, `/ops/media/uploads?hold=need_reason`);
+    return holdPhoto(req, slug, mediaId, reason, gate, deps);
+  }
+  if (action === "photo_restore" || action === "takedown_decline") {
+    const requestId = body.get("requestId") ?? "";
+    const mediaId = body.get("mediaId") ?? "";
+    if ((requestId !== "" && !UUID.test(requestId)) || (mediaId !== "" && !UUID.test(mediaId))) return publishWriteRefusal();
+    if (action === "photo_restore" && mediaId === "") return publishWriteRefusal();
+    if (action !== "photo_restore" && requestId === "") return publishWriteRefusal();
+    return closeTakedown(req, slug, action, requestId === "" ? null : requestId, mediaId === "" ? null : mediaId, gate, deps);
+  }
   if (action === "approve_indexing") {
     // Brendan only (ADR-0055 decision 1). The same 404 as every other refusal.
     if (!(deps.approver ?? isIndexApprover)(gate.operator.id)) return publishWriteRefusal();
@@ -262,4 +322,76 @@ async function revokeIndex(req: NextRequest, slug: string, gate: ResolvedOpsSess
     detail: { slug, action: "revoke", outcome, reason: "operator" },
   });
   return seeOther(req, withAuditFlag(`${base}?idx=${outcome === "revoked" ? "revoked" : "revoke_failed"}`, audited));
+}
+
+// ------------------------------------------------------------ issue #257
+
+const requestsOf = (deps: PublishWriteDeps) => (deps.requests ?? takedownStore)();
+const holdsOf = (deps: PublishWriteDeps) => (deps.holds ?? holdsStore)();
+
+/** Whether the id is drawn on this tenant's site or is one of its own owner or stock rows. Loaded on first use. */
+async function defaultOwnsMedia(slug: string, mediaId: string): Promise<boolean> {
+  const { mediaIdsIn } = await import("@/app/_lib/photos/promote");
+  const { readServedSite } = await import("@/app/_lib/sites/store");
+  const { galleryShowingFor, photoTablesFor } = await import("@/app/_lib/photos/wiring");
+  const served = await readServedSite(slug).catch(() => null);
+  if (served && mediaIdsIn(served.pages).has(mediaId)) return true;
+  if ((await galleryShowingFor()(slug).catch(() => new Set<string>())).has(mediaId)) return true;
+  const owner = await photoTablesFor()
+    .ownerMedia.getById(slug, mediaId)
+    .catch(() => null);
+  return owner !== null && owner.slug === slug;
+}
+
+async function holdPhoto(req: NextRequest, slug: string, mediaId: string, reason: string, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {
+  const back = "/ops/media/uploads";
+  if (!(await (deps.ownsMedia ?? defaultOwnsMedia)(slug, mediaId).catch(() => false))) return seeOther(req, `${back}?hold=not_found`);
+  const at = (deps.now ?? (() => new Date()))();
+  try {
+    await holdsOf(deps).hold(slug, { mediaId, requestId: null, heldBy: `operator:${gate.operator.id}`, at });
+  } catch (err) {
+    const kind = err instanceof Error && "kind" in err ? String((err as { kind: unknown }).kind) : "error";
+    return seeOther(req, `${back}?hold=${kind === "conflict" ? "already" : "failed"}`);
+  }
+  const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: PUBLISH_AUDIT.photoHold, target: `${slug}/${mediaId}`, detail: { slug, mediaId, reason } });
+  return seeOther(req, withAuditFlag(`${back}?hold=held`, audited));
+}
+
+async function closeTakedown(
+  req: NextRequest,
+  slug: string,
+  action: "photo_restore" | "takedown_decline",
+  requestId: string | null,
+  mediaId: string | null,
+  gate: ResolvedOpsSession,
+  deps: PublishWriteDeps,
+): Promise<Response> {
+  const back = "/ops/work";
+  const actor = `operator:${gate.operator.id}`;
+  const at = (deps.now ?? (() => new Date()))();
+  let released = false;
+  let closed = false;
+  try {
+    // Restore names the photo; Decline releases the hold its own request opened, if one is open.
+    let id = mediaId;
+    if (id === null && requestId !== null) {
+      id = (await holdsOf(deps).openForTenant(slug)).find((h) => h.requestId === requestId)?.mediaId ?? null;
+    }
+    if (id !== null) released = (await holdsOf(deps).release(slug, id, { outcome: "restored", releasedBy: actor, at })) !== null;
+    if (requestId !== null) {
+      closed = await requestsOf(deps).resolveOne(slug, requestId, { resolution: "declined", resolvedBy: actor, at });
+    }
+  } catch {
+    if (!released && !closed) return seeOther(req, `${back}?takedown=failed`);
+  }
+  if (!released && !closed) return seeOther(req, `${back}?takedown=nothing_open`);
+  const auditAction = action === "photo_restore" ? PUBLISH_AUDIT.photoRestore : PUBLISH_AUDIT.decline;
+  const audited = await recordOpsAudit({
+    operatorId: gate.operator.id,
+    action: auditAction,
+    target: requestId ?? `${slug}/${mediaId}`,
+    detail: { slug, requestId, mediaId, holdReleased: released, requestClosed: closed },
+  });
+  const result = action === "photo_restore" ? "restored" : "declined";
+  return seeOther(req, withAuditFlag(`${back}?takedown=${result}`, audited));
 }

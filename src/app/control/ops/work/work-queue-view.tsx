@@ -18,9 +18,11 @@ import type { NavFlags } from "@/app/control/ops/_components/ops-nav";
  * renders it with `renderToStaticMarkup` and the page only reads.
  *
  * Filters are plain GET links (`?filter=`), never a form: the INV-28 clause 5
- * scan allows a form only to a named write route. The one form here is the
- * change request's existing status form to `/ops/change-requests/act`, drawn
- * only for a write-capable operator, exactly as the old queue drew it.
+ * scan allows a form only to a named write route. The forms here are the
+ * change request's existing status form to `/ops/change-requests/act`, and
+ * (issue #257) a take-down request's Restore and Decline to the
+ * allowlisted `/ops/publishing/act`, all drawn only for a write-capable
+ * operator. Remove for good is a link to the existing withdraw confirm.
  *
  * At 1280 each task is one grid row under a header; at 860 and under it
  * stacks, its labels shown, the action beside the business name, so nothing
@@ -61,6 +63,7 @@ export const WORK_CSS = `
 .work-act button.done{background:var(--np-ink);border-color:var(--np-ink);color:var(--np-surface)}
 .work-act .ops-btn{white-space:normal;text-align:left}
 .work-cli{font-size:12px;color:var(--np-ink-muted)}
+.work-thumb{display:block;margin-top:6px;width:120px;height:80px;object-fit:cover;border-radius:var(--np-radius-s);border:1px solid var(--np-line)}
 .work-history{margin:0 14px 12px;font-size:13px}
 .work-history>summary{cursor:pointer;font-weight:700;min-height:32px;display:inline-flex;align-items:center}
 .work-history ol{margin:6px 0 0;padding:0 0 0 2px;list-style:none;border-left:2px solid var(--np-line)}
@@ -196,6 +199,7 @@ function TaskRow({ task, now, write, csrf }: { task: WorkTask; now: Date; write:
           ) : null}
           <strong>{task.task}</strong>
           <span className="work-detail">{task.detail}</span>
+          {task.thumb ? <img className="work-thumb" src={task.thumb} alt="The photo named in the request, as ops sees it" width={120} height={80} /> : null}
         </span>
         <span className="work-meta">
           <span>
@@ -263,6 +267,23 @@ function TaskAction({ task, write, csrf }: { task: WorkTask; write: boolean; csr
       </>
     );
   }
+  const td = task.takedown;
+  if (td && write && csrf) {
+    return (
+      <>
+        {link}
+        {td.scope === "photo" && td.removeHref ? (
+          <a className="ops-btn ops-btn-s ops-btn-primary" href={td.removeHref}>
+            Remove for good
+          </a>
+        ) : null}
+        {td.scope === "photo" && td.holdOpen && td.mediaId ? (
+          <TakedownForm verb="photo_restore" slug={td.slug} requestId={td.requestId} mediaId={td.mediaId} csrf={csrf} label="Restore" />
+        ) : null}
+        <TakedownForm verb="takedown_decline" slug={td.slug} requestId={td.requestId} csrf={csrf} label="Decline" />
+      </>
+    );
+  }
   if (link) return link;
   if (task.cli) return <span className="work-cli">{task.cli}</span>;
   return <span className="ops-none">No action</span>;
@@ -295,6 +316,20 @@ function StatusForm({
       <button type="submit" className={done ? "done" : undefined}>
         {label}
       </button>
+    </form>
+  );
+}
+
+/** Issue #257: one take-down close, to the allowlisted publishing route. */
+function TakedownForm({ verb, slug, requestId, mediaId, csrf, label }: { verb: string; slug: string; requestId: string; mediaId?: string; csrf: string; label: string }) {
+  return (
+    <form action="/ops/publishing/act" method="post">
+      <input type="hidden" name="action" value={verb} />
+      <input type="hidden" name="slug" value={slug} />
+      <input type="hidden" name="requestId" value={requestId} />
+      {mediaId ? <input type="hidden" name="mediaId" value={mediaId} /> : null}
+      <input type="hidden" name="csrf" value={csrf} />
+      <button type="submit">{label}</button>
     </form>
   );
 }

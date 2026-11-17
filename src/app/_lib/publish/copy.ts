@@ -30,14 +30,28 @@ export function publicAddressLine(address: string): string {
  * owner reads one of these in place of the review form, and the same line if
  * a publish attempt is refused for it. Proposed on the #251 draft PR, pending
  * legal.
+ *
+ * Issue #257 (Brendan, Nov 17 2026: billing continues while a site is held or
+ * taken down): `takedown_requested` ends with his approved line "Your plan
+ * keeps running while we look into it." (12:02 PM ET, word for word); the
+ * `takedown` and `offline_hold` additions are the scope's section 4 wording.
  */
 export const HELD_HEADING = "Your public site is offline";
 export const HELD_LINES = Object.freeze({
-  offline_hold: "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us.",
-  takedown: "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works.",
+  offline_hold:
+    "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us. Your plan and its billing keep running.",
+  takedown:
+    "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works. Your plan and its billing keep running. You can cancel any time from Plan & domain.",
   takedown_requested:
-    "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works.",
+    "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works. Your plan keeps running while we look into it.",
 } as const);
+
+/**
+ * Issue #257: on My site and Photos while one of the owner's photos is held
+ * behind the plain placeholder (scope section 4 wording). Only a whole-site
+ * request puts the site in the held box above; a photo request leaves it up.
+ */
+export const PHOTO_HELD_LINE = "We swapped one of your photos for a plain placeholder because someone asked us to review it. Your site is still up. We'll tell you what we decide.";
 
 /** The redirect codes the publish action can return, and what the owner reads for each. */
 export const PUBLISH_LINES = Object.freeze({
