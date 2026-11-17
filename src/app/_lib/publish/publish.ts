@@ -14,6 +14,7 @@ import { indexingStore, IndexingUnavailableError } from "@/app/_lib/indexing/sto
 import { DbError } from "@/lib/providers/db/errors";
 import type { IndexRevokeOutcome } from "@/app/_lib/indexing/approve";
 import type { IndexingTable } from "@/lib/providers/db/indexing";
+import { takedownStore } from "@/app/_lib/takedown/store";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -25,7 +26,10 @@ import type { IndexingTable } from "@/lib/providers/db/indexing";
  *
  *   1. a sample never publishes (SG1);
  *   2. the launch hold, `PUBLISH_LIVE` (issue #1): false refuses every tenant;
- *   3. the tenant is not already live and not closed;
+ *   3. the tenant is not already live and not closed; and, for anyone but
+ *      an operator, not held by ops (issue #251, `ownerPublishHold`: an
+ *      operator hold or a take-down as the newest offline reason, or an open
+ *      take-down request);
  *   4. an active plan: `state === "active"` and `live === true`, or a
  *      test-mode plan only while `PUBLISH_TEST_MODE_ALLOWED` (false); and
  *      not paused at the provider (`pauseOf`; a read that fails refuses);
@@ -91,6 +95,9 @@ export type PublishRefusal =
   | "review_needed"
   | "review_stale"
   | "qa_blocked"
+  | "offline_hold"
+  | "takedown"
+  | "takedown_requested"
   | "unavailable";
 
 export type PublishOutcome =
@@ -112,8 +119,45 @@ export interface PublishDeps {
   readonly hasPhone?: (slug: string) => Promise<boolean>;
   /** Omitted, `indexingStore()`. */
   readonly indexing?: IndexingTable;
+  /** Issue #251: open take-down requests for the slug. Omitted, `takedownStore().openCountForTenant`. */
+  readonly openTakedowns?: (slug: string) => Promise<number>;
   readonly now?: () => Date;
 }
+
+/**
+ * Issue #251 (Product review 5931586252): why a site ops took down may not go
+ * back up through anyone but an operator.
+ *   offline_hold        the site is down and its newest unpublish row is an
+ *                       operator hold (`operator_hold`);
+ *   takedown            the same, for a take-down the business asked for
+ *                       (`owner_takedown_request`);
+ *   takedown_requested  a take-down request for the slug is still open.
+ */
+export type OwnerHoldReason = "offline_hold" | "takedown" | "takedown_requested";
+
+/**
+ * Whether a non-operator publish (the owner's Confirm and publish, the
+ * billing resume) must refuse. Null when nothing holds the site. Throws when
+ * a read fails, and every caller then refuses: an unread hold is a hold.
+ * A live site is never held here (the publish step answers `already_live`).
+ */
+export async function ownerPublishHold(
+  slug: string,
+  deps: { readonly store?: PublishStore; readonly openTakedowns?: (slug: string) => Promise<number> } = {},
+): Promise<OwnerHoldReason | null> {
+  const store = deps.store ?? publishStore();
+  const state = await store.state(slug);
+  if (state.status !== "live" && state.status !== "publishing") {
+    const last = await store.latestEvent(slug, "unpublish");
+    if (last?.result === "operator_hold") return "offline_hold";
+    if (last?.result === "owner_takedown_request") return "takedown";
+  }
+  const open = await (deps.openTakedowns ?? ((s: string) => takedownStore().openCountForTenant(s)))(slug);
+  return open > 0 ? "takedown_requested" : null;
+}
+
+/** Operators (`operator:<id>`, the ops console) may publish over a hold; nobody else may. */
+export const isOperatorActor = (actor: string): boolean => actor.startsWith("operator:");
 
 /** Statuses a publish may start from. `live` is already there; `closed` is final. */
 export const PUBLISHABLE_FROM: ReadonlySet<TenantStatus> = new Set(["preview", "publishing", "paused", "offboarding"]);
@@ -149,6 +193,11 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     const state = await store.state(slug);
     if (state.status === "live") return refuse("already_live");
     if (!PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
+    // Issue #251: a hold or take-down stands until an operator publishes.
+    if (!isOperatorActor(actor)) {
+      const hold = await ownerPublishHold(slug, { store, ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}) });
+      if (hold !== null) return refuse(hold);
+    }
 
     const sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
     const plan = planRefusal(sub, deps.allowTestMode ?? PUBLISH_TEST_MODE_ALLOWED);
@@ -206,7 +255,14 @@ export type UnpublishCause = "paused" | "canceled" | "offboarding" | "operator_h
 export const OPERATOR_UNPUBLISH_CAUSES = ["operator_hold", "owner_takedown_request"] as const satisfies readonly UnpublishCause[];
 export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
 
-export type UnpublishOutcome = "unpublished" | "not_live" | "failed";
+/**
+ * `recorded` (issue #251): an operator's Take offline on a site a billing
+ * pause already took down. Nothing was live to move, but the cause is written
+ * as the newest unpublish row, so a resume cannot put the site back over it.
+ */
+export type UnpublishOutcome = "unpublished" | "recorded" | "not_live" | "failed";
+
+const isOperatorCause = (cause: UnpublishCause): cause is OperatorUnpublishCause => (OPERATOR_UNPUBLISH_CAUSES as readonly string[]).includes(cause);
 
 /** The `index_approval_events.reason` an unpublish writes: billing causes share one code. */
 export const INDEX_REVOKE_REASON_FOR: Readonly<Record<UnpublishCause, "billing_unpublish" | "operator_hold" | "owner_takedown_request">> = {
@@ -242,6 +298,18 @@ export async function unpublishTenant(
   const now = (deps.now ?? (() => new Date()))();
   const indexing = deps.indexing ?? indexingStore();
   try {
+    // Issue #251: an operator hold or take-down on a site that is already
+    // paused (a billing pause took it down) records its cause, so the resume
+    // webhook, which republishes only a site whose last unpublish cause is
+    // `paused`, leaves it down. The status stays `paused`; nothing else moves.
+    if (isOperatorCause(cause) && (await store.state(slug)).status === "paused") {
+      // The same cause already on top is a repeat: nothing new to record.
+      if ((await store.latestEvent(slug, "unpublish"))?.result === cause) return "not_live";
+      await store.logEvent(slug, { action: "unpublish", result: cause, actor, siteRef: null, rules: [], at: now });
+      const revoked = await revokeIndexQuietly(indexing, slug, actor, INDEX_REVOKE_REASON_FOR[cause], now);
+      deps.onIndexRevoke?.(revoked);
+      return "recorded";
+    }
     // 0059: one transaction when the backend offers it.
     if (indexing.unpublishAndRevoke) {
       const one = await indexing.unpublishAndRevoke(slug, { status: STATUS_FOR[cause], cause, actor, reason: INDEX_REVOKE_REASON_FOR[cause], at: now });

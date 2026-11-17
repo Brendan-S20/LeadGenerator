@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { contactInbox, PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "@/app/control/_components/launch-flags";
-import { CANCEL_BUTTON_FINE_PRINT } from "@/app/_lib/accounts/copy";
+import { CANCEL_BUTTON_FINE_PRINT, CANCEL_BUTTON_FINE_PRINT_PAUSED } from "@/app/_lib/accounts/copy";
 import {
   CANCEL_GO,
   CANCEL_HEADING,
@@ -206,7 +206,11 @@ export function OverviewSection({ overview, nextStep }: { overview: PortalOvervi
   );
 }
 
-/** My site's first card: the status label, its note and the link to the site. */
+/**
+ * My site's first card: the status label, its note and the link to the site.
+ * Issue #251: the status note, never the held line, which My site's offline
+ * box already says once.
+ */
 export function SiteCard({ overview }: { overview: PortalOverview }) {
   return (
     <div className="np-card portal-card" data-q="site">
@@ -214,7 +218,7 @@ export function SiteCard({ overview }: { overview: PortalOverview }) {
         <span className="portal-dot" aria-hidden="true" />
         {overview.site.label}
       </p>
-      <p className="np-body portal-note">{overview.site.note}</p>
+      <p className="np-body portal-note">{overview.site.statusNote}</p>
       {overview.site.href ? (
         <a className="np-btn np-btn-ghost portal-btn" href={overview.site.href}>
           {OPEN_SITE}
@@ -258,6 +262,7 @@ export function HelpSection({
   exportSite,
   canCancel,
   cancelScheduledLine = null,
+  paused = false,
   extra,
   inbox = contactInbox(),
   legal = { terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED },
@@ -275,6 +280,8 @@ export function HelpSection({
   canCancel: boolean;
   /** The approved scheduled-cancel line, when a cancel is already scheduled: the plan runs to the period end. */
   cancelScheduledLine?: string | null;
+  /** Issue #251: the plan reads paused, or ops holds the public site offline, so the cancel line is the paused one, as on Plan & domain. */
+  paused?: boolean;
   /** Sections behind their own flags (the named contact and quarterly call). */
   extra?: ReactNode;
   inbox?: string | null;
@@ -324,7 +331,7 @@ export function HelpSection({
         {canCancel ? (
           <>
             <p className="np-body">{CANCEL_WHERE}</p>
-            <p className="np-small">{CANCEL_BUTTON_FINE_PRINT}</p>
+            <p className="np-small">{paused ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT}</p>
             <a className="np-btn np-btn-ghost portal-btn" href={tabHref("plan", "cancel")}>
               {CANCEL_GO}
             </a>

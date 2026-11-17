@@ -123,10 +123,11 @@ describe("Overview under a plan that is not simply active", () => {
 });
 
 describe("Product GATE on PR #247", () => {
-  it("leaves paused out of the Overview plan line until #251, and keeps past due and canceled", async () => {
+  it("issue #251: Overview's plan line shows paused, past due and canceled, the same line Plan & domain shows", async () => {
     const { planStateLineFor } = await import("./overview");
     const { ACCOUNT_STATE_COPY } = await import("@/app/_lib/accounts/copy");
-    expect(planStateLineFor("paused", ACCOUNT_STATE_COPY.paused)).toBeNull();
+    expect(planStateLineFor("paused", ACCOUNT_STATE_COPY.paused)).toBe(ACCOUNT_STATE_COPY.paused);
+    expect(ACCOUNT_STATE_COPY.paused).toContain("it can go back up after you review it");
     expect(planStateLineFor("active", "x")).toBeNull();
     expect(planStateLineFor("past_due", ACCOUNT_STATE_COPY.past_due)).toBe(ACCOUNT_STATE_COPY.past_due);
     expect(planStateLineFor("canceled", ACCOUNT_STATE_COPY.canceled)).toBe(ACCOUNT_STATE_COPY.canceled);
@@ -150,4 +151,134 @@ describe("Product GATE on PR #247", () => {
     const paid = renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: EXPORT_SITE_NO_DOMAIN, canCancel: true }));
     expect(paid).toContain(EXPORT_SITE_NO_DOMAIN);
   });
+
+  it("issue #251: Help's cancel card shows the paused cancel line while paused, and the general line otherwise", async () => {
+    const { HelpSection } = await import("./portal-view");
+    const { CANCEL_BUTTON_FINE_PRINT, CANCEL_BUTTON_FINE_PRINT_PAUSED } = await import("@/app/_lib/accounts/copy");
+    const unescape = (html: string) => html.replace(/&#x27;/g, "'");
+    const paused = unescape(renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: null, canCancel: true, paused: true })));
+    expect(paused).toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
+    expect(paused).not.toContain(CANCEL_BUTTON_FINE_PRINT);
+    expect(paused).not.toMatch(/site stay up/);
+    const running = unescape(renderToStaticMarkup(createElement(HelpSection, { exportProfile: null, exportSite: null, canCancel: true })));
+    expect(running).toContain(CANCEL_BUTTON_FINE_PRINT);
+    expect(running).not.toContain(CANCEL_BUTTON_FINE_PRINT_PAUSED);
+  });
+});
+
+describe("issue #251: Overview says nothing rosier than My site while paused or held", () => {
+  async function overviewFor(opts: { displayState: "active" | "paused"; held: "offline_hold" | "takedown" | "takedown_requested" | null }) {
+    const { portalOverview } = await import("./overview");
+    const { statusPanel } = await import("../status-panel");
+    const { ACCOUNT_STATE_COPY } = await import("@/app/_lib/accounts/copy");
+    const { planStateLineFor } = await import("./overview");
+    const subscription = { state: "active" as const, tier: "growth" as const, live: false, publishedAt: "2026-11-02T15:00:00.000Z" };
+    const { CHANGE_REQUEST_ALLOWANCE } = await import("@/app/_lib/change-requests/allowance");
+    const change = { tier: "growth" as const, allowance: CHANGE_REQUEST_ALLOWANCE.growth, used: 1, periodLabel: "2026-11", rows: [] };
+    const panel = statusPanel({
+      subscription,
+      displayState: opts.displayState,
+      stateLine: opts.displayState === "paused" ? ACCOUNT_STATE_COPY.paused : null,
+      facts: "off",
+      saleHeld: false,
+      checkoutLive: false,
+      domain: { kind: "none" },
+      quoteFormLive: false,
+      change,
+      paymentConfirming: false,
+      publishHeld: opts.held !== null,
+    });
+    const o = portalOverview({
+      subscription,
+      ownerSite: "offline",
+      publicAddress: null,
+      previewLink: "https://fixture-held.customerready.example.invalid/?k=tok",
+      facts: "off",
+      reviewNeeded: false,
+      addressNeeded: false,
+      panel,
+      change: change as never,
+      cancelScheduled: false,
+      planStateLine: planStateLineFor(opts.displayState, opts.displayState === "paused" ? ACCOUNT_STATE_COPY.paused : null),
+      held: opts.held,
+      paused: opts.displayState === "paused",
+      timeZone: "America/Detroit",
+    });
+    return Object.assign(o, { next: panel.next });
+  }
+
+  it("paused: the plan line is the paused line, and the next step is Nothing to do, not a change request or a domain", async () => {
+    const { ACCOUNT_STATE_COPY } = await import("@/app/_lib/accounts/copy");
+    const { NOTHING_TO_DO } = await import("../status-panel");
+    const o = await overviewFor({ displayState: "paused", held: null });
+    expect(o.planDetail).toBe(ACCOUNT_STATE_COPY.paused);
+    expect(o.waiting).toEqual([]);
+    expect(o.next).toEqual({ key: "none", label: NOTHING_TO_DO, href: null });
+    // Product review 5932507784: no change request on an unpaid, offline plan.
+    expect(o.links.map((l) => l.key)).not.toContain("request_change");
+    expect(o.links.map((l) => l.key)).toContain("get_help");
+  });
+
+  for (const reason of ["offline_hold", "takedown", "takedown_requested"] as const) {
+    it(`held (${reason}): the site card reads My site's held line, no change request is offered, and nothing waits to publish`, async () => {
+      const { HELD_LINES, PUBLISH_BUTTON } = await import("@/app/_lib/publish/copy");
+      const { NOTHING_TO_DO } = await import("../status-panel");
+      const o = await overviewFor({ displayState: "active", held: reason });
+      expect(o.site.note).toBe(HELD_LINES[reason]);
+      expect(o.links.map((l) => l.key)).not.toContain("request_change");
+      expect(o.waiting.map((w) => w.key)).not.toContain("review_pages");
+      const text = JSON.stringify(o);
+      expect(text).not.toContain(PUBLISH_BUTTON);
+      expect(text).not.toMatch(/Send a change request|Connect your domain|Review your site and publish it|Your site is public/);
+      expect(o.next).toEqual({ key: "none", label: NOTHING_TO_DO, href: null });
+    });
+  }
+
+  it("not held: the change request link and the site note are as before", async () => {
+    const { OWNER_SITE_NOTE } = await import("@/app/_lib/status/model");
+    const o = await overviewFor({ displayState: "active", held: null });
+    expect(o.links.map((l) => l.key)).toContain("request_change");
+    expect(o.site.note).toBe(OWNER_SITE_NOTE.offline);
+  });
+});
+
+describe("issue #251: the held line shows once on My site, and on Overview's card", () => {
+  for (const reason of ["offline_hold", "takedown", "takedown_requested"] as const) {
+    it(`${reason}: My site's card keeps the status note and the offline box says the held line once; Overview's card says the held line`, async () => {
+      const { createElement: h, Fragment } = await import("react");
+      const { portalOverview } = await import("./overview");
+      const { SiteCard, OverviewSection } = await import("./portal-view");
+      const { PublishSection } = await import("../publish");
+      const { HELD_LINES, HELD_HEADING } = await import("@/app/_lib/publish/copy");
+      const { OWNER_SITE_NOTE } = await import("@/app/_lib/status/model");
+      const o = portalOverview({
+        subscription: { state: "active" },
+        ownerSite: "offline",
+        publicAddress: null,
+        previewLink: "https://fixture-held.customerready.example.invalid/?k=tok",
+        facts: "off",
+        reviewNeeded: false,
+        addressNeeded: false,
+        panel: { rows: [], next: { key: "none", label: "Nothing to do right now.", href: null } },
+        change: null,
+        cancelScheduled: false,
+        held: reason,
+        timeZone: "America/Detroit",
+      });
+      const count = (html: string, needle: string) => html.split(needle).length - 1;
+      const unescape = (html: string) => html.replace(/&#x27;/g, "'");
+
+      const mySite = unescape(
+        renderToStaticMarkup(
+          h(Fragment, null, h(SiteCard, { overview: o }), h(PublishSection, { view: { kind: "held", reason }, action: async () => undefined, message: null })),
+        ),
+      );
+      expect(count(mySite, HELD_LINES[reason])).toBe(1);
+      expect(mySite).toContain(HELD_HEADING);
+      expect(mySite).toContain(OWNER_SITE_NOTE.offline);
+
+      const overview = unescape(renderToStaticMarkup(h(OverviewSection, { overview: o, nextStep: { label: "Nothing to do right now.", href: null } })));
+      expect(overview).toContain(HELD_LINES[reason]);
+    });
+  }
 });

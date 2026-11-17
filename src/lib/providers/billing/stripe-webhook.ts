@@ -122,6 +122,8 @@ export const SubscriptionDeletedObject = z.object({
 /** Issue #62: a plan change lands as an update whose one item carries the new price. */
 export const SubscriptionUpdatedObject = SubscriptionDeletedObject.extend({
   pending_update: z.unknown().nullable().optional(),
+  /** Issue #251: null when collection runs, an object while it is paused. Only its presence is read. */
+  pause_collection: z.object({ behavior: z.string() }).passthrough().nullable().optional(),
 });
 
 export const PaymentFailedObject = z.object({

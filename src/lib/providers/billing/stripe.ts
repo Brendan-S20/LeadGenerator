@@ -1346,7 +1346,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         const tier = tierOfPrice(subscriptionItemPrice(sub), e);
         if (tier === null) return { ignore: "price_unmapped" };
         if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
-        return { event: { type: "subscription.updated", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
+        // Issue #251: whether collection is paused on this update, so the
+        // handler can take a paused plan's site down and bring it back on
+        // resume. A field the object omits says nothing, and moves no site.
+        const paused = sub.pause_collection === undefined ? {} : { paused: sub.pause_collection !== null };
+        return { event: { type: "subscription.updated", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId, ...paused } };
       }
       case "invoice.paid": {
         // The envelope only (INV-28, sprint hh condition): the invoice and its

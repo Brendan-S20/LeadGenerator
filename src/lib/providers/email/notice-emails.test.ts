@@ -46,7 +46,7 @@ const paused = (test: boolean): EmailMessage => ({
     reason: "customer_request",
     pausedAt: new Date("2026-09-27T15:00:00.000Z"),
     resumesAt: new Date("2026-11-01T00:00:00.000Z"),
-    site: "stays_up",
+    site: "offline_while_paused",
     subject: SUBJECT,
     text: TEXT,
     test,
@@ -173,8 +173,9 @@ describe("the fake and SMTP refuse the same malformed notices, and send nothing"
       { ...canceled(true), data: { ...(canceled(true).data as object), reason: "they asked nicely" } } as unknown as EmailMessage,
     ],
     ["an operator reason missing", { ...paused(true), data: { ...(paused(true).data as object), reason: undefined } } as unknown as EmailMessage],
-    // INV-28 ruling 2026-09-27 item 2: a pause keeps the site up; the offline pause branch was not approved.
-    ["a pause whose site is offline", { ...paused(true), data: { ...(paused(true).data as object), site: "offline" } } as unknown as EmailMessage],
+    // Issue #251: a pause's one branch is offline_while_paused; version 1's "stays_up" is retired, and any other value refuses.
+    ["a pause whose site is the retired stays_up", { ...paused(true), data: { ...(paused(true).data as object), site: "stays_up" } } as unknown as EmailMessage],
+    ["a pause whose site is some other offline string", { ...paused(true), data: { ...(paused(true).data as object), site: "offline" } } as unknown as EmailMessage],
     ["a pause with no site", { ...paused(true), data: { ...(paused(true).data as object), site: undefined } } as unknown as EmailMessage],
     // Item 3: a cancel's site is one of the approved branches, nothing else.
     ["a cancel whose site case is not approved", { ...canceled(true), data: { ...(canceled(true).data as object), site: { case: "gone" } } } as unknown as EmailMessage],

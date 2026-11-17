@@ -74,6 +74,13 @@ export interface SubscriptionCanceledEvent extends BillingEventBase {
  */
 export interface SubscriptionUpdatedEvent extends BillingEventBase {
   readonly type: "subscription.updated";
+  /**
+   * Issue #251: whether the provider holds the subscription's collection
+   * paused on this update (Stripe's `pause_collection` set), false when it is
+   * clear. Absent when the source does not say (the fake, or an object that
+   * omits the field), and then the handler moves no site.
+   */
+  readonly paused?: boolean;
 }
 
 export interface PaymentFailedEvent extends BillingEventBase {

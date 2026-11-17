@@ -24,6 +24,21 @@ export function publicAddressLine(address: string): string {
   return `Your site is public at ${address}.`;
 }
 
+/**
+ * Issue #251: a site ops took offline (a hold, a take-down) or one with a
+ * take-down request still open goes back up only through an operator. The
+ * owner reads one of these in place of the review form, and the same line if
+ * a publish attempt is refused for it. Proposed on the #251 draft PR, pending
+ * legal.
+ */
+export const HELD_HEADING = "Your public site is offline";
+export const HELD_LINES = Object.freeze({
+  offline_hold: "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us.",
+  takedown: "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works.",
+  takedown_requested:
+    "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works.",
+} as const);
+
 /** The redirect codes the publish action can return, and what the owner reads for each. */
 export const PUBLISH_LINES = Object.freeze({
   live: "Your site is public.",
@@ -40,6 +55,9 @@ export const PUBLISH_LINES = Object.freeze({
   facts_changed: "Your business facts changed since this site was built, so it can't publish yet. Nothing went public.",
   qa_blocked: "A check found something to fix before your site can go public. Nothing went public.",
   already_live: "Your site is already public.",
+  offline_hold: HELD_LINES.offline_hold,
+  takedown: HELD_LINES.takedown,
+  takedown_requested: HELD_LINES.takedown_requested,
   unavailable: "Publishing isn't working right now. Nothing went public. Try again later.",
 } as const);
 

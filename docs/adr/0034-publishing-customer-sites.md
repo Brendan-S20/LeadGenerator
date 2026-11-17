@@ -151,3 +151,80 @@ control, and ops could take a site down only by pausing or canceling billing.
   An owner who cancels after buying goes through decision 9 as before: the site comes down.
 - A regenerate after an outreach publish takes the public site to the retry page until ops
   publishes again, the same as decision 5 for an owner's site.
+
+## Amendment 2026-11-17: one pause rule for both paths (issue #251)
+
+- Status: **Proposed** on the #251 draft PR. No migration. `approval: legal` (the pause notice
+  version 2 and the account page's paused line, docs/03 "Ruling 2026-11-17 (issue #251)"),
+  `approval: visual` and `approval: billing` (no price, charge or invoice behavior changes; L4's
+  `void` stays).
+
+### Context
+Decision 9 hooked the operator pause but not a pause started in Stripe: only
+`subscription.canceled` unpublished from the webhook, so a Dashboard pause left the public site up.
+The Consequences note above said the "stays up" lines would be read again before `PUBLISH_LIVE`
+turned on. It is on, and the account page and the pause notice still said the site stays up, which
+was false after an operator pause.
+
+### Decision
+19. **The rule, for both paths.** A paused plan's site leaves its public address, and the private
+    link keeps working. Resuming puts it back up through the same publish step, with no new review
+    unless the content changed.
+20. **The webhook.** `subscription.updated` carries `paused` from Stripe's `pause_collection` (absent
+    when the object omits the field, and then no site moves). For a running plan's own update, not
+    older than the last one acted on (`pause_state_at:<ISO>` in the processed-key ledger, the same
+    device as the tier's), the handler, after the record is saved:
+    - paused: `unpublishTenant(slug, "paused", "billing")`, as the operator pause does. A site that
+      is not live answers `not_live` and nothing is written.
+    - resumed: only when the tenant is `paused` and its last unpublish row's cause is `paused`, it
+      calls `publishSite(slug, "billing")`. A site ops took offline (`operator_hold`,
+      `owner_takedown_request`) stays down. While any take-down request for the slug is still open
+      (`takedownRequests.openCountForTenant`, a per-tenant count outside the ops fence), nothing is
+      put up and a `refused` row with `takedown_requested`, actor `billing`, tells ops why. A refusal (QA, a stale review, the launch hold, a pause
+      the provider still holds, the facts gate) leaves the site down and writes its `refused` row,
+      which the business record's Publishing row shows. A later update retries through the same
+      step; there is no other way back up.
+21. **The words.** The pause notice is version 2 (body.4 only) and the account page's paused line
+    changes, both proposed for legal in docs/03. The email's site fact is `offline_while_paused`.
+    Neither promises a return in every case: the site is offline until the plan turns back on, and
+    a site that changed while paused can go back up after the owner reviews it. The cancel button's
+    fine print while paused (`CANCEL_BUTTON_FINE_PRINT_PAUSED`) says the public site stays offline;
+    every other state keeps the general line.
+22. **A hold or take-down during a pause stands over the resume.** Decision 16's Take offline is
+    offered on a `paused` tenant too. There, `unpublishTenant` moves nothing but writes the operator's
+    cause as the newest unpublish row and revokes the index approval, answering `recorded` (a
+    repeat of the same cause answers `not_live`). Decision 20's resume reads that row and leaves the
+    site down; a take-down still closes the slug's open requests.
+23. **Only an operator publishes over ops** (Product review 5931586252). `publishSite` refuses
+    every actor but `operator:<id>` while the site is down with an operator hold or a take-down as
+    its newest unpublish cause (`offline_hold`, `takedown`), or while a take-down request for the
+    slug is open (`takedown_requested`), through one check, `ownerPublishHold`. The owner's Confirm
+    and publish and the billing resume are both held; the ops console's Publish is not. /account
+    shows the owner a held line in place of the review form. A read that fails refuses. This
+    narrows decision 16: a site the business asked us to remove no longer goes back up when the
+    owner buys it and publishes; an operator publishes it, once ops is satisfied the buyer may.
+24. **Pause only from the ops console** (compliance conditions 2 and 3, Product review 5931860290).
+    The console's pause is the only pause that tells the owner; ops never pauses in the Stripe
+    Dashboard (`docs/12-go-live.md` section 5). A Dashboard pause that the webhook takes down
+    sends nothing; ops Home lists it as a pause notice owed (`billingPauseOwedAt`: the tenant is
+    `paused`, its newest unpublish row is `paused` by `billing`, and no pause notice has gone out
+    since; read, not written, because `ops_audit` requires an operator). The console's pause then
+    sends the approved notice through the follow-up path with the operator's reason and resume
+    choice. And the console's pause holds its notice (`held_unpublish_failed`) when the take-down
+    fails, since the notice says the public site is offline; the repeat pause retries the
+    take-down and sends it once the site is down. Emailing straight from the webhook is a
+    follow-up, not this decision.
+
+### Consequences
+- A Stripe-side pause sends no owner email, as before; only the operator pause sends the notice.
+  Decision 24 makes it visible to ops and gives ops the way to send it.
+- An update Stripe's adapter ignores (`pending_update`, an unmapped price, a tier not for sale) moves
+  no site either. A pause cannot be set while a plan change waits on payment in practice, but a
+  grandfathered tier no longer for sale would not unpublish on a Dashboard pause. The SQL serving
+  rule does not read the pause, so that site would stay up until ops pauses it from the console.
+- A resume while the owner's content changed waits on the owner's review, by design, and the lines
+  say so. A resume refused for another reason (QA, the launch hold) also leaves the site down; the
+  lines do not promise otherwise.
+- A site held only because a take-down request was open comes back on the next update once the
+  request is closed without a take-down. Stripe sends no update just for that, so ops publishes it
+  from the console if the plan is already running.

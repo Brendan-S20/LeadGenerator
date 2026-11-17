@@ -136,7 +136,7 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
         to: OWNER,
         replyTo: REPLY,
         template: "subscription_paused_by_operator",
-        data: { businessName: BIZ, tierName: "Growth", reason: "customer_request", pausedAt: NOW, resumesAt: null, site: "stays_up", subject: paused.subject, text: paused.text, test: false },
+        data: { businessName: BIZ, tierName: "Growth", reason: "customer_request", pausedAt: NOW, resumesAt: null, site: "offline_while_paused", subject: paused.subject, text: paused.text, test: false },
       } as EmailMessage,
     ],
     [

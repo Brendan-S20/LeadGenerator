@@ -7,6 +7,7 @@ import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
 import {
   ACCOUNT_PRIVATE_LINK_LINE,
   CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_BUTTON_FINE_PRINT_PAUSED,
   CANCEL_PENDING_CHARGES_LINE,
   cancelConfirmation,
   PORTAL_FAILED_LINE,
@@ -137,6 +138,12 @@ export interface AccountViewProps {
   /** The review step (`PublishSection`), already rendered, under the status card. */
   readonly publish?: ReactNode;
   /**
+   * Issue #251: ops holds the public site offline (a hold, a take-down, or an
+   * open take-down request) while the plan runs. The cancel line then says the
+   * public site stays offline, as it does while paused. Omitted, false.
+   */
+  readonly publicSiteHeld?: boolean;
+  /**
    * Issue #172: the subscriber portal tab this render is for. Set, the view
    * draws only that tab's sections, with no header and no `<main>` of its own
    * (the portal shell draws both), and no "Your site" panel (Overview answers
@@ -174,6 +181,7 @@ export function AccountView({
   timeZone,
   publicAddress,
   publish,
+  publicSiteHeld = false,
   tab,
   beforeCancel,
   tierSale,
@@ -343,7 +351,8 @@ export function AccountView({
             </button>
           </form>
           <p className="np-small fine">
-            {CANCEL_BUTTON_FINE_PRINT}
+            {/* Issue #251: a paused plan's public site is offline, and so is one ops holds, so the general line's "stay up" is not shown. */}
+            {statusView.state === "paused" || publicSiteHeld ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT}
           </p>
         </section>
       )}

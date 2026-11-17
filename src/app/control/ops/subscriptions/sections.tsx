@@ -54,6 +54,10 @@ const KIND_LABEL: Readonly<Record<LifecycleAttention["kind"], string>> = { pause
 const NOTICE_LABEL: Readonly<Record<string, string>> = {
   send_failed: "the notice did not send",
   held_invoices_not_voided: "notice held: an open invoice was not voided",
+  // Issue #251.
+  held_unpublish_failed: "notice held: the public site could not be taken down",
+  owed_stripe_pause:
+    "paused at Stripe, not from here: the public site came down and the owner was not told. Pause it here with the reason and the same resume choice as at Stripe; that sends the approved notice",
   notice_facts_missing: "the notice could not be composed",
 };
 
@@ -75,7 +79,9 @@ export function LifecycleAttentionView({ items }: { items: readonly LifecycleAtt
         {items.map((item) => (
           <li key={item.slug}>
             <span className="ops-mono">{item.slug}</span>: {KIND_LABEL[item.kind]}, {NOTICE_LABEL[item.notice] ?? item.notice}.{" "}
-            <a href={`/ops/subscriptions/confirm?action=${item.kind}&slug=${item.slug}`}>Repeat the {KIND_LABEL[item.kind]}</a>
+            <a href={`/ops/subscriptions/confirm?action=${item.kind}&slug=${item.slug}`}>
+              {item.notice === "owed_stripe_pause" ? "Pause from here" : `Repeat the ${KIND_LABEL[item.kind]}`}
+            </a>
           </li>
         ))}
       </ul>
@@ -209,8 +215,9 @@ const TITLE: Readonly<Record<CustomerWriteAction, string>> = {
 };
 
 const WHAT: Readonly<Record<CustomerWriteAction, string>> = {
+  // Issue #251: a pause takes the public site down (ADR-0034 decision 9); the resume webhook republishes it.
   pause:
-    "Pause stops billing collection at the provider: invoices made while paused are voided, so the customer owes nothing for the paused time. The site stays up. The customer is sent the approved pause notice after the provider confirms.",
+    "Pause stops billing collection at the provider: invoices made while paused are voided, so the customer owes nothing for the paused time. The public site comes down now and the private link keeps working. When the plan resumes, the site goes back up through the publish step, or the business record shows why it could not. The customer is sent the approved pause notice after the provider confirms.",
   cancel:
     // Issue #52: each timing says what happens to the site. The webhook unpublishes on the provider's cancel event.
     "Cancel ends the subscription at the provider. Immediately: it ends now, its open invoices are voided, and the site comes down now. At period end: the paid period runs out, the site stays up until then, and it comes down when the period ends. The customer is sent the approved cancel notice after the provider confirms.",

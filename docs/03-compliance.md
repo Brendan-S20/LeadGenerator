@@ -5872,6 +5872,7 @@ removed once added.
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
 | `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
 | `stock_photo_removed` | 1 | `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef` |
+| `subscription_paused_by_operator` | 2 | `488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e` |
 
 **The closed operator reasons.** Pause: `customer_request`, `billing_question`. Cancel:
 `customer_request`, `payment_failed`. The form offers these and nothing else; the server refuses any
@@ -6730,6 +6731,105 @@ governs it. It changes clauses 1 and 3 as follows, and nothing else in this inva
   (carried, honored, dropped, and the failure unchanged), `middleware.test.ts` (the mark on GET and
   HEAD only, never passed through from a client) and `inv28.test.ts` (clause (e) as amended, and the
   `unauthorized()` caller and screen-import pins).
+
+**Ruling 2026-11-17 (issue #251), a paused plan's site is offline: the pause notice version 2 and
+the paused account line.** Status: **PROPOSED on the #251 draft PR, pending Brendan's legal approval
+(`approval: legal`).** The PR does not merge without it. Until it merges, version 1 above stays the
+wording on main.
+
+Why. ADR-0034 decision 9 takes a paused plan's site off its public address, and the operator pause
+has done that since publishing shipped (`customer-write.ts`, `unpublishTenant(slug, "paused")`).
+Issue #251 makes a pause started in Stripe do the same, through the billing webhook, and brings the
+site back on resume through the one publish step. Version 1's body.4 and the account page's paused
+line say the site stays up, which is false of the public address once `PUBLISH_LIVE` is on. This
+supersedes the 2026-09-27 ruling's "An operator pause keeps the site up: approved" for the public
+address: the private link keeps working, the public site does not. Nothing about charges changes:
+the pause is still `pause_collection` with `void` (L4), and body.3 is unchanged.
+
+The return is conditional, and the words say so. The resume brings the site back only through the
+publish step, which accepts the owner's existing review only while it names the same version and
+bytes. If the site changed while paused (a regenerate, a photo, a fact), the step refuses until the
+owner reviews the new version, and the business record shows the refusal to ops. So the lines say
+"offline until your plan turns back on" and "If your site changed while it was paused, it can go back up
+after you review it." A site ops took offline during the pause (a hold or a take-down request), or one
+with a take-down request still open, does not come back on resume at all. That is ops' decision. The
+lines promise only that the site is offline at least until the plan turns back on, not a return in
+every case.
+
+**Approved verbatim as transactional notice `subscription_paused_by_operator`, version 2**
+
+```text
+subject = Your CustomerReady plan is paused
+body.1 = Hi,
+body.2 = {reason_line}
+body.3 = You won't be charged for the time it's paused.
+body.4 = Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link to the site still works.
+body.5 = {resume_line}
+body.6 = If you have a question, or this looks wrong, reply to this email.
+body.7 = {test_line}
+body.8 = CustomerReady, a product of The North.
+reason_line.customer_request = We paused {business_name}'s {tier_name} plan on {paused_on}, as you asked.
+reason_line.billing_question = We paused {business_name}'s {tier_name} plan on {paused_on} while we look into a question about your bill.
+resume_line.until_resumed = To turn your plan back on, reply to this email. Once it's back on, you're charged on your usual billing date again.
+resume_line.resumes_on = Your plan turns back on by itself on {resumes_on}. After that, you're charged on your usual billing date again. To turn it back on sooner, reply to this email.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e`. Only body.4 differs from
+version 1. The email's site fact becomes `offline_while_paused`, the only branch; `stays_up` is
+retired and not representable.
+
+**The account page's paused line** (`ACCOUNT_STATE_COPY.paused`, `src/app/_lib/accounts/copy.ts`)
+becomes: "Your plan is paused. You won't be charged for the time it's paused. Your public site is
+offline until your plan turns back on. If your site changed while it was paused, it can go back up
+after you review it. Your private link still works." It replaces "Your plan is paused. You won't be
+charged for the time it's paused, and your site stays up."
+
+**The cancel fine print while paused** (`CANCEL_BUTTON_FINE_PRINT_PAUSED`, same file, shown under the
+cancel button only when the account reads paused): "Month to month, no retention offer, no fee for
+canceling. You are not charged again. Your plan ends at the end of the current billing period, and your
+public site stays offline." Every other state keeps `CANCEL_BUTTON_FINE_PRINT` unchanged, whose
+"Your plan and your site stay up until the end of the period you already paid for." is false of a
+paused plan. A cancel while paused runs to the period end (the account page's cancel is
+`at_period_end`, issue #52), nothing is charged meanwhile (`void`, L4), and the site stays at the
+private link only.
+
+The Help tab's cancel card (`src/app/control/account/portal/portal-view.tsx`, from #247) shows the
+same paused line while the plan is paused, and the general line otherwise. Both cancel lines also show
+the paused line while the plan runs but ops holds the public site offline (the held cases below),
+since "your site stay up" is false then too.
+
+**The owner's held lines** (`HELD_HEADING` and `HELD_LINES`, `src/app/_lib/publish/copy.ts`, shown on
+/account in place of the review form, and as the answer to a refused Confirm and publish). After a
+resume, the owner's publish refuses while ops holds the site, while it is down at the business's
+request, or while a take-down request is open; only an operator puts it back up. Heading: "Your public
+site is offline". Lines:
+
+- ops hold: "We took your site offline for now, so it can't go public from here. Your private link
+  still works. If you have a question, contact us."
+- take-down: "We took your site offline because we got a request to remove it. It can't go public
+  from here. Contact us to put it back up. Your private link still works."
+- open take-down request: "We got a request to take your site down, and we're looking into it. Your
+  site can't go public from here until we're done. Your private link still works."
+
+None names who asked (the request may not be the owner's), and none says when it comes back.
+
+**Where these lines also show** (no new wording). The account portal's Overview shows the paused line
+under Plan, as Plan & domain does, and while a site is held its site card reads the same held line as
+My site's offline box (My site says it once, in that box). On Overview a paused plan or a held site
+has no next step other than confirming facts an operator changed, and no change request link.
+
+**When the pause notice goes out** (compliance conditions 2 and 3 of the review at 35d6427). The
+console's pause holds the notice when the take-down fails (`held_unpublish_failed`), because the
+notice says the public site is offline; the repeat pause retries the take-down and sends it once the
+site is down. A pause made in the Stripe Dashboard sends nothing; ops Home lists it as a pause notice
+owed, and the console's pause sends the same approved notice. Ops pauses only from the console
+(`docs/12-go-live.md` section 5, ADR-0034 decision 24).
+
+**This office's review.** The compliance officer reviewed head 35d6427 on the #251 PR (PASS WITH
+CONDITIONS); a review at the final head is owed. The "Compliance read" in the PR body is the
+implementing session's own read, not this office's. This entry stays PROPOSED until Brendan approves
+it in writing.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 

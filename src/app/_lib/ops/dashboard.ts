@@ -314,14 +314,26 @@ async function lifecycleGroup(ledger: LifecycleLedger | null): Promise<Attention
   if (items === null) return { modeled: false, rows: [] };
   return {
     modeled: true,
-    rows: items.map((item) => ({
-      slug: item.slug,
-      primary: item.slug,
-      secondary: `${item.kind} notice owed (${item.notice})`,
-      at: item.at,
-      href: "/ops/businesses/subscriptions",
-      cli: `repeat the same ${item.kind} from /ops/subscriptions; it sends the owed notice`,
-    })),
+    rows: items.map((item) =>
+      // Issue #251: a pause made at Stripe took the site down and told the owner nothing.
+      item.notice === "owed_stripe_pause"
+        ? {
+            slug: item.slug,
+            primary: item.slug,
+            secondary: "pause notice owed: paused at Stripe, the public site came down, the owner was not told",
+            at: item.at,
+            href: "/ops/businesses/subscriptions",
+            cli: "pause it from /ops/subscriptions with the reason and the same resume choice as at Stripe; it sends the approved notice. Pause only from the ops console.",
+          }
+        : {
+            slug: item.slug,
+            primary: item.slug,
+            secondary: `${item.kind} notice owed (${item.notice})`,
+            at: item.at,
+            href: "/ops/businesses/subscriptions",
+            cli: `repeat the same ${item.kind} from /ops/subscriptions; it sends the owed notice`,
+          },
+    ),
   };
 }
 

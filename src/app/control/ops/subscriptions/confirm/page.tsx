@@ -12,7 +12,7 @@ import { LifecycleConfirmBody } from "../sections";
  *
  *   pause   Changes what the customer is billed, his own live property: the
  *           TYPED tenant slug (L1). A reason from the closed list and a resume
- *           choice, neither with a default. The site stays up (L4).
+ *           choice, neither with a default. The public site comes down (issue #251).
  *   cancel  The TYPED tenant slug. A reason from the closed list
  *           (`payment_failed` only while past due, and only with timing
  *           immediately) and the timing, with no default (L6).

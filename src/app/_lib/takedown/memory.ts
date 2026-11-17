@@ -40,6 +40,10 @@ const table: TakedownRequestsTable = {
     return n;
   },
 
+  async openCountForTenant(slug) {
+    return rows.filter((r) => r.slug === slug && r.resolvedAt === null).length;
+  },
+
   async listForOps() {
     return [...rows].sort(compareTakedownRows);
   },

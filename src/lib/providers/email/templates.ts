@@ -212,13 +212,13 @@ export interface SubscriptionPausedByOperatorEmailData {
   /** When collection resumes by itself, or null when paused until an operator resumes it. */
   readonly resumesAt: Date | null;
   /**
-   * The site while the plan is paused: it stays up, the only branch the pause
-   * notice may carry (INV-28 ruling 2026-09-27, "An operator pause keeps the
-   * site up: approved"; body.4 of the pinned block). Growth's offline pause
-   * branch was not approved and is not representable: taking a paused site
-   * down would need its own reviewed notice first.
+   * The site while the plan is paused: the public site is offline and the
+   * private link still works, the only branch the pause notice carries
+   * (issue #251, body.4 of version 2 of the pinned block; ADR-0034 decision 9
+   * takes a paused plan's site off its public address on both pause paths).
+   * Version 1's "stays up" branch is retired and is not representable.
    */
-  readonly site: "stays_up";
+  readonly site: "offline_while_paused";
   readonly subject: string;
   readonly text: string;
   readonly test: boolean;

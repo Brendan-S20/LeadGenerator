@@ -3,7 +3,7 @@ import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { PUBLISH_LIVE } from "@/app/control/_components/launch-flags";
 import type { PublishLineCode } from "./copy";
 import { defaultPublishSource, readPublishable, type PublishableSite } from "./pages";
-import { isLiveForOwner, publishSite, type PublishDeps } from "./publish";
+import { isLiveForOwner, ownerPublishHold, publishSite, type OwnerHoldReason, type PublishDeps } from "./publish";
 import { publishStore, type PublishStore } from "./store";
 
 /**
@@ -29,6 +29,8 @@ export type OwnerPublishView =
   | { readonly kind: "live"; readonly publishedAt: string }
   /** Active plan, but the pages cannot be shown (no built site, facts moved on, a read failed, no share secret). */
   | { readonly kind: "unavailable" }
+  /** Issue #251: ops took the site offline, or a take-down request is open. No form: only an operator can publish it. */
+  | { readonly kind: "held"; readonly reason: OwnerHoldReason }
   | {
       readonly kind: "review";
       readonly pages: ReadonlyArray<{ readonly path: string; readonly title: string; readonly href: string }>;
@@ -43,6 +45,8 @@ export interface ReviewDeps {
   readonly source?: ServedGateAuditSource;
   /** Omitted, `PUBLISH_LIVE`. */
   readonly live?: boolean;
+  /** Issue #251: open take-down requests. Omitted, the take-down store's per-tenant count. */
+  readonly openTakedowns?: (slug: string) => Promise<number>;
 }
 
 /** `https://<slug>.<root><path>?k=<token>&view=publish`. */
@@ -65,6 +69,9 @@ export async function ownerPublishView(
     const state = await store.state(slug);
     if (isLiveForOwner(state, subscription)) return { kind: "live", publishedAt: state.publishedAt! };
     if (subscription.state !== "active") return { kind: "hidden" };
+    // Issue #251: the same hold the publish step enforces, shown before any form.
+    const hold = await ownerPublishHold(slug, { store, ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}) });
+    if (hold !== null) return { kind: "held", reason: hold };
     if (link.token === null) return { kind: "unavailable" };
     const read = await readPublishable(slug, deps.source ?? defaultPublishSource());
     if (!read.ok) return { kind: "unavailable" };

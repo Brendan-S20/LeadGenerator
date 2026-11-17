@@ -29,6 +29,18 @@ describe("fake takedownRequests", () => {
     expect(db.counts().takedownRequests).toBe(2);
   });
 
+  it("issue #251: counts one tenant's open requests only, and an unknown tenant as 0", async () => {
+    const db = await seeded();
+    await db.takedownRequests.insert("alpha-roofing", input);
+    await db.takedownRequests.insert("alpha-roofing", { ...input, at: new Date("2026-10-28T10:30:00Z") });
+    await db.takedownRequests.insert("beta-roofing", input);
+    expect(await db.takedownRequests.openCountForTenant("alpha-roofing")).toBe(2);
+    await db.takedownRequests.resolveOpenForTenant("alpha-roofing", { resolution: "taken_offline", resolvedBy: "operator:op_1", at: new Date("2026-10-28T12:00:00Z") });
+    expect(await db.takedownRequests.openCountForTenant("alpha-roofing")).toBe(0);
+    expect(await db.takedownRequests.openCountForTenant("beta-roofing")).toBe(1);
+    expect(await db.takedownRequests.openCountForTenant("nobody-roofing")).toBe(0);
+  });
+
   it("refuses what the database refuses, and an unknown tenant", async () => {
     const db = await seeded();
     await expect(db.takedownRequests.insert("alpha-roofing", { ...input, requesterEmail: "nope" })).rejects.toBeInstanceOf(DbError);
