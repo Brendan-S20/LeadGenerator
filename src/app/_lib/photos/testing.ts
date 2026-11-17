@@ -157,11 +157,56 @@ export function linkRequest(
   return new Request(url, { method: init.method ?? "GET", headers, ...(init.body !== undefined ? { body: init.body } : {}) });
 }
 
+export type MultipartField = { name: string; value: string } | { name: string; bytes: Uint8Array; fileName: string; type: string };
+
+/**
+ * A multipart/form-data body serialized to bytes up front, the way a browser
+ * puts it on the wire. A Request built from a FormData object gets a body
+ * stream that undici (Node 24) fills from a detached loop that ignores
+ * cancellation: when the handler stops reading at the size cap and cancels,
+ * that loop enqueues into the closed stream and throws an unhandled
+ * ERR_INVALID_STATE. Real posts arrive as network bytes, so tests send bytes.
+ */
+export function multipartBody(fields: readonly MultipartField[]): { body: Uint8Array<ArrayBuffer>; contentType: string } {
+  const boundary = "----northlight-test-boundary-7f3a9c";
+  const enc = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  for (const field of fields) {
+    if ("value" in field) {
+      parts.push(enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"\r\n\r\n${field.value}\r\n`));
+    } else {
+      parts.push(
+        enc.encode(`--${boundary}\r\nContent-Disposition: form-data; name="${field.name}"; filename="${field.fileName}"\r\nContent-Type: ${field.type}\r\n\r\n`),
+        field.bytes,
+        enc.encode("\r\n"),
+      );
+    }
+  }
+  parts.push(enc.encode(`--${boundary}--\r\n`));
+  const body = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    body.set(part, at);
+    at += part.byteLength;
+  }
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+/** A form post for one slot, from fields serialized by `multipartBody`. */
+export function multipartPost(token: string, slot: string, fields: readonly MultipartField[], host?: string): Request {
+  const { body, contentType } = multipartBody(fields);
+  return linkRequest(token, {
+    method: "POST",
+    query: `?step=photo&slot=${encodeURIComponent(slot)}`,
+    body,
+    headers: { "content-type": contentType },
+    ...(host ? { host } : {}),
+  });
+}
+
 /** The plain form's post for one slot: one file in `photo`, as a browser sends it. */
 export function formPost(token: string, slot: string, bytes: Uint8Array, fileName = "IMG_0001.JPG", host?: string): Request {
-  const form = new FormData();
-  form.set("photo", new Blob([new Uint8Array(bytes)], { type: "image/jpeg" }), fileName);
-  return linkRequest(token, { method: "POST", query: `?step=photo&slot=${encodeURIComponent(slot)}`, body: form, ...(host ? { host } : {}) });
+  return multipartPost(token, slot, [{ name: "photo", bytes, fileName, type: "image/jpeg" }], host);
 }
 
 /** The JavaScript path's post: the image as the raw body, with its retry key. */
