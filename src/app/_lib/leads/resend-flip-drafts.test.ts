@@ -57,7 +57,7 @@ describe("Resend flip-deploy drafts (issue #83)", () => {
   });
 
   it("the effective date is today's until the flip commit moves it", () => {
-    expect(PRIVACY).toContain("**Effective date: November 12, 2026**");
-    expect(RUNBOOK).toContain("> **Effective date: November 12, 2026**");
+    expect(PRIVACY).toContain("**Effective date: November 18, 2026**");
+    expect(RUNBOOK).toContain("> **Effective date: November 18, 2026**");
   });
 });

@@ -1,6 +1,7 @@
 -- 0067: take-down requests name what should come down, and a disputed photo
 -- is held behind a plain placeholder while ops decides (issue #257).
--- NOT APPLIED. Brendan approved it on issue #257 (Nov 17 2026, 12:05 PM ET:
+-- APPLIED to elbcbgvlkhavoebnepes (north-leads) 2026-11-18 at 5:15 PM ET, version
+-- 20261118221501, after the snapshot (0 requests) and the dry run. Brendan approved it on issue #257 (Nov 17 2026, 12:05 PM ET:
 -- "CR #257: yes, approve migration 0067"). It is applied by hand, after the
 -- pre-change snapshot and a BEGIN ... ROLLBACK dry run below, after 0039.
 --

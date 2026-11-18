@@ -19,10 +19,10 @@ const CODE = SQL.split("\n")
 const quoted = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(",");
 
 describe(NAME, () => {
-  it("is the only 0067, says it is not applied, names the issue, the snapshot, the dry run and its down path", () => {
+  it("is the only 0067, says where it was applied, names the issue, the snapshot, the dry run and its down path", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0067_"))).toEqual([NAME]);
     expect(SQL).toMatch(/^-- 0067: /);
-    expect(SQL).toMatch(/NOT APPLIED/);
+    expect(SQL).toMatch(/APPLIED to elbcbgvlkhavoebnepes/);
     expect(SQL).toMatch(/issue #257/);
     expect(SQL).toMatch(/-- PRE-CHANGE SNAPSHOT/);
     expect(SQL).toMatch(/-- DRY RUN \(by hand\): BEGIN;/);

@@ -98,13 +98,17 @@ The Terms have no limitation of liability, no warranty disclaimer and no indemni
    - It moves /privacy's effective date.
    - It comes here with 1 to 4 met.
 
-## Ruling 2026-11-17 (issue #257), PROPOSED: photo take-downs and the plain placeholder
+## Ruling 2026-11-17 (issue #257): photo take-downs and the plain placeholder
 
-**Status: proposed, pending this office's review.** Written with the build so the review has one
-text to rule on. Until the compliance officer signs it, nothing below is a ruling, and the PR stays
-draft with `needs-brendan`. Brendan's decisions on issue #257: "CR #257: yes, placeholder for now
-and keep the site up" (Nov 17 2026, 10:50 AM ET); "CR #257: yes, approve the wording" (12:02 PM
-ET, the three public lines); "CR #257: yes, approve migration 0067" (12:05 PM ET).
+**Status: ruled 2026-11-18 by this office (Forge).** P1, P2 and P4 are approved as written. On P3 the
+build's position stands with the C2a condition: a hold restored within its 1 business day needs no
+INV-2 email; a hold still open past its deadline is a change on the live site, and the owner gets the
+INV-2 email within 48 hours of the hold, sent by ops by hand from the pinned Work queue task until an
+automatic email is built. Brendan's decisions on issue #257: "CR #257: yes, placeholder for now and
+keep the site up" (Nov 17 2026, 10:50 AM ET); "CR #257: yes, approve the wording" (12:02 PM ET, the
+three public lines, which also cover the placeholder's look); "CR #257: yes, approve migration 0067"
+(12:05 PM ET). 0067 applied to north-leads 2026-11-18 after the snapshot (0 requests) and a
+BEGIN ... ROLLBACK dry run. /privacy's effective date moves to 2026-11-18 for the added photo line.
 
 **What changed.** A take-down request now says what should come down: the whole site, a photo, or
 something written on it (`takedown_requests.scope`, 0067, default `site`). A photo request whose
