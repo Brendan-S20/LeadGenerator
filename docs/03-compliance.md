@@ -12,6 +12,58 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-11-18 (ADR-0028 LF8, and the quote-request terms T0 to T6)
+
+**Authority.** Brendan, Nov 18 2026 (relayed by SIC): "Have who's needed generate the privacy policy to cover lead submitters ... you guys are my counsel. Fix the compliance, prompt if you have a question regarding the decision." This office is the internal compliance function, not an outside attorney. On Brendan's word it stands as counsel of record for the two items below, so every earlier line that left them "through counsel" (ll3b, ll5 item 2, the T0 to T6 box on #1 and #58) is settled here. This ruling does not take over any other line that names counsel, such as the receipts tax period under PV7.
+
+**Verdict.** PASS on both. LF8 is met in code, on the `lead_capture_live` side of /privacy. The quote-request clause in `docs/legal/terms.md` is approved as it stands. One business-risk question goes to Brendan. It does not block either item (see "For Brendan" below).
+
+### LF8: /privacy covers quote requesters
+
+**Reviewed.** `docs/legal/privacy.md`, `src/app/control/_components/legal.tsx` and `legal.test.ts` on branch `claude/lf8-privacy-requesters`. Checked against PV2, PV4, PV7, PV8 and PV10, ll1 Part 2 LF1 and LF8, the tenant notice P0 to P17 (ll3b), `supabase/migrations/0025_site_leads.sql`, `LEAD_FIELD_SPECS`, `purge.ts`, `throttle-sweep.ts`, `delivery.ts` and `requester-cli.ts`.
+
+- **Timing.** The new section, "When you send a quote request through a site we run for a business", and its retention row sit in `<!-- if lead_capture_live -->` blocks. That condition is the code constant `LEAD_CAPTURE_LIVE`. Both pages are static, so no deploy can take a request while its /privacy lacks the section. That meets LF8's "before the first live form". While the switch is off, the page says nothing about requesters, because the code collects nothing from them (PV2: "as the code collects it").
+- **PV2.** The fields match 0025 and `LEAD_FIELD_SPECS`: name and phone, and email, what you need, town or ZIP, and year, make and model when the form asks. The page also names the business, the time sent and the form version. It says no IP address is kept by the form, names the hourly spam code and its 2-day deletion, and covers Vercel's own logs. A test ties the named fields to the spec keys, so a new field fails until the page names it.
+- **PV4.** Supabase stores the request and Vercel hosts the site. The sender is named by reference to the table row "including sign-in links", because `lead_received` goes through the transactional sender (`delivery.ts`). That row is Google today and Resend under `resend_live`, so the page is true on both sides without nesting blocks. The tenant notice's P10 stays as approved in ll3b. `p10MatchesSender` keeps a form inert if the sender moves first.
+- **PV7.** The row reads 180 days from sending, or 30 days after the business's plan ends, whichever is first, and says the business can delete it sooner. This matches `LEAD_RETENTION_DAYS`, `LEAD_RETENTION_AFTER_END_DAYS` and 0025's check, and a test pins it to those constants.
+- **PV8.** A requester asks the business or writes to the PV1 inbox. The operator acts through `requester-cli.ts`. The page states that a copy already emailed to the business cannot be recalled, as P13 does.
+- **PV1 and the ll5 precondition.** The postal address is on the page, `CONTACT_INBOX_LIVE` is true, and no bracket remains (`legalProblems` is clean). That precondition is met.
+- **PV10, binding on the switching commit.** In the same commit that sets `LEAD_CAPTURE_LIVE` true, /privacy's effective date moves, because the page promises "When we change this page, we change the date at the top", and `LEAD_NOTICE_EFFECTIVE_DATE` is set to the same date. A test in `legal.test.ts` fails a flip that does either without the other. The section covers a new group of people and changes nothing about what we hold on account holders, so PV10's advance email is not owed for it.
+
+### T0 to T6: the quote-request clause in the Terms
+
+**Reviewed.** Terms section 1, "Quote requests from your site", against ll3b LC-T0 and T1 to T6, LF1's TM clause, LF2's legal footing, the tenant notice, 47 U.S.C. 227 and 47 CFR 64.1200, 15 U.S.C. 7704, CalOPPA and Cal. Civ. Code 1798.140.
+
+- **Wording.** The file has said these lines in the future tense since PR #27 (2d7b9f1): "When quote requests are built, people will be able to ...", "You will use ...". The obligations are the same as ll3b's, and "when built" stays true once forms take requests. The wording is approved as it stands, and nothing in it has to change at the switch. If the switching commit moves it to ll3b's present tense, the Terms date moves with it. That is not a material change under TM11, because no obligation changes.
+- **T0 and T1, the roles.** The business collects the requests. CustomerReady runs the form and delivers them. This matches the tenant notice (P1 and P8) and the new /privacy section, and it holds in code, because the LF7 fence keeps requests out of every outbound, pipeline, prompt, render and prospect path.
+- **T2 and T3, use limits.** These are what LF1 required of the customer terms. T3 also covers email, which is broader than LF1 asked. On the legal footing: a number given for a reply supports the business's informational reply about that request. Marketing by autodialed or prerecorded call or text needs prior express written consent (47 CFR 64.1200(a)(2)). T3 forbids marketing without separate agreement, and T5 makes the business follow that law, so together they cover it. The texting terms in section 14 say "agree in writing", and T3 says "agree to it separately". The difference is acceptable, because T5 carries the written-consent law wherever it applies.
+- **T4, no sale or sharing.** This makes the notice's P11 promise ("never sells your request or shares it with another business") one the business has agreed to as well, not only CustomerReady.
+- **T5, call and text laws.** Accepted. It also reaches state laws such as Florida's FTSA, Fla. Stat. 501.059.
+- **T6, deletion.** It matches P12 and P13 and the purge code.
+- **CCPA, noted, not a block.** If a customer business ever meets the CCPA's thresholds (1798.140(d)), our role is a service provider's. That needs a contract with the terms in 11 CCR 7051. T1 to T4 cover purpose limits and no sale or sharing, but not every 7051 term. The target customers, local trades, sit far below the thresholds. This office reviews it again before the first customer that might cross them.
+
+**Box closed.** The "through counsel" item for T0 to T6 on #1 and #58 is met by this ruling.
+
+### For Brendan: one liability choice, not a wording question
+
+The Terms have no limitation of liability, no warranty disclaimer and no indemnity, and TM1 to TM11 do not require one. Lead capture raises the stakes. A requester or a regulator could name CustomerReady as the operator of the form behind a business's unwanted marketing text, and TCPA damages run $500 to $1,500 per message (47 U.S.C. 227(b)(3)). Whether to cap our liability and have customers indemnify us for their own calls, texts and use of requests is a business-risk choice, so it is Brendan's. This office recommends a cap at fees paid in the prior 12 months, a plain as-is disclaimer, and a customer indemnity limited to the customer's own calls, texts and use of requests. Either way, LF8 and T0 to T6 stand.
+
+### The lead switch-on list, restated (from ll5)
+
+1. LF8: met (this ruling).
+2. The terms T0 to T6: met (this ruling). `TERMS_PAGE_APPROVED` is already true.
+3. `CONTACT_INBOX_LIVE`: true in code.
+4. Public serving and live billing:
+   - The surface fix is PR #260 (LL2-S2's middleware branch). It comes to this office before merge.
+   - `BILLING_LIVE_ENABLED` is `"true"` in production. SIC read this directly in Vercel on 2026-11-18, and this office did not re-read it. The page's `billing_live` side also needs a live Stripe key (`billingGateOf`). That is not confirmed here.
+   - `PURCHASE_INCLUDES_DOMAIN_FLOW` and the rest of the L10 list stay open.
+   - Absent, not just unverified: `LEAD_FORM_ENABLED` and `LEAD_FORM_SECRET` do not exist in production or preview (SIC, the same day). `leadFormConfig` keeps forms inert without them, so nothing is exposed. They are set in Vercel, with the secret generated fresh and never committed, before the switching commit deploys.
+5. The switching commit:
+   - It sets `LEAD_CAPTURE_LIVE` true, with V5-N1.
+   - It sets `LEAD_NOTICE_EFFECTIVE_DATE`.
+   - It moves /privacy's effective date.
+   - It comes here with 1 to 4 met.
+
 ## Ruling 2026-11-12 (issue #177, PR #193): shop checkout, orders and buyer PII
 
 **Verdict:** PASS WITH CONDITIONS. PR #193 may merge as a dark build. Migration 0066 may not be applied until S1 to S4 hold, and `SHOP_ENABLED` and `SHOP_ORDER_EMAIL_APPROVED` may not flip until the conditions named for each hold.
