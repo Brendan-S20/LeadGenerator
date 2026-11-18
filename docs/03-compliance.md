@@ -12,6 +12,40 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-11-18 (Terms section 11: as-is, the limit on what we owe, and the customer's indemnity)
+
+**Authority.** This office raised the question in the LF8 ruling (PR #261): the Terms had no liability cap, no disclaimer and no indemnity. Brendan's standing instruction of Nov 18 2026 ("you guys are my counsel"), relayed by SIC with this office's default chosen the same day: "add all three (liability cap at fees paid in the prior 12 months, as-is disclaimer, customer indemnity covering the customer's own calls/texts/use of requests) as a separate Terms PR. Move the Terms date and email existing customers in advance, as the Terms require."
+
+**Verdict.** PASS. The three subsections in Terms section 11 are approved as written. They sit inside section 11, so no section number moves, and "Terms 14" and the other citations stay true.
+
+- **As it is.** The disclaimer names the implied warranties of fitness, merchantability and non-infringement (MCL 440.2316 is the model, even though this is a service), and it keeps every promise the Terms make in writing. It does not take back section 4's "no promises about results". It agrees with it.
+- **The most we owe you.** The cap is fees paid in the 12 months before the event, and indirect losses are excluded. Fraud, harm caused on purpose, and anything the law does not let us limit are carved out, so the clause does not reach past what Michigan enforces between businesses. It does not limit what the customer owes us, and it does not limit the indemnity.
+- **Your calls, texts and requests.** The indemnity is limited to the customer's own use of requests and its own calls, texts and email, including texts from the site's number. That covers the TCPA exposure the LF8 ruling named (47 U.S.C. 227(b)(3)) and nothing we did wrong ourselves. It sets out notice and the customer's right to take part in the defense. It matches section 14 and T2 to T5 and adds no new duty of conduct.
+
+**Binding on release (TM11 and section 12).**
+- `TERMS_VERSION` and the page date move together to 2026-11-18. If the PR merges on a later day, both move to that day in the merge commit.
+- A buyer who checks out after the deploy agrees to the new Terms at checkout.
+- Each checkout records the Terms version the buyer accepted (`terms_acceptances.terms_version`), so the deploy itself binds no one who bought earlier. Section 12 and TM11 require the notice before the change takes effect for a customer, not before the deploy. The deploy may go first.
+- Every customer whose recorded version is earlier than 2026-11-18 gets the notice below by email. The new section 11 applies to that customer only from their first billing period that starts after the email is sent, and they may cancel before then. Until then their earlier version governs. No customer is held to the new section 11 without that email.
+- Count at merge: the project board's "First paying customer" item reads 0 paying accounts on CustomerReady (Customer Success, Nov 10 2026). This office could not read Stripe or the production database to recount on Nov 18. If the count is still 0 there is no one to email. The operator recounts from the subscription records, and if anyone shows up, the email goes out using the text below before anything relies on section 11 against them.
+- The email is transactional notice to account holders, never a marketing send. The list comes from the subscription records, read by the operator, not by this office.
+
+**The notice (for customers who bought before Nov 18 2026; send from the support inbox, one per account holder):**
+
+> Subject: Changes to the CustomerReady Terms
+>
+> Hi {first name},
+>
+> We've updated the CustomerReady Terms (customerready.app/terms). The new version is dated November 18, 2026. We added three things to section 11, "Our part":
+>
+> - **As it is.** We provide the service as it is and as available, without implied promises beyond what the Terms say.
+> - **The most we owe you.** If something goes wrong, the most we owe you is what you paid us in the 12 months before it happened.
+> - **Your calls, texts and requests.** You're responsible for how you use the quote requests your site receives and for your own calls, texts and emails, including from your site's number. This doesn't cover anything we did wrong ourselves.
+>
+> These changes apply to you from your next billing period, starting {next period start date}. Until then, the Terms you agreed to still apply. If you don't want to continue under the new Terms, you can cancel before that date from your account at customerready.app/account, or by replying to this email.
+>
+> CustomerReady, a product of The North Consulting, LLC
+
 ## Ruling 2026-11-18 (ADR-0028 LF8, and the quote-request terms T0 to T6)
 
 **Authority.** Brendan, Nov 18 2026 (relayed by SIC): "Have who's needed generate the privacy policy to cover lead submitters ... you guys are my counsel. Fix the compliance, prompt if you have a question regarding the decision." This office is the internal compliance function, not an outside attorney. On Brendan's word it stands as counsel of record for the two items below, so every earlier line that left them "through counsel" (ll3b, ll5 item 2, the T0 to T6 box on #1 and #58) is settled here. This ruling does not take over any other line that names counsel, such as the receipts tax period under PV7.
