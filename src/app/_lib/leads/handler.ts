@@ -12,6 +12,7 @@ import { after } from "next/server";
 import type { LeadStore } from "./store";
 import { defaultDeliveryDeps, deliverLead } from "./delivery";
 import { checkLeadToken } from "./token";
+import { inSiteChrome, publishedHome } from "./result-chrome";
 
 /**
  * `POST /_lead` on a tenant host (ADR-0028 decision 3), in the ADR's order:
@@ -64,6 +65,11 @@ export interface LeadPostDeps {
   log(line: string): void;
   /** The version of the privacy notice this form links (ll3b), or null when it cannot render. */
   noticeVersion(business: { name: string; phone: string | null }, fields: LeadFormStateLive["fields"]): string | null;
+  /**
+   * The published home page whose chrome the result pages are set in, or null
+   * for the plain page. Optional: without it the plain page is served.
+   */
+  home?(slug: string): Promise<string | null>;
   /** Runs a task after the response is sent (`after()` from next/server in production). */
   schedule(task: () => Promise<void>): void;
   /** The first delivery attempt for a stored request. */
@@ -96,6 +102,7 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
       return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
     },
     log: (line) => console.warn(line),
+    home: publishedHome,
     noticeVersion: defaultNoticeVersion,
     schedule: (task) => after(task),
     deliver: (slug, id) => deliverLead(slug, id, defaultDeliveryDeps()),
@@ -164,7 +171,9 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   if (origin === null || expected === null || origin !== expected) return refuse();
 
   const business = (await safe(() => deps.business(slug))) ?? { name: "this business", phone: null };
-  const notSent = (status: number) => html(notSentPageHtml(business), status);
+  // The result pages in the site's own chrome; the home is read only when a page is built.
+  const page = async (plain: string, status: number) => html(inSiteChrome(plain, await safe(async () => (deps.home ? deps.home(slug) : null))), status);
+  const notSent = (status: number) => page(notSentPageHtml(business), status);
 
   const form = await readForm(req);
   if (form === null) return notSent(400);
@@ -207,7 +216,7 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
     }
   });
   // LL2-H1: the one place "sent" is built, after the row is stored.
-  return html(sentPageHtml(business), 200);
+  return page(sentPageHtml(business), 200);
 }
 
 export async function underDeploymentCap(store: LeadStore, now: Date): Promise<boolean> {
@@ -218,12 +227,12 @@ export async function underDeploymentCap(store: LeadStore, now: Date): Promise<b
   }
 }
 
-function bot(deps: LeadPostDeps, kind: string, notSent: (status: number) => Response): Response {
+function bot(deps: LeadPostDeps, kind: string, notSent: (status: number) => Promise<Response>): Promise<Response> {
   deps.log(`[leads] bot check failed (${kind}); nothing stored`);
   return notSent(400);
 }
 
-function capped(deps: LeadPostDeps, which: string, notSent: (status: number) => Response): Response {
+function capped(deps: LeadPostDeps, which: string, notSent: (status: number) => Promise<Response>): Promise<Response> {
   deps.log(`[leads] cap reached (${which}); nothing stored`);
   return notSent(429);
 }

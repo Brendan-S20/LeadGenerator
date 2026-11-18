@@ -182,6 +182,32 @@ describe("POST /_lead", () => {
     expect(h.store.rows()).toEqual([]);
   });
 
+  it("sets the sent and not sent pages in the published site's chrome, and still answers sent when the home cannot be read", async () => {
+    const home = '<html><head><title>Home</title></head><body><header>H</header><main id="main"><p>hero</p></main><footer>F</footer></body></html>';
+    const h = harness();
+    const sent = await handleLeadPost(post(good()), { ...h.deps, home: async () => home });
+    expect(sent.status).toBe(200);
+    const sentBody = await sent.text();
+    expect(sentBody).toContain(`<article class="legal-doc nl-result" ${SENT_MARKER}>`);
+    expect(sentBody).toContain("<footer>F</footer>");
+    const notSent = await handleLeadPost(post({ ...good(), phone: "nope" }), { ...h.deps, home: async () => home });
+    expect(notSent.status).toBe(422);
+    expect(await notSent.text()).toContain(`<article class="legal-doc nl-result" ${NOT_SENT_MARKER}>`);
+    const h2 = harness();
+    const fallback = await handleLeadPost(post(good()), { ...h2.deps, home: async () => { throw new Error("db down"); } });
+    expect(fallback.status).toBe(200);
+    expect(await fallback.text()).toContain(`<main ${SENT_MARKER}>`);
+    expect(h2.store.rows()).toHaveLength(1);
+  });
+
+  it("never reads the home for a refusal", async () => {
+    const h = harness();
+    let reads = 0;
+    const res = await handleLeadPost(post(good(), { origin: "https://evil.example" }), { ...h.deps, home: async () => { reads += 1; return null; } });
+    expect(res.status).toBe(404);
+    expect(reads).toBe(0);
+  });
+
   it("LL2-H1: the sent page is built in exactly one place, after the insert returns", () => {
     const source = readFileSync(new URL("./handler.ts", import.meta.url), "utf8");
     const calls = source.split("sentPageHtml(").length - 1;

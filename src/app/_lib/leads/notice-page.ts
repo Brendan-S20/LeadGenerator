@@ -3,6 +3,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { LEAD_NOTICE_EFFECTIVE_DATE, noticeEntityLines, privacyNotice, type BusinessOnRecord } from "./copy";
+import { inSiteChrome, publishedHome } from "./result-chrome";
 import { defaultEligibilityDeps, leadFormState, type LeadFormState, type LeadSurface } from "./eligibility";
 
 /**
@@ -21,6 +22,8 @@ export interface NoticePageDeps {
   inbox(): string | null;
   readonly effectiveDate: string | null;
   entityLines(): readonly string[];
+  /** The published home page to set the notice in, or null for the plain page (`result-chrome.ts`). */
+  home?(slug: string): Promise<string | null>;
 }
 
 export function defaultNoticePageDeps(surface: LeadSurface): NoticePageDeps {
@@ -33,6 +36,7 @@ export function defaultNoticePageDeps(surface: LeadSurface): NoticePageDeps {
     inbox: () => contactInbox(),
     effectiveDate: LEAD_NOTICE_EFFECTIVE_DATE,
     entityLines: () => noticeEntityLines(),
+    home: publishedHome,
   };
 }
 
@@ -61,5 +65,11 @@ export async function noticeResponse(slug: string, deps: NoticePageDeps): Promis
     entityLines: deps.entityLines(),
   });
   if (notice === null) return refuse();
-  return new Response(notice.html, { status: 200, headers: HEADERS });
+  let home: string | null = null;
+  try {
+    home = deps.home ? await deps.home(slug) : null;
+  } catch {
+    home = null;
+  }
+  return new Response(inSiteChrome(notice.html, home), { status: 200, headers: HEADERS });
 }
