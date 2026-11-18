@@ -46,14 +46,15 @@ afterEach(() => {
 });
 
 describe("custom domains", () => {
-  it("a resolved domain renders its tenant, indexable, with the lead surface still preview", async () => {
+  it("a resolved domain renders its tenant, indexable, on the public lead surface", async () => {
     const res = await middleware(request("VandenbergRoofing.com:443", "/services"));
     expect(res.status).toBe(200);
     expect(res.headers.get("x-middleware-rewrite")).toContain("/site/services");
     expect(res.headers.get("x-northlight-slug")).toBe("vandenberg-roofing");
     expect(res.headers.get("x-robots-tag")).toBeNull();
     expect(res.headers.get(`x-middleware-request-${INDEXABLE_HEADER}`)).toBe("1");
-    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("preview");
+    // Public, and still inert: LEAD_CAPTURE_LIVE is read before the surface.
+    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("public");
     expect(calls).toEqual(["vandenbergroofing.com"]);
   });
 

@@ -22,9 +22,9 @@ import { hasDeliveryMethods, hasOwnerMethods, leadStore, type LeadDeliveryStore,
  *
  *   1. the switch: the code constant LEAD_CAPTURE_LIVE (LL2-S1), then
  *      LEAD_FORM_ENABLED and LEAD_FORM_SECRET (`config.ts`);
- *   2. the surface is `public` (a preview never collects, INV-10). Today the
- *      middleware marks every tenant request `preview`, so this alone keeps
- *      every form inert until public serving ships;
+ *   2. the surface is `public` (a preview never collects, INV-10). The
+ *      middleware marks a request `public` only on a published tenant's
+ *      branch; share-token previews and samples stay `preview`;
  *   3. the tenant is not a sample (SG6);
  *   4. a live transactional sender is configured (SMTP complete): storage is
  *      not delivery, so no live form without email;

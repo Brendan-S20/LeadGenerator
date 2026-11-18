@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { PREVIEW_COOKIE } from "@/app/_lib/preview-token";
 import { decidePreviewAccess, refusalBody } from "@/app/_lib/preview-gate";
-import { LEAD_PATH, SURFACE_HEADER } from "@/app/_lib/leads/contract";
+import { LEAD_PATH, PREVIEW_SURFACE, PUBLIC_SURFACE, SURFACE_HEADER } from "@/app/_lib/leads/contract";
 import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host";
 import { resolveCustomDomain } from "@/lib/domains/resolve";
 import { isPublicTenant } from "@/lib/domains/published";
@@ -575,13 +575,15 @@ function renderTenant(
   const forwarded = new Headers(req.headers);
   forwarded.set("x-northlight-host", host);
   forwarded.set("x-northlight-slug", slug);
-  // ADR-0028 decision 2, LF5: which surface this is, for the quote form. It
-  // stays "preview" on every branch, published ones included: turning the
-  // form on is ADR-0028's own reviewed step with LF1 to LF10, not part of
-  // publishing (ADR-0034 decision 7). `set` replaces any value a visitor
-  // sent (`src/app/_lib/leads/inert-today.test.ts` pins that nothing sets
-  // "public").
-  forwarded.set(SURFACE_HEADER, "preview");
+  // ADR-0028 decision 2, LF5, and LL2-S2's public-serving branch: which
+  // surface this is, for the quote form. "public" only on the two branches
+  // whose SQL rule said the tenant is published; "preview" everywhere else.
+  // This does not turn any form on: `leadFormState` checks the code constant
+  // LEAD_CAPTURE_LIVE (LL2-S1) before it reads the surface, then the paid,
+  // live and published rows, so flipping that constant stays ADR-0028's own
+  // reviewed step with LF1 to LF10 (ADR-0034 decision 7, as amended). `set`
+  // replaces any value a visitor sent (`inert-today.test.ts` pins both).
+  forwarded.set(SURFACE_HEADER, opts.published ? PUBLIC_SURFACE : PREVIEW_SURFACE);
   // ADR-0030 and ADR-0034: the published flag, set only on a branch whose
   // SQL rule answered. `set` and `delete` replace any value a visitor sent.
   if (opts.published) forwarded.set(INDEXABLE_HEADER, "1");

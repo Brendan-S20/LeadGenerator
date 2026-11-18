@@ -70,8 +70,10 @@ describe("a published subdomain (ADR-0034)", () => {
     expect(res.headers.get(`x-middleware-request-${INDEXABLE_HEADER}`)).toBe("1");
     // The renderer decides robots and caching; the middleware adds no preview header.
     expect(res.headers.get("x-robots-tag")).toBeNull();
-    // The quote form stays inert: publishing is not ADR-0028's step.
-    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("preview");
+    // The public surface (LL2-S2). It turns no form on: LEAD_CAPTURE_LIVE is
+    // read first (`inert-today.test.ts`, section 2), so publishing is still
+    // not ADR-0028's step.
+    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("public");
     expect(calls).toEqual(["alpha-roofing"]);
   });
 
@@ -81,7 +83,27 @@ describe("a published subdomain (ADR-0034)", () => {
     );
     expect(res.headers.get(`x-middleware-request-${INDEXABLE_HEADER}`)).toBe("1");
     expect(res.headers.get("x-northlight-slug")).toBe("alpha-roofing");
+    // A client-sent "preview" is replaced too: the surface is the middleware's alone.
+    const preview = await middleware(request("alpha-roofing.customerready.app", "/", { [SURFACE_HEADER]: "preview" }));
+    expect(preview.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("public");
+  });
+
+  it("unpublished, a client-sent public surface on a share-token preview is replaced with preview", async () => {
+    published["alpha-roofing"] = null;
+    const token = await mintPreviewToken("alpha-roofing");
+    const res = await middleware(
+      request("alpha-roofing.customerready.app", "/", { cookie: `${PREVIEW_COOKIE}=${token}`, [SURFACE_HEADER]: "public" }),
+    );
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/site/");
     expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("preview");
+  });
+
+  it("a test-mode publish answer is not published, so the surface is never public", async () => {
+    const token = await mintPreviewToken("test-roofing");
+    const res = await middleware(
+      request("test-roofing.customerready.app", "/", { cookie: `${PREVIEW_COOKIE}=${token}`, [SURFACE_HEADER]: "public" }),
+    );
+    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).not.toBe("public");
   });
 
   it("unpublished, it is the gate again on the very next request", async () => {
