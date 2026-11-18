@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { billingGateOf, type BillingEnv } from "@/lib/providers/billing";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
-import { contactInbox } from "./launch-flags";
+import { LEAD_CAPTURE_LIVE, contactInbox } from "./launch-flags";
 
 /**
  * `/privacy` and `/terms`, rendered from growth's markdown in `docs/legal/`.
@@ -57,16 +57,20 @@ export const INBOX_TOKEN = "{{CONTACT_INBOX}}";
  * would send through Resend (`TRANSACTIONAL_EMAIL_PROVIDER=resend` with a
  * usable config), so /privacy names Resend in the same deploy that moves the
  * mail to it, never ahead of it, and names Google as the sender until then.
+ * `lead_capture_live` (ADR-0028 LF8, docs/03 ruling 2026-11-18) is the code
+ * constant `LEAD_CAPTURE_LIVE`, so /privacy covers people who send a quote
+ * request in the same deploy that lets a form take one, never after it.
  */
-export type LegalCondition = "start_form_live" | "billing_live" | "resend_live";
+export type LegalCondition = "start_form_live" | "billing_live" | "resend_live" | "lead_capture_live";
 export type LegalConditions = Readonly<Record<LegalCondition, boolean>>;
 
-/** Today's switches: `START_FORM_LIVE`, the billing gate at `live`, and the transactional sender at Resend. */
-export function legalConditions(env: BillingEnv = process.env): LegalConditions {
+/** Today's switches: `START_FORM_LIVE`, the billing gate at `live`, the transactional sender at Resend, and `LEAD_CAPTURE_LIVE`. */
+export function legalConditions(env: BillingEnv = process.env, leadCaptureLive: boolean = LEAD_CAPTURE_LIVE): LegalConditions {
   return {
     start_form_live: START_FORM_LIVE,
     billing_live: billingGateOf(env) === "live",
     resend_live: transactionalSenderStatusOf(env).kind === "resend",
+    lead_capture_live: leadCaptureLive,
   };
 }
 
@@ -74,7 +78,7 @@ const BLOCK_OPEN = /^<!-- if (not )?([a-z_]+) -->$/;
 const BLOCK_CLOSE = "<!-- end if -->";
 
 function isCondition(name: string): name is LegalCondition {
-  return name === "start_form_live" || name === "billing_live" || name === "resend_live";
+  return name === "start_form_live" || name === "billing_live" || name === "resend_live" || name === "lead_capture_live";
 }
 
 /** Problems with the file's conditional blocks: unknown names, nesting, a stray or missing end. */

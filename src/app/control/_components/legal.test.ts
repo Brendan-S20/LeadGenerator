@@ -3,7 +3,11 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { createElement } from "react";
-import { CONTACT_INBOX, CONTACT_INBOX_LIVE, PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
+import { CONTACT_INBOX, CONTACT_INBOX_LIVE, LEAD_CAPTURE_LIVE, PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "./launch-flags";
+import { LEAD_NOTICE_EFFECTIVE_DATE } from "@/app/_lib/leads/copy";
+import { LEAD_RETENTION_AFTER_END_DAYS, LEAD_RETENTION_DAYS } from "@/app/_lib/leads/purge";
+import { LEAD_THROTTLE_CODE_RETENTION_DAYS } from "@/app/_lib/leads/throttle-sweep";
+import { LEAD_FIELD_SPECS, type LeadFieldKey } from "@/lib/schemas/lead";
 import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE, STEP_AFTER, STEP_BUILD, STEP_LOOK } from "./landing-copy";
 import { LADDER_LINE, LADDER_LINE_AFTER, LADDER_LINE_OUTREACH, LADDER_LINE_PREVIEW } from "@/app/_lib/billing/copy";
 import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
@@ -110,7 +114,7 @@ describe("the legal pages are published from final files", () => {
     // Issue #153: plans are for sale and the home page has no waitlist.
     expect(html).not.toMatch(/waitlist|when we open/i);
     // The flag-off side, resolved from the same file: both sections, home first.
-    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { start_form_live: false, billing_live: false, resend_live: false });
+    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { start_form_live: false, billing_live: false, resend_live: false, lead_capture_live: false });
     const home = off.indexOf("When you request your site on our home page");
     const start = off.indexOf("When you fill in our start form");
     expect(home).toBeGreaterThan(-1);
@@ -266,8 +270,8 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
  * or "waitlist" once /start is.
  */
 describe("issue #53: the legal pages' conditional blocks", () => {
-  const OFF = { start_form_live: false, billing_live: false, resend_live: false } as const;
-  const ON = { start_form_live: true, billing_live: true, resend_live: true } as const;
+  const OFF = { start_form_live: false, billing_live: false, resend_live: false, lead_capture_live: false } as const;
+  const ON = { start_form_live: true, billing_live: true, resend_live: true, lead_capture_live: true } as const;
 
   it("keeps a block on its side of the switch and drops the marker lines", () => {
     const md = "a\n\n<!-- if billing_live -->\nlive\n<!-- end if -->\n\n<!-- if not billing_live -->\ntest\n<!-- end if -->\n\nb\n";
@@ -287,7 +291,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
   });
 
   it("today's switches are the committed flag and the billing gate", () => {
-    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false, resend_live: false });
+    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false, resend_live: false, lead_capture_live: false });
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_test_abc" }).billing_live).toBe(false);
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_live_abc", BILLING_LIVE_ENABLED: "true" }).billing_live).toBe(true);
   });
@@ -342,7 +346,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
       "| Email providers | Send our other email, from addresses kept separate from our account email |",
     ];
     const googleRows = ["| Google | Sends our email, including sign-in links |", "| Email providers | Send email about your account and our service |"];
-    const base = { start_form_live: true, billing_live: false } as const;
+    const base = { start_form_live: true, billing_live: false, lead_capture_live: false } as const;
     const before = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...base, resend_live: false });
     const after = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...base, resend_live: true });
     for (const row of googleRows) {
@@ -378,5 +382,64 @@ describe("issue #53: the legal pages' conditional blocks", () => {
     const page = renderToStaticMarkup(createElement(PrivacyPage));
     expect(page).toContain("Sends our email, including sign-in links");
     expect(page).not.toContain("Resend");
+  });
+});
+
+/**
+ * ADR-0028 LF8 (docs/03, ruling 2026-11-18): /privacy covers people who send
+ * a quote request through a tenant's site, with PV2's fields, PV4's
+ * processors and PV7's 180-day and 30-day rule. The section keys on
+ * `lead_capture_live`, the code constant itself, so it publishes in the same
+ * deploy that lets a form take a request and says nothing while none can.
+ */
+describe("LF8: /privacy covers quote requesters exactly while forms can take requests", () => {
+  const SWITCHES = { start_form_live: true, billing_live: false, resend_live: false } as const;
+  const HEADING = "### When you send a quote request through a site we run for a business";
+  const ROW_LABEL = "A quote request sent through a site we run for a business";
+  const ROW_RULE = `${LEAD_RETENTION_DAYS} days from when you send it, or ${LEAD_RETENTION_AFTER_END_DAYS} days after that business's plan ends, whichever comes first. The business can delete it sooner`;
+  // PV2: each field the form can collect, in the words the section uses. A new field fails here until the page names it.
+  const FIELD_WORDS: Readonly<Record<LeadFieldKey, string>> = {
+    name: "your name",
+    phone: "phone number",
+    email: "your email",
+    message: "what you need",
+    town_or_zip: "your town or ZIP code",
+    vehicle: "year, make and model",
+  };
+
+  it("off: neither the section nor the retention row is on the page, and today's page is the off side", () => {
+    const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...SWITCHES, lead_capture_live: false });
+    expect(off).not.toContain(HEADING.slice(4));
+    expect(off).not.toContain(ROW_LABEL);
+    expect(LEAD_CAPTURE_LIVE).toBe(false);
+    const html = renderToStaticMarkup(createElement(PrivacyPage));
+    expect(html).not.toContain("quote request");
+  });
+
+  it("on: PV2's fields, PV4's processors, PV7's rule and the requester's choices are all there", () => {
+    for (const resend_live of [false, true]) {
+      const on = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...SWITCHES, resend_live, lead_capture_live: true });
+      expect(on).toContain(HEADING);
+      expect(Object.keys(FIELD_WORDS).sort()).toEqual(Object.keys(LEAD_FIELD_SPECS).sort());
+      for (const words of Object.values(FIELD_WORDS)) expect(on, words).toContain(words);
+      expect(on).toContain("The form does not keep your IP address.");
+      expect(on).toContain(`is deleted within ${LEAD_THROTTLE_CODE_RETENTION_DAYS} days.`);
+      expect(on).toContain("Supabase stores your request and Vercel hosts the site. The company named below as sending our sign-in links also emails your request to the business.");
+      // That company is in the table on both sides of the Resend switch.
+      expect(on).toMatch(/\| (Google|Resend) \| Sends our (account )?email, including sign-in links \|/);
+      expect(on).toContain("We never sell your request or share it with another business.");
+      expect(on).toContain(`To see your request or have it deleted, ask the business or write to us at ${CONTACT_INBOX}.`);
+      expect(on).toContain("we cannot delete that copy");
+      const rows = parseLegal(on).flatMap((b) => (b.kind === "table" ? b.rows : []));
+      expect(rows).toContainEqual([ROW_LABEL, ROW_RULE]);
+      expect(legalProblems(DRAFTS.privacy)).toEqual([]);
+    }
+  });
+
+  it("the switching commit also dates both notices: the tenant notice's date is set and /privacy's moves", () => {
+    // Vacuous while the switch is off; it fails the commit that flips LEAD_CAPTURE_LIVE without them.
+    if (!LEAD_CAPTURE_LIVE) return;
+    expect(LEAD_NOTICE_EFFECTIVE_DATE).not.toBeNull();
+    expect(DRAFTS.privacy).not.toContain("**Effective date: November 12, 2026**");
   });
 });
