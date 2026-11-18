@@ -33,7 +33,7 @@ afterEach(() => installMemoryTakedownRequestsForTests(null));
 describe("submitTakedown", () => {
   it("stores one open request for a held slug, throttled per client and per address", async () => {
     const d = deps();
-    expect(await submitTakedown("alpha-roofing", form(good), d)).toEqual({ status: "sent" });
+    expect(await submitTakedown("alpha-roofing", form(good), d)).toEqual({ status: "sent", scope: "site" });
     expect(d.rules[0]).toEqual(takedownThrottleRules("203.0.113.9", "pat@alpha.example"));
     expect(await memoryTakedownRequests().listForOps()).toEqual([
       expect.objectContaining({ slug: "alpha-roofing", requesterName: "Pat Alpha", relationship: "owner", message: "Please take it down.", receivedAt: AT.toISOString(), resolvedAt: null }),
@@ -41,9 +41,9 @@ describe("submitTakedown", () => {
   });
 
   it("says sent and stores nothing for an unknown slug, a malformed slug or a filled honeypot", async () => {
-    expect(await submitTakedown("nobody-roofing", form(good), deps())).toEqual({ status: "sent" });
-    expect(await submitTakedown("../etc", form(good), deps())).toEqual({ status: "sent" });
-    expect(await submitTakedown("alpha-roofing", form({ ...good, [TAKEDOWN_HONEYPOT]: "http://spam" }), deps())).toEqual({ status: "sent" });
+    expect(await submitTakedown("nobody-roofing", form(good), deps())).toEqual({ status: "sent", scope: "site" });
+    expect(await submitTakedown("../etc", form(good), deps())).toEqual({ status: "sent", scope: "site" });
+    expect(await submitTakedown("alpha-roofing", form({ ...good, [TAKEDOWN_HONEYPOT]: "http://spam" }), deps())).toEqual({ status: "sent", scope: "site" });
     expect(await memoryTakedownRequests().listForOps()).toEqual([]);
   });
 

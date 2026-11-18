@@ -33,6 +33,9 @@ export function fakeTakedownRequests(ctx: FakeTakedownContext): { takedownReques
           resolvedAt: null,
           resolvedBy: null,
           resolution: null,
+          scope: v.scope ?? "site",
+          target: v.target ?? null,
+          mediaId: v.mediaId ?? null,
         };
         rows.push(stored);
         return toRow(stored);
@@ -54,7 +57,20 @@ export function fakeTakedownRequests(ctx: FakeTakedownContext): { takedownReques
       async openCountForTenant(slug) {
         const tenant = ctx.tenantBySlug(slug);
         if (!tenant) return 0;
-        return rows.filter((r) => r.tenantId === tenant.id && r.resolvedAt === null).length;
+        return rows.filter((r) => r.tenantId === tenant.id && r.scope === "site" && r.resolvedAt === null).length;
+      },
+
+      async resolveOne(slug, id, input) {
+        const v = validTakedownResolve("takedownRequests.resolveOne", input);
+        const tenant = ctx.tenantBySlug(slug);
+        if (!tenant) return false;
+        let hit = false;
+        rows = rows.map((r) => {
+          if (r.id !== id || r.tenantId !== tenant.id || r.resolvedAt !== null) return r;
+          hit = true;
+          return { ...r, resolvedAt: v.at.toISOString(), resolvedBy: v.resolvedBy, resolution: v.resolution };
+        });
+        return hit;
       },
 
       async listForOps() {

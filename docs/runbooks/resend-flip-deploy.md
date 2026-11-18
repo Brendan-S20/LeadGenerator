@@ -82,7 +82,7 @@ service") stay live until then. Nothing about this table is changed on main by t
 
 `docs/legal/privacy.md` line 3 reads today:
 
-> **Effective date: November 12, 2026**
+> **Effective date: November 18, 2026**
 
 The page says the date changes whenever the page does, and the processor table changes on the flip
 deploy. Draft for the flip deploy:
@@ -90,7 +90,7 @@ deploy. Draft for the flip deploy:
 > **Effective date: {the date the flip deploy goes live, written like November 12, 2026}**
 
 In the flip commit, change the literal in `docs/legal/privacy.md` and its pin in
-`src/app/control/_components/legal.test.ts` (it expects `Effective date: November 12, 2026` today).
+`src/app/control/_components/legal.test.ts` (it expects `Effective date: November 18, 2026` today).
 Terms has its own date and does not change, because the flip does not touch Terms.
 
 A caveat this runbook cannot fix: the date literal is not keyed on `resend_live`. If the switch is

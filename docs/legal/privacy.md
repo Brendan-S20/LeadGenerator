@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: November 12, 2026**
+**Effective date: November 18, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -43,7 +43,7 @@ To stop the form being flooded, we count requests per hour from each network add
 
 We sometimes build a sample site for a local business before anyone there has asked. We build it from facts on the business's own website and from public records. We take facts, like services and hours, not anyone's writing. We never build it from Google Maps.
 
-We may publish that preview on a customerready.app address, before anyone at the business talks to us. The site says the business has not reviewed it, and search engines are told not to list it. If the business asks us to take it down, we aim to do that within 5 business days of confirming the request is from the business. If nobody claims it, we may delete it when the preview is no longer needed. We keep a short record that we deleted it, and we may keep the business's name and address on our list of businesses we might contact.
+We may publish that preview on a customerready.app address, before anyone at the business talks to us. The site says the business has not reviewed it, and search engines are told not to list it. If the business asks us to take it down, we aim to do that within 5 business days of confirming the request is from the business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it. If nobody claims it, we may delete it when the preview is no longer needed. We keep a short record that we deleted it, and we may keep the business's name and address on our list of businesses we might contact.
 
 If the business's own website names a person, like the owner, that name can be one of the facts.
 

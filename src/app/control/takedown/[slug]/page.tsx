@@ -26,7 +26,10 @@ const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 export default async function TakedownPage({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ sent?: string }> }) {
   const { slug } = await params;
   if (!SLUG.test(slug)) notFound();
-  const sent = (await searchParams).sent === "1";
+  const sentParam = (await searchParams).sent;
+  const sent = sentParam === "1" || sentParam === "photo" || sentParam === "text";
+  // Issue #257: the thank-you for the scope the visitor chose.
+  const sentBody = sentParam === "photo" ? TAKEDOWN_COPY.sentBodyPhoto : sentParam === "text" ? TAKEDOWN_COPY.sentBodyText : TAKEDOWN_COPY.sentBody;
   const action = submitTakedownAction.bind(null, slug);
   return (
     <>
@@ -37,7 +40,7 @@ export default async function TakedownPage({ params, searchParams }: { params: P
             {sent ? (
               <header className="st-intro" role="status">
                 <h1 className="st-title">{TAKEDOWN_COPY.sentHeading}</h1>
-                <p className="np-lead st-lead">{TAKEDOWN_COPY.sentBody}</p>
+                <p className="np-lead st-lead">{sentBody}</p>
               </header>
             ) : (
               <>

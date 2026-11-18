@@ -42,7 +42,8 @@ describe("0039_outreach_publish.sql", () => {
   it("creates the adapter's table with its lists and limits, and touches no billing table", () => {
     expect(CODE).toMatch(new RegExp(`create table ${TAKEDOWN_REQUESTS_TABLE} \\(`));
     expect(CODE).toContain(`relationship in (${quoted(TAKEDOWN_RELATIONSHIPS)})`);
-    expect(CODE).toContain(`resolution in (${quoted(TAKEDOWN_RESOLUTIONS)})`);
+    // 0039's own list; 0067 widens it (takedown-scope-migration.test.ts).
+    expect(CODE).toContain(`resolution in (${quoted(TAKEDOWN_RESOLUTIONS.slice(0, 2))})`);
     expect(CODE).toContain(`length(btrim(requester_name)) between 1 and ${TAKEDOWN_NAME_MAX}`);
     expect(CODE).toContain(`length(btrim(requester_email)) between 3 and ${TAKEDOWN_EMAIL_MAX}`);
     expect(CODE).toContain(`length(btrim(message)) between 1 and ${TAKEDOWN_MESSAGE_MAX}`);

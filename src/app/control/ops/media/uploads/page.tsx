@@ -6,6 +6,7 @@ import { listOpsGalleryPairs } from "@/app/_lib/ops/owner-gallery";
 import { collectDashboardNames } from "@/app/_lib/ops/business-names";
 import { canThumbnailPending, thumbnailDeps } from "@/app/_lib/photos/thumbnail";
 import { approveBanner, approvePlacementLine, auditFailedBanner, withdrawBanner } from "@/app/control/ops/uploads/banners";
+import { listOpsHolds } from "@/app/_lib/ops/takedowns";
 import { firstParam } from "../media-review";
 import { parseUploadFilter, UploadsMediaView, type WriteControls } from "../uploads-view";
 
@@ -42,7 +43,16 @@ const PHOTO_MESSAGE: Readonly<Record<string, string>> = {
   failed: "The action stopped with an error before it finished. Check the photo's status below; the operator audit row records what was done.",
 };
 
-type UploadsQuery = Partial<Record<"status" | "review" | "photo" | "approve" | "slot" | "placed" | "added" | "withdraw" | "audit", string | string[]>>;
+type UploadsQuery = Partial<Record<"status" | "review" | "photo" | "approve" | "slot" | "placed" | "added" | "withdraw" | "audit" | "hold", string | string[]>>;
+
+/** Issue #257: what "Hold this photo" did. Operator-only. */
+const HOLD_MESSAGE: Readonly<Record<string, string>> = {
+  held: "Held. The site shows a plain placeholder in its place from the next page view. Restore or remove it from the Work queue.",
+  already: "That photo is already held.",
+  not_found: "Nothing was held: that photo is not one of this business's photos.",
+  need_reason: "Nothing was held: give a reason for the hold.",
+  failed: "Nothing was held: the hold could not be saved (0067 not applied, or a write failed).",
+};
 
 export default async function OpsUploadsPage({ searchParams }: { searchParams: Promise<UploadsQuery> }) {
   await requireOperator();
@@ -57,6 +67,8 @@ export default async function OpsUploadsPage({ searchParams }: { searchParams: P
   const placedNote = approvePlacementLine(q);
   const withdrawNote = withdrawBanner(firstParam(q.withdraw));
   const auditNote = auditFailedBanner(q.audit);
+  const hold = firstParam(q.hold);
+  const holdNote = typeof hold === "string" ? (HOLD_MESSAGE[hold] ?? null) : null;
 
   const [pending, approved, rejected, withdrawn, gallery, names] = await Promise.all([
     loadUploadsForOps("pending"),
@@ -83,6 +95,7 @@ export default async function OpsUploadsPage({ searchParams }: { searchParams: P
     photoNote ? { text: photoNote } : null,
     approveNote ? { text: placedNote ? `${approveNote} ${placedNote}` : approveNote } : null,
     withdrawNote ? { text: withdrawNote } : null,
+    holdNote ? { text: holdNote } : null,
     auditNote ? { text: auditNote, bad: true } : null,
   ].filter((b): b is { text: string; bad?: boolean } => b !== null);
 
@@ -96,6 +109,7 @@ export default async function OpsUploadsPage({ searchParams }: { searchParams: P
       thumbs={thumbs}
       write={write}
       banners={banners}
+      held={new Set((await listOpsHolds().catch(() => [])).filter((h) => h.releasedAt === null).map((h) => `${h.slug}/${h.mediaId}`))}
     />
   );
 }

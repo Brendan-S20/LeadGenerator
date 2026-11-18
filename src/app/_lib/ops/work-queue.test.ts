@@ -37,6 +37,9 @@ function attention(partial: Partial<NeedsAttentionView> = {}): NeedsAttentionVie
 
 function takedown(partial: Partial<TakedownRequestRow>): TakedownRequestRow {
   return {
+    scope: "site",
+    target: null,
+    mediaId: null,
     id: ID(1),
     slug: "willow-test-roofing",
     requesterName: "Test Owner",

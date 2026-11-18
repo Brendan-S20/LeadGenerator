@@ -98,9 +98,27 @@ export interface UploadsMediaProps {
   readonly write: WriteControls | null;
   readonly banners?: readonly { readonly text: ReactNode; readonly bad?: boolean }[];
   readonly flags?: NavFlags;
+  /** Issue #257: "<slug>/<media id>" for every photo with an open hold. Omitted, none. */
+  readonly held?: ReadonlySet<string>;
 }
 
-export function UploadsMediaView({ views, filter, reviewId, names, gallery, thumbs, write, banners = [], flags }: UploadsMediaProps) {
+/** Issue #257: a held photo's badge, beside its review status. */
+function StatusBadges({ photo, held }: { photo: OwnerUploadOpsRow; held: boolean }) {
+  return (
+    <>
+      <Badge tone={TONE[photo.reviewStatus]}>{WORD[photo.reviewStatus]}</Badge>
+      {held ? (
+        <>
+          {" "}
+          <Badge tone="bad">Held</Badge>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+export function UploadsMediaView({ views, filter, reviewId, names, gallery, thumbs, write, banners = [], flags, held = new Set() }: UploadsMediaProps) {
+  const isHeld = (p: OwnerUploadOpsRow) => held.has(`${p.slug}/${p.mediaId}`);
   const current = views[filter];
   const nameOf = (slug: string) => names.get(slug) ?? slug;
   const head = (
@@ -146,7 +164,9 @@ export function UploadsMediaView({ views, filter, reviewId, names, gallery, thum
       ) : null}
       <MediaFilters label="Filter owner uploads by status" links={links} current={filter} />
       <div className={`media-layout${selected ? " has-review" : ""}`}>
-        {selected ? <UploadReview photo={selected} filter={filter} business={nameOf(selected.slug)} gallery={gallery} thumbs={thumbs} write={write} /> : null}
+        {selected ? (
+          <UploadReview photo={selected} filter={filter} business={nameOf(selected.slug)} gallery={gallery} thumbs={thumbs} write={write} held={isHeld(selected)} />
+        ) : null}
         <div>
           {current.tenants.length === 0 ? (
             <EmptyState
@@ -162,7 +182,7 @@ export function UploadsMediaView({ views, filter, reviewId, names, gallery, thum
                 thumb: ownerThumb(photo, nameOf(tenant.slug), thumbs),
                 title: slotWords(photo.slot),
                 sub: `${photo.width} x ${photo.height}, arrived ${day(photo.createdAt)}`,
-                status: <Badge tone={TONE[photo.reviewStatus]}>{WORD[photo.reviewStatus]}</Badge>,
+                status: <StatusBadges photo={photo} held={isHeld(photo)} />,
                 cta: photo.reviewStatus === "pending" ? "Review" : "Open",
               }));
               return (
@@ -196,6 +216,7 @@ function UploadReview({
   gallery,
   thumbs,
   write,
+  held = false,
 }: {
   photo: OwnerUploadOpsRow;
   filter: UploadFilter;
@@ -203,6 +224,7 @@ function UploadReview({
   gallery: readonly OpsGalleryRow[];
   thumbs: ThumbAvailability;
   write: WriteControls | null;
+  held?: boolean;
 }) {
   const image = ownerThumb(photo, business, thumbs);
   const pair = gallery.find((g) => g.pair.slug === photo.slug && (g.pair.beforeMediaId === photo.mediaId || g.pair.afterMediaId === photo.mediaId));
@@ -215,7 +237,7 @@ function UploadReview({
   return (
     <ReviewPanel
       heading={`${slotWords(photo.slot)}, ${business}`}
-      status={<Badge tone={TONE[photo.reviewStatus]}>{WORD[photo.reviewStatus]}</Badge>}
+      status={<StatusBadges photo={photo} held={held} />}
       closeHref={`${UPLOADS}?status=${filter}`}
       image={image}
       links={
@@ -264,12 +286,12 @@ function UploadReview({
           ),
         },
       ]}
-      decide={<UploadDecision photo={photo} write={write} />}
+      decide={<UploadDecision photo={photo} write={write} held={held} />}
     />
   );
 }
 
-function UploadDecision({ photo, write }: { photo: OwnerUploadOpsRow; write: WriteControls | null }) {
+function UploadDecision({ photo, write, held = false }: { photo: OwnerUploadOpsRow; write: WriteControls | null; held?: boolean }) {
   if (!write) {
     return (
       <p className="ops-note" style={{ margin: 0 }}>
@@ -310,10 +332,45 @@ function UploadDecision({ photo, write }: { photo: OwnerUploadOpsRow; write: Wri
             Withdraw
           </a>
         </div>
+        <HoldControl photo={photo} write={write} held={held} />
       </>
     );
   }
   return null;
+}
+
+/**
+ * Issue #257: hold this photo by hand, for a complaint that came in by
+ * email. The site shows a plain placeholder in its place from the next page
+ * view; the hold shows in the Work queue, where Restore puts it back. Posts
+ * to the allowlisted `/ops/publishing/act`. Operator-only words.
+ */
+function HoldControl({ photo, write, held }: { photo: OwnerUploadOpsRow; write: WriteControls; held: boolean }) {
+  if (held) {
+    return (
+      <p className="ops-note" style={{ margin: "8px 0 0" }}>
+        Held: the site shows a plain placeholder in its place. Restore or remove it from the <a href="/ops/work">Work queue</a>.
+      </p>
+    );
+  }
+  return (
+    <form action="/ops/publishing/act" method="post" className="ops-act" style={{ marginTop: 8 }}>
+      <input type="hidden" name="action" value="photo_hold" />
+      <input type="hidden" name="slug" value={photo.slug} />
+      <input type="hidden" name="mediaId" value={photo.mediaId} />
+      <input type="hidden" name="csrf" value={write.csrf} />
+      <label htmlFor={`hold-reason-${photo.mediaId}`}>Reason (no names or email addresses)</label>
+      <input
+        id={`hold-reason-${photo.mediaId}`}
+        name="reason"
+        type="text"
+        maxLength={500}
+        required
+        style={{ display: "block", width: "100%", minHeight: 40, padding: "0 10px", margin: "4px 0 8px", font: "inherit" }}
+      />
+      <button type="submit">Hold this photo</button>
+    </form>
+  );
 }
 
 // ------------------------------------------------------------ the gallery

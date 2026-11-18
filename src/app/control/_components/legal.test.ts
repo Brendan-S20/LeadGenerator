@@ -51,7 +51,8 @@ describe("the legal pages are published from final files", () => {
     // Both moved again on 2026-10-27: issue #74 added the texts and calls sections Twilio and CTIA require.
     // Both moved on 2026-11-12: issue #12 follow-up 1 took "not available yet" out of Privacy "Texts and calls" and Terms 14, and the launch qualifier off the Privacy Twilio row.
     // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
-    expect(privacy).toContain(`Effective date: November 12, 2026`);
+    // Privacy moved alone on 2026-11-18: issue #257 added that a single disputed photo is swapped for a plain placeholder while we look into it.
+    expect(privacy).toContain(`Effective date: November 18, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
@@ -442,6 +443,6 @@ describe("LF8: /privacy covers quote requesters exactly while forms can take req
     // Vacuous while the switch is off; it fails the commit that flips LEAD_CAPTURE_LIVE without them.
     if (!LEAD_CAPTURE_LIVE) return;
     expect(LEAD_NOTICE_EFFECTIVE_DATE).not.toBeNull();
-    expect(DRAFTS.privacy).not.toContain("**Effective date: November 12, 2026**");
+    expect(DRAFTS.privacy).not.toContain("**Effective date: November 18, 2026**");
   });
 });

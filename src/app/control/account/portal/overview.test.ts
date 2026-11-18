@@ -266,7 +266,7 @@ describe("issue #251: the held line shows once on My site, and on Overview's car
         timeZone: "America/Detroit",
       });
       const count = (html: string, needle: string) => html.split(needle).length - 1;
-      const unescape = (html: string) => html.replace(/&#x27;/g, "'");
+      const unescape = (html: string) => html.replace(/&#x27;/g, "'").replace(/&amp;/g, "&");
 
       const mySite = unescape(
         renderToStaticMarkup(

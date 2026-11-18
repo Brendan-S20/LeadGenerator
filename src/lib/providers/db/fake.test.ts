@@ -654,6 +654,8 @@ describe("the interface exposes exactly eleven deletes and two delete probes: th
       "sitePhotoActions.listBySlug",
       // The B3 unnotified alert's read: id, slug, class and time only (INV-8 O6), fenced (ADR-0017).
       "sitePhotoActions.listForOps",
+      // The photo holds (0067, issue #257): slug, media id and who held it, fenced (ADR-0017).
+      "sitePhotoHolds.listForOps",
       // The library: no tenant column, no customer row (0011), so whole-table reads cross no tenant boundary.
       "stockMedia.listBySlug",
       "stockMedia.listForOps",

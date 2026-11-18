@@ -3,11 +3,15 @@ import type { TakedownRequestRow } from "@/lib/providers/db";
 
 /**
  * Issue #41, the approved prospect notice: "We take it down within 1
- * business day." The site is noindex the moment a request is logged
- * (`submitTakedown`); removal is the operator's Take offline, so a request
- * still open past its deadline has to be visible. This is the deadline
- * rule, the one function the Work queue, Home, /ops/takedowns and the
- * overdue alert all read, so they cannot disagree.
+ * business day." A whole-site or text request makes the site noindex the
+ * moment it is logged (`submitTakedown`); removal is the operator's Take
+ * offline. Issue #257: a photo request leaves the site up and indexed, and
+ * the named photo shows as a plain placeholder from the moment it is logged
+ * (when it resolves, within the automatic hold cap); ops then removes it
+ * for good or restores it. Every scope has the same deadline, so a request
+ * still open past it has to be visible. This is the deadline rule, the one
+ * function the Work queue, Home, /ops/takedowns and the overdue alert all
+ * read, so they cannot disagree.
  *
  * Issue #250: business days are counted in Eastern (`OPS_ZONE`,
  * America/Detroit), the zone a business reading the notice lives in. A

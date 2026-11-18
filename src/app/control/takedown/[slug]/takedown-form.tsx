@@ -86,6 +86,23 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
                 ))}
               </div>
             </fieldset>
+            <fieldset className={`st-radios st-wide${has("scope") ? " st-has-error" : ""}`} id="td-scope">
+              <legend>{c.scope}</legend>
+              <div className="st-radio-row">
+                {(Object.keys(c.scopes) as Array<keyof typeof c.scopes>).map((k) => (
+                  <label key={k} className="st-radio">
+                    <input type="radio" name="scope" value={k} defaultChecked={k === "site"} />
+                    {c.scopes[k]}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <div className={`np-field st-field st-wide${has("target") ? " st-has-error" : ""}`}>
+              <label htmlFor="td-target">
+                {c.target}
+              </label>
+              <input id="td-target" name="target" className="np-input" maxLength={500} autoComplete="off" aria-invalid={has("target") || undefined} />
+            </div>
             <div className={`np-field st-field st-wide${has("message") ? " st-has-error" : ""}`}>
               <label htmlFor="td-message">
                 {c.message}

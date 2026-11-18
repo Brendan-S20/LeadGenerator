@@ -48,6 +48,7 @@ import { fakeOwnerGallery } from "./owner-gallery-fake";
 import { fakeReviewCustomers } from "./review-customers-fake";
 import { fakeCommandService } from "./command-service-fake";
 import { fakeTakedownRequests } from "./takedown-requests-fake";
+import { inMemorySitePhotoHolds } from "./site-photo-holds";
 import { fakeTenantDomains } from "./tenant-domains-fake";
 import { fakePublishing } from "./publishing-fake";
 import { fakeTermsAcceptances } from "./terms-acceptances-fake";
@@ -218,7 +219,8 @@ export interface FakeDb extends Db {
     | "ownerGallery"
     | "reviewCustomers"
     | "commandService"
-    | "takedownRequests",
+    | "takedownRequests"
+    | "sitePhotoHolds",
     number
   >;
   /**
@@ -1063,6 +1065,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const reviewList = fakeReviewCustomers({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const command = fakeCommandService({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
   const takedowns = fakeTakedownRequests({ tenantOrThrow, tenantBySlug: (slug) => tenants.get(slug), slugOf });
+  const holds = inMemorySitePhotoHolds((slug) => tenants.has(slug));
 
   // ------------------------------------------------------------- seeding
 
@@ -1169,6 +1172,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       reviewCustomers: reviewList.count(),
       commandService: command.count(),
       takedownRequests: takedowns.count(),
+      sitePhotoHolds: holds.count(),
     }),
 
     organizations: {
@@ -1625,6 +1629,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     reviewCustomers: reviewList.reviewCustomers,
     commandService: command.commandService,
     takedownRequests: takedowns.takedownRequests,
+    sitePhotoHolds: holds.table,
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
     setTenantPlaceId: (slug, placeId) => reviewList.setPlaceId(slug, placeId),
   };

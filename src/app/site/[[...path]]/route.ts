@@ -27,6 +27,7 @@ import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGalleryAt } from "@/app/_lib/owner-gallery/serve";
+import { serveWithHeldPhotos } from "@/app/_lib/takedown/held-page";
 import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-service/landing";
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
 import { CART_COOKIE, CART_PAGE_PATH } from "@/app/_lib/shop/cart";
@@ -179,7 +180,8 @@ export async function GET(
   const tracked = await serveWithTrackingNumber(served.html, slug);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
   // Issue #180: with posts showing, the Blog link in the menu, per response.
-  return htmlResponse(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(tracked, slug), slug, activePath), slug), slug), slug), 200, {
+  // Issue #257: a held photo's alt goes neutral while it shows the placeholder.
+  return htmlResponse(await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(tracked, slug), slug, activePath), slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -281,7 +283,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug), slug), slug);
+  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
 }
@@ -342,7 +344,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug), slug), slug);
+  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug), slug), slug), slug);
   return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 

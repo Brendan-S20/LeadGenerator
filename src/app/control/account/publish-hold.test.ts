@@ -164,7 +164,9 @@ describe("the owner reads a line, not the form (issue #251)", () => {
 
   for (const reason of ["offline_hold", "takedown", "takedown_requested"] as const) {
     it(`${reason}: the section shows the line and no form, checkbox or button`, () => {
-      const html = renderToStaticMarkup(createElement(PublishSection, { view: { kind: "held", reason }, action: noop, message: null, now: AT })).replace(/&#x27;/g, "'");
+      const html = renderToStaticMarkup(createElement(PublishSection, { view: { kind: "held", reason }, action: noop, message: null, now: AT }))
+        .replace(/&#x27;/g, "'")
+        .replace(/&amp;/g, "&");
       expect(html).toContain(HELD_HEADING);
       expect(html).toContain(HELD_LINES[reason]);
       expect(html).not.toContain("<form");
@@ -177,11 +179,14 @@ describe("the owner reads a line, not the form (issue #251)", () => {
   }
 
   it("the lines are the proposed wording, word for word, and none says the site is public", () => {
+    // Issue #257: each ends with the billing line; takedown_requested's is Brendan's approved line (Nov 17 2026, 12:02 PM ET).
     expect(HELD_LINES).toEqual({
-      offline_hold: "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us.",
-      takedown: "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works.",
+      offline_hold:
+        "We took your site offline for now, so it can't go public from here. Your private link still works. If you have a question, contact us. Your plan and its billing keep running.",
+      takedown:
+        "We took your site offline because we got a request to remove it. It can't go public from here. Contact us to put it back up. Your private link still works. Your plan and its billing keep running. You can cancel any time from Plan & domain.",
       takedown_requested:
-        "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works.",
+        "We got a request to take your site down, and we're looking into it. Your site can't go public from here until we're done. Your private link still works. Your plan keeps running while we look into it.",
     });
     expect(HELD_HEADING).toBe("Your public site is offline");
   });

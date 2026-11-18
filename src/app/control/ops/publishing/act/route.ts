@@ -4,7 +4,8 @@ import { applyPublishWrite, publishWriteRefusal } from "@/app/_lib/ops/publish-w
 
 /**
  * `POST /ops/publishing/act`, the operator's Publish and Take offline (issue
- * #98, the ADR-0034 amendment, INV-28 clause 5 allowlist).
+ * #98, the ADR-0034 amendment, INV-28 clause 5 allowlist), and (issue #257,
+ * ADR-0034 decision 25) a take-down's Hold this photo, Restore and Decline.
  *
  * The FIRST action of every handler here is `requireWriteOperator()`: a live,
  * write-capable named operator session, or a 404. A read-only session is

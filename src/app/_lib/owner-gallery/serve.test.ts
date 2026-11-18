@@ -191,6 +191,19 @@ describe("the owner gallery on a served page (issue #66)", () => {
     expect(await serve(page("/"))).toBe(page("/"));
   });
 
+  it("issue #257: a pair with a held photo drops out on the next request, and comes back when the hold is released", async () => {
+    const { world, deps, ids } = await setup();
+    const held = new Set<string>([ids.a2!]);
+    const serveHeld = (html: string) => serveWithOwnerGallery(html, SLUG, NOW, { ...deps, held: async () => held });
+    const figs = figures(await serveHeld(page("/")));
+    expect(figs).toHaveLength(2);
+    expect(figs.join("")).not.toContain(ids.a2!);
+    expect(figs.join("")).not.toContain(ids.b2!);
+    held.clear();
+    expect(figures(await serveHeld(page("/")))).toHaveLength(3);
+    expect(world).toBeDefined();
+  });
+
   it("a caption the record no longer supports takes its pair off at serve", async () => {
     const { serve, world, deps } = await setup();
     const [first] = await world.store.list(SLUG);
