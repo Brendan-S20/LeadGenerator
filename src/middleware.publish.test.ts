@@ -103,7 +103,8 @@ describe("a published subdomain (ADR-0034)", () => {
     const res = await middleware(
       request("test-roofing.customerready.app", "/", { cookie: `${PREVIEW_COOKIE}=${token}`, [SURFACE_HEADER]: "public" }),
     );
-    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).not.toBe("public");
+    expect(res.headers.get("x-middleware-rewrite")).toContain("/site/");
+    expect(res.headers.get(`x-middleware-request-${SURFACE_HEADER}`)).toBe("preview");
   });
 
   it("unpublished, it is the gate again on the very next request", async () => {
