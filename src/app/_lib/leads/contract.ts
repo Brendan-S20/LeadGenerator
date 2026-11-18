@@ -27,9 +27,13 @@ export type { LeadFieldKey } from "@/lib/schemas/lead";
 
 /**
  * Set by the middleware on every request it rewrites into the tenant renderer:
- * which surface the request arrived on. Today that is always `preview` (the
- * share-token gate is the only way a tenant host is served), and a form goes
- * live only on `public`. The middleware sets it with `set`, so a visitor
+ * which surface the request arrived on. `public` only for a published tenant
+ * (its own subdomain, ADR-0034, or a resolved custom domain, ADR-0030);
+ * `preview` for the share-token gate and everything else. A form goes live
+ * only on `public`, and only once LEAD_CAPTURE_LIVE and the rest of
+ * `leadFormState` agree. The middleware sets it with `set`, so a visitor
  * cannot name their own surface.
  */
 export const SURFACE_HEADER = "x-northlight-surface";
+export const PUBLIC_SURFACE = "public";
+export const PREVIEW_SURFACE = "preview";

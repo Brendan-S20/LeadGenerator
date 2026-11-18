@@ -23,9 +23,10 @@ import { LIVE_TEST_ENV } from "./testing";
  * exposes the endpoint or the form. Each layer is pinned on its own, so a
  * future change to one cannot open the door unnoticed:
  *
- *   1. the middleware marks every tenant render and every `/_lead` request
- *      `preview`, nothing in the tree ever marks one `public`, and a client's
- *      own surface header is replaced;
+ *   1. the middleware marks every share-token tenant render and `/_lead`
+ *      request `preview`, only its two published branches mark one `public`
+ *      (`middleware.publish.test.ts`, `middleware.custom-domain.test.ts`),
+ *      and a client's own surface header is replaced;
  *   2. the packs now declare forms (ADR-0028 decision 1), so the pack table
  *      alone no longer keeps a site inert: medical_dental and a held or
  *      area-less professional_b2b have none, every other pack has one, and
@@ -97,7 +98,7 @@ function deps(state: State, surface: LeadSurface): LeadEligibilityDeps {
 
 const STORED_PAGE = `<!doctype html><html><body>${LEAD_FORM_INERT_OPEN}<input name="name"></fieldset></form></body></html>`;
 
-describe("1. the middleware: every tenant request is a preview surface", () => {
+describe("1. the middleware: every share-token tenant request is a preview surface", () => {
   it("a page render and a /_lead post on a tenant host carry surface=preview, replacing any the client sent", async () => {
     const token = await mintPreviewToken(SLUG);
     for (const [method, path] of [["GET", "/"], ["POST", LEAD_PATH]] as const) {
@@ -120,7 +121,7 @@ describe("1. the middleware: every tenant request is a preview surface", () => {
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
   });
 
-  it("nothing in the served tree ever sets the surface to public", () => {
+  it("only the middleware sets the surface, public only from the published flag", () => {
     const SRC = join(process.cwd(), "src");
     const files: string[] = [];
     const walk = (d: string) => {
@@ -136,8 +137,10 @@ describe("1. the middleware: every tenant request is a preview surface", () => {
       ["src/app/_lib/leads/contract.ts", "src/app/_lib/leads/eligibility.ts", "src/middleware.ts"].sort(),
     );
     const mw = readFileSync(join(SRC, "middleware.ts"), "utf8");
+    // Exactly one setter, and it reads only the SQL rule's published flag.
+    expect(mw.match(/forwarded\.set\(SURFACE_HEADER/g)).toHaveLength(1);
+    expect(mw).toMatch(/forwarded\.set\(SURFACE_HEADER, opts\.published \? PUBLIC_SURFACE : PREVIEW_SURFACE\)/);
     expect(mw).not.toMatch(/SURFACE_HEADER,\s*"public"/);
-    expect(mw).toMatch(/SURFACE_HEADER,\s*"preview"/);
   });
 });
 
@@ -149,7 +152,7 @@ describe("2. the packs declare forms; the surface and the store are what keep th
     }
   });
 
-  it("with the production defaults, even a public request is inert: the constant is off, and files mode has no store", async () => {
+  it("with the production defaults, a published site's public request is inert: the constant is off, and files mode has no store", async () => {
     // With the production defaults the code constant is off (LL2-S1).
     expect(await leadFormState(SLUG, defaultEligibilityDeps("public", LIVE_TEST_ENV))).toEqual({ live: false, reason: "disabled" });
     // With it forced on, files mode still has no lead store.
@@ -219,6 +222,18 @@ describe("4. the real /_lead route, switch fully on, today", () => {
     const res = await leadRoutePost(req);
     expect(res.status).toBe(404);
     expect((await leadRouteGet()).status).toBe(404);
+  });
+
+  it("404s on the public surface a published site now carries, because LEAD_CAPTURE_LIVE is off in code", async () => {
+    Object.assign(process.env, LIVE_TEST_ENV);
+    const req = new NextRequest(new URL(`http://${HOST}/site${LEAD_PATH}`), {
+      method: "POST",
+      body: new URLSearchParams({ name: "Ana", phone: "6165550142" }).toString(),
+      headers: { host: HOST, origin: `http://${HOST}`, "content-type": "application/x-www-form-urlencoded", "x-northlight-slug": SLUG, [SURFACE_HEADER]: "public" },
+    });
+    const res = await leadRoutePost(req);
+    expect(res.status).toBe(404);
+    expect(req.bodyUsed).toBe(false);
   });
 
   it("the privacy notice route 404s too, even with a client-claimed public surface", async () => {
