@@ -13,7 +13,8 @@ import { contrastRatio } from "@/lib/pipeline/qa";
 import { THEME_IDS, theme as getTheme } from "@/lib/design/themes";
 import { derivePresentation } from "@/lib/design/derive";
 import { everyPresentation, presentationColor } from "@/lib/design/variation";
-import { LEAD_COPY } from "@/app/_lib/leads/copy";
+import { LEAD_COPY, notSentPageHtml, SENT_MARKER, sentPageHtml } from "@/app/_lib/leads/copy";
+import { inSiteChrome } from "@/app/_lib/leads/result-chrome";
 import { renderSite } from "./html";
 import { LEAD_FORM_COPY, LEAD_NOTICE_PATH, leadFormCss } from "./lead-form";
 
@@ -166,6 +167,31 @@ describe("the quote form on every fixture page, in all five themes (ADR-0028)", 
     const findings = gateRenderedSite(pages, { siteUrl: SITE("vandenberg-roofing"), pack: g.plan.pack, facts: g.facts, leadFormState: "live" });
     expect(findings.filter((f) => f.rule.startsWith("ADR-0028"))).toEqual([]);
     expect(leadFormCss(getTheme("ironwood"))).toContain('.nl-lead[data-nl-lead="live"] .nl-inert{display:none}');
+  });
+
+  it("the sent and not sent pages sit in the real site's chrome in every theme, noindex, with no canonical", () => {
+    const business = { name: "Vandenberg Roofing", phone: "(313) 884-0142" };
+    for (const theme of THEME_IDS) {
+      const home = render("vandenberg-roofing", theme, false).find((p) => p.path === "/")!.html;
+      for (const plain of [sentPageHtml(business), notSentPageHtml(business)]) {
+        const out = inSiteChrome(plain, home);
+        expect(out, theme).not.toBe(plain);
+        expect(out, theme).toContain('<article class="legal-doc nl-result" data-nl-lead-result=');
+        expect(out, theme).toContain("<footer");
+        expect(out.match(/<meta name="robots" content="[^"]*">/g), theme).toEqual(['<meta name="robots" content="noindex, nofollow">']);
+        expect(out, theme).not.toContain('rel="canonical"');
+        expect(out, theme).not.toContain("application/ld+json");
+        expect(out, theme).not.toContain("<form");
+        expect(out.split("<main").length - 1, theme).toBe(1);
+      }
+      expect(inSiteChrome(sentPageHtml(business), home)).toContain(SENT_MARKER);
+    }
+  });
+
+  it("pages that draw the form keep a field the browser scrolls to clear of the sticky header and, on a phone, the call bar", () => {
+    const css = leadFormCss(getTheme("ironwood"));
+    expect(css).toContain("html{scroll-padding-top:128px}");
+    expect(css).toContain("@media (max-width:759px){html{scroll-padding-bottom:calc(var(--callbar-h,66px) + 16px)}}");
   });
 
   it("no form where the pack draws none: a held practice area", () => {

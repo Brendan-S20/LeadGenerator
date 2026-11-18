@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 13, 2026**
+**Effective date: November 18, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -122,6 +122,18 @@ If you do, we may stop work on your site, take it down, or close your account. I
 ## 11. Our part
 
 We host your site and keep it running as well as we can. We do not promise it will never go down.
+
+### As it is
+
+We provide CustomerReady as it is and as it is available. We make no promises beyond the ones written in these terms. That includes any promise the law would otherwise read in, such as that it is fit for a particular purpose, of merchantable quality, or does not infringe anyone's rights.
+
+### The most we owe you
+
+If something goes wrong, the most we owe you, for everything together, is what you paid us in the 12 months before it happened. We do not owe you for lost profits, lost customers or other indirect losses. This limit does not cover fraud, harm we cause on purpose, or anything else the law does not let us limit.
+
+### Your calls, texts and requests
+
+You are responsible for how you use the requests from your site and for every call, text and email you send to the people who sent them, including texts from your site's number. If someone makes a claim against us because of them, you pay our reasonable costs of answering it, including legal fees, and anything we have to pay because of it. We tell you about the claim promptly and let you help defend it. This does not cover anything we did wrong ourselves.
 
 ## 12. Changes to these terms
 

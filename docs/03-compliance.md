@@ -12,6 +12,92 @@ Texts quoted and approved under the old name stay as the record. Internal identi
 
 Any agent or human proposing code that violates an invariant below must stop and escalate to Brendan rather than implement it. The `compliance-officer` agent has veto authority over merges that touch the surfaces named here.
 
+## Ruling 2026-11-18 (Terms section 11: as-is, the limit on what we owe, and the customer's indemnity)
+
+**Authority.** This office raised the question in the LF8 ruling (PR #261): the Terms had no liability cap, no disclaimer and no indemnity. Brendan's standing instruction of Nov 18 2026 ("you guys are my counsel"), relayed by SIC with this office's default chosen the same day: "add all three (liability cap at fees paid in the prior 12 months, as-is disclaimer, customer indemnity covering the customer's own calls/texts/use of requests) as a separate Terms PR. Move the Terms date and email existing customers in advance, as the Terms require."
+
+**Verdict.** PASS. The three subsections in Terms section 11 are approved as written. They sit inside section 11, so no section number moves, and "Terms 14" and the other citations stay true.
+
+- **As it is.** The disclaimer names the implied warranties of fitness, merchantability and non-infringement (MCL 440.2316 is the model, even though this is a service), and it keeps every promise the Terms make in writing. It does not take back section 4's "no promises about results". It agrees with it.
+- **The most we owe you.** The cap is fees paid in the 12 months before the event, and indirect losses are excluded. Fraud, harm caused on purpose, and anything the law does not let us limit are carved out, so the clause does not reach past what Michigan enforces between businesses. It does not limit what the customer owes us, and it does not limit the indemnity.
+- **Your calls, texts and requests.** The indemnity is limited to the customer's own use of requests and its own calls, texts and email, including texts from the site's number. That covers the TCPA exposure the LF8 ruling named (47 U.S.C. 227(b)(3)) and nothing we did wrong ourselves. It sets out notice and the customer's right to take part in the defense. It matches section 14 and T2 to T5 and adds no new duty of conduct.
+
+**Binding on release (TM11 and section 12).**
+- `TERMS_VERSION` and the page date move together to 2026-11-18. If the PR merges on a later day, both move to that day in the merge commit.
+- A buyer who checks out after the deploy agrees to the new Terms at checkout.
+- Each checkout records the Terms version the buyer accepted (`terms_acceptances.terms_version`), so the deploy itself binds no one who bought earlier. Section 12 and TM11 require the notice before the change takes effect for a customer, not before the deploy. The deploy may go first.
+- Every customer whose recorded version is earlier than 2026-11-18 gets the notice below by email. The new section 11 applies to that customer only from their first billing period that starts after the email is sent, and they may cancel before then. Until then their earlier version governs. No customer is held to the new section 11 without that email.
+- Count at merge: the project board's "First paying customer" item reads 0 paying accounts on CustomerReady (Customer Success, Nov 10 2026). This office could not read Stripe or the production database to recount on Nov 18. If the count is still 0 there is no one to email. The operator recounts from the subscription records, and if anyone shows up, the email goes out using the text below before anything relies on section 11 against them.
+- The email is transactional notice to account holders, never a marketing send. The list comes from the subscription records, read by the operator, not by this office.
+
+**The notice (for customers who bought before Nov 18 2026; send from the support inbox, one per account holder):**
+
+> Subject: Changes to the CustomerReady Terms
+>
+> Hi {first name},
+>
+> We've updated the CustomerReady Terms (customerready.app/terms). The new version is dated November 18, 2026. We added three things to section 11, "Our part":
+>
+> - **As it is.** We provide the service as it is and as available, without implied promises beyond what the Terms say.
+> - **The most we owe you.** If something goes wrong, the most we owe you is what you paid us in the 12 months before it happened.
+> - **Your calls, texts and requests.** You're responsible for how you use the quote requests your site receives and for your own calls, texts and emails, including from your site's number. This doesn't cover anything we did wrong ourselves.
+>
+> These changes apply to you from your next billing period, starting {next period start date}. Until then, the Terms you agreed to still apply. If you don't want to continue under the new Terms, you can cancel before that date from your account at customerready.app/account, or by replying to this email.
+>
+> CustomerReady, a product of The North Consulting, LLC
+
+## Ruling 2026-11-18 (ADR-0028 LF8, and the quote-request terms T0 to T6)
+
+**Authority.** Brendan, Nov 18 2026 (relayed by SIC): "Have who's needed generate the privacy policy to cover lead submitters ... you guys are my counsel. Fix the compliance, prompt if you have a question regarding the decision." This office is the internal compliance function, not an outside attorney. On Brendan's word it stands as counsel of record for the two items below, so every earlier line that left them "through counsel" (ll3b, ll5 item 2, the T0 to T6 box on #1 and #58) is settled here. This ruling does not take over any other line that names counsel, such as the receipts tax period under PV7.
+
+**Verdict.** PASS on both. LF8 is met in code, on the `lead_capture_live` side of /privacy. The quote-request clause in `docs/legal/terms.md` is approved as it stands. One business-risk question goes to Brendan. It does not block either item (see "For Brendan" below).
+
+### LF8: /privacy covers quote requesters
+
+**Reviewed.** `docs/legal/privacy.md`, `src/app/control/_components/legal.tsx` and `legal.test.ts` on branch `claude/lf8-privacy-requesters`. Checked against PV2, PV4, PV7, PV8 and PV10, ll1 Part 2 LF1 and LF8, the tenant notice P0 to P17 (ll3b), `supabase/migrations/0025_site_leads.sql`, `LEAD_FIELD_SPECS`, `purge.ts`, `throttle-sweep.ts`, `delivery.ts` and `requester-cli.ts`.
+
+- **Timing.** The new section, "When you send a quote request through a site we run for a business", and its retention row sit in `<!-- if lead_capture_live -->` blocks. That condition is the code constant `LEAD_CAPTURE_LIVE`. Both pages are static, so no deploy can take a request while its /privacy lacks the section. That meets LF8's "before the first live form". While the switch is off, the page says nothing about requesters, because the code collects nothing from them (PV2: "as the code collects it").
+- **PV2.** The fields match 0025 and `LEAD_FIELD_SPECS`: name and phone, and email, what you need, town or ZIP, and year, make and model when the form asks. The page also names the business, the time sent and the form version. It says no IP address is kept by the form, names the hourly spam code and its 2-day deletion, and covers Vercel's own logs. A test ties the named fields to the spec keys, so a new field fails until the page names it.
+- **PV4.** Supabase stores the request and Vercel hosts the site. The sender is named by reference to the table row "including sign-in links", because `lead_received` goes through the transactional sender (`delivery.ts`). That row is Google today and Resend under `resend_live`, so the page is true on both sides without nesting blocks. The tenant notice's P10 stays as approved in ll3b. `p10MatchesSender` keeps a form inert if the sender moves first.
+- **PV7.** The row reads 180 days from sending, or 30 days after the business's plan ends, whichever is first, and says the business can delete it sooner. This matches `LEAD_RETENTION_DAYS`, `LEAD_RETENTION_AFTER_END_DAYS` and 0025's check, and a test pins it to those constants.
+- **PV8.** A requester asks the business or writes to the PV1 inbox. The operator acts through `requester-cli.ts`. The page states that a copy already emailed to the business cannot be recalled, as P13 does.
+- **PV1 and the ll5 precondition.** The postal address is on the page, `CONTACT_INBOX_LIVE` is true, and no bracket remains (`legalProblems` is clean). That precondition is met.
+- **PV10, binding on the switching commit.** In the same commit that sets `LEAD_CAPTURE_LIVE` true, /privacy's effective date moves, because the page promises "When we change this page, we change the date at the top", and `LEAD_NOTICE_EFFECTIVE_DATE` is set to the same date. A test in `legal.test.ts` fails a flip that does either without the other. The section covers a new group of people and changes nothing about what we hold on account holders, so PV10's advance email is not owed for it.
+
+### T0 to T6: the quote-request clause in the Terms
+
+**Reviewed.** Terms section 1, "Quote requests from your site", against ll3b LC-T0 and T1 to T6, LF1's TM clause, LF2's legal footing, the tenant notice, 47 U.S.C. 227 and 47 CFR 64.1200, 15 U.S.C. 7704, CalOPPA and Cal. Civ. Code 1798.140.
+
+- **Wording.** The file has said these lines in the future tense since PR #27 (2d7b9f1): "When quote requests are built, people will be able to ...", "You will use ...". The obligations are the same as ll3b's, and "when built" stays true once forms take requests. The wording is approved as it stands, and nothing in it has to change at the switch. If the switching commit moves it to ll3b's present tense, the Terms date moves with it. That is not a material change under TM11, because no obligation changes.
+- **T0 and T1, the roles.** The business collects the requests. CustomerReady runs the form and delivers them. This matches the tenant notice (P1 and P8) and the new /privacy section, and it holds in code, because the LF7 fence keeps requests out of every outbound, pipeline, prompt, render and prospect path.
+- **T2 and T3, use limits.** These are what LF1 required of the customer terms. T3 also covers email, which is broader than LF1 asked. On the legal footing: a number given for a reply supports the business's informational reply about that request. Marketing by autodialed or prerecorded call or text needs prior express written consent (47 CFR 64.1200(a)(2)). T3 forbids marketing without separate agreement, and T5 makes the business follow that law, so together they cover it. The texting terms in section 14 say "agree in writing", and T3 says "agree to it separately". The difference is acceptable, because T5 carries the written-consent law wherever it applies.
+- **T4, no sale or sharing.** This makes the notice's P11 promise ("never sells your request or shares it with another business") one the business has agreed to as well, not only CustomerReady.
+- **T5, call and text laws.** Accepted. It also reaches state laws such as Florida's FTSA, Fla. Stat. 501.059.
+- **T6, deletion.** It matches P12 and P13 and the purge code.
+- **CCPA, noted, not a block.** If a customer business ever meets the CCPA's thresholds (1798.140(d)), our role is a service provider's. That needs a contract with the terms in 11 CCR 7051. T1 to T4 cover purpose limits and no sale or sharing, but not every 7051 term. The target customers, local trades, sit far below the thresholds. This office reviews it again before the first customer that might cross them.
+
+**Box closed.** The "through counsel" item for T0 to T6 on #1 and #58 is met by this ruling.
+
+### For Brendan: one liability choice, not a wording question
+
+The Terms have no limitation of liability, no warranty disclaimer and no indemnity, and TM1 to TM11 do not require one. Lead capture raises the stakes. A requester or a regulator could name CustomerReady as the operator of the form behind a business's unwanted marketing text, and TCPA damages run $500 to $1,500 per message (47 U.S.C. 227(b)(3)). Whether to cap our liability and have customers indemnify us for their own calls, texts and use of requests is a business-risk choice, so it is Brendan's. This office recommends a cap at fees paid in the prior 12 months, a plain as-is disclaimer, and a customer indemnity limited to the customer's own calls, texts and use of requests. Either way, LF8 and T0 to T6 stand.
+
+### The lead switch-on list, restated (from ll5)
+
+1. LF8: met (this ruling).
+2. The terms T0 to T6: met (this ruling). `TERMS_PAGE_APPROVED` is already true.
+3. `CONTACT_INBOX_LIVE`: true in code.
+4. Public serving and live billing:
+   - The surface fix is PR #260 (LL2-S2's middleware branch). It comes to this office before merge.
+   - `BILLING_LIVE_ENABLED` is `"true"` in production. SIC read this directly in Vercel on 2026-11-18, and this office did not re-read it. The page's `billing_live` side also needs a live Stripe key (`billingGateOf`). That is not confirmed here.
+   - `PURCHASE_INCLUDES_DOMAIN_FLOW` and the rest of the L10 list stay open.
+   - Absent, not just unverified: `LEAD_FORM_ENABLED` and `LEAD_FORM_SECRET` do not exist in production or preview (SIC, the same day). `leadFormConfig` keeps forms inert without them, so nothing is exposed. They are set in Vercel, with the secret generated fresh and never committed, before the switching commit deploys.
+5. The switching commit:
+   - It sets `LEAD_CAPTURE_LIVE` true, with V5-N1.
+   - It sets `LEAD_NOTICE_EFFECTIVE_DATE`.
+   - It moves /privacy's effective date.
+   - It comes here with 1 to 4 met.
+
 ## Ruling 2026-11-17 (issue #257), PROPOSED: photo take-downs and the plain placeholder
 
 **Status: proposed, pending this office's review.** Written with the build so the review has one

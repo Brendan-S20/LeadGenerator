@@ -130,6 +130,10 @@ export function leadFormCss(t: Theme): string {
 .nl-lead fieldset:disabled .nl-send,.nl-lead fieldset:disabled input,.nl-lead fieldset:disabled textarea{cursor:not-allowed}
 .band .nl-lead .nl-inert,.band.final .nl-lead .nl-inert,.band.invert .nl-lead .nl-inert{padding-bottom:14px;border-bottom:1px solid var(--line);color:var(--ink);font-weight:600}
 .nl-lead[data-nl-lead="live"] .nl-inert{display:none}
+/* The sticky header and, on a phone, the sticky call bar sit over the page. A field the browser scrolls to (Tab, or the
+   field it flags as invalid) lands between them, not under either. Only pages that draw the form carry this. */
+html{scroll-padding-top:128px}
+@media (max-width:759px){html{scroll-padding-bottom:calc(var(--callbar-h,66px) + 16px)}}
 @media (max-width:640px){.nl-lead{padding:20px}.nl-send{width:100%;justify-self:stretch}}
 `;
 }

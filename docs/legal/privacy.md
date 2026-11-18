@@ -101,6 +101,22 @@ We keep a record of when you agreed, the exact words you agreed to, and when you
 
 If your plan includes a phone number for your site, we keep a log of calls to it: the time, how long, the caller's number, and whether it was answered. Calls are not recorded unless you turn recording on, and then the caller hears a notice first.
 
+<!-- if lead_capture_live -->
+### When you send a quote request through a site we run for a business
+
+Some sites we run for businesses have a short form for asking that business for a quote. The business collects those requests. We run the form for the business, store each request and deliver it to them. Each of those sites also has its own privacy notice for the form, linked next to it.
+
+We keep what you type: your name and phone number, and your email, what you need, your town or ZIP code, or your vehicle's year, make and model, if the form asks and you give them. We also keep which business it went to, when you sent it, and the version of the form. We use it to email your request to that business, to show it in their CustomerReady account, and to count requests for them. Nothing else. Please don't put health details, account numbers or other private details in your message.
+
+The form does not keep your IP address. To limit spam, it keeps a code made from your IP address with a secret key. The code is not stored with your request, is used only to count requests from the same address in an hour, and is deleted within 2 days. Vercel, which hosts the site, keeps IP addresses in its server logs for a period it sets.
+
+Supabase stores your request and Vercel hosts the site. The company named below as sending our sign-in links also emails your request to the business.
+
+We never sell your request or share it with another business. The business agrees in our Terms to use it only to reply to you about what you asked.
+
+To see your request or have it deleted, ask the business or write to us at support@customerready.app. A copy already emailed to the business stays in their inbox, and we cannot delete that copy.
+<!-- end if -->
+
 ## Cookies
 
 We use four cookies. None is used for ads or tracking.
@@ -147,6 +163,9 @@ We never share your mobile number, or your agreement to get texts, with any othe
 |---|---|
 | A request from the home page form | 180 days from when you send it, unless you become a customer |
 | A request from our start form | 180 days from when you send it, unless you become a customer |
+<!-- if lead_capture_live -->
+| A quote request sent through a site we run for a business | 180 days from when you send it, or 30 days after that business's plan ends, whichever comes first. The business can delete it sooner |
+<!-- end if -->
 | A preview nobody claimed | Until it is no longer needed |
 | Your account and your site | Until you ask us to delete them |
 | Sign-in sessions | Until they expire or you sign out |

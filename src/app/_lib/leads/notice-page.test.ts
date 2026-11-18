@@ -49,4 +49,14 @@ describe("the privacy notice page", () => {
     expect((await noticeResponse("t", deps({ effectiveDate: null }))).status).toBe(404);
     expect((await noticeResponse("t", deps({ business: async () => null }))).status).toBe(404);
   });
+
+  it("sets the notice in the published site's chrome, and serves the plain notice when the home cannot be read", async () => {
+    const home = '<html><head><title>Home</title></head><body><header>H</header><main id="main"><p>hero</p></main><footer>F</footer></body></html>';
+    const themed = await (await noticeResponse("t", deps({ home: async () => home }))).text();
+    expect(themed).toContain('<article class="legal-doc nl-result" data-nl-lead-notice>');
+    expect(themed).toContain("<footer>F</footer>");
+    const plain = await noticeResponse("t", deps({ home: async () => { throw new Error("db down"); } }));
+    expect(plain.status).toBe(200);
+    expect(await plain.text()).toContain("<main data-nl-lead-notice>");
+  });
 });

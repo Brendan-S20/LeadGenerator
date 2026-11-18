@@ -105,7 +105,9 @@ export const PHONE_EVERY_PAGE_CONFIRMED = true as boolean;
  * met on a deployment that can serve a real tenant; `LEAD_COUNT_LIVE` when the
  * owner's weekly count is built as Part 1 defines it (stored requests minus
  * those marked not a request, weeks with zero shown). Both false: the form is
- * not built. Turning either on is a reviewed commit that cites the ruling.
+ * built (ADR-0028, `src/app/_lib/leads`) and inert everywhere, published
+ * sites included; issue #259 lists what is still open. Turning either on is a
+ * reviewed commit that cites the ruling.
  */
 export const LEAD_CAPTURE_LIVE = false as boolean;
 export const LEAD_COUNT_LIVE = false as boolean;

@@ -53,8 +53,11 @@ stands: nothing goes public for a real business until Brendan says so.
    label itself, so a stale no can only delay a publish, never serve one tenant on another's host.
    Pages stay `no-store`. The custom domain keeps ADR-0030's 60 s positive cache, and the route's
    status check closes that window: a cancel takes the custom domain down on the next request too.
-7. **The quote form is not part of publishing.** The surface header stays `preview` on every
-   branch, so forms stay inert until ADR-0028's own reviewed step with LF1 to LF10.
+7. **The quote form is not part of publishing.** Amended 2026-11-18 (issue #259, LL2-S2's
+   public-serving branch): the surface header is `public` on the two published branches and
+   `preview` on every other, but no form turns on with it. `leadFormState` reads the code constant
+   `LEAD_CAPTURE_LIVE` before the surface, so forms stay inert until ADR-0028's own reviewed step
+   with LF1 to LF10. Until this amendment the header was `preview` on every branch.
 8. **Indexing.** `PUBLIC_SITES_INDEXABLE` (false) decides a published page's robots: false sends
    `noindex, nofollow` in the header and a robots meta; true sends `index, follow`. It governs
    custom domains too. Brendan turns it on separately from publishing.
