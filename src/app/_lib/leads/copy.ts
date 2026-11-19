@@ -102,7 +102,7 @@ export const NOT_SENT_MARKER = 'data-nl-lead-result="not_sent"';
  * refuses to render with no date, as with no PV1 inbox, so no placeholder is
  * ever served. Set in the switching commit.
  */
-export const LEAD_NOTICE_EFFECTIVE_DATE: string | null = null;
+export const LEAD_NOTICE_EFFECTIVE_DATE: string | null = "November 19, 2026";
 
 const FIELD_LABEL: Readonly<Record<LeadFieldKey, string>> = {
   name: LEAD_COPY.LABEL_NAME,

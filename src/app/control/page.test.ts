@@ -2011,7 +2011,7 @@ describe("kk3: the page, section by section", () => {
 
   it("12.8: the heading, without duplicated issue 9 lines, in order", async () => {
     const html = await landing();
-    const lines = [WILL_NOT_BEFORE_DOMAIN[0], WILL_NOT_BEFORE_DOMAIN[1], ...WILL_NOT_AFTER_DOMAIN.slice(1)];
+    const lines = [WILL_NOT_BEFORE_DOMAIN[0], WILL_NOT_BEFORE_DOMAIN[1], ...WILL_NOT_AFTER_DOMAIN.slice(1), ...(LEAD_CAPTURE_LIVE ? [COPY.WILL_NOT_SELL_REQUESTS] : [])];
     expect(html).toContain(`<h2 class="np-h1 sec-title">${WILL_NOT_HEADING}</h2>`);
     const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="questions"'));
     expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(lines);
@@ -2726,8 +2726,8 @@ describe("ll1 ruling: landing v5", () => {
     }
   });
 
-  it("the flags: both lead flags false, LEADS_REACH_OWNER derived and never set by hand, the page reads all four", () => {
-    expect(LEAD_CAPTURE_LIVE).toBe(false);
+  it("the flags: LEAD_CAPTURE_LIVE on since issue #259, LEAD_COUNT_LIVE off, LEADS_REACH_OWNER derived and never set by hand, the page reads all four", () => {
+    expect(LEAD_CAPTURE_LIVE).toBe(true);
     expect(LEAD_COUNT_LIVE).toBe(false);
     expect(LEADS_REACH_OWNER).toBe(LEAD_CAPTURE_LIVE && PURCHASE_INCLUDES_DOMAIN_FLOW);
     expect(LEADS_REACH_OWNER).toBe(false);
@@ -2749,7 +2749,9 @@ describe("ll1 ruling: landing v5", () => {
       expect(html).not.toContain(COPY.FAQ_TIME.checkFacts);
       // MM1-F2 flipped (issue #82): band 4 renders today, and V5-S1 with it.
       expect(html).toContain(COPY.SAMPLES_INTRO_V5);
-      for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5 && l !== follows), ...V5_LEADS]) expect(html, line).not.toContain(line);
+      // V5-N1 renders under LEAD_CAPTURE_LIVE (on since issue #259); every other gated line stays off.
+      expect(html).toContain(COPY.WILL_NOT_SELL_REQUESTS);
+      for (const line of [...V5_GATED.filter((l) => l !== COPY.SAMPLES_INTRO_V5 && l !== follows && l !== COPY.WILL_NOT_SELL_REQUESTS), ...V5_LEADS]) expect(html, line).not.toContain(line);
       expect(html).toContain(`<h1 class="np-display">${HERO_HEADLINE}</h1>`);
     }
   });
@@ -2787,7 +2789,7 @@ describe("ll1 ruling: landing v5", () => {
   });
 
   it("V5-N1 only under LEAD_CAPTURE_LIVE, after K3-N7", () => {
-    expect(text(view())).not.toContain(COPY.WILL_NOT_SELL_REQUESTS);
+    expect(text(view({ leadCaptureLive: false }))).not.toContain(COPY.WILL_NOT_SELL_REQUESTS);
     const html = view({ leadCaptureLive: true });
     const section = html.slice(html.indexOf('id="will-not"'), html.indexOf('id="ask-anyone"'));
     expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1]).at(-1)).toBe(COPY.WILL_NOT_SELL_REQUESTS);

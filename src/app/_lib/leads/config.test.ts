@@ -12,12 +12,14 @@ import { LIVE_TEST_ENV } from "./testing";
  */
 
 describe("LL2-S1: the code constant gates the switch", () => {
-  it("LEAD_CAPTURE_LIVE is false in the tree", () => {
-    expect(LEAD_CAPTURE_LIVE).toBe(false);
+  it("LEAD_CAPTURE_LIVE is true in the tree since the switching commit (issue #259)", () => {
+    expect(LEAD_CAPTURE_LIVE).toBe(true);
   });
 
-  it("with every environment value set, the default is still disabled", () => {
-    expect(leadFormConfig(LIVE_TEST_ENV)).toEqual({ enabled: false });
+  it("the default follows the constant: on with the environment, off without it", () => {
+    expect(leadFormConfig(LIVE_TEST_ENV)).toEqual({ enabled: true, secret: LIVE_TEST_ENV.LEAD_FORM_SECRET });
+    expect(leadFormConfig({})).toEqual({ enabled: false });
+    expect(leadFormConfig(LIVE_TEST_ENV, false)).toEqual({ enabled: false });
   });
 
   it("only the constant AND the environment together enable it", () => {

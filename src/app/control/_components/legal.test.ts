@@ -52,7 +52,8 @@ describe("the legal pages are published from final files", () => {
     // Both moved on 2026-11-12: issue #12 follow-up 1 took "not available yet" out of Privacy "Texts and calls" and Terms 14, and the launch qualifier off the Privacy Twilio row.
     // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
     // Privacy moved alone on 2026-11-18: issue #257 added that a single disputed photo is swapped for a plain placeholder while we look into it.
-    expect(privacy).toContain(`Effective date: November 18, 2026`);
+    // Privacy moved alone on 2026-11-19: issue #259 switched on the quote form, so the section for people who send a request now shows.
+    expect(privacy).toContain(`Effective date: November 19, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
@@ -294,7 +295,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
   });
 
   it("today's switches are the committed flag and the billing gate", () => {
-    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false, resend_live: false, lead_capture_live: false });
+    expect(legalConditions({})).toEqual({ start_form_live: true, billing_live: false, resend_live: false, lead_capture_live: true });
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_test_abc" }).billing_live).toBe(false);
     expect(legalConditions({ STRIPE_SECRET_KEY: "sk_live_abc", BILLING_LIVE_ENABLED: "true" }).billing_live).toBe(true);
   });
@@ -410,13 +411,14 @@ describe("LF8: /privacy covers quote requesters exactly while forms can take req
     vehicle: "year, make and model",
   };
 
-  it("off: neither the section nor the retention row is on the page, and today's page is the off side", () => {
+  it("off: neither the section nor the retention row is on the page; today's page is the on side", () => {
     const off = resolveLegal(DRAFTS.privacy, CONTACT_INBOX, { ...SWITCHES, lead_capture_live: false });
     expect(off).not.toContain(HEADING.slice(4));
     expect(off).not.toContain(ROW_LABEL);
-    expect(LEAD_CAPTURE_LIVE).toBe(false);
+    // Today's page is the on side since issue #259.
+    expect(LEAD_CAPTURE_LIVE).toBe(true);
     const html = renderToStaticMarkup(createElement(PrivacyPage));
-    expect(html).not.toContain("quote request");
+    expect(html).toContain("quote request");
   });
 
   it("on: PV2's fields, PV4's processors, PV7's rule and the requester's choices are all there", () => {

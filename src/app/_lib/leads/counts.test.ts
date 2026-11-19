@@ -145,7 +145,7 @@ describe("owner weekly counts", () => {
     expect(ownerLeadCountVisible(published, {}, true)).toBe(false);
     expect(ownerLeadCountVisible({ ...published, publishedAt: null }, on, true)).toBe(false);
     // LL2-S1: the environment alone shows nothing.
-    expect(ownerLeadCountVisible(published, on)).toBe(false);
+    expect(ownerLeadCountVisible(published, on, false)).toBe(false);
   });
 });
 
