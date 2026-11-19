@@ -87,7 +87,7 @@ describe("the owner's requests", () => {
     expect(ownerRequestsVisible(sub, {}, true)).toBe(false);
     expect(ownerRequestsVisible(sub, { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: "k".repeat(40) }, true)).toBe(true);
     expect(ownerRequestsVisible({ publishedAt: null }, { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: "k".repeat(40) }, true)).toBe(false);
-    expect(ownerRequestsVisible(sub, { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: "k".repeat(40) })).toBe(false);
+    expect(ownerRequestsVisible(sub, { LEAD_FORM_ENABLED: "true", LEAD_FORM_SECRET: "k".repeat(40) }, false)).toBe(false);
   });
 });
 

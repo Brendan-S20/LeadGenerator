@@ -82,7 +82,7 @@ service") stay live until then. Nothing about this table is changed on main by t
 
 `docs/legal/privacy.md` line 3 reads today:
 
-> **Effective date: November 18, 2026**
+> **Effective date: November 19, 2026**
 
 The page says the date changes whenever the page does, and the processor table changes on the flip
 deploy. Draft for the flip deploy:

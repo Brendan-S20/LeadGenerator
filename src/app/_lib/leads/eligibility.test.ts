@@ -57,8 +57,6 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
   });
 
   it("LL2-S1: without the code constant, every environment value set is still disabled", async () => {
-    const { captureLive: _c, ...noConstant } = deps();
-    expect(await reason(noConstant)).toBe("disabled");
     expect(await reason(deps({ captureLive: false }))).toBe("disabled");
   });
 
@@ -100,8 +98,9 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
 
   it("a privacy notice that cannot render (no proven PV1 inbox, no effective date) means no live form", async () => {
     expect(await reason(deps({ noticeReady: () => false }))).toBe("no_notice");
+    // The switching commit (issue #259) dated the notice, so production's own check now passes.
     const { noticeReady: _n, ...production } = deps();
-    expect(await reason(production)).toBe("no_notice");
+    expect(await reason(production)).toBe("live");
   });
 
   it("a store without the owner's request list means no live form: the email's list line must be true (no_owner_list)", async () => {

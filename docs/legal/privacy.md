@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: November 18, 2026**
+**Effective date: November 19, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 

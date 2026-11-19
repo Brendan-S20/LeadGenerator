@@ -109,7 +109,7 @@ export const PHONE_EVERY_PAGE_CONFIRMED = true as boolean;
  * sites included; issue #259 lists what is still open. Turning either on is a
  * reviewed commit that cites the ruling.
  */
-export const LEAD_CAPTURE_LIVE = false as boolean;
+export const LEAD_CAPTURE_LIVE = true as boolean;
 export const LEAD_COUNT_LIVE = false as boolean;
 
 /**

@@ -152,10 +152,10 @@ describe("2. the packs declare forms; the surface and the store are what keep th
     }
   });
 
-  it("with the production defaults, a published site's public request is inert: the constant is off, and files mode has no store", async () => {
-    // With the production defaults the code constant is off (LL2-S1).
-    expect(await leadFormState(SLUG, defaultEligibilityDeps("public", LIVE_TEST_ENV))).toEqual({ live: false, reason: "disabled" });
-    // With it forced on, files mode still has no lead store.
+  it("with the constant off a published site's public request is inert, and with it on files mode still has no store", async () => {
+    // LL2-S1: with the code constant off, the environment alone enables nothing.
+    expect(await leadFormState(SLUG, { ...defaultEligibilityDeps("public", LIVE_TEST_ENV), captureLive: false })).toEqual({ live: false, reason: "disabled" });
+    // With it on (the tree since issue #259), files mode still has no lead store.
     const d = { ...defaultEligibilityDeps("public", LIVE_TEST_ENV), captureLive: true, subscription: async (s: string) => paid(s) };
     expect(await leadFormState(SLUG, d)).toEqual({ live: false, reason: "no_store" });
   });
@@ -224,7 +224,7 @@ describe("4. the real /_lead route, switch fully on, today", () => {
     expect((await leadRouteGet()).status).toBe(404);
   });
 
-  it("404s on the public surface a published site now carries, because LEAD_CAPTURE_LIVE is off in code", async () => {
+  it("404s on the public surface in this test deployment, which has no lead store (files mode)", async () => {
     Object.assign(process.env, LIVE_TEST_ENV);
     const req = new NextRequest(new URL(`http://${HOST}/site${LEAD_PATH}`), {
       method: "POST",
