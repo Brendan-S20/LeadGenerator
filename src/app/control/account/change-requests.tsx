@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { ChangeRequestRow } from "@/lib/providers/db";
-import type { OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
+import { CHANGE_REQUEST_PAUSED_MESSAGE, type OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
 
 const STATUS_LABEL: Readonly<Record<ChangeRequestRow["status"], string>> = {
   received: "Received",
@@ -37,10 +37,13 @@ export function ChangeRequestsSection({
   view,
   submitAction,
   message,
+  paused = false,
 }: {
   view: OwnerChangeRequestView | null;
   submitAction: Action;
   message?: string;
+  /** Issue #255: the plan is paused, so its site is offline: no form, no turnaround promise, no due dates. */
+  paused?: boolean;
 }): ReactElement | null {
   if (view === null) return null;
   const left = Math.max(0, view.allowance.limit - view.used);
@@ -58,16 +61,21 @@ export function ChangeRequestsSection({
         </p>
       </div>
 
-      <p className="np-body change-promise">
-        We make each change within {view.allowance.turnaroundBusinessDays} business days of your request, not counting
-        weekends. {left} left in {periodWords(view.periodLabel)}.
-      </p>
-      {message ? (
+      {paused ? (
+        <p className="np-body change-promise">{CHANGE_REQUEST_PAUSED_MESSAGE}</p>
+      ) : (
+        <p className="np-body change-promise">
+          We make each change within {view.allowance.turnaroundBusinessDays} business days of your request, not counting
+          weekends. {left} left in {periodWords(view.periodLabel)}.
+        </p>
+      )}
+      {message && !(paused && message === CHANGE_REQUEST_PAUSED_MESSAGE) ? (
         <p className="np-error" role="alert">
           {message}
         </p>
       ) : null}
 
+      {paused ? null : (
       <form action={submitAction} className="change-form">
         <label>
           <span>What should change?</span>
@@ -85,6 +93,7 @@ export function ChangeRequestsSection({
           Send request
         </button>
       </form>
+      )}
 
       <div className="change-history">
         <h3 className="np-h3">Past requests</h3>
@@ -99,7 +108,7 @@ export function ChangeRequestsSection({
                   <p className="np-small">
                     {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
                   </p>
-                  {row.dueAt ? <p className="np-small change-due">Due {FMT.format(new Date(row.dueAt))}</p> : null}
+                  {row.dueAt && !paused ? <p className="np-small change-due">Due {FMT.format(new Date(row.dueAt))}</p> : null}
                   {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
                 </div>
                 <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>

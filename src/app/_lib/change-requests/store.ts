@@ -10,6 +10,14 @@ const BACKEND = selectDataBackend();
 export const CHANGE_REQUEST_LIMIT_MESSAGE =
   "You've used this period's included site changes. We can take another request when the next period starts.";
 
+/**
+ * Issue #255: while the plan is paused the public site is offline (#251), so
+ * no change is made and no turnaround is promised. Shown in place of the form
+ * and as the refusal message. New owner copy: pending compliance approval.
+ */
+export const CHANGE_REQUEST_PAUSED_MESSAGE =
+  "Your plan is paused, so we aren't taking site changes right now. You can send a request here once your plan turns back on.";
+
 export function changeRequestStore(): ChangeRequestsTable {
   return BACKEND === "postgres" ? storeDb().changeRequests : memoryChangeRequests();
 }
@@ -51,15 +59,17 @@ export async function ownerChangeRequestView(
   return { tier, allowance: CHANGE_REQUEST_ALLOWANCE[tier], used, periodLabel: range.label, rows: withDue };
 }
 
-export type SubmitChangeRequestResult = { ok: true; row: ChangeRequestRow } | { ok: false; reason: "unavailable" | "limit" };
+export type SubmitChangeRequestResult = { ok: true; row: ChangeRequestRow } | { ok: false; reason: "unavailable" | "paused" | "limit" };
 
 export async function submitOwnerChangeRequest(
   slug: string,
   subscription: Pick<SubscriptionRecord, "state" | "tier">,
   input: { requestedBy: string; summary: string; pagePath: string; detail: string | null },
-  opts: { now?: Date; store?: ChangeRequestsTable } = {},
+  opts: { now?: Date; store?: ChangeRequestsTable; paused?: boolean } = {},
 ): Promise<SubmitChangeRequestResult> {
   if (!changeRequestsAvailable(subscription)) return { ok: false, reason: "unavailable" };
+  // Issue #255: a paused plan takes no request, so ops gets no due date for one.
+  if (opts.paused === true) return { ok: false, reason: "paused" };
   const now = opts.now ?? new Date();
   const tier = subscription.tier as TierId;
   const store = opts.store ?? changeRequestStore();

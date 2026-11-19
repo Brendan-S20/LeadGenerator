@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fakeDb } from "@/lib/providers/db";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { emptySubscription } from "@/app/_lib/billing/store";
-import { ownerChangeRequestView, submitOwnerChangeRequest, CHANGE_REQUEST_LIMIT_MESSAGE } from "./store";
+import { ownerChangeRequestView, submitOwnerChangeRequest, CHANGE_REQUEST_LIMIT_MESSAGE, CHANGE_REQUEST_PAUSED_MESSAGE } from "./store";
 
 describe("submitOwnerChangeRequest", () => {
   it("refuses on the server when the signed-in owner is over the period allowance", async () => {
@@ -43,5 +43,24 @@ describe("ownerChangeRequestView due dates (issue #63)", () => {
     const command = { ...growth, tier: "command" as const };
     const commandView = await ownerChangeRequestView("alpha-roofing", command, { now: friday, store: db.changeRequests });
     expect(commandView?.rows.find((r) => r.summary === "Second")?.dueAt).toBe("2026-10-20T15:00:00.000Z");
+  });
+});
+
+describe("paused plan (issue #255)", () => {
+  it("refuses a request while the plan is paused and writes nothing", async () => {
+    const db = fakeDb();
+    await ensureTenant("alpha-roofing", db);
+    const subscription = { ...emptySubscription("alpha-roofing"), state: "active" as const, tier: "growth" as const };
+    const now = new Date("2026-11-18T15:00:00.000Z");
+    const input = { requestedBy: "acct_alpha", summary: "Change the hero line", pagePath: "/", detail: null };
+
+    expect(await submitOwnerChangeRequest("alpha-roofing", subscription, input, { now, store: db.changeRequests, paused: true })).toEqual({ ok: false, reason: "paused" });
+    expect(await db.changeRequests.listForTenant("alpha-roofing")).toHaveLength(0);
+    expect(await submitOwnerChangeRequest("alpha-roofing", subscription, input, { now, store: db.changeRequests, paused: false })).toMatchObject({ ok: true });
+  });
+
+  it("the paused line promises no turnaround", () => {
+    expect(CHANGE_REQUEST_PAUSED_MESSAGE).toContain("paused");
+    expect(CHANGE_REQUEST_PAUSED_MESSAGE).not.toMatch(/business days|within/);
   });
 });

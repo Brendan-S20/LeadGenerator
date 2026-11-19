@@ -38,7 +38,7 @@ import { LeadCountSection } from "./lead-counts";
 import { LeadRequestsSection } from "./lead-requests";
 import { ownerFilesByLead } from "@/app/_lib/shop/custom-order-owner";
 import { deleteLeadAction, notRequestLeadAction } from "./lead-actions";
-import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE } from "@/app/_lib/change-requests/store";
+import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE, CHANGE_REQUEST_PAUSED_MESSAGE } from "@/app/_lib/change-requests/store";
 import { ChangeRequestsSection } from "./change-requests";
 import { submitChangeRequestAction } from "./change-actions";
 import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
@@ -386,7 +386,12 @@ export default async function AccountPage({
       changeRequests={
         tab === "requests" ? (
           <>
-            <ChangeRequestsSection view={changeView} submitAction={submitChangeRequestAction} message={changeRequestMessage(q.change)} />
+            <ChangeRequestsSection
+              view={changeView}
+              submitAction={submitChangeRequestAction}
+              message={changeRequestMessage(q.change)}
+              paused={model.displayState === "paused"}
+            />
             {changeView === null ? <p className="np-body">{REQUESTS_NO_PLAN}</p> : null}
             <CallTrackingSection
               view={callView}
@@ -567,6 +572,7 @@ const isPackId = (v: string | null): v is PackId => v !== null && (PACK_IDS as r
 
 function changeRequestMessage(value: string | undefined): string | undefined {
   if (value === "limit") return CHANGE_REQUEST_LIMIT_MESSAGE;
+  if (value === "paused") return CHANGE_REQUEST_PAUSED_MESSAGE;
   if (value === "unavailable") return "Change requests are available after purchase.";
   if (value === "sent") return "Request received.";
   return undefined;
