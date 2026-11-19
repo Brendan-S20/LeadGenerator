@@ -155,6 +155,16 @@ with a reason, no typed confirm because it hides and never deletes, and Restore 
 The hold reason is labeled "Reason (no names or email addresses)", so requester contact details do
 not land in `ops_audit` (condition (d)).
 
+**P5, what Restore and Decline leave behind (ruled 2026-11-19, after Sentry's live check on
+brendan-test-roofing).** Two records, two questions. The hold (`site_photo_holds.outcome`) answers
+"what happened to the photo": `restored` (it serves again) or `removed` (gone for good). The request
+(`takedown_requests.resolution`) answers "was the complaint upheld": `photo_removed`, `text_fixed`,
+`taken_offline` or `declined`. Restore and Decline both release the hold as `restored` and close the
+request as `declined`, in the same moment, because the photo stays and the complaint was not upheld.
+A request reading `declined` beside a hold reading `restored` is the intended end state, not a bug.
+There is no `restored` resolution, and none is to be added. Remove for good closes the request as
+`photo_removed` and the hold as `removed`.
+
 **What this does not change.** No billing table or billing code. No new email, SMS or outbound
 path. No Google Business Profile, Places or review surface. The take-down notice on outreach sites
 (`outreach-notice.ts`) and the prospect notice are unchanged.
