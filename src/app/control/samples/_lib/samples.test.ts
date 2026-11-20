@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { buildSample, readySamples, samplePage, type BuiltSample } from "./build";
-import { SAMPLE_BAR_HTML, sampleDocument, sampleDocumentProblems, sampleFormProblems } from "./document";
+import { SAMPLE_BAR_HTML, sampleDocument, sampleDocumentProblems, sampleFormProblems, withSampleShareImage } from "./document";
 import { LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { loadSampleFixture, SAMPLE_FIXTURES, TEST_SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { sampleRegistry } from "./registry";
@@ -52,6 +52,18 @@ describe("SG9: every sample page", () => {
     expect(html).toMatch(/<meta property="og:title" content="Sample: [^"]+">/);
     expect(html).toMatch(/<meta property="og:description" content="Sample: [^"]+">/);
     expect(html).toMatch(/<meta name="description" content="Sample: [^"]+">/);
+  });
+
+  it("issue #267: each served sample's pages carry its own shot as og:image, absolute on the product domain", () => {
+    const served = readySamples();
+    expect(served.length).toBe(3);
+    for (const sample of served) {
+      for (const built of Object.values(sample.pages)) {
+        const html = withSampleShareImage(built, sample.slug);
+        expect(sampleDocumentProblems(html, sample.slug)).toEqual([]);
+        expect(html).toContain(`<meta property="og:image" content="https://customerready.app/marketing/samples/${sample.slug}/laptop-1280.webp">`);
+      }
+    }
   });
 
   it.each(docs)("%s: SG5 noindex meta, no structured data, no canonical", (_path, html) => {

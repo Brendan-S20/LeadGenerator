@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { TERMS_DESCRIPTION, canonicalUrl } from "@/app/_lib/page-meta";
+import type { Metadata, ResolvingMetadata } from "next";
+import { TERMS_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
 import { TERMS_PAGE_APPROVED } from "../_components/launch-flags";
 import { LegalPage } from "../_components/legal-page";
 
@@ -10,11 +10,15 @@ import { LegalPage } from "../_components/legal-page";
  */
 export const dynamic = "force-static";
 
-export const metadata: Metadata = {
-  title: "Terms | CustomerReady",
-  description: TERMS_DESCRIPTION,
-  alternates: { canonical: canonicalUrl("/terms") },
-};
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const title = "Terms | CustomerReady";
+  return {
+    title,
+    description: TERMS_DESCRIPTION,
+    alternates: { canonical: canonicalUrl("/terms") },
+    openGraph: await pageOpenGraph(parent, { title, description: TERMS_DESCRIPTION, path: "/terms" }),
+  };
+}
 
 export default function TermsPage() {
   return <LegalPage name="terms" approved={TERMS_PAGE_APPROVED} />;

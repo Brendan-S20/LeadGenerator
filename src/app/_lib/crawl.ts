@@ -5,6 +5,7 @@ import {
   SAMPLES_GALLERY_APPROVED,
   TERMS_PAGE_APPROVED,
 } from "../control/_components/launch-flags";
+import { START_FORM_LIVE } from "./intake/flag";
 import { DEFAULT_CONTROL_DOMAIN } from "./origin";
 
 /**
@@ -30,13 +31,14 @@ export const DISALLOWED_PATHS: readonly string[] = ["/account", "/ops", "/checko
  * and `DIRECTORY_INDEXABLE` are on. Optional so callers that predate it read
  * it as off.
  */
-export type SitemapFlags = { samples: boolean; privacy: boolean; terms: boolean; directory?: boolean };
+export type SitemapFlags = { samples: boolean; privacy: boolean; terms: boolean; directory?: boolean; start?: boolean };
 
 const LIVE_FLAGS: SitemapFlags = {
   samples: SAMPLES_GALLERY_APPROVED,
   privacy: PRIVACY_PAGE_APPROVED,
   terms: TERMS_PAGE_APPROVED,
   directory: DIRECTORY_LIVE && DIRECTORY_INDEXABLE,
+  start: START_FORM_LIVE,
 };
 
 /**
@@ -48,6 +50,7 @@ const LIVE_FLAGS: SitemapFlags = {
 export function sitemapPaths(flags: SitemapFlags = LIVE_FLAGS): string[] {
   return [
     "/",
+    ...(flags.start === true ? ["/start"] : []),
     ...(flags.privacy ? ["/privacy"] : []),
     ...(flags.terms ? ["/terms"] : []),
     ...(flags.samples ? ["/samples"] : []),
