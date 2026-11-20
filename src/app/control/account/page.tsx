@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { FunnelMark } from "@/app/_components/site-analytics";
 import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import { PhotoHeldNote } from "./photo-held";
 import type { ReactNode } from "react";
@@ -547,9 +548,15 @@ export default async function AccountPage({
     );
   }
 
+  // Funnel events (src/app/_lib/analytics/funnel.ts): the confirm step shown,
+  // and the redirect a successful confirm lands on. Once per tab per facts version.
+  const factsDone = q.facts === "confirmed" || q.facts === "published" || q.facts === "publish_waiting";
+  const factsKey = factsGate.kind === "needs_confirmation" || factsGate.kind === "confirmed" ? factsGate.factsVersion : "none";
   return (
     <PortalShell businessName={businessName} email={session.email} active={tab} signOutAction={signOutAction}>
       {body}
+      {factsGate.kind === "needs_confirmation" ? <FunnelMark event="fact_confirm_view" once={factsKey} /> : null}
+      {factsDone ? <FunnelMark event="fact_confirmed" once={factsKey} /> : null}
     </PortalShell>
   );
 }

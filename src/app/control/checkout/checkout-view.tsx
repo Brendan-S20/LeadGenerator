@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Tier } from "@/lib/providers/billing";
 import { CANCEL_TERMS_LINE, CHECKOUT_TERMS_CONSENT, LADDER_LINE, disclosureFee, DISCLOSURE_GBP, type TierSummary } from "@/app/_lib/billing/copy";
 import { checkoutLines } from "@/app/_lib/billing/checkout-lines";
@@ -32,13 +33,16 @@ export interface CheckoutViewProps {
   readonly leftLine: string | null;
   /** What the button submits to: the fake's approve (test) or the hosted page (live). Unused without a flag. */
   readonly action: FormAction;
+  /** Issue #276: funnel analytics. The `checkout_started` marker for a live session, else absent. */
+  readonly funnelMark?: ReactNode;
 }
 
-export function CheckoutView({ tier, summary, live, hosted, failed, leftLine, action }: CheckoutViewProps) {
+export function CheckoutView({ tier, summary, live, hosted, failed, leftLine, action, funnelMark }: CheckoutViewProps) {
   const lines = checkoutLines(live, hosted);
   return (
     <main className="checkout">
       <style>{CHECKOUT_CSS}</style>
+      {funnelMark ?? null}
       {/* Test: the TEST MODE banner, full width, above the fold, in the
           warning colors (spec 4). Live: banner A in the same place, in body
           colors (spec 4.1). No flag: neither. */}

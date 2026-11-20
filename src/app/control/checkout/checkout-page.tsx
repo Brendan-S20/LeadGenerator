@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import { FunnelMark } from "@/app/_components/site-analytics";
 import { providers } from "@/lib/providers";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { checkoutFakeAllowed, tierById } from "@/lib/providers/billing";
@@ -52,6 +53,8 @@ export async function renderCheckoutPage({
   // A hosted page on record (a Stripe session, test or live) continues there;
   // the button's words still follow the session's own flag.
   const hostedNext = live === true || Boolean(context.hostedUrl);
+  // Funnel: a live Stripe session's summary, once per tab per session (never a test or fake one).
+  const started = live === true && !returned ? <FunnelMark event="checkout_started" once={sessionId} props={{ tier: context.tier }} /> : null;
   return (
     <CheckoutView
       tier={tier}
@@ -61,6 +64,7 @@ export async function renderCheckoutPage({
       failed={Boolean(q.error)}
       leftLine={leftLine}
       action={hostedNext ? continueToPayment : approve}
+      funnelMark={started}
     />
   );
 }

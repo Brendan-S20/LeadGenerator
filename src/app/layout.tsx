@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { Analytics } from "@vercel/analytics/next";
+import { SiteAnalytics } from "./_components/site-analytics";
 import { DEFAULT_CONTROL_DOMAIN } from "./_lib/origin";
 import { HOME_DESCRIPTION, HOME_TITLE } from "./_lib/page-meta";
 
@@ -42,7 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <body>
         {children}
-        <Analytics />
+        <SiteAnalytics />
       </body>
     </html>
   );
