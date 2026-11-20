@@ -577,6 +577,8 @@ describe("the interface exposes exactly eleven deletes and two delete probes: th
       // that checks the delete grant by deleting a row id nothing holds.
       "interest.canDelete",
       "interest.purgeSubmittedBefore",
+      // 0068: the daily throttle sweep drops used-link rows past their own expiry; no caller key.
+      "magicLinkUses.deleteExpired",
       "opsSigninFailures.deleteExpired",
       // The owner takes one of their own before and after pairs off the gallery (0041, issue #66),
       // tenant-keyed. The photos stay approved and kept.

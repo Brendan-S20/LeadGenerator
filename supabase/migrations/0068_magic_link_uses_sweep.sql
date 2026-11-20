@@ -1,0 +1,35 @@
+-- The throttle-row sweep's join point (src/app/_lib/leads/throttle-sweep.ts,
+-- compliance ll3b P7b): grant service_role delete on magic_link_uses so the
+-- daily /api/cron/leads-purge can drop expired rows.
+-- NOT APPLIED by the author. The queen applies migrations.
+--
+-- WHY NOW. #265 (b382d92, 2026-11-19) switched LEAD_CAPTURE_LIVE on. From
+-- then the cron treats an `unavailable` sweep as a failure, because the lead
+-- notice's {days} promise (LEAD_THROTTLE_CODE_RETENTION_DAYS) is live. In
+-- postgres the sweep was `unavailable`: 0015 grants only select and insert,
+-- and `Db.magicLinkUses` had no delete. The first run after the switch
+-- (2026-11-20 04:30 UTC) answered 500 and sent the ops alert. This migration
+-- and `magicLinkUses.deleteExpired` close it, the shape 0015 itself named:
+-- "a new migration granting delete to service_role and a new db method".
+--
+-- WHAT IT CHANGES. One grant. Delete is the only new privilege; no update.
+-- The app's one delete is `magicLinkUses.deleteExpired(now)`, which removes
+-- rows with expires_at at or before now and takes no key from a caller. An
+-- expired token is refused before this table is read
+-- (src/app/_lib/accounts/magic-link.ts), so deleting its row changes no
+-- sign-in answer: a used link stays unusable because it has expired.
+-- The 0015 index on expires_at serves the sweep.
+--
+-- PRECONDITION. 0015 is applied. Must return 'public.magic_link_uses':
+--
+--   select to_regclass('public.magic_link_uses');
+--
+-- VERIFY AFTER. Must return true:
+--
+--   select has_table_privilege('service_role', 'public.magic_link_uses', 'DELETE');
+--
+-- ROLLBACK:
+--
+--   revoke delete on table magic_link_uses from service_role;
+
+grant delete on table magic_link_uses to service_role;

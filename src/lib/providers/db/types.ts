@@ -1507,6 +1507,15 @@ export interface MagicLinkUsesTable {
    * never true twice.
    */
   consume(tokenHash: string, expiresAt: string): Promise<boolean>;
+  /**
+   * The daily throttle sweep (0068, `src/app/_lib/leads/throttle-sweep.ts`):
+   * deletes every row whose `expires_at` is at or before `now` (an ISO
+   * instant) and resolves how many went. Takes no key from a caller. A token
+   * past its own expiry is refused before this table is read, so no sign-in
+   * answer changes. Anything but a valid instant is `invalid_request` and
+   * nothing is deleted.
+   */
+  deleteExpired(now: string): Promise<number>;
 }
 
 // ---------------------------------------------------------- preview purge
