@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { internalTenant, trackFunnelServer } from "@/app/_lib/analytics/server";
 import { defaultBillingLogger, stripeBillingProvider, type BillingEvent, type StripeBillingProvider } from "@/lib/providers/billing";
 import { SampleRecordRefusal } from "@/lib/schemas/sample";
 import { sendCustomerEmail } from "@/app/_lib/accounts/customer-email";
@@ -83,6 +84,8 @@ async function sendReceipt(event: BillingEvent, provider: StripeBillingProvider)
     send: async (slug, message) => (await sendCustomerEmail(slug, message)).ok,
     origin: `https://${controlDomainOf()}`,
   });
+  // Funnel: one count per paid plan, on the live receipt's single send (a replay reads already_sent).
+  if (outcome.status === "sent" && !internalTenant(event.tenantSlug)) trackFunnelServer("checkout_completed", { tier: event.tier ?? "unknown" });
   if (outcome.status !== "refused") return;
   defaultBillingLogger({ event: "billing.error", op: "receiveWebhook", attempt: 1, ms: 0, reason: `receipt_${outcome.reason}`, sessionId: event.sessionId, tenantSlug: event.tenantSlug, mode: "live" });
   if (outcome.reason === "email_unavailable") throw new Error("live receipt: no sender");

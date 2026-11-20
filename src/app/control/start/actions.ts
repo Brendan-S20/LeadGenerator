@@ -7,6 +7,8 @@ import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { intakeStoreFor } from "@/app/_lib/intake/store";
 import { submitIntake, type IntakeState } from "@/app/_lib/intake/submit";
 import { alertIntakeReceived, defaultIntakeAlertDeps } from "@/app/_lib/ops/intake-alert";
+import { INTERNAL_FIELD, attributionFromForm } from "@/app/_lib/analytics/funnel";
+import { trackFunnelServer } from "@/app/_lib/analytics/server";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -29,13 +31,25 @@ function clientKey(h: Headers): string {
  */
 export async function submitStartAction(_prev: IntakeState, form: FormData): Promise<IntakeState> {
   if (!startFormServesNow()) return { status: "unavailable" };
+  // A honeypot answer also reads "sent"; only a stored request is counted.
+  const inner = intakeStoreFor();
+  let stored = false;
+  const store: typeof inner = {
+    ...inner,
+    insert: async (record) => {
+      const out = await inner.insert(record);
+      stored = true;
+      return out;
+    },
+  };
   const result = await submitIntake(form, {
-    store: intakeStoreFor(),
+    store,
     throttle: (rules) => takeSlots(rules),
     client: clientKey(await headers()),
     notify: (record) => alertIntakeReceived(record, defaultIntakeAlertDeps()),
   });
   if (result.status !== "sent") return result;
   console.log(`[intake] ${new Date().toISOString()}`);
+  if (stored && form.get(INTERNAL_FIELD) !== "1") trackFunnelServer("intake_submitted", attributionFromForm(form));
   redirect(publicPath("/start?sent=1"));
 }
