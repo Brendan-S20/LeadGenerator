@@ -3,6 +3,7 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { SAMPLES_GALLERY_APPROVED } from "../../../_components/launch-flags";
 import { readySamples, samplePage, SAMPLE_SLUG } from "../../_lib/build";
+import { withSampleShareImage } from "../../_lib/document";
 
 /**
  * `/samples/<slug>[/<page>]` on the control host: one page of a made-up
@@ -64,7 +65,7 @@ export async function GET(
   if (!segments.every((s) => SAMPLE_SLUG.test(s))) return refuse();
   const html = samplePage(slug, segments.length === 0 ? "/" : `/${segments.join("/")}`);
   if (html === null) return refuse();
-  return new NextResponse(html, {
+  return new NextResponse(withSampleShareImage(html, slug), {
     status: 200,
     headers: {
       ...BASE_HEADERS,

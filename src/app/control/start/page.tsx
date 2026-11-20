@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
+import { START_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
 import { notFound } from "next/navigation";
 import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
@@ -22,10 +23,15 @@ import { StartSent } from "./start-form-view";
  */
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: START_TITLE,
-  robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
-};
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  return {
+    title: START_TITLE,
+    description: START_DESCRIPTION,
+    alternates: { canonical: canonicalUrl("/start") },
+    openGraph: await pageOpenGraph(parent, { title: START_TITLE, description: START_DESCRIPTION, path: "/start" }),
+    robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
+  };
+}
 
 export default async function StartPage({ searchParams }: { searchParams: Promise<{ sent?: string; site?: string }> }) {
   if (!startFormServesNow()) notFound();

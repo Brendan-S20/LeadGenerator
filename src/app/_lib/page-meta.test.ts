@@ -8,14 +8,17 @@ import {
   SAMPLES_DESCRIPTION,
   TERMS_DESCRIPTION,
   canonicalUrl,
+  homeJsonLd,
+  jsonLdString,
+  plansJsonLd,
 } from "./page-meta";
 import { generateMetadata as homeMetadata } from "../control/page";
 import { metadata as accountMetadata } from "../control/account/page";
-import { metadata as privacyMetadata } from "../control/privacy/page";
-import { metadata as termsMetadata } from "../control/terms/page";
-import { metadata as samplesMetadata } from "../control/samples/page";
+import { generateMetadata as privacyMetadata } from "../control/privacy/page";
+import { generateMetadata as termsMetadata } from "../control/terms/page";
+import { generateMetadata as samplesMetadata } from "../control/samples/page";
 import { metadata as rootMetadata } from "../layout";
-import { tierById } from "@/lib/providers/billing";
+import { TIERS, tierById } from "@/lib/providers/billing";
 
 /** Issue #60: each public control page has its own title, description and canonical URL. */
 describe("public page metadata (issue #60)", () => {
@@ -41,16 +44,22 @@ describe("public page metadata (issue #60)", () => {
     expect(() => canonicalUrl("terms")).toThrow();
   });
 
-  it("gives privacy, terms and samples their own title, description and canonical", () => {
-    const cases: [Metadata, string, string, string][] = [
+  it("gives privacy, terms and samples their own title, description, canonical and og tags", async () => {
+    const cases: [(p: unknown, r: ResolvingMetadata) => Promise<Metadata>, string, string, string][] = [
       [privacyMetadata, "Privacy | CustomerReady", PRIVACY_DESCRIPTION, "/privacy"],
       [termsMetadata, "Terms | CustomerReady", TERMS_DESCRIPTION, "/terms"],
       [samplesMetadata, "Sample sites | CustomerReady", SAMPLES_DESCRIPTION, "/samples"],
     ];
-    for (const [meta, title, description, path] of cases) {
+    const images = [{ url: "https://customerready.app/opengraph-image?x" }];
+    const parent = Promise.resolve({ openGraph: { images } } as unknown as ResolvedMetadata) as ResolvingMetadata;
+    for (const [gen, title, description, path] of cases) {
+      const meta = await gen(undefined, parent);
       expect(meta.title, path).toBe(title);
       expect(meta.description, path).toBe(description);
       expect(meta.alternates?.canonical, path).toBe(canonicalUrl(path));
+      // Issue #267: own og:title, not the home page's; share image carried over.
+      expect(meta.openGraph, path).toEqual({ title, description, images, url: canonicalUrl(path) });
+      expect(title).not.toBe(HOME_TITLE);
     }
   });
 
@@ -81,5 +90,16 @@ describe("public page metadata (issue #60)", () => {
       expect(description).not.toMatch(/waitlist|is building|coming soon|when we open/i);
       for (const code of [0x2013, 0x2014]) expect(description).not.toContain(String.fromCharCode(code));
     }
+  });
+
+  it("issue #267: JSON-LD for the home page reads its prices from the tiers", () => {
+    const [org, site] = homeJsonLd();
+    expect(org).toMatchObject({ "@type": "Organization", name: "CustomerReady", url: "https://customerready.app/" });
+    expect(site).toMatchObject({ "@type": "WebSite", url: "https://customerready.app/" });
+    const plans = plansJsonLd();
+    expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
+    expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation", "CustomerReady Growth", "CustomerReady Command"]);
+    expect(JSON.parse(jsonLdString({ a: "</script>" })).a).toBe("</script>");
+    expect(jsonLdString({ a: "</script>" })).not.toContain("<");
   });
 });

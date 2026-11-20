@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { canonicalUrl } from "@/app/_lib/page-meta";
+import { canonicalUrl, homeJsonLd, jsonLdString, plansJsonLd } from "@/app/_lib/page-meta";
 import { Landing } from "./_components/landing";
 import { landingStateFromEnv } from "./_components/landing-conditions";
 
@@ -41,5 +41,12 @@ export default async function ControlHome({
   searchParams: Promise<{ sent?: string }>;
 }) {
   const { sent } = await searchParams;
-  return <Landing state={landingStateFromEnv({ sent: sent === "1" })} />;
+  return (
+    <>
+      {[...homeJsonLd(), ...plansJsonLd()].map((block, i) => (
+        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(block) }} />
+      ))}
+      <Landing state={landingStateFromEnv({ sent: sent === "1" })} />
+    </>
+  );
 }

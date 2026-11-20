@@ -19,6 +19,8 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+const PARENT = Promise.resolve({ openGraph: { images: [{ url: "https://customerready.app/opengraph-image?x" }] } }) as unknown as import("next").ResolvingMetadata;
+
 const ORIGINAL_BACKEND = process.env.DATA_BACKEND;
 
 /** The one input tag carrying `attr`, so a check does not depend on React's attribute order. */
@@ -73,6 +75,17 @@ describe("/start gate", () => {
     }
   });
 
+  it("issue #267: own description, canonical and og tags, share image kept", async () => {
+    const { generateMetadata } = await import("./page");
+    const { START_DESCRIPTION, HOME_DESCRIPTION } = await import("@/app/_lib/page-meta");
+    const m = await generateMetadata(undefined, PARENT);
+    expect(m.description).toBe(START_DESCRIPTION);
+    expect(m.description).not.toBe(HOME_DESCRIPTION);
+    expect(m.alternates?.canonical).toBe("https://customerready.app/start");
+    expect(m.openGraph).toMatchObject({ title: `${(await import("./copy")).START_HEADING} | CustomerReady`, description: START_DESCRIPTION, url: "https://customerready.app/start" });
+    expect(m.openGraph?.images).toBeDefined();
+  });
+
   it("serves in files mode", async () => {
     const html = await renderPage("files");
     expect(html).toContain('<form class="st-form"');
@@ -82,7 +95,8 @@ describe("/start gate", () => {
     for (const live of [false, true]) {
       vi.resetModules();
       vi.doMock("@/app/_lib/intake/flag", async (importOriginal) => ({ ...(await importOriginal<object>()), START_FORM_LIVE: live }));
-      const { metadata } = await import("./page");
+      const { generateMetadata } = await import("./page");
+      const metadata = await generateMetadata(undefined, PARENT);
       const { START_HEADING } = await import("./copy");
       expect(metadata.title, String(live)).toBe(`${START_HEADING} | CustomerReady`);
       expect(String(metadata.title), String(live)).not.toMatch(/waitlist/i);
@@ -148,11 +162,11 @@ describe("/start as served in files mode", () => {
 
   it("may be indexed with the flag on, and is kept out of search with it off", async () => {
     vi.resetModules();
-    expect((await import("./page")).metadata.robots).toBeUndefined();
+    expect((await (await import("./page")).generateMetadata(undefined, PARENT)).robots).toBeUndefined();
     vi.resetModules();
     vi.doMock("@/app/_lib/intake/flag", async (importOriginal) => ({ ...(await importOriginal<object>()), START_FORM_LIVE: false }));
     try {
-      expect((await import("./page")).metadata.robots).toEqual({ index: false, follow: false });
+      expect((await (await import("./page")).generateMetadata(undefined, PARENT)).robots).toEqual({ index: false, follow: false });
     } finally {
       vi.doUnmock("@/app/_lib/intake/flag");
       vi.resetModules();

@@ -1,3 +1,5 @@
+import type { Metadata, ResolvingMetadata } from "next";
+import { TIERS } from "@/lib/providers/billing";
 import { MARKETING_ORIGIN } from "./crawl";
 
 /**
@@ -33,4 +35,59 @@ export const SAMPLES_DESCRIPTION =
 export function canonicalUrl(path: string): string {
   if (!path.startsWith("/")) throw new Error(`canonicalUrl needs a path starting with "/", got ${path}`);
   return `${MARKETING_ORIGIN}${path}`;
+}
+
+/** Issue #267: `/start` had the home description verbatim. Plain and factual; no claim beyond what the form does. */
+export const START_DESCRIPTION =
+  "Tell us about your business: what you do, where you work and how customers reach you. A person reads every request and replies by email.";
+
+/**
+ * A child page's `openGraph` with its own title and description and its own
+ * URL. `openGraph` is replaced, not merged, by a child segment, so the
+ * parent's resolved share image is carried over by hand (as on the home page).
+ */
+export async function pageOpenGraph(
+  parent: ResolvingMetadata,
+  page: { title: string; description: string; path: string },
+): Promise<NonNullable<Metadata["openGraph"]>> {
+  const og = (await parent).openGraph;
+  return { title: page.title, description: page.description, images: og?.images, url: canonicalUrl(page.path) };
+}
+
+/** `</script>` and HTML comment openers cannot end the JSON-LD block early. */
+export function jsonLdString(data: unknown): string {
+  return JSON.stringify(data).replace(/</g, "\\u003c");
+}
+
+/** Issue #267: `Organization` and `WebSite` for `/`. */
+export function homeJsonLd(): Record<string, unknown>[] {
+  return [
+    { "@context": "https://schema.org", "@type": "Organization", "@id": `${MARKETING_ORIGIN}/#organization`, name: "CustomerReady", url: canonicalUrl("/") },
+    {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      "@id": `${MARKETING_ORIGIN}/#website`,
+      name: "CustomerReady",
+      url: canonicalUrl("/"),
+      publisher: { "@id": `${MARKETING_ORIGIN}/#organization` },
+    },
+  ];
+}
+
+/** Issue #267: one `Product` with an `Offer` per plan, prices read from `TIERS`, never typed here. */
+export function plansJsonLd(): Record<string, unknown>[] {
+  return TIERS.filter((t) => t.available).map((t) => ({
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: `CustomerReady ${t.name}`,
+    brand: { "@id": `${MARKETING_ORIGIN}/#organization` },
+    offers: {
+      "@type": "Offer",
+      url: canonicalUrl("/"),
+      priceCurrency: "USD",
+      price: t.priceUsd.toFixed(2),
+      priceSpecification: { "@type": "UnitPriceSpecification", price: t.priceUsd.toFixed(2), priceCurrency: "USD", unitCode: "MON" },
+      availability: "https://schema.org/InStock",
+    },
+  }));
 }

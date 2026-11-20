@@ -224,9 +224,17 @@ function tagMarkup(tag: "planned" | "coming_soon" | null): string {
   return "";
 }
 
-async function landing(sent?: string): Promise<string> {
+const LD_JSON_BLOCK = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
+
+/** The home page's markup as served, JSON-LD blocks (issue #267) included. */
+async function homeMarkup(sent?: string): Promise<string> {
   const { default: ControlHome } = await import("./page");
-  return text(renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) })));
+  return renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) }));
+}
+
+/** The page's sentences: JSON-LD is metadata for crawlers, not copy, so it is checked on its own below. */
+async function landing(sent?: string): Promise<string> {
+  return text((await homeMarkup(sent)).replace(LD_JSON_BLOCK, ""));
 }
 
 /**
@@ -2022,6 +2030,15 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain("We will not call you to sell you something.");
     expect(html).toContain(`<p class="np-h2 stat-figure">${STRIP_CELLS.noCall.figure}</p>`);
     expect(html).toContain(`<p class="np-small fine">${FORM_FINE_PRINT}</p>`);
+  });
+
+  it("issue #267: Organization, WebSite and one Product per plan as JSON-LD, prices from the tiers, and nothing else scripted", async () => {
+    const html = await homeMarkup();
+    const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1] ?? "") as Record<string, unknown>);
+    expect(blocks.map((b) => b["@type"])).toEqual(["Organization", "WebSite", "Product", "Product", "Product"]);
+    const prices = blocks.slice(2).map((b) => (b.offers as { price: string }).price);
+    expect(prices).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
+    expect(html.replace(LD_JSON_BLOCK, "")).not.toMatch(/<script/);
   });
 
   it("12.10: a script-free accordion of Q1, Q2, 4, 5, 6, Q8 (K3-Q8's long answer while the inbox renders, else V5-Q8) and Q9; Q3 and Q10 wait on their conditions; no Q7", async () => {

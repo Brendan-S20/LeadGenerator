@@ -1,5 +1,5 @@
-import type { Metadata } from "next";
-import { PRIVACY_DESCRIPTION, canonicalUrl } from "@/app/_lib/page-meta";
+import type { Metadata, ResolvingMetadata } from "next";
+import { PRIVACY_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
 import { PRIVACY_PAGE_APPROVED } from "../_components/launch-flags";
 import { LegalPage } from "../_components/legal-page";
 
@@ -10,11 +10,15 @@ import { LegalPage } from "../_components/legal-page";
  */
 export const dynamic = "force-static";
 
-export const metadata: Metadata = {
-  title: "Privacy | CustomerReady",
-  description: PRIVACY_DESCRIPTION,
-  alternates: { canonical: canonicalUrl("/privacy") },
-};
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const title = "Privacy | CustomerReady";
+  return {
+    title,
+    description: PRIVACY_DESCRIPTION,
+    alternates: { canonical: canonicalUrl("/privacy") },
+    openGraph: await pageOpenGraph(parent, { title, description: PRIVACY_DESCRIPTION, path: "/privacy" }),
+  };
+}
 
 export default function PrivacyPage() {
   return <LegalPage name="privacy" approved={PRIVACY_PAGE_APPROVED} />;

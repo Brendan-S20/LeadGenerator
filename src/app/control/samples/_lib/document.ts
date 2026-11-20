@@ -1,5 +1,7 @@
 import { SAMPLE_FORM_NOTE, SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
 import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
+import { MARKETING_ORIGIN } from "@/app/_lib/crawl";
+import { SAMPLE_SHOTS } from "../../_components/sample-shots";
 import { samplePhotoRoot, samplePhotoSet } from "./photos";
 
 /**
@@ -91,6 +93,18 @@ export interface SampleDocumentOptions {
   readonly slug: string;
   /** Every page path the sample has; only these hrefs are re-rooted. */
   readonly pagePaths: ReadonlySet<string>;
+}
+
+/**
+ * Issue #267: the sample's own gallery shot (the SG4(d) bar in frame) as its
+ * share image. Added at serve time, after the build, because the shots'
+ * manifest pins the built home page's hash (C8) and a head tag would stale it.
+ */
+export function withSampleShareImage(html: string, slug: string): string {
+  const shot = SAMPLE_SHOTS.find((s) => s.slug === slug);
+  if (!shot) return html;
+  const tags = `<meta property="og:image" content="${MARKETING_ORIGIN}${shot.laptop.w1280}">\n<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="800">\n`;
+  return html.replace('<meta name="robots" content="noindex, nofollow">', `${tags}<meta name="robots" content="noindex, nofollow">`);
 }
 
 export function sampleDocument(html: string, opts: SampleDocumentOptions): string {
