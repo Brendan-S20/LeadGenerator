@@ -320,7 +320,7 @@ async function lifecycleGroup(ledger: LifecycleLedger | null): Promise<Attention
         ? {
             slug: item.slug,
             primary: item.slug,
-            secondary: "pause notice owed: paused at Stripe, the public site came down, the owner was not told",
+            secondary: "pause notice owed: paused at Stripe, the owner was not told",
             at: item.at,
             href: "/ops/businesses/subscriptions",
             cli: "pause it from /ops/subscriptions with the reason and the same resume choice as at Stripe; it sends the approved notice. Pause only from the ops console.",

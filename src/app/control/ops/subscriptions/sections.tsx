@@ -57,7 +57,7 @@ const NOTICE_LABEL: Readonly<Record<string, string>> = {
   // Issue #251.
   held_unpublish_failed: "notice held: the public site could not be taken down",
   owed_stripe_pause:
-    "paused at Stripe, not from here: the public site came down and the owner was not told. Pause it here with the reason and the same resume choice as at Stripe; that sends the approved notice",
+    "paused at Stripe, not from here: the owner was not told. Pause it here with the reason and the same resume choice as at Stripe; that sends the approved notice",
   notice_facts_missing: "the notice could not be composed",
 };
 
