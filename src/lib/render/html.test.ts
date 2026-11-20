@@ -606,8 +606,10 @@ describe("the stock atmosphere band", () => {
     const without = renderHome(fullHome, false);
     const stripped = withBand
       .replace(`\n${figure(withBand)!}`, "")
-      .replace(/\n\/\* The stock atmosphere band\.[\s\S]*?<\/style>/, "</style>");
-    expect(stripped).toBe(without);
+      .replace(/<style>[\s\S]*?<\/style>/, "");
+    /* The band's rules ride in the stylesheet, which no longer carries a comment to cut at: compare the rest of the page, and require the rules to be additions. */
+    expect(stripped).toBe(without.replace(/<style>[\s\S]*?<\/style>/, ""));
+    expect(withBand.match(/<style>([\s\S]*?)<\/style>/)![1]!.length).toBeGreaterThan(without.match(/<style>([\s\S]*?)<\/style>/)![1]!.length);
   });
 
   it("renders nothing, byte for byte, when a neighbour is missing", () => {
@@ -844,8 +846,9 @@ describe("owner photos in owner slots", () => {
     const stripped = html
       .replace(/<figure class="job filled">[\s\S]*?<\/figure>/, waiting)
       .replace('<ul class="jobs">', `<ul class="jobs">${firstCard}`)
-      .replace(/\n\/\* Owner photos\.[\s\S]*?<\/style>/, "</style>");
-    expect(stripped).toBe(without);
+      .replace(/<style>[\s\S]*?<\/style>/, "");
+    expect(stripped).toBe(without.replace(/<style>[\s\S]*?<\/style>/, ""));
+    expect(html.match(/<style>([\s\S]*?)<\/style>/)![1]!.length).toBeGreaterThan(without.match(/<style>([\s\S]*?)<\/style>/)![1]!.length);
   });
 
   it("fills the hero with a picture, AVIF before WebP, eager and high priority, alt verbatim, no plate on it", () => {

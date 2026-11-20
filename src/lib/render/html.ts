@@ -123,6 +123,11 @@ export interface RenderInput {
   claimsContract?: ClaimsContract;
 }
 
+/** Authoring notes live in the CSS template strings; none of them should ship in the page. */
+export function stripCssComments(css: string): string {
+  return css.replace(/\/\*[\s\S]*?\*\//g, "");
+}
+
 function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -2927,8 +2932,8 @@ ${stickyBar(facts, industry, page, pages, direction)}
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
-<style>${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}</style>
+<style>${stripCssComments(`${fontFaceCss(t)}
+${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}`)}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
