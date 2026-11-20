@@ -244,13 +244,12 @@ function TierChooseForm({
   );
 }
 
+// Tokens only (docs/design/landing-system.md). Three separate cards: name and
+// status, price, one-line pitch, the button, then the items. The ladder sizes
+// itself from its own width (container query), since it sits in the 680px
+// column on /claim and /account and 1080px on the landing. Kept out of the CSS
+// string so it never ships in the page (issue #269).
 const CSS = `
-/* Tokens only (docs/design/landing-system.md). Three separate cards, the
-   pattern the competitor review settled on (.helm/refs-redesign/analysis.md):
-   name and status, price, one-line pitch, the button, then the items. The
-   open plan carries the only filled button; Coming soon plans are muted.
-   The ladder sizes itself from its own width (container query), since it
-   sits in the 680px column on /claim and /account and 1080px on the landing. */
 .tier-ladder{margin:8px 0;container:tier-ladder / inline-size}
 .tiers{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
 .tier{position:relative;padding:28px 24px;display:flex;flex-direction:column;gap:16px;background:var(--np-surface);border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:0 1px 2px rgba(20,32,26,.05),0 8px 24px -12px rgba(20,32,26,.12);min-width:0}

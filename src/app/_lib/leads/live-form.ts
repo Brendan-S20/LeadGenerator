@@ -2,6 +2,7 @@ import { LIVE_LEAD_FORM_CSP, TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_FORM_INERT_OPEN, LEAD_TOKEN_SHAPE, liveLeadFormOpen } from "./contract";
 import { leadFormState, type LeadEligibilityDeps } from "./eligibility";
 import { issueLeadToken } from "./token";
+import { withoutNoticeLink } from "@/lib/render/lead-form";
 
 /**
  * The serve switch (ADR-0028 decision 2, LF6). The stored page always
@@ -29,8 +30,9 @@ export interface ServedLeadPage {
  * (decision 3: form pages are never cached past the token's life).
  */
 export async function serveWithLeadForm(html: string, slug: string, deps: LeadEligibilityDeps, now: Date = new Date()): Promise<ServedLeadPage> {
-  const inert = { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
-  if (!html.includes(LEAD_FORM_INERT_OPEN)) return inert;
+  if (!html.includes(LEAD_FORM_INERT_OPEN)) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
+  // Issue #268: an inert form links to no notice, because the notice 404s until the form is live.
+  const inert = { html: withoutNoticeLink(html), csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
   const state = await leadFormState(slug, deps);
   if (!state.live) return inert;
   const out = liveLeadPage(html, issueLeadToken(slug, state.secret, now));
