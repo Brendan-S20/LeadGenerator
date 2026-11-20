@@ -105,9 +105,9 @@ function Cell({ cell }: { cell: CompareCell }) {
   return <span className="pc-value">{cell}</span>;
 }
 
+// PR #161 spacing pass: cards to table and table to questions share --np-band-s, and each
+// sub-heading sits --np-gap above its block, so the band keeps one rhythm at 390 and 1280.
 const CSS = `
-/* PR #161 spacing pass: cards to table and table to questions share --np-band-s, and each
-   sub-heading sits --np-gap above its block, so the band keeps one rhythm at 390 and 1280. */
 .pc{margin-top:var(--np-band-s)}
 .pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
 .pc-scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface)}

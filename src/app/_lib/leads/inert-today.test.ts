@@ -17,6 +17,7 @@ import { serveWithLeadForm } from "./live-form";
 import { inMemoryLeadStore } from "./store";
 import { issueLeadToken } from "./token";
 import { LIVE_TEST_ENV } from "./testing";
+import { LEAD_NOTICE_ANCHOR } from "@/lib/render/lead-form";
 
 /**
  * The brief's proof, LF5 and LF6 together: NO tenant state that exists today
@@ -208,6 +209,15 @@ describe("3. every tenant state, every switch on, on a preview surface: inert", 
     const served = await serveWithLeadForm(STORED_PAGE, SLUG, d);
     expect(served.html).toContain(`action="${LEAD_PATH}"`);
     expect(served.csp).toContain("form-action 'self'");
+  });
+
+  it("#268: an inert response drops the notice link (the notice 404s), a live one keeps it", async () => {
+    const withNotice = STORED_PAGE.replace("</fieldset>", `<p>Consent.${LEAD_NOTICE_ANCHOR}</p></fieldset>`);
+    const inert = await serveWithLeadForm(withNotice, SLUG, deps({ name: "live", deps: {} }, "preview"));
+    expect(inert.html).not.toContain("/_lead/privacy");
+    expect(inert.html).toContain("<p>Consent.</p>");
+    const live = await serveWithLeadForm(withNotice, SLUG, deps({ name: "live", deps: {} }, "public"));
+    expect(live.html).toContain(LEAD_NOTICE_ANCHOR);
   });
 });
 

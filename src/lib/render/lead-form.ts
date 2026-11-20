@@ -71,6 +71,18 @@ function control(spec: LeadFieldSpec): string {
   return `<div class="nl-field"><label for="${id}">${esc(LEAD_FORM_COPY.labels[spec.key])}</label>${input}</div>`;
 }
 
+/**
+ * The notice link exactly as `leadFormHtml` draws it. The notice route serves
+ * only while the tenant's form is live (LF1), so an inert response drops the
+ * link rather than send a visitor to a 404 (issue #268). The stored bytes keep it.
+ */
+export const LEAD_NOTICE_ANCHOR = ` <a href="${LEAD_NOTICE_PATH}">${esc(LEAD_FORM_COPY.noticeLink)}</a>`;
+
+/** An inert response's page: the notice link removed, everything else as stored. */
+export function withoutNoticeLink(html: string): string {
+  return html.split(LEAD_NOTICE_ANCHOR).join("");
+}
+
 export interface LeadFormRecord {
   readonly displayName: string;
   readonly phone?: string;
@@ -88,7 +100,7 @@ export function leadFormHtml(form: LeadForm, record: LeadFormRecord, telHref: (p
   const business = esc(record.displayName);
   const consent = record.sample
     ? esc(LEAD_FORM_COPY.sample)
-    : `${fill(esc(LEAD_FORM_COPY.consent), { business })} <a href="${LEAD_NOTICE_PATH}">${esc(LEAD_FORM_COPY.noticeLink)}</a>`;
+    : `${fill(esc(LEAD_FORM_COPY.consent), { business })}${LEAD_NOTICE_ANCHOR}`;
   const call = record.phone
     ? ` ${fill(esc(LEAD_FORM_COPY.inertCall), { business, phone: `<a href="${telHref(record.phone)}">${esc(record.phone)}</a>` })}`
     : "";
