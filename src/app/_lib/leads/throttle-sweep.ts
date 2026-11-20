@@ -16,14 +16,12 @@ import { defaultThrottleDir } from "@/app/_lib/accounts/throttle";
  * lives at most 25 hours. The notice's `{days}` (P7b) is
  * LEAD_THROTTLE_CODE_RETENTION_DAYS, which must cover that.
  *
- *   JOIN POINT (OPEN): postgres. 0015 grants service_role only select and
- *   insert on magic_link_uses, and `Db.magicLinkUses` has no delete. The
- *   sweep needs (a) an additive migration granting delete on
- *   magic_link_uses to service_role (or a security-definer function that
- *   deletes only rows with expires_at at or before now), and (b)
- *   `Db.magicLinkUses.deleteExpired(now: string): Promise<number>`
- *   (integrations-engineer). Until both land, postgres reports `unavailable`,
- *   and the cron makes that a failure once LEAD_CAPTURE_LIVE is on. In
+ *   JOIN POINT (CLOSED by 0068): postgres. 0015 granted service_role only
+ *   select and insert on magic_link_uses; 0068 grants delete, and
+ *   `Db.magicLinkUses.deleteExpired(now: string): Promise<number>` is the one
+ *   app delete. Until 0068 is applied the delete is refused, the sweep is
+ *   `failed`, and the cron answers 500 (it reported `unavailable`, also a 500
+ *   once LEAD_CAPTURE_LIVE is on, before the method existed). In
  *   postgres the same table holds used magic links; a link past its own
  *   expiry is refused before its row is read, so deleting expired rows
  *   changes no sign-in answer.

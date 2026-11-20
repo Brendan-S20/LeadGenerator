@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { filesMagicLinkUseStore } from "@/app/_lib/accounts/magic-link-use";
 import { takeSlot } from "@/app/_lib/accounts/throttle";
+import { fakeDb } from "@/lib/providers/db/fake";
 import { LEAD_VISITOR_WINDOW_SECONDS } from "./handler";
 import {
   filesThrottleSweep,
@@ -61,5 +62,19 @@ describe("the throttle-row sweep and its pinned period", () => {
     expect(await runThrottleSweep(null, new Date())).toEqual({ status: "unavailable" });
     const broken = { deleteExpired: async () => { throw new TypeError("disk on fire at 203.0.113.9"); } };
     expect(await runThrottleSweep(broken, new Date())).toEqual({ status: "failed", error: "TypeError" });
+  });
+
+  it("postgres's join point (0068): magicLinkUses.deleteExpired drops rows at or past expiry and keeps live ones", async () => {
+    const db = fakeDb();
+    const now = "2026-11-20T04:30:00.000Z";
+    expect(await db.magicLinkUses.consume("a".repeat(64), "2026-11-20T04:00:00.000Z")).toBe(true);
+    expect(await db.magicLinkUses.consume("b".repeat(64), now)).toBe(true);
+    expect(await db.magicLinkUses.consume("c".repeat(64), "2026-11-20T05:00:00.000Z")).toBe(true);
+    const table = { deleteExpired: (at: Date) => db.magicLinkUses.deleteExpired(at.toISOString()) };
+    expect(await runThrottleSweep(table, new Date(now))).toEqual({ status: "swept", deleted: 2 });
+    // The live row stays: a repeat consume of it is still a second use.
+    expect(await db.magicLinkUses.consume("c".repeat(64), "2026-11-20T05:00:00.000Z")).toBe(false);
+    expect(await runThrottleSweep(table, new Date(now))).toEqual({ status: "swept", deleted: 0 });
+    await expect(db.magicLinkUses.deleteExpired("not a time")).rejects.toMatchObject({ kind: "invalid_request" });
   });
 });

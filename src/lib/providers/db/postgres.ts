@@ -2019,6 +2019,22 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           }
           return inserted.length === 1;
         }),
+
+      // 0068: the one delete 0015 left owed. Expired rows only, counted.
+      deleteExpired: (at) =>
+        run("magicLinkUses.deleteExpired", async () => {
+          const op = "magicLinkUses.deleteExpired";
+          if (!isInstantString(at)) throw new DbError("invalid_request", op, {}, "now is not a valid instant.");
+          const result = await exec(
+            op,
+            client.from(MAGIC_LINK_USES_TABLE).delete({ count: "exact" }).lte("expires_at", new Date(at).toISOString()),
+          );
+          const count = (result as { count?: unknown }).count;
+          if (typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+            throw new DbError("malformed_response", op, {}, "No count in the response.");
+          }
+          return count;
+        }),
     },
 
     // 0019, ADR-0014 condition 2, INV-10. The function deletes, behind its

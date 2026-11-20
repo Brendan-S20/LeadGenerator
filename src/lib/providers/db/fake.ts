@@ -1521,6 +1521,19 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         magicLinkUses.set(tokenHash, { expiresAt: new Date(expiresAt).toISOString(), usedAt: now().toISOString() });
         return true;
       },
+      deleteExpired: async (at) => {
+        const op = "magicLinkUses.deleteExpired";
+        if (!isInstantString(at)) throw new DbError("invalid_request", op, {}, "now is not a valid instant.");
+        const cutoff = new Date(at).getTime();
+        let deleted = 0;
+        for (const [hash, row] of magicLinkUses) {
+          if (new Date(row.expiresAt).getTime() <= cutoff) {
+            magicLinkUses.delete(hash);
+            deleted += 1;
+          }
+        }
+        return deleted;
+      },
     },
 
     stockPhotos: {
