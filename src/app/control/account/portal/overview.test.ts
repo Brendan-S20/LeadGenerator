@@ -282,3 +282,18 @@ describe("issue #251: the held line shows once on My site, and on Overview's car
     });
   }
 });
+
+describe("issue #255 item 2: a failed take-down never leaves the paused line under a live site", () => {
+  it("holds the paused line back while the site is still live, and only then", async () => {
+    const { pausedLineHeldBack } = await import("./overview");
+    for (const live of ["paid_live", "live_unreviewed", "live_past_due", "test_live", "test_live_unreviewed"] as const) {
+      expect(pausedLineHeldBack("paused", live)).toBe(true);
+    }
+    for (const down of ["offline", "private_preview", "awaiting_review", "public_preview"] as const) {
+      expect(pausedLineHeldBack("paused", down)).toBe(false);
+    }
+    // Other states keep their own lines, live or not.
+    expect(pausedLineHeldBack("active", "paid_live")).toBe(false);
+    expect(pausedLineHeldBack("past_due", "live_past_due")).toBe(false);
+  });
+});

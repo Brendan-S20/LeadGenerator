@@ -142,6 +142,17 @@ export function planStateLineFor(displayState: string, line: string | null): str
 }
 
 /**
+ * Issue #255 item 2 (compliance finding 3 on #252): the paused line says the
+ * public site is offline. While a pause's take-down has failed the site is
+ * still live, so the line would sit under "Paid site live" and contradict it.
+ * Until the retry lands, no state line is shown; the site card tells the truth.
+ */
+export function pausedLineHeldBack(displayState: string, ownerSite: OwnerSiteStatus): boolean {
+  if (displayState !== "paused") return false;
+  return ownerSite === "paid_live" || ownerSite === "live_unreviewed" || ownerSite === "live_past_due" || ownerSite === "test_live" || ownerSite === "test_live_unreviewed";
+}
+
+/**
  * Paid or previously paid: the only owners the export lines ("The site and
  * the writing are yours. Ask and we export them to you.") speak to, as before
  * the portal. An unpaid claimed owner is not offered them; widening that is

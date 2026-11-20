@@ -6,7 +6,7 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
 import { exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
-import { ownerTimeZoneOf } from "@/app/_lib/accounts/tenant-state";
+import { ownerTimeZoneOf, pauseOf, PAUSE_UNKNOWN } from "@/app/_lib/accounts/tenant-state";
 import { storeTenantFacts } from "@/app/_lib/photos/wiring";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import {
@@ -319,23 +319,82 @@ export async function outstandingNotice(ledger: LifecycleLedger, slug: string): 
   return noticeFactsOf(latest) === null ? null : latest;
 }
 
+/** The pieces the Stripe-side pause check reads beyond the publish record (issue #255 item 3). Absent, only the publish record is read. */
+export interface PauseOwedDeps {
+  readonly loadRecord: (slug: string) => Promise<SubscriptionRecord>;
+  /** Whether the provider says the plan is paused right now. */
+  readonly stripePaused: (slug: string, record: SubscriptionRecord) => Promise<boolean>;
+}
+
+const PAUSE_STATE_KEY = "pause_state_at:";
+
+function defaultPauseOwedDeps(): PauseOwedDeps {
+  return {
+    loadRecord: (slug) => loadSubscription(slug),
+    stripePaused: async (slug) => {
+      const read = await pauseOf(slug);
+      return read !== PAUSE_UNKNOWN && read !== null;
+    },
+  };
+}
+
+/** The provider's time of the newest pause-state update the webhook acted on (`pause_state_at:<ISO>`), or null. */
+function pauseStateAtOf(record: SubscriptionRecord): string | null {
+  let best: number | null = null;
+  for (const key of record.processedEventKeys) {
+    if (!key.startsWith(PAUSE_STATE_KEY)) continue;
+    const at = Date.parse(key.slice(PAUSE_STATE_KEY.length));
+    if (Number.isFinite(at) && (best === null || at > best)) best = at;
+  }
+  return best === null ? null : new Date(best).toISOString();
+}
+
 /**
  * Issue #251 (compliance condition 2): a pause made at the provider (the
  * Stripe Dashboard) takes the site down through the billing webhook, which
  * sends no email. That leaves the owner's pause notice owed. It cannot be an
  * `ops_audit` row (the webhook has no operator, and `operator_id` is required),
- * so it is read from what exists: the tenant is `paused`, its newest unpublish
- * row is `paused` by `billing`, and no pause notice has gone out since. The
- * operator's pause from the console then sends the approved notice through
- * the follow-up path, with the reason and resume choice the operator gives.
- * Returns when the site came down, or null.
+ * so it is read from what exists. The operator's pause from the console then
+ * sends the approved notice through the follow-up path, with the reason and
+ * resume choice the operator gives.
+ *
+ * Issue #255 item 3 (compliance lows on #252): two reads, newest signal first.
+ *  1. The tenant is `paused`, its newest unpublish row is `paused` by
+ *     `billing`, and no pause notice has gone out since.
+ *  2. With `deps`: the plan is active, the webhook acted on a pause-state
+ *     update (`pause_state_at`), the provider says it is paused, and no pause
+ *     notice has gone out since. This covers a pause whose take-down answered
+ *     `not_live` (nothing written) or `failed` (the site is still up).
+ * Returns the PROVIDER's time of the pause (the `pause_state_at` event) when
+ * it is known, which is what `{paused_on}` states; else when the site came
+ * down. A console pause's own notice is written after the provider event, so
+ * it always clears the owed state. Returns null when nothing is owed.
  */
-export async function billingPauseOwedAt(ledger: LifecycleLedger, slug: string, store: PublishStore = publishStore()): Promise<string | null> {
-  if ((await store.state(slug)).status !== "paused") return null;
-  const down = await store.latestEvent(slug, "unpublish");
-  if (!down || down.result !== "paused" || down.actor !== "billing") return null;
-  const since = await ledger.list({ actions: NOTICE_ACTIONS, target: slug, since: new Date(down.at) });
-  return since.some((r) => r.detail?.kind === "pause" && r.detail?.notice === "sent") ? null : down.at;
+export async function billingPauseOwedAt(
+  ledger: LifecycleLedger,
+  slug: string,
+  store: PublishStore = publishStore(),
+  deps?: PauseOwedDeps,
+): Promise<string | null> {
+  const record = deps ? await deps.loadRecord(slug) : null;
+  const eventAt = record ? pauseStateAtOf(record) : null;
+  const noticeSince = async (at: string) => {
+    const since = await ledger.list({ actions: NOTICE_ACTIONS, target: slug, since: new Date(at) });
+    return since.some((r) => r.detail?.kind === "pause" && r.detail?.notice === "sent");
+  };
+  if ((await store.state(slug)).status === "paused") {
+    const down = await store.latestEvent(slug, "unpublish");
+    if (down && down.result === "paused" && down.actor === "billing") {
+      // The provider's time, when it is no later than the take-down it caused.
+      const at = eventAt !== null && Date.parse(eventAt) <= Date.parse(down.at) ? eventAt : down.at;
+      return (await noticeSince(at)) ? null : at;
+    }
+  }
+  if (deps && record && eventAt !== null && record.state === "active") {
+    if (await noticeSince(eventAt)) return null;
+    if (await deps.stripePaused(slug, record)) return eventAt;
+  }
+  return null;
 }
 
 /** The notice code a Stripe-side pause's owed notice lists under. */
@@ -351,7 +410,7 @@ export interface LifecycleAttention {
 /** Every tenant with a lifecycle notice still owed (L5, L6), oldest first. Null when the ledger cannot be read. */
 export async function lifecycleNeedsAttention(
   ledger: LifecycleLedger | null = lifecycleLedger(),
-  deps: { readonly slugs?: () => Promise<readonly string[]>; readonly publish?: PublishStore } = {},
+  deps: { readonly slugs?: () => Promise<readonly string[]>; readonly publish?: PublishStore; readonly pauseOwed?: PauseOwedDeps } = {},
 ): Promise<LifecycleAttention[] | null> {
   if (ledger === null) return null;
   let rows: readonly LedgerRow[];
@@ -377,7 +436,7 @@ export async function lifecycleNeedsAttention(
     for (const slug of await (deps.slugs ?? (() => listSubscriptionSlugs()))()) {
       if (listed.has(slug)) continue;
       try {
-        const at = await billingPauseOwedAt(ledger, slug, store);
+        const at = await billingPauseOwedAt(ledger, slug, store, deps.pauseOwed ?? defaultPauseOwedDeps());
         if (at !== null) out.push({ slug, kind: "pause", notice: BILLING_PAUSE_OWED, at });
       } catch (err) {
         console.error(`[ops] stripe pause notice check failed for one tenant: ${thrownKind(err)}`);
@@ -698,7 +757,9 @@ export async function lifecyclePreflight(
   const timeZone = deps.timeZone ? await deps.timeZone(slug).catch(() => undefined) : undefined;
   // Issue #251: a Stripe-side pause's notice still owed. A read that fails reads as none: it never blocks an act.
   const billingPauseOwed =
-    fields.action === "pause" && outstanding === null ? await billingPauseOwedAt(ledger, slug, deps.publish ?? publishStore()).catch(() => null) : null;
+    fields.action === "pause" && outstanding === null
+      ? await billingPauseOwedAt(ledger, slug, deps.publish ?? publishStore(), { loadRecord: async () => record, stripePaused: async () => inspection.paused }).catch(() => null)
+      : null;
   return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, billingPauseOwed, inspection, ...(timeZone ? { timeZone } : {}) };
 }
 

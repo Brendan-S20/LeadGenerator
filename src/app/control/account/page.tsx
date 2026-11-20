@@ -102,7 +102,7 @@ import { galleryPhotoTables } from "@/app/_lib/owner-gallery/serve";
 import { GALLERY_CSS, OwnerGallerySection, galleryDraft, galleryMessage } from "./gallery";
 import { addPairAction, captionPairAction, movePairAction, removePairAction } from "./gallery-actions";
 import { tabFor, tabHref } from "./portal/tabs";
-import { exportOfferedFor, planStateLineFor, portalOverview } from "./portal/overview";
+import { exportOfferedFor, pausedLineHeldBack, planStateLineFor, portalOverview } from "./portal/overview";
 import { ownerSiteOf } from "./portal/site-standing";
 import { HelpSection, OverviewSection, PhotosSection, PortalShell, SiteCard, TabHeading } from "./portal/portal-view";
 import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "./portal/copy";
@@ -309,6 +309,8 @@ export default async function AccountPage({
   const tab = tabFor(q);
   const ownerSite = await ownerSiteOf(session.slug, subscription, publishView).catch(() => "private_preview" as const);
   const reviewNeeded = publishView.kind === "review" && publishView.confirmedAt === null;
+  // Issue #255 item 2: a paused plan whose site is still live (take-down failed) shows no paused line until the retry lands.
+  const shownStatusView: AccountStatusView = pausedLineHeldBack(model.displayState, ownerSite) ? { ...statusView, line: null } : statusView;
   // Paid or previously paid: the only owners the export lines speak to (Product GATE on PR #247; wider is Brendan's legal call).
   const paidEver = exportOfferedFor(subscription);
   const overview = portalOverview({
@@ -324,7 +326,7 @@ export default async function AccountPage({
     cancelScheduled: cancelScheduledLine !== null,
     cancelScheduledLine,
     // Paused, past due and canceled: the same line Plan & domain shows (paused joined with #251).
-    planStateLine: planStateLineFor(model.displayState, statusView.line),
+    planStateLine: planStateLineFor(model.displayState, shownStatusView.line),
     held: publishView.kind === "held" ? publishView.reason : null,
     paused: model.displayState === "paused",
     exportOffered: paidEver,
@@ -341,7 +343,7 @@ export default async function AccountPage({
       previewLink={previewLink}
       renewal={model.renewal}
       receiptRows={model.receiptRows}
-      statusView={statusView}
+      statusView={shownStatusView}
       cancelScheduledLine={cancelScheduledLine}
       query={q}
       cancelAction={cancelAction}

@@ -242,3 +242,57 @@ describe("condition 2: a pause made at Stripe is a notice owed to the owner", ()
     expect(items).toEqual([expect.objectContaining({ slug: SLUG, notice: "held_unpublish_failed" })]);
   });
 });
+
+describe("issue #255 item 3: Stripe Dashboard pauses the take-down did not record", () => {
+  const EVENT_AT = "2026-11-16T23:30:00.000Z"; // Nov 16 evening in Eastern, the day before the take-down below
+  const owedDeps = (paused: boolean) => ({ loadRecord: async () => record, stripePaused: async () => paused });
+  beforeEach(() => {
+    record = { ...record, processedEventKeys: [...record.processedEventKeys, `pause_state_at:${EVENT_AT}`] };
+  });
+
+  it("a pause on a site that was never live (take-down answered not_live, nothing written) is listed as owed, at the Stripe time", async () => {
+    expect(await billingPauseOwedAt(ledger, SLUG, store)).toBeNull(); // the publish record alone cannot see it
+    expect(await billingPauseOwedAt(ledger, SLUG, store, owedDeps(true))).toBe(EVENT_AT);
+    expect(await lifecycleNeedsAttention(ledger, { slugs: async () => [SLUG], publish: store, pauseOwed: owedDeps(true) })).toEqual([
+      { slug: SLUG, kind: "pause", notice: BILLING_PAUSE_OWED, at: EVENT_AT },
+    ]);
+  });
+
+  it("a pause whose take-down failed (the site is still live, no row) is listed as owed", async () => {
+    await store.setState(SLUG, { status: "live", publishedAt: "2026-11-02T12:00:00.000Z" });
+    expect(await billingPauseOwedAt(ledger, SLUG, store, owedDeps(true))).toBe(EVENT_AT);
+  });
+
+  it("the provider saying the plan is not paused (it resumed) owes nothing", async () => {
+    expect(await billingPauseOwedAt(ledger, SLUG, store, owedDeps(false))).toBeNull();
+  });
+
+  it("a pause notice sent after the Stripe event clears it, and a read that fails is skipped, never listed", async () => {
+    rows.push({ action: "subscription.pause", target: SLUG, at: T0.toISOString(), detail: { kind: "pause", notice: "sent" } } as LedgerRow);
+    expect(await billingPauseOwedAt(ledger, SLUG, store, owedDeps(true))).toBeNull();
+    const failing = { loadRecord: async () => record, stripePaused: async (): Promise<boolean> => Promise.reject(new Error("stripe away")) };
+    rows.length = 0;
+    expect(await lifecycleNeedsAttention(ledger, { slugs: async () => [SLUG], publish: store, pauseOwed: failing })).toEqual([]);
+  });
+
+  it("{paused_on} is the Stripe-side pause day, not the take-down day", async () => {
+    await billing.subscriptions.pause({ sessionId: record.activeSessionId!, resumesAt: null });
+    await store.setState(SLUG, { status: "live", publishedAt: "2026-11-02T12:00:00.000Z" });
+    expect(await unpublishTenant(SLUG, "paused", "billing", { store, now: () => T0 })).toBe("unpublished");
+    expect(await billingPauseOwedAt(ledger, SLUG, store, owedDeps(true))).toBe(EVENT_AT);
+    clock = new Date(T0.getTime() + 60_000);
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: unpublishing("not_live") }));
+    expect(location(res)).toContain("life=notice_sent");
+    const text = (sent[0] as Extract<EmailMessage, { template: "subscription_paused_by_operator" }>).data.text;
+    expect(text).toContain("plan on Monday, November 16,");
+    expect(text).not.toContain("Tuesday, November 17");
+  });
+
+  it("the console's pause also finishes a not_live Stripe pause, with the Stripe day", async () => {
+    await billing.subscriptions.pause({ sessionId: record.activeSessionId!, resumesAt: null });
+    clock = new Date(T0.getTime() + 60_000);
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: unpublishing("not_live") }));
+    expect(location(res)).toContain("life=notice_sent");
+    expect((sent[0] as Extract<EmailMessage, { template: "subscription_paused_by_operator" }>).data.text).toContain("plan on Monday, November 16,");
+  });
+});
