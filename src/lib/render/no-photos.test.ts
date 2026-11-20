@@ -69,6 +69,13 @@ const count = (html: string, needle: string) => html.split(needle).length - 1;
 const body = (html: string) => html.slice(html.indexOf("<body"));
 
 describe("no placeholder pile-up (docs/05 7)", () => {
+  it("ships no CSS comments in the page HTML (#273)", () => {
+    for (const theme of THEME_IDS) {
+      const html = site(theme, [{ kind: "hero", heading: "Roofing" }, gallery]);
+      expect(html, theme).not.toContain("/*");
+    }
+  });
+
   it("draws one plate at most in preview, never a row of empty frames, and every job as a text card", () => {
     for (const theme of THEME_IDS) {
       const html = site(theme, [{ kind: "hero", heading: "Roofing" }, gallery]);
