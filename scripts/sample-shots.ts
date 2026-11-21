@@ -9,7 +9,10 @@
  * For each `SAMPLE_FIXTURES` slug it takes the sample from `readySamples()`
  * (after `gateSample`, `gateServedBytes` and `sampleDocumentProblems`; a
  * refused sample makes no image), loads `/samples/<slug>` from the running
- * server, refuses unless the served bytes are exactly the built bytes, and
+ * server, refuses unless the served bytes are the built bytes plus the route's serve-time
+ * share-image tags (`servedMatchesBuilt`, issue #280; the route adds og:image
+ * after the build, so the built bytes are compared after the same transform,
+ * and `homeSha256` stays a hash of the built bytes), and
  * captures the first screen at 1280x800 and 390x844. Before writing, it
  * asserts the SG4(a) bar is the body's first element and lies inside the
  * frame. It encodes WebP at quality 74 (laptop 1280 and 640, phone 390 and
@@ -27,6 +30,7 @@ import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
 import { readySamples } from "../src/app/control/samples/_lib/build";
+import { servedMatchesBuilt } from "../src/app/control/samples/_lib/document";
 import { sampleRegistry } from "../src/app/control/samples/_lib/registry";
 import { factsDigest } from "../src/app/_lib/sites/inputs";
 import { SampleBusinessFacts } from "../src/lib/schemas/sample";
@@ -55,7 +59,7 @@ async function main(): Promise<void> {
       const home = sample.pages["/"];
       if (typeof home !== "string") throw new Error(`${slug}: no home page`);
       const served = await (await fetch(`${BASE}/samples/${slug}`)).text();
-      if (served !== home) throw new Error(`${slug}: the served page is not the built page; rebuild the server first`);
+      if (!servedMatchesBuilt(served, home, slug)) throw new Error(`${slug}: the served page is not the built page; rebuild the server first`);
 
       const dir = join(PUBLIC_ROOT, slug);
       mkdirSync(dir, { recursive: true });

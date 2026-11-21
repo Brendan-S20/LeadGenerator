@@ -107,6 +107,16 @@ export function withSampleShareImage(html: string, slug: string): string {
   return html.replace('<meta name="robots" content="noindex, nofollow">', `${tags}<meta name="robots" content="noindex, nofollow">`);
 }
 
+/**
+ * Issue #280: is `served` what the sample route sends for the built home
+ * page `built`? The route adds the share-image tags at serve time
+ * (`withSampleShareImage`), so the built bytes are compared after the same
+ * transform, never raw. Used by `scripts/sample-shots.ts` before it captures.
+ */
+export function servedMatchesBuilt(served: string, built: string, slug: string): boolean {
+  return served === withSampleShareImage(built, slug);
+}
+
 export function sampleDocument(html: string, opts: SampleDocumentOptions): string {
   let out = html;
 

@@ -463,6 +463,7 @@ Each line marked `Approved:` is approved verbatim, and becomes one constant that
 **C8: the manifest plus a CI test is accepted for drift, on conditions.**
 - **The first set comes here.** The first committed shot set, which lands with the gallery flip under MM1-F2, comes here with 390 and 1280 screenshots.
 - **The test runs in CI's check mode** and fails on a changed facts digest or page hash.
+- **Served equals built, like with like (#280).** Capture refuses unless the served page is the built page after the route's own serve-time transform (`withSampleShareImage`, the #267 og:image tags), via `servedMatchesBuilt`. `homeSha256` stays a hash of the built bytes. A test covers the check, so a new served-page change fails it instead of forcing a hand re-hash.
 - **Capture refuses** unless the sample passed `gateSample`, `gateServedBytes` and `sampleDocumentProblems`, and the bar is the first element and inside the frame.
 - **After the first set,** a regenerated shot that only refreshes the manifest does not come back here.
 - **These do come back here:** a change to which sample is the hero, the frame, the crop, the caption, the address bar, or the capture assertions.

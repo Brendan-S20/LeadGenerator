@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { SampleBusinessFacts } from "@/lib/schemas/sample";
+import { servedMatchesBuilt, withSampleShareImage } from "../samples/_lib/document";
 import { readySamples } from "../samples/_lib/build";
 import { sampleRegistry } from "../samples/_lib/registry";
 import { SAMPLE_SHOTS } from "./sample-shots";
@@ -43,5 +44,14 @@ describe("C8: the sample shots match the samples", () => {
       expect(shot.trade).toBe(sample?.trade);
       expect(shot.name).toBe(sample?.name);
     }
+  });
+
+  it.each(SAMPLE_SHOTS.map((s) => s.slug))("%s: issue #280, the capture's served-equals-built check accepts the route's bytes and nothing else", (slug) => {
+    const built = readySamples().find((s) => s.slug === slug)!.pages["/"] as string;
+    const served = withSampleShareImage(built, slug);
+    expect(served, "the route adds share tags the built bytes lack").not.toBe(built);
+    expect(servedMatchesBuilt(served, built, slug)).toBe(true);
+    expect(servedMatchesBuilt(built, built, slug)).toBe(false);
+    expect(servedMatchesBuilt(served.replace("<title>", "<title>x"), built, slug)).toBe(false);
   });
 });
