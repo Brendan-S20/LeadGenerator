@@ -1,3 +1,4 @@
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { join } from "node:path";
 import type { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import type { Finding } from "@/lib/pipeline/qa";
@@ -289,7 +290,11 @@ export async function readServedSite(slug: string, roots: StoreRoots = defaultRo
 export async function promoteServedSite(slug: string, args: PromoteInput, roots: StoreRoots = defaultRoots()): Promise<PromoteResult> {
   // SG1: a sample is never published or re-dressed.
   refuseSampleTenant(slug, "publish");
-  return BACKEND === "files" ? files.promoteServedSite(slug, args, roots) : postgres.promoteServedSite(storeDb(), slug, args);
+  const result = await (BACKEND === "files" ? files.promoteServedSite(slug, args, roots) : postgres.promoteServedSite(storeDb(), slug, args));
+  // Issue #283: a promote (a #257 photo swap, a withdrawal, a regenerate) changes what the
+  // public page says, so the edge's copy of it is deleted at once.
+  await purgeTenantCache(slug);
+  return result;
 }
 
 /** Records a promote that failed its gate. Never touches what is served, and never reads as the slug's generation failure. */

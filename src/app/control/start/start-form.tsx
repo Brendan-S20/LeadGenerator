@@ -11,10 +11,11 @@
  * no server code (ADR-0017: no client module reaches providers/db).
  */
 
-import { useActionState } from "react";
+import { useActionState, useEffect } from "react";
 import { ATTR_CAMPAIGN_FIELD, ATTR_SOURCE_FIELD, INTERNAL_FIELD } from "@/app/_lib/analytics/funnel";
 import { FunnelMark, isInternalBrowser, readAttribution } from "@/app/_components/site-analytics";
 import type { IntakeState } from "@/app/_lib/intake/submit";
+import { claimRequestNote } from "./claim-request";
 import { StartFormView, type StartFormViewProps } from "./start-form-view";
 
 const IDLE: IntakeState = { status: "idle" };
@@ -39,6 +40,15 @@ export function StartForm({
     return action(prev, form);
   };
   const [state, formAction] = useActionState(attributed, IDLE);
+  // Issue #41 / #274: a prospect site's "Claim it" link (`?site=<slug>`) prefills
+  // the note. The page is static and cannot read the query, so the browser does,
+  // after hydration, and only into an empty note. `claimRequestNote` accepts a
+  // plain slug and nothing else, and the value is set as text, never as markup.
+  useEffect(() => {
+    const note = claimRequestNote(new URLSearchParams(window.location.search).get("site") ?? undefined);
+    const field = document.querySelector<HTMLTextAreaElement>('textarea[name="notes"]');
+    if (note && field && field.value === "") field.value = note;
+  }, []);
   return (
     <>
       <FunnelMark event="start_view" />

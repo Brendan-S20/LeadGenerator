@@ -1353,7 +1353,10 @@ describe("each clause bites: planted sources fail", () => {
       .filter(ts.isImportDeclaration)
       .map((s) => (s.moduleSpecifier as ts.StringLiteral).text)
       .sort();
-    expect(specs).toEqual(["./ops/_components/ops-surface", "@/app/_lib/ops/return-path", "next/headers"]);
+    expect(specs).toEqual(["./_components/ops-sign-in-link", "./ops/_components/ops-surface"]);
+    // #274: the screen reads no request data; the link is a client island that imports only the return-path helper.
+    expect(read(screen)).not.toContain("next/headers");
+    expect(read(join(SRC, "app/control/_components/ops-sign-in-link.tsx"))).not.toMatch(/from "(?!react"|@\/app\/_lib\/ops\/return-path")/);
     expect(read(join(SRC, "app/control/ops/_components/ops-surface.ts"))).not.toMatch(/^import /m);
     expect(read(RETURN_PATH)).not.toMatch(/^import /m);
   });

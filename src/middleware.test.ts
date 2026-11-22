@@ -899,3 +899,30 @@ describe("matcher and /_vercel", () => {
     expect(re.test("/favicon.ico")).toBe(true);
   });
 });
+
+/**
+ * Issue #274: `/` and `/start` are static, so `?sent=1` is a middleware rewrite
+ * to a private variant folder and the folder itself is never a public URL.
+ */
+describe("static home and /start: the ?sent=1 variants", () => {
+  it("rewrites /?sent=1 and /start?sent=1 on the control host to their variants, and only those", async () => {
+    expect((await middleware(request("customerready.app", "/?sent=1"))).headers.get("x-middleware-rewrite")).toContain("/control/_v/home-sent");
+    expect((await middleware(request("customerready.app", "/start?sent=1"))).headers.get("x-middleware-rewrite")).toContain("/control/_v/start-sent");
+    for (const path of ["/", "/start", "/?sent=0", "/start?site=alpha-roofing", "/privacy?sent=1", "/start/x?sent=1"]) {
+      expect((await middleware(request("customerready.app", path))).headers.get("x-middleware-rewrite") ?? "").not.toContain("/_v/");
+    }
+  });
+
+  it("a browser asking for the variant folder directly is refused, on the control host", async () => {
+    for (const path of ["/_v/home-sent", "/_v/start-sent", "/_v"]) {
+      const res = await middleware(request("customerready.app", path));
+      expect(res.status).toBe(404);
+      expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    }
+  });
+
+  it("a tenant host's ?sent=1 is not rewritten to a control variant", async () => {
+    const res = await middleware(request("alpha-roofing.customerready.app", "/start?sent=1"));
+    expect(res.headers.get("x-middleware-rewrite") ?? "").not.toContain("/control");
+  });
+});

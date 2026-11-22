@@ -13,6 +13,7 @@ import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } fro
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { OUTREACH_NOTICE_COPY } from "@/app/_lib/publish/outreach-notice";
 import type { ProofFeed } from "@/lib/schemas/site";
+import { PUBLISHED_PAGE_CACHE_CONTROL } from "@/app/_lib/tenant-cache";
 import { GET } from "./route";
 
 /**
@@ -67,7 +68,7 @@ describe("/site on a published host", () => {
     expect(PUBLIC_SITES_INDEXABLE).toBe(false);
   });
 
-  it("serves the publish render: 200, no banner, no claim block, noindex in the header and the meta, no-store", async () => {
+  it("serves the publish render: 200, no banner, no claim block, noindex in the header and the meta, edge-cacheable and tagged by tenant (#283)", async () => {
     await seedBuilt();
     await publish();
     for (const path of ["/", "/roof-repair"]) {
@@ -78,8 +79,23 @@ describe("/site on a published host", () => {
       expect(html).not.toContain("/claim/");
       expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
       expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-      expect(res.headers.get("cache-control")).toContain("no-store");
+      expect(res.headers.get("cache-control")).toBe(PUBLISHED_PAGE_CACHE_CONTROL);
+      expect(res.headers.get("cache-control")).toContain("s-maxage");
+      expect(res.headers.get("vercel-cache-tag")).toBe(`tenant:${SLUG}`);
     }
+  });
+
+  it("a refusal, the page 404 and the retry page on a published host are never edge-cacheable (#283)", async () => {
+    await seedBuilt();
+    const never = await GET(request("/", { [INDEXABLE_HEADER]: "1" }), params([]));
+    expect(never.status).toBe(404);
+    expect(never.headers.get("cache-control")).toBe("no-store, private");
+    expect(never.headers.get("vercel-cache-tag")).toBeNull();
+    await publish();
+    const missing = await GET(request("/nope", { [INDEXABLE_HEADER]: "1" }), params(["nope"]));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store, private");
+    expect(missing.headers.get("vercel-cache-tag")).toBeNull();
   });
 
   it("an unknown page on a published site is the page 404", async () => {
@@ -107,6 +123,9 @@ describe("/site on a published host", () => {
     const html = await res.text();
     expect(html).toBe(before);
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    // #283: a token-gated preview stays no-store, private, with no cache tag.
+    expect(res.headers.get("cache-control")).toBe("no-store, private");
+    expect(res.headers.get("vercel-cache-tag")).toBeNull();
   });
 });
 

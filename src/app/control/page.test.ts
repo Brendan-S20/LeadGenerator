@@ -228,8 +228,13 @@ const LD_JSON_BLOCK = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g
 
 /** The home page's markup as served, JSON-LD blocks (issue #267) included. */
 async function homeMarkup(sent?: string): Promise<string> {
+  // Issue #274: `/` reads no query; `?sent=1` is the middleware's rewrite to the home-sent variant.
+  if (sent === "1") {
+    const { default: ControlHomeSent } = await import("./%5Fv/home-sent/page");
+    return renderToStaticMarkup(ControlHomeSent());
+  }
   const { default: ControlHome } = await import("./page");
-  return renderToStaticMarkup(await ControlHome({ searchParams: Promise.resolve(sent ? { sent } : {}) }));
+  return renderToStaticMarkup(ControlHome());
 }
 
 /** The page's sentences: JSON-LD is metadata for crawlers, not copy, so it is checked on its own below. */

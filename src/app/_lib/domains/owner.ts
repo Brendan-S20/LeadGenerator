@@ -2,6 +2,7 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { servesPlanState } from "@/app/_lib/publish/publish";
 import { PREVIEW_STATE, publishStore, type PublishState } from "@/app/_lib/publish/store";
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { ownerDomainInput } from "@/lib/domains/host";
 import { forgetCustomDomain, resolveCustomDomain } from "@/lib/domains/resolve";
 import { DbError, type TenantDomainRow, type TenantDomainsTable } from "@/lib/providers/db";
@@ -28,6 +29,19 @@ export interface DomainDeps {
   readonly publishState?: (slug: string) => Promise<PublishState>;
   /** The edge resolver, asked whether the domain serves this tenant now. Defaults to `resolveCustomDomain`. */
   readonly resolve?: (domain: string) => Promise<string | null>;
+  /**
+   * Deletes the tenant's edge-cached pages (issue #283). Defaults to
+   * `purgeTenantCache`, which never throws. A cache hit never reaches the site
+   * route's per-request domain check, so every write that can change which
+   * host serves the tenant (attach, a check that writes state, removal) drops
+   * the copies: a removed or unverified domain stops answering, and a
+   * subdomain page cached before the domain verified gives way to the 301.
+   */
+  readonly purge?: (slug: string) => Promise<unknown>;
+}
+
+async function purgeOf(slug: string, deps: DomainDeps): Promise<void> {
+  await (deps.purge ?? purgeTenantCache)(slug);
 }
 
 function tableOf(deps: DomainDeps): TenantDomainsTable | null {
@@ -133,6 +147,7 @@ export async function connectOwnerDomain(
     const state = await provider.attach(domain);
     await table.updateState(slug, domain, { status: state.status, records: state.records, ssl: state.ssl, at: now });
     await table.logEvent(slug, { domain, action: "attach", actor, result: state.status, at: now });
+    await purgeOf(slug, deps);
     return { ok: true };
   } catch (error) {
     // The row goes again so the owner can retry; nothing was attached, or the
@@ -171,6 +186,9 @@ export async function recheckTenantDomain(slug: string, actor: string, deps: Dom
     // A change of state is a change of mapping (ADR-0001): this isolate asks again.
     if (state.status !== row.status) forgetCustomDomain(row.domain);
     await table.logEvent(slug, { domain: row.domain, action: "check", actor, result: state.status, at: now });
+    // Every written verify state, changed or not: status, records and cert all
+    // decide whether this host serves, and a check is rate limited to 30 an hour.
+    await purgeOf(slug, deps);
     return { ok: true };
   } catch (error) {
     const kind = error instanceof DomainProviderError ? error.kind : "unavailable";
@@ -201,8 +219,10 @@ export async function removeTenantDomain(
   }
   await table.remove(slug, row.domain);
   // ADR-0001: drop this isolate's cached answer now. The site route checks
-  // the domain row on every published request, so other isolates refuse too.
+  // the domain row on every published request it renders, so other isolates
+  // refuse too; the tag purge deletes the edge copies that would skip the route.
   forgetCustomDomain(row.domain);
   await table.logEvent(slug, { domain: row.domain, action, actor, result: "removed", at: now });
+  await purgeOf(slug, deps);
   return { ok: true };
 }

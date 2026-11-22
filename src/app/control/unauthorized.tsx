@@ -1,5 +1,4 @@
-import { headers } from "next/headers";
-import { OPS_RETURN_HEADER, opsEnterHref } from "@/app/_lib/ops/return-path";
+import { OpsSignInLink } from "./_components/ops-sign-in-link";
 import { OPS_CSS } from "./ops/_components/ops-surface";
 
 /**
@@ -14,14 +13,14 @@ import { OPS_CSS } from "./ops/_components/ops-surface";
  * ops layout itself, and a segment's own boundary does not catch its layout.
  *
  * It holds one heading, one line and one link to `/ops/enter`, carrying the
- * page asked for as `?next=` (`opsEnterHref`, same-origin `/ops` paths only).
+ * page asked for as `?next=` (`opsEnterHref`, same-origin `/ops` paths only),
+ * added in the browser by `./_components/ops-sign-in-link` so this screen reads
+ * no request data (issue #274: it sits in every `/control` page's tree).
  * No ops data, no tenant names, no counts, and it imports nothing that reads
  * a store. noindex rides as a robots meta here and as `X-Robots-Tag` from the
  * middleware on every `/ops` response.
  */
-export default async function OpsSignInScreen() {
-  const requestHeaders = await headers();
-  const href = opsEnterHref(requestHeaders.get(OPS_RETURN_HEADER));
+export default function OpsSignInScreen() {
   return (
     <>
       <title>CustomerReady back house</title>
@@ -33,9 +32,7 @@ export default async function OpsSignInScreen() {
           <h1>Back house</h1>
         </div>
         <p className="ops-note">You are signed out. Sign in to open this page.</p>
-        <a className="np-btn np-btn-primary np-btn-block" href={href}>
-          Sign in
-        </a>
+        <OpsSignInLink />
       </main>
     </>
   );

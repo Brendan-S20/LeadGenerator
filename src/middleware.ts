@@ -24,8 +24,11 @@ import { OPS_HOME, OPS_RETURN_HEADER, safeOpsReturnPath } from "@/app/_lib/ops/r
  *
  * A published tenant (ADR-0034) is the one exception on its own subdomain:
  * `resolve_published_tenant` says it is live, published and paid, and it
- * serves with no token. The renderer then sets its headers; `no-store`
- * stays on, so an unpublish is never outlived by a cached copy.
+ * serves with no token. The renderer then sets its headers: a plain
+ * published page is edge-cacheable (`app/_lib/tenant-cache.ts`, issue #283),
+ * and that is safe because this middleware runs before the CDN and asks the
+ * SQL rule on every request, so an unpublished tenant never reaches the cached
+ * copy; the cache is also purged by tenant tag on every state change.
  *
  * The two exceptions are `/_fonts/<hash>.woff2` (INV-30 B3) and
  * `/_icon/v1/<theme>-<accent>-<initials>.svg` (the tenant favicon, BACKLOG
@@ -214,6 +217,26 @@ export function isControlPublicAsset(pathname: string): boolean {
   return segments.length >= 2 && PUBLIC_ASSET_DIRS.includes(segments[0] as string);
 }
 
+/**
+ * Issue #274: `/` and `/start` are static pages, so they read no query. The
+ * `?sent=1` confirmation each one redirects to is a separate page, reached only
+ * by this rewrite. `/_v/...` is that private folder (`app/control/%5Fv`): a
+ * browser asking for it directly is refused, so a variant is never a public URL.
+ */
+export const VARIANT_PATH_PREFIX = "/_v";
+
+/** The `?sent=1` confirmation variant's path for a control-host request, or null for any other request. */
+export function sentVariantPath(pathname: string, search: URLSearchParams): string | null {
+  if (search.get("sent") !== "1") return null;
+  if (pathname === "/") return `${VARIANT_PATH_PREFIX}/home-sent`;
+  if (pathname === "/start") return `${VARIANT_PATH_PREFIX}/start-sent`;
+  return null;
+}
+
+function isVariantPath(pathname: string): boolean {
+  return pathname === VARIANT_PATH_PREFIX || pathname.startsWith(`${VARIANT_PATH_PREFIX}/`);
+}
+
 export async function middleware(req: NextRequest): Promise<NextResponse> {
   const host = (req.headers.get("host") ?? "").split(":")[0]?.toLowerCase() ?? "";
   const url = req.nextUrl.clone();
@@ -295,6 +318,9 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
     if (isVercelDeploymentHost(host)) res.headers.set("X-Robots-Tag", "noindex, nofollow");
     return res;
   }
+  if (isVariantPath(url.pathname)) return refuse(false);
+  const variant = sentVariantPath(url.pathname, url.searchParams);
+  if (variant !== null) url.pathname = variant;
   const ops = isOpsPath(url.pathname);
   const samplePage = isSamplePagePath(url.pathname);
   const opsReturn = ops ? opsReturnFor(req, url) : null;
