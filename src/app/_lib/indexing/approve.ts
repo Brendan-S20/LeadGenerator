@@ -1,3 +1,4 @@
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { defaultPublishSource, gatePublishable, readPublishable } from "@/app/_lib/publish/pages";
 import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
@@ -68,6 +69,8 @@ export async function approveIndexing(slug: string, actor: string, deps: Indexin
     if (!qa.passed) return { ok: false, reason: "qa_blocked", rules: qa.rules };
     const paths = read.site.index.map((p) => p.path);
     await (deps.store ?? indexingStore()).approve(slug, { actor, paths, at: now });
+    // Issue #283: the cached page's robots header and meta change with the approval.
+    await purgeTenantCache(slug);
     return { ok: true, paths, at: now.toISOString() };
   } catch {
     return { ok: false, reason: "unavailable", rules: [] };
@@ -80,6 +83,7 @@ export async function revokeIndexing(slug: string, actor: string, reason: IndexR
   try {
     if ((await store.state(slug)).approvedAt === null) return "not_approved";
     await store.revoke(slug, { actor, reason, at: now });
+    await purgeTenantCache(slug);
     return "revoked";
   } catch {
     return "failed";

@@ -45,18 +45,28 @@ async function loadPage(backend: "files" | "postgres") {
 
 async function renderPage(backend: "files" | "postgres", query: { sent?: string; site?: string } = {}): Promise<string> {
   const StartPage = await loadPage(backend);
-  return renderToStaticMarkup(await StartPage({ searchParams: Promise.resolve(query) }));
+  // Issue #274: `/start` reads no query. `?sent=1` is the middleware's rewrite to the start-sent variant,
+  // and `?site=` is read by the browser (`StartForm`), so the server markup never carries the note.
+  if (query.sent === "1") {
+    process.env.DATA_BACKEND = backend;
+    const { default: StartSentPage } = await import("../%5Fv/start-sent/page");
+    return renderToStaticMarkup(StartSentPage());
+  }
+  return renderToStaticMarkup(StartPage());
 }
 
-describe("/start from a prospect site's Claim it link (issue #41)", () => {
-  it("?site=<slug> prefills the note so ops can match the request; anything else is ignored", async () => {
+describe("/start from a prospect site's Claim it link (issue #41, #274)", () => {
+  it("the static page never reads ?site=: the server markup carries no note and no query value", async () => {
     const html = await renderPage("files", { site: "alpha-roofing" });
-    expect(html).toContain("About the site CustomerReady made at https://alpha-roofing.customerready.app");
-    const bare = await renderPage("files");
-    expect(bare).not.toContain("About the site CustomerReady made at");
-    const bad = await renderPage("files", { site: "../etc" });
-    expect(bad).not.toContain("About the site CustomerReady made at");
-    expect(bad).not.toContain("../etc");
+    expect(html).not.toContain("About the site CustomerReady made at");
+    expect(html).not.toContain("alpha-roofing");
+  });
+
+  it("the note the browser prefills comes from a plain slug only", async () => {
+    const { claimRequestNote } = await import("./claim-request");
+    expect(claimRequestNote("alpha-roofing")).toBe("About the site CustomerReady made at https://alpha-roofing.customerready.app");
+    expect(claimRequestNote("../etc")).toBeNull();
+    expect(claimRequestNote(undefined)).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
@@ -233,6 +234,7 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     await store.setState(slug, { status: "publishing" });
     await store.setState(slug, { status: "live", publishedAt });
     await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
+    await purgeTenantCache(slug);
     return { ok: true, publishedAt, ref: site.ref };
   } catch (err) {
     // Issue #57: a publish that threw (never a refusal) reaches ops, at most once an hour.
@@ -262,6 +264,14 @@ export type OperatorUnpublishCause = (typeof OPERATOR_UNPUBLISH_CAUSES)[number];
  */
 export type UnpublishOutcome = "unpublished" | "recorded" | "not_live" | "failed";
 
+interface UnpublishDeps {
+  readonly store?: PublishStore;
+  readonly indexing?: IndexingTable;
+  /** Told how the index revoke went, for the caller's audit row. */
+  readonly onIndexRevoke?: (outcome: IndexRevokeOutcome) => void;
+  readonly now?: () => Date;
+}
+
 const isOperatorCause = (cause: UnpublishCause): cause is OperatorUnpublishCause => (OPERATOR_UNPUBLISH_CAUSES as readonly string[]).includes(cause);
 
 /** The `index_approval_events.reason` an unpublish writes: billing causes share one code. */
@@ -285,13 +295,19 @@ export async function unpublishTenant(
   slug: string,
   cause: UnpublishCause,
   actor: string,
-  deps: {
-    readonly store?: PublishStore;
-    readonly indexing?: IndexingTable;
-    /** Told how the index revoke went, for the caller's audit row. */
-    readonly onIndexRevoke?: (outcome: IndexRevokeOutcome) => void;
-    readonly now?: () => Date;
-  } = {},
+  deps: UnpublishDeps = {},
+): Promise<UnpublishOutcome> {
+  const outcome = await unpublishTenantWrite(slug, cause, actor, deps);
+  // Issue #283: whatever happened, no cached copy of this tenant outlives it.
+  if (outcome !== "failed") await purgeTenantCache(slug);
+  return outcome;
+}
+
+async function unpublishTenantWrite(
+  slug: string,
+  cause: UnpublishCause,
+  actor: string,
+  deps: UnpublishDeps = {},
 ): Promise<UnpublishOutcome> {
   if (isSampleSlug(slug)) return "not_live";
   const store = deps.store ?? publishStore();

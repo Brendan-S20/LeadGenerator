@@ -1,3 +1,4 @@
+import { tenantCacheHeaders } from "@/app/_lib/tenant-cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { withClaimToken } from "@/app/_lib/accounts/claim-access";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -205,8 +206,11 @@ async function onActivePlan(slug: string): Promise<boolean> {
  * served version is the one the last publish put live. A regenerate or photo
  * promote after publish changes the version; the public host then answers
  * the retry page until the owner reviews and it publishes again, so nothing
- * the publish gate did not pass is ever public. Never cached (`no-store`), so
- * an unpublish or a withdrawal is never outlived.
+ * the publish gate did not pass is ever public. The plain 200 page is
+ * edge-cacheable for a short time (issue #283, `app/_lib/tenant-cache.ts`):
+ * the middleware's published check runs before the CDN on every request, and
+ * an unpublish, take-down, photo swap or approval change purges the tenant's
+ * tag. Every refusal, error, form, shop and crawl response stays `no-store`.
  */
 async function servePublished(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
   // Second lock: the tenant's own status, beside the middleware's SQL rule.
@@ -285,7 +289,12 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
   const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
-  return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  const res = htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
+  // Issue #283: a published page with no live form is edge-cacheable (see
+  // `_lib/tenant-cache.ts`). A page whose policy is anything but the plain
+  // `no-store, private` (the quote form or shop live) keeps its own header.
+  if (served.cacheControl === "no-store, private") for (const [name, value] of Object.entries(tenantCacheHeaders(slug))) res.headers.set(name, value);
+  return res;
 }
 
 /** Issue #176 and #178: the Shop menu link and featured products, then the Custom orders link, per response. */

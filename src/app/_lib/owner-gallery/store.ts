@@ -1,3 +1,4 @@
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { realOwnerConditionsMet } from "@/app/_lib/photos/copy";
@@ -204,7 +205,10 @@ export async function moveOwnerPair(
 
 /** Takes a pair off. Allowed on any plan: taking something off a site is always allowed. */
 export async function removeOwnerPair(slug: string, id: string, store: OwnerGalleryTable = ownerGalleryStore()): Promise<GalleryResult> {
-  return (await store.remove(slug, id)) ? { ok: true } : { ok: false, reason: "not_found" };
+  if (!(await store.remove(slug, id))) return { ok: false, reason: "not_found" };
+  // Issue #283: taking a pair off a published site is never outlived by the edge's copy.
+  await purgeTenantCache(slug);
+  return { ok: true };
 }
 
 // ------------------------------------------------------------- the /account view

@@ -1,7 +1,13 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { canonicalUrl, homeJsonLd, jsonLdString, plansJsonLd } from "@/app/_lib/page-meta";
-import { Landing } from "./_components/landing";
-import { landingStateFromEnv } from "./_components/landing-conditions";
+import { canonicalUrl } from "@/app/_lib/page-meta";
+import { HomeBody } from "./_components/home-body";
+
+/**
+ * Issue #274: static, and `error` so it stays so: a request-data read anywhere in this page's tree
+ * (`headers()`, `cookies()`, `searchParams`) fails the build instead of quietly making `/` uncacheable again.
+ * `?sent=1` is the middleware's rewrite; `?site=` is read by the browser.
+ */
+export const dynamic = "error";
 
 /**
  * The control host root, `/`. `src/middleware.ts` rewrites `/` on
@@ -13,8 +19,9 @@ import { landingStateFromEnv } from "./_components/landing-conditions";
  * (`landingStateFromEnv`) and hands them over, so every coupling in the ruling
  * is decided in one place. `page.test.ts` pins every rendered sentence.
  *
- * `?sent=1` renders the confirmation in place of the form; see
- * `src/app/api/interest/route.ts`, the narrow route that sets it.
+ * Static (issue #274): this page reads no request data, so it is prerendered
+ * and edge cached. `?sent=1` (see `src/app/api/interest/route.ts`) is rewritten
+ * by the middleware to `./%5Fv/home-sent`, the confirmation variant.
  */
 /**
  * Issue #60: the home page's canonical URL and `og:url`. Only this page sets
@@ -35,18 +42,6 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
   };
 }
 
-export default async function ControlHome({
-  searchParams,
-}: {
-  searchParams: Promise<{ sent?: string }>;
-}) {
-  const { sent } = await searchParams;
-  return (
-    <>
-      {[...homeJsonLd(), ...plansJsonLd()].map((block, i) => (
-        <script key={i} type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdString(block) }} />
-      ))}
-      <Landing state={landingStateFromEnv({ sent: sent === "1" })} />
-    </>
-  );
+export default function ControlHome() {
+  return <HomeBody sent={false} />;
 }

@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+/** Issue #274 item 2: `/marketing/**` images, 30 days plus a day of stale-while-revalidate. */
+export const MARKETING_ASSET_CACHE_CONTROL = "public, max-age=2592000, stale-while-revalidate=86400";
+
 const config: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
@@ -16,13 +19,34 @@ const config: NextConfig = {
     "/_fonts/[file]": ["./src/lib/design/fonts/**/*.woff2", "./src/lib/design/fonts/**/OFL.txt"],
     "/%5Ffonts/[file]": ["./src/lib/design/fonts/**/*.woff2", "./src/lib/design/fonts/**/OFL.txt"],
   },
-  // No `headers()` here. The operator console's noindex and no-store (ADR-0008
-  // decision 4 parity, compliance F4, 2026-09-22) are set in `src/middleware.ts`
-  // on the control host's `/ops` paths. A rule here matches the browser path
-  // before the middleware rewrites it into `/control`, and on every host, so
-  // the `/control/ops` rule that used to sit here matched nothing (security
-  // review 2026-09-28, L2), and an `/ops` rule would also have hit tenant
-  // hosts. Every ops route handler sets both headers itself as well.
+  // The operator console's noindex and no-store (ADR-0008 decision 4 parity,
+  // compliance F4, 2026-09-22) are set in `src/middleware.ts` on the control
+  // host's `/ops` paths, NOT here. A rule here matches the browser path before
+  // the middleware rewrites it into `/control`, and on every host, so the
+  // `/control/ops` rule that used to sit here matched nothing (security review
+  // 2026-09-28, L2), and an `/ops` rule would also have hit tenant hosts. Every
+  // ops route handler sets both headers itself as well.
+  //
+  // The one rule below is safe for exactly the reasons those were not: the
+  // `/marketing/**` product images are real `public/` files the middleware
+  // passes through unrewritten (`isControlPublicAsset`), and the rule is limited
+  // to image extensions and to the control host (the product domain, a
+  // `*.vercel.app` deployment, localhost), so a tenant host's refusal for the
+  // same path never inherits a long cache (issue #274, item 2).
+  //
+  // 30 days, not `immutable` and not a year: these URLs are not fingerprinted
+  // (the sample shots are regenerated in place), so a replaced image has to
+  // reach a returning visitor within a bounded time. Fingerprinting them is the
+  // way to `immutable`.
+  async headers() {
+    return [
+      {
+        source: "/marketing/:path*\\.(webp|png|jpg|jpeg|avif|svg|gif)",
+        has: [{ type: "host", value: "(?<host>customerready\\.app|localhost|.*\\.vercel\\.app)" }],
+        headers: [{ key: "Cache-Control", value: MARKETING_ASSET_CACHE_CONTROL }],
+      },
+    ];
+  },
 };
 
 export default config;
