@@ -1,4 +1,4 @@
-import { invalidateByTag } from "@vercel/functions";
+import { dangerouslyDeleteByTag } from "@vercel/functions";
 
 /**
  * Issue #283: the edge cache for a PUBLISHED tenant's page.
@@ -12,9 +12,10 @@ import { invalidateByTag } from "@vercel/functions";
  * every request and asks `resolve_published_tenant` each time (a yes is never
  * cached there, `lib/domains/published.ts`). A tenant that stopped being
  * published never reaches the rewrite, so it gets the gate's `no-store` 404
- * whatever the CDN holds. The tag purge below is the second lock: it drops the
- * stored copy on a publish, unpublish, take-down, photo swap or gallery
- * removal, so a republish never replays an older page.
+ * whatever the CDN holds. The tag purge below is the second lock: it deletes
+ * the stored copy on a publish, unpublish, take-down, photo swap, gallery
+ * removal, index revoke, or custom-domain removal or verify-state change, so a
+ * republish never replays an older page.
  *
  * Everything else stays `no-store, private`: token-gated previews, unpublished
  * tenants, refusals, errors, shop, cart, forms, sitemap and robots.
@@ -48,14 +49,24 @@ const PURGE_DEADLINE_MS = 2_000;
 type Purge = (tag: string) => Promise<void>;
 
 /**
- * Drops every cached page of a tenant, now. Never throws and never blocks a
+ * The default purge DELETES the tagged copies at once. `invalidateByTag` would
+ * only mark them stale, and the next visitor would still be served the old page
+ * while a background refetch runs; after an unpublish, a photo swap, a gallery
+ * removal, an index revoke or a domain change that is the wrong page. With the
+ * default `revalidationDeadlineSeconds` of 0, `dangerouslyDeleteByTag` removes
+ * the copy immediately, so the next request is rendered fresh.
+ */
+export const deleteTenantTag: Purge = (tag) => dangerouslyDeleteByTag(tag);
+
+/**
+ * Deletes every cached page of a tenant, now (not a stale mark). Never throws and never blocks a
  * publish, unpublish or promote for longer than the deadline: a failed purge is
  * logged and the page ages out within `s-maxage` plus the stale window, and the
  * middleware's published check already keeps an unpublished tenant off the
  * cached copy. Off Vercel (local, tests) there is no CDN and this is a no-op.
  */
-export async function purgeTenantCache(slug: string, purge: Purge = invalidateByTag): Promise<boolean> {
-  if (!process.env.VERCEL_ENV && purge === invalidateByTag) return false;
+export async function purgeTenantCache(slug: string, purge: Purge = deleteTenantTag): Promise<boolean> {
+  if (!process.env.VERCEL_ENV && purge === deleteTenantTag) return false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     await Promise.race([

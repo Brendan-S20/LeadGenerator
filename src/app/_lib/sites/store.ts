@@ -292,7 +292,7 @@ export async function promoteServedSite(slug: string, args: PromoteInput, roots:
   refuseSampleTenant(slug, "publish");
   const result = await (BACKEND === "files" ? files.promoteServedSite(slug, args, roots) : postgres.promoteServedSite(storeDb(), slug, args));
   // Issue #283: a promote (a #257 photo swap, a withdrawal, a regenerate) changes what the
-  // public page says, so the edge's copy of it is dropped at once.
+  // public page says, so the edge's copy of it is deleted at once.
   await purgeTenantCache(slug);
   return result;
 }

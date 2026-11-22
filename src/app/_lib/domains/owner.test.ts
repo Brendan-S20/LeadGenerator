@@ -27,6 +27,7 @@ let db: ReturnType<typeof fakeDb>;
 let provider: ReturnType<typeof fakeDomainProvider>;
 let publish: PublishState;
 let served: Record<string, string>;
+let purged: string[];
 const deps = (): DomainDeps => ({
   table: db.tenantDomains,
   provider,
@@ -34,6 +35,9 @@ const deps = (): DomainDeps => ({
   env,
   publishState: async () => publish,
   resolve: async (d) => served[d] ?? null,
+  purge: async (slug) => {
+    purged.push(slug);
+  },
 });
 
 beforeEach(async () => {
@@ -41,6 +45,7 @@ beforeEach(async () => {
   provider = fakeDomainProvider();
   publish = PUBLISHED;
   served = {};
+  purged = [];
   await ensureTenant("alpha-roofing", db);
   await ensureTenant("bravo-roofing", db);
 });
@@ -219,5 +224,44 @@ describe("owner domains", () => {
     expect(await removeTenantDomain("bravo-roofing", "acct", "remove", deps())).toEqual({ ok: false, reason: "none" });
     expect(await db.tenantDomains.remove("bravo-roofing", "alpha.com")).toBe(false);
     expect(await db.tenantDomains.getForTenant("alpha-roofing")).not.toBeNull();
+  });
+});
+
+describe("owner domains delete the tenant's edge copies (#283)", () => {
+  it("removal purges the tenant's cached pages, so a removed domain stops answering from the CDN", async () => {
+    await connectOwnerDomain("alpha-roofing", "acct", live, "alpha.com", deps());
+    purged = [];
+    expect(await removeTenantDomain("alpha-roofing", "acct", "remove", deps())).toEqual({ ok: true });
+    expect(purged).toEqual(["alpha-roofing"]);
+  });
+
+  it("an operator removal purges too", async () => {
+    await connectOwnerDomain("alpha-roofing", "acct", live, "alpha.com", deps());
+    purged = [];
+    expect(await removeTenantDomain("alpha-roofing", "operator:op1", "operator_remove", deps())).toEqual({ ok: true });
+    expect(purged).toEqual(["alpha-roofing"]);
+  });
+
+  it("a removal Vercel refuses keeps the row and does not purge", async () => {
+    await connectOwnerDomain("alpha-roofing", "acct", live, "alpha.com", deps());
+    purged = [];
+    const refusing: DomainProvider = { ...provider, remove: async () => Promise.reject(new DomainProviderError("unavailable", "domains.remove", "down")) };
+    expect(await removeTenantDomain("alpha-roofing", "acct", "remove", { ...deps(), provider: refusing })).toEqual({ ok: false, reason: "provider" });
+    expect(purged).toEqual([]);
+  });
+
+  it("an attach and every check that writes a verify state purge, so a subdomain page cached before verify gives way", async () => {
+    expect(await connectOwnerDomain("alpha-roofing", "acct", live, "alpha.com", deps())).toEqual({ ok: true });
+    expect(purged).toEqual(["alpha-roofing"]);
+    purged = [];
+    provider.setStatus("alpha.com", "verified");
+    expect(await checkOwnerDomain("alpha-roofing", "acct", live, deps())).toEqual({ ok: true });
+    expect(purged).toEqual(["alpha-roofing"]);
+  });
+
+  it("a refused check writes nothing and does not purge", async () => {
+    purged = [];
+    expect(await checkOwnerDomain("alpha-roofing", "acct", live, deps())).toEqual({ ok: false, reason: "none" });
+    expect(purged).toEqual([]);
   });
 });

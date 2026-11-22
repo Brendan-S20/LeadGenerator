@@ -209,8 +209,8 @@ async function onActivePlan(slug: string): Promise<boolean> {
  * the publish gate did not pass is ever public. The plain 200 page is
  * edge-cacheable for a short time (issue #283, `app/_lib/tenant-cache.ts`):
  * the middleware's published check runs before the CDN on every request, and
- * an unpublish, take-down, photo swap or approval change purges the tenant's
- * tag. Every refusal, error, form, shop and crawl response stays `no-store`.
+ * an unpublish, take-down, photo swap, approval change or custom-domain
+ * attach, check or removal deletes the tenant's tagged copies. Every refusal, error, form, shop and crawl response stays `no-store`.
  */
 async function servePublished(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
   // Second lock: the tenant's own status, beside the middleware's SQL rule.
