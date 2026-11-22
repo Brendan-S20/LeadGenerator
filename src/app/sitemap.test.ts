@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SAMPLES_GALLERY_APPROVED } from "./control/_components/launch-flags";
+import { legalEffectiveDate, readLegal } from "./control/_components/legal";
+import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } from "./control/_components/launch-flags";
 import { sitemapPaths } from "./_lib/crawl";
 import sitemap from "./sitemap";
 
@@ -47,5 +48,20 @@ describe("sitemap.xml on the control host", () => {
       }
     }
     for (const e of sitemap()) expect(new URL(e.url).host).toBe("customerready.app");
+  });
+
+  it("issue #274: privacy and terms carry the date their pages show; the rest carry none", () => {
+    const byPath = Object.fromEntries(sitemap().map((e) => [new URL(e.url).pathname, e.lastModified]));
+    const dateOf = (name: "privacy" | "terms") => legalEffectiveDate(readLegal(name));
+    if (PRIVACY_PAGE_APPROVED) expect(byPath["/privacy"]).toBe(dateOf("privacy"));
+    if (TERMS_PAGE_APPROVED) expect(byPath["/terms"]).toBe(dateOf("terms"));
+    expect(byPath["/"]).toBeUndefined();
+  });
+
+  it("issue #274: legalEffectiveDate reads the document's own line", () => {
+    expect(legalEffectiveDate("# Terms\n\n**Effective date: November 18, 2026**\n")).toBe("2026-11-18");
+    expect(legalEffectiveDate("**Effective date: March 3, 2027**")).toBe("2027-03-03");
+    expect(legalEffectiveDate("no date here")).toBeNull();
+    expect(legalEffectiveDate("**Effective date: Smarch 3, 2027**")).toBeNull();
   });
 });

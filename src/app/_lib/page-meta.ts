@@ -62,7 +62,7 @@ export function jsonLdString(data: unknown): string {
 /** Issue #267: `Organization` and `WebSite` for `/`. */
 export function homeJsonLd(): Record<string, unknown>[] {
   return [
-    { "@context": "https://schema.org", "@type": "Organization", "@id": `${MARKETING_ORIGIN}/#organization`, name: "CustomerReady", url: canonicalUrl("/") },
+    { "@context": "https://schema.org", "@type": "Organization", "@id": `${MARKETING_ORIGIN}/#organization`, name: "CustomerReady", url: canonicalUrl("/"), logo: `${MARKETING_ORIGIN}/brand/customerready-logo.png` },
     {
       "@context": "https://schema.org",
       "@type": "WebSite",
@@ -74,16 +74,23 @@ export function homeJsonLd(): Record<string, unknown>[] {
   ];
 }
 
+/** The `id` of a plan's card in the pricing band, so a plan's offer can link to it (#274). */
+export function planAnchor(tierId: string): string {
+  return `plan-${tierId}`;
+}
+
 /** Issue #267: one `Product` with an `Offer` per plan, prices read from `TIERS`, never typed here. */
 export function plansJsonLd(): Record<string, unknown>[] {
   return TIERS.filter((t) => t.available).map((t) => ({
     "@context": "https://schema.org",
     "@type": "Product",
     name: `CustomerReady ${t.name}`,
+    description: `The ${t.name} plan: a website for your local business, ${t.priceUsd} dollars a month, month to month, with no setup fee.`,
+    image: `${MARKETING_ORIGIN}/brand/customerready-logo.png`,
     brand: { "@id": `${MARKETING_ORIGIN}/#organization` },
     offers: {
       "@type": "Offer",
-      url: canonicalUrl("/"),
+      url: canonicalUrl(`/#${planAnchor(t.id)}`),
       priceCurrency: "USD",
       price: t.priceUsd.toFixed(2),
       priceSpecification: { "@type": "UnitPriceSpecification", price: t.priceUsd.toFixed(2), priceCurrency: "USD", unitCode: "MON" },
