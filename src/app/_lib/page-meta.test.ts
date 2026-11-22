@@ -99,6 +99,17 @@ describe("public page metadata (issue #60)", () => {
     const plans = plansJsonLd();
     expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
     expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation", "CustomerReady Growth", "CustomerReady Command"]);
+    // #274: each Product is complete and links to its own plan card; Organization has a logo.
+    expect(org).toMatchObject({ logo: "https://customerready.app/brand/customerready-logo.png" });
+    for (const p of plans) {
+      expect(typeof p.description).toBe("string");
+      expect(p.image).toMatch(/^https:\/\/customerready\.app\/brand\/.+\.png$/);
+    }
+    expect(plans.map((p) => (p.offers as { url: string }).url)).toEqual([
+      "https://customerready.app/#plan-foundation",
+      "https://customerready.app/#plan-growth",
+      "https://customerready.app/#plan-command",
+    ]);
     expect(JSON.parse(jsonLdString({ a: "</script>" })).a).toBe("</script>");
     expect(jsonLdString({ a: "</script>" })).not.toContain("<");
   });

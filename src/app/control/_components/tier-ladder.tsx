@@ -18,6 +18,7 @@ import {
 } from "@/app/_lib/billing/copy";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { LADDER_FOOTER } from "@/app/_lib/accounts/copy";
+import { planAnchor } from "@/app/_lib/page-meta";
 import type { PackId } from "@/lib/industry/packs";
 import { planExtrasOf, SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE, type PlanExtras } from "@/app/_lib/billing/plan-extras";
 
@@ -130,7 +131,7 @@ export function TierLadder({
           const testOnly = !tier.available && onAction !== undefined && !anchorTo && tierSellable(tier.id, sale);
           const classes = ["tier", recommended ? "tier-highlight" : "", tier.available || testOnly ? "tier-open" : "tier-soon"].filter(Boolean).join(" ");
           return (
-            <li key={tier.id} className={classes} data-tier={tier.id}>
+            <li key={tier.id} className={classes} data-tier={tier.id} id={planAnchor(tier.id)}>
               {recommended ? (
                 <p className="np-badge badge">{GROWTH_RECOMMENDATION_LABEL}</p>
               ) : anyRecommended ? (

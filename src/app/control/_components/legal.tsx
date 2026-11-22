@@ -48,6 +48,18 @@ export function readLegal(name: LegalName): string {
   return readFileSync(join(process.cwd(), "docs", "legal", `${name}.md`), "utf8");
 }
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+/** The document's "Effective date: November 19, 2026" line as `2026-11-19`, or null when absent or unreadable (#274). */
+export function legalEffectiveDate(md: string): string | null {
+  const m = /^\*\*Effective date:\s*([A-Za-z]+) (\d{1,2}), (\d{4})\*\*\s*$/m.exec(md);
+  if (!m) return null;
+  const month = MONTHS.indexOf(m[1]!) + 1;
+  const day = Number(m[2]);
+  if (month === 0 || day < 1 || day > 31) return null;
+  return `${m[3]}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
 /** Where the drafts name the contact inbox. Filled only by `resolveLegal`, only while the inbox is live. */
 export const INBOX_TOKEN = "{{CONTACT_INBOX}}";
 
