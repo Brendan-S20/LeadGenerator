@@ -688,7 +688,7 @@ The text is approved. It publishes only under the switch-on conditions, and the 
 - **"Who gets it":**
   - Approved: "Who gets it"
   - **P9.** Approved: "CustomerReady emails your request to {business}, and they can see it in their CustomerReady account." It rests on the owner's request list (ll2 condition 5).
-  - **P10.** Approved: "These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site." (Resend flip, PR forge/resend-flip; approval of these exact words by Brendan is a merge gate, recorded here on merge). Replaces, from the flip deploy on: "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site." It changes in the commit that changes any of those processors (PV4's rule).
+  - **P10.** Approved: "These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site." (Resend flip, PR #291; Brendan approved the flip, these words included, on 2026-11-23). Replaces, from the flip deploy on: "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site." It changes in the commit that changes any of those processors (PV4's rule).
   - **P11.** Approved: "CustomerReady never sells your request or shares it with another business. CustomerReady will hand it over if the law requires it."
 - **"How long it is kept":**
   - Approved: "How long it is kept"
@@ -2945,6 +2945,8 @@ qualifies.
 - **RS7, SMTP kept for rollback.** The `NORTHLIGHT_SMTP_*` values stay in place for at least one release after the flip. Rollback is the switch set to `smtp`, on the same deploy that reverts any flip-only copy. Read at 7eba3b90: a selected but unusable Resend config yields no sender at all, never SMTP and never the dev outbox. That also stops the B3 `ops_alert`, so the dashboard's needs-attention list (O5) is the backstop, and the ops service health row is read right after the flip.
 
 **Owed before the flip, none of it done as of this amendment:** #204 merged; the Resend dashboard card (DNS confirmed, `customerready.app` verified, tracking off, the RS2 key, the `rsend` row explained); Brendan's RS4 journal statement; the Production values of `NORTHLIGHT_SMTP_FROM` and `NORTHLIGHT_REPLY_TO` confirmed or re-entered as hello@ and support@, since a stored value that differs leaves no sender; inbox placement at an outside Gmail and an outside Outlook address with SPF, DKIM and DMARC passing; the flip items below, approved by Brendan (label needs-brendan, it is legal text); then the Vercel key and switch card, last.
+
+**Recorded 2026-11-23 (flip, PR #291):** Brendan's RS4 statement, in his words: "we're not sending out cold emails." He approved the flip items F1 to F3 the same day ("Switch goes live"). The RS2 key (send-only, `customerready.app`) is in Vercel `RESEND_API_KEY`; the unused earlier key was deleted; tracking is not configured on the domain. Production `NORTHLIGHT_SMTP_FROM` and `NORTHLIGHT_REPLY_TO` were re-entered as hello@customerready.app and support@customerready.app, and `TRANSACTIONAL_EMAIL_PROVIDER=resend` set in Production, before this merge. Inbox placement at outside Gmail and Outlook is checked after the deploy.
 
 **Review 2026-11-13 of the flip-deploy drafts** (`docs/runbooks/resend-flip-deploy.md`, `docs/12-go-live.md` step 3b-R, `src/app/_lib/leads/resend-flip-drafts.test.ts`): **PASS WITH CONDITIONS.**
 
