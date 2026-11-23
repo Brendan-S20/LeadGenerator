@@ -6,7 +6,8 @@
  * `script-src 'none'` (`src/app/site/csp.ts`).
  *
  * Names are fixed so the funnel reads the same over time. Pageviews on `/` and
- * `/start` come from the `<Analytics />` script itself.
+ * `/start` come from the `<Analytics />` script itself. `preview_sent` is server
+ * only: the operator emails an owner their preview link (not a buyer step).
  *
  * Pure module: shared by the client marker and the server actions, so it
  * imports nothing from either side.
@@ -18,6 +19,7 @@ export const FUNNEL_EVENTS = [
   "fact_confirmed",
   "checkout_started",
   "checkout_completed",
+  "preview_sent",
 ] as const;
 
 export type FunnelEvent = (typeof FUNNEL_EVENTS)[number];

@@ -42,14 +42,18 @@ export async function submitStartAction(_prev: IntakeState, form: FormData): Pro
       return out;
     },
   };
+  // The browser's own internal-traffic mark (INTERNAL_FIELD). A POST body is untrusted,
+  // but the only thing it can do is hide the sender's own request from the counts.
+  const isTest = form.get(INTERNAL_FIELD) === "1";
   const result = await submitIntake(form, {
     store,
+    isTest,
     throttle: (rules) => takeSlots(rules),
     client: clientKey(await headers()),
     notify: (record) => alertIntakeReceived(record, defaultIntakeAlertDeps()),
   });
   if (result.status !== "sent") return result;
   console.log(`[intake] ${new Date().toISOString()}`);
-  if (stored && form.get(INTERNAL_FIELD) !== "1") trackFunnelServer("intake_submitted", attributionFromForm(form));
+  if (stored && !isTest) trackFunnelServer("intake_submitted", attributionFromForm(form));
   redirect(publicPath("/start?sent=1"));
 }

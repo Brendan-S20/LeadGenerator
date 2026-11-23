@@ -142,6 +142,15 @@ describe("the request's facts, as a preview record holds them", () => {
 });
 
 describe("createProspectFromIntake", () => {
+  it("records the request as the tenant's intake_request_id (0069), but not a files-backend file name", async () => {
+    await createProspectFromIntake(REQUEST.id, prospectDeps());
+    expect(store.get("kowalski-plumbing")?.intakeRequestId).toBe(REQUEST.id);
+    store.clear();
+    rows = [{ ...REQUEST, id: "2026-10-23T14-00-00-000Z-abcd1234.json" }];
+    await createProspectFromIntake("2026-10-23T14-00-00-000Z-abcd1234.json", prospectDeps());
+    expect(store.get("kowalski-plumbing")).not.toHaveProperty("intakeRequestId");
+  });
+
   it("creates an unconfirmed preview record with an empty proof feed, and a second click makes nothing new", async () => {
     expect(await createProspectFromIntake(REQUEST.id, prospectDeps())).toEqual({ kind: "created", slug: "kowalski-plumbing", pack: "trades_emergency" });
     expect(store.get("kowalski-plumbing")?.proof).toEqual({ reviews: [] });
@@ -224,6 +233,71 @@ describe("POST /ops/intake/act", () => {
     expect(message.data).toEqual({ businessName: "Kowalski Plumbing", siteUrl: LINK, subject, text });
     expect(audit).toEqual([{ operatorId: "op-1", action: "intake.send_preview_email", target: "kowalski-plumbing", detail: { request: REQUEST.id } }]);
     expect(JSON.stringify(audit)).not.toContain("ann@");
+  });
+
+  describe("preview_sent (0069)", () => {
+    const send = (patch: Partial<IntakeWriteDeps>) =>
+      applyIntakeWrite(req({ action: "send_preview_email", slug: "kowalski-plumbing" }), GATE, deps(patch));
+
+    it("stamps the tenant and counts preview_sent once, after the email has gone", async () => {
+      store.set("kowalski-plumbing", { slug: "kowalski-plumbing", facts: factsFromIntake(REQUEST, "00000000-0000-4000-8000-000000000001") });
+      const stamped: string[] = [];
+      const tracked: string[] = [];
+      const order: string[] = [];
+      const res = await send({
+        sender: () => ({ kind: "transactional", send: async () => void order.push("send") }),
+        markPreviewSent: async (slug) => (order.push("mark"), stamped.push(slug), "first"),
+        track: (name) => void tracked.push(name),
+      });
+      expect(location(res)).toContain("preview_email=sent");
+      expect(order).toEqual(["send", "mark"]);
+      expect(stamped).toEqual(["kowalski-plumbing"]);
+      expect(tracked).toEqual(["preview_sent"]);
+    });
+
+    it("does not count a resend, a test request, or one of our own tenants", async () => {
+      store.set("kowalski-plumbing", { slug: "kowalski-plumbing", facts: factsFromIntake(REQUEST, "00000000-0000-4000-8000-000000000001") });
+      const tracked: string[] = [];
+      const track = (name: string) => void tracked.push(name);
+      await send({ markPreviewSent: async () => "again", track });
+      rows = [{ ...REQUEST, isTest: true }];
+      await send({ markPreviewSent: async () => "first", track });
+      rows = [REQUEST];
+      process.env.ANALYTICS_INTERNAL_TENANTS = "kowalski-plumbing";
+      try {
+        await send({ markPreviewSent: async () => "first", track });
+      } finally {
+        delete process.env.ANALYTICS_INTERNAL_TENANTS;
+      }
+      expect(tracked).toEqual([]);
+    });
+
+    it("a failure recording it never undoes or fails a send that already happened", async () => {
+      store.set("kowalski-plumbing", { slug: "kowalski-plumbing", facts: factsFromIntake(REQUEST, "00000000-0000-4000-8000-000000000001") });
+      const res = await send({
+        markPreviewSent: async () => {
+          throw new Error("db down");
+        },
+      });
+      expect(location(res)).toContain("preview_email=sent");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("records and counts nothing when the email fails", async () => {
+      store.set("kowalski-plumbing", { slug: "kowalski-plumbing", facts: factsFromIntake(REQUEST, "00000000-0000-4000-8000-000000000001") });
+      let marked = false;
+      const res = await send({
+        sender: () => ({
+          kind: "transactional",
+          send: async () => {
+            throw new Error("provider refused");
+          },
+        }),
+        markPreviewSent: async () => ((marked = true), "first"),
+      });
+      expect(location(res)).toContain("preview_email=failed");
+      expect(marked).toBe(false);
+    });
   });
 
   it("send_preview_email refuses with no matching request or no sender, and sends nothing", async () => {

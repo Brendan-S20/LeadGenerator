@@ -25,6 +25,8 @@ const BACKEND = selectDataBackend();
 
 export interface TradeIntakeRecord extends TradeIntakeData {
   submittedAt: string;
+  /** Set only for the operator's own test submissions (the /start internal mark). Absent otherwise. */
+  isTest?: boolean;
 }
 
 /**

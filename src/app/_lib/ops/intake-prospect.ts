@@ -35,6 +35,8 @@ import { intakeReaderFor, type TradeIntakeReader } from "./intake";
  * second click on a request whose prospect has no pack yet records it.
  */
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export interface IntakeProspectDeps {
   readonly reader: TradeIntakeReader;
   readonly load: (slug: string) => Promise<ProspectRecord | null>;
@@ -136,7 +138,15 @@ export async function createProspectFromIntake(intakeId: string, deps: IntakePro
       return { kind: "existing", slug, pack, packRecorded: true };
     }
     if (existing) continue;
-    await deps.save({ slug, facts: factsFromIntake(row, deps.newId()), proof: ProofFeed.parse({ reviews: [] }), vertical: pack });
+    // 0069: the request becomes the tenant's `intake_request_id`. Only a postgres
+    // request has a uuid id (a files-backend id is a file name, which no FK could hold).
+    await deps.save({
+      slug,
+      facts: factsFromIntake(row, deps.newId()),
+      proof: ProofFeed.parse({ reviews: [] }),
+      vertical: pack,
+      ...(UUID.test(row.id) ? { intakeRequestId: row.id } : {}),
+    });
     return { kind: "created", slug, pack };
   }
   return { kind: "refused", reason: "no_slug" };

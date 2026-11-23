@@ -410,8 +410,15 @@ export const TRADE_INTAKE_COLUMNS = [
   "notes",
   "consent_email",
   "submitted_at",
+  "is_test",
 ] as const;
 const TRADE_INTAKE_COLS = TRADE_INTAKE_COLUMNS.join(", ");
+/**
+ * Everything but 0069's `is_test`. An insert reads its row back with this
+ * list, so /start keeps storing requests before 0069 is applied; only a
+ * request marked as a test writes the column.
+ */
+const TRADE_INTAKE_INSERT_COLS = TRADE_INTAKE_COLUMNS.filter((c) => c !== "is_test").join(", ");
 const TradeIntakeRaw = z.object({
   id: z.string(),
   business_name: z.string(),
@@ -431,6 +438,7 @@ const TradeIntakeRaw = z.object({
   notes: z.string().nullable(),
   consent_email: z.boolean(),
   submitted_at: Timestamp,
+  is_test: z.boolean().optional(),
 });
 const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => ({
   id: raw.id,
@@ -451,6 +459,7 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
   notes: raw.notes,
   consentEmail: raw.consent_email,
   submittedAt: iso(raw.submitted_at),
+  ...(raw.is_test === undefined ? {} : { isTest: raw.is_test }),
 });
 
 const IdRow = z.object({ id: z.string() });
@@ -1411,6 +1420,8 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             presentation_seed: input.presentationSeed ?? null,
             lead_id: input.leadId ?? null,
           };
+          // 0069. Only written when set, so a tenant made without a request needs no column.
+          if (input.intakeRequestId) row["intake_request_id"] = input.intakeRequestId;
           if (input.purgeAfter !== undefined) row["purge_after"] = input.purgeAfter;
           const inserted = await rows(
             op,
@@ -1855,13 +1866,14 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
                   notes: input.notes,
                   consent_email: input.consentEmail,
                   submitted_at: input.submittedAt,
+                  ...(input.isTest ? { is_test: true } : {}),
                 },
                 { onConflict: "id", ignoreDuplicates: true },
               )
-              .select(TRADE_INTAKE_COLS),
+              .select(TRADE_INTAKE_INSERT_COLS),
           );
           if (inserted[0]) return toTradeIntake(inserted[0]);
-          const existing = await one(op, TradeIntakeRaw, client.from(TRADE_INTAKE_TABLE).select(TRADE_INTAKE_COLS).eq("id", id).maybeSingle());
+          const existing = await one(op, TradeIntakeRaw, client.from(TRADE_INTAKE_TABLE).select(TRADE_INTAKE_INSERT_COLS).eq("id", id).maybeSingle());
           if (!existing) throw new DbError("malformed_response", op, {}, "Insert was ignored but no row holds the id.");
           return toTradeIntake(existing);
         }),

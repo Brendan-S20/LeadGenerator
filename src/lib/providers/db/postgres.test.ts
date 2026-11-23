@@ -534,10 +534,41 @@ describe("postgresDb: tradeIntake (0028)", () => {
     expect(inserted).toMatchObject({ businessName: "Lakeshore Roofing", ownerName: "Sam Ortiz", consentEmail: true, submittedAt: "2026-09-23T12:00:00.123Z" });
     expect(requests[0]?.table).toBe("trade_intake_requests");
     expect(requests[0]?.prefer).toContain("resolution=ignore-duplicates");
-    expect(Object.keys(requests[0]?.body as object).sort()).toEqual([...TRADE_INTAKE_COLUMNS].sort());
-    expect(requests[0]?.params.get("select")?.split(",")).toEqual([...TRADE_INTAKE_COLUMNS]);
+    // 0069: a normal request never names is_test, and the insert reads back without it, so /start works before 0069 is applied.
+    const beforeFunnel = TRADE_INTAKE_COLUMNS.filter((c) => c !== "is_test");
+    expect(Object.keys(requests[0]?.body as object).sort()).toEqual([...beforeFunnel].sort());
+    expect(requests[0]?.params.get("select")?.split(",")).toEqual([...beforeFunnel]);
     await db.tradeIntake.listForOps();
     expect(requests[1]?.params.get("order")).toBe("submitted_at.desc,id.desc");
+    expect(requests[1]?.params.get("select")?.split(",")).toEqual([...TRADE_INTAKE_COLUMNS]);
+  });
+
+  it("writes is_test only for a test request, and reads it back (0069)", async () => {
+    const base = {
+      id: EVENT_ID, business_name: "Test Roofing", trade: "roofing", website: null, owner_name: "T", email: "t@example.com", phone: "6165550199",
+      accepts_texts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, notes: null,
+      consent_email: true, submitted_at: T,
+    };
+    const { db, requests } = harness(() => json([{ ...base, is_test: true }]));
+    const input = {
+      id: EVENT_ID, businessName: "Test Roofing", trade: "roofing", website: null, ownerName: "T", email: "t@example.com", phone: "6165550199",
+      acceptsTexts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, notes: null,
+      consentEmail: true, submittedAt: T,
+    };
+    const row = await db.tradeIntake.insert({ ...input, isTest: true });
+    expect(requests[0]?.body).toMatchObject({ is_test: true });
+    expect(row.isTest).toBe(true);
+  });
+
+  it("writes tenants.intake_request_id only when a request is named (0069)", async () => {
+    const tenant = { id: EVENT_ID, org_id: EVENT_ID, slug: "acme-roofing", status: "preview" };
+    const { db, requests } = harness(() => json([tenant]));
+    await db.tenants.insert({ orgId: EVENT_ID, slug: "acme-roofing" }).catch(() => undefined);
+    await db.tenants.insert({ orgId: EVENT_ID, slug: "acme-roofing", intakeRequestId: "2b8f3c1e-0000-4000-8000-000000000001" }).catch(() => undefined);
+    expect(requests[0]?.body).not.toHaveProperty("intake_request_id");
+    expect(requests[1]?.body).toMatchObject({ intake_request_id: "2b8f3c1e-0000-4000-8000-000000000001" });
+    // Never read back: the tenant column list is unchanged, so tenant reads work before 0069.
+    expect(requests[1]?.params.get("select")).not.toContain("intake_request_id");
   });
 });
 
