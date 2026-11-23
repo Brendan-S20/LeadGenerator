@@ -84,14 +84,15 @@ describe("leadFormState (ADR-0028 decision 2, LF5)", () => {
     const key = "re_test_fake_key_not_real_0000";
     expect(await reason(deps({ env: { ...base, RESEND_API_KEY: key } }))).toBe("no_sender");
     expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "resend" } }))).toBe("no_sender");
-    // Compliance (PR #204): while P10 still says Google Workspace sends the email, Resend keeps the form inert.
-    expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key } }))).toBe("no_sender");
+    // The Resend flip (issue #83): P10 now names Resend, so Resend with a key is a live sender.
+    expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "resend", RESEND_API_KEY: key } }))).not.toBe("no_sender");
     expect(await reason(deps({ env: { ...base, TRANSACTIONAL_EMAIL_PROVIDER: "smtp", RESEND_API_KEY: key } }))).toBe("no_sender");
   });
 
   it("P10 must name the sender that actually emails the request (PV4)", () => {
-    expect(p10MatchesSender("smtp")).toBe(true);
-    expect(p10MatchesSender("resend")).toBe(false);
+    // From the Resend flip (issue #83) the live P10 names Resend: SMTP would make it untrue.
+    expect(p10MatchesSender("smtp")).toBe(false);
+    expect(p10MatchesSender("resend")).toBe(true);
     expect(p10MatchesSender("resend", "These companies handle it for CustomerReady: Resend sends the email, Supabase stores it, and Vercel hosts the site.")).toBe(true);
     expect(p10MatchesSender("smtp", "These companies handle it for CustomerReady: Resend sends the email, Supabase stores it, and Vercel hosts the site.")).toBe(false);
   });

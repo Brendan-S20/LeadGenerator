@@ -59,7 +59,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   ["NOTICE_P8", "Your request goes to {business} so they can reply to you about it. CustomerReady stores it, sends it to {business} and counts it for them, and uses it for nothing else."],
   ["NOTICE_H_WHO", "Who gets it"],
   ["NOTICE_P9", "CustomerReady emails your request to {business}, and they can see it in their CustomerReady account."],
-  ["NOTICE_P10", "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site."],
+  ["NOTICE_P10", "These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site."],
   ["NOTICE_P11", "CustomerReady never sells your request or shares it with another business. CustomerReady will hand it over if the law requires it."],
   ["NOTICE_H_KEPT", "How long it is kept"],
   ["NOTICE_P12", "CustomerReady deletes your request 180 days after you send it, or 30 days after {business}'s plan with CustomerReady ends, whichever comes first. {business} can delete it sooner."],
