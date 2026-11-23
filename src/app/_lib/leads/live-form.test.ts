@@ -81,13 +81,32 @@ const home = (callbar = CALLBAR) =>
 const SLUG = "reds-roofing";
 
 describe("serveWithLeadForm: the estimate button (issue #282)", () => {
-  it("inert: every estimate button is a tel: link to the call bar's number, with the number in its aria-label", async () => {
+  it("inert: each estimate button is one tel: link that shows the number, and the duplicate call button is gone", async () => {
     const out = await serveWithLeadForm(home(), SLUG, depsFor("preview"));
     expect(out.html).not.toContain('href="/contact"');
-    expect(out.html.split('href="tel:+13138840142" aria-label="Call for My Estimate: (313) 884-0142"').length - 1).toBe(2);
-    expect(out.html).toContain("<span>Call for My Estimate</span>");
-    expect(out.html).not.toContain("tel:+1undefined");
+    const cta = '<a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Estimate · (313) 884-0142</span></a>';
+    expect(out.html.split(cta).length - 1).toBe(2);
+    expect(out.html).not.toContain("act-call\"");
+    expect(out.html).not.toContain("<span>Call (313) 884-0142</span>");
+    expect(out.html).not.toContain("aria-label");
     expect(out.html).not.toContain('href="tel:"');
+  });
+
+  it("the offer variant keeps its words, and a call button on either side is folded in", async () => {
+    const call = (v: string) => `<a class="btn ${v} act-call" href="tel:+13138840142"><span>Call (313) 884-0142</span></a>`;
+    const free = (v: string) => `<a class="btn ${v} act-form" href="/contact"><span>Get My Free Estimate</span></a>`;
+    const html = `<div class="actions">${free("solid")}${call("ghost")}</div><div class="actions">${call("solid")}${free("ghost")}</div>${CALLBAR}`;
+    const out = (await serveWithLeadForm(html, SLUG, depsFor("preview"))).html;
+    expect(out).toBe(
+      `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313) 884-0142</span></a></div>` +
+        `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313) 884-0142</span></a></div>${CALLBAR}`,
+    );
+  });
+
+  it("an estimate button with no call button beside it is still a single tel: link", async () => {
+    const out = (await serveWithLeadForm(`${CTA("solid")}${CALLBAR}`, SLUG, depsFor("preview"))).html;
+    expect(out).toContain("<span>Call for My Estimate · (313) 884-0142</span>");
+    expect(out).not.toContain("/contact");
   });
 
   it("inert on a page that also carries the form: the button calls and the form stays inert", async () => {

@@ -94,16 +94,28 @@ export function withoutNoticeLink(html: string): string {
  * `/contact` itself is untouched.
  */
 const CALLBAR_TEL = /<div class="callbar"><a href="tel:\+1(\d{10})">/;
-const ESTIMATE_CTA = /<a class="btn (solid|ghost) act-form" href="\/contact"><span>([^<]*)<\/span><\/a>/g;
+const ESTIMATE = String.raw`<a class="btn (solid|ghost) act-form" href="\/contact"><span>([^<]*)<\/span><\/a>`;
+const CALL = (digits: string) => String.raw`<a class="btn (?:solid|ghost) act-call" href="tel:\+1${digits}"><span>[^<]*<\/span><\/a>`;
 
+/**
+ * One button, not two: the hero and closing band already carry a "Call (number)"
+ * button beside the estimate one, and two buttons that dial the same number are
+ * redundant. The estimate button takes the call button's place and shows the
+ * number itself ("Call for My Estimate · (313) 884-0142"); its text is its
+ * accessible name. An adjacent call button to the same number is dropped,
+ * whichever side it sits on; the estimate button keeps the variant of the
+ * pair's first button (the primary).
+ */
 export function withCallEstimateCta(html: string): string {
   const digits = CALLBAR_TEL.exec(html)?.[1];
   if (digits === undefined) return html;
   const shown = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-  return html.replace(ESTIMATE_CTA, (_m, variant: string, label: string) => {
-    const text = label.startsWith("Get ") ? `Call for ${label.slice(4)}` : `Call for ${label}`;
-    return `<a class="btn ${variant} act-form act-call-estimate" href="tel:+1${digits}" aria-label="${esc(`${text}: ${shown}`)}"><span>${text}</span></a>`;
-  });
+  const button = (variant: string, label: string) =>
+    `<a class="btn ${variant} act-form act-call-estimate" href="tel:+1${digits}"><span>Call for ${label.replace(/^Get /, "")} · ${shown}</span></a>`;
+  return html
+    .replace(new RegExp(`${ESTIMATE}${CALL(digits)}`, "g"), (_m, v: string, label: string) => button(v, label))
+    .replace(new RegExp(`${CALL(digits).replace("(?:solid|ghost)", "(solid|ghost)")}${ESTIMATE.replace("(solid|ghost)", "(?:solid|ghost)")}`, "g"), (_m, v: string, label: string) => button(v, label))
+    .replace(new RegExp(ESTIMATE, "g"), (_m, v: string, label: string) => button(v, label));
 }
 
 export interface LeadFormRecord {
