@@ -688,7 +688,7 @@ The text is approved. It publishes only under the switch-on conditions, and the 
 - **"Who gets it":**
   - Approved: "Who gets it"
   - **P9.** Approved: "CustomerReady emails your request to {business}, and they can see it in their CustomerReady account." It rests on the owner's request list (ll2 condition 5).
-  - **P10.** Approved: "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site." It changes in the commit that changes any of those processors (PV4's rule).
+  - **P10.** Approved: "These companies handle it for CustomerReady: Resend sends the email, Google hosts our support mailbox, Supabase stores it, and Vercel hosts the site." (Resend flip, PR forge/resend-flip; approval of these exact words by Brendan is a merge gate, recorded here on merge). Replaces, from the flip deploy on: "These companies handle it for CustomerReady: Google Workspace sends the email, Supabase stores it, and Vercel hosts the site." It changes in the commit that changes any of those processors (PV4's rule).
   - **P11.** Approved: "CustomerReady never sells your request or shares it with another business. CustomerReady will hand it over if the law requires it."
 - **"How long it is kept":**
   - Approved: "How long it is kept"

@@ -53,7 +53,7 @@ describe("the legal pages are published from final files", () => {
     // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
     // Privacy moved alone on 2026-11-18: issue #257 added that a single disputed photo is swapped for a plain placeholder while we look into it.
     // Privacy moved alone on 2026-11-19: issue #259 switched on the quote form, so the section for people who send a request now shows.
-    expect(privacy).toContain(`Effective date: November 19, 2026`);
+    expect(privacy).toContain(`Effective date: November 23, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
