@@ -84,7 +84,7 @@ describe("serveWithLeadForm: the estimate button (issue #282)", () => {
   it("inert: each estimate button is one tel: link that shows the number, and the duplicate call button is gone", async () => {
     const out = await serveWithLeadForm(home(), SLUG, depsFor("preview"));
     expect(out.html).not.toContain('href="/contact"');
-    const cta = '<a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Estimate · (313) 884-0142</span></a>';
+    const cta = '<a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Estimate · (313)\u00A0884\u20110142</span></a>';
     expect(out.html.split(cta).length - 1).toBe(2);
     expect(out.html).not.toContain("act-call\"");
     expect(out.html).not.toContain("<span>Call (313) 884-0142</span>");
@@ -98,14 +98,14 @@ describe("serveWithLeadForm: the estimate button (issue #282)", () => {
     const html = `<div class="actions">${free("solid")}${call("ghost")}</div><div class="actions">${call("solid")}${free("ghost")}</div>${CALLBAR}`;
     const out = (await serveWithLeadForm(html, SLUG, depsFor("preview"))).html;
     expect(out).toBe(
-      `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313) 884-0142</span></a></div>` +
-        `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313) 884-0142</span></a></div>${CALLBAR}`,
+      `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313)\u00A0884\u20110142</span></a></div>` +
+        `<div class="actions"><a class="btn solid act-form act-call-estimate" href="tel:+13138840142"><span>Call for My Free Estimate · (313)\u00A0884\u20110142</span></a></div>${CALLBAR}`,
     );
   });
 
   it("an estimate button with no call button beside it is still a single tel: link", async () => {
     const out = (await serveWithLeadForm(`${CTA("solid")}${CALLBAR}`, SLUG, depsFor("preview"))).html;
-    expect(out).toContain("<span>Call for My Estimate · (313) 884-0142</span>");
+    expect(out).toContain("<span>Call for My Estimate · (313)\u00A0884\u20110142</span>");
     expect(out).not.toContain("/contact");
   });
 

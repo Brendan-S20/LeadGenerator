@@ -109,7 +109,8 @@ const CALL = (digits: string) => String.raw`<a class="btn (?:solid|ghost) act-ca
 export function withCallEstimateCta(html: string): string {
   const digits = CALLBAR_TEL.exec(html)?.[1];
   if (digits === undefined) return html;
-  const shown = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  // Non-breaking space and hyphen: on a narrow screen the number wraps as one piece, never "(313) 884-" over "0142".
+  const shown = `(${digits.slice(0, 3)})\u00A0${digits.slice(3, 6)}\u2011${digits.slice(6)}`;
   const button = (variant: string, label: string) =>
     `<a class="btn ${variant} act-form act-call-estimate" href="tel:+1${digits}"><span>Call for ${label.replace(/^Get /, "")} · ${shown}</span></a>`;
   return html
