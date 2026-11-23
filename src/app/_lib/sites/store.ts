@@ -102,6 +102,12 @@ export interface ProspectRecord {
    * absent (issue #221); the files backend holds it in `vertical.json`.
    */
   vertical?: PackId;
+  /**
+   * The /start request (`trade_intake_requests.id`) this tenant was made from
+   * (0069, `tenants.intake_request_id`). Written when the tenant row is
+   * created and never changed after; the files backend ignores it.
+   */
+  intakeRequestId?: string;
 }
 
 export interface GenerationRecord {
@@ -230,6 +236,17 @@ export async function saveProspect(record: ProspectRecord, roots: StoreRoots = d
   refuseSampleTenant(record.slug, "tenant_store", record.facts);
   if (BACKEND === "files") files.saveProspect(record, roots);
   else await postgres.saveProspect(storeDb(), record);
+}
+
+/**
+ * Records that the preview link was emailed to the owner: `tenants.preview_sent_at`
+ * (0004), set once, to the first send. Returns "first" when this call set it,
+ * "again" when an earlier send already had, and "unrecorded" on the files
+ * backend (no such column) or when the tenant row is missing.
+ */
+export async function markPreviewSent(slug: string, at: Date = new Date()): Promise<"first" | "again" | "unrecorded"> {
+  if (BACKEND === "files") return "unrecorded";
+  return postgres.markPreviewSent(storeDb(), slug, at);
 }
 
 /** Every prospect slug the store holds, sorted. The operator console's list. */

@@ -56,6 +56,8 @@ const StoredRecord = z.object({
   notes: z.string().nullable(),
   consentEmail: z.literal(true),
   submittedAt: z.string(),
+  // 0069. Rows and files from before it have none.
+  isTest: z.boolean().optional(),
 });
 
 function unreadable(id: string, error: string): StoredIntake {

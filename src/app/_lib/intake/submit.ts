@@ -37,6 +37,8 @@ export interface SubmitDeps {
   throttle: (rules: readonly ThrottleRule[]) => Promise<ThrottleVerdict>;
   client: string;
   now?: Date;
+  /** The /start internal-traffic mark: the stored request is flagged as a test (0069). */
+  isTest?: boolean;
   /**
    * Issue #39: tells ops a request was stored. Called once, only after the
    * insert succeeds. Whatever it does, the submission stands: a throw here is
@@ -53,7 +55,7 @@ export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<In
   const verdict = await deps.throttle(intakeThrottleRules(deps.client, parsed.data.email));
   if (!verdict.ok) return { status: "limited", values: intakeValues(form) };
 
-  const record: TradeIntakeRecord = { ...parsed.data, submittedAt: (deps.now ?? new Date()).toISOString() };
+  const record: TradeIntakeRecord = { ...parsed.data, submittedAt: (deps.now ?? new Date()).toISOString(), ...(deps.isTest ? { isTest: true } : {}) };
   await deps.store.insert(record);
   if (deps.notify) {
     try {

@@ -145,6 +145,12 @@ export interface TenantInsert {
   readonly previewProof?: Jsonb | null;
   readonly presentationSeed?: string | null;
   readonly leadId?: string | null;
+  /**
+   * 0069: the /start request this tenant was made from. Written on insert only
+   * and never read back (`TenantRow` does not carry it), so the tenant reads
+   * work before 0069 is applied.
+   */
+  readonly intakeRequestId?: string | null;
   /** Defaults to the schema's `now() + 90 days`. */
   readonly purgeAfter?: string;
 }
@@ -832,6 +838,12 @@ export interface TradeIntakeRow {
   readonly notes: string | null;
   readonly consentEmail: boolean;
   readonly submittedAt: string;
+  /**
+   * 0069: set from the /start form's internal-traffic mark, so test requests
+   * are not counted as demand. Absent (not false) on a row read before 0069
+   * is applied, and on files-backend records from before it.
+   */
+  readonly isTest?: boolean;
 }
 
 export interface TradeIntakeInsert extends Omit<TradeIntakeRow, "id" | "state"> {

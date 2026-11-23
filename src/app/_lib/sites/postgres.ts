@@ -127,10 +127,18 @@ export async function saveProspect(db: Db, record: ProspectRecord): Promise<void
   if (!orgId) {
     throw new Error(`No organization named "${OPERATING_ORG_NAME}": 0001's bootstrap row is missing, so no tenant can be created.`);
   }
-  const { inserted } = await db.tenants.insert({ orgId, slug: record.slug, ...fields });
+  const { inserted } = await db.tenants.insert({ orgId, slug: record.slug, ...fields, ...(record.intakeRequestId ? { intakeRequestId: record.intakeRequestId } : {}) });
   // Lost a race with another writer for the same slug: its row exists now,
   // and this record's fields are written over the prospect-stage columns.
   if (!inserted) await db.tenants.updatePreview(record.slug, fields);
+}
+
+export async function markPreviewSent(db: Db, slug: string, at: Date): Promise<"first" | "again" | "unrecorded"> {
+  const tenant = await db.tenants.getBySlug(slug);
+  if (!tenant) return "unrecorded";
+  if (tenant.previewSentAt !== null) return "again";
+  await db.tenants.updatePreview(slug, { previewSentAt: at.toISOString() });
+  return "first";
 }
 
 /** Every tenants row, prospects included: the operator console's listing. */

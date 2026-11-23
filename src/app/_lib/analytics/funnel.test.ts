@@ -3,8 +3,8 @@ import { ATTR_CAMPAIGN_FIELD, ATTR_SOURCE_FIELD, FUNNEL_EVENTS, attributionFrom,
 import { internalTenant } from "./server";
 
 describe("funnel event names", () => {
-  it("are the fixed six, so the funnel reads the same over time", () => {
-    expect(FUNNEL_EVENTS).toEqual(["start_view", "intake_submitted", "fact_confirm_view", "fact_confirmed", "checkout_started", "checkout_completed"]);
+  it("are the fixed seven, so the funnel reads the same over time", () => {
+    expect(FUNNEL_EVENTS).toEqual(["start_view", "intake_submitted", "fact_confirm_view", "fact_confirmed", "checkout_started", "checkout_completed", "preview_sent"]);
   });
 });
 

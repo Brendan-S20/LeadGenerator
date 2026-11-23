@@ -861,6 +861,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       notes: input.notes,
       consentEmail: input.consentEmail,
       submittedAt: stamp(op, input.submittedAt),
+      ...(input.isTest ? { isTest: true } : {}),
     };
     tradeIntake.set(id, row);
     return clone(row);

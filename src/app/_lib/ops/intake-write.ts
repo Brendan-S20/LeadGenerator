@@ -20,6 +20,8 @@ import {
   type IntakeProspectDeps,
 } from "./intake-prospect";
 import { PREVIEW_LINK_EMAIL_APPROVED, previewLinkEmail } from "./preview-link-email";
+import { markPreviewSent } from "@/app/_lib/sites/store";
+import { internalTenant, trackFunnelServer } from "@/app/_lib/analytics/server";
 import { listInterest, type InterestRow } from "./interest";
 import { isCloseReason, parseRequestKey, REQUEST_AUDIT } from "./request-inbox";
 
@@ -81,6 +83,10 @@ export interface IntakeWriteDeps {
   readonly sender: () => TransactionalEmail | null;
   readonly replyTo: () => string | null;
   readonly approved: boolean;
+  /** Records the first preview email on the tenant (`tenants.preview_sent_at`). Defaults to the tenant store. */
+  readonly markPreviewSent?: (slug: string) => Promise<"first" | "again" | "unrecorded">;
+  /** Sends the server funnel event. Defaults to Vercel Analytics, production only. */
+  readonly track?: typeof trackFunnelServer;
   /** The operator's session cookie on this request, which the CSRF token is checked against. */
   readonly cookie: (req: NextRequest) => string | null;
   /** The interest submissions, for a triage act on one (issue #170). Defaults to the interest store. */
@@ -182,8 +188,24 @@ export async function applyIntakeWrite(req: NextRequest, gate: ResolvedOpsSessio
     console.error(`[ops] preview link email not sent for a prospect: ${thrownKind(err)}`);
     return seeOther(req, `/ops/prospects/${slug}?preview_email=failed`);
   }
+  await recordPreviewSent(slug, request, deps);
   const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: "intake.send_preview_email", target: slug, detail: { request: request.id } });
   return seeOther(req, withAuditFlag(`/ops/prospects/${slug}?preview_email=sent`, audited));
+}
+
+/**
+ * The email has gone: stamp `tenants.preview_sent_at` and count `preview_sent`,
+ * once per tenant (the first send). Neither may undo or fail a send that
+ * already happened, so a failure here only logs. A test request (0069) or one
+ * of our own tenants (ANALYTICS_INTERNAL_TENANTS) is stamped but not counted.
+ */
+async function recordPreviewSent(slug: string, request: StoredIntake, deps: IntakeWriteDeps): Promise<void> {
+  try {
+    const outcome = await (deps.markPreviewSent ?? ((s: string) => markPreviewSent(s)))(slug);
+    if (outcome === "first" && request.isTest !== true && !internalTenant(slug)) (deps.track ?? trackFunnelServer)("preview_sent");
+  } catch (err) {
+    console.error(`[ops] preview sent but not recorded on the tenant: ${thrownKind(err)}`);
+  }
 }
 
 type TriageAction = "request_research" | "request_link" | "request_close" | "request_reopen";

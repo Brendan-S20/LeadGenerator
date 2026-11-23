@@ -210,6 +210,11 @@ export function RequestItem({
               {[r.contactName, r.email, formatPhone(r.phone), place].filter(Boolean).join(" · ")}
             </span>
           )}
+          {r.start?.isTest ? (
+            <span style={{ display: "block", marginTop: 6 }}>
+              <Badge tone="muted">Test</Badge>
+            </span>
+          ) : null}
           {other !== null ? (
             <span style={{ display: "block", marginTop: 6 }}>
               <Badge tone="ink">{OTHER_REQUEST_BADGE}</Badge>

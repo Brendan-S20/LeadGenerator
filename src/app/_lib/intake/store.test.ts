@@ -177,6 +177,18 @@ describe("postgres intake store, on the fake db", () => {
   });
 });
 
+describe("submitIntake: the internal-traffic mark (0069)", () => {
+  it("flags the stored request as a test only when asked, and never for a normal one", async () => {
+    await submitIntake(roofingForm(), { store, throttle: allow, client: "a", isTest: true });
+    await submitIntake(roofingForm({ businessName: "Real Roofing" }), { store, throttle: allow, client: "b" });
+    const rows = await reader.listForOps();
+    expect(rows.map((r) => [r.businessName, r.isTest ?? false]).sort()).toEqual([
+      ["Lakeshore Roofing", true],
+      ["Real Roofing", false],
+    ]);
+  });
+});
+
 describe("submitIntake", () => {
   it("answers a filled honeypot as sent and stores nothing", async () => {
     const result = await submitIntake(roofingForm({ [INTAKE_HONEYPOT]: "x" }), { store, throttle: allow, client: "c" });
