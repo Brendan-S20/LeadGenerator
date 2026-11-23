@@ -2,7 +2,7 @@ import { LIVE_LEAD_FORM_CSP, TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_FORM_INERT_OPEN, LEAD_TOKEN_SHAPE, liveLeadFormOpen } from "./contract";
 import { leadFormState, type LeadEligibilityDeps } from "./eligibility";
 import { issueLeadToken } from "./token";
-import { withoutNoticeLink } from "@/lib/render/lead-form";
+import { withCallEstimateCta, withoutNoticeLink } from "@/lib/render/lead-form";
 
 /**
  * The serve switch (ADR-0028 decision 2, LF6). The stored page always
@@ -17,6 +17,9 @@ export function liveLeadPage(html: string, token: string): { html: string; live:
   return { html: html.split(LEAD_FORM_INERT_OPEN).join(liveLeadFormOpen(token)), live: true };
 }
 
+/** The estimate button the stored page carries (`actionHtml`), found before the eligibility read. */
+const ESTIMATE_CTA_MARK = " act-form\" href=\"/contact\"";
+
 export interface ServedLeadPage {
   readonly html: string;
   readonly csp: string;
@@ -30,11 +33,15 @@ export interface ServedLeadPage {
  * (decision 3: form pages are never cached past the token's life).
  */
 export async function serveWithLeadForm(html: string, slug: string, deps: LeadEligibilityDeps, now: Date = new Date()): Promise<ServedLeadPage> {
-  if (!html.includes(LEAD_FORM_INERT_OPEN)) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
+  const hasForm = html.includes(LEAD_FORM_INERT_OPEN);
+  // Issue #282: a page can carry the estimate button without the form (the home page), so the button is checked too.
+  if (!hasForm && !html.includes(ESTIMATE_CTA_MARK)) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
   // Issue #268: an inert form links to no notice, because the notice 404s until the form is live.
-  const inert = { html: withoutNoticeLink(html), csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
+  // Issue #282: and its estimate button calls, because /contact shows a disabled form until then.
+  const inert = { html: withCallEstimateCta(withoutNoticeLink(html)), csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
   const state = await leadFormState(slug, deps);
   if (!state.live) return inert;
+  if (!hasForm) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
   const out = liveLeadPage(html, issueLeadToken(slug, state.secret, now));
   if (!out.live) return inert;
   return { html: out.html, csp: LIVE_LEAD_FORM_CSP, cacheControl: "private, no-cache" };

@@ -83,6 +83,29 @@ export function withoutNoticeLink(html: string): string {
   return html.split(LEAD_NOTICE_ANCHOR).join("");
 }
 
+/**
+ * Issue #282 (interim, until the first live-mode checkout): while a tenant's
+ * form is inert, "Get My Estimate" would send a visitor to a disabled form.
+ * The serve switch (`serveWithLeadForm`) calls this on an inert response only,
+ * so the stored page keeps `/contact` and a live response never reaches here.
+ * Each primary estimate button (`act-form`, hero and closing band) becomes a
+ * `tel:` link to the number the page's own call bar carries. No call bar or no
+ * US number on the page: the page is returned unchanged, never an empty `tel:`.
+ * `/contact` itself is untouched.
+ */
+const CALLBAR_TEL = /<div class="callbar"><a href="tel:\+1(\d{10})">/;
+const ESTIMATE_CTA = /<a class="btn (solid|ghost) act-form" href="\/contact"><span>([^<]*)<\/span><\/a>/g;
+
+export function withCallEstimateCta(html: string): string {
+  const digits = CALLBAR_TEL.exec(html)?.[1];
+  if (digits === undefined) return html;
+  const shown = `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+  return html.replace(ESTIMATE_CTA, (_m, variant: string, label: string) => {
+    const text = label.startsWith("Get ") ? `Call for ${label.slice(4)}` : `Call for ${label}`;
+    return `<a class="btn ${variant} act-form act-call-estimate" href="tel:+1${digits}" aria-label="${esc(`${text}: ${shown}`)}"><span>${text}</span></a>`;
+  });
+}
+
 export interface LeadFormRecord {
   readonly displayName: string;
   readonly phone?: string;
