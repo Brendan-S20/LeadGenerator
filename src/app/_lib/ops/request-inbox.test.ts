@@ -175,4 +175,32 @@ describe("an Other request's decision (issue #242)", () => {
     ]).get(key);
     expect(s).toMatchObject({ status: "declined", declineReason: "cannot_build" });
   });
+
+  it("a late close, link or create row does not overwrite a decline, and Reopen still undoes it", () => {
+    const late = [
+      row("request.close", key, { by: "Ann", reason: "duplicate" }, "2026-11-14T13:00:00.000Z"),
+      row("request.link", key, { by: "Ann", slug: "harbor-plumbing" }, "2026-11-14T13:00:00.000Z"),
+      row("intake.create_prospect", "harbor-plumbing", { request: "req-2" }, "2026-11-14T13:00:00.000Z"),
+    ];
+    for (const l of late) {
+      const held = triageByKey([accept, decline, l]).get(key);
+      expect(held).toMatchObject({ status: "declined", declineReason: "cannot_build", slug: null });
+      expect(held?.events).toHaveLength(3);
+      const reopened = triageByKey([accept, decline, l, row("request.reopen", key, { by: "Ann" }, "2026-11-14T14:00:00.000Z")]).get(key);
+      expect(reopened).toMatchObject({ status: "accepted", slug: null });
+      expect(reopened?.declineReason).toBeUndefined();
+    }
+  });
+
+  it("close, link and create still land on a request that is not declined, and again after a reopen", () => {
+    const reopen = row("request.reopen", key, { by: "Ann" }, "2026-11-14T11:30:00.000Z");
+    const link = row("request.link", key, { by: "Ann", slug: "harbor-plumbing" }, "2026-11-14T13:00:00.000Z");
+    const close = row("request.close", key, { by: "Ann", reason: "duplicate" }, "2026-11-14T13:00:00.000Z");
+    const create = row("intake.create_prospect", "harbor-plumbing", { request: "req-2" }, "2026-11-14T13:00:00.000Z");
+    for (const before of [[], [accept], [accept, decline, reopen]]) {
+      expect(triageByKey([...before, link]).get(key)).toMatchObject({ status: "linked", slug: "harbor-plumbing" });
+      expect(triageByKey([...before, close]).get(key)).toMatchObject({ status: "closed", closeReason: "duplicate" });
+      expect(triageByKey([...before, create]).get(key)).toMatchObject({ status: "created", slug: "harbor-plumbing" });
+    }
+  });
 });

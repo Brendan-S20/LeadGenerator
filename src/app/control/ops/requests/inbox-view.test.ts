@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { StoredIntake } from "@/app/_lib/intake/store";
 import { fromIntake, fromInterest, inboxRows, triageByKey } from "@/app/_lib/ops/request-inbox";
-import { RequestsInbox } from "./inbox-view";
+import { RequestsInbox, TRIAGE_RESULT } from "./inbox-view";
 
 /**
  * Issue #170: the Requests inbox as the page renders it. An Other business
@@ -78,6 +78,12 @@ describe("the Requests inbox", () => {
     expect(item(html, "req-start-t-1")).not.toMatch(/request_(accept|decline)/);
     expect(item(html, "req-interest-i.json")).not.toMatch(/request_(accept|decline)/);
     expect(render(null)).not.toMatch(/request_(accept|decline)/);
+  });
+
+  it("issue #242: a Close or Link refused on a declined request tells the operator nothing was recorded", () => {
+    expect(TRIAGE_RESULT.still_declined).toMatchObject({ bad: true });
+    expect(TRIAGE_RESULT.still_declined?.text).toContain("Nothing recorded: this request is declined");
+    expect(TRIAGE_RESULT.still_declined?.text).toContain("Reopen it first");
   });
 
   it("issue #242: an accepted request offers Decline but not Accept; a declined one shows its reason and offers only Reopen", () => {

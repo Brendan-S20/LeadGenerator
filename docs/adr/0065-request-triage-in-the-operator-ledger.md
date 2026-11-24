@@ -39,7 +39,8 @@ The console already keeps an append-only, operator-named ledger with a select gr
    request only, are two more of these rows. Accept reads as "Accepted, ready to build" and stays
    open; decline carries a code from its own fixed list. Neither mails the owner. Both read the
    ledger first and refuse a request already declined, closed, linked or created; reopen undoes a
-   decline.
+   decline. Close and Link on an Other request read it too and refuse a declined one; the fold
+   holds a decline against a late accept, close, link or create row until it is reopened.
 5. **Files mode** has no ledger and no named operator: every request reads as New and the page says
    triage is not recorded there.
 6. **The business record stays at `/ops/prospects/<slug>`**, as seven tabs on that address

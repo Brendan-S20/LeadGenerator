@@ -153,7 +153,8 @@ describe("triage acts on /ops/intake/act (issue #170)", () => {
     expect(store.size).toBe(1);
     expect(audit).toEqual([]);
     await applyIntakeWrite(req({ action: "request_research", request: `start:${OTHER.id}` }), GATE, deps());
-    await applyIntakeWrite(req({ action: "request_close", request: `start:${OTHER.id}`, reason: "not_a_fit" }), GATE, deps());
+    // Issue #242: Close reads the ledger on an Other request, so this one is readable (and empty).
+    await applyIntakeWrite(req({ action: "request_close", request: `start:${OTHER.id}`, reason: "not_a_fit" }), GATE, { ...deps(), ledger: () => ({ list: async () => [] }) });
     expect(audit.map((a) => a.action)).toEqual(["request.research", "request.close"]);
     expect(JSON.stringify(audit)).not.toContain("grooming");
   });
@@ -283,6 +284,66 @@ describe("Accept and Decline on an Other business request (issue #242)", () => {
     expect(s).toMatchObject({ status: "accepted" });
     expect(s?.declineReason).toBeUndefined();
     expect(s?.events.map((e) => e.action)).toEqual(["research", "accept", "decline", "reopen"]);
+  });
+
+  for (const [action, fields] of [
+    ["request_close", { reason: "duplicate" }],
+    ["request_link", { slug: BUSINESS.slug }],
+  ] as const) {
+    const done = action === "request_close" ? { status: "closed", closeReason: "duplicate" } : { status: "linked", slug: BUSINESS.slug };
+
+    it(`a stale ${action} on a declined request records nothing, says so, and Reopen still works`, async () => {
+      const r = recording();
+      await r.act("request_accept");
+      await r.act("request_decline", { reason: "outside_area" });
+      expect(await r.act(action, fields)).toBe(`http://localhost:3000/ops/requests?triage=still_declined&filter=all#req-start-${OTHER.id}`);
+      expect(r.rows).toHaveLength(2);
+      expect(await r.state()).toMatchObject({ status: "declined", declineReason: "outside_area", slug: null });
+      await r.act("request_reopen");
+      expect(await r.state()).toMatchObject({ status: "accepted", slug: null });
+      expect(await r.act(action, fields)).toContain(`triage=${action.replace("request_", "")}&`);
+      expect(await r.state()).toMatchObject(done);
+      expect(sends).toBe(0);
+    });
+
+    it(`${action} works as before on an Other request that is new, researching or accepted`, async () => {
+      for (const before of [[], ["request_research"], ["request_accept"]]) {
+        const r = recording();
+        for (const b of before) await r.act(b);
+        expect(await r.act(action, fields)).toContain(`triage=${action.replace("request_", "")}&`);
+        expect(await r.state()).toMatchObject(done);
+      }
+    });
+
+    it(`${action} with no readable ledger: refused on an Other or unreadable request, unchanged on a trade or interest one`, async () => {
+      const unreadable = { prospect: { ...prospectDeps(), reader: { listForOps: async () => [{ ...OTHER, trade: "" as StoredIntake["trade"], error: "bad row" }] } } };
+      const broken = { list: async () => { throw new Error("down"); } };
+      for (const ledger of [() => null, () => broken]) {
+        const r = recording();
+        expect(await r.act(action, fields, { ledger })).toContain("triage=unavailable");
+        expect(await r.act(action, fields, { ledger, ...unreadable })).toContain("triage=unavailable");
+        expect(r.rows).toEqual([]);
+        for (const request of [`start:${TRADE.id}`, `interest:${INTEREST.file}`]) expect(await r.act(action, { ...fields, request }, { ledger })).toContain(`triage=${action.replace("request_", "")}&`);
+        expect(r.rows).toHaveLength(2);
+      }
+    });
+
+    it(`a stale ${action} on a declined request whose row no longer reads is refused too`, async () => {
+      const r = recording();
+      await r.act("request_decline", { reason: "not_allowed" });
+      const unreadable = { prospect: { ...prospectDeps(), reader: { listForOps: async () => [{ ...OTHER, trade: "" as StoredIntake["trade"], error: "bad row" }] } } };
+      expect(await r.act(action, fields, unreadable)).toContain("triage=still_declined");
+      expect(r.rows).toHaveLength(1);
+    });
+  }
+
+  it("Create on a declined Other request is refused, writes nothing and leaves the decline", async () => {
+    const r = recording();
+    await r.act("request_decline", { reason: "not_allowed" });
+    expect(await r.act("create_prospect", { request: OTHER.id })).toBe("http://localhost:3000/ops/requests?create=no_pack");
+    expect(r.rows).toHaveLength(1);
+    expect(store.size).toBe(1);
+    expect(await r.state()).toMatchObject({ status: "declined", declineReason: "not_allowed" });
   });
 
   it("no ledger, a ledger that cannot be read, and a row that does not land each report nothing recorded", async () => {

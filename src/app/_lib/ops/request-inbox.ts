@@ -276,9 +276,12 @@ export function foldTriage(events: readonly TriageEvent[]): TriageState {
         state = { ...state, status: "declined", declineReason: e.declineReason, assignee: state.assignee ?? e.by };
         break;
       case "link":
+        // A late link or create cannot overwrite a recorded decline either; reopen it first.
+        if (state.status === "declined") break;
         state = { ...state, status: "linked", slug: e.slug, assignee: state.assignee ?? e.by };
         break;
       case "created":
+        if (state.status === "declined") break;
         state = { ...state, status: "created", slug: e.slug, assignee: state.assignee ?? e.by };
         break;
       case "close":

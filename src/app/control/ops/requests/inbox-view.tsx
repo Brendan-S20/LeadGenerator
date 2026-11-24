@@ -491,6 +491,7 @@ export const TRIAGE_RESULT: Readonly<Record<string, { text: string; bad: boolean
   not_other: { text: "Nothing recorded: only an Other business request that can be read is accepted or declined here.", bad: true },
   no_decline_reason: { text: "Nothing recorded: pick a reason to decline it.", bad: true },
   already_decided: { text: "Nothing recorded: this request was already decided, closed or linked. Its current state is below.", bad: true },
+  still_declined: { text: "Nothing recorded: this request is declined, and it stays declined. Reopen it first, then close or link it.", bad: true },
   reopen: { text: "Reopened.", bad: false },
   no_request: { text: "Nothing recorded: that request is no longer in the list.", bad: true },
   no_business: { text: "Nothing recorded: pick a business we hold a record for.", bad: true },

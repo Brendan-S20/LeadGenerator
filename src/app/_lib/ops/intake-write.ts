@@ -72,6 +72,8 @@ import {
  *
  * Accept and Decline read the ledger first, so a stale page cannot record a
  * decision over a request that has since been closed, declined or linked.
+ * Close and Link read it too where a request could have been declined, so a
+ * stale page cannot act on a recorded decline until it is reopened.
  *
  * A request is named by its inbox key (`start:<id>` or `interest:<id>`) and
  * must still be in its list; a link names a slug that has a record. The row
@@ -112,7 +114,7 @@ export interface IntakeWriteDeps {
   readonly cookie: (req: NextRequest) => string | null;
   /** The interest submissions, for a triage act on one (issue #170). Defaults to the interest store. */
   readonly interest?: () => Promise<InterestRow[]>;
-  /** The triage ledger Accept and Decline read first (issue #242). Defaults to `lifecycleLedger`. */
+  /** The triage ledger Accept, Decline, Close and Link read first (issue #242). Defaults to `lifecycleLedger`. */
   readonly ledger?: () => LifecycleLedger | null;
 }
 
@@ -237,19 +239,27 @@ function isTriageAction(action: IntakeWriteAction): action is TriageAction {
   return action.startsWith("request_");
 }
 
-/** Issue #242: why this decision cannot be recorded now (a `?triage=` code), or null when it can. */
-async function decisionRefusal(action: "request_accept" | "request_decline", target: string, deps: IntakeWriteDeps): Promise<string | null> {
+type LedgerCheckedAction = "request_accept" | "request_decline" | "request_close" | "request_link";
+
+/** Issue #242: why this act cannot be recorded now (a `?triage=` code), or null when it can. */
+async function ledgerRefusal(action: LedgerCheckedAction, target: string, deps: IntakeWriteDeps): Promise<string | null> {
   try {
     const ledger = (deps.ledger ?? lifecycleLedger)();
     if (ledger === null) return "unavailable";
     // Not narrowed to this target: a Create row (#56) targets the slug, and names the request in its detail.
     const rows = await ledger.list({ actions: REQUEST_AUDIT_ACTIONS, since: new Date(0) });
     const { status } = triageByKey(rows).get(target) ?? NEW_TRIAGE;
+    if (action === "request_close" || action === "request_link") return status === "declined" ? "still_declined" : null;
     return (action === "request_accept" ? canAccept(status) : canDecline(status)) ? null : "already_decided";
   } catch (err) {
-    console.error(`[ops] request triage ledger not read before a decision: ${thrownKind(err)}`);
+    console.error(`[ops] request triage ledger not read before a triage act: ${thrownKind(err)}`);
     return "unavailable";
   }
+}
+
+/** Issue #242: only a /start Other business request can stand declined; an unreadable one may be one, so it is checked too. */
+function couldBeDeclined(start: StoredIntake | null): boolean {
+  return start !== null && (Boolean(start.error) || isOtherRequestTrade(start.trade));
 }
 
 /** Issue #170: one triage act, one ledger row. Back to the inbox with the outcome, and to the request's own entry. */
@@ -288,11 +298,15 @@ async function applyRequestTriage(req: NextRequest, gate: ResolvedOpsSession, ac
     if (start === null || start.error || !isOtherRequestTrade(start.trade)) return back("not_other");
     const reason = String(form.get("reason") ?? "");
     if (action === "request_decline" && !isDeclineReason(reason)) return back("no_decline_reason");
-    const refused = await decisionRefusal(action, target, deps);
+    const refused = await ledgerRefusal(action, target, deps);
     if (refused !== null) return back(refused);
     entry = action === "request_accept" ? { action: REQUEST_AUDIT.accept, detail: { by } } : { action: REQUEST_AUDIT.decline, detail: { by, reason } };
   } else {
     entry = { action: action === "request_research" ? REQUEST_AUDIT.research : REQUEST_AUDIT.reopen, detail: { by } };
+  }
+  if ((action === "request_close" || action === "request_link") && couldBeDeclined(start)) {
+    const refused = await ledgerRefusal(action, target, deps);
+    if (refused !== null) return back(refused);
   }
   const recorded = await recordOpsAudit({ operatorId: gate.operator.id, action: entry.action, target, detail: entry.detail });
   return back(recorded ? action.replace("request_", "") : "not_recorded");
