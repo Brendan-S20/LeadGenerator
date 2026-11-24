@@ -135,3 +135,44 @@ describe("the inbox rows", () => {
     expect(inboxFilterOf("nonsense")).toBe("open");
   });
 });
+
+describe("an Other request's decision (issue #242)", () => {
+  const key = "start:req-2";
+  const now = new Date("2026-11-16T16:00:00.000Z");
+  const stand = (...rows: LedgerRow[]) => inboxRows([fromIntake(BASE), fromIntake(OTHER)], triageByKey(rows), INDEX, now);
+  const accept = row("request.accept", key, { by: "Ann" }, "2026-11-14T10:00:00.000Z");
+  const decline = row("request.decline", key, { by: "Bo", reason: "cannot_build" }, "2026-11-14T11:00:00.000Z");
+
+  it("is offered on an open Other request only", () => {
+    const rows = stand();
+    expect(rows.find((r) => r.request.id === "req-2")).toMatchObject({ canAccept: true, canDecline: true });
+    expect(rows.find((r) => r.request.id === "req-1")).toMatchObject({ canAccept: false, canDecline: false });
+    const unreadable = inboxRows([fromIntake({ ...OTHER, error: "bad" })], new Map(), INDEX, now);
+    expect(unreadable[0]).toMatchObject({ canAccept: false, canDecline: false });
+  });
+
+  it("accepted stays open with its due time and can still be declined; declined is under closed with no due time", () => {
+    const accepted = stand(accept).find((r) => r.request.id === "req-2");
+    expect(accepted).toMatchObject({ triage: { status: "accepted" }, canAccept: false, canDecline: true, canCreate: false });
+    expect(accepted?.due).not.toBeNull();
+    expect(filterRows(stand(accept), "open").map((r) => r.request.id)).toContain("req-2");
+    const rows = stand(accept, decline);
+    expect(filterRows(rows, "closed").map((r) => r.request.id)).toEqual(["req-2"]);
+    expect(filterRows(rows, "open").map((r) => r.request.id)).toEqual(["req-1"]);
+    expect(rows.find((r) => r.request.id === "req-2")).toMatchObject({ due: null, canAccept: false, canDecline: false });
+  });
+
+  it("a decline row with no known reason, or a decision on an interest submission, is not read", () => {
+    expect(triageEventOf(row("request.decline", key, { reason: "free text" }, now.toISOString()))).toBeNull();
+    expect(triageEventOf(row("request.accept", "interest:f.json", null, now.toISOString()))).toBeNull();
+  });
+
+  it("a late accept or close does not overwrite a decline", () => {
+    const s = triageByKey([
+      decline,
+      row("request.accept", key, { by: "Ann" }, "2026-11-14T12:00:00.000Z"),
+      row("request.close", key, { by: "Ann", reason: "duplicate" }, "2026-11-14T13:00:00.000Z"),
+    ]).get(key);
+    expect(s).toMatchObject({ status: "declined", declineReason: "cannot_build" });
+  });
+});

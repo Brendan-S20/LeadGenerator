@@ -29,11 +29,13 @@ import { otherRequestDescription } from "./other-request";
 
 export type RequestKind = "start" | "interest";
 
-export type RequestStatus = "new" | "researching" | "linked" | "created" | "closed";
+export type RequestStatus = "new" | "researching" | "accepted" | "declined" | "linked" | "created" | "closed";
 
 export const REQUEST_STATUS_LABEL: Readonly<Record<RequestStatus, string>> = {
   new: "New",
   researching: "Researching",
+  accepted: "Accepted, ready to build",
+  declined: "Declined",
   linked: "Linked to a business",
   created: "Business record created",
   closed: "Closed",
@@ -42,6 +44,8 @@ export const REQUEST_STATUS_LABEL: Readonly<Record<RequestStatus, string>> = {
 /** The ledger actions a triage act writes. `intake.create_prospect` is the existing Create act (issue #56). */
 export const REQUEST_AUDIT = {
   research: "request.research",
+  accept: "request.accept",
+  decline: "request.decline",
   link: "request.link",
   close: "request.close",
   reopen: "request.reopen",
@@ -65,6 +69,25 @@ export const CLOSE_REASON_LABEL: Readonly<Record<CloseReason, string>> = {
 
 export function isCloseReason(value: unknown): value is CloseReason {
   return typeof value === "string" && (CLOSE_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * Why an Other business request was declined (issue #242). A fixed list for
+ * the same reason: ADR-0065 keeps free text out of the ledger.
+ */
+export const DECLINE_REASONS = ["cannot_build", "not_allowed", "outside_area", "not_enough_detail", "not_a_business"] as const;
+export type DeclineReason = (typeof DECLINE_REASONS)[number];
+
+export const DECLINE_REASON_LABEL: Readonly<Record<DeclineReason, string>> = {
+  cannot_build: "We cannot build a good site for this kind of business",
+  not_allowed: "A kind of business we do not take",
+  outside_area: "Outside where we work",
+  not_enough_detail: "Not enough detail to decide",
+  not_a_business: "Not a real business",
+};
+
+export function isDeclineReason(value: unknown): value is DeclineReason {
+  return typeof value === "string" && (DECLINE_REASONS as readonly string[]).includes(value);
 }
 
 /**
@@ -167,7 +190,7 @@ export const SOURCE_LABEL: Readonly<Record<RequestKind, string>> = {
 
 // ------------------------------------------------------------------ triage
 
-export type TriageAction = "research" | "link" | "created" | "close" | "reopen";
+export type TriageAction = "research" | "accept" | "decline" | "link" | "created" | "close" | "reopen";
 
 export interface TriageEvent {
   readonly at: string;
@@ -176,6 +199,8 @@ export interface TriageEvent {
   readonly by: string | null;
   readonly slug: string | null;
   readonly reason: CloseReason | null;
+  /** Why it was declined, on a decline only (issue #242). */
+  readonly declineReason?: DeclineReason;
 }
 
 export interface TriageState {
@@ -183,6 +208,8 @@ export interface TriageState {
   readonly assignee: string | null;
   readonly slug: string | null;
   readonly closeReason: CloseReason | null;
+  /** Set only while the request is declined (issue #242). */
+  readonly declineReason?: DeclineReason;
   /** Every act on this request, oldest first. */
   readonly events: readonly TriageEvent[];
 }
@@ -210,10 +237,27 @@ export function triageEventOf(row: LedgerRow): { key: string; event: TriageEvent
   if (action === "link" && slug === null) return null;
   const reason = isCloseReason(d.reason) ? d.reason : null;
   if (action === "close" && reason === null) return null;
+  if (action === "accept" || action === "decline") {
+    // Issue #242: only a /start request can be an Other business request.
+    if (parseRequestKey(row.target)?.kind !== "start") return null;
+    const base = { at: row.at, action, by: text(d.by), slug: null, reason: null };
+    if (action === "accept") return { key: row.target as string, event: base };
+    return isDeclineReason(d.reason) ? { key: row.target as string, event: { ...base, declineReason: d.reason } } : null;
+  }
   return { key: row.target as string, event: { at: row.at, action, by: text(d.by), slug: action === "link" ? slug : null, reason: action === "close" ? reason : null } };
 }
 
-/** Folds a request's events, oldest first, into where it stands. A reopen returns to the state before the close. */
+/** Whether an Accept changes a request that stands here (issue #242). A declined one is reopened first. */
+export function canAccept(status: RequestStatus): boolean {
+  return status === "new" || status === "researching";
+}
+
+/** Whether a Decline changes a request that stands here (issue #242). An accepted one can still be declined. */
+export function canDecline(status: RequestStatus): boolean {
+  return canAccept(status) || status === "accepted";
+}
+
+/** Folds a request's events, oldest first, into where it stands. A reopen returns to the state before the close or the decline. */
 export function foldTriage(events: readonly TriageEvent[]): TriageState {
   let state: TriageState = NEW_TRIAGE;
   let beforeClose: TriageState | null = null;
@@ -223,6 +267,14 @@ export function foldTriage(events: readonly TriageEvent[]): TriageState {
         if (state.status === "new" || state.status === "researching") state = { ...state, status: "researching", assignee: e.by ?? state.assignee };
         else state = { ...state, assignee: e.by ?? state.assignee };
         break;
+      case "accept":
+        if (canAccept(state.status)) state = { ...state, status: "accepted", assignee: state.assignee ?? e.by };
+        break;
+      case "decline":
+        if (!canDecline(state.status)) break;
+        beforeClose = state;
+        state = { ...state, status: "declined", declineReason: e.declineReason, assignee: state.assignee ?? e.by };
+        break;
       case "link":
         state = { ...state, status: "linked", slug: e.slug, assignee: state.assignee ?? e.by };
         break;
@@ -230,11 +282,13 @@ export function foldTriage(events: readonly TriageEvent[]): TriageState {
         state = { ...state, status: "created", slug: e.slug, assignee: state.assignee ?? e.by };
         break;
       case "close":
+        // A late close cannot overwrite a recorded decline; reopen it first.
+        if (state.status === "declined") break;
         if (state.status !== "closed") beforeClose = state;
         state = { ...state, status: "closed", closeReason: e.reason };
         break;
       case "reopen":
-        if (state.status === "closed") state = { ...(beforeClose ?? NEW_TRIAGE), events: state.events };
+        if (isFinished(state.status)) state = { ...(beforeClose ?? NEW_TRIAGE), events: state.events };
         beforeClose = null;
         break;
     }
@@ -346,10 +400,19 @@ export interface InboxRow {
   readonly nextStep: string;
   /** The actions this request offers (the page draws them only for a write-capable session). */
   readonly canCreate: boolean;
+  /** Issue #242: offered only on a readable Other business request, by where it stands. */
+  readonly canAccept: boolean;
+  readonly canDecline: boolean;
 }
 
+/** Accepted is still open work: the owner has not been answered and nothing is built (issue #242). */
 export function isOpen(status: RequestStatus): boolean {
-  return status === "new" || status === "researching";
+  return status === "new" || status === "researching" || status === "accepted";
+}
+
+/** Turned away, by a close or a decline; Reopen undoes either. */
+export function isFinished(status: RequestStatus): boolean {
+  return status === "closed" || status === "declined";
 }
 
 export function dueOf(req: InboxRequest, triage: TriageState): string | null {
@@ -363,6 +426,10 @@ export function nextStepOf(req: InboxRequest, triage: TriageState, matches: read
   switch (triage.status) {
     case "closed":
       return "Nothing. Reopen it if it was closed by mistake.";
+    case "declined":
+      return "Reply to the owner by email if you have not; nothing was sent. Reopen it if it was declined by mistake.";
+    case "accepted":
+      return "Ready to build. Reply to the owner by email; nothing was sent. Then link it to its business record.";
     case "linked":
     case "created":
       return "Work continues on the business record.";
@@ -372,8 +439,8 @@ export function nextStepOf(req: InboxRequest, triage: TriageState, matches: read
   const started = triage.status === "researching";
   if (req.trade.kind === "other") {
     return started
-      ? "Decide yes or no by hand and reply by email. Then link it to a record or close it."
-      : "Manual review: read what they do, decide yes or no, then reply by email. Nothing is built from it.";
+      ? "Accept or decline it, then reply to the owner by email. Nothing is sent from here."
+      : "Manual review: read what they do, accept or decline it, then reply by email. Nothing is built or sent from it.";
   }
   if (matches.length > 0) return "It may be a business we already hold. Check the match, then link it or create a record.";
   if (req.kind === "interest") return started ? "Link it to a business record, or close it with a reason." : "Research it. It names no trade, so link it to a record or close it.";
@@ -391,6 +458,7 @@ export function inboxRows(
     const t = triage.get(request.key) ?? NEW_TRIAGE;
     const matches = matchBusinesses(request, index);
     const due = dueOf(request, t);
+    const decidable = request.kind === "start" && request.trade.kind === "other" && request.unreadable === null;
     return {
       request,
       triage: t,
@@ -399,6 +467,8 @@ export function inboxRows(
       overdue: due !== null && Date.parse(due) < now.getTime(),
       nextStep: nextStepOf(request, t, matches),
       canCreate: request.kind === "start" && request.trade.kind === "trade" && request.unreadable === null && isOpen(t.status),
+      canAccept: decidable && canAccept(t.status),
+      canDecline: decidable && canDecline(t.status),
     };
   });
   return rows.sort((a, b) => {
@@ -423,7 +493,7 @@ export function filterRows(rows: readonly InboxRow[], filter: InboxFilter): Inbo
     case "done":
       return rows.filter((r) => r.triage.status === "linked" || r.triage.status === "created");
     case "closed":
-      return rows.filter((r) => r.triage.status === "closed");
+      return rows.filter((r) => isFinished(r.triage.status));
     case "all":
       return [...rows];
   }
