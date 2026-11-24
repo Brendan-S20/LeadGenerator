@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { StoredIntake } from "@/app/_lib/intake/store";
 import { fromIntake, fromInterest, inboxRows, triageByKey } from "@/app/_lib/ops/request-inbox";
-import { RequestsInbox } from "./inbox-view";
+import { RequestsInbox, TRIAGE_RESULT } from "./inbox-view";
 
 /**
  * Issue #170: the Requests inbox as the page renders it. An Other business
@@ -66,5 +66,35 @@ describe("the Requests inbox", () => {
     expect(trade).toContain("Linked to a business");
     expect(trade).toContain("Test Operator");
     expect(trade).toContain('href="/ops/prospects/test-harbor-plumbing"');
+  });
+
+  it("issue #242: Accept and Decline (with a required reason) show on an Other request only, and only to a write session", () => {
+    const html = render({ csrf: "tok" });
+    const other = item(html, "req-start-o-1");
+    expect(other).toContain('value="request_accept"');
+    expect(other).toContain('value="request_decline"');
+    expect(other).toMatch(/<select name="reason" required=""><option value="" disabled="" selected="">Pick a reason<\/option><option value="cannot_build">/);
+    expect(other).toContain("neither button emails the owner");
+    expect(item(html, "req-start-t-1")).not.toMatch(/request_(accept|decline)/);
+    expect(item(html, "req-interest-i.json")).not.toMatch(/request_(accept|decline)/);
+    expect(render(null)).not.toMatch(/request_(accept|decline)/);
+  });
+
+  it("issue #242: a Close or Link refused on a declined request tells the operator nothing was recorded", () => {
+    expect(TRIAGE_RESULT.still_declined).toMatchObject({ bad: true });
+    expect(TRIAGE_RESULT.still_declined?.text).toContain("Nothing recorded: this request is declined");
+    expect(TRIAGE_RESULT.still_declined?.text).toContain("Reopen it first");
+  });
+
+  it("issue #242: an accepted request offers Decline but not Accept; a declined one shows its reason and offers only Reopen", () => {
+    const at = "2026-11-16T14:00:00.000Z";
+    const accepted = item(render({ csrf: "tok" }, triageByKey([{ action: "request.accept", target: "start:o-1", detail: { by: "Test Operator" }, at }])), "req-start-o-1");
+    expect(accepted).toContain("Accepted, ready to build");
+    expect(accepted).not.toContain("request_accept");
+    expect(accepted).toContain("request_decline");
+    const declined = item(render({ csrf: "tok" }, triageByKey([{ action: "request.decline", target: "start:o-1", detail: { by: "Test Operator", reason: "cannot_build" }, at }])), "req-start-o-1");
+    expect(declined).toContain("We cannot build a good site for this kind of business, by Test Operator.");
+    expect(declined).toContain('value="request_reopen"');
+    expect(declined).not.toMatch(/request_(accept|decline|close|link)"/);
   });
 });

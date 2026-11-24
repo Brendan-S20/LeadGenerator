@@ -35,6 +35,12 @@ The console already keeps an append-only, operator-named ledger with a select gr
    request's description. A close reason is never free text.
 4. **One route.** The acts post to `/ops/intake/act`, already a clause 5 target, so the INV-28
    allowlist does not grow. A row that does not land is reported as "not recorded", never as done.
+   Amended 2026-11-24 (issue #242): `request.accept` and `request.decline`, on an Other business
+   request only, are two more of these rows. Accept reads as "Accepted, ready to build" and stays
+   open; decline carries a code from its own fixed list. Neither mails the owner. Both read the
+   ledger first and refuse a request already declined, closed, linked or created; reopen undoes a
+   decline. Close and Link on an Other request read it too and refuse a declined one; the fold
+   holds a decline against a late accept, close, link or create row until it is reopened.
 5. **Files mode** has no ledger and no named operator: every request reads as New and the page says
    triage is not recorded there.
 6. **The business record stays at `/ops/prospects/<slug>`**, as seven tabs on that address

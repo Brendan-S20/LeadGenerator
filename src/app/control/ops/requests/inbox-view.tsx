@@ -4,6 +4,9 @@ import { OTHER_REQUEST_BADGE } from "@/app/_lib/ops/other-request";
 import {
   CLOSE_REASON_LABEL,
   CLOSE_REASONS,
+  DECLINE_REASON_LABEL,
+  DECLINE_REASONS,
+  isFinished,
   isOpen,
   MATCH_FIELD_LABEL,
   REQUEST_STATUS_LABEL,
@@ -93,7 +96,7 @@ function formatPhone(raw: string | null): string | null {
 const FILTERS: ReadonlyArray<{ value: InboxFilter; label: string }> = [
   { value: "open", label: "Open" },
   { value: "done", label: "Linked or created" },
-  { value: "closed", label: "Closed" },
+  { value: "closed", label: "Closed or declined" },
   { value: "all", label: "All" },
 ];
 
@@ -119,7 +122,7 @@ export function LedgerNote({ state }: { state: LedgerReadState }) {
   return (
     <p className="rq-banner bad" role="status">
       {state === "unavailable"
-        ? "Triage is not recorded on this backend (files mode has no operator ledger). Every request reads as New, and Research, Link and Close are not available here."
+        ? "Triage is not recorded on this backend (files mode has no operator ledger). Every request reads as New, and Research, Accept, Decline, Link and Close are not available here."
         : "The triage ledger could not be read, so every request reads as New. Nothing below says who has a request or whether it was closed."}
     </p>
   );
@@ -227,8 +230,9 @@ export function RequestItem({
         </Cell>
         <Cell label="Source">{r.kind === "start" ? "Start form" : "Interest form"}</Cell>
         <Cell label="Status">
-          <Badge tone={t.status === "closed" ? "muted" : t.status === "new" ? "bad" : "ok"}>{REQUEST_STATUS_LABEL[t.status]}</Badge>
+          <Badge tone={isFinished(t.status) ? "muted" : t.status === "new" ? "bad" : "ok"}>{REQUEST_STATUS_LABEL[t.status]}</Badge>
           {t.status === "closed" && t.closeReason ? <span className="rq-contact" style={{ display: "block" }}>{CLOSE_REASON_LABEL[t.closeReason]}</span> : null}
+          {t.status === "declined" && t.declineReason ? <span className="rq-contact" style={{ display: "block" }}>{DECLINE_REASON_LABEL[t.declineReason]}</span> : null}
         </Cell>
         <Cell label="Assignee">{t.assignee ?? <span className="ops-none">Nobody yet</span>}</Cell>
         <Cell label="Due">
@@ -265,7 +269,7 @@ export function RequestItem({
         <div className="rq-other">
           <strong>What the business does, in the owner&apos;s words</strong>
           <p>{other}</p>
-          <p className="rq-contact">No industry pack. Nothing is built, generated or charged from this request. Decide yes or no, then reply by email.</p>
+          <p className="rq-contact">No industry pack. Nothing is built, generated or charged from this request by itself.{row.canAccept ? " Accept or decline it, then reply by email: neither button emails the owner." : ""}</p>
         </div>
       ) : null}
 
@@ -295,7 +299,7 @@ function Actions({ row, write, businesses }: { row: InboxRow; write: { readonly 
       <input type="hidden" name="csrf" value={write.csrf} />
     </>
   );
-  if (t.status === "closed") {
+  if (isFinished(t.status)) {
     return (
       <div className="rq-acts">
         <form action="/ops/intake/act" method="post">
@@ -317,6 +321,35 @@ function Actions({ row, write, businesses }: { row: InboxRow; write: { readonly 
           {hidden("request_research")}
           <button type="submit" className="ops-btn ops-btn-s ops-btn-primary">
             Research
+          </button>
+        </form>
+      ) : null}
+      {row.canAccept ? (
+        <form action="/ops/intake/act" method="post">
+          {hidden("request_accept")}
+          <button type="submit" className={`ops-btn ops-btn-s${t.status === "researching" ? " ops-btn-primary" : ""}`}>
+            Accept
+          </button>
+        </form>
+      ) : null}
+      {row.canDecline ? (
+        <form action="/ops/intake/act" method="post">
+          {hidden("request_decline")}
+          <label>
+            Decline reason
+            <select name="reason" defaultValue="" required>
+              <option value="" disabled>
+                Pick a reason
+              </option>
+              {DECLINE_REASONS.map((c) => (
+                <option key={c} value={c}>
+                  {DECLINE_REASON_LABEL[c]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button type="submit" className="ops-btn ops-btn-s">
+            Decline
           </button>
         </form>
       ) : null}
@@ -423,6 +456,8 @@ function StartFields({ row }: { row: InboxRow }) {
 
 const ACTION_WORDS: Readonly<Record<TriageEvent["action"], string>> = {
   research: "Taken for research",
+  accept: "Accepted, ready to build",
+  decline: "Declined:",
   link: "Linked to",
   created: "Business record created:",
   close: "Closed:",
@@ -438,6 +473,7 @@ export function History({ events, nameOf }: { events: readonly TriageEvent[]; na
           {when(e.at)}: {ACTION_WORDS[e.action]}
           {e.slug ? ` ${nameOf(e.slug)}` : ""}
           {e.reason ? ` ${CLOSE_REASON_LABEL[e.reason]}` : ""}
+          {e.declineReason ? ` ${DECLINE_REASON_LABEL[e.declineReason]}` : ""}
           {e.by ? `, by ${e.by}` : ""}.
         </li>
       ))}
@@ -449,11 +485,17 @@ export function History({ events, nameOf }: { events: readonly TriageEvent[]; na
 export const TRIAGE_RESULT: Readonly<Record<string, { text: string; bad: boolean }>> = {
   research: { text: "Taken. You are this request's assignee.", bad: false },
   link: { text: "Linked. The request now shows on the business record's Requests tab, with its history.", bad: false },
-  close: { text: "Closed with the reason you picked. Reopen it from the Closed filter if that was a mistake.", bad: false },
+  close: { text: "Closed with the reason you picked. Reopen it from the Closed or declined filter if that was a mistake.", bad: false },
+  accept: { text: "Accepted and marked ready to build. Nothing was sent: reply to the owner by email.", bad: false },
+  decline: { text: "Declined with the reason you picked. Nothing was sent: reply to the owner by email. Reopen it if that was a mistake.", bad: false },
+  not_other: { text: "Nothing recorded: only an Other business request that can be read is accepted or declined here.", bad: true },
+  no_decline_reason: { text: "Nothing recorded: pick a reason to decline it.", bad: true },
+  already_decided: { text: "Nothing recorded: this request was already decided, closed or linked. Its current state is below.", bad: true },
+  still_declined: { text: "Nothing recorded: this request is declined, and it stays declined. Reopen it first, then close or link it.", bad: true },
   reopen: { text: "Reopened.", bad: false },
   no_request: { text: "Nothing recorded: that request is no longer in the list.", bad: true },
   no_business: { text: "Nothing recorded: pick a business we hold a record for.", bad: true },
   no_reason: { text: "Nothing recorded: pick a reason to close it.", bad: true },
-  unavailable: { text: "Nothing recorded: the request list could not be read.", bad: true },
+  unavailable: { text: "Nothing recorded: the request list or its triage ledger could not be read.", bad: true },
   not_recorded: { text: "Nothing recorded: the ledger row did not land, so the request is unchanged. Try again.", bad: true },
 };
