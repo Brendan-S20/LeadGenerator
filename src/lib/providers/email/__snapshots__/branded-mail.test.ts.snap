@@ -105,6 +105,21 @@ The ops dashboard shows the same counts. This alert names no business and no req
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:other_request_received: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady: Other business request from Alpha Roofing & Sons <Est. 1998>",
+  "text": "A business picked "Other business" on the start form.
+
+Business: Alpha Roofing & Sons <Est. 1998>
+City and state: Detroit, MI
+Received: Nov 2, 2026, 10:00 AM EST
+Type: Other business: manual review
+
+Read the request, then choose Accept or Decline:
+https://customerready.app/ops/requests",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:owner_ledger_unfinished: subject and text unchanged 1`] = `
 {
   "subject": "CustomerReady ops alert: 1 site version with owner photo changes unlogged past 36 hours",

@@ -3788,3 +3788,7 @@ Next: docs/11's stock reject line still needs the same fact (not architect's pat
 - `branded-mail.test.ts` now holds the two footer lines in HTML and text for every template, send-gated ones included, and tsc fails if a template or ops kind has no fixture. No email code, wording, flag or env changed; nothing sent.
 - Verified: tsc, next build, style scan; full vitest clean on two of three runs, the third failed 3 unrelated files (gbp/sync, review-requests/run, render/fold) that pass alone; sheets looked at. Not verified: any delivered message, its headers, or a real mail client. The compliance pass on branded outbound chrome stays open on #126.
 - Next: `renderPostedNotice` and `renderChangeNotice` build their own unbranded HTML; only tests call them. Wire them through the chrome before either is ever sent.
+### 2026-11-24, the Other business request alert, issue #240 (branch forge/other-request-alert)
+- An Other business /start request now sends `other_request_received` in Brendan's approved words, instead of `intake_received`; same recipient, outcomes and log lines. Other trades unchanged.
+- Received is the stored request time in Eastern; no state prints the city alone; the link is `/ops/requests` on `CONTROL_DOMAIN`. docs/03 and ADR-0036 amended; preview added under `docs/email-previews/126`.
+- Not built: the Accept and Decline replies to the business. Nothing sent. Merge waits for Brendan, and for the compliance officer's review of the docs/03 amendment.

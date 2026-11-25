@@ -3,7 +3,7 @@
 Brendan, Nov 11, 2026: the email footer says "a product of The North Consulting".
 
 - `before/`: history, the HTML part of 23 messages at 5c87066, before the footer change (PR #198).
-- `after/`: all 26 messages, regenerated from main d899d9b on Nov 24, 2026: 15 customer messages, 8 ops alerts, 3 outbound messages.
+- `after/`: all 27 messages: 26 regenerated from main d899d9b on Nov 24, 2026, plus `ops_alert-other_request_received` (issue #240): 15 customer messages, 9 ops alerts, 3 outbound messages.
 - `screenshots/`: `contact-sheet-{customer-1,customer-2,ops,outbound}.{390,1280}.png` show every message; `<name>.after.{390,1280}.png` is each one alone. The `.before.` shots are history.
 
 Every message closes on the approved lines, in the HTML part and the text part:

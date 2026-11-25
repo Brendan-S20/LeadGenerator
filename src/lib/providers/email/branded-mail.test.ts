@@ -42,6 +42,7 @@ import {
   buildIntakeReceivedAlert,
   buildLeadPurgeAlert,
   buildOpsAlert,
+  buildOtherRequestReceivedAlert,
   buildOwnerLedgerAlert,
   buildProductionErrorAlert,
   buildTakedownOverdueAlert,
@@ -305,6 +306,15 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
         ),
       ),
     ],
+    [
+      "ops_alert:other_request_received",
+      opsOrThrow(
+        buildOtherRequestReceivedAlert(
+          { kind: "other_request_received", businessName: BIZ, city: "Detroit", state: "MI", link: "https://customerready.app/ops/requests", receivedAt: NOW },
+          OPS_ENV,
+        ),
+      ),
+    ],
     ["ops_alert:intake_purge_unfinished", opsOrThrow(buildIntakePurgeAlert({ kind: "intake_purge_unfinished", checkedAt: NOW, reason: "no_delete_grant" }, OPS_ENV))],
     [
       "ops_alert:production_error",
@@ -353,6 +363,7 @@ const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   lead_purge_unfinished: true,
   duplicate_checkout: true,
   intake_received: true,
+  other_request_received: true,
   intake_purge_unfinished: true,
   production_error: true,
   takedown_overdue: true,
