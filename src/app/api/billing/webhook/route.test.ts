@@ -6,7 +6,7 @@ import { NextRequest } from "next/server";
 import { setProviders } from "@/lib/providers";
 import { fakeBillingProvider } from "@/lib/providers/billing";
 import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
-import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription, type StoreRoot } from "@/app/_lib/billing/store";
 import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { resetBillingBootstrapForTests } from "@/app/_lib/billing/bootstrap";
 import { POST } from "./route";
@@ -64,7 +64,7 @@ const EVENT = {
 // proves the refusal with the postgres store pinned.
 describe.runIf(TEST_BACKEND === "files")("POST /api/billing/webhook", () => {
   it("applies a valid TEST event and moves the subscription to active", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
 
     const res = await POST(post(EVENT));
     const body = await res.json();
@@ -75,7 +75,7 @@ describe.runIf(TEST_BACKEND === "files")("POST /api/billing/webhook", () => {
   });
 
   it("is idempotent on the exact same body replayed", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
 
     const first = await POST(post(EVENT));
     expect((await first.json()).applied).toBe(true);
@@ -118,7 +118,7 @@ describe.runIf(TEST_BACKEND === "files")("POST /api/billing/webhook", () => {
   });
 
   it("refuses every request, unread and unwritten, when the backend at request time is not files", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     const before = await loadSubscription("acme-hvac", root);
     const previous = { backend: process.env.DATA_BACKEND, vercel: process.env.VERCEL };
     try {

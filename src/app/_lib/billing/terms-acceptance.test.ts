@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { fakeDb } from "@/lib/providers/db/fake";
-import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
+import { emptySubscription, loadSubscription, overwriteSubscription, type StoreRoot } from "./store";
 import { latestTermsAcceptance, recordTermsAcceptance, TERMS_VERSION } from "./terms-acceptance";
 import * as terms from "./terms-acceptance";
 import { handleBillingEvent } from "./webhook";
@@ -22,7 +22,7 @@ let root: StoreRoot;
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "northlight-terms-"));
   root = { subscriptionsRoot: join(dir, "subscriptions") };
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@acme.example" }, root);
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@acme.example" }, root);
 });
 
 afterEach(() => {
@@ -73,7 +73,7 @@ describe("the webhook stores the acceptance with the plan", () => {
       const result = await handleBillingEvent(completed({ termsOfService, providerEventId: `evt_${String(termsOfService)}` }), root);
       expect(result.applied).toBe(true);
       expect(await latestTermsAcceptance(SLUG, root)).toBeNull();
-      await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
+      await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
     }
   });
 

@@ -9,6 +9,7 @@ import { assertTransition, IllegalTransitionError } from "./state";
 import {
   addOneMonthClamped,
   anchorDayFrom,
+  appendProcessedEventKey,
   defaultStoreRoot,
   loadSubscription,
   saveSubscription,
@@ -124,6 +125,46 @@ function lastPauseStateAt(record: SubscriptionRecord): number {
   return last;
 }
 
+/**
+ * Issue #298: the steps that follow a saved event (a cancel's unpublish and
+ * Business Profile disconnect, a pause's or resume's site change) are recorded
+ * as pending in the SAME write as the event, and as done once they have run.
+ * A process that dies between the two, or cannot learn that its save landed,
+ * leaves pending without done, and the provider's redelivery finishes them
+ * from the record as it is now. An event stored before this existed has no
+ * pending entry and never runs again. Both kinds of entry live in the
+ * grow-only processed-key ledger, so no migration is needed.
+ */
+type StepKind = "cancel" | "pause" | "resume";
+const STEPS_PENDING = "steps_pending:";
+const STEPS_DONE = "steps_done:";
+const pendingEntry = (kind: StepKind, key: string): string => `${STEPS_PENDING}${kind}:${key}`;
+const doneEntry = (key: string): string => `${STEPS_DONE}${key}`;
+
+function stepsFor(event: BillingEvent, pauseState: boolean | null): StepKind | null {
+  if (event.type === "subscription.canceled") return "cancel";
+  if (pauseState === null) return null;
+  return pauseState ? "pause" : "resume";
+}
+
+/**
+ * The pending steps that the stored record still calls for, or null when there
+ * is nothing to run. An old event never undoes a newer one: a cancel runs only
+ * while the record is still that subscription's cancel, and a pause or resume
+ * only while it is the newest pause decision in the ledger and the plan is
+ * still running. `superseded` means pending, and no longer wanted.
+ */
+function unfinishedSteps(event: BillingEvent, record: SubscriptionRecord, key: string): StepKind | "superseded" | null {
+  if (record.processedEventKeys.includes(doneEntry(key))) return null;
+  const kind = (["cancel", "pause", "resume"] as const).find((k) => record.processedEventKeys.includes(pendingEntry(k, key)));
+  if (kind === undefined) return null;
+  if (record.activeSessionId !== event.sessionId) return "superseded";
+  if (kind === "cancel") return record.state === "canceled" ? kind : "superseded";
+  // Ledger order is the order the decisions were applied in.
+  const newest = record.processedEventKeys.filter((k) => k.startsWith(`${STEPS_PENDING}pause:`) || k.startsWith(`${STEPS_PENDING}resume:`)).at(-1);
+  return protectsPlan(record) && newest === pendingEntry(kind, key) ? kind : "superseded";
+}
+
 /** What the handler may do to the published site. Each is defaulted; tests pass their own. */
 export interface BillingPublishDeps {
   readonly unpublish?: typeof unpublishTenant;
@@ -190,22 +231,48 @@ export async function handleBillingEvent(
   // (dedupe, mode, foreign-session and transition guards included), so an
   // event never lands on a stale copy and an illegal transition after the
   // reload throws instead of being marked done. Nothing below the save (the
-  // unpublish, the GBP disconnect, the pause) runs until the save has won, so
-  // each runs once, from the record that was stored.
+  // unpublish, the GBP disconnect, the pause) runs until the save is known to
+  // be stored.
   for (let attempt = 1; ; attempt += 1) {
     const outcome = await evaluateAndSave(event, root);
-    if (outcome.kind === "noop") return { applied: false, record: outcome.record };
+    if (outcome.kind === "noop") {
+      // Only a delivery that found the event already stored on its FIRST read
+      // finishes steps. One that lost a race to it just now leaves them to the
+      // writer that is running them.
+      if (attempt === 1) await finishSteps(event, outcome.record, root, publish);
+      return { applied: false, record: outcome.record };
+    }
     if (outcome.kind === "saved") {
-      await runSideEffects(event, outcome.pauseState, publish);
+      if (outcome.steps !== null) await runStepsAndMarkDone(event, outcome.steps, root, publish);
       return { applied: true, record: outcome.record };
     }
     if (attempt >= MAX_EVENT_ATTEMPTS) throw outcome.error;
   }
 }
 
+/** A redelivery of a stored event: runs what was recorded as pending and never as done. */
+async function finishSteps(event: BillingEvent, record: SubscriptionRecord, root: StoreRoot, publish: BillingPublishDeps): Promise<void> {
+  const key = eventKey(event);
+  const unfinished = unfinishedSteps(event, record, key);
+  if (unfinished === null) return;
+  console.warn(JSON.stringify({ event: "billing.steps_finished_on_redelivery", slug: event.tenantSlug, steps: unfinished }));
+  await runStepsAndMarkDone(event, unfinished, root, publish);
+}
+
+async function runStepsAndMarkDone(event: BillingEvent, steps: StepKind | "superseded", root: StoreRoot, publish: BillingPublishDeps): Promise<void> {
+  if (steps !== "superseded") await runSideEffects(event.tenantSlug, steps, publish);
+  try {
+    await appendProcessedEventKey(event.tenantSlug, doneEntry(eventKey(event)), root);
+  } catch (err) {
+    // The steps ran. Left pending, a later redelivery of this event that
+    // still finds them wanted runs them a second time.
+    console.error(JSON.stringify({ event: "billing.steps_done_unrecorded", slug: event.tenantSlug, error: err instanceof Error ? err.name : "unknown" }));
+  }
+}
+
 type EvaluateOutcome =
   | { kind: "noop"; record: SubscriptionRecord }
-  | { kind: "saved"; record: SubscriptionRecord; pauseState: boolean | null }
+  | { kind: "saved"; record: SubscriptionRecord; steps: StepKind | null }
   | { kind: "conflict"; error: SubscriptionConflictError };
 
 async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<EvaluateOutcome> {
@@ -287,31 +354,34 @@ async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<Ev
   record.live = eventLive;
   record.processedEventKeys.push(key);
   if (byId !== null) record.processedEventKeys.push(byId);
+  const steps = stepsFor(event, pauseState);
+  if (steps !== null) record.processedEventKeys.push(pendingEntry(steps, key));
   try {
     await saveSubscription(record, root);
   } catch (err) {
     if (err instanceof SubscriptionConflictError) return { kind: "conflict", error: err };
     throw err;
   }
-  return { kind: "saved", record, pauseState };
+  return { kind: "saved", record, steps };
 }
 
 /** What follows a saved event. Best effort and never thrown, as before. */
-async function runSideEffects(event: BillingEvent, pauseState: boolean | null, publish: BillingPublishDeps): Promise<void> {
+async function runSideEffects(slug: string, steps: StepKind, publish: BillingPublishDeps): Promise<void> {
   // ADR-0034: a canceled plan's site leaves its public address, after the
   // cancel is saved. Best effort and never thrown: the SQL serving rule also
   // wants an active subscription, so the public host stops on the saved
   // state alone even if this write fails. The account page's cancel and the
   // Stripe webhook both arrive here.
-  if (event.type === "subscription.canceled") {
-    await (publish.unpublish ?? unpublishTenant)(event.tenantSlug, "canceled", "billing");
+  if (steps === "cancel") {
+    await (publish.unpublish ?? unpublishTenant)(slug, "canceled", "billing");
     // Issue #64: a canceled plan's Business Profile connection ends with it
     // (INV-5): grants and the connection revoked, cached Content dropped, our
     // manager account taken off the profile. Best effort and never thrown,
     // like the unpublish; the outcome is logged for ops.
-    await (publish.disconnectGbp ?? disconnectOnCancel)(event.tenantSlug);
+    await (publish.disconnectGbp ?? disconnectOnCancel)(slug);
+    return;
   }
-  if (pauseState !== null) await applyPauseToSite(event.tenantSlug, pauseState, publish);
+  await applyPauseToSite(slug, steps === "pause", publish);
 }
 
 /**

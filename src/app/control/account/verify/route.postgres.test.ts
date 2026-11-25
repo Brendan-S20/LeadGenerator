@@ -61,7 +61,7 @@ describe("GET /account/verify, postgres: an account whose id is not derived from
 
   it("an owned tenant: the owner signs in on the existing account, and no second account is written", async () => {
     const record = await loadSubscription(SLUG);
-    await saveSubscription({ ...record, state: "claimed", ownerEmail: EMAIL, accountId: LEGACY_ID, claimedAt: new Date().toISOString() });
+    await saveSubscription({ ...record, state: "claimed", ownerEmail: EMAIL, accountId: LEGACY_ID, claimedAt: new Date().toISOString() }, undefined, record);
 
     const res = outcome(await visit(await mintMagicLinkToken(EMAIL, SLUG, { env: process.env })));
     expect(res.location).toBe("http://localhost:3000/account");

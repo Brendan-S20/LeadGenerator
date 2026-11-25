@@ -44,7 +44,7 @@ async function main(): Promise<void> {
   const { BusinessFacts } = await import("@/lib/schemas/site");
   const { saveProspect, loadProspect } = await import("@/app/_lib/sites/store");
   const { factsDigest } = await import("@/app/_lib/sites/inputs");
-  const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+  const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
   const { attestationStoreFor, recordConfirmation } = await import("@/app/_lib/sites/attestations");
   const { loadFactsGate } = await import("@/app/_lib/accounts/fact-confirm");
   const { loadFactEditView } = await import("@/app/_lib/ops/fact-edit-view");
@@ -95,7 +95,7 @@ async function main(): Promise<void> {
 
   // 3. Claimed, active, owner confirmed; a change request and an owner report arrive; the edit answers the request.
   // Claimed, not paid: the path that ships under INV-9 = A.
-  await saveSubscription({ ...emptySubscription(CLAIMED), state: "claimed", ownerEmail: "owner@example.invalid" });
+  await overwriteSubscription({ ...emptySubscription(CLAIMED), state: "claimed", ownerEmail: "owner@example.invalid" });
   const claimedFacts = (await loadProspect(CLAIMED))!.facts;
   const builtFrom = factsDigest(claimedFacts);
   await recordConfirmation(CLAIMED, { facts: claimedFacts, factsVersion: builtFrom, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
@@ -174,7 +174,7 @@ async function main(): Promise<void> {
   // 7. A paying customer: since INV-9 Option 1 (ADR-0041) the form is drawn; issue #118's script shows the draft states.
   const PAID = "settle-roofing";
   await saveProspect({ slug: PAID, facts: { ...fixture, displayName: "Settle Roofing", legalName: "Settle Roofing LLC" } });
-  await saveSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid" });
+  await overwriteSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid" });
   const paidFacts = (await loadProspect(PAID))!.facts;
   const paidVersion = factsDigest(paidFacts);
   await recordConfirmation(PAID, { facts: paidFacts, factsVersion: paidVersion, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);

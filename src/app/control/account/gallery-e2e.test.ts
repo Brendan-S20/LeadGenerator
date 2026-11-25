@@ -90,7 +90,7 @@ const { BusinessFacts } = await import("@/lib/schemas/site");
 const { parseFixtureProof } = await import("@/lib/pipeline/fixture-proof");
 const { requestSite } = await import("@/app/_lib/sites/generate");
 const sitesStore = await import("@/app/_lib/sites/store");
-const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
 const { runPhotoLinkCli } = await import("@/app/_lib/photos/cli");
 const { transactionalPhotoEmailSender, watchedReplyTo } = await import("@/app/_lib/photos/email");
 const { PAIR_PARTNER_LINES, PHOTOS_TAKEDOWN_LINE, realOwnerConditionsMet } = await import("@/app/_lib/photos/copy");
@@ -145,7 +145,7 @@ function operatorCli(argv: string[]): Promise<number> {
 }
 
 async function setPlan(tier: TierId): Promise<void> {
-  await saveSubscription({
+  await overwriteSubscription({
     ...emptySubscription(SLUG),
     state: "active",
     tier,

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { tierById, type BillingEvent, type InvoicePaidEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
-import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
+import { emptySubscription, loadSubscription, overwriteSubscription, type StoreRoot } from "./store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { BillingModeMismatchError, ForeignSubscriptionEventError, handleBillingEvent } from "./webhook";
 
@@ -42,7 +42,7 @@ function checkoutCompleted(overrides: Partial<BillingEvent> = {}): BillingEvent 
 
 describe("handleBillingEvent, checkout.completed", () => {
   it("moves a claimed subscription to active, sets tier, published, and the first receipt", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
 
     const result = await handleBillingEvent(checkoutCompleted(), root);
 
@@ -62,7 +62,7 @@ describe("handleBillingEvent, checkout.completed", () => {
   });
 
   it("never resets publishedAt on a resubscribe after cancel", async () => {
-    await saveSubscription(
+    await overwriteSubscription(
       { ...emptySubscription("acme-hvac"), state: "canceled", publishedAt: "2026-01-01T00:00:00.000Z" },
       root,
     );
@@ -71,7 +71,7 @@ describe("handleBillingEvent, checkout.completed", () => {
   });
 
   it("is idempotent on a replayed event: applied is false and the receipt is not duplicated", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     const event = checkoutCompleted();
 
     const first = await handleBillingEvent(event, root);
@@ -89,7 +89,7 @@ describe("handleBillingEvent, checkout.completed", () => {
 
 describe("handleBillingEvent, subscription.canceled", () => {
   it("moves active to canceled and stamps canceledAt", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -105,7 +105,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
   });
 
   it("ends the Business Profile connection after the cancel is saved (issue #64), and a disconnect that fails never fails the event", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -127,19 +127,19 @@ describe("handleBillingEvent, subscription.canceled", () => {
     // A replay does not disconnect again, and no other event type does.
     await handleBillingEvent(event, root, { unpublish: noUnpublish, disconnectGbp });
     expect(seen).toHaveLength(1);
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_2" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_2" }, root);
     await handleBillingEvent({ ...event, type: "payment.failed", sessionId: "cs_test_2", occurredAt: new Date("2026-10-02T00:00:00.000Z") } as BillingEvent, root, { unpublish: noUnpublish, disconnectGbp });
     expect(seen).toHaveLength(1);
 
     // The real hook never throws; even a thrown stand-in leaves the saved cancel in place.
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_3" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_3" }, root);
     const failing = { ...event, sessionId: "cs_test_3", occurredAt: new Date("2026-10-03T00:00:00.000Z") } as BillingEvent;
     await expect(handleBillingEvent(failing, root, { unpublish: noUnpublish, disconnectGbp: async () => Promise.reject(new Error("db away")) })).rejects.toThrow("db away");
     expect((await loadSubscription("acme-hvac", root)).state).toBe("canceled");
   });
 
   it("refuses from claimed: nothing to cancel before it was ever active", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -152,7 +152,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
   });
 
   it("is idempotent on a replayed cancellation", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "subscription.canceled",
       sessionId: "cs_test_1",
@@ -172,7 +172,7 @@ describe("handleBillingEvent, subscription.canceled", () => {
 
 describe("handleBillingEvent, payment.failed", () => {
   it("moves active to past_due", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const event: BillingEvent = {
       type: "payment.failed",
       sessionId: "cs_test_1",
@@ -187,7 +187,7 @@ describe("handleBillingEvent, payment.failed", () => {
   });
 
   it("past_due recovers on a paid invoice, never on a second checkout: a new session is a duplicate, the same one is not bought twice", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth", activeSessionId: "cs_test_1" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "past_due", tier: "growth", activeSessionId: "cs_test_1" }, root);
     const before = await loadSubscription("acme-hvac", root);
     await expect(handleBillingEvent(checkoutCompleted({ sessionId: "cs_test_2", occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root)).rejects.toThrow(ForeignSubscriptionEventError);
     await expect(handleBillingEvent(checkoutCompleted({ occurredAt: new Date("2026-11-01T00:00:00.000Z") }), root)).rejects.toThrow(IllegalTransitionError);
@@ -200,7 +200,7 @@ describe("handleBillingEvent, events for another subscription", () => {
   const other = (type: "subscription.canceled" | "payment.failed"): BillingEvent => ({ type, sessionId: "cs_test_dup", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-10-05T00:00:00.000Z"), test: true });
 
   it("a cancel, a failed charge or a second checkout for another session is refused with its reason, and nothing is written", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
     const before = await loadSubscription("acme-hvac", root);
     for (const [event, reason] of [
       [other("subscription.canceled"), "foreign_subscription_event"],
@@ -213,7 +213,7 @@ describe("handleBillingEvent, events for another subscription", () => {
   });
 
   it("a canceled record has no plan to protect: a new session's checkout resubscribes", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "canceled", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "canceled", tier: "growth", activeSessionId: "cs_test_1", live: false }, root);
     const { record } = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_test_2" }), root);
     expect(record.state).toBe("active");
     expect(record.activeSessionId).toBe("cs_test_2");
@@ -245,14 +245,14 @@ describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () =
   });
 
   it("a test checkout: the record and its receipt are live false, from the event", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     const { record } = await handleBillingEvent(checkoutCompleted(), root);
     expect(record.live).toBe(false);
     expect(record.receipts).toEqual([expect.objectContaining({ type: "checkout.completed", test: true, live: false })]);
   });
 
   it("a live checkout: the record is live true and no receipt is written from the checkout (its paid invoice writes it)", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     const { record } = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
     expect(record.state).toBe("active");
     expect(record.live).toBe(true);
@@ -260,13 +260,13 @@ describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () =
   });
 
   it("a record with no event yet has no flag: null, never defaulted", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed" }, root);
     expect((await loadSubscription("acme-hvac", root)).live).toBeNull();
   });
 
   describe("paid invoices", () => {
     beforeEach(async () => {
-      await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+      await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
       await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
     });
 
@@ -309,7 +309,7 @@ describe("handleBillingEvent, the live flag and paid invoices (sprint hh)", () =
   });
 
   it("a test subscription's first invoice is not written twice: the checkout row already covers it", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     await handleBillingEvent(checkoutCompleted(), root);
     const { record } = await handleBillingEvent(invoicePaid({ sessionId: "cs_test_1", test: true, billingReason: "subscription_create" }), root);
     expect(record.receipts.map((r) => r.type)).toEqual(["checkout.completed"]);
@@ -345,7 +345,7 @@ describe("handleBillingEvent, the mode lock", () => {
   ];
 
   it("a test event cannot move a live record: refused by name, state, flag, ledger and receipts unchanged", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
     await handleBillingEvent(paid(false), root);
     const before = await loadSubscription("acme-hvac", root);
@@ -357,7 +357,7 @@ describe("handleBillingEvent, the mode lock", () => {
   });
 
   it("a live event cannot move a test record", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     await handleBillingEvent(checkoutCompleted(), root);
     const before = await loadSubscription("acme-hvac", root);
     expect(before).toMatchObject({ state: "active", live: false });
@@ -368,7 +368,7 @@ describe("handleBillingEvent, the mode lock", () => {
   });
 
   it("a record with no flag takes its first event's mode, and a replay of a processed event is still a quiet no-op", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@x.com" }, root);
     const first = await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root);
     expect(first.record.live).toBe(true);
     expect((await handleBillingEvent(checkoutCompleted({ sessionId: "cs_live_1", test: false }), root)).applied).toBe(false);

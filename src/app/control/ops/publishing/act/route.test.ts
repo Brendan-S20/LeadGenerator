@@ -46,7 +46,7 @@ import { hashOperatorSecret, mintOperatorSession, mintWriteSession, OPS_SESSION_
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry, type ResolvedOpsSession } from "@/app/_lib/ops/accounts-db";
 import { applyPublishWrite, defaultPublishWriteDeps, PUBLISH_AUDIT, type PublishWriteDeps } from "@/app/_lib/ops/publish-write";
-import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
@@ -240,7 +240,7 @@ describe("Publish", () => {
   });
 
   it("an owner-claimed tenant cannot be outreach-published over a stale owner review: it takes the owner path and is refused", async () => {
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     const owned = { ...clean, proof: ownerSuppliedProof() };
     const ownedServed = await builtServed(SLUG, owned);
     expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { store, source: stubSource({ record: owned, served: ownedServed }) })).toBe("recorded");
@@ -265,7 +265,7 @@ describe("Publish", () => {
   });
 
   it("the owner path refuses a site with no dialable phone before publishSite runs (#54)", async () => {
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     const ownerCalls: string[] = [];
     const deps: PublishWriteDeps = { ...defaultPublishWriteDeps, ownerPhone: async () => false, owner: async (slug) => (ownerCalls.push(slug), { ok: false, reason: "launch_hold", rules: [] }) };
     const res = await applyPublishWrite(actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }), gateFor(), deps);
@@ -280,7 +280,7 @@ describe("Take offline", () => {
   });
 
   it("takes a live site to paused, revokes its index approval (issue #41), and leaves the subscription record byte for byte untouched", async () => {
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     const before = subscriptionBytes();
     await goLive();
     await indexing.approve(SLUG, { actor: "operator:brendan", paths: ["/"], at: new Date("2026-10-28T12:30:00.000Z") });

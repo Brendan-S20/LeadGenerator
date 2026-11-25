@@ -7,7 +7,7 @@ import { fakeTransactionalEmailProvider } from "@/lib/providers/email";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { resetBillingBootstrapForTests } from "@/app/_lib/billing/bootstrap";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { POST } from "./route";
 
 // The unsigned webhook route with the postgres store pinned (the production
@@ -52,7 +52,7 @@ function post(body: string): NextRequest {
 
 describe("POST /api/billing/webhook, postgres backend", () => {
   it("refuses a well-formed test event with a bare 404, reads no body and writes nothing", async () => {
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@acme.example" });
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "o@acme.example" });
     const before = await loadSubscription("acme-hvac");
     const bodies = [
       JSON.stringify({ type: "checkout.completed", sessionId: "cs_test_1", tenantSlug: "acme-hvac", tier: "growth", occurredAt: "2026-09-21T12:00:00.000Z", test: true }),

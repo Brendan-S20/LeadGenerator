@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { isLiveForOwner, unpublishTenant } from "@/app/_lib/publish/publish";
-import { emptySubscription, saveSubscription, type StoreRoot } from "./store";
+import { emptySubscription, overwriteSubscription, type StoreRoot } from "./store";
 import { handleBillingEvent } from "./webhook";
 
 /** ADR-0034: the cancel event takes a published site off its public address, after the cancel is saved. */
@@ -19,7 +19,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "northlight-webhook-unpublish-"));
   root = { subscriptionsRoot: join(dir, "subscriptions") };
   store = filesPublishStore({ publishRoot: join(dir, "publish") });
-  await saveSubscription({ ...emptySubscription(SLUG), state: "active", live: true, tier: "growth", activeSessionId: "cs_live_1" }, root);
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", live: true, tier: "growth", activeSessionId: "cs_live_1" }, root);
   await store.setState(SLUG, { status: "live", publishedAt: "2026-10-17T21:00:00.000Z" });
 });
 

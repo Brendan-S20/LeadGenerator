@@ -182,7 +182,7 @@ describe("requestMagicLink: mails a link and persists nothing about the claimant
   it("refuses a different email once the slug has an owner (set by verify): no account takeover", async () => {
     const record = await loadSubscription("vandenberg-roofing");
     const account = await getOrCreateAccount("owner@example.com");
-    await saveSubscription({ ...record, state: "claimed", ownerEmail: "owner@example.com", accountId: account.id, claimedAt: new Date().toISOString() });
+    await saveSubscription({ ...record, state: "claimed", ownerEmail: "owner@example.com", accountId: account.id, claimedAt: new Date().toISOString() }, undefined, record);
     expect(await ask("vandenberg-roofing", "someone-else@example.com")).toEqual({ ok: false, reason: "email_mismatch" });
     expect(await ask("vandenberg-roofing", "owner@example.com")).toEqual({ ok: true, email: "owner@example.com" });
     expect((await loadSubscription("vandenberg-roofing")).ownerEmail).toBe("owner@example.com");

@@ -229,6 +229,14 @@ export interface FakeDb extends Db {
    * request, or notified. Returns rows changed.
    */
   siteLeadState(slug: string, receivedAt: Date, state: { notRequest?: boolean; notified?: boolean }): number;
+  /**
+   * Issue #298 test hook: the next `subscriptions.writeIfCurrent` that stores
+   * its row loses its answer. `no_match` is what the real client's retry then
+   * gets (the version has moved, so no row matches: `written: false`);
+   * `error` is the call throwing once its attempts are spent. `after` runs
+   * between the commit and the lost answer.
+   */
+  loseNextSubscriptionWriteResponse(mode: "no_match" | "error", after?: () => Promise<void>): void;
   /** Test hook for `tenants.place_id`, which no method writes: the Place ID `reviewCustomers.placeIdOf` reads (0042). */
   setTenantPlaceId(slug: string, placeId: string | null): void;
 }
@@ -302,6 +310,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
   const sites = new Map<string, SiteRecord>(); // by id
   const pages = new Map<string, Map<string, PageRecord>>(); // by site id, then path
   const subscriptions = new Map<string, SubscriptionRecord>(); // by tenant id
+  let lostWrite: { mode: "no_match" | "error"; after: (() => Promise<void>) | undefined } | null = null;
   const accounts = new Map<string, AccountRow>();
   const sessions = new Map<string, SessionRow>();
   const interest = new Map<string, InterestRow>();
@@ -1328,6 +1337,13 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
           updatedAt: nextUpdatedAt(existing?.updatedAt ?? null),
         };
         subscriptions.set(tenant.id, record);
+        const lost = lostWrite;
+        if (lost) {
+          lostWrite = null;
+          await lost.after?.();
+          if (lost.mode === "error") throw new DbError("upstream", op, { status: 503 });
+          return { written: false };
+        }
         return { written: true, row: subscriptionRow(record), version: record.updatedAt };
       },
       appendProcessedEventKey: async (slug, key) => {
@@ -1668,6 +1684,9 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
     commandService: command.commandService,
     takedownRequests: takedowns.takedownRequests,
     sitePhotoHolds: holds.table,
+    loseNextSubscriptionWriteResponse: (mode, after) => {
+      lostWrite = { mode, after };
+    },
     siteLeadState: (slug, receivedAt, state) => leads.setState(slug, receivedAt, state),
     setTenantPlaceId: (slug, placeId) => reviewList.setPlaceId(slug, placeId),
   };
