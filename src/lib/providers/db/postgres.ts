@@ -1599,6 +1599,63 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           return toSubscription(first, slug);
         }),
 
+      getVersioned: (slug) =>
+        run("subscriptions.getVersioned", async () => {
+          const raw = await one(
+            "subscriptions.getVersioned",
+            SubRaw,
+            client.from("subscriptions").select(`${SUB_COLS}, tenants!inner(slug)`).eq("tenants.slug", slug).maybeSingle(),
+          );
+          // The version is `updated_at` as PostgREST returned it, never the
+          // millisecond `iso()` of the row: a microsecond value written by a
+          // default or a hand edit must still match on the next `eq`.
+          return raw ? { row: toSubscription(raw, slug), version: raw.updated_at } : { row: null, version: null };
+        }),
+
+      // Issue #298: no migration. The compare is the existing `updated_at`
+      // column, and the scalars and both ledgers go in ONE statement, so an
+      // event key lands with its own status or not at all. A first row is an
+      // insert that does nothing on conflict, so two first writers cannot
+      // both win.
+      writeIfCurrent: (slug, version, fields, ledgers) =>
+        run("subscriptions.writeIfCurrent", async () => {
+          const op = "subscriptions.writeIfCurrent";
+          const liveProblem = subscriptionLiveProblem((fields as { live?: unknown }).live);
+          if (liveProblem) throw new DbError("invalid_request", op, {}, liveProblem);
+          const receipts = ledgers.receipts.map((r) => {
+            const parsed = RECEIPT_ROW.safeParse(r);
+            if (!parsed.success) throw new DbError("invalid_request", op, {}, receiptRowProblem(r) ?? undefined);
+            return parsed.data;
+          });
+          const body = {
+            ...subscriptionColumns(fields),
+            processed_event_keys: [...new Set(ledgers.processedEventKeys)],
+            receipts: [...new Map(receipts.map((r) => [r.key, r])).values()],
+          };
+          const tenantId = await tenantIdFor(op, slug);
+          if (version === null) {
+            const inserted = await rows(
+              op,
+              SubRaw,
+              client
+                .from("subscriptions")
+                .upsert({ tenant_id: tenantId, ...body, updated_at: now().toISOString() }, { onConflict: "tenant_id", ignoreDuplicates: true })
+                .select(SUB_COLS),
+            );
+            const first = inserted[0];
+            return first ? { written: true as const, row: toSubscription(first, slug), version: first.updated_at } : { written: false as const };
+          }
+          const previous = new Date(version).getTime();
+          const next = new Date(Math.max(now().getTime(), previous + 1)).toISOString();
+          const updated = await rows(
+            op,
+            SubRaw,
+            client.from("subscriptions").update({ ...body, updated_at: next }).eq("tenant_id", tenantId).eq("updated_at", version).select(SUB_COLS),
+          );
+          const first = updated[0];
+          return first ? { written: true as const, row: toSubscription(first, slug), version: first.updated_at } : { written: false as const };
+        }),
+
       appendProcessedEventKey: (slug, key) =>
         run("subscriptions.appendProcessedEventKey", () =>
           appendLedger(

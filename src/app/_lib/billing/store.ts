@@ -166,28 +166,89 @@ function file(slug: string, root: StoreRoot): string {
   return join(root.subscriptionsRoot, `${slug}.json`);
 }
 
-export async function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): Promise<SubscriptionRecord> {
-  if (BACKEND === "postgres") {
-    const row = await storeDb().subscriptions.getBySlug(slug);
-    return row ? recordFromRow(slug, row) : emptySubscription(slug);
+/**
+ * Issue #298: a save made from a stale read. Another writer (a second webhook,
+ * a claim) changed the record after this copy was loaded, so nothing was
+ * written. The caller reloads and decides again; `handleBillingEvent` does,
+ * a bounded number of times, then lets this throw so the route answers non-2xx
+ * and the provider redelivers.
+ */
+export class SubscriptionConflictError extends Error {
+  constructor(readonly slug: string) {
+    super(`The subscription record for ${slug} changed after it was read. Nothing was written.`);
+    this.name = "SubscriptionConflictError";
   }
-  const f = file(slug, root);
-  if (!existsSync(f)) return emptySubscription(slug);
-  return normalized(JSON.parse(readFileSync(f, "utf8")) as SubscriptionRecord);
 }
 
-export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
+/**
+ * The version each loaded record was read at, kept beside the record rather
+ * than in it so a record stays plain data. Postgres: the row's `updated_at`
+ * as stored (null when there was no row). Files: the file's exact text (null
+ * when there was no file). `saveSubscription` writes only if the version still
+ * holds. A record never loaded (a fixture, `emptySubscription`) has none and
+ * is written whole, as it always was.
+ */
+const versions = new WeakMap<SubscriptionRecord, string | null>();
+
+export async function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): Promise<SubscriptionRecord> {
+  if (BACKEND === "postgres") {
+    const { row, version } = await storeDb().subscriptions.getVersioned(slug);
+    const record = row ? recordFromRow(slug, row) : emptySubscription(slug);
+    versions.set(record, version);
+    return record;
+  }
+  const f = file(slug, root);
+  if (!existsSync(f)) {
+    const record = emptySubscription(slug);
+    versions.set(record, null);
+    return record;
+  }
+  const text = readFileSync(f, "utf8");
+  const record = normalized(JSON.parse(text) as SubscriptionRecord);
+  versions.set(record, text);
+  return record;
+}
+
+/**
+ * Writes the record, scalars and both ledgers together.
+ *
+ * A record that came from `loadSubscription` is written only if the stored
+ * record is still the one it was read from; otherwise it throws
+ * `SubscriptionConflictError` and writes nothing. Postgres does that in one
+ * conditional statement (`subscriptions.writeIfCurrent`), so an event key is
+ * stored in the same write as the status it belongs to. Files do it with a
+ * synchronous compare and write, which is atomic inside one Node process (the
+ * only place that backend runs). A copy made with `{ ...record }` carries no
+ * version: pass the record it was copied from as `basedOn`.
+ */
+export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot(), basedOn: SubscriptionRecord = record): Promise<void> {
+  const known = versions.has(basedOn);
+  const version = known ? (versions.get(basedOn) ?? null) : null;
   if (BACKEND === "postgres") {
     const db = storeDb();
-    await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
-    // Ledgers after the scalars: each append is idempotent by key, so a
-    // retried save re-appends nothing.
-    for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
-    for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
+    if (!known) {
+      await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
+      for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
+      for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
+      return;
+    }
+    const result = await db.subscriptions.writeIfCurrent(record.slug, version, fieldsFromRecord(record), {
+      processedEventKeys: record.processedEventKeys,
+      receipts: record.receipts,
+    });
+    if (!result.written) throw new SubscriptionConflictError(record.slug);
+    versions.set(record, result.version);
     return;
   }
+  const f = file(record.slug, root);
   mkdirSync(root.subscriptionsRoot, { recursive: true });
-  writeFileSync(file(record.slug, root), JSON.stringify(record, null, 2), "utf8");
+  if (known) {
+    const current = existsSync(f) ? readFileSync(f, "utf8") : null;
+    if (current !== version) throw new SubscriptionConflictError(record.slug);
+  }
+  const text = JSON.stringify(record, null, 2);
+  writeFileSync(f, text, "utf8");
+  versions.set(record, text);
 }
 
 /**
@@ -254,11 +315,17 @@ export async function businessPlanHeldElsewhere(slug: string, ownerEmails: reado
  */
 export async function appendProcessedEventKey(slug: string, key: string, root: StoreRoot = defaultStoreRoot()): Promise<boolean> {
   if (BACKEND === "postgres") return (await storeDb().subscriptions.appendProcessedEventKey(slug, key)).appended;
-  const record = await loadSubscription(slug, root);
-  if (record.processedEventKeys.includes(key)) return false;
-  record.processedEventKeys.push(key);
-  await saveSubscription(record, root);
-  return true;
+  for (let attempt = 1; ; attempt += 1) {
+    const record = await loadSubscription(slug, root);
+    if (record.processedEventKeys.includes(key)) return false;
+    record.processedEventKeys.push(key);
+    try {
+      await saveSubscription(record, root);
+      return true;
+    } catch (err) {
+      if (!(err instanceof SubscriptionConflictError) || attempt >= 5) throw err;
+    }
+  }
 }
 
 /** The scalar columns, `live` (0018's `subscriptions.live`) among them. */

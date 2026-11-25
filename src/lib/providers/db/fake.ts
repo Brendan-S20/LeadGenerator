@@ -1306,6 +1306,30 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         return record ? subscriptionRow(record) : null;
       },
       upsert: async (slug, fields) => upsertSubscription("subscriptions.upsert", slug, fields),
+      getVersioned: async (slug) => {
+        const tenant = tenants.get(slug);
+        const record = tenant ? subscriptions.get(tenant.id) : undefined;
+        return record ? { row: subscriptionRow(record), version: record.updatedAt } : { row: null, version: null };
+      },
+      // Issue #298: the postgres adapter's one conditional statement, as one
+      // synchronous step (no await between the check and the write).
+      writeIfCurrent: async (slug, version, fields, ledgers) => {
+        const op = "subscriptions.writeIfCurrent";
+        const tenant = tenantOrThrow(op, slug);
+        checkSubscriptionFields(op, fields);
+        const receipts = ledgers.receipts.map((r) => storableReceipt(op, r));
+        const existing = subscriptions.get(tenant.id);
+        if (version === null ? existing !== undefined : existing === undefined || existing.updatedAt !== version) return { written: false };
+        const record: SubscriptionRecord = {
+          ...normalizeFields(op, fields),
+          tenantId: tenant.id,
+          processedEventKeys: [...new Set(ledgers.processedEventKeys)],
+          receipts: [...new Map(receipts.map((r) => [r.key, r])).values()],
+          updatedAt: nextUpdatedAt(existing?.updatedAt ?? null),
+        };
+        subscriptions.set(tenant.id, record);
+        return { written: true, row: subscriptionRow(record), version: record.updatedAt };
+      },
       appendProcessedEventKey: async (slug, key) => {
         const record = ledgerFor("subscriptions.appendProcessedEventKey", slug);
         if (record.processedEventKeys.includes(key)) return { appended: false };

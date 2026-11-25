@@ -12,6 +12,7 @@ import {
   defaultStoreRoot,
   loadSubscription,
   saveSubscription,
+  SubscriptionConflictError,
   type StoreRoot,
   type SubscriptionRecord,
 } from "./store";
@@ -170,6 +171,13 @@ function providerEventKey(event: BillingEvent): string | null {
   return typeof event.providerEventId === "string" && PROVIDER_EVENT_ID.test(event.providerEventId) ? `stripe_event:${event.providerEventId}` : null;
 }
 
+/**
+ * Issue #298: how many times one event is evaluated against a fresh record
+ * when another writer changed it first. Past this the conflict is thrown, the
+ * route answers non-2xx, and the provider redelivers the event.
+ */
+const MAX_EVENT_ATTEMPTS = 5;
+
 export async function handleBillingEvent(
   event: BillingEvent,
   root: StoreRoot = defaultStoreRoot(),
@@ -177,12 +185,36 @@ export async function handleBillingEvent(
 ): Promise<HandleBillingEventResult> {
   // SG1: no billing event moves a made-up sample, before its record is read.
   refuseSampleTenant(event.tenantSlug, "billing");
+  // Issue #298: load, decide, and save only if the record is still the one
+  // decided from. On a conflict everything is decided again from a fresh read
+  // (dedupe, mode, foreign-session and transition guards included), so an
+  // event never lands on a stale copy and an illegal transition after the
+  // reload throws instead of being marked done. Nothing below the save (the
+  // unpublish, the GBP disconnect, the pause) runs until the save has won, so
+  // each runs once, from the record that was stored.
+  for (let attempt = 1; ; attempt += 1) {
+    const outcome = await evaluateAndSave(event, root);
+    if (outcome.kind === "noop") return { applied: false, record: outcome.record };
+    if (outcome.kind === "saved") {
+      await runSideEffects(event, outcome.pauseState, publish);
+      return { applied: true, record: outcome.record };
+    }
+    if (attempt >= MAX_EVENT_ATTEMPTS) throw outcome.error;
+  }
+}
+
+type EvaluateOutcome =
+  | { kind: "noop"; record: SubscriptionRecord }
+  | { kind: "saved"; record: SubscriptionRecord; pauseState: boolean | null }
+  | { kind: "conflict"; error: SubscriptionConflictError };
+
+async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<EvaluateOutcome> {
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
   const byId = providerEventKey(event);
 
   if (record.processedEventKeys.includes(key) || (byId !== null && record.processedEventKeys.includes(byId))) {
-    return { applied: false, record };
+    return { kind: "noop", record };
   }
   const eventLive = !event.test;
   if (record.live !== null && record.live !== eventLive) throw new BillingModeMismatchError(record.live, eventLive);
@@ -255,7 +287,17 @@ export async function handleBillingEvent(
   record.live = eventLive;
   record.processedEventKeys.push(key);
   if (byId !== null) record.processedEventKeys.push(byId);
-  await saveSubscription(record, root);
+  try {
+    await saveSubscription(record, root);
+  } catch (err) {
+    if (err instanceof SubscriptionConflictError) return { kind: "conflict", error: err };
+    throw err;
+  }
+  return { kind: "saved", record, pauseState };
+}
+
+/** What follows a saved event. Best effort and never thrown, as before. */
+async function runSideEffects(event: BillingEvent, pauseState: boolean | null, publish: BillingPublishDeps): Promise<void> {
   // ADR-0034: a canceled plan's site leaves its public address, after the
   // cancel is saved. Best effort and never thrown: the SQL serving rule also
   // wants an active subscription, so the public host stops on the saved
@@ -270,7 +312,6 @@ export async function handleBillingEvent(
     await (publish.disconnectGbp ?? disconnectOnCancel)(event.tenantSlug);
   }
   if (pauseState !== null) await applyPauseToSite(event.tenantSlug, pauseState, publish);
-  return { applied: true, record };
 }
 
 /**
