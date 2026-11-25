@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { IntakeState } from "@/app/_lib/intake/submit";
+import { attributionFromForm, INTERNAL_FIELD } from "@/app/_lib/analytics/funnel";
 import { StartForm } from "./start-form";
+import { START_MARKS_SCRIPT } from "./start-marks";
 
 /**
  * Issue #297: the form posts with JavaScript off. React draws a real POST form
@@ -32,8 +34,72 @@ describe("/start with JavaScript off", () => {
     expect(html).toContain('name="$ACTION_ID_start"');
   });
 
-  it("attribution is added by the browser only, so the static markup carries none", () => {
+  it("attribution is added by the browser only, so the form's own markup carries none", () => {
     expect(html).not.toContain("_cr_campaign");
     expect(html).not.toContain("_cr_internal");
+  });
+});
+
+/** Runs the inline script against a stand-in page and returns what it adds to the form's post. */
+function marksFor(page: { search?: string; referrer?: string; session?: string; internal?: string; storageThrows?: boolean; form?: string }): FormData {
+  const local = new Map<string, string>(page.internal ? [["cr_internal", page.internal]] : []);
+  const storage = (read: (key: string) => string | null) => ({
+    getItem: (key: string) => {
+      if (page.storageThrows) throw new Error("denied");
+      return read(key);
+    },
+    setItem: (key: string, value: string) => {
+      if (page.storageThrows) throw new Error("denied");
+      local.set(key, value);
+    },
+    removeItem: (key: string) => void local.delete(key),
+  });
+  let listener: (event: unknown) => void = () => undefined;
+  const document = {
+    referrer: page.referrer ?? "",
+    addEventListener: (name: string, run: typeof listener) => {
+      if (name === "formdata") listener = run;
+    },
+  };
+  new Function("document", "location", "localStorage", "sessionStorage", START_MARKS_SCRIPT)(
+    document,
+    { search: page.search ?? "", hostname: "customerready.app" },
+    storage((key) => local.get(key) ?? null),
+    storage((key) => (key === "cr_attr" ? (page.session ?? null) : null)),
+  );
+  const formData = new FormData();
+  listener({ target: { matches: (selector: string) => selector === (page.form ?? "form.st-form") }, formData });
+  return formData;
+}
+
+describe("the /start post marks, before React loads", () => {
+  it("reads the address when no landing is stored yet", () => {
+    const form = marksFor({ search: "?utm_source=Google&utm_medium=cpc&utm_campaign=Fall", referrer: "https://www.google.com/" });
+    expect(attributionFromForm(form)).toEqual({ campaign: "fall", source: "google/cpc" });
+    expect(form.get(INTERNAL_FIELD)).toBeNull();
+  });
+
+  it("falls back to the referring host, and counts its own host and a bad referrer as direct", () => {
+    expect(attributionFromForm(marksFor({ referrer: "https://www.example.com/x" }))).toEqual({ campaign: "(none)", source: "example.com" });
+    expect(attributionFromForm(marksFor({ referrer: "https://www.customerready.app/" })).source).toBe("(direct)");
+    expect(attributionFromForm(marksFor({ referrer: "not a url" })).source).toBe("(direct)");
+  });
+
+  it("keeps the stored first landing over the address", () => {
+    const form = marksFor({ search: "?utm_source=later", session: JSON.stringify({ campaign: "first", source: "mail" }) });
+    expect(attributionFromForm(form)).toEqual({ campaign: "first", source: "mail" });
+  });
+
+  it("marks an internal browser, from storage or from the address, and clears on internal=0", () => {
+    expect(marksFor({ internal: "1" }).get(INTERNAL_FIELD)).toBe("1");
+    expect(marksFor({ search: "?internal=1" }).get(INTERNAL_FIELD)).toBe("1");
+    expect(marksFor({ internal: "1", search: "?internal=0" }).get(INTERNAL_FIELD)).toBeNull();
+  });
+
+  it("still marks the post when storage is refused, and leaves other forms alone", () => {
+    const form = marksFor({ storageThrows: true, search: "?internal=1&utm_source=ad" });
+    expect(attributionFromForm(form).source).toBe("ad");
+    expect(form.get(INTERNAL_FIELD)).toBe("1");
+    expect([...marksFor({ internal: "1", form: "form.other" }).keys()]).toEqual([]);
   });
 });

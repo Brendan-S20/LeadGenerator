@@ -38,8 +38,6 @@ export interface StartFormViewProps {
   links: { terms: boolean; privacy: boolean };
   /** Issue #41: values drawn into an idle form, such as the note a prospect site's "Claim it" link prefills. */
   initial?: IntakeValues;
-  /** Hidden fields the browser adds after hydration (funnel attribution). Absent with JavaScript off. */
-  hidden?: Readonly<Record<string, string>>;
 }
 
 const FIELD_ID = (name: IntakeField) => `st-${name}`;
@@ -234,7 +232,7 @@ function ConsentLinks({ links }: { links: StartFormViewProps["links"] }) {
   );
 }
 
-export function StartFormView({ state, action, links, initial = {}, hidden = {} }: StartFormViewProps) {
+export function StartFormView({ state, action, links, initial = {} }: StartFormViewProps) {
   const errors: IntakeErrors = state.status === "invalid" ? state.errors : {};
   const values: IntakeValues = state.status === "invalid" || state.status === "limited" ? state.values : initial;
   const common = { values, errors };
@@ -261,9 +259,6 @@ export function StartFormView({ state, action, links, initial = {}, hidden = {} 
 
       {/* A function action gets its method from React; a string action (tests, a plain post) needs one. */}
       <form className="st-form" action={action} method={typeof action === "string" ? "post" : undefined}>
-        {Object.entries(hidden).map(([name, value]) => (
-          <input key={name} type="hidden" name={name} value={value} readOnly />
-        ))}
         {/* The honeypot. Off screen, out of the tab order and the accessibility tree. */}
         <div className="st-hp" aria-hidden="true">
           <label htmlFor="st-hp">Leave this empty</label>
