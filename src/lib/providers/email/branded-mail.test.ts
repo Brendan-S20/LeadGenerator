@@ -9,6 +9,11 @@
  * here proves the text part is byte-identical to base. The company block
  * appended at the wire is not part of that snapshot; its closing line is
  * pinned below (issue #126, 2026-11-11: "a product of The North Consulting").
+ *
+ * Three templates landed after that base (`review_reply_drafts`,
+ * `shop_order_paid`, `ops_alert:takedown_overdue`); their snapshots pin main
+ * as of 2026-11-24. The coverage test below fails when a template or ops alert
+ * kind is added without a fixture here.
  */
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,14 +25,16 @@ import { callEmailSubject, callEmailText, refreshEmailSubject, refreshEmailText 
 import { composeCancelNotice, composePauseNotice } from "@/app/_lib/ops/customer-write-copy";
 import { previewLinkEmail } from "@/app/_lib/ops/preview-link-email";
 import { composeLinkEmail, composePhotosUpEmail } from "@/app/_lib/photos/email";
+import { digestMessage } from "@/app/_lib/review-replies/email";
 import { composeSiteRebuiltEmail } from "@/app/_lib/sites/rebuilt-notice";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { TIERS, type Tier } from "@/lib/providers/billing";
 import { buildLeadReceivedEmail } from "./lead-received";
+import { buildShopOrderEmail } from "./shop-order";
 import { brandedHtmlFromText, companyFooterHtml, companyFooterText, escapeHtml, withCompanyFooterText } from "@/lib/email-chrome";
 import { silentEmailLogger } from "./log";
 import { writeOutbox } from "./outbox";
-import { renderMail, renderMailHtml, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
+import { renderMail, renderMailHtml, smtpTransactionalEmailProvider, transactionalMailOf, type SmtpMail } from "./smtp";
 import { stockPhotoRemovedCopy } from "./stock-removed";
 import {
   buildDuplicateCheckoutAlert,
@@ -37,8 +44,10 @@ import {
   buildOpsAlert,
   buildOwnerLedgerAlert,
   buildProductionErrorAlert,
+  buildTakedownOverdueAlert,
   OPS_ALERT_TO_ENV,
   type EmailMessage,
+  type OpsAlertPayload,
 } from "./templates";
 
 const NOW = new Date("2026-11-02T15:00:00.000Z");
@@ -218,6 +227,34 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       },
     ],
     [
+      "review_reply_drafts",
+      digestMessage({ to: OWNER, replyTo: REPLY, tenantSlug: "alpha-roofing", businessName: "Alpha Roofing & Sons", count: 3, accountUrl: ACCOUNT }),
+    ],
+    [
+      "shop_order_paid",
+      buildShopOrderEmail({
+        ownerAccountEmail: OWNER,
+        tenantSlug: "alpha-roofing",
+        businessName: BIZ,
+        orderReference: "0A1B2C3D",
+        fulfillment: "ship",
+        lines: [
+          { name: "Club hoodie", label: "Size S, Color Black", qty: 2, personalization: "Sam", totalCents: 7600 },
+          { name: "Club hoodie", label: "Size XL, Color Navy", qty: 1, personalization: null, totalCents: 4200 },
+        ],
+        subtotalCents: 11800,
+        shippingLabel: "Standard",
+        shippingCents: 600,
+        taxCents: 708,
+        totalCents: 13108,
+        buyerName: "Pat Buyer",
+        buyerEmail: "pat@buyer.example",
+        address: { name: "Pat Buyer", line1: "1 Example St", line2: "Apt 2", city: "Lansing", state: "MI", postalCode: "48901", country: "US" },
+        paidAt: new Date("2026-11-01T14:00:00.000Z"),
+        orderUrl: "https://customerready.app/account/shop/orders/0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d",
+      }),
+    ],
+    [
       "ops_alert:action_log_unnotified",
       opsOrThrow(
         buildOpsAlert(
@@ -275,8 +312,69 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
         buildProductionErrorAlert({ kind: "production_error", failure: "receipt_email", route: "/api/stripe/webhook", slug: "alpha-roofing", errorClass: "EmailError", at: NOW }, OPS_ENV),
       ),
     ],
+    [
+      "ops_alert:takedown_overdue",
+      opsOrThrow(
+        buildTakedownOverdueAlert(
+          {
+            kind: "takedown_overdue",
+            checkedAt: NOW,
+            count: 1,
+            rows: [{ slug: "alpha-roofing", receivedAt: new Date("2026-10-30T14:00:00.000Z"), dueAt: new Date("2026-11-02T14:00:00.000Z") }],
+          },
+          OPS_ENV,
+        ),
+      ),
+    ],
   ];
 }
+
+/** Every template and ops alert kind, as a record so `tsc` fails when the union grows and this list does not. */
+const TEMPLATES: Record<Exclude<EmailMessage["template"], "ops_alert">, true> = {
+  magic_link: true,
+  receipt: true,
+  subscription_canceled: true,
+  photo_link: true,
+  photos_up: true,
+  site_rebuilt: true,
+  preview_link: true,
+  subscription_paused_by_operator: true,
+  subscription_canceled_by_operator: true,
+  stock_photo_removed: true,
+  lead_received: true,
+  quarterly_call: true,
+  quarterly_refresh: true,
+  review_reply_drafts: true,
+  shop_order_paid: true,
+};
+const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
+  action_log_unnotified: true,
+  owner_ledger_unfinished: true,
+  lead_purge_unfinished: true,
+  duplicate_checkout: true,
+  intake_received: true,
+  intake_purge_unfinished: true,
+  production_error: true,
+  takedown_overdue: true,
+};
+
+describe("issue #126: every template closes on the approved footer, in both parts", () => {
+  it("has exactly one fixture per template and per ops alert kind", () => {
+    const expected = [...Object.keys(TEMPLATES), ...Object.keys(OPS_KINDS).map((k) => `ops_alert:${k}`)].sort();
+    expect(brandedMailFixtures().map(([name]) => name).sort()).toEqual(expected);
+    for (const [name, m] of brandedMailFixtures()) expect(m.template === "ops_alert" ? `ops_alert:${m.data.kind}` : m.template).toBe(name);
+  });
+
+  // The wire builder itself, so a template whose send is still gated off is checked too.
+  for (const [name, message] of brandedMailFixtures()) {
+    it(`${name}: wire text and HTML`, () => {
+      const mail = transactionalMailOf(message, "hello@customerready.app");
+      expect(mail.text.trimEnd().split("\n").slice(-2)).toEqual(["a product of The North Consulting", "2222 West Grand River Avenue STE A, Okemos, MI 48864"]);
+      const line = ">a product of The North Consulting<br>2222 West Grand River Avenue STE A, Okemos, MI 48864</td>";
+      expect(mail.html?.split(line)).toHaveLength(2);
+    });
+  }
+});
 
 describe("issue #126: every transactional text part is byte-identical to base", () => {
   for (const [name, message] of brandedMailFixtures()) {
