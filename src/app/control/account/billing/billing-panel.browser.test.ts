@@ -1,5 +1,5 @@
 import type { Browser, Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { BILLING } from "./copy";
 import { billingScenario, mount, no, ok, view } from "./test-support/fixtures";
 import { launch, offList, open, overflowX, shot } from "./test-support/harness";
@@ -9,6 +9,9 @@ let browser: Browser;
 beforeAll(async () => {
   browser = await launch();
 }, 60_000);
+afterEach(async () => {
+  await Promise.all(browser.contexts().map((c) => c.close()));
+}, 30_000);
 afterAll(async () => {
   await browser?.close();
 }, 30_000);

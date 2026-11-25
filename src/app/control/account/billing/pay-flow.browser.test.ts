@@ -1,5 +1,5 @@
 import type { Browser } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { PAY } from "./copy";
 import { no, ok, mount, payScenario, view } from "./test-support/fixtures";
 import { launch, offList, open, overflowX, shot } from "./test-support/harness";
@@ -13,6 +13,10 @@ let browser: Browser;
 beforeAll(async () => {
   browser = await launch();
 }, 60_000);
+// Close each test's pages as it ends: with all of them left open, the final close sometimes timed out.
+afterEach(async () => {
+  await Promise.all(browser.contexts().map((c) => c.close()));
+}, 30_000);
 afterAll(async () => {
   await browser?.close();
 }, 30_000);
