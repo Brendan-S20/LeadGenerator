@@ -196,6 +196,15 @@ describe("receiveWebhook: the mapping", () => {
     }
   });
 
+  it("ADR-0067: the embedded Terms stamp (metadata terms_embedded=accepted) rides as accepted; any other value is null", async () => {
+    for (const [stamp, expected] of [["accepted", "accepted"], ["yes", null], [undefined, null]] as const) {
+      const { billing, delivered } = stripe();
+      const metadata = { slug: SLUG, tier: "foundation", ...(stamp ? { terms_embedded: stamp } : {}) };
+      await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession({ metadata, ui_mode: "elements" }))));
+      expect(delivered[0], String(stamp)).toMatchObject({ type: "checkout.completed", termsOfService: expected });
+    }
+  });
+
   it("the webhook side tier check passes Growth and Command now that they are available (issue #129): with no price set for them, no read, delivered", async () => {
     const { billing, requests, delivered } = stripe();
     for (const tier of ["growth", "command"]) {

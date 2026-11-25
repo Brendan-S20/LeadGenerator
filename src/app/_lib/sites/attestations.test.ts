@@ -332,6 +332,8 @@ describe("no page is built from this store", () => {
     // correction and no note, and builds no page.
     "app/_lib/sites/owner-entered-facts.ts",
     "app/control/account/actions.ts",
+    // ADR-0067: the checks `chooseTierAction` ran inline, moved verbatim into one function the hosted and embedded paths share.
+    "app/_lib/billing/embedded/checkout-preflight.ts",
     "app/control/account/page.tsx",
     "app/control/account/view.tsx",
     "app/control/account/facts-step.tsx",

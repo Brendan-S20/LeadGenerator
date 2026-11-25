@@ -407,6 +407,12 @@ export interface StripeCheckoutContext {
   /** Stripe's hosted page while the session is open, else null. A bearer link: never logged. */
   readonly hostedUrl: string | null;
   readonly createdAt: Date;
+  /**
+   * Present, as "elements", only for a session opened with `ui_mode=elements`
+   * (embedded billing, ADR-0067). Absent for a hosted session, so a hosted
+   * read is exactly what it was. An elements session has no `hostedUrl`.
+   */
+  readonly uiMode?: "elements";
 }
 
 /** A completed checkout's first charge, as Stripe reports it. No customer name, email or card. */
@@ -445,6 +451,9 @@ export type StripeWebhookOutcome =
   | { readonly outcome: "delivered"; readonly eventId: string; readonly type: string; readonly event: BillingEvent };
 
 const PRICE_ID = /^price_[A-Za-z0-9_]{1,200}$/;
+
+/** Metadata key an embedded session carries once the owner ticked CustomerReady's Terms box (ADR-0067). */
+export const TERMS_EMBEDDED_METADATA = "terms_embedded";
 
 // ------------------------------------------------------------ response shapes
 
@@ -526,6 +535,8 @@ const ContextSessionBody = z.object({
   /** `paid`, `unpaid` or `no_payment_required`. Absent reads as not paid. */
   payment_status: z.string().nullable().optional(),
   url: z.string().nullable().optional(),
+  /** `hosted_page` (the default) or `elements`; absent on older answers. Read only to tell the two apart. */
+  ui_mode: z.string().nullable().optional(),
   created: z.number().int().nonnegative(),
   client_reference_id: z.string().nullable().optional(),
   metadata: z.record(z.string(), z.string()).nullable().optional(),
@@ -1123,7 +1134,17 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (tenantSlug === null || tier === null) return null;
     const hostedUrl = session.status === "open" && session.url ? httpsUrlOf(session.url, "checkout", session.id) : null;
     const paid = session.status === "complete" && (session.payment_status === "paid" || session.payment_status === "no_payment_required");
-    return { sessionId: session.id, tenantSlug, tier, live: session.livemode, status: session.status, paid, hostedUrl, createdAt: new Date(session.created * 1000) };
+    return {
+      sessionId: session.id,
+      tenantSlug,
+      tier,
+      live: session.livemode,
+      status: session.status,
+      paid,
+      hostedUrl,
+      createdAt: new Date(session.created * 1000),
+      ...(session.ui_mode === "elements" ? { uiMode: "elements" as const } : {}),
+    };
   }
 
   async function recentCheckoutsFor(tenantSlugArg: string): Promise<StripeCheckoutContext[]> {
@@ -1309,7 +1330,9 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
         const expectedPrice = e[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
         if (PRICE_ID.test(expectedPrice) && !soldExpectedLines(await checkoutLinePrices(e, session.id), expectedPrice, e, session.metadata)) return { ignore: "price_mismatch" };
-        const termsOfService = session.consent?.terms_of_service === "accepted" ? "accepted" : null;
+        // Stripe's own checkbox on a hosted session; an elements session has none, so CustomerReady's
+        // own box (ticked before the session opened, TERMS_EMBEDDED_METADATA) stands in for it (ADR-0067).
+        const termsOfService = session.consent?.terms_of_service === "accepted" || session.metadata?.[TERMS_EMBEDDED_METADATA] === "accepted" ? "accepted" : null;
         return {
           event: { type: "checkout.completed", sessionId: session.id, tenantSlug, tier, occurredAt: new Date(event.created * 1000), test, providerEventId, termsOfService },
         };
