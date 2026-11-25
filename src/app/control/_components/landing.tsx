@@ -8,7 +8,7 @@ import { fluid } from "@/lib/design/tokens";
 import type { PackId } from "@/lib/industry/packs";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
 import { tierById } from "@/lib/providers/billing";
-import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
+import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { FOUNDATION_PHOTO_SENTENCE } from "@/app/_lib/billing/copy";
 import { SAMPLE_CARD_LINK, SAMPLES_HEADING } from "@/app/control/samples/_lib/copy";
@@ -211,7 +211,7 @@ export function Landing({ state }: { state: LandingState }) {
       ),
     },
     ...(state.qaEveryPageConfirmed ? [{ q: FAQ_AI.q, a: <p>{FAQ_AI.a}</p> }] : []),
-    { q: FAQ_DOMAIN.q, a: <p>{`${DOMAIN_IF_WE_REGISTER} ${FAQ_DOMAIN.rest}`}</p> },
+    { q: FAQ_DOMAIN.q, a: <p>{FAQ_DOMAIN.a}</p> },
     {
       q: FAQ_CANCEL.q,
       // Answer 5: three paragraphs, profile first, never merged.

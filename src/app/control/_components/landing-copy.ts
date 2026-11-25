@@ -191,7 +191,7 @@ export const GET_PHOTO_LINK = "A link to add photos from your phone.";
 /** K3-W1, live. Renders only when a live checkout session would be created. */
 export const STEP_PAY_LIVE = {
   title: "You pay, if you want it.",
-  body: "Pick a plan. You enter your card on Stripe's checkout page. Nothing is charged until you confirm there.",
+  body: "Pick a plan. You enter your card on a checkout page run by another company. Nothing is charged until you confirm there.",
 } as const;
 /** K3-W2, test mode. */
 export const STEP_PAY_TEST = {
@@ -343,15 +343,15 @@ export const STEP_LOOK = {
   body: "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
 } as const;
 
-/** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */
+/** 8.6 answers, now 12.10 answers 4 to 6. Issues #299 and #300 pass: answer 4 says registration is not offered yet; answer 5 carries Terms section 8's end of period. */
 export const FAQ_DOMAIN = {
   q: "Who owns the domain?",
-  rest: "You can check that at the registrar yourself. If you bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.",
+  a: "We do not offer domain registration yet. If you already own a domain, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.",
 } as const;
 /** Answer 5: this line, then `EXPORT_PROFILE`, then `OFFER_EXPORT_SITE`, three paragraphs, never merged. */
 export const FAQ_CANCEL = {
   q: "What if I cancel?",
-  a: "Cancel from your account. No fee, no notice period.",
+  a: "Cancel from your account. No fee, no notice period. Your plan and your site stay up until the end of the period you already paid for, then your site comes down.",
 } as const;
 /**
  * Answer 6: `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph.

@@ -87,7 +87,7 @@ describe("the product's Privacy (issue #74 items 1 to 4)", () => {
     expect(md).toContain("### Texts and calls");
     expect(md).toContain("only after you tick the box that asks");
     expect(md).toContain("| Twilio | Runs the phone numbers on our sites, connects calls, and sends and receives texts |");
-    expect(md).toContain("This section covers the texts CustomerReady sends you and the phone numbers on our sites.");
+    expect(md).toContain("This section covers texts from CustomerReady and the phone numbers on our sites.");
     // Issue #12 follow-up 1 (Brendan, Nov 11 2026): no launch qualifier before the A2P brand is
     // submitted; the carriers reject terms that say the program is not available (error 30932).
     expect(md).not.toMatch(/not available yet|When texts and calls launch/);

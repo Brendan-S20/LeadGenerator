@@ -13,7 +13,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 - We never share your mobile number or your agreement to get texts for anyone's marketing.
 - Our pages load no ads. They use Vercel Web Analytics to count visits. It sets no cookies and gives us nothing that identifies you.
 - The business sites we build load no analytics and no tracking scripts.
-- Your card number goes to Stripe. We never see it.
+- Your card number goes to the company that takes card payments for us. We never see it.
 - Ask us to delete your information and we will, except for records we need to keep for legal, security, billing, consent, suppression or operational reasons.
 
 ## What we collect, and why
@@ -61,7 +61,7 @@ If you look your business up by name in our confirm step, we send the name you t
 
 ### When you pay
 
-Stripe handles your card. You enter it on Stripe's page, and we never see or store the card number. We keep your plan, the dates it started, renews or ended, the amounts you paid, and the IDs Stripe gives your account and your payments. If you update your card, you do that on a Stripe page too.
+Another company handles your card. You enter it on that company's page, and we never see or store the card number. We keep your plan, the dates it started, renews or ended, the amounts you paid, and the IDs that company gives your account and your payments. If you update your card, you do that on that company's page too.
 
 When you pay, we keep a record that you agreed to our Terms: the checkout it was part of, the time, and the date of the Terms you were shown.
 
@@ -87,9 +87,9 @@ We keep that list for good, even if you ask us to delete everything else. Deleti
 
 ### Texts and calls
 
-This section covers the texts CustomerReady sends you and the phone numbers on our sites.
+This section covers texts from CustomerReady and the phone numbers on our sites.
 
-If you have a Growth or Command plan and turn on text alerts in your account, CustomerReady texts you about your own business: a missed call to your site's number, a new text from a customer, and a new request from your site. We text only the mobile number you give us, and only after you tick the box that asks.
+Texts about a missed call, a new text from a customer and a new request are not included in any plan today. If we send you texts, we text only the mobile number you give us, and only after you tick the box that asks. These rules apply to any texts we send.
 
 How often: it depends on how many calls and messages your business gets. Up to 20 texts a day.
 
@@ -104,7 +104,7 @@ If your plan includes a phone number for your site, we keep a log of calls to it
 <!-- if lead_capture_live -->
 ### When you send a quote request through a site we run for a business
 
-Some sites we run for businesses have a short form for asking that business for a quote. The business collects those requests. We run the form for the business, store each request and deliver it to them. Each of those sites also has its own privacy notice for the form, linked next to it.
+Quote forms are not on the sites we run today. The rest of this section describes what would happen if a site we run for a business has a quote form. The business would collect those requests. We would run the form for the business, store each request and deliver it to them. Each of those sites would also have its own privacy notice for the form, linked next to it.
 
 We keep what you type: your name and phone number, and your email, what you need, your town or ZIP code, or your vehicle's year, make and model, if the form asks and you give them. We also keep which business it went to, when you sent it, and the version of the form. We use it to email your request to that business, to show it in their CustomerReady account, and to count requests for them. Nothing else. Please don't put health details, account numbers or other private details in your message.
 
@@ -137,7 +137,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Supabase | Stores our database and your photos |
 | Vercel | Hosts our website and your site |
 | Vercel Web Analytics | Counts page views and referring sites on our own pages, in aggregate and with no cookies. Never on your site |
-| Stripe | Takes card payments |
+| Card payment company | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
 | Google | Finds your business listing when you look it up |
 <!-- if resend_live -->

@@ -290,10 +290,10 @@ const GROWTH_GALLERY_ITEM = "Before and after gallery from your real jobs";
 
 describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
   it("answers with the approved sentence and the offer site sentence while profile management is off", async () => {
-    approved("Cancel from your account. No fee, no notice period.");
+    expect(readFileSync(join(process.cwd(), "docs/legal/terms.md"), "utf8")).toContain("Your plan and your site stay up until the end of the period you already paid for, then your site comes down.");
     const html = await landing();
     expect(html).toContain(
-      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
+      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period. Your plan and your site stay up until the end of the period you already paid for, then your site comes down.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
     );
     expect(html).not.toContain(EXPORT_PROFILE);
   });
@@ -350,9 +350,8 @@ describe("item 4 and magic_link version 2: the claim page's sent state", () => {
 
 describe("item 5: the landing 8.6 answer 1 and 8.5 step 3", () => {
   it("renders answer 1; step 3 was dropped in landing v2 (kk3: 'Dropping 8.5 step 3 is accepted')", async () => {
-    const answer1 = `${DOMAIN_IF_WE_REGISTER} You can check that at the registrar yourself. If you bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.`;
+    const answer1 = "We do not offer domain registration yet. If you already own a domain, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.";
     const step3 = `Like it, pick a plan, and it's yours. ${DOMAIN_IF_WE_REGISTER} Don't like it, close the tab. Nothing happens either way.`;
-    approved(answer1);
     approved("It's yours when you say so.");
     approved(step3);
     const html = await landing();
@@ -939,7 +938,7 @@ describe("issue 9: repeated home-page promises", () => {
     expect(occurrences(html, "We will not promise you a ranking or a number of calls.")).toBe(1);
     expect(occurrences(html, "No made-up reviews, awards or licenses.")).toBe(1);
     expect(occurrences(html, EXPORT_SITE_NO_DOMAIN)).toBe(1);
-    expect(occurrences(html, DOMAIN_IF_WE_REGISTER)).toBe(1);
+    expect(occurrences(html, DOMAIN_IF_WE_REGISTER)).toBe(0);
     expect(occurrences(html, FAQ_RANKINGS.before)).toBe(1);
     expect(occurrences(html, "Cancel anytime")).toBe(1);
     expect(occurrences(html, "no notice period")).toBe(1);
@@ -1313,7 +1312,6 @@ const K3_LINES: string[] = [
   GET_HOSTING,
   GET_PHOTO_LINK,
   STEP_PAY_LIVE.title,
-  STEP_PAY_LIVE.body,
   STEP_PAY_TEST.title,
   STEP_PAY_TEST.body,
   STEP_AFTER.title,
@@ -1386,7 +1384,7 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
   },
   {
     ruling: "Answers 4 to 6 are unchanged and approved",
-    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.after],
+    lines: [FAQ_DOMAIN.q, FAQ_CANCEL.q, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.after],
   },
   // The pricing panel keeps the footer line imported from the spec.
   { ruling: "The pricing panel no longer repeats the two ladder lines; it renders the CustomerReady lineup imported from `TIER_LINEUPS`.", lines: [LADDER_FOOTER] },
@@ -1631,7 +1629,20 @@ const ISSUE_128_PINNED: string[] = [
   "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
 ];
 
+/**
+ * Issues #299 and #300 and the domain and cancel mismatches: the processor is
+ * not named, domain registration is not offered yet, and the cancel answer
+ * carries Terms section 8's end of period. Pinned word for word.
+ */
+const ISSUE_300_LINES: string[] = [STEP_PAY_LIVE.body, FAQ_DOMAIN.a, FAQ_CANCEL.a];
+const ISSUE_300_PINNED: string[] = [
+  "Pick a plan. You enter your card on a checkout page run by another company. Nothing is charged until you confirm there.",
+  "We do not offer domain registration yet. If you already own a domain, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.",
+  "Cancel from your account. No fee, no notice period. Your plan and your site stay up until the end of the period you already paid for, then your site comes down.",
+];
+
 const CORPUS = [
+  ...ISSUE_300_LINES,
   ...ISSUE_26_LINES,
   ...ISSUE_139_LINES,
   ...ISSUE_128_LINES,
@@ -1751,6 +1762,10 @@ describe("kk3: the approved list itself", () => {
 
   it("every kk3 constant the page uses is quoted in the ruling as Approved, word for word", () => {
     for (const line of K3_LINES) expect(PINNED, line).toContain(line);
+  });
+
+  it("issues #299 and #300: the re-cut lines are pinned word for word", () => {
+    expect(ISSUE_300_LINES).toEqual(ISSUE_300_PINNED);
   });
 
   it("issue #26 and Keeper's PR #27 lines are pinned word for word, and none promises a preview today", () => {

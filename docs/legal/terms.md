@@ -28,7 +28,7 @@ We may also publish your site on a customerready.app address, before anyone talk
 
 If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.
 
-Some things are not built yet. Our website lists them under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
+Some things are not built yet. Our website lists them in the FAQ, under "What are you still building?" You are not paying for anything on that list. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 
@@ -54,7 +54,7 @@ Texts and calls through your site's number follow section 14.
 | Growth | $299 a month |
 | Command | $549 a month |
 
-There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month.
+There is no setup fee. You pay by card, on a page run by another company that takes card payments. We charge your card once a month.
 
 Prices do not include taxes unless checkout says they are included.
 
@@ -94,7 +94,7 @@ We look at every photo before it goes on your site, and we may not use all of th
 
 The site and the writing are yours. Ask and we export them to you.
 
-If we register a domain for you, it goes in your name, not ours. If you bring your own, it stays where it is. We never hold it.
+We do not offer domain registration yet. If you already own a domain, it stays where it is. We never hold it.
 
 Some photos on your site may come from a free photo library, and not from you. Those are not yours or ours. We will tell you which ones they are.
 
@@ -108,7 +108,7 @@ If you change to a lower plan, we do not refund any part of a month you already 
 
 ## 9. If a payment fails
 
-If a charge fails, Stripe tries again for about 2 weeks. Your site stays up while it does. Update your card from your account page to stop the retries. If the last try fails, your plan ends and your site comes down.
+If a charge fails, the company that takes card payments tries again for about 2 weeks. Your site stays up while it does. Update your card from your account page to stop the retries. If the last try fails, your plan ends and your site comes down.
 
 ## 10. Things you agree not to do
 
@@ -147,7 +147,7 @@ These terms are governed by the laws of Michigan.
 
 This section applies if you use text alerts or texts from your site's number.
 
-**Alerts to you.** If you turn on text alerts, CustomerReady texts you about missed calls, new texts and new requests for your business. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
+**Alerts to you.** Texts to you about missed calls, new texts and new requests are not included in any plan today. If we send you texts, these rules apply. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
 
 **Texts to your customers.** If your plan texts your customers from your site's number, those texts go out in your business's name, and you agree that:
 
