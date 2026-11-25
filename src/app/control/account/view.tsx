@@ -74,6 +74,14 @@ export interface AccountViewProps {
   readonly shopAddonOffered?: boolean;
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
   readonly planTargets?: readonly Tier[];
+  /**
+   * Embedded billing entry links. Rendered only when the server passes true;
+   * omitted or false, the account page is exactly as before. `page.tsx` reads
+   * the server flag, never the browser.
+   */
+  readonly embeddedBilling?: boolean;
+  /** With `embeddedBilling` on: the plans an unpaid account may pay for on the embedded pay page. */
+  readonly embeddedPayTiers?: readonly Tier[];
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
   /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
@@ -188,6 +196,8 @@ export function AccountView({
   packId,
   shopAddonOffered,
   planTargets,
+  embeddedBilling = false,
+  embeddedPayTiers,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -337,6 +347,31 @@ export function AccountView({
                 </a>
               </li>
             ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* Embedded billing: the entry links, only from the server's boolean. */}
+      {on("plan") && embeddedBilling === true ? (
+        <section className="plan-switch" id="embedded-billing">
+          <h2 className="np-h2">Billing</h2>
+          <ul>
+            {choosable && !held && plansOpen && !phoneMissing
+              ? (embeddedPayTiers ?? []).map((tier) => (
+                  <li key={tier.id}>
+                    <a className="np-btn np-btn-ghost" href={`/account/billing/pay?tier=${tier.id}`}>
+                      {`Pay for ${tier.name}, $${tier.priceUsd}/mo`}
+                    </a>
+                  </li>
+                ))
+              : null}
+            {subscription.state === "active" || subscription.state === "past_due" || subscription.state === "canceled" ? (
+              <li>
+                <a className="np-btn np-btn-ghost" href="/account/billing">
+                  Billing and card
+                </a>
+              </li>
+            ) : null}
           </ul>
         </section>
       ) : null}
