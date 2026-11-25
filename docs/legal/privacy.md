@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: November 23, 2026**
+**Effective date: November 25, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -104,7 +104,7 @@ If your plan includes a phone number for your site, we keep a log of calls to it
 <!-- if lead_capture_live -->
 ### When you send a quote request through a site we run for a business
 
-Quote forms are not on the sites we run today. The rest of this section describes what would happen if a site we run for a business has a quote form. The business would collect those requests. We would run the form for the business, store each request and deliver it to them. Each of those sites would also have its own privacy notice for the form, linked next to it.
+Some sites we run for businesses have a short form for asking that business for a quote. A form that is switched off says it is not taking requests. When a form is taking requests, the business collects them. We run the form for the business, store each request and deliver it to them. A site whose form is taking requests also has its own privacy notice for the form, linked next to it.
 
 We keep what you type: your name and phone number, and your email, what you need, your town or ZIP code, or your vehicle's year, make and model, if the form asks and you give them. We also keep which business it went to, when you sent it, and the version of the form. We use it to email your request to that business, to show it in their CustomerReady account, and to count requests for them. Nothing else. Please don't put health details, account numbers or other private details in your message.
 
