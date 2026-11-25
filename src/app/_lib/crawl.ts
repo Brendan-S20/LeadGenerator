@@ -18,13 +18,15 @@ import { DEFAULT_CONTROL_DOMAIN } from "./origin";
 export const MARKETING_ORIGIN = `https://${DEFAULT_CONTROL_DOMAIN}`;
 
 /**
- * Signed-in, operator, payment and API paths. None is a marketing page.
+ * Signed-in, operator, payment and API paths, and the confirm flow's receipt
+ * (issue #296). None is a marketing page. `/confirm` and `/confirm/details`
+ * are the public customer flow and stay crawlable.
  *
  * The sample gallery and the sample pages are NOT here (docs/03 SG5, issue
  * #43): a crawler has to be able to fetch a sample page to read its noindex.
  * A disallow would hide the noindex and leave the bare URL indexable.
  */
-export const DISALLOWED_PATHS: readonly string[] = ["/account", "/ops", "/checkout", "/claim", "/api"];
+export const DISALLOWED_PATHS: readonly string[] = ["/account", "/ops", "/checkout", "/claim", "/api", "/confirm/receipt"];
 
 /**
  * `directory` is issue #125's `/pros`: true only while both `DIRECTORY_LIVE`

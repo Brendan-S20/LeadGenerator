@@ -12,9 +12,9 @@ describe("robots.txt on the control host", () => {
     expect(rules[0]).toEqual({
       userAgent: "*",
       allow: "/",
-      disallow: ["/account", "/ops", "/checkout", "/claim", "/api"],
+      disallow: ["/account", "/ops", "/checkout", "/claim", "/api", "/confirm/receipt"],
     });
-    expect(DISALLOWED_PATHS).toEqual(["/account", "/ops", "/checkout", "/claim", "/api"]);
+    expect(DISALLOWED_PATHS).toEqual(["/account", "/ops", "/checkout", "/claim", "/api", "/confirm/receipt"]);
   });
 
   it("points at the sitemap on the product domain", () => {
@@ -30,7 +30,7 @@ describe("robots.txt on the control host", () => {
   });
 
   it("the marketing pages are not caught by a disallow prefix", () => {
-    for (const path of ["/", "/privacy", "/terms", "/start", "/samples"]) {
+    for (const path of ["/", "/privacy", "/terms", "/start", "/samples", "/confirm", "/confirm/details"]) {
       expect(DISALLOWED_PATHS.some((d) => path.startsWith(d)), path).toBe(false);
     }
   });
