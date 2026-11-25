@@ -1,7 +1,7 @@
 import { controlDomainOf } from "@/app/_lib/origin";
-import { isOtherTrade, OTHER_REVIEW_LABEL, tradeLabel } from "@/app/_lib/intake/schema";
+import { isOtherTrade, tradeLabel } from "@/app/_lib/intake/schema";
 import type { TradeIntakeRecord } from "@/app/_lib/intake/store";
-import { buildIntakeReceivedAlert, transactionalEmailFromEnv, type EmailMessage } from "@/lib/providers/email";
+import { buildIntakeReceivedAlert, buildOtherRequestReceivedAlert, transactionalEmailFromEnv, type EmailMessage } from "@/lib/providers/email";
 import { thrownKind } from "./write-audit";
 
 /**
@@ -11,6 +11,11 @@ import { thrownKind } from "./write-audit";
  * the trade, the city and state, and the link to /ops/intake on the control
  * host. Never the phone number, the email, the owner's name or the license
  * number; the provider refuses any of them (`validate.ts`).
+ *
+ * An Other business request (issue #240) gets its own alert INSTEAD, never
+ * both, in the words Brendan approved 2026-11-24, linking to /ops/requests
+ * where Accept and Decline are. It never carries the owner's own description,
+ * which is free text and could hold a phone or an email.
  *
  * It runs after the row is stored and it never throws. A missing inbox, no
  * sender, or a failed send logs one line with the class only (no business
@@ -46,6 +51,11 @@ export function intakeListLink(env: Readonly<Record<string, string | undefined>>
   return `https://${controlDomainOf(env)}/ops/intake`;
 }
 
+/** The requests inbox on the control host, where an Other request is accepted or declined. Same rule as above. */
+export function requestsInboxLink(env: Readonly<Record<string, string | undefined>>): string {
+  return `https://${controlDomainOf(env)}/ops/requests`;
+}
+
 /**
  * One plain line: control characters become spaces, an `@` cannot make a name
  * read as an address, and `://` is dropped so a name cannot carry a link
@@ -60,22 +70,40 @@ function plain(value: string): string {
     .trim();
 }
 
+function intakeReceivedMessage(record: TradeIntakeRecord, deps: IntakeAlertDeps): EmailMessage | null {
+  return buildIntakeReceivedAlert(
+    {
+      kind: "intake_received",
+      businessName: plain(record.businessName),
+      trade: plain(tradeLabel(record.trade)),
+      city: plain(record.city),
+      state: record.state ?? null,
+      link: intakeListLink(deps.env),
+      receivedAt: deps.now(),
+    },
+    deps.env,
+  );
+}
+
+function otherRequestMessage(record: TradeIntakeRecord, deps: IntakeAlertDeps): EmailMessage | null {
+  const submitted = new Date(record.submittedAt);
+  return buildOtherRequestReceivedAlert(
+    {
+      kind: "other_request_received",
+      businessName: plain(record.businessName),
+      city: plain(record.city),
+      state: record.state ?? null,
+      link: requestsInboxLink(deps.env),
+      // The stored request's own time; the send clock only if it does not read as one.
+      receivedAt: Number.isNaN(submitted.getTime()) ? deps.now() : submitted,
+    },
+    deps.env,
+  );
+}
+
 export async function alertIntakeReceived(record: TradeIntakeRecord, deps: IntakeAlertDeps): Promise<IntakeAlertOutcome> {
   try {
-    const message = buildIntakeReceivedAlert(
-      {
-        kind: "intake_received",
-        businessName: plain(record.businessName),
-        // Issue #240: an Other request sends the fixed review label, never the owner's own description,
-        // which is free text and could carry a phone or an email (the 2026-10-17 ruling on this alert).
-        trade: plain(isOtherTrade(record.trade) ? OTHER_REVIEW_LABEL : tradeLabel(record.trade)),
-        city: plain(record.city),
-        state: record.state ?? null,
-        link: intakeListLink(deps.env),
-        receivedAt: deps.now(),
-      },
-      deps.env,
-    );
+    const message = isOtherTrade(record.trade) ? otherRequestMessage(record, deps) : intakeReceivedMessage(record, deps);
     if (message === null) {
       deps.log("[intake] new request alert not sent: OPS_ALERT_TO is not set");
       return { status: "no_recipient" };

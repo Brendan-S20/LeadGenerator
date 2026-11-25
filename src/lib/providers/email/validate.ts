@@ -277,6 +277,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (kind === "lead_purge_unfinished") return leadPurgeAlertProblemOf(data, invalid);
   if (kind === "duplicate_checkout") return duplicateCheckoutAlertProblemOf(data, invalid);
   if (kind === "intake_received") return intakeReceivedAlertProblemOf(data, invalid);
+  if (kind === "other_request_received") return otherRequestReceivedAlertProblemOf(data, invalid);
   if (kind === "intake_purge_unfinished") return intakePurgeAlertProblemOf(data, invalid);
   if (kind === "production_error") return productionErrorAlertProblemOf(data, invalid);
   if (kind === "takedown_overdue") return takedownOverdueAlertProblemOf(data, invalid);
@@ -373,6 +374,25 @@ function intakeReceivedAlertProblemOf(data: object, invalid: (why: string) => Se
   if (!plainLine(d.city, 80)) return invalid("names the city on one plain line");
   if (d.state !== null && (typeof d.state !== "string" || !STATE_CODE.test(d.state))) return invalid("names a two letter state or null");
   if (typeof d.link !== "string" || !INTAKE_LIST_LINK.test(d.link)) return invalid("links only to the ops intake list");
+  if (!isDate(d.receivedAt)) return invalid("needs the time it was received");
+  return null;
+}
+
+const OTHER_REQUEST_KEYS = ["businessName", "city", "kind", "link", "receivedAt", "state"];
+const REQUESTS_INBOX_LINK = /^https:\/\/[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?\/ops\/requests$/;
+
+/**
+ * The Other business request kind (issue #240), as strict as the one above:
+ * exactly its six keys, the same plain line rules, and the requests inbox
+ * link and nothing else. No key for the owner's description or any contact.
+ */
+function otherRequestReceivedAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, OTHER_REQUEST_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { businessName: unknown; city: unknown; state: unknown; link: unknown; receivedAt: unknown };
+  if (!plainLine(d.businessName, 120)) return invalid("names the business on one plain line");
+  if (!plainLine(d.city, 80)) return invalid("names the city on one plain line");
+  if (d.state !== null && (typeof d.state !== "string" || !STATE_CODE.test(d.state))) return invalid("names a two letter state or null");
+  if (typeof d.link !== "string" || !REQUESTS_INBOX_LINK.test(d.link)) return invalid("links only to the ops requests inbox");
   if (!isDate(d.receivedAt)) return invalid("needs the time it was received");
   return null;
 }

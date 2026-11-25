@@ -54,6 +54,7 @@ import type {
   LeadPurgeAlertData,
   OpsAlertData,
   OpsAlertPayload,
+  OtherRequestReceivedAlertData,
   OwnerLedgerAlertData,
 } from "./templates";
 import { TRANSACTIONAL_FROM_DISPLAY_NAME } from "./templates";
@@ -275,15 +276,16 @@ export function renderMailHtml(message: EmailMessage): string {
  * per row the action_log id, tenant slug, action class and time, or for GP5
  * per version the tenant slug, version ref, finish time and unlogged count.
  * No address, no link, no photo, no customer words. It goes to The North,
- * never a customer. One exception, approved by Brendan for issue #39: the new
- * request kind names the business, its trade, city and state, and links to
- * the ops intake list.
+ * never a customer. Two exceptions, approved by Brendan: the new request kind
+ * (issue #39) and the Other business request kind (issue #240) name the
+ * business, its city and state, and link to the operator's list.
  */
 function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string } {
   if (data.kind === "lead_purge_unfinished") return renderLeadPurgeAlert(data);
   if (data.kind === "duplicate_checkout") return renderDuplicateCheckoutAlert(data);
   if (data.kind === "production_error") return renderProductionErrorAlert(data);
   if (data.kind === "intake_received") return renderIntakeReceivedAlert(data);
+  if (data.kind === "other_request_received") return renderOtherRequestReceivedAlert(data);
   if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
   if (data.kind === "takedown_overdue") return renderTakedownOverdueAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
@@ -375,6 +377,38 @@ function renderIntakeReceivedAlert(data: IntakeReceivedAlertData): { subject: st
     "This email leaves out the phone number, email address and license number. They are in the intake list.",
   ];
   return { subject, text: lines.join("\n") };
+}
+
+/** Readable US Eastern with its zone, e.g. `Nov 24, 2026, 9:41 PM EST`. Plain spaces only. */
+function easternTime(at: Date): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  })
+    .format(at)
+    .replace(/\s/g, " ");
+}
+
+/** Issue #240. Subject and body exactly as Brendan approved them, 2026-11-24. */
+function renderOtherRequestReceivedAlert(data: OtherRequestReceivedAlertData): { subject: string; text: string } {
+  const place = data.state === null ? data.city : `${data.city}, ${data.state}`;
+  const lines = [
+    'A business picked "Other business" on the start form.',
+    "",
+    `Business: ${data.businessName}`,
+    `City and state: ${place}`,
+    `Received: ${easternTime(data.receivedAt)}`,
+    "Type: Other business: manual review",
+    "",
+    "Read the request, then choose Accept or Decline:",
+    data.link,
+  ];
+  return { subject: `CustomerReady: Other business request from ${data.businessName}`, text: lines.join("\n") };
 }
 
 /** Issue #39. Why and when only: no business, no requester, no count. */

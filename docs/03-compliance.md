@@ -2920,6 +2920,13 @@ INV-8's bar is not engaged. O1, O3 and O5 apply unchanged. O2 is amended for thi
   `://`. The caller turns line breaks into spaces, `@` into " at " and drops `://` before building it.
 - `link` is exactly `https://<host>/ops/intake`: no token, no query, no path beyond that.
 
+**Amendment 2026-11-24, second O2 exception, `other_request_received` (issue #240).** Brendan approved
+the subject and body word for word. An Other business /start request sends this kind INSTEAD of
+`intake_received`, never both. Exactly six keys: `kind`, `businessName`, `city`, `state`, `link`,
+`receivedAt`. The owner's description, phone, email, owner name and license have no key. Same plain
+line rules, `OPS_ALERT_TO` only, no reply-to; `link` is exactly `https://<host>/ops/requests`. Owed
+before merge: the compliance officer's review of this amendment.
+
 Every other kind keeps O2 as written. Still owed: Brendan confirms this amendment with one line in the
 journal; a deletion request (handled by hand today) covers both request tables by email, so a
 customer's kept request is deleted with their account (Privacy's "Your account" row); the

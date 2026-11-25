@@ -54,3 +54,8 @@ waitlist has to stop taking requests once /start does.
   links to /start in the lines already approved (issue #53), and `POST /api/interest` answers 410
   before it reads anything (`src/app/api/interest/retired.test.ts`).
 - Unchanged: `GBP_ENABLED` and `DIRECTORY_LIVE` stay false. No price, billing or legal text changed.
+
+## Follow-up 2026-11-24: Other business requests get their own alert
+- An Other business request sends `other_request_received` instead of `intake_received`, one alert per
+  stored request, in the words Brendan approved. It links to `/ops/requests`, where Accept and Decline
+  are. Other trades keep decision 1 unchanged (docs/03, INV-8 amendment 2026-11-24).
