@@ -11,7 +11,7 @@ import { createEmbeddedService, type EmbeddedDeps } from "./service";
 
 const SLUG = "brendan-test-roofing";
 const CS = "cs_test_own1";
-const ENV = { EMBEDDED_BILLING_ENABLED: "true", STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc" };
+const ENV = { NODE_ENV: "test", EMBEDDED_BILLING_ENABLED: "true", STRIPE_SECRET_KEY: "sk_test_abc", STRIPE_PUBLISHABLE_KEY: "pk_test_abc" };
 const rec = (over: Partial<SubscriptionRecord> = {}): SubscriptionRecord => ({ slug: SLUG, state: "active", ownerEmail: "o@example.com", accountId: null, claimedAt: null, tier: "foundation", startedAt: null, billingAnchorDay: null, currentPeriodEnd: null, canceledAt: null, publishedAt: null, activeSessionId: CS, ...over }) as SubscriptionRecord;
 
 function make(over: { record?: Partial<SubscriptionRecord>; env?: Record<string, string | undefined>; session?: EmbeddedDeps["session"]; provider?: Record<string, unknown>; stripe?: Record<string, unknown>; preflight?: EmbeddedDeps["preflight"] } = {}) {
@@ -57,6 +57,8 @@ describe("gate and session on every action", () => {
   it.each([
     ["flag off", { ...ENV, EMBEDDED_BILLING_ENABLED: undefined }],
     ["production deploy", { ...ENV, VERCEL_ENV: "production" }],
+    ["production deploy, capitalized", { ...ENV, VERCEL_ENV: "Production" }],
+    ["production build off Vercel", { ...ENV, NODE_ENV: "production" }],
     ["live secret key", { ...ENV, STRIPE_SECRET_KEY: "sk_live_abc" }],
     ["live publishable key", { ...ENV, STRIPE_PUBLISHABLE_KEY: "pk_live_abc" }],
     ["live database", { ...ENV, SUPABASE_URL: "https://elbcbgvlkhavoebnepes.supabase.co" }],

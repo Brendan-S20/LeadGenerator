@@ -14,7 +14,10 @@ match `src/app/_lib/billing/embedded/contract.ts`; the logic is in
 ## The gate (default off)
 
 `embeddedGate(slug)` in `embedded/gate.ts`, re-checked by every action with the
-session's slug: flag exactly `true`; `VERCEL_ENV` not production; slug in a code
+session's slug: flag exactly `true`; the deployment shown not
+to be production (a Vercel preview with `VERCEL=1`, or `NODE_ENV` development or
+test; any letter case of production, a production build off Vercel, or an unknown
+value refuses); slug in a code
 constant (`brendan-test-roofing`); `sk_test_` secret key; `pk_test_` publishable
 key; database not production (`testEnvProductionHazards` and
 `supabaseUrlIsProduction`, fail closed). The adapter also reads
@@ -25,6 +28,13 @@ local database until the rule is revisited.
 With the gate off nothing changes: the hosted checkout body, the portal and
 `chooseTierAction` are the same (the pre-checks moved into `checkoutPreflight`,
 shared by both paths, and the existing tests pin the request bodies).
+
+## No stored checkout context
+
+An embedded session stores no checkout context, and neither does a hosted one:
+ADR-0031 keeps a Stripe session's context in Stripe and reads it back. A copy on
+disk could drift and cannot be written on Vercel. The webhook takes slug and tier
+from the signed event.
 
 ## Ownership
 

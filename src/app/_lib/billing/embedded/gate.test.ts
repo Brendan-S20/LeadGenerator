@@ -3,7 +3,7 @@ import { LIVE_PROJECT_REF } from "@/lib/env/prod-guard";
 import { EMBEDDED_BILLING_SLUGS, embeddedGate } from "./gate";
 
 const SLUG = "brendan-test-roofing";
-const open = { EMBEDDED_BILLING_ENABLED: "true", STRIPE_SECRET_KEY: "sk_test_abc123", STRIPE_PUBLISHABLE_KEY: "pk_test_abc123" };
+const open = { NODE_ENV: "test", EMBEDDED_BILLING_ENABLED: "true", STRIPE_SECRET_KEY: "sk_test_abc123", STRIPE_PUBLISHABLE_KEY: "pk_test_abc123" };
 
 describe("embedded billing gate: default off, every condition refuses on its own", () => {
   it("opens only with every condition met", () => {
@@ -12,7 +12,21 @@ describe("embedded billing gate: default off, every condition refuses on its own
   it("is off with no environment at all", () => expect(embeddedGate(SLUG, {})).toEqual({ open: false, why: "flag_off" }));
   it.each(["True", "1", "yes", "", " true"])("flag %j is off", (v) => expect(embeddedGate(SLUG, { ...open, EMBEDDED_BILLING_ENABLED: v })).toEqual({ open: false, why: "flag_off" }));
   it("refuses a production deploy", () => expect(embeddedGate(SLUG, { ...open, VERCEL_ENV: "production" })).toEqual({ open: false, why: "production_deploy" }));
-  it("allows preview", () => expect(embeddedGate(SLUG, { ...open, VERCEL_ENV: "preview" }).open).toBe(true));
+  it.each(["Production", "PRODUCTION", " production "])("refuses VERCEL_ENV %j whatever its case", (v) => {
+    expect(embeddedGate(SLUG, { ...open, VERCEL_ENV: v })).toEqual({ open: false, why: "production_deploy" });
+    expect(embeddedGate(SLUG, { ...open, VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: v })).toEqual({ open: false, why: "production_deploy" });
+  });
+  it.each(["production", "Production"])("refuses a production build off Vercel (NODE_ENV %j), even with test keys and a safe database", (v) =>
+    expect(embeddedGate(SLUG, { ...open, NODE_ENV: v })).toEqual({ open: false, why: "production_deploy" }));
+  it.each([undefined, "", "staging"])("refuses when nothing shows it is not production (NODE_ENV %j)", (v) =>
+    expect(embeddedGate(SLUG, { ...open, NODE_ENV: v })).toEqual({ open: false, why: "deploy_not_known" }));
+  it.each(["prod", "staging"])("refuses an unknown VERCEL_ENV %j", (v) => expect(embeddedGate(SLUG, { ...open, VERCEL_ENV: v })).toEqual({ open: false, why: "deploy_not_known" }));
+  it("refuses a preview label off Vercel", () => expect(embeddedGate(SLUG, { ...open, NODE_ENV: "production", VERCEL_ENV: "preview" })).toEqual({ open: false, why: "deploy_not_known" }));
+  it("allows local development and a Vercel preview", () => {
+    expect(embeddedGate(SLUG, { ...open, NODE_ENV: "development" }).open).toBe(true);
+    expect(embeddedGate(SLUG, { ...open, NODE_ENV: "development", VERCEL_ENV: "development" }).open).toBe(true);
+    expect(embeddedGate(SLUG, { ...open, NODE_ENV: "production", VERCEL: "1", VERCEL_ENV: "preview" }).open).toBe(true);
+  });
   it("holds exactly one slug", () => expect(EMBEDDED_BILLING_SLUGS).toEqual([SLUG]));
   it.each(["reds-roofing", "vandenberg-roofing", "pb-cpa", "", null, undefined])("refuses slug %j", (s) => expect(embeddedGate(s, open)).toEqual({ open: false, why: "slug_not_allowed" }));
   it("refuses a live secret key", () => expect(embeddedGate(SLUG, { ...open, STRIPE_SECRET_KEY: "sk_live_abc123" })).toEqual({ open: false, why: "secret_key_not_test" }));
