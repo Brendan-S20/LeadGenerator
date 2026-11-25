@@ -31,7 +31,7 @@ async function main(): Promise<void> {
   const { fakeModelProvider } = await import("@/lib/providers/models/fake");
   const { saveProspect, loadProspect, writeStoredSite } = await import("@/app/_lib/sites/store");
   const { buildCandidate } = await import("@/app/_lib/sites/candidate");
-  const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+  const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
   const { publishStore } = await import("@/app/_lib/publish/store");
   const { seedGalleryPhotoRecords } = await import("@/app/_lib/accounts/portal-fixtures");
   const { photoTablesFor, reviewTablesFor } = await import("@/app/_lib/photos/wiring");
@@ -59,7 +59,7 @@ async function main(): Promise<void> {
     if (built.status !== "built") throw new Error(`the ${f.id} fixture did not pass QA`);
     await writeStoredSite(f.slug, built.site);
     // Claimed, not paid: the sign-in route buys the TEST plan through the local fake.
-    await saveSubscription({ ...emptySubscription(f.slug), state: "claimed", ownerEmail: f.email, accountId: f.accountId, claimedAt: new Date().toISOString() });
+    await overwriteSubscription({ ...emptySubscription(f.slug), state: "claimed", ownerEmail: f.email, accountId: f.accountId, claimedAt: new Date().toISOString() });
 
     const publish = publishStore();
     if (f.id === "clear" || f.id === "gallery") {
