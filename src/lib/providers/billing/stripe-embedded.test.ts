@@ -51,7 +51,7 @@ describe("gate before any call", () => {
 });
 
 describe("openSession", () => {
-  const args = { slug: SLUG, tier: "foundation" as const, returnUrl: "https://customerready.app/account", dedupeScope: "none", termsAccepted: true };
+  const args = { slug: SLUG, tier: "foundation" as const, email: "owner@example.com", dedupeScope: "none", termsAccepted: true };
   it("posts ui_mode=elements with the tier price, slug, terms stamp, no success_url", async () => {
     const w = world({ routes: { "POST /v1/checkout/sessions": () => json({ id: CS, livemode: false, ui_mode: "elements", client_secret: "cs_test_embedded1_secret_x", client_reference_id: SLUG }) } });
     const out = await w.stripe.openSession(args);
@@ -62,6 +62,9 @@ describe("openSession", () => {
     expect(p.get("line_items[0][price]")).toBe(PRICE);
     expect(p.get("client_reference_id")).toBe(SLUG);
     expect(p.get("metadata[terms_embedded]")).toBe("accepted");
+    expect(p.get("customer_email")).toBe("owner@example.com");
+    expect(p.get("payment_method_types[0]")).toBe("card");
+    expect(p.has("return_url")).toBe(false);
     expect(p.has("success_url")).toBe(false);
     expect(p.has("cancel_url")).toBe(false);
     expect(post.headers.get("Idempotency-Key")).toMatch(/\S+/);
@@ -163,11 +166,36 @@ describe("card update", () => {
     expect(w.calls).toHaveLength(0);
   });
   it("startCardUpdate: the same key inside ten minutes, for a double click", async () => {
-    const w = world({ routes: { "POST /v1/setup_intents": () => json(si({ client_secret: "seti_1_secret_z" })) } });
+    const w = world({ routes: { "POST /v1/setup_intents": () => json(si({ client_secret: "seti_1_secret_z" })), "GET /v1/setup_intents/seti_1": () => json(si({ status: "requires_payment_method", client_secret: "seti_1_secret_z" })) } });
     await w.stripe.startCardUpdate(CS, SLUG);
     await w.stripe.startCardUpdate(CS, SLUG);
-    const keys = w.calls.filter((c) => c.path === "/v1/setup_intents").map((c) => c.headers.get("Idempotency-Key"));
+    const keys = w.calls.filter((c) => c.method === "POST" && c.path === "/v1/setup_intents").map((c) => c.headers.get("Idempotency-Key"));
     expect(new Set(keys).size).toBe(1);
+  });
+});
+
+describe("repeat use inside one window", () => {
+  it("a second card update after a saved one gets a fresh SetupIntent, not the used one", async () => {
+    let n = 0;
+    const si = (id: string, status: string) => ({ id, livemode: false, status, customer: CUS, client_secret: `${id}_secret_z` });
+    const w = world({ routes: { "POST /v1/setup_intents": () => json(si(`seti_${(n += 1)}`, "requires_payment_method")), "GET /v1/setup_intents/seti_1": () => json(si("seti_1", "succeeded")), "GET /v1/setup_intents/seti_2": () => json(si("seti_2", "requires_payment_method")) } });
+    expect(await w.stripe.startCardUpdate(CS, SLUG)).toBe("seti_2_secret_z");
+    const keys = w.calls.filter((c) => c.method === "POST" && c.path === "/v1/setup_intents").map((c) => c.headers.get("Idempotency-Key"));
+    expect(new Set(keys).size).toBe(2);
+  });
+  it("cancel stamp and undo carry no derived key, so a second cancel or undo is never answered from a saved one", async () => {
+    const w = world();
+    expect(await w.stripe.stampCancel(CS, SLUG)).toBe(true);
+    const u = world({ sub: { cancel_at_period_end: true, metadata: { slug: SLUG, [CANCEL_STAMP_KEY]: "owner" } } });
+    await u.stripe.undoCancel(CS, SLUG);
+    const posts = [...w.calls, ...u.calls].filter((c) => c.method === "POST");
+    expect(posts).toHaveLength(2);
+    for (const p of posts) expect(p.headers.get("Idempotency-Key")).toBeNull();
+  });
+  it("a cancel somebody else scheduled is never stamped as the owner's", async () => {
+    const w = world({ sub: { cancel_at_period_end: true, cancel_at: 1_900_000_000 } });
+    expect(await w.stripe.stampCancel(CS, SLUG)).toBe(false);
+    expect(w.calls.some((c) => c.method === "POST")).toBe(false);
   });
 });
 

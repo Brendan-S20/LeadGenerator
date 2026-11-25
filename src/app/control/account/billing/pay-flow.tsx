@@ -1,13 +1,13 @@
 "use client";
 // A client component because the card form, the bank check and the waiting states all run in the browser.
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import type { EmbeddedBillingActions, EmbeddedMount, EmbeddedRefusal } from "@/app/_lib/billing/embedded/contract";
 import { PAY, TEST_BANNER, refusalLine, type PlanFacts } from "./copy";
 import { PaymentBox, type BoxStatus } from "./payment-box";
 import { waitForView } from "./settle";
 import { isTestKey, type PaymentHandle, type StripeFactory } from "./stripe-js";
 
-type Phase = "starting" | "form" | "confirming" | "confirmed" | "slow";
+type Phase = "terms" | "starting" | "form" | "confirming" | "confirmed" | "slow";
 type Notice = "declined" | "auth_failed" | "failed" | null;
 
 export interface PayFlowProps {
@@ -17,7 +17,7 @@ export interface PayFlowProps {
   readonly actions: Pick<EmbeddedBillingActions, "startPayment" | "readView">;
   /** The order summary, and the price, renewal, cancel and no-refund lines, drawn on the server. */
   readonly summary: ReactNode;
-  /** The terms line that sits directly above the button. */
+  /** The words beside the Terms box. */
   readonly terms: ReactNode;
   readonly loader?: () => Promise<StripeFactory>;
   readonly pollMs?: number;
@@ -27,7 +27,7 @@ export interface PayFlowProps {
 const NOTICE_TEXT: Record<Exclude<Notice, null>, string> = { declined: PAY.declined, auth_failed: PAY.authFailed, failed: PAY.unknownFailure };
 
 export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pollMs, pollMaxMs }: PayFlowProps) {
-  const [phase, setPhase] = useState<Phase>("starting");
+  const [phase, setPhase] = useState<Phase>("terms");
   const [mount, setMount] = useState<EmbeddedMount | null>(null);
   const [refusal, setRefusal] = useState<EmbeddedRefusal | null>(null);
   const [startFailed, setStartFailed] = useState(false);
@@ -38,6 +38,7 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
   const handle = useRef<PaymentHandle | null>(null);
   const busy = useRef(false);
   const started = useRef(false);
+  const [agreed, setAgreed] = useState(false);
   const live = test || (mount !== null && isTestKey(mount.publishableKey));
 
   const begin = useCallback(async () => {
@@ -46,7 +47,7 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
     setMount(null);
     setPhase("starting");
     try {
-      const r = await actions.startPayment(tier);
+      const r = await actions.startPayment(tier, true);
       if (r.ok) {
         setMount(r.value);
         setPhase("form");
@@ -56,14 +57,16 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
     }
   }, [actions, tier]);
 
-  useEffect(() => {
-    if (started.current) return;
+  // Nothing is opened until the owner ticks the Terms box themselves.
+  const agree = (next: boolean) => {
+    setAgreed(next);
+    if (!next || started.current) return;
     started.current = true;
     void begin();
-  }, [begin]);
+  };
 
   const submit = async () => {
-    if (busy.current || !handle.current) return;
+    if (busy.current || !agreed || !handle.current) return;
     busy.current = true;
     setSubmitting(true);
     setNotice(null);
@@ -102,6 +105,13 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
         <h1 className="np-h1">{plan.name} plan</h1>
         {summary}
 
+        {waiting ? null : (
+          <label className="np-small terms-consent">
+            <input type="checkbox" checked={agreed} disabled={submitting} onChange={(e) => agree(e.target.checked)} />
+            {terms}
+          </label>
+        )}
+
         {refusal ? (
           <section className="np-card pay-state" role="alert">
             <p className="np-body">{refusalLine(refusal)}</p>
@@ -121,6 +131,7 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
         ) : null}
 
         <div aria-live="polite" className="pay-live">
+          {phase === "terms" ? <p className="np-body pay-wait">{PAY.termsFirst}</p> : null}
           {phase === "starting" && !refusal && !startFailed ? <p className="np-body pay-wait">{PAY.loading}</p> : null}
           {phase === "confirming" ? <p className="np-body pay-wait">{PAY.confirming}</p> : null}
           {phase === "confirmed" ? <p className="np-body pay-done">{PAY.confirmed(plan.name)}</p> : null}
@@ -164,11 +175,10 @@ export function PayFlow({ tier, plan, test, actions, summary, terms, loader, pol
                 {NOTICE_TEXT[notice]}
               </p>
             ) : null}
-            {terms}
             <button
               type="button"
               className="np-btn np-btn-primary np-btn-block"
-              disabled={status !== "ready" || submitting}
+              disabled={status !== "ready" || submitting || !agreed}
               aria-busy={submitting}
               onClick={() => void submit()}
             >

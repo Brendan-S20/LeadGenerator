@@ -24,13 +24,12 @@ export interface EmbeddedDeps {
   readonly loadRecord: (slug: string) => Promise<SubscriptionRecord>;
   readonly provider: StripeBillingProvider;
   readonly stripe: EmbeddedStripe;
-  readonly returnUrl: () => Promise<string>;
 }
 
 const fail = (reason: EmbeddedRefusal): { ok: false; reason: EmbeddedRefusal } => ({ ok: false, reason });
 const ok = <T>(value: T): { ok: true; value: T } => ({ ok: true, value });
 
-export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingActions & { startPayment(tier: string, termsAccepted?: boolean): Promise<EmbeddedResult<EmbeddedMount>> } {
+export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingActions {
   type Ctx = { slug: string; email: string; publishableKey: string; record: SubscriptionRecord };
 
   async function guard(): Promise<{ ok: true; value: Ctx } | { ok: false; reason: EmbeddedRefusal }> {
@@ -85,7 +84,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
           // A paid checkout the webhook has not applied yet reads as confirming.
           const recent = r.state === "claimed" || r.state === "canceled" ? await deps.provider.recentCheckoutsFor(ctx.slug) : [];
           const confirming = recent.some((c) => c.paid && c.sessionId !== r.activeSessionId);
-          const view: EmbeddedBillingView = { ...base, state: confirming ? "confirming" : r.state === "canceled" ? "canceled" : "none", tier: r.tier, cancelAt: null, nextChargeAt: null, card: null, amountDueCents: null };
+          const view: EmbeddedBillingView = { ...base, state: confirming ? "confirming" : r.state === "canceled" ? "canceled" : "none", tier: r.tier, cancelAt: null, undoable: false, nextChargeAt: null, card: null, amountDueCents: null };
           return ok(view);
         }
         const d = await deps.stripe.read(sessionId, ctx.slug);
@@ -94,6 +93,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
           state: r.state === "past_due" ? "past_due" : "active",
           tier: r.tier,
           cancelAt: d.cancelAt?.toISOString() ?? null,
+          undoable: d.undoable,
           nextChargeAt: d.nextChargeAt?.toISOString() ?? null,
           card: d.card,
           amountDueCents: d.amountDueCents,
@@ -103,24 +103,38 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
         return ok(view);
       }),
 
-    startPayment: (tier: string, termsAccepted = false) =>
+    startPayment: (tier: string, termsAccepted: boolean) =>
       guarded(async (ctx) => {
         if (!isTierId(tier)) return fail("invalid_plan");
         if (holdsPlan(ctx.record)) return fail("already_subscribed");
         // CustomerReady's own Terms box stands in for Stripe's hosted checkbox (ADR-0067).
-        if (termsAccepted !== true) return fail("not_allowed");
+        if (termsAccepted !== true) return fail("terms_required");
         const pre = await deps.preflight({ slug: ctx.slug, email: ctx.email }, tier);
         if (!pre.ok) return fail(pre.error === "invalid_tier" ? "invalid_plan" : "not_allowed");
         const recent = await deps.provider.recentCheckoutsFor(ctx.slug);
         if (recent.some((c) => c.paid && c.sessionId !== pre.subscription.activeSessionId)) return fail("already_subscribed");
-        const open = recent.find((c) => c.status === "open");
-        if (open) {
-          // Only an embedded session for this very tier is reused. A hosted one (no uiMode) is somebody's other checkout.
-          if (open.uiMode !== "elements" || open.tier !== pre.tier) return fail("checkout_open");
-          const secret = await deps.stripe.reopen(open.sessionId, ctx.slug);
-          return secret ? ok(mount(ctx, secret)) : fail("checkout_open");
+        const open = recent.filter((c) => c.status === "open");
+        // A hosted session (no uiMode) is another checkout: never reused, never ended here.
+        if (open.some((c) => c.uiMode !== "elements")) return fail("checkout_open");
+        const same = open.find((c) => c.tier === pre.tier);
+        if (same) {
+          const secret = await deps.stripe.reopen(same.sessionId, ctx.slug);
+          if (!secret) return fail("checkout_open");
+          for (const c of open) if (c.sessionId !== same.sessionId) await deps.stripe.expire(c.sessionId, ctx.slug);
+          return ok(mount(ctx, secret));
         }
-        const opened = await deps.stripe.openSession({ slug: ctx.slug, tier: pre.tier, returnUrl: await deps.returnUrl(), dedupeScope: pre.subscription.activeSessionId ?? "none", termsAccepted: true });
+        // The owner went back and picked another plan: the earlier form is ended first, so only one can be paid.
+        for (const c of open) await deps.stripe.expire(c.sessionId, ctx.slug);
+        // The newest earlier session is part of the key: two requests at once agree on it, and a
+        // later one never gets Stripe's saved answer for a session that has since been ended.
+        const dedupeScope = `${pre.subscription.activeSessionId ?? "none"}:${recent[0]?.sessionId ?? "none"}`;
+        const opened = await deps.stripe.openSession({ slug: ctx.slug, tier: pre.tier, email: ctx.email, dedupeScope, termsAccepted: true });
+        // A different checkout opened at the same moment (hosted, or another plan): end this one and hand out no form.
+        const after = await deps.provider.recentCheckoutsFor(ctx.slug);
+        if (after.some((c) => c.sessionId !== opened.sessionId && (c.status === "open" || (c.paid && c.sessionId !== pre.subscription.activeSessionId)))) {
+          await deps.stripe.expire(opened.sessionId, ctx.slug);
+          return fail("checkout_open");
+        }
         return ok(mount(ctx, opened.clientSecret));
       }),
 
@@ -128,11 +142,11 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
       guarded(async (ctx) => {
         const sessionId = ownSession(ctx);
         if (!holdsPlan(ctx.record) || !sessionId) return fail("not_allowed");
-        await deps.stripe.owns(sessionId, ctx.slug);
+        // Stamped before the cancel, and only when none is scheduled: a cancel somebody else scheduled never becomes the owner's to undo.
+        const mine = await deps.stripe.stampCancel(sessionId, ctx.slug);
         try {
           const done = await deps.provider.subscriptions.cancel({ sessionId, timing: "at_period_end" });
-          await deps.stripe.stampCancel(sessionId, ctx.slug);
-          return ok({ cancelAt: done.effectiveAt.toISOString() });
+          return ok({ cancelAt: done.effectiveAt.toISOString(), undoable: mine });
         } catch (err) {
           if (isBillingError(err) && err.code === "pending_charges") return fail("pending_charges");
           throw err;

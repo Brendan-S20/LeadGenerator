@@ -17,14 +17,37 @@ afterAll(async () => {
   await browser?.close();
 }, 30_000);
 
+/** Opens the pay page and ticks the Terms box, as an owner must before the card form shows. */
+async function openPay(...args: Parameters<typeof open> extends [Browser, ...infer R] ? R : never) {
+  const o = await open(browser, ...args);
+  await o.page.getByRole("checkbox").check();
+  return o;
+}
+
 const NOT_ACTIVE = [ok(view({ state: "confirming", tier: null }))];
 const ACTIVE = ok(view({ state: "active", tier: "growth" }));
 const PAYBTN = { name: "Pay $299" };
 
 describe("pay page states", { timeout: 20_000 }, () => {
+  it("Terms: the box starts unticked, nothing is opened or loaded until it is ticked, and unticking locks the button", async () => {
+    const o = await open(browser, await payScenario({ startPayment: [mount()] }));
+    await o.page.getByText(PAY.termsFirst).waitFor();
+    const calls = () => o.page.evaluate(() => (window as unknown as { __calls: Array<[string, unknown[]]> }).__calls.filter(([n]) => n === "startPayment"));
+    expect(await o.page.getByRole("checkbox").isChecked()).toBe(false);
+    expect(await calls()).toEqual([]);
+    expect(o.requests).not.toContain("https://js.stripe.com/dahlia/stripe.js");
+    await o.page.getByRole("checkbox").check();
+    await o.page.waitForFunction(() => document.querySelector<HTMLButtonElement>("button.np-btn-block")?.disabled === false);
+    expect(await calls()).toEqual([["startPayment", ["growth", true]]]);
+    await o.page.getByRole("checkbox").uncheck();
+    expect(await o.page.locator("button.np-btn-block").isDisabled()).toBe(true);
+    await o.page.getByRole("checkbox").check();
+    expect((await calls()).length).toBe(1);
+  });
+
   for (const width of [390, 1280]) {
     it(`loading at ${width}: the plan and the order lines show, no pay button, no overflow`, async () => {
-      const o = await open(browser, await payScenario({ startPayment: [{ __pending: true }] }), { width });
+      const o = await openPay(await payScenario({ startPayment: [{ __pending: true }] }), { width });
       await o.page.getByText(PAY.loading).waitFor();
       expect(await o.page.getByRole("button", PAYBTN).count()).toBe(0);
       expect(await overflowX(o.page)).toBeLessThanOrEqual(0);
@@ -36,7 +59,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
     });
 
     it(`ready at ${width}: card area mounted from the pinned script, test banner, card only, no overflow`, async () => {
-      const o = await open(browser, await payScenario({ startPayment: [mount()] }), { width });
+      const o = await openPay(await payScenario({ startPayment: [mount()] }), { width });
       const btn = o.page.getByRole("button", PAYBTN);
       await btn.waitFor();
       await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
@@ -55,7 +78,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
   }
 
   it("double click: one confirm call, button locked while it runs", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()], readView: NOT_ACTIVE }), { stripe: { steps: [{ delay: 300 }] } });
+    const o = await openPay(await payScenario({ startPayment: [mount()], readView: NOT_ACTIVE }), { stripe: { steps: [{ delay: 300 }] } });
     const btn = o.page.getByRole("button", PAYBTN);
     await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
     await btn.dblclick();
@@ -66,7 +89,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
   });
 
   it("declined shows our line with a retry, and a second try can succeed; nothing says active until the server does", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()], readView: [...Array(8).fill(NOT_ACTIVE[0]), ACTIVE] }), {
+    const o = await openPay(await payScenario({ startPayment: [mount()], readView: [...Array(8).fill(NOT_ACTIVE[0]), ACTIVE] }), {
       stripe: { steps: [{ error: { type: "card_error", code: "card_declined", message: "Your card was declined." } }, {}] },
     });
     await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
@@ -83,7 +106,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
   });
 
   it("bank check (3D Secure): runs in its own frame, our page never navigates away, then confirms", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()], readView: [...NOT_ACTIVE, ACTIVE] }), { stripe: { steps: [{ challenge: true }] } });
+    const o = await openPay(await payScenario({ startPayment: [mount()], readView: [...NOT_ACTIVE, ACTIVE] }), { stripe: { steps: [{ challenge: true }] } });
     await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
     await o.page.getByRole("button", PAYBTN).click();
     await o.page.waitForSelector("iframe");
@@ -97,7 +120,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
   });
 
   it("bank check failed or closed: our line, nothing charged, retry offered", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()] }), { stripe: { steps: [{ challenge: true, error: { type: "invalid_request_error", code: "payment_intent_authentication_failure" } }] } });
+    const o = await openPay(await payScenario({ startPayment: [mount()] }), { stripe: { steps: [{ challenge: true, error: { type: "invalid_request_error", code: "payment_intent_authentication_failure" } }] } });
     await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
     await o.page.getByRole("button", PAYBTN).click();
     await o.page.getByText(PAY.authFailed).waitFor();
@@ -106,7 +129,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
   });
 
   it("the server never confirms: the page says still confirming and never says active", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()], readView: NOT_ACTIVE }));
+    const o = await openPay(await payScenario({ startPayment: [mount()], readView: NOT_ACTIVE }));
     await o.page.waitForFunction(() => !(document.querySelector("button.np-btn-block") as HTMLButtonElement)?.disabled);
     await o.page.getByRole("button", PAYBTN).click();
     await o.page.getByText(PAY.stillConfirming).waitFor();
@@ -116,7 +139,7 @@ describe("pay page states", { timeout: 20_000 }, () => {
 
   it("script blocked: our line and a retry that works once the script loads", async () => {
     let blocked = true;
-    const o = await open(browser, await payScenario({ startPayment: [mount()] }), { scriptBlocked: () => blocked });
+    const o = await openPay(await payScenario({ startPayment: [mount()] }), { scriptBlocked: () => blocked });
     await o.page.getByText(PAY.blocked).waitFor();
     await shot(o.page, "pay-blocked-390");
     blocked = false;
@@ -126,34 +149,34 @@ describe("pay page states", { timeout: 20_000 }, () => {
   });
 
   it("offline: our offline line", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()] }), { offline: true });
+    const o = await openPay(await payScenario({ startPayment: [mount()] }), { offline: true });
     await o.page.getByText(PAY.offline).waitFor();
     await shot(o.page, "pay-offline-390");
   });
 
   it("card form load error from the element: blocked line", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [mount()] }), { stripe: { loadError: true } });
+    const o = await openPay(await payScenario({ startPayment: [mount()] }), { stripe: { loadError: true } });
     await o.page.getByText(PAY.blocked).waitFor();
   });
 
   it("start fails (network): a plain line and Try again that restarts", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [{ __throw: true }, mount()] }));
+    const o = await openPay(await payScenario({ startPayment: [{ __throw: true }, mount()] }));
     await o.page.getByText("We could not start the payment form. Nothing was charged.").waitFor();
     await o.page.getByRole("button", { name: PAY.retry }).click();
     await o.page.getByRole("button", PAYBTN).waitFor();
   });
 
   it("refusals use our words: already subscribed links to billing, a decline at start shows the declined line", async () => {
-    const a = await open(browser, await payScenario({ startPayment: [no("already_subscribed")] }));
+    const a = await openPay(await payScenario({ startPayment: [no("already_subscribed")] }));
     await a.page.getByText(PAY.alreadyOn).waitFor();
     expect(await a.page.getByRole("link", { name: PAY.toBilling }).getAttribute("href")).toBe("/account/billing");
-    const b = await open(browser, await payScenario({ startPayment: [no("checkout_open")] }));
+    const b = await openPay(await payScenario({ startPayment: [no("checkout_open")] }));
     await b.page.getByText(/already open in another window/).waitFor();
     await shot(b.page, "pay-refused-390");
   });
 
   it("live key: no test banner", async () => {
-    const o = await open(browser, await payScenario({ startPayment: [ok({ publishableKey: "pk_live_stub", clientSecret: "cs_live_a" })] }, { test: false }));
+    const o = await openPay(await payScenario({ startPayment: [ok({ publishableKey: "pk_live_stub", clientSecret: "cs_live_a" })] }, { test: false }));
     await o.page.getByRole("button", PAYBTN).waitFor();
     expect(await o.page.locator(".np-banner-test").count()).toBe(0);
   });

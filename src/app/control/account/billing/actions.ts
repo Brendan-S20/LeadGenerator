@@ -1,10 +1,7 @@
 "use server";
 
-import { headers } from "next/headers";
 import { stripeBillingProvider, embeddedStripe } from "@/lib/providers/billing";
-import { accountReturnUrl } from "@/app/_lib/accounts/card-update";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { originFromHeaders } from "@/app/_lib/origin";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { checkoutPreflight } from "@/app/_lib/billing/embedded/checkout-preflight";
@@ -31,17 +28,16 @@ function service() {
     loadRecord: (slug) => loadSubscription(slug),
     provider: stripeBillingProvider({ env }),
     stripe: embeddedStripe({ env }),
-    returnUrl: async () => accountReturnUrl(originFromHeaders(await headers())),
   });
 }
 
 export async function readView(): Promise<EmbeddedResult<EmbeddedBillingView>> {
   return service().readView();
 }
-export async function startPayment(tier: string, termsAccepted?: boolean): Promise<EmbeddedResult<EmbeddedMount>> {
+export async function startPayment(tier: string, termsAccepted: boolean): Promise<EmbeddedResult<EmbeddedMount>> {
   return service().startPayment(String(tier), termsAccepted === true);
 }
-export async function cancelPlan(): Promise<EmbeddedResult<{ readonly cancelAt: string }>> {
+export async function cancelPlan(): Promise<EmbeddedResult<{ readonly cancelAt: string; readonly undoable: boolean }>> {
   return service().cancelPlan();
 }
 export async function undoCancel(): Promise<EmbeddedResult<{ readonly nextChargeAt: string | null }>> {

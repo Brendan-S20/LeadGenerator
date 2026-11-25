@@ -16,6 +16,7 @@ export function view(over: Partial<EmbeddedBillingView> = {}): EmbeddedBillingVi
     tier: "foundation",
     test: true,
     cancelAt: null,
+    undoable: over.cancelAt != null,
     nextChargeAt: "2026-12-24T12:00:00.000Z",
     card: { brand: "visa", last4: "4242", expMonth: 4, expYear: 2029 },
     amountDueCents: null,

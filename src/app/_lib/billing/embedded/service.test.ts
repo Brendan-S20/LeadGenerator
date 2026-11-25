@@ -17,7 +17,7 @@ const rec = (over: Partial<SubscriptionRecord> = {}): SubscriptionRecord => ({ s
 function make(over: { record?: Partial<SubscriptionRecord>; env?: Record<string, string | undefined>; session?: EmbeddedDeps["session"]; provider?: Record<string, unknown>; stripe?: Record<string, unknown>; preflight?: EmbeddedDeps["preflight"] } = {}) {
   const stripe = {
     owns: vi.fn(async () => {}),
-    read: vi.fn(async () => ({ status: "active", cancelAt: null, nextChargeAt: new Date("2026-12-24T00:00:00Z"), card: { brand: "visa", last4: "4242", expMonth: 1, expYear: 2030 }, amountDueCents: null, currency: "usd" })),
+    read: vi.fn(async () => ({ status: "active", cancelAt: null, undoable: false, nextChargeAt: new Date("2026-12-24T00:00:00Z"), card: { brand: "visa", last4: "4242", expMonth: 1, expYear: 2030 }, amountDueCents: null, currency: "usd" })),
     stampCancel: vi.fn(async () => true),
     undoCancel: vi.fn(async () => ({ nextChargeAt: null })),
     startCardUpdate: vi.fn(async () => "seti_1_secret_x"),
@@ -25,6 +25,7 @@ function make(over: { record?: Partial<SubscriptionRecord>; env?: Record<string,
     pastDueSecret: vi.fn(async () => "pi_1_secret_y"),
     pendingPlanStep: vi.fn(async () => null),
     openSession: vi.fn(async () => ({ sessionId: "cs_test_new", clientSecret: "cs_test_new_secret" })),
+    expire: vi.fn(async () => {}),
     reopen: vi.fn(async () => "cs_test_open_secret"),
     ...over.stripe,
   };
@@ -39,7 +40,6 @@ function make(over: { record?: Partial<SubscriptionRecord>; env?: Record<string,
     loadRecord: async () => record,
     provider: provider as never,
     stripe: stripe as never,
-    returnUrl: async () => "https://customerready.app/account",
   } satisfies EmbeddedDeps;
   return { svc: createEmbeddedService(deps), stripe, provider, subscriptions };
 }
@@ -83,7 +83,7 @@ describe("startPayment", () => {
   });
   it("no Terms box, no session", async () => {
     const m = make({ record: { state: "claimed", activeSessionId: null } });
-    expect(await m.svc.startPayment("foundation", false)).toEqual({ ok: false, reason: "not_allowed" });
+    for (const t of [false, undefined, "true"]) expect(await m.svc.startPayment("foundation", t as never)).toEqual({ ok: false, reason: "terms_required" });
     expect(m.stripe.openSession).not.toHaveBeenCalled();
   });
   it("a preflight refusal (hold, facts, phone, other business) opens nothing", async () => {
@@ -94,7 +94,7 @@ describe("startPayment", () => {
   it("opens one session and returns the mount with the gate's publishable key", async () => {
     const m = make({ record: { state: "claimed", activeSessionId: null } });
     expect(await m.svc.startPayment("foundation", true)).toEqual({ ok: true, value: { publishableKey: "pk_test_abc", clientSecret: "cs_test_new_secret" } });
-    expect(m.stripe.openSession).toHaveBeenCalledWith(expect.objectContaining({ slug: SLUG, tier: "foundation", dedupeScope: "none", termsAccepted: true }));
+    expect(m.stripe.openSession).toHaveBeenCalledWith(expect.objectContaining({ slug: SLUG, tier: "foundation", email: "o@example.com", dedupeScope: "none:none", termsAccepted: true }));
   });
   it("sequential double submit: the second reuses the open elements session", async () => {
     const open = { sessionId: "cs_test_new", tenantSlug: SLUG, tier: "foundation", live: false, status: "open", paid: false, hostedUrl: null, createdAt: new Date(), uiMode: "elements" };
@@ -111,6 +111,19 @@ describe("startPayment", () => {
     const scopes = m.stripe.openSession.mock.calls.map((c) => (c as unknown as [{ dedupeScope: string; tier: string }])[0]);
     expect(scopes).toHaveLength(2);
     expect(new Set(scopes.map((s) => `${s.dedupeScope}|${s.tier}`)).size).toBe(1);
+  });
+  it("another plan's open elements session is ended before the new one opens, and the key moves on from it", async () => {
+    const other = { sessionId: "cs_test_g", tenantSlug: SLUG, tier: "growth", live: false, status: "open", paid: false, hostedUrl: null, createdAt: new Date(), uiMode: "elements" };
+    const m = make({ record: { state: "claimed", activeSessionId: null }, provider: { recentCheckoutsFor: vi.fn().mockResolvedValueOnce([other]).mockResolvedValue([{ ...other, status: "expired" }]) } });
+    expect(await m.svc.startPayment("foundation", true)).toMatchObject({ ok: true });
+    expect(m.stripe.expire).toHaveBeenCalledWith("cs_test_g", SLUG);
+    expect(m.stripe.openSession).toHaveBeenCalledWith(expect.objectContaining({ dedupeScope: "none:cs_test_g" }));
+  });
+  it("a checkout that opened at the same moment: ours is ended and no form is handed out", async () => {
+    const hosted = { sessionId: "cs_test_h", tenantSlug: SLUG, tier: "foundation", live: false, status: "open", paid: false, hostedUrl: "https://checkout.stripe.com/x", createdAt: new Date() };
+    const m = make({ record: { state: "claimed", activeSessionId: null }, provider: { recentCheckoutsFor: vi.fn().mockResolvedValueOnce([]).mockResolvedValue([hosted]) } });
+    expect(await m.svc.startPayment("foundation", true)).toEqual({ ok: false, reason: "checkout_open" });
+    expect(m.stripe.expire).toHaveBeenCalledWith("cs_test_new", SLUG);
   });
   it("a hosted open session is not reused or confused: checkout_open", async () => {
     const hosted = { sessionId: "cs_test_h", tenantSlug: SLUG, tier: "foundation", live: false, status: "open", paid: false, hostedUrl: "https://checkout.stripe.com/x", createdAt: new Date() };
@@ -131,14 +144,14 @@ describe("startPayment", () => {
 });
 
 describe("cancel and undo", () => {
-  it("cancels at period end for the session's own subscription, then stamps it", async () => {
+  it("cancels at period end for the session's own subscription, stamped as the owner's first", async () => {
     const m = make();
-    expect(await m.svc.cancelPlan()).toEqual({ ok: true, value: { cancelAt: "2026-12-24T00:00:00.000Z" } });
+    expect(await m.svc.cancelPlan()).toEqual({ ok: true, value: { cancelAt: "2026-12-24T00:00:00.000Z", undoable: true } });
     expect(m.subscriptions.cancel).toHaveBeenCalledWith({ sessionId: CS, timing: "at_period_end" });
     expect(m.stripe.stampCancel).toHaveBeenCalledWith(CS, SLUG);
   });
   it("another owner's subscription: the adapter refuses and nothing is cancelled", async () => {
-    const m = make({ stripe: { owns: vi.fn(async () => { throw new StripeRefusal("not_ours"); }) } });
+    const m = make({ stripe: { stampCancel: vi.fn(async () => { throw new StripeRefusal("not_ours"); }) } });
     expect(await m.svc.cancelPlan()).toEqual({ ok: false, reason: "not_allowed" });
     expect(m.subscriptions.cancel).not.toHaveBeenCalled();
   });

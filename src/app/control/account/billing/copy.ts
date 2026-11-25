@@ -17,6 +17,7 @@ export const TEST_BANNER = "TEST MODE. Use a test card. No real card is charged.
 
 export const PAY = {
   eyebrow: "CustomerReady",
+  termsFirst: "Tick the box above to show the card form.",
   loading: "Getting the payment form ready.",
   cardHeading: "Card details",
   button: (priceUsd: number) => `Pay $${priceUsd}`,
@@ -120,6 +121,8 @@ export function refusalLine(reason: EmbeddedRefusal): string {
       return PAY.unavailable;
     case "invalid_plan":
       return PAY.invalidPlan;
+    case "terms_required":
+      return "Agree to the Terms first, then try again.";
     case "already_subscribed":
       return PAY.alreadyOn;
     case "checkout_open":

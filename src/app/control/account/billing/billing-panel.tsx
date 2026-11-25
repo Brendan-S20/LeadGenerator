@@ -78,7 +78,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
     run(async () => {
       const r = await actions.cancelPlan();
       if (!r.ok) return setError(refusalLine(r.reason));
-      setView((v) => ({ ...v, cancelAt: r.value.cancelAt }));
+      setView((v) => ({ ...v, cancelAt: r.value.cancelAt, undoable: r.value.undoable }));
       setMode("none");
       setFlash(BILLING.cancelDone(longDate(r.value.cancelAt)));
     });
@@ -87,7 +87,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
     run(async () => {
       const r = await actions.undoCancel();
       if (!r.ok) return setError(refusalLine(r.reason));
-      setView((v) => ({ ...v, cancelAt: null, nextChargeAt: r.value.nextChargeAt }));
+      setView((v) => ({ ...v, cancelAt: null, undoable: false, nextChargeAt: r.value.nextChargeAt }));
       setFlash(BILLING.undoDone(r.value.nextChargeAt ? longDate(r.value.nextChargeAt) : null));
     });
 
@@ -184,9 +184,11 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
           {view.cancelAt ? (
             <>
               <p className="np-body">{BILLING.endsOn(longDate(view.cancelAt))}</p>
-              <button type="button" className="np-btn np-btn-primary" disabled={busy} aria-busy={busy} onClick={() => void undo()}>
-                {BILLING.undoCancel}
-              </button>
+              {view.undoable ? (
+                <button type="button" className="np-btn np-btn-primary" disabled={busy} aria-busy={busy} onClick={() => void undo()}>
+                  {BILLING.undoCancel}
+                </button>
+              ) : null}
             </>
           ) : (
             <p className="np-body">

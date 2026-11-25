@@ -59,12 +59,14 @@ describe("embedded billing entry links on the account page", () => {
     });
   }
 
-  it("flag true adds only the new section: removing it gives the flag-off output", () => {
+  it("flag true adds the new section and drops only the old cancel section (cancel moves to the billing page)", () => {
     const off = render("active", {});
     const on = render("active", { embeddedBilling: true });
     expect(on).toContain('href="/account/billing"');
     const stripped = on.replace(/<section class="plan-switch" id="embedded-billing">.*?<\/section>/s, "");
-    expect(stripped).toBe(off);
+    expect(stripped).not.toContain('id="cancel"');
+    // React appends its form replay script only when a server action form is present (the old cancel form).
+    expect(stripped).toBe(off.replace(/<script>addEventListener\("submit".*?<\/script>/s, "").replace(/<section class="cancel" id="cancel">.*?<\/section>/s, ""));
   });
 
   it("claimed with the flag on: a pay link per plan, no billing link yet", () => {

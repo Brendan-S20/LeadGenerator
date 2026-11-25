@@ -378,7 +378,7 @@ export function AccountView({
 
       {on("plan") ? (beforeCancel ?? null) : null}
 
-      {on("plan") && cancelShows && (
+      {on("plan") && cancelShows && embeddedBilling !== true && (
         <section className="cancel" id="cancel">
           <form action={cancelAction}>
             <button type="submit" className="np-btn np-btn-ghost cancel-btn">

@@ -24,7 +24,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { BillingError, isRetryable, type BillingErrorKind } from "./errors";
 import { gatedSecretKey, tierSaleOf, type BillingEnv } from "./lifecycle";
-import { assertReturnUrl, controlDomainOf } from "./portal";
 import { checkoutIdempotencyKey, STRIPE_API_VERSION, TERMS_EMBEDDED_METADATA } from "./stripe";
 import { STRIPE_PRICE_ENV } from "./stripe-invoice";
 import { STRIPE_SANDBOX_ACCOUNT_ID } from "./stripe-test-setup";
@@ -174,7 +173,7 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
 
   const stripeCodeOf = (e: unknown): string | undefined => (e as { stripeCode?: string } | null)?.stripeCode;
   const get = async <T>(path: string, parse: z.ZodType<T>, params?: URLSearchParams) => send(await key(), "GET", path, params, parse);
-  const post = async <T>(path: string, params: URLSearchParams, parse: z.ZodType<T>, idem: string) => send(await key(), "POST", path, params, parse, idem);
+  const post = async <T>(path: string, params: URLSearchParams, parse: z.ZodType<T>, idem?: string) => send(await key(), "POST", path, params, parse, idem);
   const digest = (...parts: string[]) => createHash("sha256").update(parts.join("\n"), "utf8").digest("hex");
 
   /** The owner's session, re-read: a test session of this slug with a test subscription. */
@@ -201,13 +200,12 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
 
   return {
     /** Opens an elements-mode subscription session for one tier. Same line, metadata and key shape as the hosted create, plus `ui_mode`. */
-    async openSession(args: { slug: string; tier: TierId; returnUrl: string; dedupeScope: string; termsAccepted: boolean }): Promise<{ sessionId: string; clientSecret: string }> {
+    async openSession(args: { slug: string; tier: TierId; email: string; dedupeScope: string; termsAccepted: boolean }): Promise<{ sessionId: string; clientSecret: string }> {
       const k = await key();
       const e = env();
       if (!tierSellable(args.tier, tierSaleOf(e, "test"))) throw new BillingError("invalid_request", "That tier cannot be bought today.", { code: "tier_not_for_sale" });
       const price = e[STRIPE_PRICE_ENV[args.tier]]?.trim() ?? "";
       if (!/^price_[A-Za-z0-9_]{1,200}$/.test(price)) throw new BillingError("not_configured", "The tier's Stripe Price is not set.");
-      const returnUrl = assertReturnUrl(args.returnUrl, { controlDomain: controlDomainOf(e), allowLocalhost: true });
       const params = new URLSearchParams([
         ["mode", "subscription"],
         ["ui_mode", "elements"],
@@ -219,12 +217,14 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
         ["subscription_data[metadata][slug]", args.slug],
         ["subscription_data[metadata][tier]", args.tier],
         ["payment_method_types[0]", "card"],
-        ["return_url", `${returnUrl}${returnUrl.includes("?") ? "&" : "?"}checkout_session={CHECKOUT_SESSION_ID}`],
+        // The owner's own account email, so the page asks for none. No return_url: it is required only for
+        // redirect payment methods, and this session is card only.
+        ["customer_email", args.email],
       ]);
       if (args.termsAccepted) {
         params.append(`metadata[${TERMS_EMBEDDED_METADATA}]`, "accepted");
       }
-      const idem = checkoutIdempotencyKey({ tenantSlug: args.slug, tier: args.tier, price, returnUrl, scope: `embedded:${args.dedupeScope}`, at: now() });
+      const idem = checkoutIdempotencyKey({ tenantSlug: args.slug, tier: args.tier, price, returnUrl: "", scope: `embedded:${args.dedupeScope}:${args.email}`, at: now() });
       const created = await send(k, "POST", "/v1/checkout/sessions", params, CreatedBody, idem);
       if (created.livemode || created.client_reference_id !== args.slug || created.ui_mode !== "elements") throw new BillingError("malformed_response", "Stripe opened a session that is not a test elements session for this tenant.");
       return { sessionId: created.id, clientSecret: created.client_secret };
@@ -236,6 +236,12 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
       const s = await get(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, SessionBody);
       if (s.livemode || s.status !== "open" || s.ui_mode !== "elements" || s.client_reference_id !== slug || !s.client_secret) return null;
       return s.client_secret;
+    },
+
+    /** Ends an open elements session of this slug so it can no longer be paid. Throws when it is not one; a session paid meanwhile is refused by Stripe. */
+    async expire(sessionId: string, slug: string): Promise<void> {
+      if ((await this.reopen(sessionId, slug)) === null) throw new EmbeddedRefusal("unavailable");
+      await post(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}/expire`, new URLSearchParams(), SessionBody);
     },
 
     /** Refuses unless the session is this slug's test session with a test subscription. Reads only. */
@@ -257,6 +263,7 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
       return {
         status: sub.status,
         cancelAt: cancelScheduled ? periodEnd(sub) : null,
+        undoable: sub.status !== "canceled" && sub.cancel_at_period_end && sub.metadata?.[CANCEL_STAMP_KEY] === CANCEL_STAMP_OWNER,
         nextChargeAt: charging ? periodEnd(sub) : null,
         card: pm?.card ? { brand: pm.card.brand, last4: pm.card.last4, expMonth: pm.card.exp_month, expYear: pm.card.exp_year } : null,
         amountDueCents: invoice ? invoice.amount_due : null,
@@ -264,16 +271,18 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
       };
     },
 
-    /** After the shared cancel: marks the scheduled cancel as the owner's, so undo may clear it. A failure leaves the cancel in place and undo refused. */
+    /**
+     * Before the shared cancel: marks the coming cancel as the owner's, so undo may clear it. A cancel already
+     * scheduled is left as it is, and the answer says whether it is the owner's. No Idempotency-Key here or on undo:
+     * both set a value, and a derived key would make Stripe repeat an old answer on a second cancel or undo.
+     */
     async stampCancel(sessionId: string, slug: string): Promise<boolean> {
-      try {
-        const { sub } = await ownerOf(sessionId, slug);
-        if (!sub.cancel_at_period_end) return false;
-        await post(`/v1/subscriptions/${sub.id}`, new URLSearchParams([[`metadata[${CANCEL_STAMP_KEY}]`, CANCEL_STAMP_OWNER]]), SubBody, `cr_stamp_${digest("stamp.v1", sub.id, String(sub.cancel_at ?? ""))}`);
-        return true;
-      } catch {
-        return false;
-      }
+      const { sub } = await ownerOf(sessionId, slug);
+      const stamped = sub.metadata?.[CANCEL_STAMP_KEY] === CANCEL_STAMP_OWNER;
+      if (sub.cancel_at_period_end || typeof sub.cancel_at === "number") return stamped && sub.cancel_at_period_end;
+      if (sub.status === "canceled" || sub.status === "incomplete_expired") throw new EmbeddedRefusal("ended");
+      if (!stamped) await post(`/v1/subscriptions/${sub.id}`, new URLSearchParams([[`metadata[${CANCEL_STAMP_KEY}]`, CANCEL_STAMP_OWNER]]), SubBody);
+      return true;
     },
 
     async undoCancel(sessionId: string, slug: string): Promise<{ nextChargeAt: Date | null }> {
@@ -287,7 +296,6 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
         `/v1/subscriptions/${sub.id}`,
         new URLSearchParams([["cancel_at_period_end", "false"], [`metadata[${CANCEL_STAMP_KEY}]`, ""]]),
         SubBody,
-        `cr_undo_${digest("undo.v1", sub.id, String(sub.cancel_at ?? ""))}`,
       );
       if (updated.cancel_at_period_end || updated.status === "canceled") throw new BillingError("malformed_response", "Stripe did not confirm that the cancel was undone.");
       return { nextChargeAt: updated.status === "active" ? periodEnd(updated) : null };
@@ -298,21 +306,29 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
       const { sub, customer } = await ownerOf(sessionId, slug);
       if (sub.status === "canceled" || sub.status === "incomplete_expired") throw new EmbeddedRefusal("ended");
       const window = Math.floor(now().getTime() / 1000 / SETUP_WINDOW_S);
-      const si = await post(
-        "/v1/setup_intents",
-        new URLSearchParams([
-          ["customer", customer],
-          ["usage", "off_session"],
-          ["payment_method_types[0]", "card"],
-          ["metadata[purpose]", "card_update"],
-          ["metadata[slug]", slug],
-          ["metadata[subscription]", sub.id],
-        ]),
-        SetupBody,
-        `cr_seti_${digest("seti.v1", sub.id, customer, String(window))}`,
-      );
-      if (si.livemode || !si.client_secret) throw new BillingError("malformed_response", "Stripe opened no usable card update.");
-      return si.client_secret;
+      // A card saved inside the window leaves its SetupIntent used up: the next one is keyed from it.
+      let after = "";
+      for (let tries = 0; tries < 5; tries += 1) {
+        const made = await post(
+          "/v1/setup_intents",
+          new URLSearchParams([
+            ["customer", customer],
+            ["usage", "off_session"],
+            ["payment_method_types[0]", "card"],
+            ["metadata[purpose]", "card_update"],
+            ["metadata[slug]", slug],
+            ["metadata[subscription]", sub.id],
+          ]),
+          SetupBody,
+          `cr_seti_${digest("seti.v1", sub.id, customer, String(window), after)}`,
+        );
+        // The create may be Stripe's saved answer, so its status is read fresh.
+        const si = await get(`/v1/setup_intents/${made.id}`, SetupBody);
+        if (si.livemode || !si.client_secret) throw new BillingError("malformed_response", "Stripe opened no usable card update.");
+        if (si.status !== "succeeded" && si.status !== "canceled") return si.client_secret;
+        after = si.id;
+      }
+      throw new EmbeddedRefusal("unavailable");
     },
 
     /** Re-reads the SetupIntent and refuses unless it is this owner's customer's, succeeded, and made for this purpose and subscription. */

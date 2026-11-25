@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { isAvailableTierId, tierById, TIERS } from "@/lib/providers/billing";
+import { checkoutTierSale, isTierId, tierById, tierSellable, TIERS } from "@/lib/providers/billing";
 import { CANCEL_TERMS_LINE, CHECKOUT_TERMS_CONSENT, DISCLOSURE_GBP, LADDER_LINE, disclosureFee, tierSummary } from "@/app/_lib/billing/copy";
 import { planChangePriceLine } from "@/app/_lib/billing/plan-change-copy";
 import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
@@ -49,7 +49,7 @@ export async function BillingPage({ actions, loader }: { actions: PageActions; l
 
 /** /account/billing/pay?tier=<id> */
 export async function PayPage({ actions, tier, loader }: { actions: PageActions; tier: string | undefined; loader?: () => Promise<StripeFactory> }) {
-  if (!tier || !isAvailableTierId(tier)) return <Message href="/account" label={PAY.toAccount}>{PAY.invalidPlan}</Message>;
+  if (!tier || !isTierId(tier) || !tierSellable(tier, checkoutTierSale(process.env))) return <Message href="/account" label={PAY.toAccount}>{PAY.invalidPlan}</Message>;
   const r = await actions.readView();
   if (!r.ok) return <Message href="/account" label={PAY.toAccount}>{refusalLine(r.reason)}</Message>;
   if (r.value.state === "active" || r.value.state === "past_due" || r.value.state === "confirming") {
@@ -87,13 +87,13 @@ export async function PayPage({ actions, tier, loader }: { actions: PageActions;
           </>
         }
         terms={
-          <p className="np-small terms-consent">
-            {c.before}
+          <span className="terms-text">
+            I agree to the CustomerReady{" "}
             <a href={c.termsHref}>{c.terms}</a>
             {c.between}
             <a href={c.privacyHref}>{c.privacy}</a>
             {c.after}
-          </p>
+          </span>
         }
       />
     </>

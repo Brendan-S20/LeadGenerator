@@ -12,6 +12,7 @@ export type EmbeddedRefusal =
   | "not_enabled"
   | "not_allowed"
   | "invalid_plan"
+  | "terms_required"
   | "already_subscribed"
   | "checkout_open"
   | "pending_charges"
@@ -26,8 +27,10 @@ export interface EmbeddedBillingView {
   readonly state: "none" | "confirming" | "active" | "past_due" | "canceled";
   readonly tier: TierId | null;
   readonly test: boolean;
-  /** Set while a cancel is scheduled: the paid period's end. Undo is offered only then. */
+  /** Set while a cancel is scheduled: the paid period's end. */
   readonly cancelAt: string | null;
+  /** True only for a scheduled cancel the owner made on the billing page. Undo is offered only then. */
+  readonly undoable: boolean;
   readonly nextChargeAt: string | null;
   readonly card: { readonly brand: string; readonly last4: string; readonly expMonth: number; readonly expYear: number } | null;
   readonly amountDueCents: number | null;
@@ -60,8 +63,9 @@ export type EmbeddedStep = { readonly kind: "done" } | { readonly kind: "needs_a
  */
 export interface EmbeddedBillingActions {
   readView(): Promise<EmbeddedResult<EmbeddedBillingView>>;
-  startPayment(tier: string): Promise<EmbeddedResult<EmbeddedMount>>;
-  cancelPlan(): Promise<EmbeddedResult<{ readonly cancelAt: string }>>;
+  /** `termsAccepted` is the owner's own tick on CustomerReady's Terms box; anything but true opens nothing. */
+  startPayment(tier: string, termsAccepted: boolean): Promise<EmbeddedResult<EmbeddedMount>>;
+  cancelPlan(): Promise<EmbeddedResult<{ readonly cancelAt: string; readonly undoable: boolean }>>;
   undoCancel(): Promise<EmbeddedResult<{ readonly nextChargeAt: string | null }>>;
   previewPlan(tier: string): Promise<EmbeddedResult<EmbeddedPlanPreview>>;
   changePlan(tier: string, prorationDate: string): Promise<EmbeddedResult<EmbeddedStep>>;

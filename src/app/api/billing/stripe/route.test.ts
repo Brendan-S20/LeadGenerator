@@ -387,6 +387,18 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(await loadSubscription(SLUG)).toEqual(canceled);
   });
 
+  it("ADR-0067: an embedded (elements) session activates once, and its replay changes nothing", async () => {
+    const base = checkoutCompleted();
+    const object = base.data.object as Record<string, unknown>;
+    const event = { ...base, data: { ...base.data, object: { ...object, ui_mode: "elements", metadata: { ...(object.metadata as Record<string, string>), terms_embedded: "accepted" } } } };
+    expect(await deliver(event)).toBe(200);
+    const once = await loadSubscription(SLUG);
+    expect(once.state).toBe("active");
+    expect(await deliver(event)).toBe(200);
+    expect(await deliver({ ...event, created: event.created + 30 })).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(once);
+  });
+
   it("an event the state machine refuses answers 200 and changes nothing (a failed payment before any checkout)", async () => {
     const before = await loadSubscription(SLUG);
     expect(await deliver(paymentFailed())).toBe(200);

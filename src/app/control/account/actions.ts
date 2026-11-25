@@ -25,6 +25,7 @@ import { confirmFacts, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { shopAddonChosen } from "@/app/_lib/billing/plan-extras";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { checkoutPreflight } from "@/app/_lib/billing/embedded/checkout-preflight";
 
 /**
@@ -48,6 +49,13 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
   refuseSampleTenant(session.slug, "checkout");
   // Issue #181: the store add-on, only when its box was ticked and SHOP_ENABLED, Stripe and the mode all sell it.
   const shopAddon = shopAddonChosen(formData);
+
+  // ADR-0067: with the embedded gate open (the test tenant, never production) this
+  // owner pays on our own page; the hosted path below is never reached. It sells no add-on.
+  if (embeddedGate(session.slug).open) {
+    if (shopAddon) redirect(publicPath("/account?error=cannot_choose_tier"));
+    redirect(publicPath(`/account/billing/pay?tier=${encodeURIComponent(String(formData.get("tier") ?? ""))}`));
+  }
 
   // Every pre-provider check (tier, sale hold, facts, phone, state, one plan
   // per business) lives in `checkoutPreflight`, shared with embedded billing
@@ -206,6 +214,9 @@ export async function scheduleCancel(controls: Pick<SubscriptionControls, "cance
 export async function updateCardAction(_formData?: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
+
+  // ADR-0067: gate open, the card is updated on our own page and the portal is never opened.
+  if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
 
   const outcome = await openCardUpdate(session.slug, {
     loadRecord: (slug) => loadSubscription(slug),

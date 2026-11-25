@@ -46,7 +46,8 @@ import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
-import { billingGateOf, checkoutTierSale } from "@/lib/providers/billing";
+import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/providers/billing";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
 import { planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
@@ -364,6 +365,9 @@ export default async function AccountPage({
       packId={packId}
       shopAddonOffered={shopAddonOffered(process.env)}
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
+      // ADR-0067: off everywhere but the gated test tenant outside production.
+      embeddedBilling={embeddedGate(session.slug).open}
+      embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
       planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}

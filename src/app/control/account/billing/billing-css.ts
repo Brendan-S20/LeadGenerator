@@ -11,7 +11,8 @@ export const BILLING_CSS = `
 .pay-price{margin:0;font-weight:800}
 .ownership-line{margin:20px 0 0;font-weight:700;padding-left:12px;border-left:3px solid var(--np-accent)}
 .cancel-terms{margin:16px 0 0;color:var(--np-ink)}
-.terms-consent{margin:8px 0 12px;color:var(--np-ink)}
+.terms-consent{display:flex;gap:10px;align-items:flex-start;margin:12px 0;color:var(--np-ink)}
+.terms-consent input{width:24px;height:24px;flex:none;margin:0;accent-color:var(--np-ink)}
 .terms-consent a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .pay-card{margin-top:24px;display:grid;gap:12px}
 .pay-card h2{margin:0}

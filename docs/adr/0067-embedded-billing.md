@@ -1,6 +1,6 @@
 # ADR-0067: Embedded billing, test mode first
 
-Status: proposed (2026-11-24). Server half. The pages are Canvas's.
+Status: proposed (2026-11-24).
 
 ## Decision
 
@@ -43,7 +43,9 @@ No action writes plan state. One addition: a session opened here carries
 
 ## Cancel and undo
 
-Cancel is the existing period-end cancel, then a stamp `metadata[cr_cancel]=owner`.
+A stamp `metadata[cr_cancel]=owner` is written first, only when no cancel is
+scheduled, then the existing period-end cancel runs. Stamp and undo carry no
+derived idempotency key: Stripe would repeat an old answer on a second one.
 Undo clears only a period-end cancel that carries the stamp, never an ended
 subscription. A cancel made in the Dashboard or on the hosted path cannot be
 undone here, by design.
@@ -64,7 +66,11 @@ so CustomerReady shows its own Terms box and `startPayment` refuses without it.
 
 Derived idempotency keys (`embedded:` scope, so never equal to a hosted key); an
 open elements session of the same tier is reused; a hosted open session is
-reported as `checkout_open`, never reused.
+reported as `checkout_open`, never reused. An open elements session for another
+plan is expired before the new one opens. After a create the list is read again;
+if another checkout opened meanwhile, ours is expired and no form is given.
+With the gate open `chooseTierAction` and `updateCardAction` go to our pages, so
+the hosted checkout and portal are not reached.
 
 ## No mail
 
