@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
@@ -59,7 +59,7 @@ async function seedBuilt(phone: boolean): Promise<void> {
   if (!phone) delete (facts as { phone?: string }).phone;
   await saveProspect({ slug: SLUG, facts, proof: ownerSuppliedProof() });
   expect((await GET(request("/"), params("/"))).status).toBe(200);
-  await saveSubscription(activePlan(SLUG));
+  await overwriteSubscription(activePlan(SLUG));
 }
 
 async function publish(): Promise<void> {

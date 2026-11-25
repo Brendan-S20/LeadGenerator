@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { saveProspect } from "@/app/_lib/sites/store";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { INDEXABLE_HEADER } from "@/middleware";
@@ -115,7 +115,7 @@ describe("the blog on a published host", () => {
   it("serves the pages noindex while the site is not indexable, and no sitemap", async () => {
     process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
     process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
-    await saveSubscription(activePlan(A));
+    await overwriteSubscription(activePlan(A));
     expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
     const res = await GET(get(A, `/blog/${post.slug}`, true), params(`/blog/${post.slug}`));
@@ -160,7 +160,7 @@ describe("the blog on a site Brendan approved for indexing (issue #41, #185)", (
     process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
     process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
     process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
-    await saveSubscription(activePlan(A));
+    await overwriteSubscription(activePlan(A));
     expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
     // Before approval: noindex, no canonical, and no sitemap.

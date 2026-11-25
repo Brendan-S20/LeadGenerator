@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   const { fakeModelProvider } = await import("@/lib/providers/models/fake");
   const { saveProspect, loadProspect, writeStoredSite } = await import("@/app/_lib/sites/store");
   const { buildCandidate } = await import("@/app/_lib/sites/candidate");
-  const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+  const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
   const { createSession, ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
   const { mintPreviewToken } = await import("@/app/_lib/preview-token");
   const { chromium } = await import("playwright");
@@ -88,7 +88,7 @@ async function main(): Promise<void> {
     proof: parseFixtureProof(readFileSync(join(fixtureDir, "proof.json"), "utf8"), join(fixtureDir, "proof.json")),
     vertical: "trades_replacement",
   });
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@example.invalid" });
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@example.invalid" });
   const session = await createSession({ accountId: "acct_fixture_owner_227", email: "owner@example.invalid", slug: SLUG });
 
   const childEnv: NodeJS.ProcessEnv = { ...process.env, PORT: String(PORT), NEXT_TELEMETRY_DISABLED: "1" };

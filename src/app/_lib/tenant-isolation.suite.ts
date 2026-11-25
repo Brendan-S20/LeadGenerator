@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { facts } from "@/app/_lib/ops/testing";
 import { loadProspect, readFailure, readStoredSite, saveProspect, writeFailure, writeStoredSite, beginGeneration, isGenerating } from "@/app/_lib/sites/store";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
 import { createSession, readSession } from "@/app/_lib/accounts/session";
 import type { Db } from "@/lib/providers/db";
@@ -58,7 +58,7 @@ export function defineTenantIsolationSuite(
       await writeStoredSite(B, { pages: { "/": "<html>bravo</html>" }, generation }, r);
       await saveProspect({ slug: `${B}-failed`, facts: facts({ displayName: "Bravo Failed" }) }, r);
       await writeFailure(`${B}-failed`, { error: "bravo's error", at: "2026-09-21T00:00:00.000Z" }, r);
-      await saveSubscription(
+      await overwriteSubscription(
         { ...emptySubscription(B), state: "claimed", ownerEmail: "owner@bravo.example", claimedAt: "2026-09-21T00:00:00.000Z" },
         { subscriptionsRoot: r.subscriptionsRoot },
       );
@@ -88,7 +88,7 @@ export function defineTenantIsolationSuite(
       const r = roots();
       await saveProspect({ slug: A, facts: facts({ displayName: "Alpha Roofing" }) }, r);
       expect(await loadSubscription(A, { subscriptionsRoot: r.subscriptionsRoot })).toEqual(emptySubscription(A));
-      await saveSubscription({ ...emptySubscription(A), state: "claimed", ownerEmail: "owner@alpha.example" }, { subscriptionsRoot: r.subscriptionsRoot });
+      await overwriteSubscription({ ...emptySubscription(A), state: "claimed", ownerEmail: "owner@alpha.example" }, { subscriptionsRoot: r.subscriptionsRoot });
       expect((await loadSubscription(A, { subscriptionsRoot: r.subscriptionsRoot })).ownerEmail).toBe("owner@alpha.example");
       expect((await loadSubscription(B, { subscriptionsRoot: r.subscriptionsRoot })).ownerEmail).toBe("owner@bravo.example");
     });

@@ -85,7 +85,7 @@ vi.mock("@/lib/providers/billing", async (orig) => {
 });
 
 const { chooseTierAction, cancelAction } = await import("./actions");
-const { emptySubscription, loadSubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+const { emptySubscription, loadSubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
 
 async function redirectOf(run: () => Promise<void>): Promise<string> {
   try {
@@ -117,7 +117,7 @@ beforeEach(async () => {
   vi.stubEnv("VERCEL_ENV", "");
   vi.stubEnv("DATA_BACKEND", "files");
   vi.stubEnv("NODE_ENV", "test");
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@alpha.test", accountId: "acct_a", claimedAt: "2026-10-01T00:00:00.000Z" });
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@alpha.test", accountId: "acct_a", claimedAt: "2026-10-01T00:00:00.000Z" });
   Object.assign(state, { ensured: 0, fakeReads: 0, providerReads: 0, fakesBuilt: 0, created: [], canceled: [] });
 });
 
@@ -161,7 +161,7 @@ describe("chooseTierAction fails closed (issue #32)", () => {
 
 describe("cancelAction on a fake session fails closed (issue #32)", () => {
   beforeEach(async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1" });
   });
 
   it.each(REFUSING_ENVS)("%s: refused, the fake is never reached, the plan stays active", async (_name, env) => {

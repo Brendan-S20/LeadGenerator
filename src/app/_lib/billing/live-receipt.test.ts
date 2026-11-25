@@ -18,7 +18,7 @@ vi.mock("@/app/_lib/sites/store", () => ({ loadProspect: async () => ({ facts: {
 
 const { sendLiveCheckoutReceipt, receiptEmailKey } = await import("./live-receipt");
 const { buildLiveCheckoutReceiptMessage } = await import("@/app/_lib/accounts/customer-notices");
-const { emptySubscription, loadSubscription, saveSubscription } = await import("./store");
+const { emptySubscription, loadSubscription, saveSubscription, overwriteSubscription } = await import("./store");
 
 useStoreBackend();
 
@@ -73,7 +73,7 @@ beforeEach(async () => {
   sent = [];
   reads = 0;
   await ensureTenant(SLUG);
-  await saveSubscription({ ...emptySubscription(SLUG), state: "active", ownerEmail: OWNER, tier: "foundation", activeSessionId: SESSION, live: true });
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", ownerEmail: OWNER, tier: "foundation", activeSessionId: SESSION, live: true });
 });
 
 afterEach(() => {
@@ -129,7 +129,9 @@ describe("sendLiveCheckoutReceipt", () => {
   it("sends nothing for a test checkout, another session, or a record that is not live and active", async () => {
     expect(await sendLiveCheckoutReceipt(event({ test: true }), deps())).toEqual({ status: "skipped", reason: "not_live_checkout" });
     expect(await sendLiveCheckoutReceipt(event({ sessionId: "cs_live_other" }), deps())).toEqual({ status: "skipped", reason: "not_the_plan" });
-    await saveSubscription({ ...(await loadSubscription(SLUG)), state: "canceled" });
+    const loaded = await loadSubscription(SLUG);
+    await saveSubscription({ ...loaded, state: "canceled" }, undefined, loaded);
+
     expect(await sendLiveCheckoutReceipt(event(), deps())).toEqual({ status: "skipped", reason: "not_the_plan" });
     expect(sent).toEqual([]);
     expect(reads).toBe(0);

@@ -1,5 +1,5 @@
 import { loadProspect } from "@/app/_lib/sites/store";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { changeRequestStore } from "@/app/_lib/change-requests/store";
 import { createSession, type AccountSession } from "./session";
@@ -253,7 +253,7 @@ export async function preparePortalFixture(
         .catch(() => false)
     : false;
   if (record.state !== "active" || !known) {
-    await saveSubscription({
+    await overwriteSubscription({
       ...emptySubscription(f.slug),
       state: "claimed",
       ownerEmail: f.email,

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SUBSCRIPTION_STATES, type SubscriptionState } from "@/app/_lib/billing/state";
-import { emptySubscription, saveSubscription, type StoreRoot } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription, type StoreRoot } from "@/app/_lib/billing/store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { TENANT_STATUSES, type TenantStatus } from "@/lib/providers/db/types";
 import { customerStage, customerStatusOf, isCustomer } from "./status";
@@ -68,7 +68,7 @@ describe("customerStatusOf, the tenant-keyed read", () => {
 
   it("includes a claimed tenant", async () => {
     await ensureTenant("claimed-co");
-    await saveSubscription(
+    await overwriteSubscription(
       { ...emptySubscription("claimed-co"), state: "claimed", ownerEmail: "o@example.com", accountId: null, claimedAt: "2026-09-28T00:00:00.000Z" },
       root,
     );

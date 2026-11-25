@@ -147,7 +147,7 @@ vi.mock("@/lib/providers/billing", async (orig) => {
 
 const { chooseTierAction } = await import("./actions");
 const { continueToPaymentAction } = await import("@/app/control/checkout/actions");
-const { emptySubscription, loadSubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+const { emptySubscription, loadSubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
 const billing = await import("@/lib/providers/billing");
 
 useStoreBackend();
@@ -174,7 +174,7 @@ const foundation = () => {
 
 async function seed(slug: string, record: Partial<Awaited<ReturnType<typeof loadSubscription>>>): Promise<void> {
   await ensureTenant(slug);
-  await saveSubscription({ ...emptySubscription(slug), ...record });
+  await overwriteSubscription({ ...emptySubscription(slug), ...record });
 }
 
 beforeEach(async () => {

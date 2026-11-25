@@ -628,6 +628,29 @@ export interface SubscriptionsTable {
    */
   upsert(slug: string, fields: SubscriptionFields): Promise<SubscriptionRow>;
   /**
+   * Issue #298: the row and its version token, read together. The token is
+   * the row's `updated_at` exactly as stored (full precision, never the
+   * millisecond `updatedAt` of the row), or null when the slug has no row.
+   * It is only ever handed back to `writeIfCurrent`.
+   */
+  getVersioned(slug: string): Promise<{ row: SubscriptionRow | null; version: string | null }>;
+  /**
+   * Issue #298: one atomic write of the scalar columns AND both ledgers, made
+   * only if the row is still the version the caller read. A null `version`
+   * means the caller saw no row and writes only if there still is none. The
+   * ledgers are written whole in the same statement (they equal what the
+   * caller read plus its own additions, because the version still matches),
+   * so an event key is never stored without its own status. Answers
+   * `written: false` when another writer got there first; the caller reloads
+   * and decides again. Throws `not_found` for an unknown slug.
+   */
+  writeIfCurrent(
+    slug: string,
+    version: string | null,
+    fields: SubscriptionFields,
+    ledgers: { readonly processedEventKeys: readonly string[]; readonly receipts: readonly ReceiptRow[] },
+  ): Promise<{ written: true; row: SubscriptionRow; version: string } | { written: false }>;
+  /**
    * Idempotent by key. `appended: false` means the key was already present
    * when this call looked. Throws `not_found` when no subscription row exists
    * for the slug (upsert first).

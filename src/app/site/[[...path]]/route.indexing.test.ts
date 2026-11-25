@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
@@ -86,7 +86,7 @@ const published = (path: string, host = HOST) => GET(request(path, host), params
 async function seedOwned(): Promise<void> {
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
-  await saveSubscription(activePlan(SLUG));
+  await overwriteSubscription(activePlan(SLUG));
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
 }
@@ -255,7 +255,7 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "billing", reason: "billing_unpublish" });
     expect((await published("/")).status).toBe(404);
     // Bought again: an active plan and a fresh publish still serve noindex.
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     await resume();
   });
 
@@ -276,7 +276,7 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     // The old approval is still on the record: that is the gap the resume must close.
     expect(await indexApproval(SLUG)).toMatchObject({ approvedBy: "operator:brendan" });
     expect((await published("/")).status).toBe(404);
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     await resume();
     expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
     expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "owner:acct_alpha", reason: "republish" });
