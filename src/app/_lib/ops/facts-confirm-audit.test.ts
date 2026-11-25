@@ -9,7 +9,7 @@ import { fakeDb, type Db } from "@/lib/providers/db";
 import type { SubscriptionFields, SubscriptionState } from "@/lib/providers/db/types";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { BusinessFacts, type ProofFeed } from "@/lib/schemas/site";
-import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { confirmationRows, filesAttestationStore, postgresAttestationStore } from "@/app/_lib/sites/attestations";
 import { buildCandidate } from "@/app/_lib/sites/candidate";
 import * as files from "@/app/_lib/sites/files";
@@ -131,7 +131,7 @@ describe("files backend", () => {
     for (const slug of Object.values(T)) files.saveProspect({ slug, facts: factsFor(slug), proof }, roots);
     for (const slug of SERVED) files.writeStoredSite(slug, siteFor(slug), roots);
     for (const [slug, state] of Object.entries(STATES)) {
-      if (state !== "none") await saveSubscription({ ...emptySubscription(slug), ...fields(state) }, subs);
+      if (state !== "none") await overwriteSubscription({ ...emptySubscription(slug), ...fields(state) }, subs);
     }
     await filesAttestationStore(attRoot).attestations.insertConfirmation(T.confirmed, rowsFor());
     source = filesFactsAuditSource(roots, subs, attRoot);

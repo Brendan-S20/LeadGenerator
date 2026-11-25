@@ -46,7 +46,7 @@ import { POST as CHANGE_REQUEST_POST } from "../../change-requests/act/route";
 import { hashOperatorSecret, mintOperatorSession, mintWriteSession, OPS_SESSION_COOKIE, OPS_SESSION_MAX_AGE_SECONDS } from "@/app/_lib/ops/gate";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry } from "@/app/_lib/ops/accounts-db";
-import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { loadProspect, saveProspect, type ServedSite } from "@/app/_lib/sites/store";
 import { factsDigest } from "@/app/_lib/sites/inputs";
@@ -160,7 +160,7 @@ describe("MUTATION PROOF: a read-only session cannot reach a fact write", () => 
   });
 
   it("refuses a report resolution from a read-only session and leaves it open", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" });
     const store = attestationStoreFor()!;
     const report = await store.corrections.insert(SLUG, {
       factsVersion: await digestNow(),
@@ -269,7 +269,7 @@ describe("before a claim: the preview record, public facts, a named source", () 
 
 describe("after a claim: a recorded correction, and the owner's review goes stale", () => {
   async function claimAndConfirm(): Promise<{ before: string; served: ServedSite }> {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" });
     const facts = (await loadProspect(SLUG))!.facts;
     const before = factsDigest(facts);
     await recordConfirmation(SLUG, { facts, factsVersion: before, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
@@ -369,7 +369,7 @@ describe("after a claim: a recorded correction, and the owner's review goes stal
 
 describe("INV-9 Option 1 (2026-10-29): a paid tenant's edit saves, the live site waits on a draft and the owner", () => {
   it.each(["active", "past_due", "canceled"] as const)("saves an edit on a %s tenant: one ledger row, no confirmation, the form drawn", async (state) => {
-    await saveSubscription({ ...emptySubscription(SLUG), state, tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state, tier: "foundation", ownerEmail: "owner@vandenberg.example" });
     const facts = (await loadProspect(SLUG))!.facts;
     const before = factsDigest(facts);
     await recordConfirmation(SLUG, { facts, factsVersion: before, actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
@@ -402,7 +402,7 @@ describe("INV-9 Option 1 (2026-10-29): a paid tenant's edit saves, the live site
   });
 
   it("resolving an owner's report on a paid tenant stays ungated: it changes no fact", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", ownerEmail: "owner@vandenberg.example" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", tier: "foundation", ownerEmail: "owner@vandenberg.example" });
     const store = attestationStoreFor()!;
     const before = await digestNow();
     const report = await store.corrections.insert(SLUG, { factsVersion: before, fields: ["hours"], note: "", reportedBy: "acct_owner", reportedAt: new Date().toISOString() });
@@ -413,7 +413,7 @@ describe("INV-9 Option 1 (2026-10-29): a paid tenant's edit saves, the live site
   });
 
   it("a claimed-unpaid tenant is unchanged: saved, never paid, no draft (#110)", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" });
     const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_contact" }));
     expect(res.headers.get("location")).toContain("facts=saved&");
     const view = await loadFactEditView(SLUG);
@@ -428,7 +428,7 @@ describe("INV-9 Option 1 (2026-10-29): a paid tenant's edit saves, the live site
 // (2026-10-29) opened to edits, so this path is reachable now.
 describe("a change request, the edit that answers it, and Mark done", () => {
   it("links the request to the edit, and Mark done records which edit closed it", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
     const request = await memoryChangeRequests().insert(SLUG, {
       requestedBy: "acct_owner",
       summary: "Our phone number changed",
@@ -460,7 +460,7 @@ describe("a change request, the edit that answers it, and Mark done", () => {
   });
 
   it("a change request of another tenant is not a link", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: "owner@vandenberg.example" });
     const theirs = await memoryChangeRequests().insert(OTHER, { requestedBy: "acct_other", summary: "Change hours", pagePath: "/", detail: null, requestedAt: new Date() });
     const res = await post(await editFields({ phone: "(313) 555-0100" }, { source: "owner_change_request", changeRequestId: theirs.id }));
     expect(res.headers.get("location")).toContain("facts=change_request_not_open");

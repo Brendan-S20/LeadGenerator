@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { EmailMessage } from "@/lib/providers/email";
-import { emptySubscription, saveSubscription, subscriptionSlugsOwnedBy } from "@/app/_lib/billing/store";
+import { emptySubscription, subscriptionSlugsOwnedBy, overwriteSubscription } from "@/app/_lib/billing/store";
 import { saveProspect } from "@/app/_lib/sites/store";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { BusinessFacts } from "@/lib/schemas/site";
@@ -218,10 +218,10 @@ describe("subscriptionSlugsOwnedBy, in either backend", () => {
   });
 
   it("returns the slugs this address owns, sorted, and never another owner's or an unowned one", async () => {
-    await saveSubscription({ ...emptySubscription("bb-roofing"), state: "active", ownerEmail: "owner@acme.test" });
-    await saveSubscription({ ...emptySubscription("aa-roofing"), state: "claimed", ownerEmail: "owner@acme.test" });
-    await saveSubscription({ ...emptySubscription("cc-roofing"), state: "claimed", ownerEmail: "other@acme.test" });
-    await saveSubscription(emptySubscription("dd-roofing"));
+    await overwriteSubscription({ ...emptySubscription("bb-roofing"), state: "active", ownerEmail: "owner@acme.test" });
+    await overwriteSubscription({ ...emptySubscription("aa-roofing"), state: "claimed", ownerEmail: "owner@acme.test" });
+    await overwriteSubscription({ ...emptySubscription("cc-roofing"), state: "claimed", ownerEmail: "other@acme.test" });
+    await overwriteSubscription(emptySubscription("dd-roofing"));
     expect(await subscriptionSlugsOwnedBy(" Owner@Acme.TEST ")).toEqual(["aa-roofing", "bb-roofing"]);
     expect(await subscriptionSlugsOwnedBy("nobody@acme.test")).toEqual([]);
     expect(await subscriptionSlugsOwnedBy("")).toEqual([]);

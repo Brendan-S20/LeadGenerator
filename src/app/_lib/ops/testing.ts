@@ -10,7 +10,7 @@ import {
   writeStoredSite,
   type GenerationRecord,
 } from "@/app/_lib/sites/store";
-import { emptySubscription, saveSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { writeInterestRecord, type InterestRecord } from "@/app/api/interest/store";
 import { writeOutbox, type EmailMessage } from "@/lib/providers/email";
 import { setStoreDbForTests, storeDb } from "@/app/_lib/data-backend";
@@ -184,7 +184,7 @@ export async function writeSubscription(
     // subscriptions.account_id references accounts(id) in postgres mode.
     await storeDb().accounts.insert({ id: record.accountId, email: `${record.accountId}@accounts.test.invalid` });
   }
-  await saveSubscription({ ...emptySubscription(record.slug), ...record }, { subscriptionsRoot: roots.subscriptionsRoot });
+  await overwriteSubscription({ ...emptySubscription(record.slug), ...record }, { subscriptionsRoot: roots.subscriptionsRoot });
 }
 
 export async function writeInterest(roots: OpsRoots, record: InterestRecord): Promise<void> {

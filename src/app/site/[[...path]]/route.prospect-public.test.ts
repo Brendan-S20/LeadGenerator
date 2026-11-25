@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { activePlan, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { approveIndexing, revokeIndexing } from "@/app/_lib/indexing/approve";
@@ -138,7 +138,7 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(await res.text()).toContain('<aside class="outreach-note"');
     expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     const paid = await published("/");
     expect(paid.headers.get("x-robots-tag")).toBe("index, follow");
     const html = await paid.text();

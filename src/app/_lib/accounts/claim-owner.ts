@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { assertTransition } from "@/app/_lib/billing/state";
-import { loadSubscription, saveSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { loadSubscription, saveSubscription, SubscriptionConflictError, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { filesMagicLinkUseStore, postgresMagicLinkUseStore, type MagicLinkUseStore } from "./magic-link-use";
 import { defaultAccountsRoot } from "./store";
 
@@ -79,19 +79,28 @@ export async function claimOwnerIfUnowned(
   }
 
   // Under the lease: read again, and write only if the owner is still null.
-  const fresh = await loadSubscription(args.slug);
-  if (fresh.ownerEmail) {
-    return fresh.ownerEmail === args.email ? { ok: true, record: fresh } : { ok: false, reason: "email_mismatch" };
+  // Issue #298: the write is conditional on the record read here, so a webhook
+  // that moved the plan in between is never overwritten with this stale copy:
+  // on a conflict the record is read again and the claim decided again.
+  for (let attempt = 1; ; attempt += 1) {
+    const fresh = await loadSubscription(args.slug);
+    if (fresh.ownerEmail) {
+      return fresh.ownerEmail === args.email ? { ok: true, record: fresh } : { ok: false, reason: "email_mismatch" };
+    }
+    let next: SubscriptionRecord;
+    if (fresh.state === "none") {
+      assertTransition("none", "claimed");
+      next = { ...fresh, state: "claimed", ownerEmail: args.email, accountId: args.accountId, claimedAt: now.toISOString() };
+    } else {
+      // A record past "none" with no owner is only possible by hand edit;
+      // backfill rather than crash a sign-in, as the claim flow always did.
+      next = { ...fresh, ownerEmail: args.email, accountId: args.accountId };
+    }
+    try {
+      await saveSubscription(next, undefined, fresh);
+      return { ok: true, record: next };
+    } catch (err) {
+      if (!(err instanceof SubscriptionConflictError) || attempt >= 5) throw err;
+    }
   }
-  let next: SubscriptionRecord;
-  if (fresh.state === "none") {
-    assertTransition("none", "claimed");
-    next = { ...fresh, state: "claimed", ownerEmail: args.email, accountId: args.accountId, claimedAt: now.toISOString() };
-  } else {
-    // A record past "none" with no owner is only possible by hand edit;
-    // backfill rather than crash a sign-in, as the claim flow always did.
-    next = { ...fresh, ownerEmail: args.email, accountId: args.accountId };
-  }
-  await saveSubscription(next);
-  return { ok: true, record: next };
 }

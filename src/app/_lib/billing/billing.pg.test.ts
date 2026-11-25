@@ -3,7 +3,7 @@ import { tierById, type BillingEvent } from "@/lib/providers/billing";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
-import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription } from "./store";
+import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, overwriteSubscription } from "./store";
 import { handleBillingEvent } from "./webhook";
 
 // Scratch Postgres: the subscription store and the state machine's writes
@@ -33,7 +33,7 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
     const account = await getOrCreateAccount("owner@acme.example");
     expect(await loadSubscription("acme-hvac")).toEqual(emptySubscription("acme-hvac"));
 
-    await saveSubscription({
+    await overwriteSubscription({
       ...emptySubscription("acme-hvac"),
       state: "claimed",
       ownerEmail: account.email,
@@ -68,14 +68,14 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
           from subscriptions s join tenants t on t.id = s.tenant_id where t.slug = 'acme-hvac'`);
     expect(row?.state).toBe("active");
     expect(row?.billing_anchor_day).toBe(21);
-    expect(row?.processed_event_keys).toHaveLength(5);
+    expect(row?.processed_event_keys.filter((k) => !k.startsWith("save_token:"))).toHaveLength(5);
     expect(row?.receipts).toHaveLength(3);
     expect(row?.account_id).toBe(account.id);
   });
 
   it("sprint hh (0018): the live flag and invoice and flagged receipts store in the real table and read back", async () => {
     await ensureTenant("acme-hvac", stack().db);
-    await saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "owner@acme.example", claimedAt: "2026-09-21T00:00:00.000Z" });
+    await overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", ownerEmail: "owner@acme.example", claimedAt: "2026-09-21T00:00:00.000Z" });
     expect((await loadSubscription("acme-hvac")).live).toBeNull();
 
     await handleBillingEvent(event("checkout.completed", "2026-09-21T12:00:00.000Z", { tier: "growth" }));
@@ -110,7 +110,7 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
     ]);
 
     const liveInvoice = { key: "invoice.paid:in_live_3", type: "invoice.paid" as const, at: "2026-11-21T12:00:00.000Z", invoiceId: "in_live_3", amountPaidCents: tierById("growth").priceUsd * 100, currency: "usd", tier: "growth" as const, live: true };
-    await saveSubscription({ ...record, live: true, receipts: [...record.receipts, liveInvoice] });
+    await saveSubscription({ ...record, live: true, receipts: [...record.receipts, liveInvoice] }, undefined, record);
     const after = await loadSubscription("acme-hvac");
     expect(after.live).toBe(true);
     expect(after.receipts.at(-1)).toEqual(liveInvoice);
@@ -128,18 +128,18 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
 
   it("the table refuses a state or tier outside its CHECKs, and an account that does not exist", async () => {
     await ensureTenant("acme-hvac", stack().db);
-    await expect(saveSubscription({ ...emptySubscription("acme-hvac"), state: "trialing" as never })).rejects.toThrow();
-    await expect(saveSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "starter" as never })).rejects.toThrow();
+    await expect(overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "trialing" as never })).rejects.toThrow();
+    await expect(overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "active", tier: "starter" as never })).rejects.toThrow();
     await expect(
-      saveSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", accountId: "acct_000000000000000000000000" }),
+      overwriteSubscription({ ...emptySubscription("acme-hvac"), state: "claimed", accountId: "acct_000000000000000000000000" }),
     ).rejects.toThrow();
   });
 
   it("refuses a subscription for a slug with no tenant, and lists only real rows", async () => {
-    await expect(saveSubscription({ ...emptySubscription("no-such-tenant"), state: "claimed" })).rejects.toThrow();
+    await expect(overwriteSubscription({ ...emptySubscription("no-such-tenant"), state: "claimed" })).rejects.toThrow();
     await ensureTenant("acme-hvac", stack().db);
     await ensureTenant("bravo-hvac", stack().db);
-    await saveSubscription({ ...emptySubscription("bravo-hvac"), state: "claimed" });
+    await overwriteSubscription({ ...emptySubscription("bravo-hvac"), state: "claimed" });
     expect(await listSubscriptionSlugs()).toEqual(["bravo-hvac"]);
   });
 });

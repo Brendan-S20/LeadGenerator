@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
-import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import { filesAttestationStore, recordConfirmation, type AttestationStore } from "./attestations";
 import { isPaidState, PAID_SUBSCRIPTION_STATES, paidFactsRefusal, type PaidFactsDeps } from "./facts-confirmed";
@@ -177,7 +177,7 @@ describe("KK6-F5: the regenerate refuses a paid tenant's unconfirmed facts befor
     process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = subs;
     process.env.NORTHLIGHT_FACT_CONFIRM_DIR = dir;
     try {
-      await saveSubscription({ ...emptySubscription(SLUG), state: "active", ownerEmail: "owner@paid.test" }, { subscriptionsRoot: subs });
+      await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", ownerEmail: "owner@paid.test" }, { subscriptionsRoot: subs });
       const refusedBuilds = { n: 0 };
       expect(await regenerateSite(SLUG, regenerateDeps(undefined, refusedBuilds))).toEqual({ kind: "refused", reason: "facts_unconfirmed" });
       expect(refusedBuilds.n).toBe(0);

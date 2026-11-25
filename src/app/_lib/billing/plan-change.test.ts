@@ -7,7 +7,7 @@ import { CHANGE_REQUEST_ALLOWANCE } from "@/app/_lib/change-requests/allowance";
 import { memoryChangeRequests } from "@/app/_lib/change-requests/memory";
 import { ownerChangeRequestView, submitOwnerChangeRequest } from "@/app/_lib/change-requests/store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
+import { emptySubscription, loadSubscription, overwriteSubscription, type StoreRoot } from "./store";
 import { ForeignSubscriptionEventError, handleBillingEvent } from "./webhook";
 import { planChangeTargets } from "./plan-change";
 
@@ -36,7 +36,7 @@ function updated(tier: "foundation" | "growth" | "command", overrides: Partial<B
 }
 
 async function activeOn(tier: "foundation" | "growth" | "command") {
-  await saveSubscription({ ...emptySubscription(SLUG), state: "active", tier, activeSessionId: "cs_test_1", live: false }, root);
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", tier, activeSessionId: "cs_test_1", live: false }, root);
 }
 
 describe("handleBillingEvent, subscription.updated", () => {
@@ -101,7 +101,7 @@ describe("handleBillingEvent, subscription.updated", () => {
   });
 
   it("an update for a claimed record (Stripe's own update while a checkout settles) sets no tier and moves no state", async () => {
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
     const result = await handleBillingEvent(updated("growth", { sessionId: "cs_test_other" }), root);
     expect(result.record.state).toBe("claimed");
     expect(result.record.tier).toBe(null);
@@ -117,7 +117,7 @@ describe("handleBillingEvent, subscription.updated", () => {
 describe("checkout.completed for Growth and Command activates the matching tier", () => {
   for (const tier of ["growth", "command"] as const) {
     it(tier, async () => {
-      await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
+      await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
       const { record } = await handleBillingEvent({ type: "checkout.completed", sessionId: "cs_test_1", tenantSlug: SLUG, tier, occurredAt: new Date(), test: true }, root);
       expect(record.state).toBe("active");
       expect(record.tier).toBe(tier);
@@ -131,7 +131,7 @@ describe("the fake, end to end: buy Growth, move up to Command, move down to Fou
     let now = at;
     const billing = fakeBillingProvider({ now: () => now, logger: () => {} });
     billing.onEvent(async (event) => void (await handleBillingEvent(event, root)));
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed" }, root);
 
     const { sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "growth" });
     await billing.completeCheckout(sessionId);

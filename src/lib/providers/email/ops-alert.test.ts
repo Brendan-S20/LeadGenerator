@@ -31,6 +31,7 @@ import {
   buildIntakeReceivedAlert,
   buildLeadPurgeAlert,
   buildOpsAlert,
+  buildOtherRequestReceivedAlert,
   buildOwnerLedgerAlert,
   buildTakedownOverdueAlert,
   OPS_ALERT_TO_ENV,
@@ -187,7 +188,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
   const NAMES =
-    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bbuildTakedownOverdueAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildOtherRequestReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bbuildTakedownOverdueAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];
@@ -215,6 +216,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
     expect(NAMES.test('import { buildLeadPurgeAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildDuplicateCheckoutAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildIntakeReceivedAlert } from "@/lib/providers/email";')).toBe(true);
+    expect(NAMES.test('import { buildOtherRequestReceivedAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildIntakePurgeAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('import { buildTakedownOverdueAlert } from "@/lib/providers/email";')).toBe(true);
     expect(NAMES.test('const t = "ops_alert";')).toBe(true);
@@ -589,6 +591,59 @@ describe("new request kind: buildIntakeReceivedAlert, O1 and O3, no contact deta
     ["no time", intake({ receivedAt: "now" })],
   ];
   for (const [label, message] of widened) {
+    it(`refused by both adapters: ${label}`, async () => {
+      await refusedByBoth(message, ENV, "invalid_request", label);
+    });
+  }
+});
+
+// ---------------------------------------------------------- other_request_received (issue #240)
+
+const otherData = (over: Record<string, unknown> = {}) => ({
+  kind: "other_request_received" as const,
+  businessName: "Alpha Pets",
+  city: "Lansing",
+  state: "MI",
+  link: "https://customerready.app/ops/requests",
+  receivedAt: RECEIVED,
+  ...over,
+});
+
+describe("Other business request kind: buildOtherRequestReceivedAlert, O1 and O3, no contact details (issue #240)", () => {
+  it("builds to OPS_ALERT_TO only, nothing when unset, and sends through both adapters with no reply-to", async () => {
+    const message = buildOtherRequestReceivedAlert(otherData(), ENV)!;
+    expect(message).toEqual({ to: INBOX, template: "ops_alert", data: otherData() });
+    expect(buildOtherRequestReceivedAlert(otherData(), {})).toBeNull();
+    const { smtp, fake, mails } = adapters(ENV);
+    await fake.send(message);
+    await smtp.send(message);
+    expect(mails.map((m) => [m.to, m.replyTo])).toEqual([[INBOX, undefined]]);
+    expect(readdirSync(dir)).toHaveLength(1);
+  });
+
+  const msg = (data: Record<string, unknown>, to = INBOX): EmailMessage => ({ to, template: "ops_alert", data } as unknown as EmailMessage);
+  const refused: Array<[string, EmailMessage]> = [
+    ["any other recipient", msg(otherData(), "owner@alpha.example")],
+    ["a phone number riding along", msg(otherData({ phone: "5175550100" }))],
+    ["an email riding along", msg(otherData({ email: "owner@alpha.example" }))],
+    ["a license riding along", msg(otherData({ license: "2101234567" }))],
+    ["an owner name riding along", msg(otherData({ ownerName: "Pat Doe" }))],
+    ["the owner's description riding along", msg(otherData({ description: "Dog grooming" }))],
+    ["a trade riding along", msg(otherData({ trade: "other: Dog grooming" }))],
+    ["an address inside the business name", msg(otherData({ businessName: "owner@alpha.example" }))],
+    ["a line break in the business name", msg(otherData({ businessName: "Alpha\r\nBcc: x" }))],
+    ["a link in the business name", msg(otherData({ businessName: "Alpha https://evil.example" }))],
+    ["a link in the city", msg(otherData({ city: "ftp://evil.example" }))],
+    ["an empty city", msg(otherData({ city: " " }))],
+    ["a state that is not a code", msg(otherData({ state: "Michigan" }))],
+    ["the intake list link", msg(otherData({ link: "https://customerready.app/ops/intake" }))],
+    ["a deeper link", msg(otherData({ link: "https://customerready.app/ops/requests/interest" }))],
+    ["a link with a query", msg(otherData({ link: "https://customerready.app/ops/requests?x=1" }))],
+    ["a link over http", msg(otherData({ link: "http://customerready.app/ops/requests" }))],
+    ["no time", msg(otherData({ receivedAt: "now" }))],
+    ["the requests link on the generic alert", msg(intakeData({ link: "https://customerready.app/ops/requests" }))],
+  ];
+  for (const [label, message] of refused) {
     it(`refused by both adapters: ${label}`, async () => {
       await refusedByBoth(message, ENV, "invalid_request", label);
     });

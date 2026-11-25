@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { publishSite, unpublishTenant, type PublishOutcome } from "@/app/_lib/publish/publish";
-import { emptySubscription, loadSubscription, saveSubscription, type StoreRoot } from "./store";
+import { emptySubscription, loadSubscription, overwriteSubscription, type StoreRoot } from "./store";
 import { handleBillingEvent, type BillingPublishDeps } from "./webhook";
 
 /**
@@ -30,7 +30,7 @@ beforeEach(async () => {
   unpublishCalls = [];
   republishCalls = [];
   openRequests = 0;
-  await saveSubscription({ ...emptySubscription(SLUG), state: "active", live: true, tier: "growth", activeSessionId: SESSION }, root);
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "active", live: true, tier: "growth", activeSessionId: SESSION }, root);
   await store.setState(SLUG, { status: "live", publishedAt: "2026-10-17T21:00:00.000Z" });
 });
 
@@ -150,7 +150,7 @@ describe("issue #251: a resume brings the site back through the publish step", (
     await handleBillingEvent(updated(false, "2026-11-02T12:00:00.000Z"), root, deps());
     expect(republishCalls).toEqual([]);
     const other = "never-published-co";
-    await saveSubscription({ ...emptySubscription(other), state: "active", live: true, tier: "growth", activeSessionId: "cs_live_2" }, root);
+    await overwriteSubscription({ ...emptySubscription(other), state: "active", live: true, tier: "growth", activeSessionId: "cs_live_2" }, root);
     await handleBillingEvent({ ...updated(false, "2026-11-02T12:00:00.000Z"), tenantSlug: other, sessionId: "cs_live_2" } as BillingEvent, root, deps());
     expect(republishCalls).toEqual([]);
     expect((await store.state(other)).status).toBe("preview");

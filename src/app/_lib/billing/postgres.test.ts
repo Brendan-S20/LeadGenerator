@@ -4,7 +4,7 @@ import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, type SubscriptionRecord } from "./store";
+import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, overwriteSubscription, type SubscriptionRecord } from "./store";
 import { handleBillingEvent } from "./webhook";
 
 // The postgres backend's suite for subscriptions, against the in-memory fake
@@ -62,34 +62,34 @@ describe("subscription store, postgres", () => {
         },
       ],
     };
-    await saveSubscription(record);
+    await overwriteSubscription(record);
     expect(await loadSubscription("acme-hvac")).toEqual(record);
   });
 
   it("keeps the ledgers grow-only: a save that lacks a key another writer recorded does not erase it", async () => {
-    await saveSubscription({ ...claimed(), processedEventKeys: ["k1"] });
+    await overwriteSubscription({ ...claimed(), processedEventKeys: ["k1"] });
     const stale = { ...claimed(), processedEventKeys: [] };
-    await saveSubscription(stale);
+    await overwriteSubscription(stale);
     expect((await loadSubscription("acme-hvac")).processedEventKeys).toEqual(["k1"]);
   });
 
   it("does not leak one slug's record into another's", async () => {
-    await saveSubscription(claimed("acme-hvac"));
+    await overwriteSubscription(claimed("acme-hvac"));
     expect((await loadSubscription("other-hvac")).state).toBe("none");
   });
 
   it("refuses to save for a slug with no tenants row", async () => {
-    await expect(saveSubscription(claimed("no-such-tenant"))).rejects.toThrow();
+    await expect(overwriteSubscription(claimed("no-such-tenant"))).rejects.toThrow();
   });
 
   it("lists every slug with a subscription row for the console", async () => {
-    await saveSubscription(claimed("other-hvac"));
-    await saveSubscription(claimed("acme-hvac"));
+    await overwriteSubscription(claimed("other-hvac"));
+    await overwriteSubscription(claimed("acme-hvac"));
     expect(await listSubscriptionSlugs()).toEqual(["acme-hvac", "other-hvac"]);
   });
 
   it("drives the state machine through the webhook handler, idempotent on replay", async () => {
-    await saveSubscription(claimed());
+    await overwriteSubscription(claimed());
     const event = {
       type: "checkout.completed",
       sessionId: "cs_test_1",
@@ -114,7 +114,7 @@ describe("subscription store, postgres", () => {
   });
 
   it("sprint hh: invoice receipts and flagged receipts store and read back, with the record's own live flag", async () => {
-    await saveSubscription(claimed());
+    await overwriteSubscription(claimed());
     const checkoutRow = {
       key: "checkout.completed:cs_test_1:2026-09-21T12:00:00.000Z",
       type: "checkout.completed" as const,
@@ -137,7 +137,7 @@ describe("subscription store, postgres", () => {
     const untieredTestInvoice = { ...liveInvoice, key: "invoice.paid:in_2", invoiceId: "in_2", tier: null, live: false };
     const unknownInvoice = { ...liveInvoice, key: "invoice.paid:in_3", invoiceId: "in_3", live: null };
     const receipts = [checkoutRow, liveInvoice, untieredTestInvoice, unknownInvoice];
-    await saveSubscription({ ...claimed(), state: "active", live: true, processedEventKeys: ["k-invoice"], receipts });
+    await overwriteSubscription({ ...claimed(), state: "active", live: true, processedEventKeys: ["k-invoice"], receipts });
     const after = await loadSubscription("acme-hvac");
     expect(after.state).toBe("active");
     expect(after.live).toBe(true);
@@ -145,14 +145,14 @@ describe("subscription store, postgres", () => {
     expect(after.receipts).toEqual(receipts);
 
     // A second save appends nothing (idempotent by key), and a test record reads false, not null.
-    await saveSubscription({ ...after, live: false });
+    await saveSubscription({ ...after, live: false }, undefined, after);
     const again = await loadSubscription("acme-hvac");
     expect(again.receipts).toEqual(receipts);
     expect(again.live).toBe(false);
   });
 
   it("sprint hh: a paid invoice event writes its row through the webhook, and a replay writes nothing", async () => {
-    await saveSubscription(claimed());
+    await overwriteSubscription(claimed());
     await handleBillingEvent({ type: "checkout.completed", sessionId: "cs_live_1", tenantSlug: "acme-hvac", tier: "growth", occurredAt: new Date("2026-09-21T12:00:00.000Z"), test: false });
     const paid: BillingEvent = {
       type: "invoice.paid",

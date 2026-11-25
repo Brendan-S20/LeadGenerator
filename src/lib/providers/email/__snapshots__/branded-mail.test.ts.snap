@@ -105,6 +105,21 @@ The ops dashboard shows the same counts. This alert names no business and no req
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:other_request_received: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady: Other business request from Alpha Roofing & Sons <Est. 1998>",
+  "text": "A business picked "Other business" on the start form.
+
+Business: Alpha Roofing & Sons <Est. 1998>
+City and state: Detroit, MI
+Received: Nov 2, 2026, 10:00 AM EST
+Type: Other business: manual review
+
+Read the request, then choose Accept or Decline:
+https://customerready.app/ops/requests",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:owner_ledger_unfinished: subject and text unchanged 1`] = `
 {
   "subject": "CustomerReady ops alert: 1 site version with owner photo changes unlogged past 36 hours",
@@ -131,6 +146,20 @@ Error: EmailError
 When: Nov 2, 2026, 10:00:00 AM EST
 
 This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:takedown_overdue: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 1 take-down request past the 1 business day deadline",
+  "text": "1 take-down request from a business to take its site down has gone past the deadline the site's notice promises, removal within 1 business day, since the last check. Each site went noindex when its request was logged; it comes down with Take offline on the prospect page, with the business's request as the reason. This is the one alert for this request. It is listed below.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+tenant | received (UTC) | due (UTC)
+alpha-roofing | 2026-10-30T14:00:00.000Z | 2026-11-02T14:00:00.000Z
+
+The ops overview's needs-attention lists every request still past its deadline; the full queue is at /ops/takedowns.",
 }
 `;
 
@@ -236,6 +265,54 @@ Your site:
 https://alpha-roofing.customerready.app/
 
 CustomerReady, a product of The North.",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > review_reply_drafts: subject and text unchanged 1`] = `
+{
+  "subject": "Replies are ready for 3 new Google reviews",
+  "text": "Hi,
+
+Alpha Roofing & Sons has 3 new Google reviews. We drafted a reply to each one.
+
+Nothing goes on Google until you approve it. Read, change, approve or skip each reply in your account:
+https://customerready.app/account
+
+CustomerReady, a product of The North.
+",
+}
+`;
+
+exports[`issue #126: every transactional text part is byte-identical to base > shop_order_paid: subject and text unchanged 1`] = `
+{
+  "subject": "New order 0A1B2C3D from your store",
+  "text": "This came from the store on your website.
+
+Alpha Roofing & Sons <Est. 1998> got a paid order, reference 0A1B2C3D.
+
+Items:
+- 2 x Club hoodie (Size S, Color Black), Sam, $76.00
+- 1 x Club hoodie (Size XL, Color Navy), $42.00
+
+Subtotal: $118.00
+Shipping: $6.00 (Standard)
+Tax: $7.08
+Total: $131.08
+
+Ship to:
+Pat Buyer
+1 Example St
+Apt 2
+Lansing, MI 48901
+US
+
+Buyer: Pat Buyer, pat@buyer[.]example
+If you reply to this email, your reply goes to the buyer's email address.
+
+Refunds are done in your Stripe dashboard.
+
+See the order in your account:
+https://customerready.app/account/shop/orders/0a1b2c3d-4e5f-4a6b-8c7d-9e8f7a6b5c4d",
 }
 `;
 

@@ -58,7 +58,7 @@ import {
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
 import { installOpsAccounts, inMemoryOpsAccounts, type OpsAccounts, type OpsAuditEntry } from "@/app/_lib/ops/accounts-db";
 import { installLifecycleLedger, recordingLedger } from "@/app/_lib/ops/customer-write";
-import { emptySubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { BusinessFacts } from "@/lib/schemas/site";
@@ -487,7 +487,7 @@ describe("G2: re-send a failed site_rebuilt notice (resend_notice)", () => {
     await seedProspect(slug);
     await requestSite(slug, { roots });
     const served = await readServedSite(slug, roots);
-    await saveSubscription({ ...emptySubscription(slug), state: "active", ownerEmail: `owner@${slug}.example`, activeSessionId: "cs_test_fake_g2" });
+    await overwriteSubscription({ ...emptySubscription(slug), state: "active", ownerEmail: `owner@${slug}.example`, activeSessionId: "cs_test_fake_g2" });
     const recording = recordingLedger(accounts);
     installOpsAccounts(recording.accounts);
     installLifecycleLedger(recording.ledger);

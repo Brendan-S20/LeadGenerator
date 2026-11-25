@@ -7,7 +7,7 @@ import {
   anchorDayFrom,
   emptySubscription,
   loadSubscription,
-  saveSubscription,
+  overwriteSubscription,
   type StoreRoot,
 } from "./store";
 
@@ -50,14 +50,14 @@ describe("subscription store", () => {
     record.state = "claimed";
     record.ownerEmail = "owner@acme.example";
     record.claimedAt = "2026-09-21T00:00:00.000Z";
-    await saveSubscription(record, root);
+    await overwriteSubscription(record, root);
 
     const reloaded = await loadSubscription("acme-hvac", root);
     expect(reloaded).toEqual(record);
   });
 
   it("does not leak one slug's record into another's", async () => {
-    await saveSubscription({ ...emptySubscription("a"), state: "claimed" }, root);
+    await overwriteSubscription({ ...emptySubscription("a"), state: "claimed" }, root);
     const b = await loadSubscription("b", root);
     expect(b.state).toBe("none");
   });

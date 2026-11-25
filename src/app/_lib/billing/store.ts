@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TierId } from "@/lib/providers/billing";
@@ -27,8 +28,8 @@ import type { SubscriptionState } from "./state";
  * slug that has a tenants row (claim always does: the record gate runs
  * first). `processedEventKeys -> processed_event_keys text[]` and `receipts
  * -> receipts jsonb` are grow-only ledgers: `saveSubscription` writes the
- * scalar columns whole and appends whichever ledger entries the row does not
- * already hold, so one instance's save can never erase an event key another
+ * scalar columns and both ledgers whole, and only over the version it read
+ * (below), so one instance's save can never erase an event key another
  * instance just recorded. A slug with no row reads as `emptySubscription`,
  * exactly as a slug with no file does.
  *
@@ -166,22 +167,152 @@ function file(slug: string, root: StoreRoot): string {
   return join(root.subscriptionsRoot, `${slug}.json`);
 }
 
-export async function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): Promise<SubscriptionRecord> {
-  if (BACKEND === "postgres") {
-    const row = await storeDb().subscriptions.getBySlug(slug);
-    return row ? recordFromRow(slug, row) : emptySubscription(slug);
+/**
+ * Issue #298: a save made from a stale read. Another writer (a second webhook,
+ * a claim) changed the record after this copy was loaded, so nothing was
+ * written. The caller reloads and decides again; `handleBillingEvent` does,
+ * a bounded number of times, then lets this throw so the route answers non-2xx
+ * and the provider redelivers.
+ */
+export class SubscriptionConflictError extends Error {
+  constructor(readonly slug: string) {
+    super(`The subscription record for ${slug} changed after it was read. Nothing was written.`);
+    this.name = "SubscriptionConflictError";
   }
-  const f = file(slug, root);
-  if (!existsSync(f)) return emptySubscription(slug);
-  return normalized(JSON.parse(readFileSync(f, "utf8")) as SubscriptionRecord);
 }
 
-export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
+/**
+ * What each loaded record was read at, kept beside the record rather than in
+ * it so a record stays plain data.
+ *   version  Postgres: the row's `updated_at` as stored. Files: the file's
+ *            exact text. Null when there was no row or file. `STALE` marks a
+ *            copy that another writer has already moved past.
+ *   tokens   the save tokens stored with the record (below).
+ */
+const STALE = Symbol("stale");
+interface Held {
+  readonly version: string | null | typeof STALE;
+  readonly tokens: readonly string[];
+}
+const versions = new WeakMap<SubscriptionRecord, Held>();
+
+/**
+ * Every conditional save stores one random token in `processed_event_keys`, in
+ * the same statement as everything else. A save whose answer was lost (a 5xx,
+ * timeout or dropped connection after the commit, then a retry that matches no
+ * row) is told apart from a real conflict by finding its own token on a fresh
+ * read. A timestamp could not do that: two writers can share a millisecond.
+ * Tokens are never removed, so a later writer cannot hide an earlier one. They
+ * are not events, so a loaded record's `processedEventKeys` leaves them out
+ * and the next save writes them back.
+ */
+export const SAVE_TOKEN_PREFIX = "save_token:";
+
+function hold(record: SubscriptionRecord, version: string | null): SubscriptionRecord {
+  const tokens = record.processedEventKeys.filter((k) => k.startsWith(SAVE_TOKEN_PREFIX));
+  record.processedEventKeys = record.processedEventKeys.filter((k) => !k.startsWith(SAVE_TOKEN_PREFIX));
+  versions.set(record, { version, tokens });
+  return record;
+}
+
+export async function loadSubscription(slug: string, root: StoreRoot = defaultStoreRoot()): Promise<SubscriptionRecord> {
+  if (BACKEND === "postgres") {
+    const { row, version } = await storeDb().subscriptions.getVersioned(slug);
+    return hold(row ? recordFromRow(slug, row) : emptySubscription(slug), version);
+  }
+  const f = file(slug, root);
+  if (!existsSync(f)) return hold(emptySubscription(slug), null);
+  const text = readFileSync(f, "utf8");
+  return hold(normalized(JSON.parse(text) as SubscriptionRecord), text);
+}
+
+/**
+ * Reads the row again and answers whether the write carrying `token` is
+ * stored. If it is still the newest write (its token is the last ledger
+ * entry: every later save or ledger append adds after it), the row's version
+ * is that write's own and the caller may save again from it. Otherwise another
+ * writer has moved on, and the caller's copy is `STALE`: the write counts, but
+ * a further save from that copy conflicts.
+ */
+async function storedWrite(slug: string, token: string): Promise<{ version: string | typeof STALE } | null> {
+  const { row, version } = await storeDb().subscriptions.getVersioned(slug);
+  if (!row || version === null || !row.processedEventKeys.includes(token)) return null;
+  return { version: row.processedEventKeys.at(-1) === token ? version : STALE };
+}
+
+async function writeConditionally(record: SubscriptionRecord, version: string | null, ledgerKeys: readonly string[], token: string): Promise<string | typeof STALE> {
+  let result;
+  try {
+    result = await storeDb().subscriptions.writeIfCurrent(record.slug, version, fieldsFromRecord(record), {
+      processedEventKeys: ledgerKeys,
+      receipts: record.receipts,
+    });
+  } catch (err) {
+    // The error does not say whether the statement committed. Only a read that
+    // finds our token turns it into a success; otherwise it is thrown as it was.
+    const found = await storedWrite(record.slug, token).catch(() => null);
+    if (found) return found.version;
+    throw err;
+  }
+  if (result.written) return result.version;
+  // No row matched: another writer, or our own first attempt whose answer was
+  // lost before the client retried. A failed read here throws, never guesses.
+  const found = await storedWrite(record.slug, token);
+  if (found) return found.version;
+  throw new SubscriptionConflictError(record.slug);
+}
+
+/** A save of a record that never came from `loadSubscription`. A programming error, so nothing is written. */
+export class UnversionedSaveError extends Error {
+  constructor(readonly slug: string) {
+    super(`The subscription record for ${slug} was not loaded, so a save cannot be conditional. Pass the record it was copied from as basedOn. Nothing was written.`);
+    this.name = "UnversionedSaveError";
+  }
+}
+
+/**
+ * Writes the record, scalars and both ledgers together, only if the stored
+ * record is still the one it was read from; otherwise it throws
+ * `SubscriptionConflictError` and writes nothing. Postgres does that in one
+ * conditional statement (`subscriptions.writeIfCurrent`), so an event key is
+ * stored in the same write as the status it belongs to. Files do it with a
+ * synchronous compare and write, which is atomic inside one Node process (the
+ * only place that backend runs). A copy made with `{ ...record }` carries no
+ * version: pass the record it was copied from as `basedOn`, or the save throws
+ * `UnversionedSaveError`.
+ */
+export async function saveSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot(), basedOn: SubscriptionRecord = record): Promise<void> {
+  const held = versions.get(basedOn);
+  if (!held) throw new UnversionedSaveError(record.slug);
+  if (held.version === STALE) throw new SubscriptionConflictError(record.slug);
+  const token = `${SAVE_TOKEN_PREFIX}${randomUUID()}`;
+  // The new token goes last: `storedWrite` relies on that.
+  const tokens = [...held.tokens, token];
+  const ledgerKeys = [...record.processedEventKeys.filter((k) => !k.startsWith(SAVE_TOKEN_PREFIX)), ...tokens];
+  if (BACKEND === "postgres") {
+    const version = await writeConditionally(record, held.version, ledgerKeys, token);
+    versions.set(record, { version, tokens });
+    return;
+  }
+  const f = file(record.slug, root);
+  mkdirSync(root.subscriptionsRoot, { recursive: true });
+  const current = existsSync(f) ? readFileSync(f, "utf8") : null;
+  if (current !== held.version) throw new SubscriptionConflictError(record.slug);
+  const text = JSON.stringify({ ...record, processedEventKeys: ledgerKeys }, null, 2);
+  writeFileSync(f, text, "utf8");
+  versions.set(record, { version: text, tokens });
+}
+
+/**
+ * Writes the record without reading first, whatever is stored: for fixtures
+ * and seeding only. Request and webhook code uses `saveSubscription`.
+ * Postgres writes the scalar columns and appends missing ledger entries; files
+ * replace the whole file.
+ */
+export async function overwriteSubscription(record: SubscriptionRecord, root: StoreRoot = defaultStoreRoot()): Promise<void> {
   if (BACKEND === "postgres") {
     const db = storeDb();
     await db.subscriptions.upsert(record.slug, fieldsFromRecord(record));
-    // Ledgers after the scalars: each append is idempotent by key, so a
-    // retried save re-appends nothing.
     for (const key of record.processedEventKeys) await db.subscriptions.appendProcessedEventKey(record.slug, key);
     for (const receipt of record.receipts) await db.subscriptions.appendReceipt(record.slug, receipt);
     return;
@@ -254,11 +385,17 @@ export async function businessPlanHeldElsewhere(slug: string, ownerEmails: reado
  */
 export async function appendProcessedEventKey(slug: string, key: string, root: StoreRoot = defaultStoreRoot()): Promise<boolean> {
   if (BACKEND === "postgres") return (await storeDb().subscriptions.appendProcessedEventKey(slug, key)).appended;
-  const record = await loadSubscription(slug, root);
-  if (record.processedEventKeys.includes(key)) return false;
-  record.processedEventKeys.push(key);
-  await saveSubscription(record, root);
-  return true;
+  for (let attempt = 1; ; attempt += 1) {
+    const record = await loadSubscription(slug, root);
+    if (record.processedEventKeys.includes(key)) return false;
+    record.processedEventKeys.push(key);
+    try {
+      await saveSubscription(record, root);
+      return true;
+    } catch (err) {
+      if (!(err instanceof SubscriptionConflictError) || attempt >= 5) throw err;
+    }
+  }
 }
 
 /** The scalar columns, `live` (0018's `subscriptions.live`) among them. */

@@ -6,7 +6,7 @@ import { fakeDb, FAKE_NORTH_ORG_ID, type FakeDb } from "@/lib/providers/db/fake"
 import type { SubscriptionFields } from "@/lib/providers/db/types";
 import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { holdsPlan, normalizeOwnerEmail, PLAN_HELD_STATES, sameBusiness } from "./same-business";
-import { appendProcessedEventKey, businessPlanHeldElsewhere, emptySubscription, loadSubscription, saveSubscription } from "./store";
+import { appendProcessedEventKey, businessPlanHeldElsewhere, emptySubscription, loadSubscription, overwriteSubscription } from "./store";
 
 /**
  * Issue #38: the definition of "the same business", and the store read the
@@ -57,7 +57,7 @@ describe("businessPlanHeldElsewhere, the store read", () => {
 
   async function seed(slug: string, state: "claimed" | "active" | "past_due" | "canceled", ownerEmail: string | null): Promise<void> {
     await ensureTenant(slug);
-    await saveSubscription({ ...emptySubscription(slug), state, ownerEmail });
+    await overwriteSubscription({ ...emptySubscription(slug), state, ownerEmail });
   }
 
   it("is true only for another tenant of the same owner with a held plan", async () => {

@@ -527,6 +527,24 @@ export interface IntakeReceivedAlertData {
 }
 
 /**
+ * The Other business request kind (issue #240): someone picked "Other
+ * business" on /start and it was stored. Sent INSTEAD of `intake_received`,
+ * in the words Brendan approved 2026-11-24. The business name, city and state
+ * as the sender typed them, the time, and the link to the requests inbox. No
+ * key for the phone, email, owner name, license or the owner's description.
+ */
+export interface OtherRequestReceivedAlertData {
+  readonly kind: "other_request_received";
+  readonly businessName: string;
+  readonly city: string;
+  /** Two letter code, or null. */
+  readonly state: string | null;
+  /** `https://<control host>/ops/requests`, exactly. */
+  readonly link: string;
+  readonly receivedAt: Date;
+}
+
+/**
  * The request purge kind (issue #39): the daily purge of home page waitlist
  * requests and start form requests did not run. COUNTS ONLY, and here not
  * even a count: why, and when. `no_delete_grant` means migration 0034 is not
@@ -604,6 +622,7 @@ export type OpsAlertPayload =
   | LeadPurgeAlertData
   | DuplicateCheckoutAlertData
   | IntakeReceivedAlertData
+  | OtherRequestReceivedAlertData
   | IntakePurgeAlertData
   | ProductionErrorAlertData
   | TakedownOverdueAlertData;
@@ -668,6 +687,15 @@ export function buildDuplicateCheckoutAlert(data: DuplicateCheckoutAlertData, en
  * variable is unset or malformed. The caller lives in `src/app/_lib/ops`.
  */
 export function buildIntakeReceivedAlert(data: IntakeReceivedAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The Other business request alert (issue #240), under the same O1 and O3
+ * rules as `buildIntakeReceivedAlert`: `OPS_ALERT_TO` and nowhere else, no
+ * reply-to. Null when the variable is unset or malformed.
+ */
+export function buildOtherRequestReceivedAlert(data: OtherRequestReceivedAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 

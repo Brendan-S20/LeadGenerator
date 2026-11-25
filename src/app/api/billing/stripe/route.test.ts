@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { stripeSignatureHeader } from "@/lib/providers/billing";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
+import * as subscriptions from "@/app/_lib/billing/store";
 import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { POST } from "./route";
 
@@ -243,7 +244,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => scriptedStripe(input, init)));
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   await ensureTenant(SLUG);
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, claimedAt: "2026-10-01T00:00:00.000Z" });
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, claimedAt: "2026-10-01T00:00:00.000Z" });
 });
 
 interface Sent {
@@ -419,6 +420,15 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(res.status).toBe(500);
     expect(await res.text()).toBe("");
     expect((await loadSubscription(SLUG)).state).toBe("active");
+  });
+
+  it("a save that loses to another writer on every attempt answers 500 with no body, so Stripe retries (issue #298)", async () => {
+    const save = vi.spyOn(subscriptions, "saveSubscription").mockRejectedValue(new subscriptions.SubscriptionConflictError(SLUG));
+    const res = await POST(delivery(checkoutCompleted()));
+    expect(res.status).toBe(500);
+    expect(await res.text()).toBe("");
+    expect(save).toHaveBeenCalledTimes(5);
+    expect((await loadSubscription(SLUG)).state).toBe("claimed");
   });
 });
 

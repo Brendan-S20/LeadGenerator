@@ -58,7 +58,7 @@ import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import { currentFakeBilling, resetBillingBootstrapForTests } from "@/app/_lib/billing/bootstrap";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
@@ -135,7 +135,7 @@ beforeEach(async () => {
   const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
   const proof = parseFixtureProof(readFileSync(join(VANDENBERG, "proof.json"), "utf8"), join(VANDENBERG, "proof.json"));
   await saveProspect({ slug: SLUG, facts, proof }, { prospectsRoot: join(dir, "prospects"), sitesRoot: join(dir, "sites") });
-  await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, accountId: "acct-1", claimedAt: "2026-09-20T00:00:00.000Z" });
+  await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", ownerEmail: OWNER, accountId: "acct-1", claimedAt: "2026-09-20T00:00:00.000Z" });
   const billing = currentFakeBilling();
   ({ sessionId } = await billing.createCheckoutSession({ tenantSlug: SLUG, tier: "foundation" }));
   await billing.completeCheckout(sessionId);

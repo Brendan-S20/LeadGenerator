@@ -250,6 +250,37 @@ describe("postgresDb: subscriptions ledger append", () => {
     expect(patch?.body).toMatchObject({ processed_event_keys: ["k0", "k1"], updated_at: "2026-09-23T12:00:00.124Z" });
   });
 
+  it("issue #298: writeIfCurrent is one conditional PATCH on the raw updated_at, with the scalars and both ledgers", async () => {
+    const { db, requests } = harness((req) => (req.table === "tenants" ? json({ id: TENANT_ID }) : json([{ ...SUB_ROW, state: "past_due", processed_event_keys: ["k0", "k1"] }])));
+    const result = await db.subscriptions.writeIfCurrent("acme-roofing", T, { ...SUB_FIELDS, state: "past_due" }, { processedEventKeys: ["k0", "k1", "k1"], receipts: [] });
+    expect(result).toMatchObject({ written: true, version: T });
+    const patch = requests.find((r) => r.method === "PATCH");
+    expect(patch?.params.get("updated_at")).toBe(`eq.${T}`);
+    expect(patch?.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(patch?.body).toMatchObject({ state: "past_due", processed_event_keys: ["k0", "k1"], receipts: [], updated_at: "2026-09-23T12:00:00.124Z" });
+    expect(requests.filter((r) => r.table === "subscriptions")).toHaveLength(1);
+  });
+
+  it("issue #298: writeIfCurrent answers written:false when no row matched the version", async () => {
+    const { db } = harness((req) => (req.table === "tenants" ? json({ id: TENANT_ID }) : json([])));
+    expect(await db.subscriptions.writeIfCurrent("acme-roofing", T, SUB_FIELDS, { processedEventKeys: [], receipts: [] })).toEqual({ written: false });
+  });
+
+  it("issue #298: a first write is an insert that ignores a duplicate, so a second first writer loses", async () => {
+    const { db, requests } = harness((req) => (req.table === "tenants" ? json({ id: TENANT_ID }) : json([])));
+    expect(await db.subscriptions.writeIfCurrent("acme-roofing", null, SUB_FIELDS, { processedEventKeys: ["k0"], receipts: [] })).toEqual({ written: false });
+    const post = requests.find((r) => r.method === "POST");
+    expect(post?.prefer).toContain("resolution=ignore-duplicates");
+    expect(post?.body).toMatchObject({ tenant_id: TENANT_ID, processed_event_keys: ["k0"] });
+  });
+
+  it("issue #298: getVersioned hands back updated_at exactly as PostgREST sent it", async () => {
+    const { db } = harness(() => json({ ...SUB_ROW, tenants: { slug: "acme-roofing" } }));
+    const got = await db.subscriptions.getVersioned("acme-roofing");
+    expect(got.version).toBe(T);
+    expect(got.row?.updatedAt).toBe("2026-09-23T12:00:00.123Z");
+  });
+
   it("upsert writes scalars only, never the ledgers", async () => {
     const { db, requests } = harness((req) =>
       req.table === "tenants"

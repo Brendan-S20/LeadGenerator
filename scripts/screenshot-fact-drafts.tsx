@@ -46,7 +46,7 @@ async function main(): Promise<void> {
   const { BusinessFacts } = await import("@/lib/schemas/site");
   const { saveProspect, loadProspect } = await import("@/app/_lib/sites/store");
   const { factsDigest } = await import("@/app/_lib/sites/inputs");
-  const { emptySubscription, saveSubscription, loadSubscription } = await import("@/app/_lib/billing/store");
+  const { emptySubscription, overwriteSubscription, loadSubscription } = await import("@/app/_lib/billing/store");
   const { attestationStoreFor, recordConfirmation } = await import("@/app/_lib/sites/attestations");
   const { loadFactEditView } = await import("@/app/_lib/ops/fact-edit-view");
   const { applyFactEdit, formatField, stageOf } = await import("@/app/_lib/ops/fact-edit");
@@ -56,7 +56,7 @@ async function main(): Promise<void> {
     JSON.parse(readFileSync(join(process.cwd(), "src/lib/pipeline/__fixtures__/vandenberg-roofing/facts.json"), "utf8")) as unknown,
   );
   await saveProspect({ slug: PAID, facts: { ...fixture, displayName: "Settle Roofing", legalName: "Settle Roofing LLC" } });
-  await saveSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid", live: false });
+  await overwriteSubscription({ ...emptySubscription(PAID), state: "active", tier: "growth", ownerEmail: "owner@example.invalid", live: false });
   const before = (await loadProspect(PAID))!.facts;
   await recordConfirmation(PAID, { facts: before, factsVersion: factsDigest(before), actor: "acct_owner", wording: "These facts are right." }, attestationStoreFor()!);
 

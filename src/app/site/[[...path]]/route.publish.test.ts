@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
@@ -54,7 +54,7 @@ async function seedBuilt(): Promise<string> {
   const first = await GET(request("/"), params([]));
   const body = await first.text();
   expect(body).toContain("CustomerReady Preview");
-  await saveSubscription(activePlan(SLUG));
+  await overwriteSubscription(activePlan(SLUG));
   return body;
 }
 
@@ -162,7 +162,7 @@ describe("/site on an outreach host (issue #98)", () => {
       expect(html).toContain(OUTREACH_NOTICE_COPY.ask);
       expect(html).not.toContain("CustomerReady Preview");
     }
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     const paid = await (await GET(request("/", { [INDEXABLE_HEADER]: "1" }), params([]))).text();
     expect(paid).not.toContain('<aside class="outreach-note"');
   });

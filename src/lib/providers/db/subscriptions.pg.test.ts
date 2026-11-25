@@ -15,7 +15,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { tierById } from "@/lib/providers/billing";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
-import { emptySubscription, loadSubscription, saveSubscription } from "@/app/_lib/billing/store";
+import { emptySubscription, loadSubscription, saveSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import type { ReceiptRow, SubscriptionFields } from "./types";
 
 const pinnedBackend = vi.hoisted(() => {
@@ -115,9 +115,11 @@ describe.skipIf(!config)("subscriptions.live and the receipts ledger on scratch 
   it("the app's store, unchanged, now persists the record's live flag through the adapter", async () => {
     const s = stack();
     await ensureTenant(SLUG, s.db);
-    await saveSubscription({ ...emptySubscription(SLUG), state: "claimed", live: false });
+    await overwriteSubscription({ ...emptySubscription(SLUG), state: "claimed", live: false });
     expect((await loadSubscription(SLUG)).live).toBe(false);
-    await saveSubscription({ ...(await loadSubscription(SLUG)), live: null });
+    const loaded = await loadSubscription(SLUG);
+    await saveSubscription({ ...loaded, live: null }, undefined, loaded);
+
     expect((await loadSubscription(SLUG)).live).toBeNull();
     expect(await s.sql("select live from subscriptions")).toEqual([{ live: null }]);
   });

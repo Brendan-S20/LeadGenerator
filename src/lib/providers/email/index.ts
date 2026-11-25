@@ -65,6 +65,8 @@ export {
   buildProductionErrorAlert,
   type IntakeReceivedAlertData,
   buildIntakeReceivedAlert,
+  type OtherRequestReceivedAlertData,
+  buildOtherRequestReceivedAlert,
   type IntakePurgeAlertData,
   buildIntakePurgeAlert,
   type TakedownOverdueAlertData,

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
@@ -60,7 +60,7 @@ const params = (path: string) => ({ params: Promise.resolve({ path: path === "/"
 async function seed(tier: "command" | "growth" = "command"): Promise<void> {
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   await (await GET(request("/"), params("/"))).text();
-  await saveSubscription(activePlan(SLUG, { tier }));
+  await overwriteSubscription(activePlan(SLUG, { tier }));
   await memoryCommandService().addLandingPage(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores", requestNote: "Spring ads", by: "ops:1", at: AT });
 }
 

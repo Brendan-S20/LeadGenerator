@@ -116,5 +116,6 @@ export async function submitConfirmationAction(formData: FormData): Promise<void
   }
 
   saveConfirmedRecord(result.record);
-  redirect(publicPath(`/confirm/receipt/${result.record.id}`));
+  // Issue #296: no record id in the URL. The receipt is public and shows no record.
+  redirect(publicPath("/confirm/receipt"));
 }

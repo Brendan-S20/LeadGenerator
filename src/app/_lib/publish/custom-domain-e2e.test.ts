@@ -7,7 +7,7 @@ import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import { clearDomainCache } from "@/lib/domains/resolve";
 import { clearPublishedCache } from "@/lib/domains/published";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
-import { saveSubscription } from "@/app/_lib/billing/store";
+import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { saveProspect } from "@/app/_lib/sites/store";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { INDEXABLE_HEADER, middleware } from "@/middleware";
@@ -109,7 +109,7 @@ async function seedPublishedWithoutDomain(): Promise<void> {
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   // The first preview request generates the site, through the route.
   await GET(new NextRequest(new URL(`https://${SLUG}.customerready.app/`), { headers: new Headers({ "x-northlight-slug": SLUG }) }), { params: Promise.resolve({}) });
-  await saveSubscription(activePlan(SLUG));
+  await overwriteSubscription(activePlan(SLUG));
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   const out = await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT });
   expect(out).toMatchObject({ ok: true });
@@ -234,7 +234,7 @@ describe("a published tenant, end to end on the fake Db", () => {
 
   it("never published, the domain and the subdomain both refuse", async () => {
     await ensureTenant(SLUG, db);
-    await saveSubscription(activePlan(SLUG));
+    await overwriteSubscription(activePlan(SLUG));
     await db.tenantDomains.insert(SLUG, DOMAIN, AT);
     await db.tenantDomains.updateState(SLUG, DOMAIN, { status: "verified", records: [], at: AT });
     expect((await visit(DOMAIN)).status).toBe(404);

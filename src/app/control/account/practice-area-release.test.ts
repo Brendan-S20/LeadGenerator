@@ -57,7 +57,7 @@ const { parseFixtureProof } = await import("@/lib/pipeline/fixture-proof");
 const { buildCandidate } = await import("@/app/_lib/sites/candidate");
 const store = await import("@/app/_lib/sites/store");
 const { saleHoldOf } = await import("@/app/_lib/billing/sale-hold");
-const { emptySubscription, saveSubscription } = await import("@/app/_lib/billing/store");
+const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
 const { confirmFacts, loadFactsGate } = await import("@/app/_lib/accounts/fact-confirm");
 const { PACK_HELD_LINE } = await import("@/app/_lib/accounts/copy");
 const { requestMagicLink } = await import("@/app/_lib/accounts/claim");
@@ -88,7 +88,7 @@ async function tenant(slug: string, over: Partial<Facts>): Promise<Facts> {
   await store.saveProspect({ slug, facts });
   const site = built.site;
   await store.writeStoredSite(slug, { ...site, inputs: { ...site.inputs, plan: { ...site.inputs.plan, pack: "professional_b2b" } } });
-  await saveSubscription({ ...emptySubscription(slug), state: "claimed", ownerEmail: "owner@pb.test", accountId: "acct_pb" });
+  await overwriteSubscription({ ...emptySubscription(slug), state: "claimed", ownerEmail: "owner@pb.test", accountId: "acct_pb" });
   return facts;
 }
 
