@@ -30,6 +30,15 @@ export function planChangeControlsFor(sessionId: string): SubscriptionPlanChange
  * move and the section does not render. The provider re-checks everything a
  * record cannot know (a pause, a scheduled cancel, an open invoice).
  */
+/**
+ * The old plan targets the account page passes (`planTargets`): only for an active plan, and none at all with the
+ * embedded gate open (ADR-0067), where plan changes happen on /account/billing. A backup to the view's own check.
+ */
+export function accountPlanTargets(subscription: Pick<SubscriptionRecord, "state" | "tier" | "activeSessionId">, displayActive: boolean, embeddedOpen: boolean): readonly Tier[] {
+  if (embeddedOpen || !displayActive) return [];
+  return planChangeTargets(subscription);
+}
+
 export function planChangeTargets(subscription: Pick<SubscriptionRecord, "state" | "tier" | "activeSessionId">): readonly Tier[] {
   if (subscription.state !== "active" || !subscription.activeSessionId || !subscription.tier) return [];
   const sale = planChangeTierSale(subscription.activeSessionId);

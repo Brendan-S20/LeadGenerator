@@ -49,7 +49,7 @@ import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibil
 import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/providers/billing";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
-import { planChangeTargets } from "@/app/_lib/billing/plan-change";
+import { accountPlanTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
@@ -370,7 +370,7 @@ export default async function AccountPage({
       // Gate open, plan changes live on /account/billing, so the old targets are never passed.
       embeddedBilling={embeddedOpen}
       embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
-      planTargets={model.displayState === "active" && !embeddedOpen ? planChangeTargets(subscription) : []}
+      planTargets={accountPlanTargets(subscription, model.displayState === "active", embeddedOpen)}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={

@@ -50,6 +50,34 @@ describe("gate before any call", () => {
   });
 });
 
+describe("verifySandbox", () => {
+  // Each case has its own key: the adapter remembers a verified key for the process.
+  function accountWorld(account: string, key: string) {
+    const paths: string[] = [];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      paths.push(url.pathname);
+      return url.pathname === "/v1/account" ? json({ id: account }) : json({ error: { code: "resource_missing" } }, 404);
+    }) as typeof fetch;
+    return { paths, stripe: embeddedStripe({ env: { ...env, STRIPE_SECRET_KEY: key }, fetchImpl }) };
+  }
+  it("a key of another account is refused after one GET /v1/account", async () => {
+    const w = accountWorld("acct_someoneelse", "sk_test_51FAKEverifyOther0123456789");
+    await expect(w.stripe.verifySandbox()).rejects.toThrow(/sandbox/);
+    expect(w.paths).toEqual(["/v1/account"]);
+  });
+  it("the sandbox account's key passes after one GET /v1/account", async () => {
+    const w = accountWorld(STRIPE_SANDBOX_ACCOUNT_ID, "sk_test_51FAKEverifyOwn0123456789");
+    await expect(w.stripe.verifySandbox()).resolves.toBeUndefined();
+    expect(w.paths).toEqual(["/v1/account"]);
+  });
+  it("a live key is refused with no call", async () => {
+    const w = accountWorld(STRIPE_SANDBOX_ACCOUNT_ID, "sk_live_51FAKEverifyLive0123456789");
+    await expect(w.stripe.verifySandbox()).rejects.toThrow();
+    expect(w.paths).toEqual([]);
+  });
+});
+
 describe("openSession", () => {
   const args = { slug: SLUG, tier: "foundation" as const, email: "owner@example.com", dedupeScope: "none", termsAccepted: true };
   it("posts ui_mode=elements with the tier price, slug, terms stamp, no success_url", async () => {

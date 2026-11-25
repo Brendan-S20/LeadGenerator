@@ -264,7 +264,9 @@ export function AccountView({
             ruling): past due only, under the state line, the same in both
             modes and never waiting on the live flag or the read. The action
             reads the session id from the signed-in account's own record. */}
-        {subscription.state === "past_due" ? (
+        {/* ADR-0067: with embedded billing on, the card is updated on /account/billing (its link is in the Billing
+            section), so this block and its line naming the card processor never render. */}
+        {subscription.state === "past_due" && embeddedBilling !== true ? (
           <div className="update-card" id="update-card">
             <form action={updateCardAction}>
               <button type="submit" className="np-btn np-btn-primary update-card-btn">

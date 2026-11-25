@@ -95,4 +95,18 @@ describe("embedded billing entry links on the account page", () => {
     const on = render("active", { embeddedBilling: true, query: { plan: "changed" } });
     expect(on).not.toMatch(/stripe/i);
   });
+
+  it("past due with the flag on: nothing on the whole page names the card processor, and the old card block is gone", () => {
+    const off = render("past_due", {});
+    expect(off).toContain('id="update-card"');
+    expect(off).toMatch(/Stripe/);
+    const on = render("past_due", { embeddedBilling: true, embeddedPayTiers: TIERS });
+    expect(on).not.toContain('id="update-card"');
+    expect(on).not.toMatch(/stripe/i);
+    expect(on).toContain('href="/account/billing"');
+  });
+
+  it("no state with the flag on names the card processor anywhere on the page", () => {
+    for (const state of STATES) expect(render(state, { embeddedBilling: true, embeddedPayTiers: TIERS })).not.toMatch(/stripe/i);
+  });
 });
