@@ -80,4 +80,19 @@ describe("embedded billing entry links on the account page", () => {
     const section = /<section class="plan-switch" id="embedded-billing">.*?<\/section>/s.exec(html)?.[0] ?? "";
     expect(section).not.toMatch(/stripe/i);
   });
+
+  it("flag true hides the old plan change section, even when targets are passed", () => {
+    const targets = TIERS.filter((t) => t.id !== "growth");
+    expect(render("active", { planTargets: targets })).toContain('id="change-plan"');
+    const on = render("active", { embeddedBilling: true, planTargets: targets });
+    expect(on).not.toContain('id="change-plan"');
+    expect(on).not.toContain("/account/plan");
+  });
+
+  it("flag true drops the old plan change done line, which names the card processor", () => {
+    const off = render("active", { query: { plan: "changed" } });
+    expect(off).toMatch(/Stripe confirms/);
+    const on = render("active", { embeddedBilling: true, query: { plan: "changed" } });
+    expect(on).not.toMatch(/stripe/i);
+  });
 });

@@ -7,6 +7,7 @@ import { checkoutContextForAccount, contextLive, isHostedCheckoutUrl, stripeChec
 import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
 import { businessPlanHeldElsewhere } from "@/app/_lib/billing/store";
 import { checkoutRefusal, loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 
 function publicPath(path: string): Parameters<typeof redirect>[0] {
   return path as Parameters<typeof redirect>[0];
@@ -25,6 +26,8 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
  */
 export async function continueToPaymentAction(sessionId: string): Promise<void> {
   const account = await currentSession();
+  // ADR-0067: gate open, a summary page left open before never continues to the hosted page.
+  if (account && embeddedGate(account.slug).open) redirect(publicPath("/account/billing"));
   const context = checkoutContextForAccount(sessionId, account?.slug) ?? (await stripeCheckoutContextForAccount(sessionId, account?.slug));
   const hosted = context?.hostedUrl;
   // PB1: a held tenant never reaches the provider's page (the existing error line).

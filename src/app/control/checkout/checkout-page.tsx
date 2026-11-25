@@ -7,6 +7,7 @@ import { checkoutContextForAccount, contextLive, stripeCheckoutContextForAccount
 import { backWithoutPayingLine, statusReaderOf } from "@/app/_lib/billing/checkout-lines";
 import { tierSummary } from "@/app/_lib/billing/copy";
 import { ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { CheckoutView } from "./checkout-view";
 
 /**
@@ -35,6 +36,9 @@ export async function renderCheckoutPage({
 }) {
   const account = await currentSession();
   if (!account) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
+  // ADR-0067: with the embedded gate open, a checkout link opened earlier (hosted or
+  // fake) never shows its summary or button; billing is on /account/billing. Nothing is read first.
+  if (embeddedGate(account.slug).open) redirect("/account/billing" as Parameters<typeof redirect>[0]);
   // A fake session's context is on disk; a Stripe session's is read from
   // Stripe (ADR-0031), with the same own-tenant rule.
   const context = checkoutContextForAccount(sessionId, account.slug) ?? (await stripeCheckoutContextForAccount(sessionId, account.slug));

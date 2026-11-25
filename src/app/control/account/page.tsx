@@ -165,6 +165,7 @@ export default async function AccountPage({
 
   const prospect = await loadProspect(session.slug);
   const subscription = await loadSubscription(session.slug);
+  const embeddedOpen = embeddedGate(session.slug).open;
   const businessName = prospect?.facts.displayName ?? session.slug;
   // Every date and time on this page reads in the business's own zone, from
   // its state; Eastern when the facts name none (ADR-0033).
@@ -366,9 +367,10 @@ export default async function AccountPage({
       shopAddonOffered={shopAddonOffered(process.env)}
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
       // ADR-0067: off everywhere but the gated test tenant outside production.
-      embeddedBilling={embeddedGate(session.slug).open}
+      // Gate open, plan changes live on /account/billing, so the old targets are never passed.
+      embeddedBilling={embeddedOpen}
       embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
-      planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
+      planTargets={model.displayState === "active" && !embeddedOpen ? planChangeTargets(subscription) : []}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={

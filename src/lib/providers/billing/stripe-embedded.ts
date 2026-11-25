@@ -245,6 +245,15 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
     },
 
     /** Refuses unless the session is this slug's test session with a test subscription. Reads only. */
+    /**
+     * Confirms the key is a test-mode key of the CustomerReady sandbox account (GET /v1/account, once per key per
+     * process), or throws. Called before any read that does not go through this adapter, such as the hosted
+     * provider's recent checkouts list.
+     */
+    async verifySandbox(): Promise<void> {
+      await key();
+    },
+
     async owns(sessionId: string, slug: string): Promise<void> {
       await ownerOf(sessionId, slug);
     },

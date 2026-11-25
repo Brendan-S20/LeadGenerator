@@ -71,6 +71,12 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
     return "unavailable";
   }
 
+  /** The hosted provider's recent checkouts for this slug, read only after the key is shown to be the sandbox account's. */
+  async function recentCheckouts(slug: string) {
+    await deps.stripe.verifySandbox();
+    return deps.provider.recentCheckoutsFor(slug);
+  }
+
   const mount = (ctx: Ctx, clientSecret: string): EmbeddedMount => ({ publishableKey: ctx.publishableKey, clientSecret });
   const holdsPlan = (r: SubscriptionRecord) => r.state === "active" || r.state === "past_due";
 
@@ -82,7 +88,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
         const sessionId = ownSession(ctx);
         if (!holdsPlan(r) || !sessionId) {
           // A paid checkout the webhook has not applied yet reads as confirming.
-          const recent = r.state === "claimed" || r.state === "canceled" ? await deps.provider.recentCheckoutsFor(ctx.slug) : [];
+          const recent = r.state === "claimed" || r.state === "canceled" ? await recentCheckouts(ctx.slug) : [];
           const confirming = recent.some((c) => c.paid && c.sessionId !== r.activeSessionId);
           const view: EmbeddedBillingView = { ...base, state: confirming ? "confirming" : r.state === "canceled" ? "canceled" : "none", tier: r.tier, cancelAt: null, undoable: false, nextChargeAt: null, card: null, amountDueCents: null };
           return ok(view);
@@ -111,7 +117,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
         if (termsAccepted !== true) return fail("terms_required");
         const pre = await deps.preflight({ slug: ctx.slug, email: ctx.email }, tier);
         if (!pre.ok) return fail(pre.error === "invalid_tier" ? "invalid_plan" : "not_allowed");
-        const recent = await deps.provider.recentCheckoutsFor(ctx.slug);
+        const recent = await recentCheckouts(ctx.slug);
         if (recent.some((c) => c.paid && c.sessionId !== pre.subscription.activeSessionId)) return fail("already_subscribed");
         const open = recent.filter((c) => c.status === "open");
         // A hosted session (no uiMode) is another checkout: never reused, never ended here.
@@ -130,7 +136,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
         const dedupeScope = `${pre.subscription.activeSessionId ?? "none"}:${recent[0]?.sessionId ?? "none"}`;
         const opened = await deps.stripe.openSession({ slug: ctx.slug, tier: pre.tier, email: ctx.email, dedupeScope, termsAccepted: true });
         // A different checkout opened at the same moment (hosted, or another plan): end this one and hand out no form.
-        const after = await deps.provider.recentCheckoutsFor(ctx.slug);
+        const after = await recentCheckouts(ctx.slug);
         if (after.some((c) => c.sessionId !== opened.sessionId && (c.status === "open" || (c.paid && c.sessionId !== pre.subscription.activeSessionId)))) {
           await deps.stripe.expire(opened.sessionId, ctx.slug);
           return fail("checkout_open");

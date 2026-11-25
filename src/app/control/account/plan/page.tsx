@@ -2,7 +2,9 @@ import { isBillingError, tierById, type PlanChangePreview } from "@/lib/provider
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
+import { redirect } from "next/navigation";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { ACCOUNT_CSS } from "../view";
 import { changePlanAction } from "../actions";
 import { PlanChangeView } from "./view";
@@ -28,6 +30,10 @@ export default async function PlanChangePage({ searchParams }: { searchParams: P
       </main>
     );
   }
+
+  // ADR-0067: with the embedded gate open, plan changes happen on /account/billing.
+  // This page names the card processor, so it never renders there; nothing is read first.
+  if (embeddedGate(session.slug).open) redirect("/account/billing" as Parameters<typeof redirect>[0]);
 
   const subscription = await loadSubscription(session.slug);
   const target = isSampleSlug(session.slug) ? undefined : planChangeTargets(subscription).find((t) => t.id === q.tier);

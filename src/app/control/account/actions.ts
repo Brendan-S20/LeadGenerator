@@ -296,6 +296,8 @@ export async function changePlanAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
   refuseSampleTenant(session.slug, "checkout");
+  // ADR-0067: gate open, the old plan change never runs; the change is made on /account/billing.
+  if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
 
   const tier = String(formData.get("tier") ?? "");
   const prorationDate = new Date(String(formData.get("prorationDate") ?? ""));

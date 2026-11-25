@@ -16,6 +16,7 @@ const rec = (over: Partial<SubscriptionRecord> = {}): SubscriptionRecord => ({ s
 
 function make(over: { record?: Partial<SubscriptionRecord>; env?: Record<string, string | undefined>; session?: EmbeddedDeps["session"]; provider?: Record<string, unknown>; stripe?: Record<string, unknown>; preflight?: EmbeddedDeps["preflight"] } = {}) {
   const stripe = {
+    verifySandbox: vi.fn(async () => {}),
     owns: vi.fn(async () => {}),
     read: vi.fn(async () => ({ status: "active", cancelAt: null, undoable: false, nextChargeAt: new Date("2026-12-24T00:00:00Z"), card: { brand: "visa", last4: "4242", expMonth: 1, expYear: 2030 }, amountDueCents: null, currency: "usd" })),
     stampCancel: vi.fn(async () => true),
@@ -211,5 +212,30 @@ describe("readView", () => {
     const v = await make().svc.readView();
     expect(v).toMatchObject({ ok: true, value: { state: "active", tier: "foundation", test: true, card: { last4: "4242" } } });
     expect(JSON.stringify(v)).not.toMatch(/secret|sub_|cus_|cs_test/);
+  });
+});
+
+describe("recent checkouts are read only after the sandbox account is confirmed", () => {
+  const notSandbox = () => vi.fn(async () => { throw new BillingError("not_configured", "not the sandbox"); });
+  it("readView (no plan yet): a key of another account reads no checkouts", async () => {
+    const m = make({ record: { state: "claimed", activeSessionId: null }, stripe: { verifySandbox: notSandbox() } });
+    expect(await m.svc.readView()).toEqual({ ok: false, reason: "unavailable" });
+    expect(m.provider.recentCheckoutsFor).not.toHaveBeenCalled();
+  });
+  it("startPayment: a key of another account reads no checkouts and opens nothing", async () => {
+    const m = make({ record: { state: "claimed", activeSessionId: null }, stripe: { verifySandbox: notSandbox() } });
+    expect(await m.svc.startPayment("foundation", true)).toEqual({ ok: false, reason: "unavailable" });
+    expect(m.provider.recentCheckoutsFor).not.toHaveBeenCalled();
+    expect(m.stripe.openSession).not.toHaveBeenCalled();
+  });
+  it("the sandbox check runs before every recent checkouts read", async () => {
+    const m = make({ record: { state: "claimed", activeSessionId: null } });
+    await m.svc.readView();
+    await m.svc.startPayment("foundation", true);
+    const verified = m.stripe.verifySandbox.mock.invocationCallOrder;
+    const reads = (m.provider.recentCheckoutsFor as ReturnType<typeof vi.fn>).mock.invocationCallOrder;
+    expect(reads.length).toBeGreaterThan(0);
+    for (const r of reads) expect(verified.some((v) => v < r)).toBe(true);
+    expect(verified.length).toBe(reads.length);
   });
 });

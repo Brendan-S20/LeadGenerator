@@ -243,7 +243,7 @@ export function AccountView({
           {cancelConfirmation(new Date(subscription.canceledAt).toLocaleDateString())}
         </p>
       ) : null}
-      {query.plan === "changed" ? (
+      {query.plan === "changed" && embeddedBilling !== true ? (
         <p className="confirm" role="status">
           {PLAN_CHANGE_DONE_LINE}
         </p>
@@ -335,7 +335,8 @@ export function AccountView({
       )}
 
       {/* Issue #62: an active plan with somewhere to move, and no cancel scheduled. */}
-      {on("plan") && subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
+      {/* ADR-0067: with embedded billing on, plan changes are on /account/billing; this section never renders. */}
+      {on("plan") && embeddedBilling !== true && subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
         <section className="plan-switch" id="change-plan">
           <h2 className="np-h2">{PLAN_CHANGE_SECTION.heading}</h2>
           <p className="np-small">{PLAN_CHANGE_SECTION.intro}</p>
