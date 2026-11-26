@@ -147,7 +147,7 @@ These terms are governed by the laws of Michigan.
 
 This section applies if you use text alerts or texts from your site's number.
 
-**Alerts to you.** Texts to you about missed calls, new texts and new requests are not included in any plan today. If we send you texts, these rules apply. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
+**Alerts to you.** If CustomerReady texts you about missed calls, new texts and new requests for your business, these rules apply. Up to 20 texts a day. Msg & data rates may apply. Reply HELP for help. Reply STOP to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
 
 **Texts to your customers.** If your plan texts your customers from your site's number, those texts go out in your business's name, and you agree that:
 
