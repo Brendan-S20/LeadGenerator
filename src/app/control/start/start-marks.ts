@@ -6,7 +6,8 @@ import { ATTR_CAMPAIGN_FIELD, ATTR_SOURCE_FIELD, ATTR_STORAGE_KEY, INTERNAL_FIEL
  * plain POST that can be sent before React loads: an effect would be too late.
  * The `formdata` event fires for a native post and for React's own
  * `new FormData(form)`, so one listener covers both. With JavaScript off it
- * never runs and the server counts the request as direct.
+ * never runs: the server counts the request as direct, and marks it internal
+ * itself when the post went to `/start?internal=1` (issue #305, middleware).
  *
  * Before the landing is stored (`markOnLanding`), the raw tags are read from
  * the address; the server cleans them (`attributionFromForm`). Nothing raw is
