@@ -18,14 +18,15 @@ import {
   tierLineup,
   type FeatureConditions,
 } from "./copy";
+import { packTakesPairs as galleryPackTakesPairs } from "@/app/_lib/owner-gallery/store";
 
 /**
  * Issue #66 (Brendan, 2026-11-16, via Helm): "yes, put the before and after
  * pair back on the Foundation card". Product GATE on PR #234 and the
  * compliance check (PS1): only packs whose photo slots ask for a before and
- * after can fill one, so the public line names those trades, a signed-in
- * buyer whose pack takes no pairs does not see it, and the table says Growth
- * and Command get the full gallery.
+ * after can fill one, and the table says Growth and Command get the full
+ * gallery. Issue #307 (option 1, Brendan, 2026-11-28): every pack now asks for
+ * one pair, so the line names no trades and shows for every pack.
  */
 const PAIR_PACKS = PACK_IDS.filter((pack) => slotsFor(pack).some((s) => s.kind === "job_before") && slotsFor(pack).some((s) => s.kind === "job_after"));
 const NO_PAIR_PACKS = PACK_IDS.filter((pack) => !PAIR_PACKS.includes(pack));
@@ -36,8 +37,8 @@ const pairRow = (pack?: Parameters<typeof compareGroups>[2], conditions: Feature
     .find((r) => r.label === FOUNDATION_PAIR_ITEM);
 
 describe("the Foundation before and after pair (issue #66)", () => {
-  it("pins the card line, scoped to the trades that take pairs, keyed and behind the photo link", () => {
-    expect(FOUNDATION_PAIR_ITEM).toBe("One before and after pair from your own job photos (roofing, siding, windows and remodeling)");
+  it("pins the card line, keyed and behind the photo link", () => {
+    expect(FOUNDATION_PAIR_ITEM).toBe("One before and after pair from your own job photos");
     const item = TIER_LINEUPS.foundation.features.find((f) => f.text === FOUNDATION_PAIR_ITEM);
     expect(item).toEqual({ text: FOUNDATION_PAIR_ITEM, key: true, liveWhen: "photo_links", needsPairs: true });
     expect(FEATURE_CONDITIONS.photo_links).toBe(realOwnerConditionsMet());
@@ -45,21 +46,29 @@ describe("the Foundation before and after pair (issue #66)", () => {
     expect(tierLineup("foundation").features.find((f) => f.text === FOUNDATION_PAIR_ITEM)).toEqual({ text: FOUNDATION_PAIR_ITEM, key: true, tag: null });
   });
 
-  it("only trades_replacement takes pairs today, and the scoped line names exactly its trades", () => {
-    expect(PAIR_PACKS).toEqual(["trades_replacement"]);
-    for (const pack of PACK_IDS) expect(packTakesPairs(pack), pack).toBe(PAIR_PACKS.includes(pack));
-    expect(NO_PAIR_PACKS.length).toBeGreaterThan(0);
+  it("every pack takes one pair, its halves point at each other, and the gallery pack gate passes for all of them (issue #307)", () => {
+    expect(PAIR_PACKS).toEqual([...PACK_IDS]);
+    expect(NO_PAIR_PACKS).toEqual([]);
+    for (const pack of PACK_IDS) {
+      expect(packTakesPairs(pack), pack).toBe(true);
+      expect(galleryPackTakesPairs(pack), pack).toBe(true);
+      const slots = slotsFor(pack);
+      const befores = slots.filter((s) => s.kind === "job_before");
+      expect(befores.length, pack).toBeGreaterThan(0);
+      for (const before of befores) {
+        const after = slots.find((s) => s.id === before.pairsWith);
+        expect(after?.kind, `${pack} ${before.id}`).toBe("job_after");
+        expect(after?.pairsWith, `${pack} ${before.id}`).toBe(before.id);
+      }
+      // The ask is written for the pack, not roof-or-wall coaching copied onto a dentist or a shop.
+      if (pack !== "trades_replacement") {
+        for (const s of slots.filter((x) => x.kind === "job_before" || x.kind === "job_after")) expect(`${s.ask} ${s.coach}`, `${pack} ${s.id}`).not.toMatch(/roof|wall|siding/i);
+      }
+    }
   });
 
-  it("a signed-in buyer whose pack takes no pairs sees no pair line on the card or in the table", () => {
-    for (const pack of NO_PAIR_PACKS) {
-      for (const tier of TIERS) {
-        expect(tierLineup(tier.id, FEATURE_CONDITIONS, undefined, pack).features.map((f) => f.text).join(" "), `${pack} ${tier.id}`).not.toMatch(/before and after|gallery/i);
-      }
-      expect(pairRow(pack), pack).toBeUndefined();
-      const html = renderToStaticMarkup(createElement(TierLadder, { pack }));
-      expect(html, pack).not.toMatch(/before and after/i);
-    }
+  it("the line names no trades, so it holds for any local business", () => {
+    expect(FOUNDATION_PAIR_ITEM).not.toMatch(/\(|roofing|siding|windows|remodeling/i);
   });
 
   it("a buyer whose pack takes pairs, an unknown pack and the public page all show the line", () => {
