@@ -12,7 +12,8 @@
  *
  * Three templates landed after that base (`review_reply_drafts`,
  * `shop_order_paid`, `ops_alert:takedown_overdue`); their snapshots pin main
- * as of 2026-11-24. The coverage test below fails when a template or ops alert
+ * as of 2026-11-24. `terms_changed` (issue #194) landed later; its snapshot
+ * is new with it. The coverage test below fails when a template or ops alert
  * kind is added without a fixture here.
  */
 
@@ -31,6 +32,7 @@ import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { TIERS, type Tier } from "@/lib/providers/billing";
 import { buildLeadReceivedEmail } from "./lead-received";
 import { buildShopOrderEmail } from "./shop-order";
+import { buildTermsChangedEmail } from "./terms-changed";
 import { brandedHtmlFromText, companyFooterHtml, companyFooterText, escapeHtml, withCompanyFooterText } from "@/lib/email-chrome";
 import { silentEmailLogger } from "./log";
 import { writeOutbox } from "./outbox";
@@ -256,6 +258,15 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       }),
     ],
     [
+      "terms_changed",
+      buildTermsChangedEmail({
+        ownerAccountEmail: OWNER,
+        termsDate: "January 5, 2027",
+        effectiveOn: new Date("2027-02-04T17:00:00.000Z"),
+        termsUrl: "https://customerready.app/terms",
+      }),
+    ],
+    [
       "ops_alert:action_log_unnotified",
       opsOrThrow(
         buildOpsAlert(
@@ -356,6 +367,7 @@ const TEMPLATES: Record<Exclude<EmailMessage["template"], "ops_alert">, true> = 
   quarterly_refresh: true,
   review_reply_drafts: true,
   shop_order_paid: true,
+  terms_changed: true,
 };
 const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   action_log_unnotified: true,

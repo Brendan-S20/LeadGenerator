@@ -426,3 +426,20 @@ If you have a question, or this looks wrong, reply to this email.
 CustomerReady, a product of The North.",
 }
 `;
+
+exports[`issue #126: every transactional text part is byte-identical to base > terms_changed: subject and text unchanged 1`] = `
+{
+  "subject": "The CustomerReady terms are changing",
+  "text": "We are changing the CustomerReady terms.
+
+The new terms are dated January 5, 2027.
+They apply to you on February 4, 2027.
+
+Read them here:
+https://customerready.app/terms
+
+If you do not agree, you can cancel before then.
+
+Reply to this email if you need help.",
+}
+`;

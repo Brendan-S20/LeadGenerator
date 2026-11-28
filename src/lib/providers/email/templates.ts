@@ -27,6 +27,7 @@
  */
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ShopOrderPaidEmailData } from "./shop-order";
+import type { TermsChangedEmailData } from "./terms-changed";
 
 export interface MagicLinkData {
   readonly businessName: string;
@@ -826,6 +827,10 @@ export type EmailMessage =
   // lead_received follows (`./shop-order.ts`). Gated: every send refuses with
   // notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
   | { readonly to: string; readonly replyTo: string; readonly template: "shop_order_paid"; readonly data: ShopOrderPaidEmailData }
+  // Issue #194: the existing owner's terms-change email (Terms §12). Reply-To
+  // is the support inbox, the #83 rule (`./terms-changed.ts`). Gated: every
+  // send refuses with notice_unapproved while TERMS_CHANGED_NOTICE_APPROVED is false.
+  | { readonly to: string; readonly replyTo: string; readonly template: "terms_changed"; readonly data: TermsChangedEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -850,6 +855,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "quarterly_refresh",
   "review_reply_drafts",
   "shop_order_paid",
+  "terms_changed",
   "ops_alert",
 ]);
 
@@ -869,6 +875,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "review_reply_drafts",
   "lead_received",
   "shop_order_paid",
+  "terms_changed",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */
