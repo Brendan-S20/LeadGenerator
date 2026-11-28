@@ -274,7 +274,7 @@ describe("L10-gg5: past due, the three branches and the update-card control", ()
       );
       expect(html, String(live)).toContain(`>${UPDATE_CARD_BUTTON}</button>`);
       expect(html, String(live)).toContain(UPDATE_CARD_LINE);
-      expect(UPDATE_CARD_LINE).toBe("This opens a page run by Stripe, which handles our card payments.");
+      expect(UPDATE_CARD_LINE).toBe("This opens a page run by the company that takes card payments.");
       expectNeverHidden(html);
     }
   });

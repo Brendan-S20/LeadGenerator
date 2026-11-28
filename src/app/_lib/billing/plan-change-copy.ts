@@ -57,7 +57,7 @@ export function planChangeButtonLabel(to: Tier): string {
 }
 
 /** Beside the TEST marker on a test-mode change. */
-export const PLAN_CHANGE_TEST_LINE = "Stripe test mode. No real card is charged.";
+export const PLAN_CHANGE_TEST_LINE = "Test mode. No real card is charged.";
 
 export const PLAN_CHANGE_BACK = "Keep my current plan";
 
@@ -70,6 +70,6 @@ export const PLAN_CHANGE_UNAVAILABLE_LINE =
   "We can't change your plan right now. Your plan is unchanged. If you have an unpaid bill or a scheduled cancel, that comes first.";
 
 /** /account lines after a change, keyed by `?plan=` or `?error=`. */
-export const PLAN_CHANGE_DONE_LINE = "Your plan change went through. This page shows the new plan once Stripe confirms it, usually within a few seconds.";
+export const PLAN_CHANGE_DONE_LINE = "Your plan change went through. This page shows the new plan once the company that takes card payments confirms it, usually within a few seconds.";
 export const PLAN_CHANGE_FAILED_LINE = "We couldn't change your plan. Your plan is unchanged and nothing was charged.";
 export const PLAN_CHANGE_PAYMENT_FAILED_LINE = "The charge for the new plan didn't go through, so your plan is unchanged. Check the card on file with your bank, then try again.";

@@ -476,7 +476,7 @@ export function anchorButtonLabel(billingLive: boolean, startFormLive: boolean =
 }
 
 /** Above the fold, for a Stripe test session (Keeper's copy QA on PR #28). */
-export const TEST_MODE_BANNER = "TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.";
+export const TEST_MODE_BANNER = "TEST MODE. Next is a test checkout page run by the company that takes card payments. Use a test card. No real card is charged.";
 
 /** Above the fold, for the fake's session: no Stripe page follows, and no card is asked for. */
 export const FAKE_TEST_MODE_BANNER = "TEST MODE. No card is asked for and no real card is charged. This confirms a test plan.";
@@ -491,7 +491,7 @@ export const FAKE_TEST_MODE_BANNER = "TEST MODE. No card is asked for and no rea
  */
 
 /** 4.1 banner A, in the test banner's place, in body colors. */
-export const LIVE_CHECKOUT_BANNER = "Next, you enter your card on Stripe's checkout page. Nothing is charged until you confirm there.";
+export const LIVE_CHECKOUT_BANNER = "Next, you enter your card on a checkout page run by the company that takes card payments. Nothing is charged until you confirm there.";
 
 /** 4.1 button A. Title case, like Send My Link. */
 export const LIVE_CHECKOUT_BUTTON_LABEL = "Continue to Payment";

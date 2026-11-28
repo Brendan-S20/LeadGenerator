@@ -23,7 +23,7 @@ import {
 describe("checkoutLines, three ways", () => {
   it("Stripe test: the TEST MODE banner names Stripe's test page, and the button continues to it", () => {
     expect(checkoutLines(false, true)).toEqual({ banner: { text: TEST_MODE_BANNER, tone: "test" }, button: CHECKOUT_BUTTON_LABEL });
-    expect(TEST_MODE_BANNER).toBe("TEST MODE. Next is Stripe's test checkout page. Use a test card. No real card is charged.");
+    expect(TEST_MODE_BANNER).toBe("TEST MODE. Next is a test checkout page run by the company that takes card payments. Use a test card. No real card is charged.");
     expect(CHECKOUT_BUTTON_LABEL).toBe("Continue to Payment, Test Mode");
   });
 
@@ -42,7 +42,7 @@ describe("checkoutLines, three ways", () => {
 
   it("live: banner A in body colors and button A, verbatim; nothing test-worded", () => {
     expect(checkoutLines(true, true)).toEqual({ banner: { text: LIVE_CHECKOUT_BANNER, tone: "body" }, button: LIVE_CHECKOUT_BUTTON_LABEL });
-    expect(LIVE_CHECKOUT_BANNER).toBe("Next, you enter your card on Stripe's checkout page. Nothing is charged until you confirm there.");
+    expect(LIVE_CHECKOUT_BANNER).toBe("Next, you enter your card on a checkout page run by the company that takes card payments. Nothing is charged until you confirm there.");
     expect(LIVE_CHECKOUT_BUTTON_LABEL).toBe("Continue to Payment");
     expect(JSON.stringify(checkoutLines(true, true)).toLowerCase()).not.toContain("test");
   });
