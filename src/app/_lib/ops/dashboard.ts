@@ -16,7 +16,9 @@ import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-requests";
 import { takedownsOverdueGroup } from "./takedowns";
 import type { TakedownRequestRow } from "@/lib/providers/db";
-import { readServedSite, type ServedSite } from "@/app/_lib/sites/store";
+import { loadProspect, readServedSite, type ServedSite } from "@/app/_lib/sites/store";
+import type { BusinessFacts } from "@/lib/schemas/site";
+import { factsChangedGroup } from "./facts-changed";
 import { ownerLedgerMissing, ownerLedgerUnfinished } from "@/app/_lib/photos/promote";
 import { loadStockTakedownAttentionForOps } from "@/app/_lib/media/stock-takedown-wiring";
 import { attestationStoreFor, openCorrections, type FactCorrectionRecord } from "@/app/_lib/sites/attestations";
@@ -125,6 +127,12 @@ export interface NeedsAttentionView {
    * hand-built view still compiles without it.
    */
   readonly noPhone?: AttentionGroup;
+  /**
+   * Issue #239: tenants whose facts changed after their live version was
+   * built (an owner saved their street, say), so a rebuild is owed. Always set
+   * by `collectDashboard`; optional for hand-built views.
+   */
+  readonly factsChanged?: AttentionGroup;
   readonly unnotified: AttentionGroup;
   /**
    * Open owner change requests one business day or less from due, or past it
@@ -218,6 +226,8 @@ export interface DashboardDeps {
   readonly factsKindFor?: (slug: string) => Promise<FactsGateKind | null>;
   /** Start requests held, or null when unreadable (issue #169). Defaults to the /ops/requests read. */
   readonly intakeCount?: () => Promise<number | null>;
+  /** The facts on record, for issue #239's facts-changed check. Defaults to `loadProspect` over `roots`. */
+  readonly factsFor?: (slug: string) => Promise<BusinessFacts | null>;
 }
 
 function revenueFrom(subscriptions: readonly SubscriptionRow[]): RevenueView {
@@ -706,6 +716,12 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
 
   const noPhone = noPhoneGroup(prospects);
 
+  const factsChanged = await factsChangedGroup(
+    prospects.filter((p) => p.generation === "ready").map((p) => ({ slug: p.slug, businessName: p.businessName })),
+    servedSite,
+    deps.factsFor ?? (async (slug) => (await loadProspect(slug, { prospectsRoot: roots.prospectsRoot, sitesRoot: roots.sitesRoot }))?.facts ?? null),
+  );
+
   const changeRequestsDue = await changeRequestsDueGroup(now, deps.changeRequestsOpen ?? ((at) => listOpenChangeRequests({ now: at })));
 
   const takedownsOverdue = await takedownsOverdueGroup(now, deps.takedowns);
@@ -720,6 +736,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     stockTakedown,
     factCorrections,
     noPhone,
+    factsChanged,
     changeRequestsDue,
     takedownsOverdue,
     unnotified,
@@ -734,6 +751,7 @@ export async function collectDashboard(roots: OpsRoots = defaultOpsRoots(), deps
     stockTakedown,
     factCorrections,
     noPhone,
+    factsChanged,
     changeRequestsDue,
     takedownsOverdue,
     unnotified,

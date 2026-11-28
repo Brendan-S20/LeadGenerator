@@ -25,6 +25,7 @@ function view(partial: Partial<NeedsAttentionView>): NeedsAttentionView {
     stockTakedown: empty(),
     factCorrections: empty(),
     noPhone: empty(),
+    factsChanged: empty(),
     changeRequestsDue: empty(),
     takedownsOverdue: empty(),
     unnotified: empty(),
