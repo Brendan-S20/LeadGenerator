@@ -38,6 +38,13 @@ export const ATTR_CAMPAIGN_FIELD = "_cr_campaign";
 export const ATTR_SOURCE_FIELD = "_cr_source";
 export const INTERNAL_FIELD = "_cr_internal";
 
+/**
+ * Issue #305: the request header the middleware sets on a POST to
+ * `/start?internal=1`, so the server marks an internal test from the address
+ * itself, with JavaScript off too. Any client-sent copy is dropped first.
+ */
+export const START_INTERNAL_HEADER = "x-cr-start-internal";
+
 /** Browser storage keys. Attribution is tab-scoped (sessionStorage); the internal mark is per browser (localStorage). */
 export const ATTR_STORAGE_KEY = "cr_attr";
 export const INTERNAL_STORAGE_KEY = "cr_internal";

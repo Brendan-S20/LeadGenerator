@@ -6,6 +6,7 @@ import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host"
 import { resolveCustomDomain } from "@/lib/domains/resolve";
 import { isPublicTenant } from "@/lib/domains/published";
 import { OPS_HOME, OPS_RETURN_HEADER, safeOpsReturnPath } from "@/app/_lib/ops/return-path";
+import { START_INTERNAL_HEADER } from "@/app/_lib/analytics/funnel";
 
 /**
  * Host-based multi-tenant routing. ADR-0001.
@@ -319,13 +320,21 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
     return res;
   }
   if (isVariantPath(url.pathname)) return refuse(false);
+  const startInternal = isStartInternalPost(req, url);
   const variant = sentVariantPath(url.pathname, url.searchParams);
   if (variant !== null) url.pathname = variant;
   const ops = isOpsPath(url.pathname);
   const samplePage = isSamplePagePath(url.pathname);
   const opsReturn = ops ? opsReturnFor(req, url) : null;
   url.pathname = `/control${url.pathname}`;
-  const res = ops ? NextResponse.rewrite(url, { request: { headers: opsRequestHeaders(req, opsReturn) } }) : NextResponse.rewrite(url);
+  let requestHeaders = ops ? opsRequestHeaders(req, opsReturn) : null;
+  // Issue #305: only this middleware sets the internal-test header; a client's own copy never passes.
+  if (startInternal || req.headers.has(START_INTERNAL_HEADER)) {
+    requestHeaders ??= new Headers(req.headers);
+    requestHeaders.delete(START_INTERNAL_HEADER);
+    if (startInternal) requestHeaders.set(START_INTERNAL_HEADER, "1");
+  }
+  const res = requestHeaders ? NextResponse.rewrite(url, { request: { headers: requestHeaders } }) : NextResponse.rewrite(url);
   // The deployment address is a viewing convenience, never the canonical
   // home. Once a product domain exists this address would duplicate it in
   // search, and nothing served on a vercel.app host is ever meant to be
@@ -344,6 +353,15 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
   }
   if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
+}
+
+/**
+ * Issue #305: a POST to `/start?internal=1` is an internal test. With
+ * JavaScript off the form posts to the page's own address, query included, and
+ * `START_MARKS_SCRIPT` never runs, so the mark is read here from the address.
+ */
+export function isStartInternalPost(req: NextRequest, url: URL): boolean {
+  return req.method === "POST" && url.pathname === "/start" && url.searchParams.get("internal") === "1";
 }
 
 /**
