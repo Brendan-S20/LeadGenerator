@@ -164,6 +164,14 @@ export function drawableOwnerPhoto(photos: OwnerPhotoMap | undefined, kind: Slot
   return photo;
 }
 
+/** Both halves of the one owner pair when both are drawable and clear the pair floor, else undefined. Reads only. */
+export function drawableOwnerPair(photos: OwnerPhotoMap | undefined): { before: OwnerPhotoRender; after: OwnerPhotoRender } | undefined {
+  const before = drawableOwnerPhoto(photos, "job_before");
+  const after = drawableOwnerPhoto(photos, "job_after");
+  if (!before || !after || pairFloorProblem(before, after)) return undefined;
+  return { before, after };
+}
+
 /**
  * Per page, which photos render where. Built once per page, consumed by the
  * renderer's slot functions in document order, so "once per page" is a fact
@@ -198,9 +206,9 @@ export class OwnerPhotoPage {
   /** Both halves, or nothing: a half refused, or under the pair floor, refuses the pair. */
   pair(): { before: OwnerPhotoRender; after: OwnerPhotoRender } | undefined {
     if (this.used.has("job_before") || this.used.has("job_after")) return undefined;
-    const before = drawableOwnerPhoto(this.photos, "job_before");
-    const after = drawableOwnerPhoto(this.photos, "job_after");
-    if (!before || !after || pairFloorProblem(before, after)) return undefined;
+    const drawable = drawableOwnerPair(this.photos);
+    if (!drawable) return undefined;
+    const { before, after } = drawable;
     this.used.add("job_before");
     this.used.add("job_after");
     this.drew = true;
