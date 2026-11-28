@@ -6656,6 +6656,7 @@ line, and a test record never renders a live line.
 - **Checkout banner: A,** in body colors. "Next, you enter your card on Stripe's checkout page. Nothing is
   charged until you confirm there." It retires "starts your site" on the live path, which answers gg4's
   last sentence. Embedded checkout, a trial or a deferred first charge brings it back here.
+- Amended 2026-11-28, issue #300: the live checkout banner no longer names the card processor. Approved: "Next, you enter your card on a checkout page run by the company that takes card payments. Nothing is charged until you confirm there."
 - **Checkout button: A, Continue to Payment.** No live card-fields line, accepted.
 - **Back without paying.** "You left the payment page. Nothing was charged." Only when the provider read
   on the cancel return says the session is `open` or `expired`; never on `complete`, a failed read, or a
@@ -6672,6 +6673,7 @@ line, and a test record never renders a live line.
 - **Button, Update your card, and under it** "This opens a page run by Stripe, which handles our card
   payments." Past due only. On return from the portal no "card updated" message renders; the state line
   moves on the webhook alone.
+- Amended 2026-11-28, issue #300: the line under Update your card no longer names the card processor. Approved: "This opens a page run by the company that takes card payments."
 - **Portal failure: A.** "We couldn't open the card update page. Nothing was changed. Try again later." On
   any refusal or error from the portal session call, the live gate included. B is not approved: we do
   not read the card on file, so "Your card on file is the same" is a claim we cannot check.
