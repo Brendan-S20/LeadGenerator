@@ -13,7 +13,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 - We never share your mobile number or your agreement to get texts for anyone's marketing.
 - Our pages load no ads. They use Vercel Web Analytics to count visits. It sets no cookies and gives us nothing that identifies you.
 - The business sites we build load no analytics and no tracking scripts.
-- Your card number goes to Stripe. We never see it.
+- Your card number goes to the company that takes card payments. We never see it.
 - Ask us to delete your information and we will, except for records we need to keep for legal, security, billing, consent, suppression or operational reasons.
 
 ## What we collect, and why
@@ -61,7 +61,7 @@ If you look your business up by name in our confirm step, we send the name you t
 
 ### When you pay
 
-Stripe handles your card. You enter it on Stripe's page, and we never see or store the card number. We keep your plan, the dates it started, renews or ended, the amounts you paid, and the IDs Stripe gives your account and your payments. If you update your card, you do that on a Stripe page too.
+The company that takes card payments handles your card. You enter it on that company's page, and we never see or store the card number. We keep your plan, the dates it started, renews or ended, the amounts you paid, and the IDs that company gives your account and your payments. If you update your card, you do that on that company's page too.
 
 When you pay, we keep a record that you agreed to our Terms: the checkout it was part of, the time, and the date of the Terms you were shown.
 
@@ -137,7 +137,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Supabase | Stores our database and your photos |
 | Vercel | Hosts our website and your site |
 | Vercel Web Analytics | Counts page views and referring sites on our own pages, in aggregate and with no cookies. Never on your site |
-| Stripe | Takes card payments |
+| Card payment company | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
 | Google | Finds your business listing when you look it up |
 <!-- if resend_live -->

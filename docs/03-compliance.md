@@ -7832,6 +7832,7 @@ imported and not pinned again.
 **12.6, how it works.**
 - Growth's steps 1 and 2 are version L copy and are not ruled here. Until version L, the page runs 8.5 step 1, approved. The next step is 8.5 step 2 verbatim.
 - K3-W1, live. Approved: "You pay, if you want it." Approved: "Pick a plan. You enter your card on Stripe's checkout page. Nothing is charged until you confirm there." Renders only when the lifecycle's live gate would create a live checkout session, never keyed on `NODE_ENV` or the host.
+  - Amended 2026-11-28, issue #300: the body no longer names the card processor. Same card step; nothing else changes. Approved: "Pick a plan. You enter your card on a checkout page run by the company that takes card payments. Nothing is charged until you confirm there."
 - K3-W2, test mode. Approved: "You pick a plan." Approved: "Billing is in test mode today. No card is charged."
 - K3-W3, changed. Approved: "After you pay." Approved: "Today, your site stays at the private link." "For now" implied a change the step does not name; "Today" is the ladder line's word, and the Coming line beside it names the change. Then `FOUNDATION_PHOTO_SENTENCE`, imported, in place of growth's retyped photo sentence, under L10-gg2. Then: Approved: "You can cancel from your account any time, with no fee and no notice period." It rests on L10-gg6. The timing sentence waits on Brendan.
 - Dropping 8.5 step 3 is accepted.

@@ -191,7 +191,7 @@ export const GET_PHOTO_LINK = "A link to add photos from your phone.";
 /** K3-W1, live. Renders only when a live checkout session would be created. */
 export const STEP_PAY_LIVE = {
   title: "You pay, if you want it.",
-  body: "Pick a plan. You enter your card on Stripe's checkout page. Nothing is charged until you confirm there.",
+  body: "Pick a plan. You enter your card on a checkout page run by the company that takes card payments. Nothing is charged until you confirm there.",
 } as const;
 /** K3-W2, test mode. */
 export const STEP_PAY_TEST = {
