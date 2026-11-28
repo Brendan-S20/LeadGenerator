@@ -54,7 +54,7 @@ Texts and calls through your site's number follow section 14.
 | Growth | $299 a month |
 | Command | $549 a month |
 
-There is no setup fee. You pay by card, on a page run by Stripe. We charge your card once a month.
+There is no setup fee. You pay by card, on a page run by the company that takes card payments. We charge your card once a month.
 
 Prices do not include taxes unless checkout says they are included.
 
@@ -108,7 +108,7 @@ If you change to a lower plan, we do not refund any part of a month you already 
 
 ## 9. If a payment fails
 
-If a charge fails, Stripe tries again for about 2 weeks. Your site stays up while it does. Update your card from your account page to stop the retries. If the last try fails, your plan ends and your site comes down.
+If a charge fails, the company that takes card payments tries again for about 2 weeks. Your site stays up while it does. Update your card from your account page to stop the retries. If the last try fails, your plan ends and your site comes down.
 
 ## 10. Things you agree not to do
 
