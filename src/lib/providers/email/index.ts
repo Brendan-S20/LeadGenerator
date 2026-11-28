@@ -117,6 +117,20 @@ export {
   type ShopOrderMessage,
 } from "./shop-order";
 
+export {
+  TERMS_CHANGED_LINES,
+  TERMS_CHANGED_NOTICE_APPROVED,
+  buildTermsChangedEmail,
+  formatEffectiveOn,
+  isTermsLinkOnly,
+  termsChangedCopy,
+  termsChangedFactsProblem,
+  termsChangedProblemOf,
+  type TermsChangedFacts,
+  type TermsChangedInput,
+  type TermsChangedMessage,
+} from "./terms-changed";
+
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";
 
 export {

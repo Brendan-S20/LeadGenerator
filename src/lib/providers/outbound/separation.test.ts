@@ -182,7 +182,16 @@ describe("INV-8: no template crosses", () => {
       "subscription_canceled",
       "subscription_canceled_by_operator",
       "subscription_paused_by_operator",
+      // Issue #194: the existing owner's terms-change email (Terms §12). Pending approval:
+      // every send refuses with notice_unapproved while TERMS_CHANGED_NOTICE_APPROVED is false.
+      "terms_changed",
     ]);
+  });
+
+  it("terms_changed both ways: not an outbound name, and never a literal in providers/outbound", () => {
+    expect(outbound).not.toContain("terms_changed");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("terms_changed"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
   });
 
   it("preview_link both ways: not an outbound name, and never a literal in providers/outbound (the cold preview is preview_invite)", () => {
