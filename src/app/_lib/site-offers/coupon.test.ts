@@ -5,7 +5,7 @@ import { BusinessFacts } from "@/lib/schemas/site";
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { activeOfferFor, serveWithOfferBanner, withOfferBanner, type OfferServeDeps } from "./banner";
-import { COUPON_TAG, hasOfferSlot, offerCouponHtml, SAMPLE_COUPON_TAG, withOfferCoupon } from "./coupon";
+import { COUPON_TAG, hasOfferSlot, offerCouponHtml, offerDayLabel, SAMPLE_COUPON_TAG, withOfferCoupon } from "./coupon";
 import { dayIn, saveOwnerOffer } from "./store";
 
 /**
@@ -71,6 +71,18 @@ describe("the coupon markup", () => {
     expect(html).toContain('<p class="coupon-terms">A &amp; B</p>');
     expect(html).toContain('<p class="coupon-end">Ends Nov 30.</p>');
     expect(html).not.toMatch(/<a\b|<form\b|<script/);
+  });
+
+  it("prints the year only when the last day falls in a later calendar year than the render clock", () => {
+    expect(offerDayLabel("2026-11-30", TODAY)).toBe("Nov 30");
+    expect(offerDayLabel("2026-12-31", TODAY)).toBe("Dec 31");
+    expect(offerDayLabel("2027-01-31", TODAY)).toBe("Jan 31, 2027");
+    expect(offerDayLabel("2027-01-31", new Date("2027-01-10T18:00:00.000Z"))).toBe("Jan 31");
+    expect(offerDayLabel("2027-01-31")).toBe("Jan 31");
+    expect(offerCouponHtml({ ...OFFER, endsOn: "2027-01-31" }, { now: TODAY })).toContain('<p class="coupon-end">Ends Jan 31, 2027.</p>');
+    expect(offerCouponHtml(OFFER, { now: TODAY })).toContain('<p class="coupon-end">Ends Nov 30.</p>');
+    expect(withOfferBanner(PLAIN_PAGE, { ...OFFER, endsOn: "2027-01-31" }, TODAY)).toContain('<span class="offerbar-end">Ends Jan 31, 2027.</span>');
+    expect(withOfferBanner(SLOT_PAGE, { ...OFFER, endsOn: "2027-01-31" }, TODAY)).toContain('<p class="coupon-end">Ends Jan 31, 2027.</p>');
   });
 
   it("draws no amount line and no terms line when the row has neither, and the sample tag on a sample", () => {

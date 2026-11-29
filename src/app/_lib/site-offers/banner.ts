@@ -40,11 +40,11 @@ export const OFFER_BANNER_CSS =
   ".offerbar .offerbar-terms{flex-basis:100%;font-size:13px}" +
   "@media (min-width:760px){.offerbar .wrap{justify-content:center;text-align:center}.offerbar .offerbar-terms{flex-basis:auto}}";
 
-export function offerBannerHtml(offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">): string {
+export function offerBannerHtml(offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">, now?: Date): string {
   const terms = offer.terms ? `<span class="offerbar-terms">${esc(offer.terms)}</span>` : "";
   /* Issue #196: the amount, when the owner typed one, leads the line. */
   const text = offer.price ? `${offer.price}: ${offer.offerText}` : offer.offerText;
-  return `<aside class="offerbar" aria-label="Current offer"><div class="wrap"><strong>${esc(text)}</strong><span class="offerbar-end">Ends ${offerDayLabel(offer.endsOn)}.</span>${terms}</div></aside>`;
+  return `<aside class="offerbar" aria-label="Current offer"><div class="wrap"><strong>${esc(text)}</strong><span class="offerbar-end">Ends ${offerDayLabel(offer.endsOn, now)}.</span>${terms}</div></aside>`;
 }
 
 /**
@@ -56,8 +56,8 @@ export function offerBannerHtml(offer: Pick<SiteOfferRow, "offerText" | "terms" 
  * with the offer hero), the same offer is drawn as the hero coupon in that
  * slot instead, so one offer shows in one place.
  */
-export function withOfferBanner(html: string, offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">): string {
-  if (hasOfferSlot(html)) return withOfferCoupon(html, { offerText: offer.offerText, price: offer.price ?? null, terms: offer.terms, endsOn: offer.endsOn });
+export function withOfferBanner(html: string, offer: Pick<SiteOfferRow, "offerText" | "terms" | "endsOn" | "price">, now?: Date): string {
+  if (hasOfferSlot(html)) return withOfferCoupon(html, { offerText: offer.offerText, price: offer.price ?? null, terms: offer.terms, endsOn: offer.endsOn }, { now });
   const body = html.indexOf("<body");
   const header = body < 0 ? -1 : html.indexOf("<header>", body);
   const headEnd = html.indexOf("</head>");
@@ -66,7 +66,7 @@ export function withOfferBanner(html: string, offer: Pick<SiteOfferRow, "offerTe
     html.slice(0, headEnd) +
     `<style>${OFFER_BANNER_CSS}</style>\n` +
     html.slice(headEnd, header) +
-    `${offerBannerHtml(offer)}\n` +
+    `${offerBannerHtml(offer, now)}\n` +
     html.slice(header)
   );
 }
@@ -108,5 +108,5 @@ export async function activeOfferFor(slug: string, now: Date = new Date(), deps:
 /** The page with this tenant's live offer banner, or the page unchanged. */
 export async function serveWithOfferBanner(html: string, slug: string, now: Date = new Date(), deps: OfferServeDeps = defaultOfferServeDeps): Promise<string> {
   const offer = await activeOfferFor(slug, now, deps);
-  return offer ? withOfferBanner(html, offer) : html;
+  return offer ? withOfferBanner(html, offer, now) : html;
 }
