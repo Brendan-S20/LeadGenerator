@@ -126,3 +126,25 @@ describe("the Halvernook demo's heat pump price", () => {
     expect([installed?.low, installed?.high]).toEqual([4200, 6500]);
   });
 });
+
+describe("the Cobbanridge gutters page price", () => {
+  const slug = "cobbanridge-roofing";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("keeps $9 to $15 per foot on gutters put up and sealed, not on taking the old ones down", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const page = built.pages["/gutters"]!;
+    expect(page).toContain("$9 to $15 per foot.");
+    expect(page).toContain("Gutters and downspouts, put up and sealed.");
+    expect(page).toContain("No price is listed for taking old gutters down.");
+    expect(page).not.toContain("Old gutters taken down.");
+    expect(page).not.toContain("and take the old ones down. It runs $9 to $15 per foot.");
+    expect(page).not.toContain("$9 to $15 per foot, and old gutters taken down.");
+    const gutters = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Seamless gutters");
+    expect([gutters?.low, gutters?.high, gutters?.unit, gutters?.includes]).toEqual([9, 15, "per foot", "Gutters and downspouts, put up and sealed"]);
+    // The home card is a separate surface and stays as it is.
+    expect(built.pages["/"]!).toContain("old ones taken down");
+  });
+});
