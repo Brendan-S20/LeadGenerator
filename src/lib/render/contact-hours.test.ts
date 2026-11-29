@@ -32,8 +32,8 @@ function hoursColumn(html: string): string {
 
 describe("sample contact pages: phone window beside the shop hours (#314)", () => {
   it.each([
-    ["tessaloma-plumbing", "We answer the phone from 6 a.m. to 10 p.m., seven days a week.", "7 am to 6 pm"],
-    ["halvernook-heating-cooling", "We answer the phone from 7 a.m. to 9 p.m., seven days a week.", "7 am to 5 pm"],
+    ["tessaloma-plumbing", "We answer the phone from 6\u00a0a.m. to 10\u00a0p.m., seven days a week.", "7 am to 6 pm"],
+    ["halvernook-heating-cooling", "We answer the phone from 7\u00a0a.m. to 9\u00a0p.m., seven days a week.", "7 am to 5 pm"],
   ])("%s keeps the phone window with the hours and names the table shop hours", (slug, window, shopClock) => {
     expect(contactHtml(slug)).toContain('<p class="eyebrow">Phone and hours</p>');
     for (const themeId of THEME_IDS) {

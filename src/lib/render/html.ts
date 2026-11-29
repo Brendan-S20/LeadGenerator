@@ -137,11 +137,13 @@ function esc(s: string): string {
 }
 
 /**
- * A clock such as "6 a.m." is two words, so a large headline can break after
- * the number. "answer from 6" / "a.m. to 10 p.m." reads as a broken time.
- * The space inside each clock stays non-breaking. The space around "to"
- * stays ordinary, so a narrow column can still break the range in half.
- * Display only: the stored heading is not rewritten.
+ * A clock such as "6 a.m." or "5:30 p.m." can break after the number.
+ * The space inside each clock stays non-breaking, in a headline and in body
+ * copy. The space around "to" stays ordinary, so a narrow column can still
+ * break a range in half. "5:30 p.m." holds at the minute, because the minute
+ * is the number beside a.m. or p.m. Display only: the stored words are not
+ * rewritten. The promise-row value stays a normal space; that row is kept
+ * on one line by its own rule. Shop-hour tables stay "7 am".
  */
 export function holdClock(text: string): string {
   return text.replace(/(\d{1,2}) (a\.m\.|p\.m\.)/g, "$1\u00a0$2");
@@ -793,7 +795,7 @@ function grain(ctx: Ctx): string {
 
 function hero(ctx: Ctx, section: Section): string {
   const { t, facts, proof } = ctx;
-  const lead = section.body ? `<p class="lead">${esc(section.body)}</p>` : "";
+  const lead = section.body ? `<p class="lead">${esc(holdClock(section.body))}</p>` : "";
   const fallback: Action | undefined = facts.phone
     ? { label: `Call ${facts.phone}`, href: telHref(facts.phone), kind: "call" }
     : undefined;
@@ -963,7 +965,7 @@ function itemList(ctx: Ctx, section: Section): string {
     .map((item, i) => {
       const n = String(i + 1).padStart(2, "0");
       const meta = item.meta ? `<span class="meta">${esc(item.meta)}</span>` : "";
-      const text = item.text ? `<p>${esc(item.text)}</p>` : "";
+      const text = item.text ? `<p>${esc(holdClock(item.text))}</p>` : "";
       /* The icon is picked by the lookup table from the service's own title,
          never by the model, and it is decoration beside that title. */
       const ico = icons ? iconSvg(iconFor(ctx.industry.id, item.title), "ico svc-ico") : "";
@@ -1000,7 +1002,7 @@ function routeDiagram(ctx: Ctx): string {
 
 function bulletList(section: Section): string {
   if (section.bullets.length === 0) return "";
-  return `<ul class="plain">${section.bullets.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>`;
+  return `<ul class="plain">${section.bullets.map((b) => `<li>${esc(holdClock(b))}</li>`).join("")}</ul>`;
 }
 
 /**
@@ -1188,7 +1190,7 @@ function pricingBlock(section: Section): string {
   const rows = section.prices
     .map(
       (p) => `<tr>
-      <th scope="row"><span class="p-label">${esc(p.label)}</span>${p.includes ? `<span class="p-includes">${esc(p.includes)}</span>` : ""}</th>
+      <th scope="row"><span class="p-label">${esc(p.label)}</span>${p.includes ? `<span class="p-includes">${esc(holdClock(p.includes))}</span>` : ""}</th>
       <td class="p-range">${money(p.low)} to ${money(p.high)}${p.unit ? ` <span>${esc(p.unit)}</span>` : ""}</td>
     </tr>`,
     )
@@ -1196,7 +1198,7 @@ function pricingBlock(section: Section): string {
   const drivers =
     section.priceDrivers.length > 0
       ? `<div class="drivers"><h3>What moves the number</h3><ul class="plain">${section.priceDrivers
-          .map((d) => `<li>${esc(d)}</li>`)
+          .map((d) => `<li>${esc(holdClock(d))}</li>`)
           .join("")}</ul></div>`
       : "";
   return `<div class="pricing"><table class="prices"><tbody>${rows}</tbody></table>${drivers}</div>`;
@@ -1232,7 +1234,7 @@ function peopleBlock(section: Section): string {
 function takeawaysBlock(section: Section): string {
   if (section.takeaways.length === 0) return "";
   return `<aside class="takeaways" aria-label="Key points">
-    <ul>${section.takeaways.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>
+    <ul>${section.takeaways.map((t) => `<li>${esc(holdClock(t))}</li>`).join("")}</ul>
   </aside>`;
 }
 
@@ -1250,7 +1252,7 @@ function takeawaysBlock(section: Section): string {
 function methodologyBadge(facts: BusinessFacts): string {
   const m = facts.methodology;
   if (!m) return "";
-  return `<p class="methodname"><strong>${esc(m.name)}</strong>${m.promise ? `<span>${esc(m.promise)}</span>` : ""}</p>`;
+  return `<p class="methodname"><strong>${esc(m.name)}</strong>${m.promise ? `<span>${esc(holdClock(m.promise))}</span>` : ""}</p>`;
 }
 
 /**
@@ -1286,7 +1288,7 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
     ? `<p class="big-phone"><a href="${telHref(facts.phone)}">${esc(facts.phone)}</a></p>`
     : "";
   const promise = facts.responsePromise?.trim();
-  const answer = promise ? `<p class="answer-window">${esc(promise)}</p>` : "";
+  const answer = promise ? `<p class="answer-window">${esc(holdClock(promise))}</p>` : "";
   const hours = facts.hours
     ? `<table class="hours">${promise ? "<caption>Shop hours</caption>" : ""}<tbody>${hoursInWeekOrder(facts.hours)
         .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d.toLowerCase()] ?? d)}</th><td>${esc(formatHours(v))}</td></tr>`)
@@ -1462,7 +1464,7 @@ function band(
      that draws no before and after pair does not talk about photos. The
      preview keeps the plan's words, under the frame that asks for them. */
   const head = section.kind === "gallery" && !ctx.preview && !inner.includes('class="job filled"') ? photoNeutralHead(section, inner !== "") : section;
-  const body = head.body ? `<p class="band-lead">${esc(head.body)}</p>` : "";
+  const body = head.body ? `<p class="band-lead">${esc(holdClock(head.body))}</p>` : "";
   const takeaways = takeawaysBlock(head);
 
   /* Issue #196: a direction's work or town photo beside the list, and its
@@ -2982,7 +2984,7 @@ ${
 ${
   /* Issue #196: the direction's alert ribbon is the record's own response
      promise, verbatim, above the header. No promise on record, no ribbon. */
-  direction?.alert && facts.responsePromise ? `<div class="alert"><div class="wrap"><p>${esc(facts.responsePromise)}</p></div></div>` : ""
+  direction?.alert && facts.responsePromise ? `<div class="alert"><div class="wrap"><p>${esc(holdClock(facts.responsePromise))}</p></div></div>` : ""
 }
 <header>
   <div class="wrap hbar">
