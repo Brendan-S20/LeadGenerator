@@ -48,6 +48,7 @@ import type {
   DuplicateCheckoutAlertData,
   ProductionErrorAlertData,
   TakedownOverdueAlertData,
+  GbpRemovalPendingAlertData,
   EmailMessage,
   IntakePurgeAlertData,
   IntakeReceivedAlertData,
@@ -288,6 +289,7 @@ function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string 
   if (data.kind === "other_request_received") return renderOtherRequestReceivedAlert(data);
   if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
   if (data.kind === "takedown_overdue") return renderTakedownOverdueAlert(data);
+  if (data.kind === "gbp_removal_pending") return renderGbpRemovalPendingAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
 }
 
@@ -305,6 +307,25 @@ function renderTakedownOverdueAlert(data: TakedownOverdueAlertData): { subject: 
     ...data.rows.map((r) => `${r.slug} | ${r.receivedAt.toISOString()} | ${r.dueAt.toISOString()}`),
     "",
     "The ops overview's needs-attention lists every request still past its deadline; the full queue is at /ops/takedowns.",
+  ];
+  return { subject, text: lines.join("\n") };
+}
+
+/** Issue #64. Identifiers and times only: per row the tenant slug, when the removal was asked for and INV-5's due date. */
+function renderGbpRemovalPendingAlert(data: GbpRemovalPendingAlertData): { subject: string; text: string } {
+  const removals = data.count === 1 ? "1 Business Profile removal" : `${data.count} Business Profile removals`;
+  const days = `${data.thresholdBusinessDays} business days`;
+  const subject = `CustomerReady ops alert: ${removals} not confirmed after ${days}`;
+  const listed = data.rows.length < data.count ? `The ${data.rows.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
+  const lines = [
+    `${removals} of CustomerReady's manager account from an owner's profile ${data.count === 1 ? "has" : "have"} not been confirmed by Google ${days} after the owner asked. Our side was revoked when the owner asked; the daily job retries the removal at Google. INV-5 gives seven business days from the request, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. ${listed}`,
+    "",
+    `Checked at ${data.checkedAt.toISOString()}.`,
+    "",
+    "tenant | requested (UTC) | due (UTC date)",
+    ...data.rows.map((r) => `${r.slug} | ${r.requestedAt.toISOString()} | ${r.dueBy.toISOString().slice(0, 10)}`),
+    "",
+    "The full list, with each removal's last failure, is at /ops/gbp.",
   ];
   return { subject, text: lines.join("\n") };
 }

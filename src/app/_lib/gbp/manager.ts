@@ -171,8 +171,9 @@ export async function verifyManagerAccess(ref: GbpLocationRef, adapters: Manager
 }
 
 /**
- * One pass over the invitations Google lists for our manager account. Run by
- * the job runner (not wired: the cron route lands when the flag can flip).
+ * One pass over the invitations Google lists for our manager account. Run
+ * daily by `/api/cron/gbp-manager` (compliance finding 3 on PR #199), which
+ * gets `disabled` back while the flag is off.
  * Polling, not a webhook: the Account Management API has no push for
  * invitations.
  *
@@ -389,7 +390,7 @@ async function removeAtGoogle(invite: ManagerInvite, locationId: string, adapter
   return true;
 }
 
-/** Retries every removal Google has not confirmed. Not behind the flag (INV-5). For the job runner and /ops. */
+/** Retries every removal Google has not confirmed. Not behind the flag (INV-5). Run daily by `/api/cron/gbp-manager`, which alerts ops at 5 business days. */
 export async function retryManagerRemovals(deps: DisconnectDeps): Promise<{ removed: number; failed: number }> {
   const now = () => deps.now?.() ?? new Date();
   const adapters = lazyAdapters(deps.adapters);

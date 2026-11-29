@@ -14,7 +14,9 @@
  * applied (0062 holds the store's transactions; a disconnect before it is
  * applied falls back to two writes), the compliance officer rules on the
  * consent wording and the change notice, the removal retry and the poller
- * have a scheduled route (compliance finding 3 on PR #199), and the /account
+ * have a scheduled route (compliance finding 3 on PR #199: `/api/cron/gbp-manager`,
+ * daily, with its 5-business-day ops alert; the compliance officer rules on
+ * that alert kind, `gbp_removal_pending`), and the /account
  * manager steps and the /ops view are screenshot-proven and approved.
  *
  * `as boolean` keeps both branches type-checked while the value is false.

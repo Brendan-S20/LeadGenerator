@@ -46,6 +46,7 @@ import {
   buildOwnerLedgerAlert,
   buildProductionErrorAlert,
   buildTakedownOverdueAlert,
+  buildGbpRemovalPendingAlert,
   OPS_ALERT_TO_ENV,
   type EmailMessage,
   type OpsAlertPayload,
@@ -336,6 +337,21 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
         ),
       ),
     ],
+    [
+      "ops_alert:gbp_removal_pending",
+      opsOrThrow(
+        buildGbpRemovalPendingAlert(
+          {
+            kind: "gbp_removal_pending",
+            checkedAt: NOW,
+            thresholdBusinessDays: 5,
+            count: 1,
+            rows: [{ slug: "alpha-roofing", requestedAt: new Date("2026-10-30T14:00:00.000Z"), dueBy: new Date("2026-11-10T00:00:00.000Z") }],
+          },
+          OPS_ENV,
+        ),
+      ),
+    ],
   ];
 }
 
@@ -367,6 +383,7 @@ const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   intake_purge_unfinished: true,
   production_error: true,
   takedown_overdue: true,
+  gbp_removal_pending: true,
 };
 
 describe("issue #126: every template closes on the approved footer, in both parts", () => {

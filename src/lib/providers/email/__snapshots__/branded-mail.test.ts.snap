@@ -67,6 +67,20 @@ Brendan acts on this in the Stripe dashboard: refund the second payment in full 
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:gbp_removal_pending: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 1 Business Profile removal not confirmed after 5 business days",
+  "text": "1 Business Profile removal of CustomerReady's manager account from an owner's profile has not been confirmed by Google 5 business days after the owner asked. Our side was revoked when the owner asked; the daily job retries the removal at Google. INV-5 gives seven business days from the request, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. It is listed below.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+tenant | requested (UTC) | due (UTC date)
+alpha-roofing | 2026-10-30T14:00:00.000Z | 2026-11-10
+
+The full list, with each removal's last failure, is at /ops/gbp.",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:intake_purge_unfinished: subject and text unchanged 1`] = `
 {
   "subject": "CustomerReady ops alert: the request purge did not run",
