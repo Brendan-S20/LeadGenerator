@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BusinessFacts, SitePage, SitePlan, type Section } from "@/lib/schemas/site";
 import { THEME_IDS } from "@/lib/design/themes";
 import { resolvePresentation } from "@/lib/design/variation";
+import { ownerMediaPath, type OwnerPhotoMap } from "@/lib/photos/owner";
 import { renderSite, toneFor } from "./html";
 
 /**
@@ -275,5 +276,53 @@ describe("grain and reveals, with no script and no load (docs/05 5.5)", () => {
   it("carries no script but structured data", () => {
     const scripts = html.match(/<script[^>]*>/g) ?? [];
     expect(scripts.every((s) => s === '<script type="application/ld+json">')).toBe(true);
+  });
+});
+
+/* The promise direction's badge repeats the type plate's trade word and town.
+   Rotated over the plate it covered both on a contact page at 1280 ("umbing",
+   "OMA, AZ"), so it is drawn on a photograph only, never on a plate. */
+describe("promise hero badge", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const heroPhoto: OwnerPhotoMap = {
+    hero: {
+      mediaId: id,
+      slot: "hero",
+      variants: {
+        avif: { 640: ownerMediaPath(id, 640, "avif"), 1280: ownerMediaPath(id, 1280, "avif") },
+        webp: { 640: ownerMediaPath(id, 640, "webp"), 1280: ownerMediaPath(id, 1280, "webp") },
+      },
+      width: 2400,
+      height: 1600,
+      alt: "Vandenberg Roofing hero",
+    },
+  };
+  const render = (sections: SectionInput[], path: string, ownerPhotos?: OwnerPhotoMap) => {
+    const plan = SitePlan.parse({
+      tone: "plainspoken",
+      theme: "marquee",
+      pack: "trades_replacement",
+      pages: [{ path, title: "Page", navLabel: "Page", purpose: "Page", sections: sections.map((s) => s.kind) }],
+    });
+    const page = SitePage.parse({ path, title: "Roofing in Grosse Pointe Woods", metaDescription: "Roof replacement and repair in Grosse Pointe Woods, Michigan, from a family run crew.", sections });
+    return renderSite({ facts, plan, pages: [page], activePath: path, siteUrl: "https://vandenberg-roofing.customerready.app", previewBanner: false, ...(ownerPhotos ? { ownerPhotos } : {}) });
+  };
+  const hero = (html: string) => html.match(/<section class="hero promise[\s\S]*?<\/section>/)![0];
+
+  it("draws no badge on a type plate hero, with or without a photo slot", () => {
+    for (const [sections, path] of [
+      [[{ kind: "hero", heading: "Call us" }, { kind: "contact", heading: "Where we are" }], "/contact"],
+      [[{ kind: "hero", heading: "Roofing on the east side", imageSlot: "hero-house" }], "/"],
+    ] as [SectionInput[], string][]) {
+      const h = hero(render(sections, path));
+      expect(h).toContain('class="visual tplate"');
+      expect(h).not.toContain('class="stamp"');
+    }
+  });
+
+  it("keeps the badge on a photo hero", () => {
+    const h = hero(render([{ kind: "hero", heading: "Roofing on the east side", imageSlot: "hero-house" }], "/", heroPhoto));
+    expect(h).toContain('class="visual photo"');
+    expect(h).toContain('class="stamp"');
   });
 });

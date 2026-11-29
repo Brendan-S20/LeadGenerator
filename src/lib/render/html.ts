@@ -820,7 +820,12 @@ function hero(ctx: Ctx, section: Section): string {
   if (t.layout.hero === "promise" || t.layout.hero === "bleed" || t.layout.hero === "offer") {
     const d = ctx.direction;
     let stamp = "";
-    if (d?.stamp) {
+    /* The badge sits on a photograph only. On the type plate it repeats the
+       plate's own trade word and town and, rotated over the plate's corner,
+       covers them: "umbing" and "OMA, AZ" on a contact page at 1280. The
+       plate already says both, so a plate hero draws no badge. */
+    const onPhoto = vis.startsWith('<div class="visual photo"');
+    if (d?.stamp && onPhoto) {
       const mark = tradeMark(ctx.industry.id, facts.services);
       const word = mark.word ?? facts.displayName;
       const town = facts.city ?? "";
