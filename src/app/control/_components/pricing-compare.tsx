@@ -107,9 +107,12 @@ function Cell({ cell }: { cell: CompareCell }) {
 
 // PR #161 spacing pass: cards to table and table to questions share --np-band-s, and each
 // sub-heading sits --np-gap above its block, so the band keeps one rhythm at 390 and 1280.
-// The thead sticks at 65px, not 0. The site header is sticky at top 0, 65px tall
-// (.np-header-row min-height 64px plus its 1px border, z-index 5). top:0 hides
-// Foundation, Growth, Command and the prices behind that header.
+// The site header is sticky and 65px tall (product-surface: a 64px row plus a 1px border).
+// .pc-scroll scrolls horizontally, and that box is what a sticky thead measures from, so
+// top:65px inside it covers the first rows and the plan names still scroll away. Where the
+// table fits, the box stops scrolling (visible, then clip so the 20px corners stay) and the
+// thead sticks at 65px. From 641px to 699px the table is wider than the column, so the
+// thead stays at the top of the box.
 const CSS = `
 .pc{margin-top:var(--np-band-s)}
 .pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
@@ -117,7 +120,7 @@ const CSS = `
 .pc-table{width:100%;min-width:640px;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.4;color:var(--np-ink)}
 .pc-table th,.pc-table td{padding:12px 16px;border-bottom:1px solid var(--np-line);text-align:center;vertical-align:middle}
 .pc-table .pc-first{text-align:left;font-weight:500;width:40%;position:sticky;left:0;background:var(--np-surface);z-index:1}
-.pc-table thead th{position:sticky;top:65px;background:var(--np-surface);z-index:2;padding:18px 16px;border-bottom:1px solid var(--np-line)}
+.pc-table thead th{position:sticky;top:0;background:var(--np-surface);z-index:2;padding:18px 16px;border-bottom:1px solid var(--np-line)}
 .pc-table thead .pc-first{z-index:3}
 .pc-plan-name{display:block;font-size:16px;font-weight:800}
 .pc-plan-price{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--np-ink-muted)}
@@ -142,12 +145,17 @@ const CSS = `
 .pc-faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat}
 .pc-faq-q{font-size:17px;font-weight:700;line-height:1.35;color:var(--np-ink)}
 .pc-faq-a{margin:0;padding:0 44px 18px 4px;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
+@media (min-width:700px){
+  .pc-scroll{overflow:visible;overflow:clip}
+  .pc-table thead th{top:65px}
+}
 @media (max-width:640px){
   .pc-heading{font-size:22px;text-align:left}
+  .pc-scroll{overflow:visible;overflow:clip}
   .pc-table{min-width:0;table-layout:fixed;font-size:13px}
   .pc-table th,.pc-table td{padding:10px 6px}
   .pc-table .pc-first{width:38%;padding-left:12px;position:static}
-  .pc-table thead th{padding:14px 2px;vertical-align:top}
+  .pc-table thead th{top:65px;padding:14px 2px;vertical-align:top}
   .pc-plan-name{font-size:12.5px;letter-spacing:-.01em}
   .pc-plan-price{font-size:11.5px}
   .pc-status{padding:2px 5px;font-size:10px;line-height:1.2;white-space:normal}
