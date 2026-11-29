@@ -74,6 +74,7 @@ export {
   buildTakedownOverdueAlert,
   type GbpRemovalPendingAlertData,
   type GbpRemovalPendingRow,
+  type GbpRemovalCause,
   buildGbpRemovalPendingAlert,
   type LeadReceivedEmailData,
   type CalendarAttachment,

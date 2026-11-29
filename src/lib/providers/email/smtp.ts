@@ -311,21 +311,28 @@ function renderTakedownOverdueAlert(data: TakedownOverdueAlertData): { subject: 
   return { subject, text: lines.join("\n") };
 }
 
-/** Issue #64. Identifiers and times only: per row the tenant slug, when the removal was asked for and INV-5's due date. */
+/**
+ * Issue #64. Identifiers and times only: per row the tenant slug, the cause
+ * the record shows, when the removal was requested and INV-5's due date. The
+ * record cannot prove the owner asked (our own access check and a canceled
+ * subscription also request removals), so the text never says so.
+ */
 function renderGbpRemovalPendingAlert(data: GbpRemovalPendingAlertData): { subject: string; text: string } {
   const removals = data.count === 1 ? "1 Business Profile removal" : `${data.count} Business Profile removals`;
   const days = `${data.thresholdBusinessDays} business days`;
   const subject = `CustomerReady ops alert: ${removals} not confirmed after ${days}`;
   const listed = data.rows.length < data.count ? `The ${data.rows.length} oldest are listed below.` : data.count === 1 ? "It is listed below." : "All are listed below.";
   const lines = [
-    `${removals} of CustomerReady's manager account from an owner's profile ${data.count === 1 ? "has" : "have"} not been confirmed by Google ${days} after the owner asked. Our side was revoked when the owner asked; the daily job retries the removal at Google. INV-5 gives seven business days from the request, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. ${listed}`,
+    `${removals} of CustomerReady's manager account ${data.count === 1 ? "has" : "have"} not been confirmed by Google ${days} after the removal was requested. The daily job retries the removal at Google. INV-5 is still seven business days from the request time, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. ${listed}`,
+    "",
+    "Cause: access_check:<reason> means our access check refused the profile with that reason and the removal at Google failed; removal_requested means the record shows a removal request with no access-check reason.",
     "",
     `Checked at ${data.checkedAt.toISOString()}.`,
     "",
-    "tenant | requested (UTC) | due (UTC date)",
-    ...data.rows.map((r) => `${r.slug} | ${r.requestedAt.toISOString()} | ${r.dueBy.toISOString().slice(0, 10)}`),
+    "tenant | cause | requested (UTC) | due (UTC date)",
+    ...data.rows.map((r) => `${r.slug} | ${r.cause} | ${r.requestedAt.toISOString()} | ${r.dueBy.toISOString().slice(0, 10)}`),
     "",
-    "The full list, with each removal's last failure, is at /ops/gbp.",
+    "While /ops/gbp is off, the rows in this alert are the list.",
   ];
   return { subject, text: lines.join("\n") };
 }

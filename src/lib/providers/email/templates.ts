@@ -27,6 +27,7 @@
  */
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ShopOrderPaidEmailData } from "./shop-order";
+import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
 
 export interface MagicLinkData {
   readonly businessName: string;
@@ -617,12 +618,24 @@ export interface TakedownOverdueAlertData {
 
 /**
  * One Business Profile manager removal Google has not confirmed (issue #64,
- * compliance finding 3 on PR #199): the tenant slug, when the owner asked for
- * it, and INV-5's seven-business-day date (`removalDueBy`). Identifiers and
- * times only (O2): no location id, no business name, no Google id.
+ * compliance finding 3 on PR #199): the tenant slug, when the removal was
+ * requested (`removeRequestedAt`), INV-5's seven-business-day date
+ * (`removalDueBy`) and what the record shows as the cause. The record cannot
+ * prove that the owner asked: `removeRequestedAt` is also set when our own
+ * access check refused the profile and by `disconnectManager` (an owner
+ * disconnect or a canceled subscription). Identifiers and times only (O2): no
+ * location id, no business name, no Google id.
  */
+/**
+ * `access_check:<reason>` when the record is declined with a decline reason
+ * (our access check refused the profile and the removal failed), otherwise
+ * `removal_requested`.
+ */
+export type GbpRemovalCause = "removal_requested" | `access_check:${ManagerDeclineReason}`;
+
 export interface GbpRemovalPendingRow {
   readonly slug: string;
+  readonly cause: GbpRemovalCause;
   readonly requestedAt: Date;
   /** `removalDueBy(requestedAt)`, a calendar date at UTC midnight. */
   readonly dueBy: Date;

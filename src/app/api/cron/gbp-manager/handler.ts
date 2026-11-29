@@ -11,6 +11,7 @@ import {
   OPS_ALERT_MAX_ROWS,
   transactionalEmailFromEnv,
   type EmailMessage,
+  type GbpRemovalCause,
   type GbpRemovalPendingRow,
 } from "@/lib/providers/email";
 
@@ -113,6 +114,15 @@ function removalOutstanding(i: ManagerInvite): boolean {
   return i.state === "accepted" || (i.state === "declined" && i.lastFailure === "remove_failed");
 }
 
+/**
+ * What the record shows, never who asked: a declined record with a decline
+ * reason is our access check refusing the profile; anything else is a removal
+ * requested on the record (a disconnect or a canceled subscription).
+ */
+export function removalCauseOf(i: ManagerInvite): GbpRemovalCause {
+  return i.state === "declined" && i.declineReason ? `access_check:${i.declineReason}` : "removal_requested";
+}
+
 /** Outstanding removals whose 5-business-day mark has come, oldest request first. */
 export function removalsToAlert(invites: readonly ManagerInvite[], now: Date): ManagerInvite[] {
   return invites
@@ -132,7 +142,9 @@ async function alertPendingRemovals(store: GbpStore, deps: GbpManagerRouteDeps):
   }
   if (pending.length === 0) return { status: "none_pending" };
   const count = pending.length;
-  const rows: GbpRemovalPendingRow[] = pending.slice(0, OPS_ALERT_MAX_ROWS).map((i) => ({ slug: i.tenantSlug, requestedAt: i.removeRequestedAt!, dueBy: removalDueBy(i.removeRequestedAt!) }));
+  const rows: GbpRemovalPendingRow[] = pending
+    .slice(0, OPS_ALERT_MAX_ROWS)
+    .map((i) => ({ slug: i.tenantSlug, cause: removalCauseOf(i), requestedAt: i.removeRequestedAt!, dueBy: removalDueBy(i.removeRequestedAt!) }));
   const message = buildGbpRemovalPendingAlert({ kind: "gbp_removal_pending", checkedAt, thresholdBusinessDays: GBP_REMOVAL_ALERT_BUSINESS_DAYS, count, rows }, deps.env);
   if (message === null) {
     deps.log(`[cron] gbp removal alert not sent: OPS_ALERT_TO is not set (${count} pending)`);

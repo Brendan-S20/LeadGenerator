@@ -12,6 +12,7 @@ import {
   GBP_REMOVAL_ALERT_BUSINESS_DAYS,
   gbpManagerStatusOf,
   handleGbpManagerCron,
+  removalCauseOf,
   runGbpManager,
   type GbpManagerRouteDeps,
 } from "./handler";
@@ -188,13 +189,37 @@ describe("gbp manager cron: removal retry and the 5-business-day alert (complian
     expect(message).toEqual({
       to: INBOX,
       template: "ops_alert",
-      data: { kind: "gbp_removal_pending", checkedAt: at, thresholdBusinessDays: 5, count: 1, rows: [{ slug: SLUG, requestedAt: REQUESTED, dueBy: removalDueBy(REQUESTED) }] },
+      data: { kind: "gbp_removal_pending", checkedAt: at, thresholdBusinessDays: 5, count: 1, rows: [{ slug: SLUG, cause: "removal_requested", requestedAt: REQUESTED, dueBy: removalDueBy(REQUESTED) }] },
     });
     expect(sendProblemOf(message, ENV)).toBeNull();
     const { subject, text } = renderMail(message);
     expect(subject).toBe("CustomerReady ops alert: 1 Business Profile removal not confirmed after 5 business days");
-    expect(text).toContain(`${SLUG} | ${REQUESTED.toISOString()} | 2026-11-25`);
+    expect(text).toContain(`${SLUG} | removal_requested | ${REQUESTED.toISOString()} | 2026-11-25`);
     expect(text).not.toContain(REF.locationId);
+  });
+
+  it("a failed access check is listed as access_check:<reason>, and the alert never says the owner asked", async () => {
+    const { store, fakeGoogle } = await pendingRemoval();
+    const invite = (await store.latestInvite(SLUG))!;
+    // What completeAcceptance records when verifyManagerAccess refuses and removeManager fails: no owner asked.
+    await store.updateInvite(invite.id, { state: "declined", declinedAt: REQUESTED, declineReason: "no_owner" });
+    const declined = (await store.latestInvite(SLUG))!;
+    expect(declined).toMatchObject({ state: "declined", declineReason: "no_owner", removeRequestedAt: REQUESTED, lastFailure: "remove_failed" });
+    expect(removalCauseOf(declined)).toBe("access_check:no_owner");
+    expect(removalCauseOf(invite)).toBe("removal_requested");
+
+    const rec = recorder();
+    const at = new Date("2026-11-23T07:40:00.000Z");
+    const res = await handleGbpManagerCron(AUTH, deps({ store: () => store, sender: rec.sender, at, ...fakeGoogle, retry: async () => ({ removed: 0, failed: 1 }) }));
+    expect(JSON.parse(await res.text())).toMatchObject({ alert: { status: "sent", count: 1 } });
+    const message = rec.sent[0]!;
+    expect((message.data as unknown as { rows: unknown[] }).rows).toEqual([{ slug: SLUG, cause: "access_check:no_owner", requestedAt: REQUESTED, dueBy: removalDueBy(REQUESTED) }]);
+    expect(sendProblemOf(message, ENV)).toBeNull();
+    const { subject, text } = renderMail(message);
+    expect(text).toContain(`${SLUG} | access_check:no_owner | ${REQUESTED.toISOString()} | 2026-11-25`);
+    expect(`${subject}\n${text}`).not.toMatch(/owner asked/i);
+    expect(`${subject}\n${text}`).not.toMatch(/when the owner asked/i);
+    expect(text).not.toMatch(/revoked/i);
   });
 
   it("repeats each day until Google confirms, then the retry clears it and nothing is sent", async () => {

@@ -346,7 +346,7 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
             checkedAt: NOW,
             thresholdBusinessDays: 5,
             count: 1,
-            rows: [{ slug: "alpha-roofing", requestedAt: new Date("2026-10-30T14:00:00.000Z"), dueBy: new Date("2026-11-10T00:00:00.000Z") }],
+            rows: [{ slug: "alpha-roofing", cause: "access_check:no_owner", requestedAt: new Date("2026-10-30T14:00:00.000Z"), dueBy: new Date("2026-11-10T00:00:00.000Z") }],
           },
           OPS_ENV,
         ),

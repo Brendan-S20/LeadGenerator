@@ -22,6 +22,7 @@ import { join, relative, sep } from "node:path";
 import { createTransport } from "nodemailer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isEmailError } from "./errors";
+import { sendProblemOf } from "./validate";
 import { fakeTransactionalEmailProvider } from "./fake";
 import { silentEmailLogger } from "./log";
 import { renderMail, smtpTransactionalEmailProvider, type SmtpMail } from "./smtp";
@@ -39,6 +40,7 @@ import {
   opsAlertRecipient,
   requiresReplyTo,
   type EmailMessage,
+  type GbpRemovalPendingAlertData,
   type OpsAlertData,
   type OwnerLedgerAlertData,
 } from "./templates";
@@ -471,12 +473,12 @@ describe("overdue take-down kind: buildTakedownOverdueAlert, O1 to O3, identifie
 
 const GBP_REQUESTED = new Date("2026-11-16T15:00:00.000Z");
 const GBP_DUE = new Date("2026-11-25T00:00:00.000Z");
-const gbpData = (over: Record<string, unknown> = {}) => ({
+const gbpData = (over: Partial<GbpRemovalPendingAlertData> | Record<string, unknown> = {}): GbpRemovalPendingAlertData => ({
   kind: "gbp_removal_pending" as const,
   checkedAt: CHECKED,
   thresholdBusinessDays: 5,
   count: 1,
-  rows: [{ slug: "alpha-roofing", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }],
+  rows: [{ slug: "alpha-roofing", cause: "removal_requested" as const, requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }],
   ...over,
 });
 
@@ -499,7 +501,8 @@ describe("pending Business Profile removal kind: buildGbpRemovalPendingAlert, O1
   it("renders the slug, the request time, the due date and the counts; no location, no Google id, no link", () => {
     const one = renderMail(buildGbpRemovalPendingAlert(gbpData(), ENV)!);
     expect(one.subject).toBe("CustomerReady ops alert: 1 Business Profile removal not confirmed after 5 business days");
-    expect(one.text).toContain("alpha-roofing | 2026-11-16T15:00:00.000Z | 2026-11-25");
+    expect(one.text).toContain("alpha-roofing | removal_requested | 2026-11-16T15:00:00.000Z | 2026-11-25");
+    expect(one.text).toContain("While /ops/gbp is off, the rows in this alert are the list.");
     expect(one.text).toContain("It is listed below.");
     const capped = renderMail(buildGbpRemovalPendingAlert(gbpData({ count: 5 }), ENV)!);
     expect(capped.subject).toBe("CustomerReady ops alert: 5 Business Profile removals not confirmed after 5 business days");
@@ -509,15 +512,31 @@ describe("pending Business Profile removal kind: buildGbpRemovalPendingAlert, O1
     }
   });
 
-  const msg = (data: Record<string, unknown>): EmailMessage => ({ to: INBOX, template: "ops_alert", data } as unknown as EmailMessage);
+  it("an access-check row renders its cause and never says the owner asked or that our side was revoked when the owner asked", () => {
+    const rows = [{ slug: "alpha-roofing", cause: "access_check:no_owner" as const, requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }];
+    const message = buildGbpRemovalPendingAlert(gbpData({ rows }), ENV)!;
+    expect(sendProblemOf(message, ENV)).toBeNull();
+    const { subject, text } = renderMail(message);
+    expect(text).toContain("alpha-roofing | access_check:no_owner | 2026-11-16T15:00:00.000Z | 2026-11-25");
+    expect(`${subject}\n${text}`).not.toMatch(/owner asked/i);
+    expect(`${subject}\n${text}`).not.toMatch(/when the owner asked/i);
+    expect(text).toContain(
+      "1 Business Profile removal of CustomerReady's manager account has not been confirmed by Google 5 business days after the removal was requested. The daily job retries the removal at Google. INV-5 is still seven business days from the request time, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. It is listed below.",
+    );
+  });
+
+  const msg = (data: object): EmailMessage => ({ to: INBOX, template: "ops_alert", data } as unknown as EmailMessage);
   const widened: Array<[string, EmailMessage]> = [
     ["a location id riding along", msg(gbpData({ locationId: "9876543210" }))],
-    ["a row with the business name", msg(gbpData({ rows: [{ slug: "alpha-roofing", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE, businessName: "Alpha Roofing" }] }))],
+    ["a row with no cause", msg(gbpData({ rows: [{ slug: "alpha-roofing", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }] }))],
+    ["a cause that is not on the list", msg(gbpData({ rows: [{ slug: "alpha-roofing", cause: "owner_asked", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }] }))],
+    ["an access check with an unknown reason", msg(gbpData({ rows: [{ slug: "alpha-roofing", cause: "access_check:Alpha Roofing", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }] }))],
+    ["a row with the business name", msg(gbpData({ rows: [{ slug: "alpha-roofing", cause: "removal_requested", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE, businessName: "Alpha Roofing" }] }))],
     ["no rows", msg(gbpData({ rows: [] }))],
     ["a count below the rows listed", msg(gbpData({ count: 0 }))],
     ["a zero threshold", msg(gbpData({ thresholdBusinessDays: 0 }))],
-    ["due before requested", msg(gbpData({ rows: [{ slug: "alpha-roofing", requestedAt: GBP_DUE, dueBy: GBP_REQUESTED }] }))],
-    ["a row slug that is not a slug", msg(gbpData({ rows: [{ slug: "Alpha Roofing!", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }] }))],
+    ["due before requested", msg(gbpData({ rows: [{ slug: "alpha-roofing", cause: "removal_requested", requestedAt: GBP_DUE, dueBy: GBP_REQUESTED }] }))],
+    ["a row slug that is not a slug", msg(gbpData({ rows: [{ slug: "Alpha Roofing!", cause: "removal_requested", requestedAt: GBP_REQUESTED, dueBy: GBP_DUE }] }))],
     ["no time", msg(gbpData({ checkedAt: "today" }))],
     ["a missing key", msg({ kind: "gbp_removal_pending", checkedAt: CHECKED, count: 1, rows: [] })],
   ];

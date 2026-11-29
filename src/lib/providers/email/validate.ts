@@ -19,6 +19,7 @@ import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-re
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
 import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
 import { supportReplyToOf } from "./support-inbox";
+import { MANAGER_DECLINE_REASONS } from "@/app/_lib/gbp/store";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
@@ -436,14 +437,16 @@ function takedownOverdueAlertProblemOf(data: object, invalid: (why: string) => S
 }
 
 const GBP_REMOVAL_PENDING_KEYS = ["checkedAt", "count", "kind", "rows", "thresholdBusinessDays"];
-const GBP_REMOVAL_PENDING_ROW_KEYS = ["dueBy", "requestedAt", "slug"];
+/** `removal_requested` or `access_check:` and one decline reason; nothing else. */
+const GBP_REMOVAL_CAUSES: ReadonlySet<string> = new Set(["removal_requested", ...MANAGER_DECLINE_REASONS.map((r) => `access_check:${r}`)]);
+const GBP_REMOVAL_PENDING_ROW_KEYS = ["cause", "dueBy", "requestedAt", "slug"];
 
 /**
  * The pending Business Profile removal kind (issue #64): identifiers and
  * times only. Exactly its five keys; a time; a whole positive threshold;
  * between 1 and OPS_ALERT_MAX_ROWS rows; a whole count at least the rows
- * listed; each row exactly a tenant slug, a request time and a due date after
- * it. A location id, a business name or a Google id has no key to ride in.
+ * listed; each row exactly a tenant slug, a cause (removal_requested or
+ * access_check:<decline reason>), a request time and a due date after it. A location id, a business name or a Google id has no key to ride in.
  */
 function gbpRemovalPendingAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
   if (!sameKeys(data, GBP_REMOVAL_PENDING_KEYS)) return invalid("carries exactly its declared fields and nothing else");
@@ -453,8 +456,9 @@ function gbpRemovalPendingAlertProblemOf(data: object, invalid: (why: string) =>
   if (!Array.isArray(d.rows) || d.rows.length === 0 || d.rows.length > OPS_ALERT_MAX_ROWS) return invalid(`lists between 1 and ${OPS_ALERT_MAX_ROWS} rows`);
   if (!isCount(d.count) || d.count < d.rows.length) return invalid("needs a whole count at least the number of rows listed");
   for (const row of d.rows as readonly unknown[]) {
-    if (row === null || typeof row !== "object" || !sameKeys(row, GBP_REMOVAL_PENDING_ROW_KEYS)) return invalid("rows carry exactly a slug, a request time and a due date");
-    const r = row as { slug: unknown; requestedAt: unknown; dueBy: unknown };
+    if (row === null || typeof row !== "object" || !sameKeys(row, GBP_REMOVAL_PENDING_ROW_KEYS)) return invalid("rows carry exactly a slug, a cause, a request time and a due date");
+    const r = row as { slug: unknown; cause: unknown; requestedAt: unknown; dueBy: unknown };
+    if (typeof r.cause !== "string" || !GBP_REMOVAL_CAUSES.has(r.cause)) return invalid("row causes are removal_requested or access_check and a decline reason");
     if (typeof r.slug !== "string" || !SLUG.test(r.slug)) return invalid("row slugs are tenant slugs");
     if (!isDate(r.requestedAt) || !isDate(r.dueBy)) return invalid("row times are valid times");
     if ((r.dueBy as Date).getTime() <= (r.requestedAt as Date).getTime()) return invalid("a row is due after it was requested");
