@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { handleTwilioWebhook } from "@/app/_lib/call-tracking/webhook";
 import { callSid } from "@/app/_lib/call-tracking/testing";
+import { optedIn, smsWorld as alertWorld } from "@/app/_lib/growth-sms/testing";
 import { twilioSignature } from "@/lib/providers/telephony";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { SMS_HELP_EMAIL } from "./copy";
+import { KEYWORDS } from "./keywords";
+import { smsWebhookDeps } from "./route-handler";
 import { BUSINESS, CUSTOMER, ENV, MAIN_SID, MAIN_TOKEN, messageSid, ORIGIN, OTHER, signedSms, smsWorld, SUB_SID, SUB_TOKEN } from "./testing";
+import { REPLY_WINDOW_MS } from "./send";
 import { handleInboundSms, handleTextBackKeypress, onDialEnded } from "./webhook";
 
 const inbound = (body: string, n = 1, from = CUSTOMER) => signedSms("sms", { MessageSid: messageSid(n), From: from, To: BUSINESS, Body: body, NumSegments: "1" });
@@ -258,5 +262,94 @@ describe("missed-call text-back", () => {
     await handleTextBackKeypress(signedSms("textback", { Digits: "2", From: CUSTOMER, To: BUSINESS }), w.deps);
     expect(w.messaging.sent).toHaveLength(0);
     expect(w.sms.consentRows).toHaveLength(0);
+  });
+});
+
+describe("issue #68: the owner alert from the inbound path", () => {
+  async function setup() {
+    const w = await smsWorld();
+    const alerts = alertWorld({ now: () => w.deps.now!() });
+    await optedIn(alerts, w.tenant.slug);
+    const deps = { ...w.deps, ownerAlerts: alerts.deps };
+    const rows = async () => (await alerts.store.alerts(w.tenant.slug)).filter((r) => r.trigger !== "opt_in_confirmation");
+    const later = (ms: number) => w.setNow(new Date(w.deps.now!().getTime() + ms));
+    return { w, alerts, deps, rows, later };
+  }
+
+  it("a recorded inbound text alerts the owner once, and Twilio's retry sends no second one", async () => {
+    const s = await setup();
+    await handleInboundSms(inbound("Can you come Thursday?"), s.deps);
+    await handleInboundSms(inbound("Can you come Thursday?"), s.deps);
+    expect(s.alerts.sender.sent).toHaveLength(1);
+    expect(s.alerts.sender.sent[0]!.body).toContain("(616) 555-0177");
+    expect(await s.rows()).toMatchObject([{ trigger: "inbound_text", triggerRef: messageSid(1), caller: CUSTOMER, status: "sent" }]);
+  });
+
+  it("is considered only for a number with no open conversation: the 24 hour reply window", async () => {
+    const s = await setup();
+    await handleInboundSms(inbound("first", 1), s.deps);
+    s.later(60_000);
+    await handleInboundSms(inbound("second", 2), s.deps);
+    expect(await s.rows()).toHaveLength(1);
+    s.later(REPLY_WINDOW_MS);
+    await handleInboundSms(inbound("a day later", 3), s.deps);
+    expect((await s.rows()).map((r) => r.triggerRef).sort()).toEqual([messageSid(1), messageSid(3)]);
+  });
+
+  it("an owner's reply holds the conversation open; our automatic texts and a keyword do not", async () => {
+    const outbound = (kind: "reply" | "text_back", at: Date) => ({ direction: "outbound" as const, kind, counterpart: CUSTOMER, businessNumber: BUSINESS, body: "hi", segments: 1, providerSid: null, at });
+    const replied = await setup();
+    await replied.w.sms.recordMessage(replied.w.tenant.slug, outbound("reply", replied.w.deps.now!()));
+    replied.later(60_000);
+    await handleInboundSms(inbound("thanks"), replied.deps);
+    expect(await replied.rows()).toEqual([]);
+
+    const automatic = await setup();
+    await automatic.w.sms.recordMessage(automatic.w.tenant.slug, outbound("text_back", automatic.w.deps.now!()));
+    await handleInboundSms(inbound("HELP", 1), automatic.deps);
+    automatic.later(60_000);
+    await handleInboundSms(inbound("I need a plumber", 2), automatic.deps);
+    expect(await automatic.rows()).toMatchObject([{ triggerRef: messageSid(2) }]);
+  });
+
+  it("never for STOP, START or HELP, in any of their spellings", async () => {
+    for (const word of [...KEYWORDS.stop, ...KEYWORDS.start, ...KEYWORDS.help, " stop. "]) {
+      const s = await setup();
+      await handleInboundSms(inbound(word), s.deps);
+      expect(s.w.sms.messageRows.some((m) => m.kind === "inbound"), word).toBe(true);
+      expect(s.alerts.sender.sent, word).toEqual([]);
+      expect(await s.rows(), word).toEqual([]);
+    }
+  });
+
+  it("never when the text is not recorded", async () => {
+    const s = await setup();
+    const broken = { ...s.w.sms, recordMessage: async () => { throw new Error("down"); } };
+    await handleInboundSms(inbound("hello", 1), { ...s.deps, sms: broken });
+    await handleInboundSms({ ...inbound("hello", 2), signature: "not-base64" }, s.deps);
+    expect(s.alerts.sender.sent).toEqual([]);
+    expect(await s.rows()).toEqual([]);
+  });
+
+  it("with the flag false nothing is sent and nothing is recorded, and the store is not touched", async () => {
+    const s = await setup();
+    const untouched = new Proxy(s.alerts.store, { get: () => { throw new Error("alert store read"); } });
+    const out = await handleInboundSms(inbound("Can you come Thursday?"), { ...s.deps, ownerAlerts: { ...s.alerts.deps, live: false, store: untouched } });
+    expect(out.status).toBe(200);
+    expect(s.alerts.sender.sent).toEqual([]);
+    expect(await s.rows()).toEqual([]);
+  });
+
+  it("an alert that fails leaves the webhook's answer as it was", async () => {
+    const plain = await smsWorld();
+    const expected = await handleInboundSms(inbound("hello"), plain.deps);
+    const s = await setup();
+    const failing = { ...s.alerts.deps, tenant: async () => { throw new Error("billing down"); } };
+    expect(await handleInboundSms(inbound("hello"), { ...s.deps, ownerAlerts: failing })).toEqual(expected);
+    expect(s.w.sms.messageRows.filter((m) => m.kind === "inbound")).toHaveLength(1);
+  });
+
+  it("the route's deps carry the alerts, with the flag false", () => {
+    expect(smsWebhookDeps().ownerAlerts?.live).toBe(false);
   });
 });
