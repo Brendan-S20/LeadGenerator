@@ -169,3 +169,20 @@ describe("the Cobbanridge gutters page price", () => {
     expect(built.pages["/"]!).toContain("old ones taken down");
   });
 });
+
+describe("the Halvernook demo's home page", () => {
+  const slug = "halvernook-heating-cooling";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("scopes the tune-up card's range to the published furnace or boiler price, not a heat pump check", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Yearly tune-ups(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "tune-ups card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">$189 to $269 furnace or boiler</span>');
+    const tune = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Furnace or boiler tune-up");
+    expect([tune?.low, tune?.high]).toEqual([189, 269]);
+  });
+});
