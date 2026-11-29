@@ -107,6 +107,9 @@ function Cell({ cell }: { cell: CompareCell }) {
 
 // PR #161 spacing pass: cards to table and table to questions share --np-band-s, and each
 // sub-heading sits --np-gap above its block, so the band keeps one rhythm at 390 and 1280.
+// The thead sticks at 65px, not 0. The site header is sticky at top 0, 65px tall
+// (.np-header-row min-height 64px plus its 1px border, z-index 5). top:0 hides
+// Foundation, Growth, Command and the prices behind that header.
 const CSS = `
 .pc{margin-top:var(--np-band-s)}
 .pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
@@ -114,7 +117,7 @@ const CSS = `
 .pc-table{width:100%;min-width:640px;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.4;color:var(--np-ink)}
 .pc-table th,.pc-table td{padding:12px 16px;border-bottom:1px solid var(--np-line);text-align:center;vertical-align:middle}
 .pc-table .pc-first{text-align:left;font-weight:500;width:40%;position:sticky;left:0;background:var(--np-surface);z-index:1}
-.pc-table thead th{position:sticky;top:0;background:var(--np-surface);z-index:2;padding:18px 16px;border-bottom:1px solid var(--np-line)}
+.pc-table thead th{position:sticky;top:65px;background:var(--np-surface);z-index:2;padding:18px 16px;border-bottom:1px solid var(--np-line)}
 .pc-table thead .pc-first{z-index:3}
 .pc-plan-name{display:block;font-size:16px;font-weight:800}
 .pc-plan-price{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--np-ink-muted)}
