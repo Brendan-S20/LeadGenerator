@@ -107,6 +107,25 @@ describe("the sample offer's expiry against the build date", () => {
   });
 });
 
+describe("the Halvernook tune-ups page price", () => {
+  const slug = "halvernook-heating-cooling";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("keeps $189 to $269 on the furnace or boiler, not a heat pump check", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const page = built.pages["/tune-ups"]!;
+    expect(page).toContain("Furnace or boiler tune-up: $189 to $269.");
+    expect(page).toContain("A heat pump check in spring is not that price.");
+    expect(page).not.toContain("Tune-up: $189 to $269.");
+    expect(page).not.toContain("Heat pump checks in spring.");
+    const tune = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Furnace or boiler tune-up");
+    expect([tune?.low, tune?.high]).toEqual([189, 269]);
+    expect(tune?.includes).toBe("Cleaning, new nozzle and filter, and a safety check");
+  });
+});
+
 describe("the Halvernook demo's heat pump price", () => {
   const slug = "halvernook-heating-cooling";
   const entry = sampleRegistry().find((e) => e.slug === slug)!;
