@@ -10,10 +10,13 @@ import {
   webhookAuthToken,
   type E164,
 } from "@/lib/providers/telephony";
+import type { SmsMessageRow } from "@/lib/providers/db/sms";
+import { alertOnInboundText } from "@/app/_lib/growth-sms/alerts";
+import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
 import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
-import { sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
+import { REPLY_WINDOW_MS, sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
 import { checkUsage } from "./usage";
 
 /**
@@ -26,6 +29,12 @@ import { checkUsage } from "./usage";
  *
  * And `textBackOffer`, which the #11 dial callback calls when a call ends
  * missed, to ask the caller whether they want a text.
+ *
+ * Issue #68 rides on the sms delivery: once a customer's text that is not a
+ * keyword is recorded, and their number has no open conversation, the owner
+ * alert is considered (`alertOnInboundText`, once per message SID). It is
+ * skipped unless `ownerAlerts` is given and GROWTH_SMS_ALERTS_LIVE is on,
+ * and it cannot change the answer.
  *
  * Every delivery is checked first, as #11's are: the flag (404, nothing
  * read), then the signature over the exact public URL with the token of the
@@ -40,6 +49,8 @@ export interface SmsWebhookDeps extends SmsDeps {
   readonly subaccountToken?: (accountSid: string) => string | null;
   /** The tenant's plan, name and zone, by slug. Null when the tenant cannot be read. */
   readonly tenant: (slug: string) => Promise<SmsTenant | null>;
+  /** Issue #68. Absent, or with `live` false, no owner alert is considered. */
+  readonly ownerAlerts?: GrowthSmsDeps;
 }
 
 export interface SmsWebhookAnswer {
@@ -70,6 +81,24 @@ async function numberFor(to: string | null, accountSid: string | null, deps: Sms
   return number && number.providerAccount === accountSid ? number : null;
 }
 
+/**
+ * Whether the number already had an open conversation when this text came in:
+ * within the reply window before it, an earlier text of theirs that is not a
+ * keyword, or the owner's reply to them. Our automatic texts open none. The
+ * row itself is left out, so Twilio's retry of one delivery reads the same.
+ */
+async function openConversation(slug: string, row: SmsMessageRow, deps: SmsWebhookDeps): Promise<boolean> {
+  const at = Date.parse(row.at);
+  return (await deps.sms.messages(slug)).some(
+    (m) =>
+      m.id !== row.id &&
+      m.counterpart === row.counterpart &&
+      (m.kind === "reply" || (m.kind === "inbound" && keywordOf(m.body) === null)) &&
+      Date.parse(m.at) <= at &&
+      at - Date.parse(m.at) < REPLY_WINDOW_MS,
+  );
+}
+
 export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
   const v = verified("sms", req, deps);
   if (!v.ok) return v.answer;
@@ -91,14 +120,15 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
     const sid = field("MessageSid");
-    await deps.sms.recordMessage(tenant.slug, {
+    const providerSid = sid && /^(SM|MM)[0-9a-f]{32}$/.test(sid) ? sid : null;
+    const received = await deps.sms.recordMessage(tenant.slug, {
       direction: "inbound",
       kind: "inbound",
       counterpart: from,
       businessNumber: number.e164,
       body,
       segments: Number.isInteger(segments) && segments > 0 ? segments : Math.max(1, smsSegments(body)),
-      providerSid: sid && /^(SM|MM)[0-9a-f]{32}$/.test(sid) ? sid : null,
+      providerSid,
       at: now,
     });
 
@@ -111,6 +141,13 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
       reply = helpReply(tenant.businessName);
     } else {
       await deps.notifier.ownerInbound({ slug: tenant.slug, at: now }).catch(() => undefined);
+      const alerts = deps.ownerAlerts?.live ? deps.ownerAlerts : null;
+      // The alert's ref is the message SID; a delivery without a valid one alerts nobody.
+      if (alerts && providerSid) {
+        await openConversation(tenant.slug, received, deps)
+          .then((open) => (open ? null : alertOnInboundText(tenant.slug, { messageSid: providerSid, from }, alerts)))
+          .catch(() => null);
+      }
     }
     // Before the campaign is approved a reply could not be delivered: the
     // consent change is recorded, and nothing is answered.

@@ -7,12 +7,12 @@
  * Flipping it is Brendan's call, in a reviewed commit, after: #11
  * (CALL_TRACKING_LIVE) is live; the real CustomerReady-campaign `SmsSender`
  * is wired and the inbound handler routes owner STOP, START and HELP here;
- * the two other triggers the opt-in and /account promise are wired:
- * `alertOnInboundText` is called by the inbox for a new inbound text (#158's
- * inbox does not call it yet) and `alertOnFormRequest` by the quote form
- * (nothing calls it yet), so the screen never promises an alert that cannot
- * come; only `alertOnMissedCall` is wired today, from the call webhooks;
- * the CustomerReady campaign on the primary brand is approved; migration 0052
+ * all three triggers the opt-in and /account promise stay wired, so the
+ * screen never promises an alert that cannot come: `alertOnMissedCall` from
+ * the call webhooks, `alertOnInboundText` from the inbound text webhook for a
+ * recorded text from a number with no open conversation, and
+ * `alertOnFormRequest` from the quote form's handler once a request is
+ * stored; the CustomerReady campaign on the primary brand is approved; migration 0052
  * is approved and applied and its postgres store is wired; the compliance
  * officer has ruled on the opt-in, the alerts and the keyword replies
  * (`GROWTH_SMS_COPY_STATUS`); and the /account section is screenshot-proven

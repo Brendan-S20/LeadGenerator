@@ -4,8 +4,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeSlots } from "@/app/_lib/accounts/throttle";
+import { optedIn, smsWorld } from "@/app/_lib/growth-sms/testing";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
-import { handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handler";
+import { defaultLeadPostDeps, handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handler";
 import type { LeadFormState } from "./eligibility";
 import { inMemoryLeadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
 import { issueLeadToken } from "./token";
@@ -299,5 +300,76 @@ describe("POST /_lead", () => {
     const res = await handleLeadPost(post(good()), { ...h.deps, deliver: async () => { throw new Error("smtp down"); } });
     expect(res.status).toBe(200);
     await expect(h.scheduled[0]!()).resolves.toBeUndefined();
+  });
+});
+
+describe("issue #68: the owner alert for a stored quote request", () => {
+  async function setup() {
+    const h = harness();
+    const alerts = smsWorld({ leadCaptureLive: true });
+    await optedIn(alerts, SLUG);
+    const deps: LeadPostDeps = { ...h.deps, ownerAlerts: () => alerts.deps };
+    const rows = async () => (await alerts.store.alerts(SLUG)).filter((r) => r.trigger !== "opt_in_confirmation");
+    const afterResponse = async () => {
+      for (const task of h.scheduled) await task();
+    };
+    return { h, alerts, deps, rows, afterResponse };
+  }
+
+  it("alerts the owner once, after the response, with the stored request's id", async () => {
+    const s = await setup();
+    expect((await handleLeadPost(post(good()), s.deps)).status).toBe(200);
+    expect(s.alerts.sender.sent).toEqual([]);
+    await s.afterResponse();
+    expect(s.alerts.sender.sent).toHaveLength(1);
+    expect(await s.rows()).toMatchObject([{ trigger: "form", triggerRef: s.h.delivered[0]![1], caller: null, status: "sent" }]);
+  });
+
+  it("a refused request or a failed store alerts nobody", async () => {
+    const s = await setup();
+    const refused = [
+      post({ ...good(), [LEAD_HONEYPOT_FIELD]: "http://spam.example" }),
+      post({ ...good(), [LEAD_TOKEN_FIELD]: "" }),
+      post({ ...good(), phone: "nope" }),
+      post(good(), { origin: "https://evil.example" }),
+    ];
+    for (const req of refused) expect((await handleLeadPost(req, s.deps)).status).not.toBe(200);
+    const broken = { ...s.deps, state: async () => live({ ...s.h.store, insertReturningId: async () => { throw new Error("db down"); } }) };
+    expect((await handleLeadPost(post(good()), broken)).status).toBe(503);
+    await s.afterResponse();
+    expect(s.h.scheduled).toEqual([]);
+    expect(s.alerts.sender.sent).toEqual([]);
+    expect(await s.rows()).toEqual([]);
+  });
+
+  it("with the flag false nothing is sent and nothing is recorded, and the store is not touched", async () => {
+    const s = await setup();
+    const untouched = new Proxy(s.alerts.store, { get: () => { throw new Error("alert store read"); } });
+    const lines: string[] = [];
+    await handleLeadPost(post(good()), { ...s.deps, log: (l) => lines.push(l), ownerAlerts: () => ({ ...s.alerts.deps, live: false, store: untouched }) });
+    await s.afterResponse();
+    expect(lines).toEqual([]);
+    expect(s.alerts.sender.sent).toEqual([]);
+    expect(await s.rows()).toEqual([]);
+  });
+
+  it("an alert that fails leaves the answer and the owner's email attempt as they were", async () => {
+    const plain = harness();
+    const expected = await handleLeadPost(post(good()), plain.deps);
+    for (const ownerAlerts of [
+      () => { throw new Error("not wired"); },
+      (s: Awaited<ReturnType<typeof setup>>) => ({ ...s.alerts.deps, tenant: async () => { throw new Error("billing down"); } }),
+    ]) {
+      const s = await setup();
+      const res = await handleLeadPost(post(good()), { ...s.deps, ownerAlerts: () => ownerAlerts(s) });
+      expect(res.status).toBe(expected.status);
+      expect(await res.text()).toBe(await expected.clone().text());
+      await expect(s.afterResponse()).resolves.toBeUndefined();
+      expect(s.h.delivered).toHaveLength(1);
+    }
+  });
+
+  it("the production deps carry the alerts, with the flag false", () => {
+    expect(defaultLeadPostDeps(post(good())).ownerAlerts?.().live).toBe(false);
   });
 });

@@ -1,5 +1,8 @@
 import { createHmac } from "node:crypto";
 import { takeSlots, type ThrottleRule, type ThrottleVerdict } from "@/app/_lib/accounts/throttle";
+import { alertOnFormRequest } from "@/app/_lib/growth-sms/alerts";
+import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
+import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
@@ -44,6 +47,11 @@ import { inSiteChrome, publishedHome } from "./result-chrome";
  * `after()` makes the first attempt at `lead_received` to the owner's account
  * address (`delivery.ts`, LF3); a failure there never reaches the visitor, and
  * the 15-minute cron retries it.
+ *
+ * Issue #68: also after the response, and only for a stored request, the owner
+ * text alert is considered (`alertOnFormRequest`). It is skipped while
+ * GROWTH_SMS_ALERTS_LIVE is false, and a failure there never reaches the
+ * visitor.
  */
 
 export const LEAD_MAX_BODY_BYTES = 8192;
@@ -74,6 +82,8 @@ export interface LeadPostDeps {
   schedule(task: () => Promise<void>): void;
   /** The first delivery attempt for a stored request. */
   deliver(slug: string, id: string): Promise<unknown>;
+  /** Issue #68. Read after the response. Absent, or with `live` false, no owner alert is considered. */
+  ownerAlerts?(): GrowthSmsDeps;
 }
 
 type LeadFormStateLive = Extract<LeadFormState, { live: true }>;
@@ -106,6 +116,7 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
     noticeVersion: defaultNoticeVersion,
     schedule: (task) => after(task),
     deliver: (slug, id) => deliverLead(slug, id, defaultDeliveryDeps()),
+    ownerAlerts: growthSmsDeps,
   };
 }
 
@@ -215,6 +226,17 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
       deps.log(`[leads] lead_received attempt threw: ${error instanceof Error ? error.name : "unknown"}`);
     }
   });
+  const { ownerAlerts } = deps;
+  if (ownerAlerts) {
+    deps.schedule(async () => {
+      try {
+        const alerts = ownerAlerts();
+        if (alerts.live) await alertOnFormRequest(slug, { requestId: id }, alerts);
+      } catch (error) {
+        deps.log(`[leads] owner alert threw: ${error instanceof Error ? error.name : "unknown"}`);
+      }
+    });
+  }
   // LL2-H1: the one place "sent" is built, after the row is stored.
   return page(sentPageHtml(business), 200);
 }

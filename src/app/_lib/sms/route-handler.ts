@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { webhookOrigin } from "@/app/_lib/call-tracking/wiring";
+import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { TWILIO_SIGNATURE_HEADER } from "@/lib/providers/telephony";
 import type { SmsWebhookAnswer, SmsWebhookDeps } from "./webhook";
 import { loadSmsTenant, smsDeps } from "./wiring";
@@ -9,7 +10,8 @@ const MAX_BODY = 16 * 1024;
 
 export function smsWebhookDeps(): SmsWebhookDeps {
   // No subaccount token lookup is wired: subaccount deliveries are refused (fail closed) until it is.
-  return { ...smsDeps(), origin: webhookOrigin(), env: process.env, tenant: (slug) => loadSmsTenant(slug).catch(() => null) };
+  // Issue #68: owner text alerts. Refuses inside while GROWTH_SMS_ALERTS_LIVE is false.
+  return { ...smsDeps(), origin: webhookOrigin(), env: process.env, tenant: (slug) => loadSmsTenant(slug).catch(() => null), ownerAlerts: growthSmsDeps() };
 }
 
 export async function serveSmsWebhook(
