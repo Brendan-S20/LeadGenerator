@@ -136,6 +136,17 @@ function esc(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/**
+ * A clock such as "6 a.m." is two words, so a large headline can break after
+ * the number. "answer from 6" / "a.m. to 10 p.m." reads as a broken time.
+ * The space inside each clock stays non-breaking. The space around "to"
+ * stays ordinary, so a narrow column can still break the range in half.
+ * Display only: the stored heading is not rewritten.
+ */
+export function holdClock(text: string): string {
+  return text.replace(/(\d{1,2}) (a\.m\.|p\.m\.)/g, "$1\u00a0$2");
+}
+
 function telHref(phone: string): string {
   return `tel:+1${phone.replace(/\D/g, "").slice(-10)}`;
 }
@@ -792,7 +803,7 @@ function hero(ctx: Ctx, section: Section): string {
   const copy = `<div class="hero-copy">
     ${heroMark(facts)}
     ${eyebrow(t, section.eyebrow)}
-    <h1>${esc(section.heading)}</h1>
+    <h1>${esc(holdClock(section.heading))}</h1>
     ${lead}
     ${actionsHtml(ctx, section, fallback)}
     ${takeawaysBlock(section)}
