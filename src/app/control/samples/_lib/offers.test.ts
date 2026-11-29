@@ -117,9 +117,11 @@ describe("the Halvernook tune-ups page price", () => {
     if (built.status !== "ready") return;
     const page = built.pages["/tune-ups"]!;
     expect(page).toContain("Furnace or boiler tune-up: $189 to $269.");
-    expect(page).toContain("A heat pump check in spring is not that price.");
+    expect(page).toContain("No price is listed for a heat pump check.");
+    expect(page).toContain("What does a furnace or boiler tune-up include?");
     expect(page).not.toContain("Tune-up: $189 to $269.");
     expect(page).not.toContain("Heat pump checks in spring.");
+    expect(page).not.toContain("is not that price");
     const tune = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Furnace or boiler tune-up");
     expect([tune?.low, tune?.high]).toEqual([189, 269]);
     expect(tune?.includes).toBe("Cleaning, new nozzle and filter, and a safety check");
