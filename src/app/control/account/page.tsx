@@ -2,6 +2,11 @@ import type { Metadata } from "next";
 import { FunnelMark } from "@/app/_components/site-analytics";
 import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import { PhotoHeldNote } from "./photo-held";
+import { dayIn, offerBannerAvailable, siteOfferStore } from "@/app/_lib/site-offers/store";
+import { offerTakedownNotice, takedownLedger } from "@/app/_lib/site-offers/takedown";
+import { OFFER_CSS, offerDraft, offerMessage } from "./offer-banner";
+import { saveOfferAction } from "./offer-actions";
+import { OfferTakedownNote } from "./offer-takedown";
 import type { ReactNode } from "react";
 import { ACCOUNT_TITLE } from "@/app/_lib/page-meta";
 import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
@@ -131,7 +136,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -481,6 +486,9 @@ export default async function AccountPage({
 
   // Issue #257: a photo held behind the placeholder shows a line on My site and Photos.
   const photoHeld = tab === "site" || tab === "photos" ? (await heldMediaIds(session.slug)).size > 0 : false;
+  // Issue #211 (Terms §5): after ops takes the owner's offer down, My site says so, with the form for a corrected one.
+  // Read for this tenant only; nothing of the offer is drawn otherwise (#172).
+  const takedown = tab === "site" ? await offerTakedownNotice(session.slug, { ledger: takedownLedger(), store: siteOfferStore() }) : null;
 
   let body: ReactNode;
   if (tab === "overview") {
@@ -495,6 +503,16 @@ export default async function AccountPage({
       <>
         <TabHeading id="site-h">{SITE_HEADING}</TabHeading>
         <PhotoHeldNote held={photoHeld} />
+        {takedown ? <style>{OFFER_CSS}</style> : null}
+        <OfferTakedownNote
+          notice={takedown}
+          day={takedown ? dayIn(timeZone, new Date(takedown.at)) : ""}
+          canPost={offerBannerAvailable(subscription)}
+          today={dayIn(timeZone, new Date())}
+          saveAction={saveOfferAction}
+          message={offerMessage(q.offer, q.offer_why)}
+          draft={offerDraft(q)}
+        />
         <SiteCard overview={overview} />
         {view}
       </>

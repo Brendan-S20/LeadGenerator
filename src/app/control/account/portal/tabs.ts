@@ -50,6 +50,8 @@ const CODE_TAB: ReadonlyArray<readonly [string, PortalTab]> = [
   ["directory", "site"],
   ["gbp", "site"],
   ["shop", "site"],
+  // Issue #211: the offer lines (a corrected offer after an ops takedown) draw on My site.
+  ["offer", "site"],
   ["change", "requests"],
   ["calls", "requests"],
   ["alerts", "requests"],
