@@ -106,3 +106,23 @@ describe("the sample offer's expiry against the build date", () => {
     }
   });
 });
+
+describe("the Halvernook demo's heat pump price", () => {
+  const slug = "halvernook-heating-cooling";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("scopes $4,200 to $6,500 to putting one in for one room, not a repair", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Heat pumps(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "heat pump card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">$4,200 to $6,500 one room, put in</span>');
+    const page = built.pages["/heat-pumps"]!;
+    expect(page).toContain("Putting one in for one room runs $4,200 to $6,500.");
+    expect(page).not.toContain("One room runs $4,200 to $6,500.");
+    const installed = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Ductless heat pump put in, one room");
+    expect([installed?.low, installed?.high]).toEqual([4200, 6500]);
+  });
+});
