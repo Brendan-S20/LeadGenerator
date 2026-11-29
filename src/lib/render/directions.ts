@@ -182,11 +182,15 @@ export function directionCss(p: Presentation): string {
 .hero.promise{padding-top:calc(var(--band-y) * .9 + var(--edge-h))}
 .hero.promise .hero-copy{display:flex;flex-direction:column}
 .hero .trustbar{background:none;color:var(--surface);border-top:1px solid color-mix(in srgb, var(--surface) 22%, transparent);margin-top:26px;padding-top:4px}
-.hero .trustbar .wrap{display:grid;grid-template-columns:repeat(3,1fr);padding:0;max-width:none;gap:0}
-.hero .trustbar .tb-item{padding:14px 12px 14px 0;border:0}
-.hero .trustbar .tb-item strong{color:var(--surface);font-size:24px;letter-spacing:-.02em}
-.hero .trustbar .tb-item span{color:var(--inverse);font-size:11px;letter-spacing:.06em}
-.hero .trustbar .tb-item+.tb-item{border-left:1px solid color-mix(in srgb, var(--surface) 22%, transparent);padding-left:12px}
+/* Issue #326: a value never breaks mid phrase. Until the copy column holds three
+   across, each proof is its own row, the label beside the value or under it.
+   max-content with a 100% cap, not nowrap: a value wraps only when it is wider
+   than the whole row, so an owner's long one cannot run off the screen. */
+.hero .trustbar .wrap{display:grid;grid-template-columns:minmax(0,1fr);padding:0;max-width:none;gap:0}
+.hero .trustbar .tb-item{flex-direction:row;flex-wrap:wrap;align-items:center;column-gap:12px;min-width:0;padding:12px 0;border:0}
+.hero .trustbar .tb-item strong{width:max-content;max-width:100%;color:var(--surface);font-size:24px;letter-spacing:-.02em}
+.hero .trustbar .tb-item span{flex:1 1 7rem;color:var(--inverse);font-size:11px;letter-spacing:.06em}
+.hero .trustbar .tb-item+.tb-item{border-top:1px solid color-mix(in srgb, var(--surface) 22%, transparent)}
 .hero .trustbar .tb-item[data-span="row"]{grid-column:1/-1;border-left:0;padding-left:0}
 .hero.promise .vis-wrap{margin-top:28px}
 .hero.promise .visual.photo{border-radius:calc(var(--radius) + 8px) calc(var(--radius) + 8px) 0 0}
@@ -219,6 +223,15 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
   .hero.promise .visual.photo{aspect-ratio:4/5;max-height:560px}
   .hero .trustbar .tb-item strong{font-size:28px}
   .stamp{left:-34px;top:48px;width:132px;height:132px;font-size:15px}
+}
+/* Three across. Each cell starts at its value's width (min-content, the labels
+   wrap) and shares what is left; one that does not fit takes the next row. */
+@media (min-width:960px){
+  .hero .trustbar .wrap{display:flex;flex-wrap:wrap}
+  .hero .trustbar .tb-item{flex:1 1 auto;width:min-content;max-width:100%;flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;padding:14px 12px 14px 0}
+  .hero .trustbar .tb-item span{flex:0 0 auto}
+  .hero .trustbar .tb-item+.tb-item{border-top:0;border-left:1px solid color-mix(in srgb, var(--surface) 22%, transparent);padding-left:12px}
+  .hero .trustbar .tb-item[data-span="row"]{flex-basis:100%;border-left:0;padding-left:0}
 }
 @media (min-width:1040px){.hero.promise .grid{align-items:end}}
 `;
