@@ -31,6 +31,8 @@ export interface OfferCoupon {
 export interface OfferCouponOptions {
   /** SG4 (docs/03): on a sample the tag says the offer is made up. */
   readonly sample?: boolean;
+  /** The render clock: an end date in a later calendar year prints its year. */
+  readonly now?: Date;
 }
 
 const ESC: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -38,9 +40,16 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
 const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** "Nov 30", from YYYY-MM-DD. */
-export function offerDayLabel(endsOn: string): string {
-  return MONTH_DAY.format(new Date(`${endsOn}T12:00:00.000Z`));
+/**
+ * "Nov 30", from YYYY-MM-DD. With the render clock, a day in a later
+ * calendar year than the clock's carries its year ("Jan 31, 2027"), so a
+ * January end date read in November is not taken as already past. Without a
+ * clock, month and day only.
+ */
+export function offerDayLabel(endsOn: string, now?: Date): string {
+  const day = MONTH_DAY.format(new Date(`${endsOn}T12:00:00.000Z`));
+  const year = Number(endsOn.slice(0, 4));
+  return now && year > now.getUTCFullYear() ? `${day}, ${year}` : day;
 }
 
 /** The tag over the coupon. The sample's wording is issue #196's, verbatim. */
@@ -66,7 +75,7 @@ export function offerCouponHtml(offer: OfferCoupon, opts: OfferCouponOptions = {
     `<aside class="coupon" aria-label="Current offer">` +
     `<p class="coupon-tag">${esc(opts.sample ? SAMPLE_COUPON_TAG : COUPON_TAG)}</p>` +
     `<p class="coupon-title">${esc(offer.offerText)}</p>${price}${terms}` +
-    `<p class="coupon-end">Ends ${offerDayLabel(offer.endsOn)}.</p></aside>`
+    `<p class="coupon-end">Ends ${offerDayLabel(offer.endsOn, opts.now)}.</p></aside>`
   );
 }
 

@@ -181,7 +181,7 @@ export function buildSample(entry: SampleEntry, controlUrl?: string, now: Date =
   const offer = sampleOfferFor(slug, facts, plan.pack, now);
   for (const [path, html] of Object.entries(rendered)) {
     let doc = sampleDocument(rewriteSamplePhotoPaths(html, slug), { slug, pagePaths });
-    if (offer && path === "/") doc = withOfferCoupon(doc, offer, { sample: true });
+    if (offer && path === "/") doc = withOfferCoupon(doc, offer, { sample: true, now });
     for (const p of sampleDocumentProblems(doc, slug)) problems.push(`${path}: ${p}`);
     finished[path] = doc;
   }

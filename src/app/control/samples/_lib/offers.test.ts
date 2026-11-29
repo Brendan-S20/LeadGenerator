@@ -52,7 +52,9 @@ describe("the demo's home page", () => {
     const home = built.pages["/"]!;
     expect(home).toContain(`<p class="coupon-tag">${SAMPLE_COUPON_TAG}</p>`);
     expect(home).toContain('<p class="coupon-price">from $189</p>');
-    expect(home).toContain("Ends Jan 31.");
+    // The window ends in the next calendar year, so the year is printed.
+    expect(home).toContain('<p class="coupon-end">Ends Jan 31, 2027.</p>');
+    expect(home).not.toContain("Ends Jan 31.");
     for (const [path, html] of Object.entries(built.pages)) {
       if (path !== "/") expect(html, path).not.toContain('class="coupon"');
     }
