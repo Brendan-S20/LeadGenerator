@@ -58,6 +58,17 @@ describe("the demo's home page", () => {
     }
   });
 
+  it("prints a price on every service card, air conditioning repair at the published $129 weekday call", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Air conditioning repair(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "air conditioning card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">From $129</span>');
+    expect(facts.priceRanges?.some((r) => r.low === 129)).toBe(true);
+  });
+
   it("holds its layout with the slot empty once the window has closed", () => {
     const built = buildSample(entry, "https://customerready.app", new Date("2027-02-02T17:00:00.000Z"));
     expect(built.status).toBe("ready");
