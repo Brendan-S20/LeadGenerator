@@ -369,8 +369,8 @@ describe("issue #53: the legal pages' conditional blocks", () => {
       const table = parseLegal(page).find((b) => b.kind === "table" && b.rows.some((r) => r[0] === "Supabase"));
       expect(table && table.kind === "table" && table.rows.map((r) => r[0])).toEqual(
         page === before
-          ? ["Supabase", "Vercel", "Vercel Web Analytics", "Stripe", "Anthropic", "Google", "Google", "Email providers", "Twilio"]
-          : ["Supabase", "Vercel", "Vercel Web Analytics", "Stripe", "Anthropic", "Google", "Google", "Resend", "Email providers", "Twilio"],
+          ? ["Supabase", "Vercel", "Vercel Web Analytics", "Card payment company", "Anthropic", "Google", "Google", "Email providers", "Twilio"]
+          : ["Supabase", "Vercel", "Vercel Web Analytics", "Card payment company", "Anthropic", "Google", "Google", "Resend", "Email providers", "Twilio"],
       );
     }
   });

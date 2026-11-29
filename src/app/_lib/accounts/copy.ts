@@ -227,7 +227,7 @@ export const PAST_DUE_NO_RETRY = "Your last payment didn't go through.";
 export const UPDATE_CARD_BUTTON = "Update your card";
 
 /** 6.2, the line under the button. */
-export const UPDATE_CARD_LINE = "This opens a page run by Stripe, which handles our card payments.";
+export const UPDATE_CARD_LINE = "This opens a page run by the company that takes card payments.";
 
 /** 6.2, portal failure A: any refusal or error from the portal session call, the live gate included. */
 export const PORTAL_FAILED_LINE = "We couldn't open the card update page. Nothing was changed. Try again later.";
