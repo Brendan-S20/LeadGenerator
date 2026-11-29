@@ -2082,7 +2082,9 @@ describe("kk3: the page, section by section", () => {
     for (const inbox of [CONTACT_INBOX, FAKE_INBOX]) {
       const withAddress = text(view({ inbox }));
       expect(withAddress).toContain(`<div class="faq-a"><p>${FAQ_TIME.withAddress}</p></div>`);
-      expect(withAddress).toContain(`<p class="np-footer-inbox"><a href="mailto:${inbox}">${inbox}</a></p>`);
+      // #318: an inbox equal to the operator email is not printed twice; a different one keeps its own line.
+      if (inbox === COPY.OPERATOR_EMAIL) expect(withAddress).not.toContain('class="np-footer-inbox"');
+      else expect(withAddress).toContain(`<p class="np-footer-inbox"><a href="mailto:${inbox}">${inbox}</a></p>`);
     }
     // Committed on since #134: the page's own state carries the one constant.
     expect(BASE.inbox).toBe(CONTACT_INBOX);
@@ -2638,11 +2640,11 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
   });
 
   it("KK10-C1: with the flag off the inbox block is in no served HTML, on any branch; on, it is the footer's and K3-Q8's long answer rides with it", async () => {
-    // Served today: the flag is on (#134), so the inbox block is the footer's, beside the operator contact (issue #26).
+    // Served today: the flag is on (#134), but the inbox equals the operator email, so the footer prints it once (#318).
     for (const html of [await landing(), await landing("1")]) {
-      expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
-      // The footer's inbox pair and the operator contact pair (issue #26). The 13.2 other-trades pair (issue #218) retired with issue #240.
-      expect(html.split(CONTACT_INBOX).length - 1).toBe(4);
+      expect(html).not.toContain('class="np-footer-inbox"');
+      // Only the operator contact pair (issue #26). The 13.2 other-trades pair (issue #218) retired with issue #240.
+      expect(html.split(CONTACT_INBOX).length - 1).toBe(2);
       expect(kk10Violations(html, BASE)).toEqual([]);
     }
     // Off, by injection: no inbox block on any branch, and the address renders once, as the operator contact.
@@ -2656,8 +2658,8 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
       }
     }
     const on = view({ inbox: CONTACT_INBOX });
-    // The href and the text in the inbox block, plus the same pair as the operator contact (issue #26).
-    expect(on.split(CONTACT_INBOX).length - 1).toBe(4);
+    // #318: the inbox equals the operator email, so only the operator contact pair renders (issue #26).
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(2);
     expect(kk10Violations(on, { ...BASE, inbox: CONTACT_INBOX })).toEqual([]);
   });
 
