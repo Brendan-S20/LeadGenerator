@@ -2327,6 +2327,10 @@ ${
 .band.invert .review,.band.invert .items.cards li{background:var(--surface);color:var(--ink);border-color:transparent}
 .band.invert .review blockquote,.band.invert .review strong,.band.invert .items.cards h3{color:var(--ink)}
 .band.invert .review p,.band.invert .review figcaption span,.band.invert .items.cards li p{color:var(--ink-muted)}
+/* A card on this band is a surface plate. The list rule below paints every
+   .meta in surface so a price reads on the ink. That same rule reaches the
+   plate and hides the price, cream on cream. The plate keeps an ink price. */
+.band.invert .items.cards h3 .meta{color:var(--ink)}
 .band.invert .review .stars{color:var(--accent)}
 .band.invert .owner-reply strong{color:var(--accent)}
 .band.invert .takeaways{background:var(--surface)}
