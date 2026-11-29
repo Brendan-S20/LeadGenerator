@@ -178,8 +178,25 @@ describe("the Cobbanridge gutters page price", () => {
     expect(page).not.toContain("$9 to $15 per foot, and old gutters taken down.");
     const gutters = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Seamless gutters");
     expect([gutters?.low, gutters?.high, gutters?.unit, gutters?.includes]).toEqual([9, 15, "per foot", "Gutters and downspouts, put up and sealed"]);
-    // The home card is a separate surface and stays as it is.
-    expect(built.pages["/"]!).toContain("old ones taken down");
+  });
+});
+
+describe("the Cobbanridge demo's home page", () => {
+  const slug = "cobbanridge-roofing";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("scopes the gutters card's per-foot price to gutters put up and sealed, not taking the old ones down", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Gutters(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "gutters card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">$9 to $15 per foot, put up and sealed</span>');
+    expect(home).toContain("No price is listed for taking old gutters down.");
+    expect(home).not.toContain("and old ones taken down.");
+    const gutters = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Seamless gutters");
+    expect([gutters?.low, gutters?.high, gutters?.unit, gutters?.includes]).toEqual([9, 15, "per foot", "Gutters and downspouts, put up and sealed"]);
   });
 });
 
