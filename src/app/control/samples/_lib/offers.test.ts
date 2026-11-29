@@ -186,3 +186,20 @@ describe("the Halvernook demo's home page", () => {
     expect([tune?.low, tune?.high]).toEqual([189, 269]);
   });
 });
+
+describe("the Tessaloma demo's home page", () => {
+  const slug = "tessaloma-plumbing";
+  const entry = sampleRegistry().find((e) => e.slug === slug)!;
+
+  it("scopes the water heater card's range to the published new 40 gallon price, not a repair", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Water heaters(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "water heaters card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">$1,350 to $2,400 new 40 gallon</span>');
+    const replaced = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Water heater replaced, 40 gallon");
+    expect([replaced?.low, replaced?.high]).toEqual([1350, 2400]);
+  });
+});
