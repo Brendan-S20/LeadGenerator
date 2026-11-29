@@ -192,8 +192,21 @@ export function buildSample(entry: SampleEntry, controlUrl?: string, now: Date =
 
 const caches = new WeakMap<readonly SampleEntry[], Map<string, BuiltSample>>();
 
+/**
+ * When the C8 shots and `sample-shots.manifest.json` were taken. The shot
+ * test and both capture scripts render at this instant, which is inside the
+ * Halvernook offer (1 Nov 2026 through 31 Jan 2027) and still in 2026, so
+ * the coupon reads "Ends Jan 31, 2027." The live `/samples` route does not
+ * use it: those pages are generated with `readySamples()` at deploy
+ * (`force-static`), and a later deploy follows that build's own clock.
+ * Passing a clock to `readySamples` skips the process cache, so a pinned
+ * render cannot be reused as the live one.
+ */
+export const SAMPLE_SHOT_AT = new Date("2026-12-01T17:00:00.000Z");
+
 /** Every registered sample, built once per process. Refused ones are kept too, so a refusal is not rebuilt per request. */
-export function allSamples(registry: readonly SampleEntry[] = sampleRegistry()): BuiltSample[] {
+export function allSamples(registry: readonly SampleEntry[] = sampleRegistry(), now?: Date): BuiltSample[] {
+  if (now !== undefined) return registry.map((entry) => buildSample(entry, undefined, now));
   let memo = caches.get(registry);
   if (!memo) {
     memo = new Map();
@@ -210,8 +223,8 @@ export function allSamples(registry: readonly SampleEntry[] = sampleRegistry()):
 }
 
 /** The samples the gallery shows: built, gated and checked. */
-export function readySamples(registry?: readonly SampleEntry[]): Extract<BuiltSample, { status: "ready" }>[] {
-  return allSamples(registry).filter((s): s is Extract<BuiltSample, { status: "ready" }> => s.status === "ready");
+export function readySamples(registry?: readonly SampleEntry[], now?: Date): Extract<BuiltSample, { status: "ready" }>[] {
+  return allSamples(registry, now).filter((s): s is Extract<BuiltSample, { status: "ready" }> => s.status === "ready");
 }
 
 /** One page of one ready sample, or null for anything else. */

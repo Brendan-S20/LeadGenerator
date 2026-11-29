@@ -7,9 +7,14 @@
  *   npx tsx scripts/sample-shots.ts
  *
  * For each `SAMPLE_FIXTURES` slug it takes the sample from `readySamples()`
- * (after `gateSample`, `gateServedBytes` and `sampleDocumentProblems`; a
- * refused sample makes no image), loads `/samples/<slug>` from the running
- * server, refuses unless the served bytes are the built bytes plus the route's serve-time
+ * at `SAMPLE_SHOT_AT`, not the clock when this script runs, so the manifest
+ * hash stays the one C8 pins. The page it loads is whatever the dev server
+ * generated at that server's own build (`readySamples()` with no clock,
+ * `force-static`), and the served-equals-built check passes only while that
+ * build still prints the same coupon. The in-process sample is taken after
+ * `gateSample`, `gateServedBytes` and `sampleDocumentProblems`; a refused
+ * sample makes no image. It loads `/samples/<slug>` from the running server,
+ * refuses unless the served bytes are the built bytes plus the route's serve-time
  * share-image tags (`servedMatchesBuilt`, issue #280; the route adds og:image
  * after the build, so the built bytes are compared after the same transform,
  * and `homeSha256` stays a hash of the built bytes), and
@@ -29,7 +34,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import sharp from "sharp";
-import { readySamples } from "../src/app/control/samples/_lib/build";
+import { readySamples, SAMPLE_SHOT_AT } from "../src/app/control/samples/_lib/build";
 import { servedMatchesBuilt } from "../src/app/control/samples/_lib/document";
 import { sampleRegistry } from "../src/app/control/samples/_lib/registry";
 import { factsDigest } from "../src/app/_lib/sites/inputs";
@@ -48,7 +53,7 @@ const FRAMES = [
 const sha256 = (s: string) => createHash("sha256").update(s).digest("hex");
 
 async function main(): Promise<void> {
-  const ready = new Map(readySamples().map((s) => [s.slug, s]));
+  const ready = new Map(readySamples(undefined, SAMPLE_SHOT_AT).map((s) => [s.slug, s]));
   const registry = new Map(sampleRegistry().map((e) => [e.slug, e]));
   const manifest: Record<string, { factsSha256: string; homeSha256: string }> = {};
   const browser = await chromium.launch();

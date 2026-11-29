@@ -1,9 +1,10 @@
 /**
  * Full-page shots of the three served samples at 390, 768 and 1280, the visual
  * proof for issue #196 (the CR #43 demo redesign) and any later change to a
- * demo. Builds the samples in process (`readySamples`: the full gate and the
- * document checks, so a refused sample makes no image), serves them on a
- * local port with the page's own fonts and photos, and shoots each home page
+ * demo. Builds the samples in process at `SAMPLE_SHOT_AT` (`readySamples`: the full gate and the
+ * document checks, so a refused sample makes no image) rather than at the
+ * clock when this script runs, serves them on a local port with the page's
+ * own fonts and photos, and shoots each home page
  * in Chromium. Fails on a page with sideways scroll, on a sample bar that is
  * not the body's first element, or on any request that leaves the origin.
  *
@@ -17,7 +18,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { FONT_RESPONSE_HEADERS, fontFileForPath } from "../src/lib/design/fonts/serve";
-import { readySamples } from "../src/app/control/samples/_lib/build";
+import { readySamples, SAMPLE_SHOT_AT } from "../src/app/control/samples/_lib/build";
 import { SAMPLE_FIXTURES } from "../src/lib/pipeline/fixture-samples";
 
 const OUT = process.argv[2] ?? ".helm/screenshots/issue-196";
@@ -30,7 +31,7 @@ const FRAMES = [
 const MIME: Record<string, string> = { webp: "image/webp", avif: "image/avif", png: "image/png", svg: "image/svg+xml" };
 
 async function main(): Promise<void> {
-  const samples = new Map(readySamples().map((s) => [s.slug, s]));
+  const samples = new Map(readySamples(undefined, SAMPLE_SHOT_AT).map((s) => [s.slug, s]));
   const server = createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0]!;
     const font = fontFileForPath(path);
