@@ -133,3 +133,6 @@ export {
 } from "./webhook-signature";
 
 export { STRIPE_PRICE_ENV, tierOfPrice } from "./stripe-invoice";
+
+export { embeddedStripe, EmbeddedRefusal, CANCEL_STAMP_KEY, CANCEL_STAMP_OWNER, type EmbeddedStripe, type EmbeddedStripeOptions } from "./stripe-embedded";
+export { TERMS_EMBEDDED_METADATA } from "./stripe";

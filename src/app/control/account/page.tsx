@@ -46,9 +46,10 @@ import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
 import { liveDomainOf, ownerDomainView } from "@/app/_lib/domains/owner";
 import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibility";
-import { billingGateOf, checkoutTierSale } from "@/lib/providers/billing";
+import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/providers/billing";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
-import { planChangeTargets } from "@/app/_lib/billing/plan-change";
+import { accountPlanTargets } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
@@ -164,6 +165,7 @@ export default async function AccountPage({
 
   const prospect = await loadProspect(session.slug);
   const subscription = await loadSubscription(session.slug);
+  const embeddedOpen = embeddedGate(session.slug).open;
   const businessName = prospect?.facts.displayName ?? session.slug;
   // Every date and time on this page reads in the business's own zone, from
   // its state; Eastern when the facts name none (ADR-0033).
@@ -364,7 +366,11 @@ export default async function AccountPage({
       packId={packId}
       shopAddonOffered={shopAddonOffered(process.env)}
       // A paused plan cannot move (the provider refuses it too), so its section does not render.
-      planTargets={model.displayState === "active" ? planChangeTargets(subscription) : []}
+      // ADR-0067: off everywhere but the gated test tenant outside production.
+      // Gate open, plan changes live on /account/billing, so the old targets are never passed.
+      embeddedBilling={embeddedOpen}
+      embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
+      planTargets={accountPlanTargets(subscription, model.displayState === "active", embeddedOpen)}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={

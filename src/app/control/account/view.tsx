@@ -74,6 +74,14 @@ export interface AccountViewProps {
   readonly shopAddonOffered?: boolean;
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
   readonly planTargets?: readonly Tier[];
+  /**
+   * Embedded billing entry links. Rendered only when the server passes true;
+   * omitted or false, the account page is exactly as before. `page.tsx` reads
+   * the server flag, never the browser.
+   */
+  readonly embeddedBilling?: boolean;
+  /** With `embeddedBilling` on: the plans an unpaid account may pay for on the embedded pay page. */
+  readonly embeddedPayTiers?: readonly Tier[];
   readonly cancelAction: FormAction;
   readonly chooseTierAction: FormAction;
   /** Past due only: opens the provider's card update page for the signed-in account's own subscription. */
@@ -188,6 +196,8 @@ export function AccountView({
   packId,
   shopAddonOffered,
   planTargets,
+  embeddedBilling = false,
+  embeddedPayTiers,
 }: AccountViewProps) {
   const choosable = (subscription.state === "claimed" || subscription.state === "canceled") && paymentConfirming !== true;
   const held = choosable && typeof heldLine === "string" ? heldLine : null;
@@ -233,7 +243,7 @@ export function AccountView({
           {cancelConfirmation(new Date(subscription.canceledAt).toLocaleDateString())}
         </p>
       ) : null}
-      {query.plan === "changed" ? (
+      {query.plan === "changed" && embeddedBilling !== true ? (
         <p className="confirm" role="status">
           {PLAN_CHANGE_DONE_LINE}
         </p>
@@ -254,7 +264,9 @@ export function AccountView({
             ruling): past due only, under the state line, the same in both
             modes and never waiting on the live flag or the read. The action
             reads the session id from the signed-in account's own record. */}
-        {subscription.state === "past_due" ? (
+        {/* ADR-0067: with embedded billing on, the card is updated on /account/billing (its link is in the Billing
+            section), so this block and its line naming the card processor never render. */}
+        {subscription.state === "past_due" && embeddedBilling !== true ? (
           <div className="update-card" id="update-card">
             <form action={updateCardAction}>
               <button type="submit" className="np-btn np-btn-primary update-card-btn">
@@ -325,7 +337,8 @@ export function AccountView({
       )}
 
       {/* Issue #62: an active plan with somewhere to move, and no cancel scheduled. */}
-      {on("plan") && subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
+      {/* ADR-0067: with embedded billing on, plan changes are on /account/billing; this section never renders. */}
+      {on("plan") && embeddedBilling !== true && subscription.state === "active" && !cancelScheduledLine && planTargets && planTargets.length > 0 ? (
         <section className="plan-switch" id="change-plan">
           <h2 className="np-h2">{PLAN_CHANGE_SECTION.heading}</h2>
           <p className="np-small">{PLAN_CHANGE_SECTION.intro}</p>
@@ -341,9 +354,34 @@ export function AccountView({
         </section>
       ) : null}
 
+      {/* Embedded billing: the entry links, only from the server's boolean. */}
+      {on("plan") && embeddedBilling === true ? (
+        <section className="plan-switch" id="embedded-billing">
+          <h2 className="np-h2">Billing</h2>
+          <ul>
+            {choosable && !held && plansOpen && !phoneMissing
+              ? (embeddedPayTiers ?? []).map((tier) => (
+                  <li key={tier.id}>
+                    <a className="np-btn np-btn-ghost" href={`/account/billing/pay?tier=${tier.id}`}>
+                      {`Pay for ${tier.name}, $${tier.priceUsd}/mo`}
+                    </a>
+                  </li>
+                ))
+              : null}
+            {subscription.state === "active" || subscription.state === "past_due" || subscription.state === "canceled" ? (
+              <li>
+                <a className="np-btn np-btn-ghost" href="/account/billing">
+                  Billing and card
+                </a>
+              </li>
+            ) : null}
+          </ul>
+        </section>
+      ) : null}
+
       {on("plan") ? (beforeCancel ?? null) : null}
 
-      {on("plan") && cancelShows && (
+      {on("plan") && cancelShows && embeddedBilling !== true && (
         <section className="cancel" id="cancel">
           <form action={cancelAction}>
             <button type="submit" className="np-btn np-btn-ghost cancel-btn">

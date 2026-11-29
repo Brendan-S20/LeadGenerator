@@ -6,7 +6,8 @@ import { NextRequest } from "next/server";
 import { stripeSignatureHeader } from "@/lib/providers/billing";
 import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
 import * as subscriptions from "@/app/_lib/billing/store";
-import { ensureTenant, useStoreBackend } from "@/app/_lib/testing/store-backend";
+import { storeDb } from "@/app/_lib/data-backend";
+import { ensureTenant, TEST_BACKEND, useStoreBackend } from "@/app/_lib/testing/store-backend";
 import { POST } from "./route";
 
 /**
@@ -386,6 +387,55 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
     expect(canceled.state).toBe("canceled");
     expect(await deliver(event)).toBe(200);
     expect(await loadSubscription(SLUG)).toEqual(canceled);
+  });
+
+  it("ADR-0067: an embedded (elements) session activates once, and its replay changes nothing", async () => {
+    const base = checkoutCompleted();
+    const object = base.data.object as Record<string, unknown>;
+    const event = { ...base, data: { ...base.data, object: { ...object, ui_mode: "elements", metadata: { ...(object.metadata as Record<string, string>), terms_embedded: "accepted" } } } };
+    expect(await deliver(event)).toBe(200);
+    const once = await loadSubscription(SLUG);
+    expect(once.state).toBe("active");
+    expect(await deliver(event)).toBe(200);
+    expect(await deliver({ ...event, created: event.created + 30 })).toBe(200);
+    expect(await loadSubscription(SLUG)).toEqual(once);
+  });
+
+  const embeddedCompleted = () => {
+    const base = checkoutCompleted();
+    return { ...base, data: { object: { ...base.data.object, ui_mode: "elements", metadata: { ...((base.data.object as Record<string, unknown>).metadata as Record<string, string>), terms_embedded: "accepted" } } } };
+  };
+
+  it("ADR-0067 with #298: the same embedded checkout delivered twice at once lands once, with its save token", async () => {
+    const event = embeddedCompleted();
+    expect(await Promise.all([deliver(event), deliver(event)])).toEqual([200, 200]);
+    const record = await loadSubscription(SLUG);
+    expect(record.state).toBe("active");
+    expect(record.processedEventKeys.filter((k) => k === `stripe_event:${event.id}`)).toHaveLength(1);
+    // A loaded record hides its save tokens, so read what is stored: one winning save, one token.
+    const stored = TEST_BACKEND === "postgres" ? (await storeDb().subscriptions.getBySlug(SLUG))!.processedEventKeys : (JSON.parse(readFileSync(join(dir, `${SLUG}.json`), "utf8")) as { processedEventKeys: string[] }).processedEventKeys;
+    expect(stored.filter((k) => k.startsWith(subscriptions.SAVE_TOKEN_PREFIX))).toHaveLength(1);
+  });
+
+  it("ADR-0067 with #298: on an embedded plan, a failed payment and a plan change at once both land, and a cancel records its steps", async () => {
+    process.env.STRIPE_PRICE_GROWTH = GROWTH_PRICE;
+    expect(await deliver(embeddedCompleted())).toBe(200);
+    expect(await Promise.all([deliver(paymentFailed()), deliver(subscriptionUpdated())])).toEqual([200, 200]);
+    const both = await loadSubscription(SLUG);
+    expect([both.state, both.tier]).toEqual(["past_due", "growth"]);
+    expect(both.processedEventKeys).toEqual(expect.arrayContaining(["stripe_event:evt_test_failed", "stripe_event:evt_test_updated"]));
+
+    expect(await deliver(subscriptionDeleted())).toBe(200);
+    const ended = await loadSubscription(SLUG);
+    expect(ended.state).toBe("canceled");
+    expect(ended.processedEventKeys).toEqual(expect.arrayContaining(["steps_pending:cancel:stripe_event:evt_test_deleted", "steps_done:stripe_event:evt_test_deleted"]));
+  });
+
+  it("ADR-0067 with #298: an embedded checkout that loses every save answers 500 and stays unapplied", async () => {
+    const save = vi.spyOn(subscriptions, "saveSubscription").mockRejectedValue(new subscriptions.SubscriptionConflictError(SLUG));
+    expect(await deliver(embeddedCompleted())).toBe(500);
+    expect(save).toHaveBeenCalledTimes(5);
+    expect((await loadSubscription(SLUG)).state).toBe("claimed");
   });
 
   it("an event the state machine refuses answers 200 and changes nothing (a failed payment before any checkout)", async () => {

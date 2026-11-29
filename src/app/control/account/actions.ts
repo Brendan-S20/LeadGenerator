@@ -6,11 +6,8 @@ import { providers } from "@/lib/providers";
 import {
   billingPortalFromEnv,
   checkoutFakeAllowed,
-  checkoutTierSale,
   checkoutUsesStripe,
   isBillingError,
-  isTierId,
-  tierSellable,
   sessionOpenedByFake,
   stripeBillingProvider,
   type SubscriptionControls,
@@ -22,14 +19,14 @@ import { originFromHeaders } from "@/app/_lib/origin";
 import { currentFakeBilling, ensureBillingProvider } from "@/app/_lib/billing/bootstrap";
 import { checkoutSessionLive, isHostedCheckoutUrl, saveCheckoutContext } from "@/app/_lib/billing/checkout-context";
 import { assertTransition, IllegalTransitionError } from "@/app/_lib/billing/state";
-import { businessPlanHeldElsewhere, loadSubscription } from "@/app/_lib/billing/store";
+import { loadSubscription } from "@/app/_lib/billing/store";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
-import { checkoutRefusal, confirmFacts, loadFactsGate, reportFacts } from "@/app/_lib/accounts/fact-confirm";
+import { confirmFacts, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
-import { saleHoldOf } from "@/app/_lib/billing/sale-hold";
-import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { shopAddonChosen } from "@/app/_lib/billing/plan-extras";
+import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
+import { checkoutPreflight } from "@/app/_lib/billing/embedded/checkout-preflight";
 
 /**
  * Escape hatch for Next's `typedRoutes`, same reasoning as
@@ -50,47 +47,22 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
 
   // SG1: a made-up sample never reaches checkout. First act once the tenant is known.
   refuseSampleTenant(session.slug, "checkout");
-  const tier = String(formData.get("tier") ?? "");
-  if (!isTierId(tier)) redirect(publicPath("/account?error=invalid_tier"));
-  // Issue #62: a tier this deployment sells (`checkoutTierSale`): live mode
-  // only an available tier, test mode every tier with BILLING_TEST_TIERS_OPEN.
-  if (!tierSellable(tier, checkoutTierSale(process.env))) redirect(publicPath("/account?error=cannot_choose_tier"));
   // Issue #181: the store add-on, only when its box was ticked and SHOP_ENABLED, Stripe and the mode all sell it.
   const shopAddon = shopAddonChosen(formData);
 
-  // PB1: no checkout for a held tenant (every professional_b2b tenant, or one
-  // whose pack cannot be shown), before the facts step, the subscription or
-  // the billing provider. The existing not-available line.
-  if ((await saleHoldOf(session.slug)).held) redirect(publicPath("/account?error=cannot_choose_tier"));
-
-  // L10-kk2: no plan until the owner has confirmed the facts the site states,
-  // and none while a report that a fact is wrong is open. `off` (the flag is
-  // false) reads nothing and refuses nothing.
-  const factsRefusal = checkoutRefusal(await loadFactsGate(session.slug));
-  if (factsRefusal) redirect(publicPath(`/account?error=${factsRefusal}`));
-
-  // Issue #54: launch is call-only, so a site with no phone a customer could call is not sold.
-  if (!(await tenantHasPhone(session.slug))) redirect(publicPath("/account?error=no_phone"));
-
-  const subscription = await loadSubscription(session.slug);
-  // past_due to active is a legal edge, but only for a paid invoice: a plan
-  // that exists, paying or not, never opens a second checkout.
-  if (subscription.state !== "claimed" && subscription.state !== "canceled") redirect(publicPath("/account?error=cannot_choose_tier"));
-  try {
-    assertTransition(subscription.state, "active");
-  } catch (err) {
-    if (err instanceof IllegalTransitionError) redirect(publicPath("/account?error=cannot_choose_tier"));
-    throw err;
+  // ADR-0067: with the embedded gate open (the test tenant, never production) this
+  // owner pays on our own page; the hosted path below is never reached. It sells no add-on.
+  if (embeddedGate(session.slug).open) {
+    if (shopAddon) redirect(publicPath("/account?error=cannot_choose_tier"));
+    redirect(publicPath(`/account/billing/pay?tier=${encodeURIComponent(String(formData.get("tier") ?? ""))}`));
   }
 
-  // Issue #38: one plan per business, not per slug. Another tenant of the
-  // same business (`src/app/_lib/billing/same-business.ts`: the owner email,
-  // or a shared Google place id) with an active, past-due or paused plan
-  // refuses this checkout, on Stripe and on the fake alike. The existing
-  // not-available line; the page says nothing about the other tenant.
-  if (await businessPlanHeldElsewhere(session.slug, [subscription.ownerEmail, session.email])) {
-    redirect(publicPath("/account?error=cannot_choose_tier"));
-  }
+  // Every pre-provider check (tier, sale hold, facts, phone, state, one plan
+  // per business) lives in `checkoutPreflight`, shared with embedded billing
+  // so the two paths cannot drift. Its refusals are this page's error codes.
+  const preflight = await checkoutPreflight(session, String(formData.get("tier") ?? ""));
+  if (!preflight.ok) redirect(publicPath(`/account?error=${preflight.error}`));
+  const { tier, subscription } = preflight;
 
   // Stripe when the deployment runs on the database with a Stripe key
   // (`checkoutUsesStripe`); files mode keeps the fake below. The gate decides
@@ -243,6 +215,9 @@ export async function updateCardAction(_formData?: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
 
+  // ADR-0067: gate open, the card is updated on our own page and the portal is never opened.
+  if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
+
   const outcome = await openCardUpdate(session.slug, {
     loadRecord: (slug) => loadSubscription(slug),
     portal: () => billingPortalFromEnv(process.env, () => currentFakeBilling().subscriptions),
@@ -321,6 +296,8 @@ export async function changePlanAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(publicPath("/account?error=signed_out"));
   refuseSampleTenant(session.slug, "checkout");
+  // ADR-0067: gate open, the old plan change never runs; the change is made on /account/billing.
+  if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
 
   const tier = String(formData.get("tier") ?? "");
   const prorationDate = new Date(String(formData.get("prorationDate") ?? ""));
