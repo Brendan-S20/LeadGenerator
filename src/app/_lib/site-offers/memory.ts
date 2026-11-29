@@ -30,7 +30,9 @@ const table: SiteOffersTable = {
     return row;
   },
 
-  async remove(slug) {
+  async remove(slug, onlyIfUpdatedAt) {
+    const r = rows.get(slug);
+    if (r && onlyIfUpdatedAt !== undefined && r.updatedAt !== onlyIfUpdatedAt) return false;
     return rows.delete(slug);
   },
 

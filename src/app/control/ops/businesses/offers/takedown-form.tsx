@@ -28,7 +28,8 @@ const RESULT_LINE: Readonly<Record<OfferTakedownResult, string>> = {
   need_note: "Nothing was taken down: for Other, write a note on one line (up to 300 characters).",
   none: "Nothing was taken down: that business has no offer stored now.",
   changed: "Nothing was taken down: the owner saved a different offer since this page loaded. Look at the new one first.",
-  failed: "Nothing was confirmed: the offer store did not answer. Load the page again to see whether the offer is still listed.",
+  failed: "Nothing was taken down: the offer store failed and the offer is still there. The attempt is logged. Try again.",
+  unknown: "We could not tell whether the offer came down: the offer store failed twice. Check the list before trying again; the owner was not told.",
 };
 
 /** The banner for `?takedown=`, from fixed copy only. */

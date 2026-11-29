@@ -23,6 +23,18 @@ describe("fake siteOffers", () => {
     expect(await db.siteOffers.get("alpha-roofing")).toBeNull();
   });
 
+  it("removes only the save named by onlyIfUpdatedAt; a newer save stays (issue #211)", async () => {
+    const db = fakeDb();
+    await ensureTenant("alpha-roofing", db);
+    const first = await db.siteOffers.put("alpha-roofing", OFFER);
+    await db.siteOffers.put("alpha-roofing", { ...OFFER, offerText: "$75 off a furnace tune-up", at: new Date(AT.getTime() + 60_000) });
+    expect(await db.siteOffers.remove("alpha-roofing", first.updatedAt)).toBe(false);
+    expect((await db.siteOffers.get("alpha-roofing"))?.offerText).toBe("$75 off a furnace tune-up");
+    const current = await db.siteOffers.get("alpha-roofing");
+    expect(await db.siteOffers.remove("alpha-roofing", current!.updatedAt)).toBe(true);
+    expect(await db.siteOffers.get("alpha-roofing")).toBeNull();
+  });
+
   it("refuses an end before the start, a span past 92 days, a bad date and an empty offer", async () => {
     const db = fakeDb();
     await ensureTenant("alpha-roofing", db);

@@ -25,6 +25,13 @@ import { postgresLifecycleLedger, type SiteOfferRow, type SiteOffersTable } from
 /** The ops_audit action label for one takedown. */
 export const OFFER_TAKEDOWN_AUDIT = "site_offer.takedown";
 
+/**
+ * The ops_audit action label for an attempt that did not confirm a removal
+ * (the delete threw and the offer was still there, replaced, or unreadable).
+ * Logged for ops only: the owner's notice never reads it.
+ */
+export const OFFER_TAKEDOWN_FAILED_AUDIT = "site_offer.takedown_failed";
+
 /** How long the owner's note stays up after a takedown with no newer offer. */
 export const NOTICE_DAYS = 30;
 
@@ -116,9 +123,11 @@ export type OfferTakedownNotice =
 
 /**
  * The owner's note for `slug`, or null: the latest takedown in the last
- * `NOTICE_DAYS`, read for this tenant only (`target` is the slug). "corrected"
- * once the owner has saved a newer offer. A failed read is null: the note is
- * information, and a read failure never fails /account.
+ * `NOTICE_DAYS`, read for this tenant only (`target` is the slug). Only a row
+ * that records a confirmed removal (`removed: true`) counts. "corrected" once
+ * the owner has saved a newer offer. If the save that row names is still
+ * stored, nothing came down and there is no note. A failed read is null: the
+ * note is information, and a read failure never fails /account.
  */
 export async function offerTakedownNotice(
   slug: string,
@@ -132,12 +141,14 @@ export async function offerTakedownNotice(
       target: slug,
       since: new Date(now.getTime() - NOTICE_DAYS * 86_400_000),
     });
-    const latest = [...rows].reverse().find((r) => r.action === OFFER_TAKEDOWN_AUDIT && r.target === slug);
+    const latest = [...rows].reverse().find((r) => r.action === OFFER_TAKEDOWN_AUDIT && r.target === slug && r.detail?.removed === true);
     if (!latest) return null;
+    const offer = latest.detail?.offer as { offerText?: unknown; offerUpdatedAt?: unknown } | undefined;
     const current = await deps.store.get(slug);
+    // Backstop: the very save the row names is still up, so the site still shows it. Say nothing.
+    if (current && typeof offer?.offerUpdatedAt === "string" && current.updatedAt === offer.offerUpdatedAt) return null;
     if (current && Date.parse(current.updatedAt) > Date.parse(latest.at)) return { kind: "corrected", at: latest.at };
     const reason = latest.detail?.reason;
-    const offer = latest.detail?.offer as { offerText?: unknown } | undefined;
     return {
       kind: "down",
       at: latest.at,

@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { siteOfferStore } from "@/app/_lib/site-offers/store";
-import { isTakedownReason, OFFER_TAKEDOWN_AUDIT, TAKEDOWN_NOTE_MAX, takenDownOfferOf } from "@/app/_lib/site-offers/takedown";
+import { isTakedownReason, OFFER_TAKEDOWN_AUDIT, OFFER_TAKEDOWN_FAILED_AUDIT, TAKEDOWN_NOTE_MAX, takenDownOfferOf } from "@/app/_lib/site-offers/takedown";
 import type { SiteOffersTable } from "@/lib/providers/db";
 import type { OpsAuditEntry, ResolvedOpsSession } from "./accounts-db";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
@@ -24,10 +24,16 @@ import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
  * is removed and the operator is sent back to look again, so ops never takes
  * down an offer it has not seen.
  *
- * CSRF (origin plus the per-session token). One `ops_audit` row per removal,
- * through `recordOpsAudit`: the operator (operator_id), the time (at), the
- * tenant (target), and in detail the offer as it stood, the reason and the
- * note. The owner is never emailed, texted or contacted; /account shows the
+ * The delete itself is conditional on that same `updatedAt`, so a save landing
+ * between the read and the delete is never removed (`changed`).
+ *
+ * CSRF (origin plus the per-session token). One `ops_audit` row per confirmed
+ * removal, `site_offer.takedown`, through `recordOpsAudit`: the operator
+ * (operator_id), the time (at), the tenant (target), and in detail the offer
+ * as it stood, the reason and the note. A delete that throws is re-read: only
+ * when that exact save is confirmed gone is it logged as a takedown. Otherwise
+ * the attempt is logged as `site_offer.takedown_failed`, which the owner's
+ * notice never reads, so /account never says an offer came down that did not. The owner is never emailed, texted or contacted; /account shows the
  * takedown on screen (`offerTakedownNotice`).
  */
 
@@ -36,7 +42,7 @@ const MAX_BODY_BYTES = 4096;
 const BACK = "/ops/businesses/offers";
 
 /** What the redirect reports, as `?takedown=<result>`. */
-export type OfferTakedownResult = "done" | "confirm_mismatch" | "need_reason" | "need_note" | "none" | "changed" | "failed";
+export type OfferTakedownResult = "done" | "confirm_mismatch" | "need_reason" | "need_note" | "none" | "changed" | "failed" | "unknown";
 
 export function offerWriteRefusal(): NextResponse {
   return new NextResponse(refusalBody(), {
@@ -126,18 +132,65 @@ export async function applyOfferWrite(
     operatorId: gate.operator.id,
     action: OFFER_TAKEDOWN_AUDIT,
     target: slug,
-  } as const;
+  };
   const detail = { slug, offer: takenDownOfferOf(current), reason, note: note || null };
 
   let removed: boolean;
   try {
-    removed = await deps.store.remove(slug);
+    // Only the save the operator saw: a newer one saved since the read stays.
+    removed = await deps.store.remove(slug, current.updatedAt);
   } catch (err) {
-    // The delete may have landed before the throw: audited either way, the throw named by class only.
-    const audited = await recordOpsAudit({ ...entry, detail: { ...detail, removed: "threw", error: thrownKind(err) } }, deps.audit);
-    return back("failed", audited);
+    return afterThrow(deps, entry, detail, current.updatedAt, thrownKind(err), back);
   }
-  if (!removed) return back("none");
+  if (!removed) {
+    // Gone already (the owner took it down) or replaced by a newer save since the read.
+    let after;
+    try {
+      after = await deps.store.get(slug);
+    } catch {
+      return back("changed");
+    }
+    return back(after === null ? "none" : "changed");
+  }
   const audited = await recordOpsAudit({ ...entry, detail: { ...detail, removed: true } }, deps.audit);
   return back("done", audited);
+}
+
+/**
+ * The delete threw, and may or may not have landed. Read the row again: only
+ * when the save the operator saw is confirmed gone is it a takedown. Still
+ * there, replaced, or unreadable: the attempt is logged as a failed one, which
+ * the owner's notice never counts.
+ */
+async function afterThrow(
+  deps: OfferWriteDeps,
+  entry: { readonly operatorId: string; readonly target: string },
+  detail: Readonly<Record<string, unknown>>,
+  seenUpdatedAt: string,
+  error: string,
+  back: (result: OfferTakedownResult, audited?: boolean) => Response,
+): Promise<Response> {
+  let after;
+  try {
+    after = await deps.store.get(entry.target);
+  } catch (err) {
+    const audited = await recordOpsAudit(
+      { ...entry, action: OFFER_TAKEDOWN_FAILED_AUDIT, detail: { ...detail, removed: "unknown", error, recheck: thrownKind(err) } },
+      deps.audit,
+    );
+    return back("unknown", audited);
+  }
+  if (after === null) {
+    const audited = await recordOpsAudit(
+      { ...entry, action: OFFER_TAKEDOWN_AUDIT, detail: { ...detail, removed: true, error, confirmedOnRecheck: true } },
+      deps.audit,
+    );
+    return back("done", audited);
+  }
+  const replaced = after.updatedAt !== seenUpdatedAt;
+  const audited = await recordOpsAudit(
+    { ...entry, action: OFFER_TAKEDOWN_FAILED_AUDIT, detail: { ...detail, removed: false, error, replaced } },
+    deps.audit,
+  );
+  return back(replaced ? "changed" : "failed", audited);
 }

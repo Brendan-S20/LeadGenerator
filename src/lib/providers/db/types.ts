@@ -2128,8 +2128,12 @@ export interface SiteOffersTable {
   get(slug: string): Promise<SiteOfferRow | null>;
   /** Sets this tenant's offer, replacing any earlier one. `not_found` for an unknown slug. */
   put(slug: string, input: SiteOfferInput): Promise<SiteOfferRow>;
-  /** Takes this tenant's offer down. False when there was none. */
-  remove(slug: string): Promise<boolean>;
+  /**
+   * Takes this tenant's offer down. False when there was none. With
+   * `onlyIfUpdatedAt`, only the save with that exact `updatedAt` is removed;
+   * a newer save stays and the answer is false (issue #211's ops takedown).
+   */
+  remove(slug: string, onlyIfUpdatedAt?: string): Promise<boolean>;
   /** The ops view: every tenant's offer, soonest end first. Offer text and dates only. */
   listForOps(): Promise<SiteOfferRow[]>;
 }

@@ -60,9 +60,12 @@ export function fakeSiteOffers(ctx: FakeSiteOffersContext): { siteOffers: SiteOf
         return toRow(tenant.id, record);
       },
 
-      async remove(slug) {
+      async remove(slug, onlyIfUpdatedAt) {
         const tenant = ctx.tenantBySlug(slug);
-        return tenant ? rows.delete(tenant.id) : false;
+        if (!tenant) return false;
+        const r = rows.get(tenant.id);
+        if (r && onlyIfUpdatedAt !== undefined && new Date(r.updatedAt).toISOString() !== onlyIfUpdatedAt) return false;
+        return rows.delete(tenant.id);
       },
 
       async listForOps() {
