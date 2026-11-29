@@ -69,7 +69,10 @@ describe("footer", () => {
     expect(html).not.toContain("doing business as");
     expect(html).not.toContain(FOOTER_SERVICE_LINE);
     expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);
-    expect(html).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+    // #318: the live inbox equals the operator email, so the address renders once, on the operator contact.
+    expect(html).not.toContain('class="np-footer-inbox"');
+    expect(html.split(`<a href="mailto:${CONTACT_INBOX}">`).length - 1).toBe(1);
+    expect(html.split(CONTACT_INBOX).length - 1).toBe(2);
     expect(html).toContain(OPERATOR_ADDRESS_LINE_1);
     expect(html).toContain(OPERATOR_ADDRESS_LINE_2);
     expect(html).toContain(`<a href="${OPERATOR_PHONE_HREF}">${OPERATOR_PHONE}</a>`);
@@ -97,13 +100,20 @@ describe("footer", () => {
     expect(filed).not.toContain(FOOTER_ENTITY_LINE);
   });
 
-  it("KK10-C1: the inbox renders only with the flag on, as the one constant, and there is no fallback", () => {
+  it("KK10-C1: the inbox renders only with the flag on and a different address, as the one constant, and there is no fallback", () => {
     expect(contactInbox(false)).toBeNull();
     // Committed on since #134; the off state is still proven by injection below.
     expect(contactInbox()).toBe(CONTACT_INBOX);
     expect(contactInbox(true)).toBe(CONTACT_INBOX);
     const on = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(true) }));
-    expect(on).toContain(`<p class="np-footer-inbox"><a href="mailto:${CONTACT_INBOX}">${CONTACT_INBOX}</a></p>`);
+    // #318: on, but equal to the operator email, so it is not printed a second time.
+    expect(on).not.toContain('class="np-footer-inbox"');
+    expect(on.split(CONTACT_INBOX).length - 1).toBe(2);
+    // If the inbox ever differs from the operator email, its own line still renders.
+    const other = "inbox@example.test";
+    const differs = renderToStaticMarkup(SiteFooter({ inbox: other }));
+    expect(differs).toContain(`<p class="np-footer-inbox"><a href="mailto:${other}">${other}</a></p>`);
+    expect(differs).toContain(`<a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a>`);
     const off = renderToStaticMarkup(SiteFooter({ inbox: contactInbox(false) }));
     // Issue #26: the same address is the operator contact, so it shows once there; the inbox block does not.
     expect(OPERATOR_EMAIL).toBe(CONTACT_INBOX);

@@ -153,7 +153,8 @@ export function SiteFooter({
           <p className="np-footer-entity">
             <a href={`mailto:${OPERATOR_EMAIL}`}>{OPERATOR_EMAIL}</a>
           </p>
-          {inbox ? (
+          {/* #318: the inbox line renders only when it adds a different address. */}
+          {inbox && inbox !== OPERATOR_EMAIL ? (
             <p className="np-footer-inbox">
               <a href={`mailto:${inbox}`}>{inbox}</a>
             </p>
