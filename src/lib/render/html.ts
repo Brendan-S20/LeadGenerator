@@ -1254,6 +1254,14 @@ function placeShot(ctx: Ctx, section: Section): string {
   return `<figure class="ownershot placeshot">${ownerPicture(photo, "(min-width:1140px) 540px, (min-width:760px) 46vw, calc(100vw - 40px)", false)}</figure>`;
 }
 
+/**
+ * Issue #314: where the record states when the phone is answered
+ * (`responsePromise`), that window is printed beside the hours, and the hours
+ * table is captioned "Shop hours". Without it, a contact section headed
+ * "Phone and hours" showed only the shop clock, which read as the phone hours
+ * on Tessaloma (answered 6 a.m. to 10 p.m.) and Halvernook (7 a.m. to 9 p.m.).
+ * A record with no promise keeps the bare table: its hours are the only clock.
+ */
 function contactBlock(facts: BusinessFacts, place = ""): string {
   const addr = facts.street
     ? `<address>${esc(facts.street)}<br>${esc(facts.city ?? "")}, ${esc(facts.region ?? "")} ${esc(facts.postalCode ?? "")}</address>`
@@ -1261,12 +1269,14 @@ function contactBlock(facts: BusinessFacts, place = ""): string {
   const phone = facts.phone
     ? `<p class="big-phone"><a href="${telHref(facts.phone)}">${esc(facts.phone)}</a></p>`
     : "";
+  const promise = facts.responsePromise?.trim();
+  const answer = promise ? `<p class="answer-window">${esc(promise)}</p>` : "";
   const hours = facts.hours
-    ? `<table class="hours"><tbody>${hoursInWeekOrder(facts.hours)
+    ? `<table class="hours">${promise ? "<caption>Shop hours</caption>" : ""}<tbody>${hoursInWeekOrder(facts.hours)
         .map(([d, v]) => `<tr><th scope="row">${esc(DAY_LABEL[d.toLowerCase()] ?? d)}</th><td>${esc(formatHours(v))}</td></tr>`)
         .join("")}</tbody></table>`
     : "";
-  return `<div class="contact-grid"><div>${phone}${addr}${place}</div><div>${hours}</div></div>`;
+  return `<div class="contact-grid"><div>${phone}${addr}${place}</div><div>${answer}${hours}</div></div>`;
 }
 
 /**
@@ -2320,7 +2330,9 @@ ${
 .band.invert .p-range,
 .band.invert .big-phone,
 .band.invert .big-phone a,
-.band.invert .hours th{color:var(--surface)}
+.band.invert .hours th,
+.band.invert .hours caption,
+.band.invert .answer-window{color:var(--surface)}
 .band.invert .items.ticks .tick,
 .band.invert .slot-dot{background:var(--surface)}
 .band.invert .person figcaption span,
@@ -2508,6 +2520,8 @@ address{font-style:normal;color:var(--ink-muted)}
 .hours{border-collapse:collapse;width:100%;max-width:380px}
 .hours th,.hours td{text-align:left;padding:9px 0;border-bottom:1px solid var(--line);font-weight:400;color:var(--ink-muted);font-size:15px}
 .hours th{color:var(--ink);font-weight:600}
+.hours caption{text-align:left;padding:0 0 4px;font-weight:600;color:var(--ink);font-size:15px}
+.answer-window{margin:0 0 18px;max-width:380px;color:var(--ink);font-size:15px}
 .hours td{text-align:right;font-variant-numeric:tabular-nums}
 
 /* actions.
