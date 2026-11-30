@@ -153,11 +153,13 @@ describe("the Halvernook demo's heat pump price", () => {
     const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Heat pumps(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
     expect(card, "heat pump card").not.toBeNull();
     expect(card![1]).toBe('<span class="meta">$4,200 to $6,500 one room, put in</span>');
+    expect(home).toContain("A ductless heat pump put in for one room, with the indoor and outdoor units, the line set, and startup. No price is listed for a repair.");
+    expect(home).not.toContain("Ductless heat pumps put in, and ones that stop heating or cooling repaired.");
     const page = built.pages["/heat-pumps"]!;
     expect(page).toContain("Putting one in for one room runs $4,200 to $6,500.");
     expect(page).not.toContain("One room runs $4,200 to $6,500.");
     const installed = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Ductless heat pump put in, one room");
-    expect([installed?.low, installed?.high]).toEqual([4200, 6500]);
+    expect([installed?.low, installed?.high, installed?.includes]).toEqual([4200, 6500, "Indoor and outdoor units, line set, and startup"]);
   });
 });
 
