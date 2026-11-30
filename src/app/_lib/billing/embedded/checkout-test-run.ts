@@ -1,4 +1,4 @@
-import { testEnvProductionHazards, supabaseUrlIsProduction } from "@/lib/env/prod-guard";
+import { DB_URL_VARIABLES, testEnvProductionHazards, supabaseUrlIsProduction } from "@/lib/env/prod-guard";
 import { STRIPE_SANDBOX_ACCOUNT_ID } from "@/lib/providers/billing/stripe-test-setup";
 import { STRIPE_PRICE_ENV } from "@/lib/providers/billing/stripe-invoice";
 import type { TierId } from "@/lib/providers/billing/tiers";
@@ -18,7 +18,8 @@ import type { TierId } from "@/lib/providers/billing/tiers";
  *   - STRIPE_SECRET_KEY is sk_test_ and STRIPE_PUBLISHABLE_KEY is pk_test_,
  *     and no variable holds a live Stripe key;
  *   - no variable points at the production database (north-leads,
- *     elbcbgvlkhavoebnepes) or any hosted Supabase or pooler host;
+ *     elbcbgvlkhavoebnepes), and every database address variable is
+ *     loopback or a local socket (any hosted database refuses);
  *   - not CI, not a Vercel production deploy, not NODE_ENV=production;
  *   - all three price ids are set.
  * Then refuses before any write unless the key is the sandbox account's and
@@ -50,6 +51,31 @@ export class CheckoutTestRefusal extends Error {
 }
 
 const LIVE_KEY = /^(sk|rk|pk)_live_/;
+const DB_NAME = /SUPABASE|POSTGRES|DATABASE|(^|_)PG|(^|_)DB(_|$)/i;
+const ADDRESS_NAME = /(URL|URI|DSN|HOST)$/i;
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+
+/** A database address this run accepts: loopback or a local socket path. Anything else, unparseable included, is refused. */
+function isLocalDbAddress(raw: string): boolean {
+  const v = raw.trim();
+  if (v.startsWith("/")) return true;
+  if (LOCAL_HOSTS.has(v.toLowerCase())) return true;
+  try {
+    const u = new URL(v);
+    if (u.hostname === "" && (u.searchParams.get("host") ?? "").startsWith("/")) return true;
+    return LOCAL_HOSTS.has(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Names of database address variables that point anywhere but this machine. */
+function remoteDbVariables(env: Env): string[] {
+  return Object.keys(env)
+    .filter((n) => DB_URL_VARIABLES.includes(n) || (DB_NAME.test(n) && ADDRESS_NAME.test(n)))
+    .filter((n) => (env[n]?.trim() ?? "") !== "" && !isLocalDbAddress(env[n]!))
+    .sort();
+}
 
 /** Every reason this environment may not run. Empty means the offline checks pass. */
 export function checkoutTestRefusals(slug: string, env: Env): string[] {
@@ -61,6 +87,7 @@ export function checkoutTestRefusals(slug: string, env: Env): string[] {
   try {
     for (const hazard of testEnvProductionHazards(env)) out.push(`database: ${hazard}`);
     if (env.DATA_BACKEND?.trim() === "postgres" && supabaseUrlIsProduction(env.SUPABASE_URL)) out.push("database: SUPABASE_URL is production or hosted");
+    for (const name of remoteDbVariables(env)) out.push(`database: ${name} is not on this machine`);
   } catch {
     out.push("database: could not be checked");
   }
@@ -121,9 +148,8 @@ export async function runCheckoutTest(slug: string, env: Env, fetchImpl: FetchLi
   // 1. pay: Foundation with the first test card.
   const customer = await call("POST", "/v1/customers", { ...meta, description: `checkout test ${CHECKOUT_TEST_SLUG}` }, "customer");
   const customerId = String(customer.id);
-  await call("POST", `/v1/payment_methods/${TEST_CARD_FIRST}/attach`, { customer: customerId }, "card1");
-  const card1 = await call("GET", `/v1/customers/${customerId}/payment_methods`, { type: "card", limit: "1" });
-  const pm1 = String(((card1.data as Obj[] | undefined)?.[0] as Obj | undefined)?.id ?? "");
+  const card1 = await call("POST", `/v1/payment_methods/${TEST_CARD_FIRST}/attach`, { customer: customerId }, "card1");
+  const pm1 = typeof card1.id === "string" ? card1.id : "";
   if (!pm1) throw new CheckoutTestRefusal("The first test card did not attach. The run stopped there.");
   await call("POST", `/v1/customers/${customerId}`, { "invoice_settings[default_payment_method]": pm1 }, "default1");
   const sub = await call("POST", "/v1/subscriptions", { ...meta, customer: customerId, "items[0][price]": prices.foundation }, "subscribe");

@@ -30,7 +30,6 @@ function fakeStripe(over: { account?: string; amount?: Record<string, number>; l
       const id = path.split("/").pop()!;
       json = { ...lm, id, unit_amount: (over.amount ?? PRICE)[id], currency: "usd", active: true, recurring: { interval: "month" } };
     } else if (path === "/v1/customers") json = { ...lm, id: "cus_t" };
-    else if (path.endsWith("/payment_methods")) json = { ...lm, data: [{ id: "pm_t1" }] };
     else if (path.includes("/payment_methods/") && path.endsWith("/attach")) json = { ...lm, id: path.includes("mastercard") ? "pm_t2" : "pm_t1" };
     else if (path === "/v1/subscriptions") json = { ...lm, id: "sub_t", status: "active", items: { data: [{ id: "si_t" }] } };
     else if (path.startsWith("/v1/subscriptions/")) json = { ...lm, id: "sub_t", status: "active", cancel_at_period_end: (init.body ?? "").includes("cancel_at_period_end=true") };
@@ -52,6 +51,12 @@ describe("refuses before any Stripe call", () => {
     ["production database by ref", SLUG, { ...ENV, DATA_BACKEND: "postgres", SUPABASE_URL: "https://elbcbgvlkhavoebnepes.supabase.co" }],
     ["production database in DATABASE_URL", SLUG, { ...ENV, DATABASE_URL: "postgres://u@db.elbcbgvlkhavoebnepes.supabase.co:5432/postgres" }],
     ["hosted pooler", SLUG, { ...ENV, POSTGRES_URL: "postgres://u@aws-0-us-east-1.pooler.supabase.com:6543/postgres" }],
+    ["Neon", SLUG, { ...ENV, DATABASE_URL: "postgres://u@ep-cool-1.us-east-2.aws.neon.tech/db" }],
+    ["Amazon RDS", SLUG, { ...ENV, POSTGRES_URL: "postgres://u@db.abc.us-east-1.rds.amazonaws.com:5432/db" }],
+    ["a remote PGHOST", SLUG, { ...ENV, PGHOST: "db.example.com" }],
+    ["a custom Supabase domain in files mode", SLUG, { ...ENV, SUPABASE_URL: "https://api.example.com" }],
+    ["a custom Supabase domain in postgres mode", SLUG, { ...ENV, DATA_BACKEND: "postgres", SUPABASE_URL: "https://api.example.com" }],
+    ["an unparseable database URL", SLUG, { ...ENV, DATABASE_URL: "not a url" }],
     ["CI", SLUG, { ...ENV, CI: "true" }],
     ["Vercel production", SLUG, { ...ENV, VERCEL_ENV: "production" }],
     ["NODE_ENV production", SLUG, { ...ENV, NODE_ENV: "production" }],
@@ -66,6 +71,17 @@ describe("refuses before any Stripe call", () => {
   it("the refusal never prints a key", () => {
     const text = checkoutTestRefusals("x", { ...ENV, STRIPE_SECRET_KEY: "sk_live_SECRETVALUE" }).join("\n");
     expect(text).not.toContain("SECRETVALUE");
+  });
+});
+
+describe("local databases pass", () => {
+  it.each([
+    ["loopback SUPABASE_URL", { ...ENV, DATA_BACKEND: "postgres", SUPABASE_URL: "http://127.0.0.1:54321" }],
+    ["localhost DATABASE_URL", { ...ENV, DATABASE_URL: "postgres://u@localhost:5432/db" }],
+    ["local socket PGHOST", { ...ENV, PGHOST: "/tmp" }],
+    ["no database at all", ENV],
+  ])("%s", (_n, env) => {
+    expect(checkoutTestRefusals(SLUG, env)).toEqual([]);
   });
 });
 
@@ -98,6 +114,12 @@ describe("the four steps, in test mode", () => {
     expect(subscribe.body).toContain("metadata%5Bslug%5D=brendan-test-roofing");
     expect(s.calls.some((c) => (c.body ?? "").includes("items%5B0%5D%5Bprice%5D=price_g1"))).toBe(true);
     expect(s.calls.some((c) => c.url.includes("pm_card_mastercard/attach"))).toBe(true);
+  });
+  it("lists nothing: every answer it reads is a single object carrying livemode (Stripe list objects do not)", async () => {
+    const s = fakeStripe();
+    await runCheckoutTest(SLUG, ENV, s.fetchImpl);
+    expect(s.calls.some((c) => new URL(c.url).pathname.endsWith("/payment_methods"))).toBe(false);
+    expect(s.calls.filter((c) => c.method === "POST" && new URL(c.url).pathname === "/v1/subscriptions")).toHaveLength(1);
   });
   it("only calls api.stripe.com, never a Payment Link, hosted checkout or charge", async () => {
     const s = fakeStripe();
