@@ -248,6 +248,22 @@ describe("the Tessaloma demo's home page", () => {
     expect([replaced?.low, replaced?.high, replaced?.includes]).toEqual([1350, 2400, "Heater, connections, and haul-away of the old one"]);
   });
 
+  it("scopes the water-heaters page's hero and key points to a new 40 gallon heater, with repair unpriced", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const page = built.pages["/water-heaters"]!;
+    expect(page, "water-heaters page").toBeDefined();
+    expect(page).toContain("No hot water? A new 40 gallon tank heater, gas or electric.");
+    expect(page).toContain("A new 40 gallon tank heater, gas or electric: $1,350 to $2,400.");
+    expect(page).toContain("That price includes the connections and haul-away of the old one.");
+    expect(page).toContain("No price is listed for a repair.");
+    expect(page).not.toContain("We repair or replace tank heaters.");
+    expect(page).not.toContain("Repair or replacement, gas or electric.");
+    const replaced = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Water heater replaced, 40 gallon");
+    expect([replaced?.low, replaced?.high, replaced?.includes]).toEqual([1350, 2400, "Heater, connections, and haul-away of the old one"]);
+  });
+
   it("scopes the toilets card's range to a new toilet, not a faucet or shutoff valve repair", () => {
     const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
     expect(built.status).toBe("ready");
