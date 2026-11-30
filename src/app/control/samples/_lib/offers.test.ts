@@ -215,6 +215,17 @@ describe("the Halvernook demo's home page", () => {
     const tune = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Furnace or boiler tune-up");
     expect([tune?.low, tune?.high]).toEqual([189, 269]);
   });
+
+  it("keeps the tune-ups card sentence to the furnace or boiler job, with the heat pump check unpriced", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    expect(home).toContain("Furnace and boiler cleaning before winter, with a new nozzle and filter and a safety check. No price is listed for a heat pump check.");
+    expect(home).not.toContain("and heat pump checks in spring.");
+    const tune = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Furnace or boiler tune-up");
+    expect([tune?.low, tune?.high, tune?.includes]).toEqual([189, 269, "Cleaning, new nozzle and filter, and a safety check"]);
+  });
 });
 
 describe("the Tessaloma demo's home page", () => {
