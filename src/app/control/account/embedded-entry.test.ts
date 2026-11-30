@@ -5,6 +5,8 @@ import { TIERS } from "@/lib/providers/billing";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { accountModel } from "./model";
 import { AccountView } from "./view";
+import { UPDATE_CARD_LINE } from "@/app/_lib/accounts/copy";
+import { PLAN_CHANGE_DONE_LINE } from "@/app/_lib/billing/plan-change-copy";
 
 /**
  * The embedded billing entry links render only from the server's boolean.
@@ -91,17 +93,19 @@ describe("embedded billing entry links on the account page", () => {
 
   it("flag true drops the old plan change done line, which names the card processor", () => {
     const off = render("active", { query: { plan: "changed" } });
-    expect(off).toMatch(/Stripe confirms/);
+    expect(off).toContain(PLAN_CHANGE_DONE_LINE);
     const on = render("active", { embeddedBilling: true, query: { plan: "changed" } });
+    expect(on).not.toContain(PLAN_CHANGE_DONE_LINE);
     expect(on).not.toMatch(/stripe/i);
   });
 
   it("past due with the flag on: nothing on the whole page names the card processor, and the old card block is gone", () => {
     const off = render("past_due", {});
     expect(off).toContain('id="update-card"');
-    expect(off).toMatch(/Stripe/);
+    expect(off).toContain(UPDATE_CARD_LINE);
     const on = render("past_due", { embeddedBilling: true, embeddedPayTiers: TIERS });
     expect(on).not.toContain('id="update-card"');
+    expect(on).not.toContain(UPDATE_CARD_LINE);
     expect(on).not.toMatch(/stripe/i);
     expect(on).toContain('href="/account/billing"');
   });
