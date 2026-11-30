@@ -240,8 +240,10 @@ describe("the Tessaloma demo's home page", () => {
     const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Water heaters(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
     expect(card, "water heaters card").not.toBeNull();
     expect(card![1]).toBe('<span class="meta">$1,350 to $2,400 new 40 gallon</span>');
+    expect(home).toContain("A new 40 gallon tank heater, gas or electric, with the connections and haul-away. No price is listed for a repair.");
+    expect(home).not.toContain("Repair, or a new tank heater, gas or electric.");
     const replaced = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Water heater replaced, 40 gallon");
-    expect([replaced?.low, replaced?.high]).toEqual([1350, 2400]);
+    expect([replaced?.low, replaced?.high, replaced?.includes]).toEqual([1350, 2400, "Heater, connections, and haul-away of the old one"]);
   });
 
   it("scopes the toilets card's range to a new toilet, not a faucet or shutoff valve repair", () => {
