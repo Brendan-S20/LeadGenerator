@@ -232,4 +232,18 @@ describe("the Tessaloma demo's home page", () => {
     const replaced = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Water heater replaced, 40 gallon");
     expect([replaced?.low, replaced?.high]).toEqual([1350, 2400]);
   });
+
+  it("scopes the toilets card's range to a new toilet, not a faucet or shutoff valve repair", () => {
+    const built = buildSample(entry, "https://customerready.app", IN_WINDOW);
+    expect(built.status).toBe("ready");
+    if (built.status !== "ready") return;
+    const home = built.pages["/"]!;
+    const card = /<h3>(?:<svg[\s\S]*?<\/svg>)?Toilets and faucets(<span class="meta">[^<]*<\/span>)?<\/h3>/.exec(home);
+    expect(card, "toilets card").not.toBeNull();
+    expect(card![1]).toBe('<span class="meta">$325 to $650 new toilet</span>');
+    expect(home).toContain("No price is listed for a dripping faucet or a stuck shutoff valve.");
+    expect(home).not.toContain("Running toilets, dripping faucets and stuck shutoff valves.");
+    const toilet = loadSampleFixture(slug).facts.priceRanges?.find((r) => r.label === "Toilet replaced");
+    expect([toilet?.low, toilet?.high, toilet?.includes]).toEqual([325, 650, "Toilet, wax ring, supply line, and haul-away"]);
+  });
 });
