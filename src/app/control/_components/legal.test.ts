@@ -86,7 +86,10 @@ describe("the legal pages are published from final files", () => {
     expect(privacy).toContain("We never share your mobile number, or your agreement to get texts, with any other company or affiliate for its marketing or promotions.");
     expect(terms).toContain("14. Texts and calls");
     for (const html of [privacy, terms]) {
-      for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.HELP_STOP, SMS_LINES.RATES]) expect(html).toContain(amp(line));
+      for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES]) expect(html).toContain(amp(line));
+      // The served pages bold the two keywords; the words are SMS_LINES.HELP_STOP's own.
+      expect(SMS_LINES.HELP_STOP).toBe("Reply HELP for help. Reply STOP to opt out.");
+      expect(html).toContain("Reply <strong>HELP</strong> for help. Reply <strong>STOP</strong> to opt out.");
     }
     expect(terms).toContain(SMS_LINES.CARRIERS);
     // Issue #12 follow-up 1: the served pages carry no launch qualifier.

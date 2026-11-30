@@ -46,7 +46,9 @@ describe("the texting lines are the same on every surface", () => {
     for (const [name, md] of Object.entries(DOCS)) {
       expect(md, name).toContain(SMS_LINES.ALERTS_FREQUENCY);
       expect(md, name).toContain(SMS_LINES.RATES);
-      expect(md, name).toContain(SMS_LINES.HELP_STOP);
+      // The product pages bold the two keywords in markdown; the words are SMS_LINES.HELP_STOP's own.
+      expect(SMS_LINES.HELP_STOP).toBe("Reply HELP for help. Reply STOP to opt out.");
+      expect(md, name).toContain("Reply **HELP** for help. Reply **STOP** to opt out.");
       expect(md, name).toContain(OPERATOR_EMAIL);
     }
     expect(DOCS.terms).toContain(SMS_LINES.CARRIERS);

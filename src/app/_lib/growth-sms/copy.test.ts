@@ -65,8 +65,11 @@ describe("the opt-in checkbox is the B5 message flow, in the Terms' words, exact
     const alertsToYou = readFileSync(join(process.cwd(), "docs/legal/terms.md"), "utf8").split("\n").find((l) => l.startsWith("**Alerts to you.**")) ?? "";
     for (const line of [SMS_LINES.ALERTS_FREQUENCY, SMS_LINES.RATES, SMS_LINES.HELP_STOP]) {
       expect(B5, line).toContain(line);
-      expect(alertsToYou, line).toContain(line);
+      // The Terms bold the two keywords; the checkbox keeps them plain. Same words either way.
+      const termsLine = line === SMS_LINES.HELP_STOP ? "Reply **HELP** for help. Reply **STOP** to opt out." : line;
+      expect(alertsToYou, line).toContain(termsLine);
     }
+    expect(B5).not.toContain("**");
     expect(B5).not.toMatch(/messages a day|HELP for help, STOP/);
   });
 

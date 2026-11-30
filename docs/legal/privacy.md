@@ -95,7 +95,7 @@ How often: it depends on how many calls and messages your business gets. Up to 2
 
 Msg & data rates may apply.
 
-Reply HELP for help. Reply STOP to opt out. STOP stops all texts from us. You can also turn them off in your account or by writing to support@customerready.app. We send one text to confirm you are opted out, and nothing after it.
+Reply **HELP** for help. Reply **STOP** to opt out. STOP stops all texts from us. You can also turn them off in your account or by writing to support@customerready.app. We send one text to confirm you are opted out, and nothing after it.
 
 We keep a record of when you agreed, the exact words you agreed to, and when you opted out.
 
