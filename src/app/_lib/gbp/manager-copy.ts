@@ -51,7 +51,7 @@ export const MANAGER_STATUS_LINE: Readonly<Record<Exclude<OwnerManagerStatus, "n
   invited: "Waiting for your invitation. We check for it and will show it here once Google sends it to us.",
   pending: "Your invitation reached us. We are accepting it now.",
   accepted: "CustomerReady is a manager on your Business Profile. You are still its owner.",
-  removing: "You asked us to leave your profile. We are removing our manager access.",
+  removing: "We are removing our manager access.",
   removed: "CustomerReady is no longer a manager on your Business Profile.",
 };
 

@@ -27,6 +27,10 @@ describe("the manager steps copy", () => {
     }
   });
 
+  it("does not say the owner asked for a removal, which a cancellation or a failed access check can also start", () => {
+    expect(copy.MANAGER_STATUS_LINE.removing).not.toContain("asked");
+  });
+
   it("links only to Google's own pages", () => {
     for (const url of [copy.GOOGLE_PROFILE_URL, copy.GOOGLE_ADD_MANAGER_HELP_URL]) expect(new URL(url).hostname).toMatch(/(^|\.)google\.com$/);
   });
