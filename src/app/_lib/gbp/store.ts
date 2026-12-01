@@ -130,7 +130,12 @@ export interface ManagerInvite {
   readonly acceptedAt: Date | null;
   readonly declinedAt: Date | null;
   readonly declineReason: ManagerDeclineReason | null;
-  /** When the owner asked us off the profile. INV-5's seven business days run from here. */
+  /**
+   * When CustomerReady's removal from the profile was requested: an owner
+   * disconnect, a cancelled subscription, or a failed access check whose
+   * removal at Google failed. Not proof the owner asked. INV-5's seven
+   * business days run from here.
+   */
   readonly removeRequestedAt: Date | null;
   readonly removedAt: Date | null;
   readonly lastFailure: ManagerFailure | null;

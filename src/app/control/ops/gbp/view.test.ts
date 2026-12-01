@@ -40,6 +40,9 @@ describe("/ops Business Profile managers", () => {
     expect(html).toContain("Accepted: 1");
     expect(html).toContain("Remove failed: unavailable");
     expect(html).toContain("Overdue, Nov 18, 2026");
+    // removeRequestedAt is also set on cancellation and a failed access check (INV-5).
+    expect(html).toContain("seven business days after it was requested (INV-5)");
+    expect(html).not.toContain("owner asked");
   });
 
   it("uses the shared ops table, so cells hold one line and the region scrolls at 390px", () => {

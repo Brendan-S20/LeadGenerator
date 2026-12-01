@@ -60,7 +60,7 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
           {view.rows.length === 0 ? (
             <p className="ops-empty">No invitations yet.</p>
           ) : (
-            <TableRegion id="gbp-invites" note="Failed and overdue rows first. A removal is due seven business days after the owner asked (INV-5).">
+            <TableRegion id="gbp-invites" note="Failed and overdue rows first. A removal is due seven business days after it was requested (INV-5).">
               <table className="ops-table">
                 <thead>
                   <tr>
