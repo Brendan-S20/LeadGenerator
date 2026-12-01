@@ -14,8 +14,9 @@ import type { CachedReview } from "@/app/_lib/gbp/store";
  * cascades away with its review at the 29-day purge; the memory store drops a
  * row from every read once its review is gone, the same effect.
  *
- * Only the in-memory implementation exists, as for the GBP store (#147): the
- * postgres adapter lands with 0053 once Brendan approves and applies it.
+ * Two implementations: the in-memory one here, and
+ * `postgresReviewRepliesStore` (`store-postgres.ts`), which needs 0053. 0053
+ * waits for Brendan's approval and is not applied. `wiring.ts` picks one.
  */
 
 export interface ReviewReplyRow {

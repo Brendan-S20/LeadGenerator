@@ -1,15 +1,23 @@
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import type { ReviewReplyPoster } from "@/lib/reviews/publish";
 import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
+import { postgresReviewRepliesStore } from "./store-postgres";
 
 /**
  * What the /account and /ops surfaces read by default (issue #69).
  *
- * The Business Profile store is #160's `appGbpStore()`: null until the
- * postgres adapter lands with migrations 0046 and 0051, so every surface here
- * reads "not connected" and every action refuses. The reply store is memory
- * only until migration 0053 is approved and applied.
+ * The Business Profile store is #160's `appGbpStore()`: the postgres store in
+ * postgres mode, else null, and with null every surface here reads "not
+ * connected" and every action refuses. The reply store is chosen the same way:
+ * `postgresReviewRepliesStore` when the backend is postgres and the `Db` in
+ * hand is the shared adapter, otherwise (files mode, fakes, tests, a
+ * misconfigured backend) one in-memory store for the process. Migration 0053
+ * is NOT APPLIED, so the postgres store cannot work against the live database
+ * yet; nothing reaches it while `REVIEW_REPLIES_LIVE` is false, and the flag
+ * must not turn on before 0053 is approved and applied.
  *
  * The poster is the manager model (#160, INV-5): CustomerReady calls Google
  * as its own manager account, with the credential in the environment. No
@@ -18,12 +26,25 @@ import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
  * it calls `livePoster`), and neither is.
  */
 
-let replies: ReviewRepliesStore | null = null;
+/** A test's installed store, or the process's memory store once one is needed. */
+let installed: ReviewRepliesStore | null = null;
+let memory: ReviewRepliesStore | null = null;
 let gbpOverride: GbpStore | null | undefined;
 
 export function replyWiring(): { gbpStore: GbpStore | null; replies: ReviewRepliesStore } {
-  replies ??= memoryReviewRepliesStore();
+  const replies = installed ?? appPostgresReplies() ?? (memory ??= memoryReviewRepliesStore());
   return { gbpStore: gbpOverride === undefined ? appGbpStore() : gbpOverride, replies };
+}
+
+/** The postgres reply store, or null where `appGbpStore()` is null too. Never throws. */
+function appPostgresReplies(): ReviewRepliesStore | null {
+  try {
+    if (selectDataBackend() !== "postgres") return null;
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresReviewRepliesStore(helpers) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The live poster, as CustomerReady's manager account. Throws when the manager credential is not configured. */
@@ -34,5 +55,6 @@ export function livePoster(): ReviewReplyPoster {
 /** Tests: install stores (or null to reset). */
 export function installReplyWiringForTests(next: { gbpStore: GbpStore | null; replies: ReviewRepliesStore } | null): void {
   gbpOverride = next ? next.gbpStore : undefined;
-  replies = next?.replies ?? null;
+  installed = next?.replies ?? null;
+  memory = null;
 }
