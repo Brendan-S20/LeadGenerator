@@ -90,7 +90,7 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     expect((await c.replies.list("alpha-plumbing")).map((r) => r.status).sort()).toEqual(["published", "rejected"]);
   });
 
-  it("one tenant cannot read, save or attach to another's, and a reply goes with its review and its connection", async () => {
+  it("one tenant cannot read, save or attach to another's, and a reply goes with its review", async () => {
     const s = stack();
     const a = await connected(s, "alpha-plumbing", "1000000001");
     const b = await connected(s, "bravo-plumbing", "1000000002");
