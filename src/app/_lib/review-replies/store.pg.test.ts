@@ -4,7 +4,8 @@ import { postgresGbpStore } from "@/app/_lib/gbp/store-postgres";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { draftNewReplies } from "./drafts";
-import { approveReply, editReply, skipReply, type OwnerReplyDeps } from "./owner";
+import { approveReply, editReply, postApprovedReplies, skipReply, type OwnerReplyDeps } from "./owner";
+import { claimOf } from "./store";
 import { postgresReviewRepliesStore } from "./store-postgres";
 
 /**
@@ -98,17 +99,60 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     const row = (await a.replies.get("alpha-plumbing", "alpha-plumbing-r1"))!;
     expect(await b.replies.get("bravo-plumbing", row.reviewId)).toBeNull();
     expect(await b.replies.list("bravo-plumbing")).toEqual([]);
-    expect(await rejects(() => b.replies.save({ ...row, tenantSlug: "bravo-plumbing" }))).toMatch(/not_found/);
+    expect(await b.replies.swap({ ...row, tenantSlug: "bravo-plumbing" }, { ...row, tenantSlug: "bravo-plumbing" })).toBe(false);
     // Bravo's review against Alpha's connection: the composite foreign key refuses.
     expect(await rejects(() => a.replies.insertIfAbsent({ ...row, reviewId: "bravo-plumbing-r1", tenantSlug: "bravo-plumbing" }))).toMatch(/constraint/);
     // Approved with no approval, and a published time on a draft.
-    expect(await rejects(() => a.replies.save({ ...row, status: "approved" }))).toMatch(/constraint/);
-    expect(await rejects(() => a.replies.save({ ...row, publishedAt: NOW.toISOString() }))).toMatch(/constraint/);
+    expect(await rejects(() => a.replies.swap(row, { ...row, status: "approved" }))).toMatch(/constraint/);
+    expect(await rejects(() => a.replies.swap(row, { ...row, publishedAt: NOW.toISOString() }))).toMatch(/constraint/);
 
     await s.sqlAs("service_role", `delete from reviews where id = '${row.reviewId}';`);
     expect(await a.replies.get("alpha-plumbing", row.reviewId)).toBeNull();
-    expect(await rejects(() => a.replies.save(row))).toMatch(/not_found/);
+    expect(await a.replies.swap(row, row)).toBe(false);
     expect(await a.replies.list("alpha-plumbing")).toHaveLength(1);
+  });
+
+  it("an edit the table refuses keeps the approval, one of two approvals posts, and a stale version never claims", async () => {
+    const c = await connected(stack(), "alpha-plumbing", "1000000001");
+    await draft(c);
+    const deps: OwnerReplyDeps = { enabled: true, publishEnabled: false, gbpStore: c.gbpStore, replies: c.replies, now: () => NOW, packOf: async () => "trades_replacement" };
+    const act = { reviewId: "alpha-plumbing-r1", userId: OWNER };
+    const text = "Thank you for the kind words.";
+    expect(await approveReply("alpha-plumbing", COMMAND, { ...act, text }, deps)).toBe("approved");
+    const approved = (await c.replies.get("alpha-plumbing", act.reviewId))!;
+    for (const bad of ["     ", "k", "\u{1F44D}", "a".repeat(1001), "Thank you\u0000."]) {
+      expect(await editReply("alpha-plumbing", COMMAND, { ...act, text: bad }, deps)).toBe("edit_refused_approved");
+      // The store itself refuses it too, as the memory store does.
+      expect(await rejects(() => c.replies.swap(approved, { ...approved, text: bad }))).toBeTruthy();
+    }
+    expect(await c.replies.get("alpha-plumbing", act.reviewId)).toEqual(approved);
+
+    // Two writers of the same version on the real database: one wins.
+    const claims = await Promise.all([1, 2].map((ms) => c.replies.swap(approved, claimOf(approved, new Date(NOW.getTime() + ms)))));
+    expect(claims.sort()).toEqual([false, true]);
+
+    let calls = 0;
+    const posting: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { replyToReview: async () => void (calls += 1) } };
+    const other = { reviewId: "alpha-plumbing-r2", userId: OWNER, text };
+    const results = await Promise.all([1, 2].map(() => approveReply("alpha-plumbing", COMMAND, other, posting)));
+    expect(calls).toBe(1);
+    expect(results.filter((r) => r === "posted")).toHaveLength(1);
+  });
+
+  it.each(["edit", "skip", "retry"] as const)("a stale approval version cannot claim after %s", async (kind) => {
+    const c = await connected(stack(), "alpha-plumbing", "1000000001");
+    await draft(c);
+    const deps: OwnerReplyDeps = { enabled: true, publishEnabled: false, gbpStore: c.gbpStore, replies: c.replies, now: () => NOW, packOf: async () => "trades_replacement" };
+    const act = { reviewId: "alpha-plumbing-r1", userId: OWNER };
+    expect(await approveReply("alpha-plumbing", COMMAND, { ...act, text: "Thank you for the kind words." }, deps)).toBe("approved");
+    const stale = (await c.replies.get("alpha-plumbing", act.reviewId))!;
+    if (kind === "edit") expect(await editReply("alpha-plumbing", COMMAND, { ...act, text: "Other words." }, deps)).toBe("saved");
+    if (kind === "skip") expect(await skipReply("alpha-plumbing", COMMAND, act, deps)).toBe("skipped");
+    if (kind === "retry") {
+      const failing: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { replyToReview: async () => Promise.reject(new Error("unavailable")) } };
+      expect(await postApprovedReplies("alpha-plumbing", COMMAND, failing)).toEqual({ status: "ran", posted: 0, failed: 1 });
+    }
+    expect(await c.replies.swap(stale, claimOf(stale, NOW))).toBe(false);
   });
 
   it("neither anon nor an owner session reads review_replies", async () => {

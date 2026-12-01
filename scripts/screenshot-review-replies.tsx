@@ -110,7 +110,7 @@ async function main(): Promise<void> {
   const r4 = (await replies.get(SLUG, "r4"))!;
   await approveReply(SLUG, COMMAND, { reviewId: "r4", text: r4.text, userId: OWNER }, deps);
   const r4a = (await replies.get(SLUG, "r4"))!;
-  await replies.save({ ...r4a, status: "published", publishedAt: NOW.toISOString(), actionLogId: "0b5c2f1e-1111-4222-8333-444455556666" });
+  await replies.swap(r4a, { ...r4a, status: "published", publishedAt: NOW.toISOString(), actionLogId: "0b5c2f1e-1111-4222-8333-444455556666" });
   await account("05-approved", "approved");
 
   // 05b: the same owner after a downgrade to Growth: the off switch stays.

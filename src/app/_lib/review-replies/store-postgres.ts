@@ -15,8 +15,10 @@ import type { ReviewRepliesStore, ReviewReplyRow } from "./store";
  * caller's slug. The reviewer's name and the review text are never columns
  * here (INV-6): `columns` lists everything that is written.
  *
- * `save` replaces the row with no compare-and-swap, like the memory store:
- * the last write wins.
+ * `swap` is one conditional UPDATE ... RETURNING, filtered on the expected
+ * status, `updated_at` and approved text hash, like the memory store's: of two
+ * writers holding the same version, one gets the row back. The reply text is
+ * never a filter, so it stays out of request URLs.
  */
 
 export const REVIEW_REPLIES_TABLE = "review_replies";
@@ -119,16 +121,20 @@ export function postgresReviewRepliesStore(h: PgHelpers): ReviewRepliesStore {
         return raw ? toRow(raw, tenantSlug) : null;
       }),
 
-    save: (row) =>
-      run("reviewReplies.save", async () => {
-        const op = "reviewReplies.save";
-        const tenantId = await tenantIdFor(op, row.tenantSlug);
-        const updated = await rows(
-          op,
-          z.object({ review_id: z.string() }),
-          client.from(REVIEW_REPLIES_TABLE).update(columns(row)).eq("tenant_id", tenantId).eq("review_id", row.reviewId).select("review_id"),
-        );
-        if (updated.length === 0) throw new DbError("not_found", op, {}, "No such reply for this tenant.");
+    swap: (expected, next) =>
+      run("reviewReplies.swap", async () => {
+        const op = "reviewReplies.swap";
+        const tenantId = await tenantIdFor(op, expected.tenantSlug);
+        const query = client
+          .from(REVIEW_REPLIES_TABLE)
+          .update(columns(next))
+          .eq("tenant_id", tenantId)
+          .eq("review_id", expected.reviewId)
+          .eq("status", expected.status)
+          .eq("updated_at", expected.updatedAt);
+        const versioned = expected.approvedTextHash === null ? query.is("approved_text_hash", null) : query.eq("approved_text_hash", expected.approvedTextHash);
+        const updated = await rows(op, z.object({ review_id: z.string() }), versioned.select("review_id"));
+        return updated.length > 0;
       }),
 
     list: (tenantSlug) =>

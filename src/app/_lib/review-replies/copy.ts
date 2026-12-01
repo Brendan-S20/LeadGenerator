@@ -57,6 +57,9 @@ export type ReplyMessageCode =
   | "not_found"
   | "stale"
   | "already_replied"
+  | "edit_refused"
+  | "edit_refused_approved"
+  | "posting"
   | "failed";
 
 export const REPLY_MESSAGES: Readonly<Record<ReplyMessageCode, { tone: "ok" | "error"; line: string }>> = {
@@ -73,6 +76,9 @@ export const REPLY_MESSAGES: Readonly<Record<ReplyMessageCode, { tone: "ok" | "e
   not_found: { tone: "error", line: "That reply can't be changed. It may already be posted or skipped." },
   already_replied: { tone: "error", line: "Google already shows a reply to that review, so we won't post ours." },
   stale: { tone: "error", line: "That reply changed since this page loaded. Read it again, then approve." },
+  edit_refused: { tone: "error", line: "That wasn't saved. A reply needs 2 to 1,000 characters." },
+  edit_refused_approved: { tone: "error", line: "That wasn't saved. A reply needs 2 to 1,000 characters. The reply you approved before is unchanged and still approved, so it can still be posted. Skip it if you don't want it posted." },
+  posting: { tone: "error", line: "That reply is being posted right now, so it can't be changed. Check back in a few minutes." },
   failed: { tone: "error", line: "That didn't save. Try again in a minute." },
 };
 

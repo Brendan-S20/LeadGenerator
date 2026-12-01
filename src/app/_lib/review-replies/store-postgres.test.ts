@@ -134,26 +134,47 @@ describe("postgresReviewRepliesStore (0001 + 0053)", () => {
     expect(unknown.requests.every((r) => r.table === "tenants")).toBe(true);
   });
 
-  it("save updates every column, filtered on tenant and review", async () => {
+  it("swap is one conditional update of every column, filtered on tenant, review and the expected version", async () => {
     const h = harness((req) => tenantLookup(req) ?? json([{ review_id: "r1" }]));
-    await h.store.save({ ...ROW, status: "rejected" });
+    expect(await h.store.swap(ROW, { ...ROW, status: "rejected" })).toBe(true);
     const patch = h.requests[1]!;
     expect(patch).toMatchObject({ method: "PATCH", table: REVIEW_REPLIES_TABLE });
+    expect(patch.prefer).toContain("return=representation");
     expect(patch.body).toEqual({ ...COLUMNS, status: "rejected" });
-    expect(patch.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
-    expect(patch.params.get("review_id")).toBe("eq.r1");
+    expect(Object.fromEntries(patch.params)).toEqual({
+      tenant_id: `eq.${TENANT_ID}`,
+      review_id: "eq.r1",
+      status: "eq.drafted",
+      updated_at: `eq.${AT}`,
+      approved_text_hash: "is.null",
+      select: "review_id",
+    });
   });
 
-  it("save refuses when no row matched (another tenant's, or purged with its review) and never inserts", async () => {
+  it("swap on an approved version filters on its approved text hash and never puts the reply text in the URL", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json([{ review_id: "r1" }]));
+    const approved: ReviewReplyRow = { ...ROW, status: "approved", approvedBy: "acct-owner-1", approvedAt: AT, approvedTextHash: "a".repeat(64) };
+    await h.store.swap(approved, { ...approved, updatedAt: "2026-11-12T03:00:00.001Z" });
+    expect(h.requests[1]!.params.get("approved_text_hash")).toBe(`eq.${"a".repeat(64)}`);
+    expect(h.requests[1]!.params.get("status")).toBe("eq.approved");
+    expect(h.requests[1]!.params.has("draft")).toBe(false);
+  });
+
+  it("swap answers false when no row matched (changed, another tenant's, or purged) and never inserts", async () => {
     const h = harness((req) => tenantLookup(req) ?? json([]));
-    await expect(h.store.save(ROW)).rejects.toMatchObject({ name: "DbError", kind: "not_found" });
+    expect(await h.store.swap(ROW, ROW)).toBe(false);
     expect(h.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("swap throws when the database refuses the text (0053's draft length check)", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json({ code: "23514", message: 'violates check constraint "review_replies_draft_length"' }, 400));
+    await expect(h.store.swap(ROW, { ...ROW, text: "" })).rejects.toMatchObject({ name: "DbError" });
   });
 
   it("writes for an unknown slug fail before the table is touched", async () => {
     const h = harness(() => json([]));
     await expect(h.store.insertIfAbsent(ROW)).rejects.toMatchObject({ name: "DbError", kind: "not_found" });
-    await expect(h.store.save(ROW)).rejects.toMatchObject({ name: "DbError", kind: "not_found" });
+    await expect(h.store.swap(ROW, ROW)).rejects.toMatchObject({ name: "DbError", kind: "not_found" });
     expect(h.requests.every((r) => r.table === "tenants")).toBe(true);
   });
 
