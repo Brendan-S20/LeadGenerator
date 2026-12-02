@@ -5,7 +5,8 @@ import { callSid } from "@/app/_lib/call-tracking/testing";
 import type { TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import { memorySms } from "@/lib/providers/db/sms";
 import { BUSINESS, CUSTOMER, ENV, MAIN_SID, messageSid, OWNER, signedSms, smsWorld, SUB_SID, SUB_TOKEN } from "./testing";
-import { handleInboundSms, handleTextBackKeypress } from "./webhook";
+import { missedCallConsentText } from "./copy";
+import { handleInboundSms, handleTextBackKeypress, onDialEnded } from "./webhook";
 
 /**
  * Issue #12 / #68: a tracking number is acted on only for its own client's
@@ -139,5 +140,62 @@ describe("call route refuses a number in another client's subaccount", () => {
     const out = await handleTwilioWebhook("voice", own, w.deps);
     expect(out.body).toContain("<Dial");
     expect(await w.calls.calls("kent-plumbing")).toHaveLength(1);
+  });
+});
+
+describe("missed-call text offer refuses a number in another client's subaccount", () => {
+  /** A missed call logged on `number`, and the dial callback wired to the real `onDialEnded` through a spy. */
+  async function dialWorld(onNumber: "mismatched" | "own") {
+    const w = await mismatchedWorld();
+    const number = onNumber === "mismatched" ? w.mismatched : w.number;
+    const sid = callSid(onNumber === "mismatched" ? 7 : 8);
+    await w.calls.recordCallStart(number, { providerCallSid: sid, caller: CUSTOMER, at: w.deps.now!() });
+    const offered: string[] = [];
+    const deps: WebhookDeps = {
+      live: true,
+      origin: w.deps.origin,
+      env: ENV,
+      store: () => w.calls,
+      subaccountToken: w.deps.subaccountToken,
+      subaccountOwner: (s) => w.sms.accountBySubaccount(s),
+      onDialEnded: (call, n) => {
+        offered.push(n.id);
+        return onDialEnded(call, n, w.deps);
+      },
+    };
+    const params = { CallSid: sid, To: number.e164, From: CUSTOMER, DialCallStatus: "no-answer", DialCallDuration: "0" };
+    return { w, deps, params, offered };
+  }
+
+  it("a missed call on that number, correctly signed by the other client's subaccount, gets no offer and nothing is sent or recorded", async () => {
+    const { w, deps, params, offered } = await dialWorld("mismatched");
+    const out = await handleTwilioWebhook("dial", signedSms("dial", params, { account: RIVAL_SUB, token: RIVAL_TOKEN }), deps);
+    expect(out.status).toBe(200);
+    expect(out.body).not.toContain("<Gather");
+    expect(out.body).not.toContain("/textback");
+    expect(out.body).not.toContain(missedCallConsentText(w.tenant.businessName));
+    expect(offered).toHaveLength(0);
+    expect(w.messaging.sent).toHaveLength(0);
+    expect(w.sms.messageRows).toHaveLength(0);
+    expect(w.sms.consentRows).toHaveLength(0);
+    expect(w.notifier.notices).toHaveLength(0);
+    for (const slug of ["kent-plumbing", "rival-roofing"]) expect(await w.sms.messages(slug)).toHaveLength(0);
+  });
+
+  it("the same missed call signed by kent's own subaccount (wrong signer for that number) also gets no offer", async () => {
+    const { w, deps, params, offered } = await dialWorld("mismatched");
+    const out = await handleTwilioWebhook("dial", signedSms("dial", params), deps);
+    expect(out.body).not.toContain("<Gather");
+    expect(offered).toHaveLength(0);
+    expect(w.messaging.sent).toHaveLength(0);
+  });
+
+  it("control: the client's own number in its own subaccount is still offered a text, and nothing is sent", async () => {
+    const { w, deps, params, offered } = await dialWorld("own");
+    const out = await handleTwilioWebhook("dial", signedSms("dial", params), deps);
+    expect(out.body).toContain("<Gather");
+    expect(out.body).toContain("/textback");
+    expect(offered).toEqual([w.number.id]);
+    expect(w.messaging.sent).toHaveLength(0);
   });
 });
