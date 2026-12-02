@@ -29,6 +29,7 @@ async function dialDeps() {
     origin: ORIGIN,
     env: ENV,
     subaccountToken: w.deps.subaccountToken,
+    subaccountOwner: (sid: string) => w.sms.accountBySubaccount(sid),
     store: () => w.calls,
     onDialEnded: (call: Parameters<typeof onDialEnded>[0], number: Parameters<typeof onDialEnded>[1]) => onDialEnded(call, number, w.deps),
   };

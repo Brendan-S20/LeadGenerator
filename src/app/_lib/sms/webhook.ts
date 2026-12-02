@@ -15,6 +15,7 @@ import type { SmsMessageRow } from "@/lib/providers/db/sms";
 import { alertOnInboundText } from "@/app/_lib/growth-sms/alerts";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
+import { numberServesAccount } from "@/app/_lib/call-tracking/number-owner";
 import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
 import { REPLY_WINDOW_MS, sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
@@ -79,11 +80,17 @@ async function verified(
   return { ok: true, field };
 }
 
-/** The number a delivery is for, only when it lives in the account that signed the delivery. */
+/**
+ * The number a delivery is for, only when it lives in the account that
+ * signed the delivery and that account is the number's own client's
+ * (`numberServesAccount`): a number filed under one client but sitting in
+ * another client's subaccount is refused.
+ */
 async function numberFor(to: string | null, accountSid: string | null, deps: SmsWebhookDeps): Promise<TrackingNumberRow | null> {
   if (!isE164(to) || !accountSid) return null;
   const number = await deps.calls.numberByE164(to);
-  return number && number.providerAccount === accountSid ? number : null;
+  if (!number) return null;
+  return (await numberServesAccount(number, accountSid, deps.env, (sid) => deps.sms.accountBySubaccount(sid))) ? number : null;
 }
 
 /**
