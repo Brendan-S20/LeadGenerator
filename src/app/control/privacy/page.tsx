@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { PRIVACY_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
+import { PRIVACY_DESCRIPTION, canonicalUrl, pageOpenGraph, pageTwitter } from "@/app/_lib/page-meta";
 import { PRIVACY_PAGE_APPROVED } from "../_components/launch-flags";
 import { LegalPage } from "../_components/legal-page";
 
@@ -17,6 +17,7 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
     description: PRIVACY_DESCRIPTION,
     alternates: { canonical: canonicalUrl("/privacy") },
     openGraph: await pageOpenGraph(parent, { title, description: PRIVACY_DESCRIPTION, path: "/privacy" }),
+    twitter: await pageTwitter(parent, { title, description: PRIVACY_DESCRIPTION }),
   };
 }
 

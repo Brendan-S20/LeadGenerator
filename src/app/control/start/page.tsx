@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { START_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
+import { START_DESCRIPTION, canonicalUrl, pageOpenGraph, pageTwitter } from "@/app/_lib/page-meta";
 import { notFound } from "next/navigation";
 import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
@@ -31,6 +31,7 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
     description: START_DESCRIPTION,
     alternates: { canonical: canonicalUrl("/start") },
     openGraph: await pageOpenGraph(parent, { title: START_TITLE, description: START_DESCRIPTION, path: "/start" }),
+    twitter: await pageTwitter(parent, { title: START_TITLE, description: START_DESCRIPTION }),
     robots: START_FORM_LIVE ? undefined : { index: false, follow: false },
   };
 }
