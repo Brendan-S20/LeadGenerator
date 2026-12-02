@@ -8,10 +8,11 @@ import { E164_SHAPE } from "./call-tracking";
  * and shapes are kept in step with 0052_growth_sms_alerts.sql
  * (growth-sms-migration.test.ts).
  *
- * Its own interface, as the call tracking store (0049). Only the in-memory
- * implementation exists; the postgres adapter lands once Brendan approves and
- * applies 0052. Until then the postgres backend's wiring refuses every call,
- * and the whole feature is behind GROWTH_SMS_ALERTS_LIVE, which is false.
+ * Its own interface, as the call tracking store (0049). The memory store is
+ * here; the postgres one is `growth-sms-postgres.ts`, over 0052's tables.
+ * 0052 is NOT APPLIED, so that store fails on missing tables until Brendan
+ * approves and applies it, and the whole feature is behind
+ * GROWTH_SMS_ALERTS_LIVE, which is false.
  *
  * Consent: the owner's consent to get texts from CustomerReady. A
  * `consent_grants` row of class `sms_owner_alerts` with the exact words, and
@@ -196,6 +197,44 @@ function e164OrNull(op: string, value: string | null): string | null {
   return value;
 }
 
+/** The opt-in checks both stores run before writing anything. */
+export function checkOptIn(op: string, input: OptInInput): { by: string; ip: string | null; at: string } {
+  if (!E164_SHAPE.test(input.mobile)) throw bad(op, "mobile is not a US number.");
+  if (!(OWNER_ALERT_GRANT_METHODS as readonly string[]).includes(input.method)) throw bad(op, "method is not allowed for this class.");
+  if (!VERSION_SHAPE.test(input.version)) throw bad(op, "version is not a SHA-256 hex digest.");
+  if (typeof input.evidence !== "string" || input.evidence.trim().length < 1 || input.evidence.length > CONSENT_EVIDENCE_MAX) throw bad(op, "evidence is required.");
+  const by = oneLine(op, input.by, "by", ACTOR_MAX);
+  const ip = input.ip === null ? null : oneLine(op, input.ip, "ip", IP_MAX);
+  return { by, ip, at: instant(op, input.at) };
+}
+
+/** The opt-out checks both stores run before writing anything. */
+export function checkOptOut(op: string, input: { by: string; via: StopVia; at: Date }): { at: string } {
+  if (!(STOP_VIAS as readonly string[]).includes(input.via)) throw bad(op, "via is not a stop route.");
+  oneLine(op, input.by, "by", ACTOR_MAX);
+  return { at: instant(op, input.at) };
+}
+
+/** The claim checks both stores run before writing anything. */
+export function checkClaim(op: string, input: AlertClaim): { ref: string; caller: string | null; at: string } {
+  if (!(ALERT_TRIGGERS as readonly string[]).includes(input.trigger)) throw bad(op, "trigger is not a trigger.");
+  const ref = oneLine(op, input.triggerRef, "triggerRef", TRIGGER_REF_MAX);
+  if (!LOCAL_DAY_SHAPE.test(input.localDay)) throw bad(op, "localDay is not a date.");
+  const caller = e164OrNull(op, input.caller);
+  return { ref, caller, at: instant(op, input.at) };
+}
+
+/** The settle checks both stores run before writing anything. */
+export function checkFinish(op: string, outcome: AlertFinish): void {
+  if (outcome.status === "sent") {
+    if (!outcome.consentGrantId || !MESSAGE_SID_SHAPE.test(outcome.providerMessageSid)) {
+      throw new DbError("constraint", op, {}, "a sent alert names its grant and message SID");
+    }
+  } else if (outcome.status === "skipped") {
+    if (!(ALERT_SKIP_REASONS as readonly string[]).includes(outcome.skipReason)) throw bad(op, "a skipped alert names its reason.");
+  }
+}
+
 /** In memory, for tests and files mode. A local server forgets it on restart. */
 export function memoryGrowthSms(): GrowthSmsStore & {
   readonly settingRows: OwnerAlertSetting[];
@@ -237,14 +276,7 @@ export function memoryGrowthSms(): GrowthSmsStore & {
       return settingRows.filter((s) => s.mobile === mobile);
     },
     async optIn(slug, input) {
-      const op = "growthSms.optIn";
-      if (!E164_SHAPE.test(input.mobile)) throw bad(op, "mobile is not a US number.");
-      if (!(OWNER_ALERT_GRANT_METHODS as readonly string[]).includes(input.method)) throw bad(op, "method is not allowed for this class.");
-      if (!VERSION_SHAPE.test(input.version)) throw bad(op, "version is not a SHA-256 hex digest.");
-      if (typeof input.evidence !== "string" || input.evidence.trim().length < 1 || input.evidence.length > CONSENT_EVIDENCE_MAX) throw bad(op, "evidence is required.");
-      const by = oneLine(op, input.by, "by", ACTOR_MAX);
-      const ip = input.ip === null ? null : oneLine(op, input.ip, "ip", IP_MAX);
-      const at = instant(op, input.at);
+      const { by, ip, at } = checkOptIn("growthSms.optIn", input);
       const prior = settingRows.find((s) => s.slug === slug);
       if (prior?.enabled && prior.consentGrantId) {
         revoke(slug, prior.consentGrantId, at);
@@ -267,10 +299,7 @@ export function memoryGrowthSms(): GrowthSmsStore & {
       return { setting, grant, action };
     },
     async optOut(slug, input) {
-      const op = "growthSms.optOut";
-      if (!(STOP_VIAS as readonly string[]).includes(input.via)) throw bad(op, "via is not a stop route.");
-      oneLine(op, input.by, "by", ACTOR_MAX);
-      const at = instant(op, input.at);
+      const { at } = checkOptOut("growthSms.optOut", input);
       const cur = settingRows.find((s) => s.slug === slug);
       if (!cur || !cur.enabled || cur.consentGrantId === null) return null;
       revoke(slug, cur.consentGrantId, at);
@@ -285,12 +314,7 @@ export function memoryGrowthSms(): GrowthSmsStore & {
       return log.filter((r) => r.slug === slug);
     },
     async claimAlert(slug, input) {
-      const op = "growthSms.claimAlert";
-      if (!(ALERT_TRIGGERS as readonly string[]).includes(input.trigger)) throw bad(op, "trigger is not a trigger.");
-      const ref = oneLine(op, input.triggerRef, "triggerRef", TRIGGER_REF_MAX);
-      if (!LOCAL_DAY_SHAPE.test(input.localDay)) throw bad(op, "localDay is not a date.");
-      const caller = e164OrNull(op, input.caller);
-      const at = instant(op, input.at);
+      const { ref, caller, at } = checkClaim("growthSms.claimAlert", input);
       const existing = alertRows.find((r) => r.slug === slug && r.trigger === input.trigger && r.triggerRef === ref);
       if (existing) return { row: existing, duplicate: true };
       const row: OwnerAlertLogRow = {
@@ -315,14 +339,11 @@ export function memoryGrowthSms(): GrowthSmsStore & {
       if (i < 0) throw new DbError("not_found", op, {}, "No alert with that id for that tenant.");
       const cur = alertRows[i]!;
       if (cur.status !== "pending") throw new DbError("conflict", op, {}, "That alert is already settled.");
+      checkFinish(op, outcome);
       let next: OwnerAlertLogRow;
       if (outcome.status === "sent") {
-        if (!outcome.consentGrantId || !MESSAGE_SID_SHAPE.test(outcome.providerMessageSid)) {
-          throw new DbError("constraint", op, {}, "a sent alert names its grant and message SID");
-        }
         next = { ...cur, status: "sent", consentGrantId: outcome.consentGrantId, providerMessageSid: outcome.providerMessageSid };
       } else if (outcome.status === "skipped") {
-        if (!(ALERT_SKIP_REASONS as readonly string[]).includes(outcome.skipReason)) throw bad(op, "a skipped alert names its reason.");
         next = { ...cur, status: "skipped", skipReason: outcome.skipReason };
       } else {
         next = { ...cur, status: "failed", consentGrantId: outcome.consentGrantId };

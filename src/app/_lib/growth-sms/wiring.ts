@@ -1,17 +1,23 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import { selectDataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
-import { DbError } from "@/lib/providers/db/errors";
 import { memoryGrowthSms, type GrowthSmsStore } from "@/lib/providers/db/growth-sms";
+import { postgresGrowthSmsStore } from "@/lib/providers/db/growth-sms-postgres";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { LEAD_CAPTURE_LIVE } from "@/app/control/_components/launch-flags";
 import { GROWTH_SMS_ALERTS_LIVE } from "./flag";
 import { unwiredGrowthSmsSeam, type GrowthSmsSeam } from "./seam";
 
 /**
- * Issue #68: the store and the sender seam for this process. Files mode
- * keeps an in-memory store. Postgres mode refuses every call until 0052 is
- * applied and its adapter lands (0049's precedent).
+ * Issue #68: the store and the sender seam for this process. The store is
+ * `postgresGrowthSmsStore` when the backend is postgres and the `Db` in hand
+ * is the shared adapter; otherwise (files mode, fakes, tests, a misconfigured
+ * backend) one in-memory store for the process. Migration 0052 is NOT
+ * APPLIED, so the postgres store cannot work against the live database yet;
+ * nothing reaches it while GROWTH_SMS_ALERTS_LIVE is false, and the flag must
+ * not turn on before 0052 is approved and applied. The sender stays
+ * `unwiredGrowthSmsSeam()`: no text leaves.
  */
 
 export interface TenantInfo {
@@ -21,31 +27,23 @@ export interface TenantInfo {
   readonly timeZone: string;
 }
 
-let shared: GrowthSmsStore | null = null;
+let memory: GrowthSmsStore | null = null;
 let storeOverride: GrowthSmsStore | null = null;
 let seamOverride: GrowthSmsSeam | null = null;
 
-function refusingStore(): GrowthSmsStore {
-  const refuse = async (): Promise<never> => {
-    throw new DbError("not_configured", "growthSms", {}, "0052 is not applied; the postgres growth SMS store is not wired.");
-  };
-  return {
-    settings: refuse,
-    settingsByMobile: refuse,
-    optIn: refuse,
-    optOut: refuse,
-    grants: refuse,
-    actions: refuse,
-    claimAlert: refuse,
-    finishAlert: refuse,
-    alerts: refuse,
-  };
+/** The postgres store, or null outside postgres mode or without the shared adapter. Never throws. */
+function appPostgresStore(): GrowthSmsStore | null {
+  try {
+    if (selectDataBackend() !== "postgres") return null;
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresGrowthSmsStore(helpers) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function growthSmsStore(): GrowthSmsStore {
-  if (storeOverride) return storeOverride;
-  if (!shared) shared = selectDataBackend() === "postgres" ? refusingStore() : memoryGrowthSms();
-  return shared;
+  return storeOverride ?? appPostgresStore() ?? (memory ??= memoryGrowthSms());
 }
 
 /** The real CustomerReady-campaign sender replaces `unwiredGrowthSmsSeam()` here. */
@@ -62,6 +60,7 @@ export async function loadTenantInfo(slug: string): Promise<TenantInfo | null> {
 /** Test hooks. Null restores the real one. */
 export function setGrowthSmsStoreForTests(store: GrowthSmsStore | null): void {
   storeOverride = store;
+  memory = null;
 }
 export function setGrowthSmsSeamForTests(seam: GrowthSmsSeam | null): void {
   seamOverride = seam;
