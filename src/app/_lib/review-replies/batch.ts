@@ -1,0 +1,93 @@
+import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
+import type { GbpStore } from "@/app/_lib/gbp/store";
+import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
+import type { GbpProvider } from "@/lib/providers/types";
+import { syncReviewsThenDraft, type DraftArgs } from "./after-sync";
+import type { ReviewRepliesStore } from "./store";
+import { replyWiring } from "./wiring";
+
+/**
+ * Issue #69, dark: the batch that runs `syncReviewsThenDraft` (#363) for every
+ * live connection of every listed tenant. Nothing schedules it; its handler
+ * (`./cron-handler.ts`) has no route file and no
+ * `vercel.json` entry.
+ *
+ * `GBP_ENABLED` first: while it is false the run answers `off` before it
+ * lists a tenant, reads a connection, builds a Google adapter or drafts.
+ * `enabled` is for tests only and falls back to the flag; no production file
+ * may pass it. The drafting run keeps its own switch (`REVIEW_REPLIES_LIVE`).
+ *
+ * No digest email: the drafting deps carry no sender, so `draftNewReplies`
+ * drafts without emailing. No drafter is passed either, so drafts come from
+ * the template drafter, never a model. Drafting writes nothing to Google.
+ * The body is counts only, never a tenant, an id or a review.
+ */
+
+/** One tenant to draft for: its slug and the drafting run's arguments (from `business_facts`, INV-9). */
+export interface BatchTenant {
+  readonly tenantSlug: string;
+  readonly args: DraftArgs;
+}
+
+export interface ReviewDraftBatchDeps {
+  /** Tests only. Falls back to `GBP_ENABLED`. */
+  readonly enabled?: boolean;
+  /** Tests only. The drafting run's switch; falls back to `REVIEW_REPLIES_LIVE` inside `draftNewReplies`. */
+  readonly draftsEnabled?: boolean;
+  readonly store: () => GbpStore | null;
+  readonly replies: () => ReviewRepliesStore;
+  readonly tenants: () => Promise<readonly BatchTenant[]>;
+  /** Built only after the flag check, and only when a live connection is found. */
+  readonly gbp: () => GbpProvider;
+  readonly now?: () => Date;
+}
+
+export type ReviewDraftBatchOutcome =
+  | { readonly status: "off" }
+  | { readonly status: "no_store" }
+  | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly drafted: number; readonly refused: number; readonly failed: number };
+
+/**
+ * Production deps. No tenant-wide listing is wired yet, so `tenants` lists
+ * none; the flag refuses before it is read anyway.
+ */
+export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
+  return {
+    store: () => appGbpStore(),
+    replies: () => replyWiring().replies,
+    tenants: async () => [],
+    gbp: () => liveManagerAdapters().gbp,
+  };
+}
+
+export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<ReviewDraftBatchOutcome> {
+  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "off" };
+  const store = deps.store();
+  if (!store) return { status: "no_store" };
+  const replies = deps.replies();
+  let gbp: GbpProvider | null = null;
+  let connections = 0;
+  let synced = 0;
+  let drafted = 0;
+  let refused = 0;
+  let failed = 0;
+  for (const tenant of await deps.tenants()) {
+    for (const connection of await store.connections(tenant.tenantSlug)) {
+      if (connection.revokedAt) continue;
+      connections++;
+      try {
+        gbp ??= deps.gbp();
+        const run = await syncReviewsThenDraft(connection, tenant.args, {
+          sync: { enabled: deps.enabled, store, gbp, now: deps.now },
+          drafts: { enabled: deps.draftsEnabled, replies, now: deps.now },
+        });
+        if (run.sync.status === "synced") synced++;
+        if (run.drafts?.status === "drafted") drafted += run.drafts.created.length;
+        else refused++;
+      } catch {
+        failed++;
+      }
+    }
+  }
+  return { status: "ran", connections, synced, drafted, refused, failed };
+}
