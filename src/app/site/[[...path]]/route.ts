@@ -36,6 +36,7 @@ import { CANCELED_PATH, THANKS_PATH } from "@/app/_lib/shop/checkout";
 import { serveShopPage, serveWithShop, shopSitemapPathsFor } from "@/app/_lib/shop/storefront-serve";
 import { blogSitemapPaths, serveBlogPage, serveWithBlog } from "@/app/_lib/blog/serve";
 import { serveCustomOrderPage, serveWithCustomOrderLink } from "@/app/_lib/shop/custom-order-serve";
+import { serveLocationPage } from "@/app/_lib/locations/serve";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -162,6 +163,8 @@ export async function GET(
   if (shop !== undefined) return shop;
   const blog = await blogPageResponse(slug, activePath, outcome.pages["/"]);
   if (blog !== undefined) return blog;
+  const location = await locationPageResponse(slug, activePath, outcome.pages["/"]);
+  if (location !== undefined) return location;
   // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
   const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
   if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
@@ -280,6 +283,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #180: a blog page takes the same per-site answers as the shop.
   const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], approved, notice, canonical.origin);
   if (blog !== undefined) return blog;
+  const location = await locationPageResponse(slug, activePath, read.site.pages["/"], approved, notice, canonical.origin);
+  if (location !== undefined) return location;
   // Issue #70: a landing page is noindex whatever the approval says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
   const page = read.site.pages[activePath] ?? landing ?? undefined;
@@ -350,6 +355,8 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   if (shop !== undefined) return shop;
   const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], false);
   if (blog !== undefined) return blog;
+  const location = await locationPageResponse(slug, activePath, read.site.pages["/"], false);
+  if (location !== undefined) return location;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
@@ -433,6 +440,18 @@ async function blogPageResponse(
   if (blog.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
   if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
   const html = await serveWithOfferBanner(await withShopLinks(withTermsLink(decorate(blog.html), slug), slug), slug);
+  if (indexable === undefined) return htmlResponse(html, 200);
+  const canonicalized = origin === undefined ? html : withCanonical(html, indexable, origin, activePath);
+  return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, undefined, indexable);
+}
+
+/** Issue #71: a location page in the home's chrome; undefined while LOCATIONS_LIVE is false (before any read), so the path 404s as any unknown one. Arguments as for the blog. */
+async function locationPageResponse(slug: string, activePath: string, home: string | undefined, indexable?: boolean, decorate: (html: string) => string = (html) => html, origin?: string): Promise<NextResponse | undefined> {
+  if (home === undefined) return undefined;
+  const served = await serveLocationPage(slug, activePath, home);
+  if (served === null) return undefined;
+  if (served.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(withTermsLink(decorate(served.html), slug), slug), slug), slug);
   if (indexable === undefined) return htmlResponse(html, 200);
   const canonicalized = origin === undefined ? html : withCanonical(html, indexable, origin, activePath);
   return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, undefined, indexable);
