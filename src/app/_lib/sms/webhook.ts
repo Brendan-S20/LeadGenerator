@@ -7,7 +7,8 @@ import {
   smsSegments,
   textBackOfferTwiml,
   verifyTwilioSignature,
-  webhookAuthToken,
+  resolveWebhookAuthToken,
+  type SubaccountTokenLookup,
   type E164,
 } from "@/lib/providers/telephony";
 import type { SmsMessageRow } from "@/lib/providers/db/sms";
@@ -45,8 +46,8 @@ import { checkUsage } from "./usage";
 export interface SmsWebhookDeps extends SmsDeps {
   readonly origin: string | null;
   readonly env: Readonly<Record<string, string | undefined>>;
-  /** A subaccount's auth token, from a secret store. Not wired in this build: absent, subaccount deliveries are refused. */
-  readonly subaccountToken?: (accountSid: string) => string | null;
+  /** A subaccount's auth token (production: asked of Twilio, kept in memory only). Absent, subaccount deliveries are refused. */
+  readonly subaccountToken?: SubaccountTokenLookup;
   /** The tenant's plan, name and zone, by slug. Null when the tenant cannot be read. */
   readonly tenant: (slug: string) => Promise<SmsTenant | null>;
   /** Issue #68. Absent, or with `live` false, no owner alert is considered. */
@@ -64,11 +65,15 @@ type Req = { readonly search: string; readonly params: ReadonlyArray<readonly [s
 const plain = (status: number, body: string): SmsWebhookAnswer => ({ status, body, xml: false });
 const xml = (body: string): SmsWebhookAnswer => ({ status: 200, body, xml: true });
 
-function verified(event: string, req: Req, deps: SmsWebhookDeps): { ok: true; field: (n: string) => string | null } | { ok: false; answer: SmsWebhookAnswer } {
+async function verified(
+  event: string,
+  req: Req,
+  deps: SmsWebhookDeps,
+): Promise<{ ok: true; field: (n: string) => string | null } | { ok: false; answer: SmsWebhookAnswer }> {
   if (!deps.live) return { ok: false, answer: plain(404, "Not found") };
   if (!deps.origin) return { ok: false, answer: plain(403, "Forbidden") };
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
-  const token = webhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
+  const token = await resolveWebhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
   const check = verifyTwilioSignature({ url: `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`, params: req.params, header: req.signature, token });
   if (!check.ok) return { ok: false, answer: plain(403, "Forbidden") };
   return { ok: true, field };
@@ -100,7 +105,7 @@ async function openConversation(slug: string, row: SmsMessageRow, deps: SmsWebho
 }
 
 export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
-  const v = verified("sms", req, deps);
+  const v = await verified("sms", req, deps);
   if (!v.ok) return v.answer;
   const { field } = v;
   try {
@@ -226,7 +231,7 @@ export async function onDialEnded(call: CallRow, number: TrackingNumberRow, deps
 }
 
 export async function handleTextBackKeypress(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
-  const v = verified("textback", req, deps);
+  const v = await verified("textback", req, deps);
   if (!v.ok) return v.answer;
   const { field } = v;
   try {

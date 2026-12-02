@@ -6,6 +6,7 @@ import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { TWILIO_SIGNATURE_HEADER } from "@/lib/providers/telephony";
 import { smsWebhookDeps } from "@/app/_lib/sms/route-handler";
 import { onDialEnded } from "@/app/_lib/sms/webhook";
+import { subaccountTokenLookup } from "@/app/_lib/sms/wiring";
 
 /**
  * `POST /api/telephony/twilio/{voice|dial|amd}`: Twilio's call webhooks for
@@ -35,6 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ eve
       origin: webhookOrigin(),
       env: process.env,
       store: callTrackingStore,
+      // Issue #12: a number in a client subaccount is verified with that subaccount's token.
+      subaccountToken: subaccountTokenLookup(),
       // Issue #12: a missed call may be offered a text. Refuses inside while SMS_TEXT_BACK_LIVE is false.
       onDialEnded: (call, number) => onDialEnded(call, number, smsWebhookDeps()),
       // Issue #68: owner text alerts. Refuses inside while GROWTH_SMS_ALERTS_LIVE is false.

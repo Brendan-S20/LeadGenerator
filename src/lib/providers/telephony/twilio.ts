@@ -21,6 +21,9 @@ import {
  * a log line or in an error. `{sid}` is the account the number lives in: the
  * main account, or a #12 subaccount the main credentials act on.
  *
+ * Issue #12 also asks for a subaccount's webhook signing token through the
+ * same core (`twilioSubaccountTokens`, GET /Accounts/{sub}.json).
+ *
  * Issue #12 adds a third, through the same core and the same credentials
  * (`twilioMessaging`), so there is one Twilio client in the codebase:
  *
@@ -162,6 +165,70 @@ export function twilioMessaging(options: TwilioOptions): MessagingProvider {
       }
       const out: SentSms = { sid: res.sid, segments };
       return out;
+    },
+  };
+}
+
+export interface SubaccountTokens {
+  /** The subaccount's auth token, or null for anything short of a clean answer. Never throws. */
+  authToken(subaccountSid: string): Promise<string | null>;
+}
+
+/** How long a looked-up token is kept in memory. A rotated token is picked up within this window. */
+export const SUBACCOUNT_TOKEN_TTL_MS = 10 * 60 * 1000;
+const SUBACCOUNT_TOKEN_CACHE_MAX = 500;
+
+/**
+ * Issue #12 / #68: the auth token Twilio signs a client subaccount's webhook
+ * deliveries with, asked of Twilio with the main credentials:
+ *
+ *   GET /2010-04-01/Accounts/{subaccountSid}.json
+ *
+ * Twilio answers a parent account's request for its own subaccount with that
+ * subaccount's `auth_token`. The answer is used only when it is that exact
+ * subaccount, owned by our main account, and active; anything else (the
+ * flag off, no main credentials, a network or HTTP error, another owner, a
+ * suspended or closed subaccount, a malformed body) is null, so the delivery
+ * is refused (fail closed). Nothing is written anywhere: the token lives
+ * only in this process's memory for SUBACCOUNT_TOKEN_TTL_MS. It is never
+ * logged, returned in a response, or part of an error.
+ */
+export function twilioSubaccountTokens(options: TwilioOptions & { readonly now?: () => number }): SubaccountTokens {
+  const { creds, call } = twilioRest(options);
+  const now = options.now ?? (() => Date.now());
+  const cache = new Map<string, { token: string; until: number }>();
+  return {
+    async authToken(subaccountSid) {
+      const op = "telephony.subaccountToken";
+      if (!ACCOUNT_SID.test(subaccountSid)) return null;
+      const hit = cache.get(subaccountSid);
+      if (hit && hit.until > now()) return hit.token;
+      cache.delete(subaccountSid);
+      try {
+        const c = creds(op);
+        if (subaccountSid === c.sid) return null;
+        const body = (await call(op, c, `${TWILIO_API_BASE}/Accounts/${subaccountSid}.json`, { method: "GET" })) as {
+          sid?: unknown;
+          owner_account_sid?: unknown;
+          status?: unknown;
+          auth_token?: unknown;
+        } | null;
+        if (
+          !body ||
+          body.sid !== subaccountSid ||
+          body.owner_account_sid !== c.sid ||
+          body.status !== "active" ||
+          typeof body.auth_token !== "string" ||
+          body.auth_token.length < 16
+        ) {
+          return null;
+        }
+        if (cache.size >= SUBACCOUNT_TOKEN_CACHE_MAX) cache.delete(cache.keys().next().value as string);
+        cache.set(subaccountSid, { token: body.auth_token, until: now() + SUBACCOUNT_TOKEN_TTL_MS });
+        return body.auth_token;
+      } catch {
+        return null;
+      }
     },
   };
 }

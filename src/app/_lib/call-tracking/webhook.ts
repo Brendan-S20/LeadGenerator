@@ -8,7 +8,8 @@ import {
   isE164,
   rejectTwiml,
   verifyTwilioSignature,
-  webhookAuthToken,
+  resolveWebhookAuthToken,
+  type SubaccountTokenLookup,
   type E164,
 } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE } from "./copy";
@@ -64,7 +65,7 @@ export interface WebhookDeps {
    */
   readonly onDialEnded?: (call: CallRow, number: TrackingNumberRow) => Promise<string | null>;
   /** Issue #12: a subaccount's auth token, for numbers bought in a client subaccount. Absent, those deliveries are refused. */
-  readonly subaccountToken?: (accountSid: string) => string | null;
+  readonly subaccountToken?: SubaccountTokenLookup;
 }
 
 export interface WebhookAnswer {
@@ -92,7 +93,7 @@ export async function handleTwilioWebhook(
   if (!deps.origin) return plain(403, "Forbidden");
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
   const url = `${deps.origin}${WEBHOOK_PATH}/${event}${req.search}`;
-  const token = webhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
+  const token = await resolveWebhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
   const check = verifyTwilioSignature({ url, params: req.params, header: req.signature, token });
   if (!check.ok) return plain(403, "Forbidden");
 

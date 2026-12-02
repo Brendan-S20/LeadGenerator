@@ -13,7 +13,7 @@
  * primary brand exist; a client's secondary brand and campaign are approved
  * (the per-tenant `approved` status gates every send anyway); migration 0050
  * is approved and applied and its postgres store is wired; the subaccount
- * token lookup for webhook signatures is wired (`subaccountToken`); the
+ * token lookup for webhook signatures is wired (`subaccountTokenLookup`, done); the
  * compliance officer has ruled on the consent and keyword wording
  * (`SMS_COPY_STATUS`) and on INV-7 as amended; Privacy and Terms carry the
  * SMS terms (#155 put Terms section 14 and the Privacy "Texts and calls"
