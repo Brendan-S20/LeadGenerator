@@ -10,7 +10,7 @@ import { consentStoreOf } from "@/app/_lib/gbp/sync";
 import type { CachedReview, GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
-import { replyOf, rowOf, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { claimOf, isClaimed, releasedOf, replyOf, rowOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, replyWiring } from "./wiring";
 import { isHealthPack } from "./drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
@@ -27,6 +27,13 @@ import { loadProspectVertical } from "@/app/_lib/sites/store";
  * CustomerReady calls Google as its own manager account, never with an owner
  * token. Neither flag is true, so today an approval stores the owner's
  * approval and nothing reaches Google.
+ *
+ * Concurrency. Every write is a compare-and-swap on the row as it was read,
+ * and a post first claims the approval (`claimOf`), so one caller posts it
+ * and an approval that was since edited, skipped or retried posts nothing.
+ * While a claim is fresh the owner's edit, approve and skip refuse. A claim
+ * that was never settled (a crash, a failed write after the post) is never
+ * posted again by the retry; after `CLAIM_HOLD_MS` the owner may edit or skip.
  */
 
 export interface OwnerReplyDeps {
@@ -42,11 +49,13 @@ export interface OwnerReplyDeps {
   readonly allowDraftCopy?: boolean;
   /** The tenant's industry pack id. Defaults to the prospect store's vertical. */
   readonly packOf?: (slug: string) => Promise<string | null>;
-  /** Where an unrecorded post is reported for the operator. Defaults to console.error of a JSON line. */
+  /** Where an unrecorded or unsettled post is reported for the operator. Defaults to console.error of a JSON line. */
   readonly alert?: (line: Record<string, string>) => void;
 }
 
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
+
+export const CLAIM_HOLD_MS = 10 * 60_000;
 
 /** Command, on an active or past-due plan. */
 export function replyPlanAllows(subscription: Sub): boolean {
@@ -73,6 +82,8 @@ function posterOf(deps: OwnerReplyDeps): ReviewReplyPoster | null {
 const enabledOf = (deps: OwnerReplyDeps) => deps.enabled ?? REVIEW_REPLIES_LIVE;
 const publishOf = (deps: OwnerReplyDeps) => deps.publishEnabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE);
 const nowOf = (deps: OwnerReplyDeps) => (deps.now ?? (() => new Date()))();
+const alertOf = (deps: OwnerReplyDeps) => deps.alert ?? ((l: Record<string, string>) => console.error(JSON.stringify(l)));
+const isPosting = (row: ReviewReplyRow, now: Date) => isClaimed(row) && now.getTime() - Date.parse(row.updatedAt) < CLAIM_HOLD_MS;
 const healthOf = async (slug: string, deps: OwnerReplyDeps) => isHealthPack(await (deps.packOf ?? loadProspectVertical)(slug));
 
 async function liveConnections(gbpStore: GbpStore, slug: string): Promise<GbpConnection[]> {
@@ -178,6 +189,16 @@ function codeOf(error: unknown): ReplyMessageCode {
   return "failed";
 }
 
+/**
+ * An edit the table cannot hold is refused before anything is written, so an
+ * earlier approval stands, and the message says so.
+ */
+function refusedEdit(row: ReviewReplyRow, text: string): ReplyMessageCode | null {
+  if (row.status !== "drafted" && row.status !== "approved") return null;
+  if (storableReplyText(text.trim())) return null;
+  return row.status === "approved" ? "edit_refused_approved" : "edit_refused";
+}
+
 export async function editReply(
   slug: string,
   subscription: Sub,
@@ -186,10 +207,13 @@ export async function editReply(
 ): Promise<ReplyMessageCode> {
   const got = await load(slug, subscription, input.reviewId, deps);
   if (!got.ok) return got.refused;
+  if (isPosting(got.row, nowOf(deps))) return "posting";
+  const refused = refusedEdit(got.row, input.text);
+  if (refused) return refused;
   const actor: ReplyActor = { kind: "owner", userId: input.userId };
   try {
     const { reply } = editDraft(replyOf(got.row, got.review), input.text, actor);
-    await got.replies.save(rowOf(got.row, reply, nowOf(deps)));
+    if (!(await got.replies.swap(got.row, rowOf(got.row, reply, nowOf(deps))))) return "stale";
     return "saved";
   } catch (error) {
     return codeOf(error);
@@ -212,19 +236,24 @@ export async function approveReply(
   if (!got.ok) return got.refused;
   const actor: ReplyActor = { kind: "owner", userId: input.userId };
   const now = nowOf(deps);
+  if (isPosting(got.row, now)) return "posting";
+  if (input.text.trim() !== got.row.text) {
+    const refused = refusedEdit(got.row, input.text);
+    if (refused) return refused;
+  }
   let approvedRow: ReviewReplyRow;
   try {
     let reply = replyOf(got.row, got.review);
     if (input.text.trim() !== reply.text) reply = editDraft(reply, input.text, actor).reply;
     reply = approveDraft(reply, actor, now);
     approvedRow = rowOf(got.row, reply, now);
-    await got.replies.save(approvedRow);
+    if (!(await got.replies.swap(got.row, approvedRow))) return "stale";
   } catch (error) {
     // A rule-breaking edit is still kept as the owner's draft, so their words are not lost.
     if (error instanceof ReplyStateError && error.code === "draft_rules" && input.text.trim() !== got.row.text) {
       try {
         const { reply } = editDraft(replyOf(got.row, got.review), input.text, actor);
-        await got.replies.save(rowOf(got.row, reply, now));
+        if (!(await got.replies.swap(got.row, rowOf(got.row, reply, now)))) return "stale";
       } catch {
         return "failed";
       }
@@ -234,7 +263,8 @@ export async function approveReply(
   const poster = posterOf(deps);
   if (!poster) return "approved";
   const posted = await postOne(approvedRow, got.review, got.gbpStore, got.replies, poster, deps);
-  return posted === "posted" ? "posted" : posted === "already_replied" ? "already_replied" : "post_failed";
+  if (posted === "posted" || posted === "already_replied" || posted === "stale") return posted;
+  return "post_failed";
 }
 
 export async function skipReply(
@@ -245,9 +275,10 @@ export async function skipReply(
 ): Promise<ReplyMessageCode> {
   const got = await load(slug, subscription, input.reviewId, deps);
   if (!got.ok) return got.refused;
+  if (isPosting(got.row, nowOf(deps))) return "posting";
   try {
     const reply = skipDraft(replyOf(got.row, got.review), { kind: "owner", userId: input.userId });
-    await got.replies.save(rowOf(got.row, reply, nowOf(deps)));
+    if (!(await got.replies.swap(got.row, rowOf(got.row, reply, nowOf(deps))))) return "stale";
     return "skipped";
   } catch (error) {
     return codeOf(error);
@@ -289,6 +320,11 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
   }
 }
 
+/**
+ * Posts one approved row as the caller read it. "stale": that version is no
+ * longer the current free approval (edited, skipped, posted, retried, or
+ * claimed by another caller), so nothing was posted.
+ */
 async function postOne(
   row: ReviewReplyRow,
   review: CachedReview,
@@ -296,49 +332,68 @@ async function postOne(
   replies: ReviewRepliesStore,
   gbp: ReviewReplyPoster,
   deps: OwnerReplyDeps,
-): Promise<"posted" | "already_replied" | "failed"> {
+): Promise<"posted" | "already_replied" | "stale" | "failed"> {
+  if (isClaimed(row)) return "stale";
   const now = nowOf(deps);
   // A post is a PUT that replaces any reply on Google. The owner agreed to add
   // a reply, never to replace one: a reply already on Google retires ours.
   if (review.ownerReply && review.ownerReply.trim().length > 0) {
-    await replies.save({ ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
-    return "already_replied";
+    const retired = await replies.swap(row, { ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
+    return retired ? "already_replied" : "stale";
   }
   const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
+  // The claim: only the caller whose conditional write lands calls the poster.
+  const claim = claimOf(row, now);
   try {
-    const published = await publishApprovedReply({
-      reply: replyOf(row, review),
+    if (!(await replies.swap(row, claim))) return "stale";
+  } catch {
+    return "failed";
+  }
+  const ids = { tenant: row.tenantSlug, review: row.reviewId };
+  /** Writes the outcome over our claim. False leaves the row claimed or as someone later wrote it. */
+  const settle = async (next: ReviewReplyRow) => {
+    try {
+      return await replies.swap(claim, next);
+    } catch {
+      return false;
+    }
+  };
+  let published: ReviewReplyRow;
+  try {
+    const reply = await publishApprovedReply({
+      reply: replyOf(claim, review),
       ref: connection.ref,
       gbp,
       consent: consentStoreOf(gbpStore, () => now),
       now,
     });
-    await replies.save(rowOf(row, published, now));
-    return "posted";
+    published = rowOf(claim, reply, now);
   } catch (error) {
     if (error instanceof ConsentRecordError) {
       // The reply is on Google but its action_log row is not, so no notice
       // will go (INV-2). Never post it again: mark it published with no log
       // row, and tell the operator. Identifiers only.
-      await replies.save({ ...row, status: "published", publishedAt: now.toISOString(), actionLogId: null, updatedAt: now.toISOString() });
-      (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({
-        event: "review_reply.unrecorded_post",
-        tenant: row.tenantSlug,
-        review: row.reviewId,
-        grant: error.consentGrantId,
-      });
+      alertOf(deps)({ event: "review_reply.unrecorded_post", ...ids, grant: error.consentGrantId });
+      if (!(await settle({ ...claim, status: "published", publishedAt: now.toISOString(), actionLogId: null, updatedAt: now.toISOString() }))) {
+        alertOf(deps)({ event: "review_reply.post_not_saved", ...ids });
+      }
       return "posted";
     }
+    if (!(await settle(releasedOf(row)))) alertOf(deps)({ event: "review_reply.claim_not_released", ...ids });
     return "failed";
   }
+  // The post happened. If the row cannot say so, it keeps the claim, so the retry never posts it again.
+  if (!(await settle(published))) alertOf(deps)({ event: "review_reply.post_not_saved", ...ids, actionLog: published.actionLogId ?? "" });
+  return "posted";
 }
 
 /**
  * Posts every approved reply of one tenant: the retry after a failed post,
  * run by the job runner once the flags are on. Refuses with either flag off
  * before it reads a row. Each post re-runs every check (`assertPublishable`,
- * the live `reviews` grant).
+ * the live `reviews` grant) and claims its row first. A row another caller
+ * changed or took since the list counts as neither posted nor failed.
  */
 export async function postApprovedReplies(
   slug: string,
@@ -358,8 +413,17 @@ export async function postApprovedReplies(
     if (row.status !== "approved") continue;
     const review = reviews.get(row.reviewId);
     if (!review) continue;
-    if ((await postOne(row, review, gbpStore, replies, poster, deps)) === "posted") posted += 1;
-    else failed += 1;
+    if (isClaimed(row)) {
+      // Another caller is posting it, or a claim was never settled: never posted again here.
+      if (!isPosting(row, nowOf(deps))) {
+        alertOf(deps)({ event: "review_reply.stuck_claim", tenant: slug, review: row.reviewId });
+        failed += 1;
+      }
+      continue;
+    }
+    const outcome = await postOne(row, review, gbpStore, replies, poster, deps);
+    if (outcome === "posted") posted += 1;
+    else if (outcome !== "stale") failed += 1;
   }
   return { status: "ran", posted, failed };
 }

@@ -1,4 +1,5 @@
 import type { ReplyStatus, ReviewReply } from "@/lib/reviews/reply-state";
+import { REPLY_MAX_CHARS, REPLY_MIN_CHARS } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import type { CachedReview } from "@/app/_lib/gbp/store";
@@ -14,8 +15,9 @@ import type { CachedReview } from "@/app/_lib/gbp/store";
  * cascades away with its review at the 29-day purge; the memory store drops a
  * row from every read once its review is gone, the same effect.
  *
- * Only the in-memory implementation exists, as for the GBP store (#147): the
- * postgres adapter lands with 0053 once Brendan approves and applies it.
+ * Two implementations: the in-memory one here, and
+ * `postgresReviewRepliesStore` (`store-postgres.ts`), which needs 0053. 0053
+ * waits for Brendan's approval and is not applied. `wiring.ts` picks one.
  */
 
 export interface ReviewReplyRow {
@@ -39,16 +41,58 @@ export interface ReviewRepliesStore {
   /** Inserts a new draft unless a row for this review exists. Returns whether it inserted. */
   insertIfAbsent(row: ReviewReplyRow): Promise<boolean>;
   get(tenantSlug: string, reviewId: string): Promise<ReviewReplyRow | null>;
-  /** Replaces the row for (tenant, review). Refuses a row from another tenant. */
-  save(row: ReviewReplyRow): Promise<void>;
+  /**
+   * Compare-and-swap, the only update. Writes `next` over the row for
+   * `expected`'s (tenant, review) only while that row still has `expected`'s
+   * status, `updatedAt` and approved text hash. False, and nothing written,
+   * when it changed, is gone, or belongs to another tenant.
+   */
+  swap(expected: ReviewReplyRow, next: ReviewReplyRow): Promise<boolean>;
   list(tenantSlug: string): Promise<ReviewReplyRow[]>;
+}
+
+/**
+ * Whether the table can hold this text: 0053's `review_replies_draft_length`
+ * (`length(btrim(draft)) between 2 and 1000`: `btrim` strips spaces only and
+ * `length` counts code points), and no NUL or lone surrogate, which postgres
+ * text refuses.
+ */
+export function storableReplyText(text: string): boolean {
+  const length = [...text.replace(/^ +| +$/g, "")].length;
+  return length >= REPLY_MIN_CHARS && length <= REPLY_MAX_CHARS && !text.includes("\u0000") && !/\p{Surrogate}/u.test(text);
+}
+
+/*
+ * The posting claim. 0053 has no column for it, so `updatedAt` carries it on
+ * an approved row: at or before `approvedAt` the approval is free to post,
+ * after `approvedAt` one caller holds it. Approval writes the two equal.
+ * Releasing a failed post moves the version 1 ms further back, so a caller
+ * still holding the version from before that attempt cannot claim it.
+ */
+
+export function isClaimed(row: ReviewReplyRow): boolean {
+  return row.status === "approved" && row.approvedAt !== null && Date.parse(row.updatedAt) > Date.parse(row.approvedAt);
+}
+
+/** The free approved row as one caller's claim. */
+export function claimOf(free: ReviewReplyRow, now: Date): ReviewReplyRow {
+  return { ...free, updatedAt: new Date(Math.max(now.getTime(), Date.parse(free.approvedAt!) + 1)).toISOString() };
+}
+
+/** The claim given back after a post that did not happen. */
+export function releasedOf(free: ReviewReplyRow): ReviewReplyRow {
+  return { ...free, updatedAt: new Date(Date.parse(free.updatedAt) - 1).toISOString() };
 }
 
 export function memoryReviewRepliesStore(): ReviewRepliesStore {
   const rows = new Map<string, ReviewReplyRow>();
   const key = (slug: string, reviewId: string) => `${slug}\u0000${reviewId}`;
+  const check = (row: ReviewReplyRow) => {
+    if (!storableReplyText(row.text)) throw new Error('violates check constraint "review_replies_draft_length"');
+  };
   return {
     async insertIfAbsent(row) {
+      check(row);
       // review_replies.review_id is the primary key: one reply per review.
       for (const r of rows.values()) if (r.reviewId === row.reviewId) return false;
       rows.set(key(row.tenantSlug, row.reviewId), row);
@@ -57,10 +101,13 @@ export function memoryReviewRepliesStore(): ReviewRepliesStore {
     async get(slug, reviewId) {
       return rows.get(key(slug, reviewId)) ?? null;
     },
-    async save(row) {
-      const k = key(row.tenantSlug, row.reviewId);
-      if (!rows.has(k)) throw new Error("no such reply for this tenant");
-      rows.set(k, row);
+    async swap(expected, next) {
+      const k = key(expected.tenantSlug, expected.reviewId);
+      const current = rows.get(k);
+      if (!current || current.status !== expected.status || current.updatedAt !== expected.updatedAt || current.approvedTextHash !== expected.approvedTextHash) return false;
+      check(next);
+      rows.set(k, { ...next, tenantSlug: expected.tenantSlug, reviewId: expected.reviewId });
+      return true;
     },
     async list(slug) {
       return [...rows.values()].filter((r) => r.tenantSlug === slug);
@@ -92,7 +139,11 @@ export function replyOf(row: ReviewReplyRow, review: Pick<CachedReview, "author"
   };
 }
 
-/** The state machine's reply written back onto its row. The reviewer's name is dropped, never stored. */
+/**
+ * The state machine's reply written back onto its row. The reviewer's name is
+ * dropped, never stored. An approval's `updatedAt` equals its `approvedAt`
+ * (the free state above); any other write gets a version after the last one.
+ */
 export function rowOf(prev: ReviewReplyRow, reply: ReviewReply, now: Date): ReviewReplyRow {
   return {
     ...prev,
@@ -104,6 +155,6 @@ export function rowOf(prev: ReviewReplyRow, reply: ReviewReply, now: Date): Revi
     approvedTextHash: reply.approvedTextHash,
     publishedAt: reply.publishedAt,
     actionLogId: reply.actionLogId,
-    updatedAt: now.toISOString(),
+    updatedAt: reply.status === "approved" ? reply.approvedAt! : new Date(Math.max(now.getTime(), Date.parse(prev.updatedAt) + 1)).toISOString(),
   };
 }
