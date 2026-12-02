@@ -19,7 +19,7 @@ import { THEME_IDS } from "@/lib/design/themes";
 import { derivePresentation } from "@/lib/design/derive";
 import { leadFormFor } from "@/lib/industry/packs";
 import { theme as getTheme } from "@/lib/design/themes";
-import { renderSite, stripCssComments } from "./html";
+import { JUMP_CLEARANCE_CSS, renderSite, stripCssComments } from "./html";
 import { leadFormCss } from "./lead-form";
 
 /**
@@ -79,7 +79,7 @@ beforeAll(async () => {
 
 /** The page with the quote form and its rules taken out: what may differ when an area routes the form. */
 function withoutLeadForm(html: string, theme: (typeof THEME_IDS)[number]): string {
-  return html.replace(/<form class="nl-lead"[\s\S]*?<\/form>/, "").replace(stripCssComments(leadFormCss(getTheme(theme))), "");
+  return html.replace(/<form class="nl-lead"[\s\S]*?<\/form>/, "").replace(stripCssComments(leadFormCss(getTheme(theme))), "").replace(JUMP_CLEARANCE_CSS, "");
 }
 
 function renderAll(fixture: string, g: Generated, facts: BusinessFacts, theme: (typeof THEME_IDS)[number], previewBanner: boolean, claimsContract: ClaimsContract): string[] {

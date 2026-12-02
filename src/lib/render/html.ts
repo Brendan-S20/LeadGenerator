@@ -2854,6 +2854,16 @@ function offerFor(id: Ctx["industry"]["id"], facts: BusinessFacts): Pick<Ctx, "o
 export const LEGAL_LINKS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a></p>';
 export const LEGAL_LINKS_WITH_TERMS_HTML = '<p class="legal-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></p>';
 
+/**
+ * Issue #382: the call bar's section links (Prices, Book, Insurance,
+ * Directions) are on every page, but the scroll padding that lands a jump
+ * clear of the sticky header shipped only in `leadFormCss`. A page with no
+ * form (a sample's service pages) put "What it costs" under the header. A
+ * page that draws the form already carries this rule, so it is added only
+ * where the form is not, and those pages stay byte for byte the same.
+ */
+export const JUMP_CLEARANCE_CSS = "\nhtml{scroll-padding-top:128px}\n";
+
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
   const found = pages.find((p) => p.path === activePath) ?? pages[0];
@@ -2969,7 +2979,7 @@ ${stickyBar(facts, industry, page, pages, direction)}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${stripCssComments(`${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : ""}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}`)}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : JUMP_CLEARANCE_CSS}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}`)}</style>
 <script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
