@@ -153,7 +153,10 @@ export default async function OpsProspectDetailPage({
   const callView = CALL_TRACKING_LIVE ? await opsCallView(detail.slug, callTrackingStore()) : null;
   const callZone = CALL_TRACKING_LIVE ? ownerTimeZone((await loadProspect(detail.slug).catch(() => null))?.facts.region) : "";
   // Issue #12: texting, read only; reads nothing while SMS_TEXT_BACK_LIVE (and CALL_TRACKING_LIVE) is off.
-  const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore);
+  const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore, {
+    calls: callTrackingStore,
+    mainAccountSid: process.env.TWILIO_ACCOUNT_SID,
+  });
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
   // Issue #168: the status model from the same reads the list makes, plus the

@@ -1,7 +1,15 @@
 import type { ReactElement } from "react";
-import type { OpsSmsView } from "@/app/_lib/sms/ops";
+import type { InboundStatus, OpsSmsView } from "@/app/_lib/sms/ops";
 import { displayPhone, displayTime } from "@/app/_lib/call-tracking/log";
 import { SMS_CSS, ThreadView } from "@/app/control/account/sms";
+
+const INBOUND_LABEL: Record<InboundStatus, string> = {
+  ready: "Ready: signed with the tenant's subaccount token",
+  main_account: "Ready: in our main account",
+  no_account: "Refused: no texting subaccount yet",
+  closed: "Refused: texting account closed",
+  other_account: "Refused: number is in another subaccount",
+};
 
 /**
  * Issue #12: the tenant's texting, read only: registration status and any
@@ -51,6 +59,18 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <dd>{view.account?.textBackTemplate ?? "Off"}</dd>
             </div>
           </dl>
+          <h3 className="np-h3">Inbound texts by number</h3>
+          {view.inbound.length === 0 ? (
+            <p className="ops-note">No live tracking number.</p>
+          ) : (
+            <ul>
+              {view.inbound.map((n) => (
+                <li key={n.e164}>
+                  {displayPhone(n.e164)} ({n.source}): {INBOUND_LABEL[n.status]}
+                </li>
+              ))}
+            </ul>
+          )}
           {view.steps.length > 0 ? (
             <ul>
               {view.steps.map((s) => (
