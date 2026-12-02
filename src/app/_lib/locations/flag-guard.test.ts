@@ -17,7 +17,7 @@ import { LOCATIONS_LIVE } from "./flag";
 const ROOT = process.cwd();
 const SRC = join(ROOT, "src");
 /** A call to an entry point whose arguments (up to the statement's end) pass `enabled`, `store` or `now`. */
-const OVERRIDE_CALL = /\b(?:ownerLocationsView|saveSecondLocation|saveMainProfileId)\([^;]*\b(?:enabled|store|now)\s*:/;
+const OVERRIDE_CALL = /\b(?:ownerLocationsView|saveSecondLocation|saveMainProfileId|serveLocationPage)\([^;]*\b(?:enabled|store|now)\s*:/;
 
 function files(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -48,7 +48,7 @@ describe("locations stay dark", () => {
       const rel = relative(SRC, file).split("\\").join("/");
       if (rel.startsWith("app/_lib/locations/")) continue;
       const text = readFileSync(file, "utf8");
-      if (OVERRIDE_CALL.test(text) || /setLocationsStoreForTests/.test(text)) offenders.push(rel);
+      if (OVERRIDE_CALL.test(text) || /setLocationsStoreForTests|setLocationServeDepsForTests/.test(text)) offenders.push(rel);
     }
     expect(offenders).toEqual([]);
   });
@@ -65,6 +65,16 @@ describe("locations stay dark", () => {
     const store = readFileSync(join(SRC, "app/_lib/locations/store.ts"), "utf8");
     expect(store).toMatch(/selectDataBackend\(\) === "postgres" \? refusingStore\(\)/);
     for (const file of files(SRC)) expect(readFileSync(file, "utf8").includes("from(\"business_locations\")"), file).toBe(false);
+  });
+
+  it("the public location step checks LOCATIONS_LIVE before any read, and the tenant route passes no deps", () => {
+    const serve = readFileSync(join(SRC, "app/_lib/locations/serve.ts"), "utf8");
+    const body = serve.slice(serve.indexOf("export async function serveLocationPage("));
+    expect(body.split("\n")[1]).toMatch(/^\s*if \(!deps\.enabled\) return null;$/);
+    expect(serve).toMatch(/enabled: LOCATIONS_LIVE,/);
+    expect(serve).not.toMatch(/from\("(?:gbp_connections|business_locations)"\)|@\/app\/_lib\/gbp/);
+    const route = readFileSync(join(SRC, "app/site/[[...path]]/route.ts"), "utf8");
+    expect(route.match(/serveLocationPage\([^)]*\)/g)).toEqual(["serveLocationPage(slug, activePath, home)"]);
   });
 
   it("no env file sets the flag", () => {
