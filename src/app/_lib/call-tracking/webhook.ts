@@ -159,8 +159,7 @@ export async function handleTwilioWebhook(
         const offer = number && serves && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
         if (offer) return xml(offer);
       }
-      // TODO(#68): Growth's press-1 offer is #158's `onDialEnded`; to give it to Growth, widen
-      // #158's `smsAllows` gate. Do not rebuild the prompt, the keypress consent or the send here.
+      // #68: Growth's press-1 offer is this same #158 `onDialEnded`, opened by `smsAllows` (Growth and Command).
       return xml(hangupTwiml());
     }
     // amd: the owner's leg reports with its own CallSid; ParentCallSid is the caller's call we logged.

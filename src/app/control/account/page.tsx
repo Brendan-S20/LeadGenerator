@@ -262,7 +262,7 @@ export default async function AccountPage({
   const alertsView = growthSmsAllows(subscription)
     ? await ownerAlertsView(session.slug, subscription, { businessName, phone: prospect?.facts.phone ?? null }, { ...growthSmsDeps(), numbers: callTrackingStore() }).catch(() => null)
     : null;
-  // Issue #12: texting, Command only, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
+  // Issue #12 / #68: texting, Growth and Command, hidden while SMS_TEXT_BACK_LIVE is false; reads nothing then.
   const smsView = smsAllows(subscription)
     ? await ownerSmsView({ slug: session.slug, subscription, businessName, timeZone }, { sms: smsStore(), calls: callTrackingStore(), live: true }).catch(() => null)
     : null;

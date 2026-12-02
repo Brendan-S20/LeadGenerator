@@ -63,7 +63,7 @@ export function ThreadView({ thread, timeZone }: { thread: SmsThread; timeZone: 
 }
 
 /**
- * Issue #12: texting in /account, Command only. Plain forms posting to
+ * Issue #12 / #68: texting in /account, Growth and Command. Plain forms posting to
  * server actions. Not rendered while SMS_TEXT_BACK_LIVE is false or for any
  * other plan.
  */
