@@ -49,7 +49,9 @@ import {
  * Service role only: 0050 revokes the client grants. Every read and write is
  * filtered on the tenant resolved from the caller's slug, except
  * `accountBySubaccount` (an inbound webhook arrives with only the provider's
- * account SID), which answers the row with its own tenant's slug.
+ * account SID), which answers the row with its own tenant's slug, and
+ * `spikeAlertsSince` (/ops lists every tenant's recent spikes), which joins
+ * each row to its own tenant's slug.
  *
  * Consent is append only: this store inserts consent events and never updates
  * or deletes one (0050's grant and trigger refuse both anyway).
@@ -147,6 +149,7 @@ const toMessage = (r: z.infer<typeof RawMessage>, slug: string): SmsMessageRow =
 
 const ALERT_COLS = "id, resource, kind, key, count, baseline, at";
 const RawAlert = z.object({ id: z.string(), resource: z.enum(USAGE_RESOURCES), kind: z.enum(USAGE_ALERT_KINDS), key: DateKey, count: z.number().int(), baseline: Numeric, at: Timestamp });
+const RawAlertWithSlug = RawAlert.extend({ tenants: z.object({ slug: z.string() }) });
 const toAlert = (r: z.infer<typeof RawAlert>, slug: string): UsageAlertRow => ({
   id: r.id,
   slug,
@@ -426,6 +429,26 @@ export function postgresSmsStore(h: PgHelpers): SmsStore {
           client.from(USAGE_ALERTS_TABLE).select(ALERT_COLS).eq("tenant_id", tenantId).order("at", { ascending: false }).order("id", { ascending: false }).range(from, to),
         );
         return raws.map((r) => toAlert(r, slug));
+      }),
+
+    spikeAlertsSince: (since, limit) =>
+      run("sms.spikeAlertsSince", async () => {
+        const op = "sms.spikeAlertsSince";
+        const n = Math.max(0, Math.floor(limit));
+        if (n === 0 || Number.isNaN(since.getTime())) return [];
+        const raws = await rows(
+          op,
+          RawAlertWithSlug,
+          client
+            .from(USAGE_ALERTS_TABLE)
+            .select(`${ALERT_COLS}, tenants!inner(slug)`)
+            .eq("kind", "spike")
+            .gte("at", since.toISOString())
+            .order("at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(n),
+        );
+        return raws.map((r) => toAlert(r, r.tenants.slug));
       }),
 
     recordLedger: (slug, input) =>

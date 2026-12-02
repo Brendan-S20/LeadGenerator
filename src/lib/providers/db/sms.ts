@@ -16,7 +16,8 @@ import { isValidInstant } from "./rules";
  * Tenant isolation: every read and write is keyed by the tenant's slug,
  * except `accountBySubaccount`, which an inbound webhook uses because it
  * arrives with no tenant. The row it finds carries its own slug and nothing
- * else is read with it.
+ * else is read with it. `spikeAlertsSince` is the one other cross-tenant read:
+ * /ops lists every tenant's recent spike alerts (ops only, read only).
  *
  * Consent is append only. STOP and START are events in
  * `sms_consent_events`; the latest event for a tenant and phone decides. No
@@ -227,6 +228,8 @@ export interface SmsStore {
     input: { readonly resource: UsageResource; readonly kind: UsageAlertKind; readonly key: string; readonly count: number; readonly baseline: number; readonly at: Date },
   ): Promise<UsageAlertRow | null>;
   alerts(slug: string): Promise<UsageAlertRow[]>;
+  /** Spike alerts (never owner_80) across every tenant fired at or after `since`, newest first, at most `limit`. /ops only. */
+  spikeAlertsSince(since: Date, limit: number): Promise<UsageAlertRow[]>;
 
   /** Records one metering line once per tenant, period, kind and line item: a repeat returns the first. */
   recordLedger(
@@ -484,6 +487,10 @@ export function memorySms(): SmsStore & {
     },
     async alerts(slug) {
       return newestFirst(alertRows.filter((a) => a.slug === slug));
+    },
+    async spikeAlertsSince(since, limit) {
+      const from = since.toISOString();
+      return newestFirst(alertRows.filter((a) => a.kind === "spike" && a.at >= from)).slice(0, Math.max(0, limit));
     },
     async recordLedger(slug, input) {
       const l = checkLedger("sms.recordLedger", input);
