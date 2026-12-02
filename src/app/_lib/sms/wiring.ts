@@ -8,7 +8,7 @@ import { DbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { memorySms, type SmsStore } from "@/lib/providers/db/sms";
 import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
-import { twilioMessaging, type MessagingProvider } from "@/lib/providers/telephony";
+import { twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
 import { SMS_TEXT_BACK_LIVE } from "./flag";
 import { recordingNotifier, type SmsNotifier } from "./notify";
 import type { SmsDeps, SmsTenant } from "./send";
@@ -75,6 +75,29 @@ export function smsStore(): SmsStore {
 /** Twilio behind the flag: with SMS_TEXT_BACK_LIVE false every send refuses before a credential is read. */
 export function messaging(): MessagingProvider {
   return messagingOverride ?? twilioMessaging({ live: SMS_TEXT_BACK_LIVE });
+}
+
+/**
+ * Issue #12 / #68: the token a client subaccount signs its webhook
+ * deliveries with. Only for a subaccount a tenant's open texting account
+ * names (`accountBySubaccount`), and only then asked of Twilio with the main
+ * credentials. Behind CALL_TRACKING_LIVE, which every Twilio webhook route
+ * needs before it reads a signature: with it false nothing is asked. Any
+ * failure is null, and the delivery is refused (403).
+ */
+const subaccountTokens = twilioSubaccountTokens({ live: CALL_TRACKING_LIVE });
+
+export function subaccountTokenLookup(
+  store: () => SmsStore = smsStore,
+  tokens: { authToken(sid: string): Promise<string | null> } = subaccountTokens,
+): SubaccountTokenLookup {
+  return async (accountSid) => {
+    const account = await store()
+      .accountBySubaccount(accountSid)
+      .catch(() => null);
+    if (!account || account.closedAt !== null || account.subaccountSid !== accountSid) return null;
+    return tokens.authToken(accountSid);
+  };
 }
 
 export function setSmsStoreForTests(store: SmsStore | null): void {

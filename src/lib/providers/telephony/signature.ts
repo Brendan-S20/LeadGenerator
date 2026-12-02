@@ -57,10 +57,12 @@ export function verifyTwilioSignature(args: {
  *
  * Issue #12: a client's number lives in its own subaccount, and Twilio signs
  * that subaccount's deliveries with the subaccount's own token. No such token
- * is stored anywhere in this build, so `subaccountToken` is the one place a
- * later change looks one up (from a secret store, never the repo or the
- * database in clear). Absent, or answering null, any other account's
- * delivery has no token and is refused: fail closed.
+ * is stored anywhere: `subaccountToken` looks one up (in production,
+ * `twilioSubaccountTokens`, which asks Twilio with the main credentials and
+ * keeps it in memory only). Absent, or answering null, any other account's
+ * delivery has no token and is refused: fail closed. The synchronous form
+ * is kept for lookups that are synchronous; the routes use
+ * `resolveWebhookAuthToken`.
  */
 export function webhookAuthToken(
   accountSid: string | null,
@@ -73,5 +75,28 @@ export function webhookAuthToken(
   if (main && token && accountSid === main) return token;
   if (!subaccountToken || !/^AC[0-9a-f]{32}$/.test(accountSid)) return null;
   const sub = subaccountToken(accountSid);
+  return typeof sub === "string" && sub.length >= 16 ? sub : null;
+}
+
+export type SubaccountTokenLookup = (accountSid: string) => string | null | Promise<string | null>;
+
+/**
+ * `webhookAuthToken` for a lookup that may be async (the production one asks
+ * Twilio). A lookup that throws counts as no token: the delivery is refused.
+ */
+export async function resolveWebhookAuthToken(
+  accountSid: string | null,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  subaccountToken?: SubaccountTokenLookup,
+): Promise<string | null> {
+  const direct = webhookAuthToken(accountSid, env);
+  if (direct !== null || !accountSid || !subaccountToken) return direct;
+  if (!/^AC[0-9a-f]{32}$/.test(accountSid)) return null;
+  let sub: string | null;
+  try {
+    sub = await subaccountToken(accountSid);
+  } catch {
+    return null;
+  }
   return typeof sub === "string" && sub.length >= 16 ? sub : null;
 }

@@ -1,5 +1,5 @@
 export * from "./types";
-export { twilioTelephony, twilioMessaging, twilioSmsAccounts, TWILIO_API_BASE, type TwilioOptions } from "./twilio";
+export { twilioTelephony, twilioMessaging, twilioSmsAccounts, twilioSubaccountTokens, TWILIO_API_BASE, type TwilioOptions, type SubaccountTokens } from "./twilio";
 export { fakeTelephony, fakeMessaging, fakeSmsAccounts } from "./fake";
 export { smsSegments, isGsm7 } from "./segments";
 export {
@@ -19,6 +19,8 @@ export {
   twilioSignature,
   signedPayload,
   webhookAuthToken,
+  resolveWebhookAuthToken,
+  type SubaccountTokenLookup,
   TWILIO_SIGNATURE_HEADER,
   type TwilioSignatureProblem,
   type TwilioSignatureResult,
