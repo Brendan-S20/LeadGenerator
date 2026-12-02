@@ -70,3 +70,13 @@ describe("the hero's link to the sample gallery", () => {
     expect(SAMPLES_HEADING).toBe("Sample sites");
   });
 });
+
+describe("the home sample row's stock-photo note (issue #378)", () => {
+  it("says the photos are stock, once, in the row's head, the same words as /samples", async () => {
+    const { SAMPLES_PHOTO_NOTE } = await import("../samples/_lib/copy");
+    const html = view({ samplesGallery: true, sampleShots: [SHOT] });
+    const row = html.slice(html.indexOf('id="samples"'), html.indexOf('<ul class="smp-row">'));
+    expect(row).toContain(`<p class="smp-photo-note">${SAMPLES_PHOTO_NOTE}</p>`);
+    expect(html.match(/class="smp-photo-note"/g)).toHaveLength(1);
+  });
+});

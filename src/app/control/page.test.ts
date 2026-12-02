@@ -127,7 +127,7 @@ import {
   type SampleShot,
 } from "./_components/sample-shots";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
-import { SAMPLE_CARD_LINK } from "./samples/_lib/copy";
+import { SAMPLE_CARD_LINK, SAMPLES_PHOTO_NOTE } from "./samples/_lib/copy";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { defaultControlUrl } from "@/lib/render/html";
 import { THEME_IDS, THEMES } from "@/lib/design/themes";
@@ -1557,7 +1557,8 @@ const V6_GATED: string[] = [
 const V6_LINES = [...V6_NOW, ...V6_GATED];
 const PINNED_MM1 = [...MM1.matchAll(/Approved(?:, [^:"]*)?: "([^"]+)"/g)].map((m) => m[1] as string);
 /** The sample surfaces' lines, approved elsewhere and imported: SG4(a)'s label and K3-S2. */
-const SAMPLE_LINES: string[] = [SAMPLE_LABEL, SAMPLE_CARD_LINK];
+// Issue #378: the /samples stock-photo note, word for word, also heads the home sample row.
+const SAMPLE_LINES: string[] = [SAMPLE_LABEL, SAMPLE_CARD_LINK, SAMPLES_PHOTO_NOTE];
 
 /**
  * Issue #26 copy fixes, not quoted in a docs/03 ruling: the rankings answer

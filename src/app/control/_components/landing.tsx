@@ -11,7 +11,7 @@ import { tierById } from "@/lib/providers/billing";
 import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { FOUNDATION_PHOTO_SENTENCE } from "@/app/_lib/billing/copy";
-import { SAMPLE_CARD_LINK, SAMPLES_HEADING } from "@/app/control/samples/_lib/copy";
+import { SAMPLE_CARD_LINK, SAMPLES_HEADING, SAMPLES_PHOTO_NOTE } from "@/app/control/samples/_lib/copy";
 import {
   FAQ_AI,
   FAQ_CALLS,
@@ -901,6 +901,8 @@ function SampleRow({ shots }: { shots: readonly SampleShot[] }) {
         <div className="sec-head">
           <h2 className="np-h1 sec-title">{SAMPLES_HEADING}</h2>
           <p className="np-lead sec-lead">{SAMPLES_INTRO_V5}</p>
+          {/* Issue #378: the thumbnails show the samples' stock hero photos, so the home row says so, as /samples does. */}
+          <p className="smp-photo-note">{SAMPLES_PHOTO_NOTE}</p>
         </div>
         <ul className="smp-row">
           {shots.map((s) => (
@@ -1593,6 +1595,7 @@ export const LANDING_CSS = minifyCss(`
 .smp-label{font-size:var(--np-small);line-height:1.5;color:var(--np-ink-muted)}
 .smp-go{margin-top:auto;padding-top:8px;font-weight:700;color:var(--np-accent)}
 .smp-card:hover .smp-go{text-decoration:underline}
+.smp-photo-note{margin:0;max-width:60ch;font-size:15px;line-height:1.5;color:var(--np-ink)}
 .smp-all{margin:16px 0 0}.smp-all a{font-weight:700;color:var(--np-accent)}
 
 /* The drawings: one container, .lp-draw (mm1 question 3). Empty elements,
