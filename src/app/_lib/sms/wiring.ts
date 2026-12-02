@@ -1,11 +1,13 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
-import { selectDataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { DbError } from "@/lib/providers/db/errors";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { memorySms, type SmsStore } from "@/lib/providers/db/sms";
+import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
 import { twilioMessaging, type MessagingProvider } from "@/lib/providers/telephony";
 import { SMS_TEXT_BACK_LIVE } from "./flag";
 import { recordingNotifier, type SmsNotifier } from "./notify";
@@ -13,8 +15,13 @@ import type { SmsDeps, SmsTenant } from "./send";
 
 /**
  * Issue #12: the texting store, provider and notifier for this process.
- * Files mode keeps an in-memory store. Postgres mode refuses every call
- * until 0050 is applied and its adapter lands (the #11 and GBP precedent).
+ * Files mode keeps one in-memory store. Postgres mode uses
+ * `postgresSmsStore` when the `Db` in hand is the shared adapter, and
+ * refuses every call otherwise (fail closed: consent and opt-outs are never
+ * kept only in memory on a postgres deployment). Migration 0050 is NOT
+ * APPLIED, so the postgres store cannot work against the live database yet;
+ * nothing reaches it while SMS_TEXT_BACK_LIVE is false, and the flag must not
+ * turn on before 0050 is approved and applied.
  */
 
 export const SMS_LIVE_NOW = SMS_TEXT_BACK_LIVE && CALL_TRACKING_LIVE;
@@ -26,7 +33,7 @@ const notifier: SmsNotifier = recordingNotifier();
 
 function refusingStore(): SmsStore {
   const refuse = async (): Promise<never> => {
-    throw new DbError("not_configured", "sms", {}, "0050 is not applied; the postgres texting store is not wired.");
+    throw new DbError("not_configured", "sms", {}, "The postgres texting store needs the shared adapter.");
   };
   return {
     account: refuse,
@@ -49,10 +56,20 @@ function refusingStore(): SmsStore {
   };
 }
 
+/** The postgres store over the shared adapter, or the refusing store. Never throws. */
+function appPostgresStore(): SmsStore {
+  try {
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresSmsStore(helpers) : refusingStore();
+  } catch {
+    return refusingStore();
+  }
+}
+
 export function smsStore(): SmsStore {
   if (override) return override;
-  if (!shared) shared = selectDataBackend() === "postgres" ? refusingStore() : memorySms();
-  return shared;
+  if (selectDataBackend() === "postgres") return appPostgresStore();
+  return (shared ??= memorySms());
 }
 
 /** Twilio behind the flag: with SMS_TEXT_BACK_LIVE false every send refuses before a credential is read. */

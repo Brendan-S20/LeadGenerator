@@ -7,10 +7,10 @@ import { isValidInstant } from "./rules";
  * names, the lists and the field shapes are kept in step with
  * 0050_sms_text_back.sql (sms-migration.test.ts).
  *
- * Its own interface, not a member of `Db`, as the call tracking store. Only
- * the in-memory implementation exists: the postgres adapter lands once
- * Brendan approves and applies 0050. Until then the postgres backend's wiring
- * refuses every call (fail closed), and the whole feature is behind
+ * Its own interface, not a member of `Db`, as the call tracking store. The
+ * memory store is here; the postgres one is `sms-postgres.ts`, over 0050's
+ * tables. 0050 is NOT APPLIED, so that store fails on missing tables until
+ * Brendan approves and applies it, and the whole feature is behind
  * SMS_TEXT_BACK_LIVE, which is false.
  *
  * Tenant isolation: every read and write is keyed by the tenant's slug,
@@ -97,6 +97,7 @@ export const SMS_READ_MAX = 5000;
 /** A usage alert's period or day key: `2026-11` style period start date, or a day. */
 export const ALERT_KEY_SHAPE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const LINE_ITEM_MAX = 64;
+export const DISCRIMINATOR_MAX = 64;
 
 export interface SmsAccountRow {
   readonly slug: string;
@@ -249,7 +250,7 @@ function bad(op: string, why: string): DbError {
   return new DbError("invalid_request", op, {}, why);
 }
 
-function instant(op: string, at: unknown): string {
+export function instant(op: string, at: unknown): string {
   if (!(at instanceof Date) || !isValidInstant(at)) throw bad(op, "at must be a valid instant.");
   return at.toISOString();
 }
@@ -274,6 +275,87 @@ function evidenceOf(op: string, value: unknown): string {
 function member<T extends string>(op: string, list: readonly T[], value: unknown, field: string): T {
   if (!(list as readonly unknown[]).includes(value)) throw bad(op, `${field} is not one of its values.`);
   return value as T;
+}
+
+export type RegistrationInput = Parameters<SmsStore["setRegistration"]>[1];
+export type StepInput = Parameters<SmsStore["logStep"]>[1];
+export type ConsentInput = Parameters<SmsStore["appendConsent"]>[1];
+export type AlertInput = Parameters<SmsStore["recordAlert"]>[1];
+export type LedgerInput = Parameters<SmsStore["recordLedger"]>[1];
+
+/** Input checks shared by the memory and postgres stores: both refuse the same input before any write. */
+export function checkCreateAccount(op: string, input: { readonly subaccountSid: string; readonly at: Date }) {
+  if (typeof input.subaccountSid !== "string" || !ACCOUNT_SID_SHAPE.test(input.subaccountSid)) throw bad(op, "subaccountSid is not an account SID.");
+  return { subaccountSid: input.subaccountSid, at: instant(op, input.at) };
+}
+
+export function checkRegistration(op: string, input: RegistrationInput) {
+  const status = member(op, SMS_REGISTRATION_STATUSES, input.status, "status");
+  const at = instant(op, input.at);
+  const rejected = status === "rejected";
+  const reason = rejected ? oneLine(op, input.reason, "reason", REJECTION_REASON_MAX) : null;
+  const fault = rejected ? member(op, REJECTION_FAULTS, input.fault, "fault") : null;
+  return { status, reason, fault, at };
+}
+
+export function checkTemplate(op: string, input: { readonly template: string | null; readonly at: Date }) {
+  const at = instant(op, input.at);
+  const template = input.template === null ? null : oneLine(op, input.template, "template", TEMPLATE_MAX);
+  return { template, at };
+}
+
+export function checkStep(op: string, input: StepInput) {
+  const step = member(op, SMS_ACCOUNT_STEPS, input.step, "step");
+  const target = oneLine(op, input.target, "target", 64);
+  if (E164_SHAPE.test(target)) throw bad(op, "a step names a Twilio identifier, never a phone number.");
+  return { step, target, at: instant(op, input.at) };
+}
+
+export function checkConsent(op: string, input: ConsentInput) {
+  if (typeof input.phone !== "string" || !E164_SHAPE.test(input.phone)) throw bad(op, "phone is not a US number.");
+  return {
+    phone: input.phone,
+    event: member(op, CONSENT_EVENTS, input.event, "event"),
+    source: member(op, CONSENT_SOURCES, input.source, "source"),
+    evidence: evidenceOf(op, input.evidence),
+    at: instant(op, input.at),
+  };
+}
+
+export function checkMessage(op: string, input: NewMessage) {
+  const direction = member(op, SMS_DIRECTIONS, input.direction, "direction");
+  const kind = member(op, SMS_KINDS, input.kind, "kind");
+  if ((direction === "inbound") !== (kind === "inbound")) throw bad(op, "an inbound text is the only inbound kind.");
+  if (typeof input.counterpart !== "string" || typeof input.businessNumber !== "string" || !E164_SHAPE.test(input.counterpart) || !E164_SHAPE.test(input.businessNumber)) {
+    throw bad(op, "numbers must be US E.164.");
+  }
+  if (typeof input.body !== "string" || input.body.length > SMS_BODY_MAX) throw bad(op, "body is too long.");
+  const segments = count(op, input.segments, "segments");
+  if (input.providerSid !== null && (typeof input.providerSid !== "string" || !MESSAGE_SID_SHAPE.test(input.providerSid))) throw bad(op, "providerSid is not a message SID.");
+  const at = instant(op, input.at);
+  return { direction, kind, counterpart: input.counterpart, businessNumber: input.businessNumber, body: input.body, segments, providerSid: input.providerSid, at };
+}
+
+export function checkAlert(op: string, input: AlertInput) {
+  const resource = member(op, USAGE_RESOURCES, input.resource, "resource");
+  const kind = member(op, USAGE_ALERT_KINDS, input.kind, "kind");
+  if (typeof input.key !== "string" || !ALERT_KEY_SHAPE.test(input.key)) throw bad(op, "key is not a date.");
+  const n = count(op, input.count, "count");
+  if (typeof input.baseline !== "number" || !Number.isFinite(input.baseline) || input.baseline < 0) throw bad(op, "baseline must be zero or more.");
+  return { resource, kind, key: input.key, count: n, baseline: input.baseline, at: instant(op, input.at) };
+}
+
+export function checkLedger(op: string, input: LedgerInput) {
+  const kind = member(op, LEDGER_KINDS, input.kind, "kind");
+  if (typeof input.periodKey !== "string" || !ALERT_KEY_SHAPE.test(input.periodKey)) throw bad(op, "periodKey is not a date.");
+  const lineItem = oneLine(op, input.lineItem, "lineItem", LINE_ITEM_MAX);
+  if (/twilio/i.test(lineItem)) throw bad(op, "a line item never names the provider.");
+  const units = count(op, input.units, "units");
+  const unitCents = count(op, input.unitCents, "unitCents");
+  const at = instant(op, input.at);
+  const discriminator = input.discriminator ?? "";
+  if (typeof discriminator !== "string" || discriminator.length > DISCRIMINATOR_MAX) throw bad(op, "discriminator is too long.");
+  return { kind, periodKey: input.periodKey, lineItem, units, unitCents, amountCents: units * unitCents, billable: input.billable === true, at, discriminator };
 }
 
 /** In memory, for tests and files mode. A local server forgets it on restart. */
@@ -314,13 +396,12 @@ export function memorySms(): SmsStore & {
     },
     async createAccount(slug, input) {
       const op = "sms.createAccount";
-      if (!ACCOUNT_SID_SHAPE.test(input.subaccountSid)) throw bad(op, "subaccountSid is not an account SID.");
-      const at = instant(op, input.at);
+      const { subaccountSid, at } = checkCreateAccount(op, input);
       if (accounts.some((a) => a.slug === slug)) throw new DbError("conflict", op, {}, "The tenant already has a texting account.");
-      if (accounts.some((a) => a.subaccountSid === input.subaccountSid)) throw new DbError("conflict", op, {}, "That subaccount is already recorded.");
+      if (accounts.some((a) => a.subaccountSid === subaccountSid)) throw new DbError("conflict", op, {}, "That subaccount is already recorded.");
       const row: SmsAccountRow = {
         slug,
-        subaccountSid: input.subaccountSid,
+        subaccountSid,
         registrationStatus: "subaccount_created",
         rejectionReason: null,
         rejectionFault: null,
@@ -336,11 +417,7 @@ export function memorySms(): SmsStore & {
     async setRegistration(slug, input) {
       const op = "sms.setRegistration";
       const i = live(op, slug);
-      const status = member(op, SMS_REGISTRATION_STATUSES, input.status, "status");
-      const at = instant(op, input.at);
-      const rejected = status === "rejected";
-      const reason = rejected ? oneLine(op, input.reason, "reason", REJECTION_REASON_MAX) : null;
-      const fault = rejected ? member(op, REJECTION_FAULTS, input.fault, "fault") : null;
+      const { status, reason, fault, at } = checkRegistration(op, input);
       const next: SmsAccountRow = { ...accounts[i]!, registrationStatus: status, rejectionReason: reason, rejectionFault: fault, updatedAt: at };
       accounts[i] = next;
       return next;
@@ -348,8 +425,7 @@ export function memorySms(): SmsStore & {
     async setTextBackTemplate(slug, input) {
       const op = "sms.setTextBackTemplate";
       const i = live(op, slug);
-      const at = instant(op, input.at);
-      const template = input.template === null ? null : oneLine(op, input.template, "template", TEMPLATE_MAX);
+      const { template, at } = checkTemplate(op, input);
       const next: SmsAccountRow = { ...accounts[i]!, textBackTemplate: template, templateApprovedAt: template === null ? null : at, updatedAt: at };
       accounts[i] = next;
       return next;
@@ -363,11 +439,7 @@ export function memorySms(): SmsStore & {
       return next;
     },
     async logStep(slug, input) {
-      const op = "sms.logStep";
-      const step = member(op, SMS_ACCOUNT_STEPS, input.step, "step");
-      const target = oneLine(op, input.target, "target", 64);
-      if (E164_SHAPE.test(target)) throw bad(op, "a step names a Twilio identifier, never a phone number.");
-      const row: SmsAccountEventRow = { id: randomUUID(), slug, step, target, at: instant(op, input.at) };
+      const row: SmsAccountEventRow = { id: randomUUID(), slug, ...checkStep("sms.logStep", input) };
       accountEvents.push(row);
       return row;
     },
@@ -375,17 +447,7 @@ export function memorySms(): SmsStore & {
       return accountEvents.filter((e) => e.slug === slug);
     },
     async appendConsent(slug, input) {
-      const op = "sms.appendConsent";
-      if (!E164_SHAPE.test(input.phone)) throw bad(op, "phone is not a US number.");
-      const row: ConsentEventRow = {
-        id: randomUUID(),
-        slug,
-        phone: input.phone,
-        event: member(op, CONSENT_EVENTS, input.event, "event"),
-        source: member(op, CONSENT_SOURCES, input.source, "source"),
-        evidence: evidenceOf(op, input.evidence),
-        at: instant(op, input.at),
-      };
+      const row: ConsentEventRow = { id: randomUUID(), slug, ...checkConsent("sms.appendConsent", input) };
       consentRows.push(row);
       return row;
     },
@@ -399,30 +461,14 @@ export function memorySms(): SmsStore & {
     },
     async recordMessage(slug, input) {
       const op = "sms.recordMessage";
-      const direction = member(op, SMS_DIRECTIONS, input.direction, "direction");
-      const kind = member(op, SMS_KINDS, input.kind, "kind");
-      if ((direction === "inbound") !== (kind === "inbound")) throw bad(op, "an inbound text is the only inbound kind.");
-      if (!E164_SHAPE.test(input.counterpart) || !E164_SHAPE.test(input.businessNumber)) throw bad(op, "numbers must be US E.164.");
-      if (typeof input.body !== "string" || input.body.length > SMS_BODY_MAX) throw bad(op, "body is too long.");
-      count(op, input.segments, "segments");
-      if (input.providerSid !== null && !MESSAGE_SID_SHAPE.test(input.providerSid)) throw bad(op, "providerSid is not a message SID.");
-      const at = instant(op, input.at);
-      if (input.providerSid !== null) {
-        const existing = messageRows.find((m) => m.providerSid === input.providerSid);
+      const m = checkMessage(op, input);
+      if (m.providerSid !== null) {
+        const existing = messageRows.find((r) => r.providerSid === m.providerSid);
+        // A SID is the provider's and unique across tenants; another tenant's row is never answered.
+        if (existing && existing.slug !== slug) throw new DbError("conflict", op, {}, "That message SID is recorded for another tenant.");
         if (existing) return existing;
       }
-      const row: SmsMessageRow = {
-        id: randomUUID(),
-        slug,
-        direction,
-        kind,
-        counterpart: input.counterpart,
-        businessNumber: input.businessNumber,
-        body: input.body,
-        segments: input.segments,
-        providerSid: input.providerSid,
-        at,
-      };
+      const row: SmsMessageRow = { id: randomUUID(), slug, ...m };
       messageRows.push(row);
       return row;
     },
@@ -430,15 +476,9 @@ export function memorySms(): SmsStore & {
       return newestFirst(messageRows.filter((m) => m.slug === slug)).slice(0, SMS_READ_MAX);
     },
     async recordAlert(slug, input) {
-      const op = "sms.recordAlert";
-      const resource = member(op, USAGE_RESOURCES, input.resource, "resource");
-      const kind = member(op, USAGE_ALERT_KINDS, input.kind, "kind");
-      if (!ALERT_KEY_SHAPE.test(input.key)) throw bad(op, "key is not a date.");
-      count(op, input.count, "count");
-      if (typeof input.baseline !== "number" || !Number.isFinite(input.baseline) || input.baseline < 0) throw bad(op, "baseline must be zero or more.");
-      const at = instant(op, input.at);
-      if (alertRows.some((a) => a.slug === slug && a.resource === resource && a.kind === kind && a.key === input.key)) return null;
-      const row: UsageAlertRow = { id: randomUUID(), slug, resource, kind, key: input.key, count: input.count, baseline: input.baseline, at };
+      const a = checkAlert("sms.recordAlert", input);
+      if (alertRows.some((r) => r.slug === slug && r.resource === a.resource && r.kind === a.kind && r.key === a.key)) return null;
+      const row: UsageAlertRow = { id: randomUUID(), slug, ...a };
       alertRows.push(row);
       return row;
     },
@@ -446,18 +486,10 @@ export function memorySms(): SmsStore & {
       return newestFirst(alertRows.filter((a) => a.slug === slug));
     },
     async recordLedger(slug, input) {
-      const op = "sms.recordLedger";
-      const kind = member(op, LEDGER_KINDS, input.kind, "kind");
-      if (!ALERT_KEY_SHAPE.test(input.periodKey)) throw bad(op, "periodKey is not a date.");
-      const lineItem = oneLine(op, input.lineItem, "lineItem", LINE_ITEM_MAX);
-      if (/twilio/i.test(lineItem)) throw bad(op, "a line item never names the provider.");
-      const units = count(op, input.units, "units");
-      const unitCents = count(op, input.unitCents, "unitCents");
-      const at = instant(op, input.at);
-      const discriminator = input.discriminator ?? "";
-      const existing = ledgerRows.find((r) => r.slug === slug && r.periodKey === input.periodKey && r.kind === kind && r.lineItem === lineItem && r.discriminator === discriminator);
+      const l = checkLedger("sms.recordLedger", input);
+      const existing = ledgerRows.find((r) => r.slug === slug && r.periodKey === l.periodKey && r.kind === l.kind && r.lineItem === l.lineItem && r.discriminator === l.discriminator);
       if (existing) return existing;
-      const row = { id: randomUUID(), slug, kind, periodKey: input.periodKey, lineItem, units, unitCents, amountCents: units * unitCents, billable: input.billable === true, at, discriminator };
+      const row = { id: randomUUID(), slug, ...l };
       ledgerRows.push(row);
       return row;
     },
