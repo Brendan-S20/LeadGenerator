@@ -34,8 +34,10 @@ describe("the one send path", () => {
     const w = await smsWorld();
     await inboundFrom(w, CUSTOMER, DAYTIME);
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Hi", kind: "reply" }, { ...w.deps, live: false })).toEqual({ ok: false, reason: "disabled" });
-    const growth = { ...w.tenant, subscription: { ...w.tenant.subscription, tier: "growth" as const } };
-    expect(await sendText(growth, { to: CUSTOMER, body: "Hi", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "disabled" });
+    const foundation = { ...w.tenant, subscription: { ...w.tenant.subscription, tier: "foundation" as const } };
+    expect(await sendText(foundation, { to: CUSTOMER, body: "Hi", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "disabled" });
+    const growthOff = { ...w.tenant, subscription: { ...w.tenant.subscription, tier: "growth" as const } };
+    expect(await sendText(growthOff, { to: CUSTOMER, body: "Hi", kind: "reply" }, { ...w.deps, live: false })).toEqual({ ok: false, reason: "disabled" });
     const canceled = { ...w.tenant, subscription: { ...w.tenant.subscription, state: "canceled" as const } };
     expect(await sendText(canceled, { to: CUSTOMER, body: "Hi", kind: "reply" }, w.deps)).toEqual({ ok: false, reason: "disabled" });
     expect(w.messaging.sent).toHaveLength(0);

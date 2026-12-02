@@ -48,8 +48,8 @@ export interface SmsDeps {
   /** SMS_TEXT_BACK_LIVE and CALL_TRACKING_LIVE together, or the caller's own program flag (#68 passes GROWTH_SMS_ALERTS_LIVE). */
   readonly live: boolean;
   /**
-   * Which plans may text. Default `smsAllows` (Command). #68 passes its
-   * Growth gate here and reuses everything else unchanged: registration,
+   * Which plans may text. Default `smsAllows` (Growth and Command). A caller may
+   * pass its own gate here and reuses everything else unchanged: registration,
    * suppression, consent, the 24 hour limit and quiet hours still apply.
    */
   readonly allows?: (subscription: Pick<SubscriptionRecord, "state" | "tier">) => boolean;

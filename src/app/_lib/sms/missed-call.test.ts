@@ -47,15 +47,15 @@ describe("the missed-call module", () => {
     expect(w.messaging.sent[0]!.body.endsWith(TEXT_BACK_DISCLOSURE)).toBe(true);
   });
 
-  it("another plan can use it by passing its own gate and flag; the default gate stays Command only", async () => {
+  it("the default gate offers Growth (#68); a caller's own gate and flag still override it", async () => {
     const w = await smsWorld();
-    const growth = { ...w.tenant, subscription: { ...w.tenant.subscription, tier: "growth" as const } };
-    const deps = { ...w.deps, tenant: async () => growth };
+    const plan = (tier: "growth" | "foundation") => ({ ...w.tenant, subscription: { ...w.tenant.subscription, tier } });
     await w.calls.recordCallStart(w.number, { providerCallSid: callSid(2), caller: CUSTOMER, at: w.deps.now!() });
     const row = (await w.calls.applyCallEvent(callSid(2), { dialStatus: "no-answer", durationSeconds: 0 }))!;
-    expect(await offerMissedCallText(row, w.number, deps)).toBeNull();
-    const growthGate = (s: { state: string; tier: string | null }) => s.tier === "growth" && s.state === "active";
-    expect(await offerMissedCallText(row, w.number, { ...deps, allows: growthGate })).toContain("<Gather");
-    expect(await offerMissedCallText(row, w.number, { ...deps, allows: growthGate, live: false })).toBeNull();
+    expect(await offerMissedCallText(row, w.number, { ...w.deps, tenant: async () => plan("growth") })).toContain("<Gather");
+    expect(await offerMissedCallText(row, w.number, { ...w.deps, tenant: async () => plan("foundation") })).toBeNull();
+    const noneGate = () => false;
+    expect(await offerMissedCallText(row, w.number, { ...w.deps, tenant: async () => plan("growth"), allows: noneGate })).toBeNull();
+    expect(await offerMissedCallText(row, w.number, { ...w.deps, tenant: async () => plan("growth"), live: false })).toBeNull();
   });
 });
