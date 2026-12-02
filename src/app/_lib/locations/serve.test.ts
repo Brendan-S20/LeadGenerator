@@ -193,10 +193,10 @@ describe("Foundation and Growth cannot get a second location", () => {
   });
 });
 
-describe("a store that refuses (postgres, 0044 not applied)", () => {
+describe("a store whose read fails (flag on, tests only)", () => {
   it("answers not_found, never an error page", async () => {
     const { deps } = spy();
-    const refusing: LocationServeDeps = { ...deps, store: () => ({ list: async () => Promise.reject(new Error("relation business_locations does not exist")), put: async () => undefined }) };
+    const refusing: LocationServeDeps = { ...deps, store: () => ({ list: async () => Promise.reject(new Error("read failed")), put: async () => undefined }) };
     expect(await serveLocationPage(SLUG, "/locations/jackson", HOME, refusing)).toEqual({ kind: "not_found" });
   });
 });

@@ -11,7 +11,8 @@ import { LOCATIONS_LIVE } from "./flag";
 /**
  * Issue #71, dark: LOCATIONS_LIVE is false, no production file passes a test
  * override to an entry point, /account reads the view only behind the flag,
- * and no new migration ships with this feature.
+ * and only the postgres store (over 0044, applied Nov 9, 2026) touches the
+ * location tables, reached only through the flag-checked entry points.
  */
 
 const ROOT = process.cwd();
@@ -61,10 +62,22 @@ describe("locations stay dark", () => {
     expect(actions.match(/if \(!LOCATIONS_LIVE\) back\("off"\);/g)).toHaveLength(2);
   });
 
-  it("the store refuses in postgres mode: no production path touches business_locations", () => {
+  it("only the postgres store touches the location tables, and only flag-checked entry points reach it", () => {
     const store = readFileSync(join(SRC, "app/_lib/locations/store.ts"), "utf8");
-    expect(store).toMatch(/selectDataBackend\(\) === "postgres" \? refusingStore\(\)/);
-    for (const file of files(SRC)) expect(readFileSync(file, "utf8").includes("from(\"business_locations\")"), file).toBe(false);
+    expect(store).toMatch(/selectDataBackend\(\) === "postgres" \? databaseStore\(\)/);
+    const tableUsers: string[] = [];
+    const storeUsers: string[] = [];
+    const pgUsers: string[] = [];
+    for (const file of files(SRC)) {
+      const rel = relative(SRC, file).split("\\").join("/");
+      const text = readFileSync(file, "utf8");
+      if (/from\((?:"business_locations"|"location_events"|BUSINESS_LOCATIONS_TABLE|LOCATION_EVENTS_TABLE)\)/.test(text)) tableUsers.push(rel);
+      if (/\blocationsStore\b/.test(text) && rel !== "app/_lib/locations/store.ts") storeUsers.push(rel);
+      if (/\bpostgresLocationsStore\b/.test(text) && rel !== "app/_lib/locations/store-postgres.ts") pgUsers.push(rel);
+    }
+    expect(tableUsers).toEqual(["app/_lib/locations/store-postgres.ts"]);
+    expect(storeUsers.sort()).toEqual(["app/_lib/locations/owner.ts", "app/_lib/locations/serve.ts"]);
+    expect(pgUsers).toEqual(["app/_lib/locations/store.ts"]);
   });
 
   it("the public location step checks LOCATIONS_LIVE before any read, and the tenant route passes no deps", () => {

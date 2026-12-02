@@ -15,10 +15,12 @@ const CODE = SQL.split("\n")
   .join("\n");
 
 describe("0046_gbp_connections_per_location.sql", () => {
-  it("is the only 0046, says it is not applied, names the issue and carries a down", () => {
+  it("is the only 0046, records its Nov 9 apply, names the issue and carries a down", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0046_"))).toEqual(["0046_gbp_connections_per_location.sql"]);
     expect(SQL).toMatch(/^-- 0046: /);
-    expect(SQL).toMatch(/NOT APPLIED/);
+    expect(SQL).toMatch(/APPLIED to production on Nov 9, 2026/);
+    expect(SQL).toMatch(/20261109174140/);
+    expect(SQL).not.toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #64/);
     expect(SQL).toMatch(/-- DOWN \(by hand\)/);
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);

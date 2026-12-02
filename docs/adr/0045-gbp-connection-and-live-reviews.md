@@ -1,7 +1,8 @@
 # ADR-0045: Business Profile connection, profile sync and live Google reviews, built dark
 
 - Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: legal, approval: migration,
-  approval: visual). Migration 0046 is NOT applied. `GBP_ENABLED` is false.
+  approval: visual). Migration 0046 was applied on Nov 9, 2026 (`schema_migrations` version
+  20261109174140; this line said NOT applied until Dec 2, 2026). `GBP_ENABLED` is false.
 - Follow-up note 2026-11-11 (issue #179): **Google Business Profile API access is approved** for Cloud
   project 4023184502 (case 5-3458000042388), per Helm. The Context below is kept as written on
   2026-11-09; the consent screen verification for `business.manage` and the rest of the flag's

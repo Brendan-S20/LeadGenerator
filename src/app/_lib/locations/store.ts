@@ -1,17 +1,22 @@
-import { selectDataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { DbError } from "@/lib/providers/db/errors";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import type { BusinessLocation } from "@/lib/locations";
+import { postgresLocationsStore } from "./store-postgres";
 
 /**
  * Issue #71: where a tenant's saved locations live. Files mode keeps an
- * in-memory store for the process. Postgres mode refuses every call:
- * migration 0044 is NOT APPLIED, so there is no `business_locations` table
- * to read, and production fails closed (the call tracking store's precedent).
- * Nothing reaches either store while `LOCATIONS_LIVE` is false (`owner.ts`).
+ * in-memory store for the process. Postgres mode reads and writes 0044's
+ * `business_locations` and `location_events` through the service-role
+ * adapter (`store-postgres.ts`). 0044 was applied on Nov 9, 2026
+ * (schema_migrations version 20261109193602); both tables held 0 rows on
+ * Dec 2, 2026, so every tenant reads as its one implicit location.
+ * Nothing reaches either store while `LOCATIONS_LIVE` is false (`owner.ts`,
+ * `serve.ts`): both check the flag before they ask for a store.
  *
- * 0044's `business_locations` already holds what a second location needs
- * (phone, gbp_location_id, position), so the postgres store needs no new
- * migration once 0044 is applied.
+ * If the adapter in hand is not the postgres one (a misconfigured backend),
+ * every call fails closed with `not_configured`, which the callers answer as
+ * their error line or a 404.
  */
 export interface LocationsStore {
   /** Every saved row for the tenant, any status. */
@@ -33,11 +38,17 @@ export function memoryLocationsStore(): LocationsStore {
   };
 }
 
-function refusingStore(): LocationsStore {
-  const refuse = async (): Promise<never> => {
-    throw new DbError("not_configured", "locations", {}, "0044 is not applied; the postgres locations store is not wired.");
+/** Postgres mode: the adapter is resolved on first use, never at module load. */
+function databaseStore(): LocationsStore {
+  let store: LocationsStore | null = null;
+  const resolve = (): LocationsStore => {
+    if (store) return store;
+    const helpers = pgHelpersOf(storeDb());
+    if (!helpers) throw new DbError("not_configured", "locations", {}, "The postgres adapter is not the db in hand.");
+    store = postgresLocationsStore(helpers);
+    return store;
   };
-  return { list: refuse, put: refuse };
+  return { list: (slug) => resolve().list(slug), put: (slug, row) => resolve().put(slug, row) };
 }
 
 let shared: LocationsStore | null = null;
@@ -45,7 +56,7 @@ let override: LocationsStore | null = null;
 
 export function locationsStore(): LocationsStore {
   if (override) return override;
-  if (!shared) shared = selectDataBackend() === "postgres" ? refusingStore() : memoryLocationsStore();
+  if (!shared) shared = selectDataBackend() === "postgres" ? databaseStore() : memoryLocationsStore();
   return shared;
 }
 

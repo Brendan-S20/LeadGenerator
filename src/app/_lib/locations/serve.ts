@@ -16,8 +16,10 @@ import { locationsStore, type LocationsStore } from "./store";
  * WHILE `LOCATIONS_LIVE` IS FALSE every call answers null before any read:
  * the tenant route carries on exactly as for an unknown path (the page 404),
  * and nothing here reads the subscription, the facts, `business_locations`
- * or `gbp_connections`. In postgres mode the store refuses anyway (0044 is not
- * applied), which this step answers as the same 404, never an error page.
+ * or `gbp_connections`. With the flag on, a store read that fails (a
+ * misconfigured backend, a timeout) is answered as the same 404, never an
+ * error page. 0044 was applied on Nov 9, 2026; with 0 rows a tenant has one
+ * implicit location, so no location page exists.
  *
  * Pages begin at two: a tenant with one publishable location has no location
  * page. Only Command on an active or past-due plan has a second location
@@ -109,7 +111,7 @@ export type LocationServe = { readonly kind: "page"; readonly html: string } | {
  * The answer for `path`, or null when the caller should carry on as for any
  * other path: the flag is off (checked first, before any read), or the path
  * is not a location path. A read that fails answers not_found, so production
- * never shows an error for a table that does not exist.
+ * never shows an error page for a failed read.
  */
 export async function serveLocationPage(slug: string, path: string, home: string, deps: LocationServeDeps = depsOf()): Promise<LocationServe | null> {
   if (!deps.enabled) return null;
