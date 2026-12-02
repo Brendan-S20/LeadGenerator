@@ -1,0 +1,75 @@
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
+import { REVIEW_REPLIES_LIVE } from "@/app/_lib/review-replies/flag";
+import { SMS_TEXT_BACK_LIVE } from "@/app/_lib/sms/flag";
+import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
+import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
+import { LOCATIONS_LIVE } from "./flag";
+
+/**
+ * Issue #71, dark: LOCATIONS_LIVE is false, no production file passes a test
+ * override to an entry point, /account reads the view only behind the flag,
+ * and no new migration ships with this feature.
+ */
+
+const ROOT = process.cwd();
+const SRC = join(ROOT, "src");
+/** A call to an entry point whose arguments (up to the statement's end) pass `enabled`, `store` or `now`. */
+const OVERRIDE_CALL = /\b(?:ownerLocationsView|saveSecondLocation|saveMainProfileId)\([^;]*\b(?:enabled|store|now)\s*:/;
+
+function files(dir: string, out: string[] = []): string[] {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) {
+      if (name === "node_modules" || name === "__fixtures__") continue;
+      files(path, out);
+    } else if (/\.(ts|tsx)$/.test(name) && !/\.test\.tsx?$/.test(name)) {
+      out.push(path);
+    }
+  }
+  return out;
+}
+
+describe("locations stay dark", () => {
+  it("every switch is off in code", () => {
+    expect(LOCATIONS_LIVE).toBe(false);
+    expect(GBP_ENABLED).toBe(false);
+    expect(REVIEW_REPLIES_LIVE).toBe(false);
+    expect(SMS_TEXT_BACK_LIVE).toBe(false);
+    expect(GROWTH_SMS_ALERTS_LIVE).toBe(false);
+    expect(CALL_TRACKING_LIVE).toBe(false);
+  });
+
+  it("no production caller passes an override", () => {
+    const offenders: string[] = [];
+    for (const file of files(SRC)) {
+      const rel = relative(SRC, file).split("\\").join("/");
+      if (rel.startsWith("app/_lib/locations/")) continue;
+      const text = readFileSync(file, "utf8");
+      if (OVERRIDE_CALL.test(text) || /setLocationsStoreForTests/.test(text)) offenders.push(rel);
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("/account reads the view only behind LOCATIONS_LIVE, and both actions check it first", () => {
+    const page = readFileSync(join(SRC, "app/control/account/page.tsx"), "utf8");
+    expect(page).toMatch(/const locationsView = LOCATIONS_LIVE \? await ownerLocationsView\(/);
+    expect(page.match(/ownerLocationsView\(/g)).toHaveLength(1);
+    const actions = readFileSync(join(SRC, "app/control/account/locations-actions.ts"), "utf8");
+    expect(actions.match(/if \(!LOCATIONS_LIVE\) back\("off"\);/g)).toHaveLength(2);
+  });
+
+  it("the store refuses in postgres mode: no production path touches business_locations", () => {
+    const store = readFileSync(join(SRC, "app/_lib/locations/store.ts"), "utf8");
+    expect(store).toMatch(/selectDataBackend\(\) === "postgres" \? refusingStore\(\)/);
+    for (const file of files(SRC)) expect(readFileSync(file, "utf8").includes("from(\"business_locations\")"), file).toBe(false);
+  });
+
+  it("no env file sets the flag", () => {
+    for (const name of readdirSync(ROOT).filter((f) => f.startsWith(".env"))) {
+      expect(readFileSync(join(ROOT, name), "utf8"), name).not.toMatch(/LOCATIONS_LIVE/);
+    }
+  });
+});

@@ -87,6 +87,10 @@ import { smsReplyAction, smsTemplateAction, smsTemplateOffAction } from "./sms-a
 import { ownerReplyView } from "@/app/_lib/review-replies/owner";
 import { replyMessage } from "@/app/_lib/review-replies/copy";
 import { ReviewRepliesSection } from "./review-replies";
+import { LOCATIONS_LIVE } from "@/app/_lib/locations/flag";
+import { locationsMessage, ownerLocationsView } from "@/app/_lib/locations/owner";
+import { LOCATIONS_CSS, LocationsSection } from "./locations";
+import { saveMainProfileAction, saveSecondLocationAction } from "./locations-actions";
 import { approveReplyAction, saveReplyAction, skipReplyAction, turnOffRepliesAction, turnOnRepliesAction } from "./review-reply-actions";
 import { ownerManagerView, type OwnerManagerView } from "@/app/_lib/gbp/views";
 import { appGbpStore, appManagerInviteEmail } from "@/app/_lib/gbp/wiring";
@@ -127,7 +131,7 @@ export const metadata: Metadata = { title: ACCOUNT_TITLE };
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -238,6 +242,8 @@ export default async function AccountPage({
   const reviewView = await ownerReviewView(session.slug, subscription).catch(() => null);
   // Issue #69: drafted replies to Google reviews, Command only, behind REVIEW_REPLIES_LIVE (false: nothing renders, nothing is read).
   const replyView = await ownerReplyView(session.slug, subscription).catch(() => null);
+  // Issue #71: a second location, Command only, hidden while LOCATIONS_LIVE is false; reads nothing then.
+  const locationsView = LOCATIONS_LIVE ? await ownerLocationsView(session.slug, subscription, prospect?.facts).catch(() => null) : null;
   // Issue #70: the named contact and the quarterly call, Command only, behind commandServiceOn (COMMAND_SERVICE_ENABLED and CONTACT_INBOX_LIVE; nothing renders until both are on).
   const commandView = await ownerCommandView(session.slug, subscription).catch(() => null);
   // Issue #125: hidden while DIRECTORY_LIVE is false; reads nothing then.
@@ -439,6 +445,13 @@ export default async function AccountPage({
               cancelReminderAction={cancelReviewReminderAction}
               message={reviewMessage(q)}
               timeZone={timeZone}
+            />
+            {locationsView && locationsView.kind !== "hidden" ? <style>{LOCATIONS_CSS}</style> : null}
+            <LocationsSection
+              view={locationsView}
+              saveSecondAction={saveSecondLocationAction}
+              saveMainProfileAction={saveMainProfileAction}
+              message={locationsMessage(q.locations)}
             />
             <ReviewRepliesSection
               view={replyView}
