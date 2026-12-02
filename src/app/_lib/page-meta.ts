@@ -54,6 +54,20 @@ export async function pageOpenGraph(
   return { title: page.title, description: page.description, images: og?.images, url: canonicalUrl(page.path) };
 }
 
+/**
+ * Issue #376: a child page's X card with its own title and description.
+ * `twitter`, like `openGraph`, is replaced rather than merged by a child
+ * segment, so a page that set only `openGraph` kept the home page's card
+ * text. The card type and share image are carried over from the parent.
+ */
+export async function pageTwitter(
+  parent: ResolvingMetadata,
+  page: { title: string; description: string },
+): Promise<NonNullable<Metadata["twitter"]>> {
+  const tw = (await parent).twitter;
+  return { card: tw?.card ?? "summary_large_image", title: page.title, description: page.description, images: tw?.images };
+}
+
 /** `</script>` and HTML comment openers cannot end the JSON-LD block early. */
 export function jsonLdString(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

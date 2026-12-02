@@ -94,6 +94,8 @@ describe("/start gate", () => {
     expect(m.alternates?.canonical).toBe("https://customerready.app/start");
     expect(m.openGraph).toMatchObject({ title: `${(await import("./copy")).START_HEADING} | CustomerReady`, description: START_DESCRIPTION, url: "https://customerready.app/start" });
     expect(m.openGraph?.images).toBeDefined();
+    // Issue #376: the X card says /start, not the home page.
+    expect(m.twitter).toMatchObject({ card: "summary_large_image", title: `${(await import("./copy")).START_HEADING} | CustomerReady`, description: START_DESCRIPTION });
   });
 
   it("serves in files mode", async () => {

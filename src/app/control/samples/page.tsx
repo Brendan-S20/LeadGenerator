@@ -1,5 +1,5 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import { SAMPLES_DESCRIPTION, canonicalUrl, pageOpenGraph } from "@/app/_lib/page-meta";
+import { SAMPLES_DESCRIPTION, canonicalUrl, pageOpenGraph, pageTwitter } from "@/app/_lib/page-meta";
 import { notFound } from "next/navigation";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
@@ -32,6 +32,7 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
     description: SAMPLES_DESCRIPTION,
     alternates: { canonical: canonicalUrl("/samples") },
     openGraph: await pageOpenGraph(parent, { title, description: SAMPLES_DESCRIPTION, path: "/samples" }),
+    twitter: await pageTwitter(parent, { title, description: SAMPLES_DESCRIPTION }),
   };
 }
 

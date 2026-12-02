@@ -51,7 +51,11 @@ describe("public page metadata (issue #60)", () => {
       [samplesMetadata, "Sample sites | CustomerReady", SAMPLES_DESCRIPTION, "/samples"],
     ];
     const images = [{ url: "https://customerready.app/opengraph-image?x" }];
-    const parent = Promise.resolve({ openGraph: { images } } as unknown as ResolvedMetadata) as ResolvingMetadata;
+    const twitterImages = [{ url: "https://customerready.app/opengraph-image?x" }];
+    const parent = Promise.resolve({
+      openGraph: { images },
+      twitter: { card: "summary_large_image", title: { absolute: HOME_TITLE }, description: HOME_DESCRIPTION, images: twitterImages },
+    } as unknown as ResolvedMetadata) as ResolvingMetadata;
     for (const [gen, title, description, path] of cases) {
       const meta = await gen(undefined, parent);
       expect(meta.title, path).toBe(title);
@@ -59,6 +63,8 @@ describe("public page metadata (issue #60)", () => {
       expect(meta.alternates?.canonical, path).toBe(canonicalUrl(path));
       // Issue #267: own og:title, not the home page's; share image carried over.
       expect(meta.openGraph, path).toEqual({ title, description, images, url: canonicalUrl(path) });
+      // Issue #376: own X card text, not the home page's; card type and image carried over.
+      expect(meta.twitter, path).toEqual({ card: "summary_large_image", title, description, images: twitterImages });
       expect(title).not.toBe(HOME_TITLE);
     }
   });
