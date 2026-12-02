@@ -153,6 +153,51 @@ describe("gbp manager cron: the production poll and retry while GBP_ENABLED is f
   });
 });
 
+describe("gbp manager cron: the gbp_removal_pending ruling (SIC, Dec 2, 2026)", () => {
+  it("with GBP_ENABLED false and a pending removal, the alert goes to OPS_ALERT_TO only, no tenant mail, and the poller calls no Google", async () => {
+    expect(GBP_ENABLED).toBe(false);
+    const { store, google, fakeGoogle } = await pendingRemoval();
+    const rec = recorder();
+    const at = new Date("2026-11-23T07:40:00.000Z");
+    google.manager.failNext("removeManager", "unavailable");
+    const builtBefore = google.built();
+    // The production poll (no `enabled`, no adapters): only the flag decides. The retry uses the fakes so the row stays pending.
+    const d = deps({ store: () => store, sender: rec.sender, at, retry: fakeGoogle.retry });
+    const res = await handleGbpManagerCron(AUTH, d);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(JSON.parse(body)).toEqual({
+      status: "ran",
+      poll: { status: "disabled" },
+      retry: { status: "retried", removed: 0, failed: 1 },
+      alert: { status: "sent", count: 1 },
+    });
+
+    // The poller made no Google call: no live adapter built (so no manager token read), no HTTP.
+    expect(live.built).toBe(0);
+    expect(google.http).toEqual([]);
+    // Only the retry (INV-5, not behind the flag) touched the fake Google, once.
+    expect(google.built() - builtBefore).toBe(1);
+
+    // One internal ops alert, to OPS_ALERT_TO only. No tenant mail built or sent.
+    expect(rec.sent).toHaveLength(1);
+    for (const m of rec.sent) {
+      expect(m.to).toBe(INBOX);
+      expect(m.template).toBe("ops_alert");
+      expect(Object.keys(m).sort()).toEqual(["data", "template", "to"]);
+    }
+    expect(rec.sent[0]!.data).toMatchObject({ kind: "gbp_removal_pending", count: 1 });
+    const { text } = renderMail(rec.sent[0]!);
+    expect(text).not.toContain(REF.locationId);
+    expect(text).not.toMatch(/accounts\/\d|locations\/\d|invitations\//);
+
+    // The cron body is counts and status words only: no slug, Google id or address.
+    expect(body).not.toContain(SLUG);
+    expect(body).not.toContain(REF.locationId);
+    expect(body).not.toMatch(/@|accounts\/|locations\/|invitations\//);
+  });
+});
+
 async function pendingRemovalStoreWithOpenInvite(): Promise<{ store: GbpStore }> {
   const store = memoryGbpStore();
   await store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:acct_owner", invitedAt: REQUESTED });

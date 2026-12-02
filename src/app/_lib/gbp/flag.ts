@@ -15,9 +15,15 @@
  * applied falls back to two writes), the compliance officer rules on the
  * consent wording and the change notice, the removal retry and the poller
  * have a scheduled route (compliance finding 3 on PR #199: `/api/cron/gbp-manager`,
- * daily, with its 5-business-day ops alert; the compliance officer rules on
- * that alert kind, `gbp_removal_pending`), and the /account
+ * daily, with its 5-business-day ops alert), and the /account
  * manager steps and the /ops view are screenshot-proven and approved.
+ *
+ * Ruling made (SIC, Dec 2, 2026): `gbp_removal_pending` is an approved
+ * internal ops alert, not outreach. It goes to the ops alert inbox only, carries
+ * identifiers and times only (slug, cause, requested-at, due date), never
+ * mails a tenant or a customer, and is NOT gated by this flag, same as the
+ * removal retry: a removal owed under INV-5 must not go silent because the
+ * flag is off.
  *
  * `as boolean` keeps both branches type-checked while the value is false.
  */

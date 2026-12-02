@@ -32,8 +32,8 @@ import {
  *   only, identifiers and times only, no customer mail. It repeats each day
  *   until Google confirms, so a missed run never drops it. INV-5's seven
  *   business days (`removalDueBy`) are unchanged; this alert comes two
- *   business days before them. The compliance officer still has to rule on
- *   the alert kind.
+ *   business days before them. Ruled (SIC, Dec 2, 2026): an approved
+ *   internal ops alert, ungated by `GBP_ENABLED`, OPS_ALERT_TO only.
  *
  * Same posture as `/api/cron/gbp-purge`: the bearer secret first, CRON_SECRET
  * unset refuses everything with the shared 404, and the body is status words
