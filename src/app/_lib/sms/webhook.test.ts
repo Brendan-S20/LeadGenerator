@@ -188,6 +188,7 @@ describe("missed-call text-back", () => {
         origin: ORIGIN,
         env: ENV,
         subaccountToken: w.deps.subaccountToken,
+        subaccountOwner: (sid) => w.sms.accountBySubaccount(sid),
         store: () => w.calls,
         onDialEnded: (call, number) => onDialEnded(call, number, w.deps),
       },

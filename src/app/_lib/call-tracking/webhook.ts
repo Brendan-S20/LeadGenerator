@@ -14,6 +14,7 @@ import {
 } from "@/lib/providers/telephony";
 import { RECORDING_NOTICE } from "./copy";
 import { trackingNumberAllows } from "./gate";
+import { numberServesAccount, type SubaccountOwnerLookup } from "./number-owner";
 import { passThroughForward, realBusinessNumber } from "./pass-through";
 import { alertOnMissedCall } from "@/app/_lib/growth-sms/alerts";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
@@ -66,6 +67,12 @@ export interface WebhookDeps {
   readonly onDialEnded?: (call: CallRow, number: TrackingNumberRow) => Promise<string | null>;
   /** Issue #12: a subaccount's auth token, for numbers bought in a client subaccount. Absent, those deliveries are refused. */
   readonly subaccountToken?: SubaccountTokenLookup;
+  /**
+   * Issue #12: the client a subaccount is filed under (`SmsStore.accountBySubaccount`).
+   * A number is served only for its own client's account (`numberServesAccount`).
+   * Absent, only numbers in the main account are served.
+   */
+  readonly subaccountOwner?: SubaccountOwnerLookup;
 }
 
 export interface WebhookAnswer {
@@ -105,7 +112,9 @@ export async function handleTwilioWebhook(
   try {
     if (event === "voice") {
       const to = field("To");
-      const number = isE164(to) ? await store.numberByE164(to) : null;
+      const found = isE164(to) ? await store.numberByE164(to) : null;
+      // A number filed under one client but sitting in another client's account is not that delivery's to act on.
+      const number = found && (await numberServesAccount(found, field("AccountSid"), deps.env, deps.subaccountOwner)) ? found : null;
       if (!number) return xml(rejectTwiml());
       known = number;
       const from = field("From");
@@ -146,7 +155,8 @@ export async function handleTwilioWebhook(
       if (row && deps.onDialEnded) {
         const to = field("To");
         const number = isE164(to) ? await store.numberByE164(to).catch(() => null) : null;
-        const offer = number && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
+        const serves = number !== null && (await numberServesAccount(number, field("AccountSid"), deps.env, deps.subaccountOwner));
+        const offer = number && serves && number.id === row.trackingNumberId ? await deps.onDialEnded(row, number).catch(() => null) : null;
         if (offer) return xml(offer);
       }
       // TODO(#68): Growth's press-1 offer is #158's `onDialEnded`; to give it to Growth, widen
