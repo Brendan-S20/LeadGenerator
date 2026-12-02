@@ -24,11 +24,13 @@ import {
 // its 660 pixels of height, so the header drew an 8px word), and sized for a
 // 2x screen at the header's height.
 import logoLockup from "../../../../public/brand/customerready-lockup.webp";
+import { PhoneMenu } from "./phone-menu";
 
 /**
  * The control host's header and footer, shared by the landing page, the sample
- * gallery and the legal pages. Server Components, no client JavaScript: the
- * phone menu is a native `<details>` element.
+ * gallery and the legal pages. Server Components; the phone menu is a native
+ * `<details>` element, and its one Client Component (`./phone-menu`) only
+ * closes it when a link in it is tapped (issue #380).
  *
  * Labels are growth's, `docs/copy-funnel-spec.md` 12.2 (header) and 12.12
  * (footer). A link to a surface that may not serve yet renders only when its
@@ -80,12 +82,11 @@ export function SiteHeader() {
           <nav className="np-nav np-nav-wide" aria-label="Main">
             <ul>{links}</ul>
           </nav>
-          <details className="np-menu">
-            <summary>Menu</summary>
+          <PhoneMenu>
             <nav aria-label="Main">
               <ul>{links}</ul>
             </nav>
-          </details>
+          </PhoneMenu>
           <a href="/account" className="np-signin">
             Sign in
           </a>
