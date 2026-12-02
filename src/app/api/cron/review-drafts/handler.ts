@@ -1,12 +1,11 @@
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { defaultReviewDraftBatchDeps, runReviewDraftBatch, type ReviewDraftBatchOutcome } from "./batch";
+import { defaultReviewDraftBatchDeps, runReviewDraftBatch, type ReviewDraftBatchOutcome } from "@/app/_lib/review-replies/batch";
 
 /**
- * Issue #69, dark and unscheduled: the review sync then drafting batch
- * (`./batch.ts`). It lives here, not under `src/app/api/cron`, because it has
- * no route file and no `vercel.json` entry: nothing can call it in
- * production. A later PR adds the route and schedule.
+ * Issue #69: `GET /api/cron/review-drafts`, the daily review sync then
+ * drafting batch (`@/app/_lib/review-replies/batch.ts`), scheduled once a day
+ * in `vercel.json`. Posting to Google is not part of it: no poster is passed.
  *
  * Same posture as `leads-notify`: the bearer secret first, CRON_SECRET unset
  * refuses everything with the shared 404, and the body is a status word and
