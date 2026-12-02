@@ -4,13 +4,14 @@ import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
 import type { GbpProvider } from "@/lib/providers/types";
 import { syncReviewsThenDraft, type DraftArgs } from "./after-sync";
 import type { ReviewRepliesStore } from "./store";
+import { defaultDraftTenantDeps, listDraftTenants } from "./tenants";
 import { replyWiring } from "./wiring";
 
 /**
- * Issue #69, dark: the batch that runs `syncReviewsThenDraft` (#363) for every
- * live connection of every listed tenant. Nothing schedules it; its handler
- * (`./cron-handler.ts`) has no route file and no
- * `vercel.json` entry.
+ * Issue #69: the batch that runs `syncReviewsThenDraft` (#363) for every
+ * live connection of every listed tenant (`./tenants.ts`: Command, active or
+ * past_due, no health pack). Scheduled daily by `/api/cron/review-drafts`;
+ * both flags are false in code, so every run answers `off`.
  *
  * `GBP_ENABLED` first: while it is false the run answers `off` before it
  * lists a tenant, reads a connection, builds a Google adapter or drafts.
@@ -48,14 +49,15 @@ export type ReviewDraftBatchOutcome =
   | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly drafted: number; readonly refused: number; readonly failed: number };
 
 /**
- * Production deps. No tenant-wide listing is wired yet, so `tenants` lists
- * none; the flag refuses before it is read anyway.
+ * Production deps. `tenants` reads the subscription and business-facts
+ * stores; the flag refuses before it is called. No poster, no sender, no
+ * model drafter.
  */
 export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
   return {
     store: () => appGbpStore(),
     replies: () => replyWiring().replies,
-    tenants: async () => [],
+    tenants: () => listDraftTenants(defaultDraftTenantDeps()),
     gbp: () => liveManagerAdapters().gbp,
   };
 }

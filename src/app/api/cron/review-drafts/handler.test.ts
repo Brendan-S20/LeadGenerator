@@ -1,10 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { ReviewDraftBatchOutcome } from "./batch";
-import { defaultReviewDraftsRouteDeps, handleReviewDraftsCron } from "./cron-handler";
+import type { ReviewDraftBatchOutcome } from "@/app/_lib/review-replies/batch";
+import { defaultReviewDraftsRouteDeps, handleReviewDraftsCron } from "./handler";
 
-/** Issue #69, dark and unscheduled: the review sync-then-draft batch handler. */
+/** Issue #69: the daily review sync-then-draft cron. Both flags are false in code, so production answers off. */
 
 const ENV = { CRON_SECRET: "c".repeat(32) };
 const AUTH = `Bearer ${ENV.CRON_SECRET}`;
@@ -34,8 +34,20 @@ describe("review drafts handler", () => {
     expect(await thrown.json()).toEqual({ status: "failed" });
   });
 
-  it("is unscheduled: no route file and no vercel.json entry", () => {
-    expect(existsSync(join(process.cwd(), "src/app/api/cron/review-drafts"))).toBe(false);
-    expect(readFileSync(join(process.cwd(), "vercel.json"), "utf8")).not.toMatch(/review-drafts/);
+  it("vercel.json schedules it once a day at 57 7 UTC, a minute no other cron uses, and the route wraps the handler in the cron alert", () => {
+    const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] };
+    const entries = vercel.crons.filter((c) => c.path === "/api/cron/review-drafts");
+    expect(entries).toEqual([{ path: "/api/cron/review-drafts", schedule: "57 7 * * *" }]);
+    expect(vercel.crons.filter((c) => c.schedule === "57 7 * * *")).toHaveLength(1);
+    const route = readFileSync(join(process.cwd(), "src/app/api/cron/review-drafts/route.ts"), "utf8");
+    expect(route).toContain('withCronAlert("/api/cron/review-drafts"');
+    expect(route).not.toMatch(/enabled|draftsEnabled|postApprovedReplies|poster|sender/);
+  });
+
+  it("the body never carries a slug, a review, a Google id or an address", async () => {
+    const res = await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 1, synced: 1, drafted: 2, refused: 0, failed: 0 }) });
+    const text = await res.text();
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["connections", "drafted", "failed", "refused", "status", "synced"]);
+    expect(text).not.toMatch(/@|locations\/|accounts\/|[0-9a-f]{8}-|woodward/i);
   });
 });
