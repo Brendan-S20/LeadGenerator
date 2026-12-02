@@ -1,7 +1,7 @@
 -- 0049: tracking_numbers and call_log, Command call tracking (issue #11, ADR-0049).
 -- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
 -- it is applied by hand after a BEGIN ... ROLLBACK dry run. It reads nothing
--- the unapplied drafts 0044, 0046 and 0048 add.
+-- 0044, 0046 (both applied Nov 9, 2026) and the draft 0048 add.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.

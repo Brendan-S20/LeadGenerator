@@ -45,7 +45,7 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
       {view.kind === "off" ? (
         <p className="ops-note">Off. GBP_ENABLED is false, so nothing here is read and no invitation is accepted.</p>
       ) : view.kind === "unavailable" ? (
-        <p className="ops-note">No store is wired for Business Profile records yet (migrations 0046 and 0051 are not applied).</p>
+        <p className="ops-note">No Business Profile store is available in this backend (files mode, or the database adapter is not configured).</p>
       ) : (
         <>
           <ul className="gbp-counts" aria-label="Invitations by state">

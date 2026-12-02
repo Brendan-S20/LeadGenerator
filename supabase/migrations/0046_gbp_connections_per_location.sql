@@ -1,7 +1,9 @@
 -- 0046: Google Business Profile connections per location, and the review cache, issue #64.
--- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
--- it is applied by hand after a BEGIN ... ROLLBACK dry run. GBP_ENABLED stays
--- false in code until it is applied and the rest of issue #64's list is met.
+-- APPLIED to production on Nov 9, 2026: supabase_migrations.schema_migrations
+-- version 20261109174140 (0046_gbp_connections_per_location), read back
+-- read-only on Dec 2, 2026. Do not apply it again. GBP_ENABLED stays false in
+-- code until the rest of issue #64's list is met. The DOWN steps further down
+-- stay documentation only.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.

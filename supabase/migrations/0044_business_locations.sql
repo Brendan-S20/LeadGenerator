@@ -1,6 +1,8 @@
 -- 0044: business locations, issue #71 (Command multi-location).
--- NOT APPLIED. Brendan approves it on the PR (label approval: migration), and
--- it is applied by hand after a BEGIN ... ROLLBACK dry run.
+-- APPLIED to production on Nov 9, 2026: supabase_migrations.schema_migrations
+-- version 20261109193602 (0044_business_locations), read back read-only on
+-- Dec 2, 2026. Do not apply it again; the precondition below refuses anyway.
+-- The DOWN steps further down stay documentation only.
 --
 -- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY, so it runs
 -- inside the caller's transaction and can be dry-run in BEGIN ... ROLLBACK.

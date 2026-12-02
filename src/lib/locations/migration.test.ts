@@ -5,7 +5,8 @@ import { BUSINESS_LOCATIONS_TABLE, LOCATION_EVENTS_TABLE, LOCATION_SLUG_MAX, LOC
 
 /**
  * Migration 0044 (issue #71) against the module's table names and limits.
- * Shape only, without a database: the file is not applied (approval: migration).
+ * Shape only, without a database. 0044 was applied to production on Nov 9,
+ * 2026 (schema_migrations version 20261109193602); the header says so.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
@@ -15,10 +16,12 @@ const CODE = SQL.split("\n")
   .join("\n");
 
 describe("0044_business_locations.sql", () => {
-  it("is the only 0044, says it is not applied, names the issue and its down steps", () => {
+  it("is the only 0044, records its Nov 9 apply, names the issue and its down steps", () => {
     expect(readdirSync(DIR).filter((f) => f.startsWith("0044_"))).toEqual(["0044_business_locations.sql"]);
     expect(SQL).toMatch(/^-- 0044: /);
-    expect(SQL).toMatch(/NOT APPLIED/);
+    expect(SQL).toMatch(/APPLIED to production on Nov 9, 2026/);
+    expect(SQL).toMatch(/20261109193602/);
+    expect(SQL).not.toMatch(/NOT APPLIED/);
     expect(SQL).toMatch(/issue #71/);
     expect(SQL).toMatch(/-- DOWN \(by hand\)/);
     expect(CODE).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);

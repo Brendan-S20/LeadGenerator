@@ -1,7 +1,11 @@
 # ADR-0044: Business locations for Command multi-location, first slice
 
-- Status: **Proposed** 2026-11-09, pending Brendan on the PR (labels approval: migration, approval: billing,
-  approval: legal, approval: visual). Migration 0044 is NOT APPLIED.
+- Status: **Accepted**. Migration 0044 was applied to production on Nov 9, 2026
+  (`supabase_migrations.schema_migrations` version 20261109193602, read back read-only on Dec 2, 2026);
+  `business_locations` and `location_events` exist and hold 0 rows. Its DOWN steps stay documentation
+  only. `LOCATIONS_LIVE` is still false. Correction note 2026-12-02: this line said "Proposed" and
+  "NOT APPLIED" until today; the file header was read as the production state, and #373 and #374
+  never queried `schema_migrations`.
 - Date: 2026-11-09
 - Related: issue #71; depends on #62 (Stripe add-on), #64 (per-location Google profiles), #11 and #12
   (numbers and the Twilio subaccount). ADR-0003, ADR-0011, ADR-0017, INV-9, INV-15.

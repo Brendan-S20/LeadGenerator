@@ -7,7 +7,7 @@ import { memorySocialStore } from "./social-connections";
  * Migration 0058 (issue #179) checked as a file, without a database: the
  * tables the store is shaped on, the token column's form, and the
  * service-role-only access that keeps an owner session from reading a Page
- * token (the 0046 and 0055 pattern). Not applied; no scratch-cluster run.
+ * token (the 0046 and 0055 pattern). This file is not applied; no scratch-cluster run.
  */
 
 const DIR = join(process.cwd(), "supabase/migrations");
