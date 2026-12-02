@@ -64,3 +64,34 @@ describe("texting store: tenant isolation", () => {
     await expect(s.logStep("alpha", { step: "number_released", target: P1, at: AT })).rejects.toMatchObject({ kind: "invalid_request" });
   });
 });
+
+describe("texting store: spikeAlertsSince (the /ops cross-tenant read)", () => {
+  const NOW = new Date("2026-12-02T12:00:00Z");
+  const SINCE = new Date(NOW.getTime() - 30 * 86_400_000);
+  const day = (n: number) => new Date(NOW.getTime() - n * 86_400_000);
+
+  it("lists spikes from two tenants newest first, leaves out owner_80 and anything older than the window", async () => {
+    const s = memorySms();
+    await s.createAccount("alpha", { subaccountSid: A, at: AT });
+    await s.createAccount("bravo", { subaccountSid: B, at: AT });
+    await s.recordAlert("alpha", { resource: "texts", kind: "spike", key: "2026-11-20", count: 50, baseline: 5, at: day(12) });
+    await s.recordAlert("bravo", { resource: "call_minutes", kind: "spike", key: "2026-11-28", count: 90, baseline: 9.5, at: day(4) });
+    await s.recordAlert("alpha", { resource: "texts", kind: "owner_80", key: "2026-11-01", count: 80, baseline: 100, at: day(1) });
+    await s.recordAlert("bravo", { resource: "texts", kind: "spike", key: "2026-10-20", count: 40, baseline: 4, at: day(43) });
+    const rows = await s.spikeAlertsSince(SINCE, 100);
+    expect(rows.map((r) => [r.slug, r.resource, r.key, r.count, r.baseline])).toEqual([
+      ["bravo", "call_minutes", "2026-11-28", 90, 9.5],
+      ["alpha", "texts", "2026-11-20", 50, 5],
+    ]);
+    expect(rows.every((r) => r.kind === "spike")).toBe(true);
+  });
+
+  it("honors the cap and keeps the newest", async () => {
+    const s = memorySms();
+    await s.createAccount("alpha", { subaccountSid: A, at: AT });
+    for (let i = 1; i <= 5; i++) await s.recordAlert("alpha", { resource: "texts", kind: "spike", key: `2026-11-${10 + i}`, count: 30 + i, baseline: 3, at: day(20 - i) });
+    const rows = await s.spikeAlertsSince(SINCE, 2);
+    expect(rows.map((r) => r.key)).toEqual(["2026-11-15", "2026-11-14"]);
+    expect(await s.spikeAlertsSince(SINCE, 0)).toEqual([]);
+  });
+});

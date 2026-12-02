@@ -114,3 +114,24 @@ export async function opsSmsViewIfLive(
   if (!live) return null;
   return opsSmsView(slug, store(), numbers ? { calls: numbers.calls(), mainAccountSid: numbers.mainAccountSid } : undefined);
 }
+
+/** Issue #12: the /ops "Usage spikes" list covers the last 30 days and at most 100 rows. */
+export const OPS_SPIKE_DAYS = 30;
+export const OPS_SPIKE_ROWS = 100;
+
+export type OpsSpikesView = { readonly kind: "error" } | { readonly kind: "ready"; readonly spikes: readonly UsageAlertRow[] };
+
+/**
+ * Every tenant's spike alerts, read only (the cross-tenant list the per-tenant
+ * flag above feeds). Like the per-tenant read: with texting off, null, and the
+ * store is not touched. No send path, no change.
+ */
+export async function opsSpikesIfLive(live: boolean, store: () => SmsStore, now: Date = new Date()): Promise<OpsSpikesView | null> {
+  if (!live) return null;
+  try {
+    const since = new Date(now.getTime() - OPS_SPIKE_DAYS * 86_400_000);
+    return { kind: "ready", spikes: await store().spikeAlertsSince(since, OPS_SPIKE_ROWS) };
+  } catch {
+    return { kind: "error" };
+  }
+}

@@ -227,6 +227,32 @@ describe("postgresSmsStore (0050)", () => {
     expect(await fresh.store.recordAlert(SLUG, { resource: "texts", kind: "spike", key: "2026-11-12", count: 40, baseline: 3.5, at: new Date(AT) })).toMatchObject({ baseline: 3.5, key: "2026-11-12" });
   });
 
+  it("spikeAlertsSince reads only spikes inside the window across tenants, joined to each row's own slug, capped", async () => {
+    const h = harness(() =>
+      json([
+        { id: "a-2", resource: "call_minutes", kind: "spike", key: "2026-11-12", count: 90, baseline: "9.5", at: PG_AT, tenants: { slug: "beta-roofing" } },
+        { id: "a-1", resource: "texts", kind: "spike", key: "2026-11-11", count: 40, baseline: "3.5", at: PG_AT, tenants: { slug: SLUG } },
+      ]),
+    );
+    const rows = await h.store.spikeAlertsSince(new Date("2026-11-01T00:00:00Z"), 100);
+    expect(rows.map((r) => [r.slug, r.resource, r.baseline])).toEqual([
+      ["beta-roofing", "call_minutes", 9.5],
+      [SLUG, "texts", 3.5],
+    ]);
+    expect(h.requests).toHaveLength(1);
+    const q = h.requests[0]!;
+    expect(q.method).toBe("GET");
+    expect(q.table).toBe(USAGE_ALERTS_TABLE);
+    expect(q.params.get("kind")).toBe("eq.spike");
+    expect(q.params.get("at")).toBe("gte.2026-11-01T00:00:00.000Z");
+    expect(q.params.get("select")).toContain("tenants!inner(slug)");
+    expect(q.params.get("order")).toBe("at.desc,id.desc");
+    expect(q.params.get("limit")).toBe("100");
+    const none = harness(() => json([]));
+    expect(await none.store.spikeAlertsSince(new Date(AT), 0)).toEqual([]);
+    expect(none.requests).toEqual([]);
+  });
+
   it("a repeated ledger line answers the first, read back inside the tenant", async () => {
     const first = { id: "l-1", kind: "overage", period_key: "2026-11-01", line_item: "Extra texts", units: 10, unit_cents: 5, amount_cents: 50, billable: true, at: PG_AT };
     const h = harness((req) => tenantLookup(req) ?? (req.method === "POST" ? json([], 201) : json([first])));

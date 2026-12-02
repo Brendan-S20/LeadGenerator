@@ -51,6 +51,7 @@ function refusingStore(): SmsStore {
     messages: refuse,
     recordAlert: refuse,
     alerts: refuse,
+    spikeAlertsSince: refuse,
     recordLedger: refuse,
     ledger: refuse,
   };

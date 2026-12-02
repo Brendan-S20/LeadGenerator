@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { SmsSection, smsMessage } from "./sms";
 import { OpsSmsSection } from "../ops/prospects/[slug]/sms-section";
 import { ownerSmsView } from "@/app/_lib/sms/owner";
-import { opsSmsView, opsSmsViewIfLive } from "@/app/_lib/sms/ops";
+import { opsSmsView, opsSmsViewIfLive, opsSpikesIfLive } from "@/app/_lib/sms/ops";
+import { OpsSpikesSection } from "@/app/control/ops/businesses/command/spikes-section";
 import { SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
 import { OWNER_MESSAGES } from "@/app/_lib/sms/copy";
 import { handleInboundSms } from "@/app/_lib/sms/webhook";
@@ -106,5 +107,27 @@ describe("OpsSmsSection in /ops", () => {
 
   it("says when the store cannot be read", () => {
     expect(renderToStaticMarkup(h(OpsSmsSection, { view: { kind: "error" }, timeZone: TZ, live: false }))).toContain("Migration 0050 is not applied");
+  });
+
+  it("the usage spikes list reads nothing while texting is dark, and lists every tenant's spike with a link when live", async () => {
+    let touched = false;
+    const dark = () => {
+      touched = true;
+      throw new Error("store read while dark");
+    };
+    expect(await opsSpikesIfLive(SMS_LIVE_NOW, dark)).toBeNull();
+    expect(await opsSpikesIfLive(false, dark)).toBeNull();
+    expect(touched).toBe(false);
+    const w = await busy();
+    const now = new Date("2026-12-02T12:00:00Z");
+    await w.sms.recordAlert("kent-plumbing", { resource: "texts", kind: "spike", key: "2026-11-30", count: 60, baseline: 6, at: new Date("2026-12-01T15:00:00Z") });
+    const view = await opsSpikesIfLive(true, () => w.sms, now);
+    expect(view?.kind).toBe("ready");
+    const html = renderToStaticMarkup(h(OpsSpikesSection, { view: view!, timeZone: TZ }));
+    expect(html).toContain('href="/ops/prospects/kent-plumbing"');
+    expect(html).toContain("60 vs 6 a day");
+    expect(html).toContain("Texts");
+    expect(await opsSpikesIfLive(true, () => ({ spikeAlertsSince: async () => Promise.reject(new Error("x")) }) as never, now)).toEqual({ kind: "error" });
+    expect(renderToStaticMarkup(h(OpsSpikesSection, { view: { kind: "ready", spikes: [] }, timeZone: TZ }))).toContain("No spikes");
   });
 });
