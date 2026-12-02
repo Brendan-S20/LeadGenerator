@@ -67,6 +67,22 @@ Brendan acts on this in the Stripe dashboard: refund the second payment in full 
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:gbp_removal_pending: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: 1 Business Profile removal not confirmed after 5 business days",
+  "text": "1 Business Profile removal of CustomerReady's manager account has not been confirmed by Google 5 business days after the removal was requested. The daily job retries the removal at Google. INV-5 is still seven business days from the request time, so remove the account by hand at Google before the due date if the retry keeps failing. This alert repeats each day until Google confirms. It is listed below.
+
+Cause: access_check:<reason> means our access check refused the profile with that reason and the removal at Google failed; removal_requested means the record shows a removal request with no access-check reason.
+
+Checked at 2026-11-02T15:00:00.000Z.
+
+tenant | cause | requested (UTC) | due (UTC date)
+alpha-roofing | access_check:no_owner | 2026-10-30T14:00:00.000Z | 2026-11-10
+
+While /ops/gbp is off, the rows in this alert are the list.",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:intake_purge_unfinished: subject and text unchanged 1`] = `
 {
   "subject": "CustomerReady ops alert: the request purge did not run",

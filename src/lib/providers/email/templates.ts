@@ -27,6 +27,7 @@
  */
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ShopOrderPaidEmailData } from "./shop-order";
+import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
 
 export interface MagicLinkData {
   readonly businessName: string;
@@ -615,6 +616,51 @@ export interface TakedownOverdueAlertData {
   readonly rows: readonly TakedownOverdueRow[];
 }
 
+/**
+ * One Business Profile manager removal Google has not confirmed (issue #64,
+ * compliance finding 3 on PR #199): the tenant slug, when the removal was
+ * requested (`removeRequestedAt`), INV-5's seven-business-day date
+ * (`removalDueBy`) and what the record shows as the cause. The record cannot
+ * prove that the owner asked: `removeRequestedAt` is also set when our own
+ * access check refused the profile and by `disconnectManager` (an owner
+ * disconnect or a canceled subscription). Identifiers and times only (O2): no
+ * location id, no business name, no Google id.
+ */
+/**
+ * `access_check:<reason>` when the record is declined with a decline reason
+ * (our access check refused the profile and the removal failed), otherwise
+ * `removal_requested`.
+ */
+export type GbpRemovalCause = "removal_requested" | `access_check:${ManagerDeclineReason}`;
+
+export interface GbpRemovalPendingRow {
+  readonly slug: string;
+  readonly cause: GbpRemovalCause;
+  readonly requestedAt: Date;
+  /** `removalDueBy(requestedAt)`, a calendar date at UTC midnight. */
+  readonly dueBy: Date;
+}
+
+/**
+ * The pending removal kind (issue #64, compliance finding 3 on PR #199):
+ * removals of CustomerReady's manager account from an owner's profile that
+ * Google has still not confirmed 5 business days after the request, two
+ * business days before INV-5's seven. Sent by the daily `/api/cron/gbp-manager`
+ * run after its retry, every day until each removal is confirmed. NOT YET
+ * RULED ON: the compliance officer still has to approve this kind.
+ */
+export interface GbpRemovalPendingAlertData {
+  readonly kind: "gbp_removal_pending";
+  /** When the check ran. */
+  readonly checkedAt: Date;
+  /** The business days after the request past which a removal is listed (5). */
+  readonly thresholdBusinessDays: number;
+  /** How many removals are past the threshold, which may exceed `rows.length` (capped at `OPS_ALERT_MAX_ROWS`). */
+  readonly count: number;
+  /** Oldest first. */
+  readonly rows: readonly GbpRemovalPendingRow[];
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
 export type OpsAlertPayload =
   | OpsAlertData
@@ -625,7 +671,8 @@ export type OpsAlertPayload =
   | OtherRequestReceivedAlertData
   | IntakePurgeAlertData
   | ProductionErrorAlertData
-  | TakedownOverdueAlertData;
+  | TakedownOverdueAlertData
+  | GbpRemovalPendingAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -724,6 +771,16 @@ export function buildProductionErrorAlert(data: ProductionErrorAlertData, env: R
  * caller is the cron route's runner in `src/app/_lib/ops`.
  */
 export function buildTakedownOverdueAlert(data: TakedownOverdueAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/**
+ * The pending Business Profile removal alert (issue #64), under the same O1
+ * to O3 rules: the recipient is `OPS_ALERT_TO` and nowhere else, identifiers
+ * and times only, no reply-to. Null when the variable is unset or malformed.
+ * The caller is the cron route's runner in `src/app/api/cron/gbp-manager`.
+ */
+export function buildGbpRemovalPendingAlert(data: GbpRemovalPendingAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 

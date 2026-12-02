@@ -19,6 +19,7 @@ import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-re
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
 import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
 import { supportReplyToOf } from "./support-inbox";
+import { MANAGER_DECLINE_REASONS } from "@/app/_lib/gbp/store";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
@@ -281,6 +282,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (kind === "intake_purge_unfinished") return intakePurgeAlertProblemOf(data, invalid);
   if (kind === "production_error") return productionErrorAlertProblemOf(data, invalid);
   if (kind === "takedown_overdue") return takedownOverdueAlertProblemOf(data, invalid);
+  if (kind === "gbp_removal_pending") return gbpRemovalPendingAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -430,6 +432,36 @@ function takedownOverdueAlertProblemOf(data: object, invalid: (why: string) => S
     if (typeof r.slug !== "string" || !SLUG.test(r.slug)) return invalid("row slugs are tenant slugs");
     if (!isDate(r.receivedAt) || !isDate(r.dueAt)) return invalid("row times are valid times");
     if ((r.dueAt as Date).getTime() <= (r.receivedAt as Date).getTime()) return invalid("a row is due after it was received");
+  }
+  return null;
+}
+
+const GBP_REMOVAL_PENDING_KEYS = ["checkedAt", "count", "kind", "rows", "thresholdBusinessDays"];
+/** `removal_requested` or `access_check:` and one decline reason; nothing else. */
+const GBP_REMOVAL_CAUSES: ReadonlySet<string> = new Set(["removal_requested", ...MANAGER_DECLINE_REASONS.map((r) => `access_check:${r}`)]);
+const GBP_REMOVAL_PENDING_ROW_KEYS = ["cause", "dueBy", "requestedAt", "slug"];
+
+/**
+ * The pending Business Profile removal kind (issue #64): identifiers and
+ * times only. Exactly its five keys; a time; a whole positive threshold;
+ * between 1 and OPS_ALERT_MAX_ROWS rows; a whole count at least the rows
+ * listed; each row exactly a tenant slug, a cause (removal_requested or
+ * access_check:<decline reason>), a request time and a due date after it. A location id, a business name or a Google id has no key to ride in.
+ */
+function gbpRemovalPendingAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, GBP_REMOVAL_PENDING_KEYS)) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { checkedAt: unknown; count: unknown; rows: unknown; thresholdBusinessDays: unknown };
+  if (!isDate(d.checkedAt)) return invalid("needs the time the check ran");
+  if (!isCount(d.thresholdBusinessDays) || d.thresholdBusinessDays === 0) return invalid("needs a whole positive threshold in business days");
+  if (!Array.isArray(d.rows) || d.rows.length === 0 || d.rows.length > OPS_ALERT_MAX_ROWS) return invalid(`lists between 1 and ${OPS_ALERT_MAX_ROWS} rows`);
+  if (!isCount(d.count) || d.count < d.rows.length) return invalid("needs a whole count at least the number of rows listed");
+  for (const row of d.rows as readonly unknown[]) {
+    if (row === null || typeof row !== "object" || !sameKeys(row, GBP_REMOVAL_PENDING_ROW_KEYS)) return invalid("rows carry exactly a slug, a cause, a request time and a due date");
+    const r = row as { slug: unknown; cause: unknown; requestedAt: unknown; dueBy: unknown };
+    if (typeof r.cause !== "string" || !GBP_REMOVAL_CAUSES.has(r.cause)) return invalid("row causes are removal_requested or access_check and a decline reason");
+    if (typeof r.slug !== "string" || !SLUG.test(r.slug)) return invalid("row slugs are tenant slugs");
+    if (!isDate(r.requestedAt) || !isDate(r.dueBy)) return invalid("row times are valid times");
+    if ((r.dueBy as Date).getTime() <= (r.requestedAt as Date).getTime()) return invalid("a row is due after it was requested");
   }
   return null;
 }

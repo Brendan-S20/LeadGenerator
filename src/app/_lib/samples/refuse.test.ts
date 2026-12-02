@@ -208,6 +208,10 @@ describe("transactional_email", () => {
       // carries identifiers (a failure kind, a route, an error class, at most
       // a tenant slug), never to a tenant, sample or real.
       "src/app/_lib/ops/error-alert.ts",
+      // Issue #64: the pending Business Profile removal alert goes to
+      // OPS_ALERT_TO only, identifiers and times only, never to a tenant,
+      // sample or real.
+      "src/app/api/cron/gbp-manager/handler.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
