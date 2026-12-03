@@ -495,8 +495,14 @@ export const PHONE_CALL_FOLLOWS = "When they scroll, a Call button follows them 
 export const PHONE_CALL_FOLLOWS_IF_ANY = "If you have a phone number, a Call button follows them down the page when they scroll.";
 /** V5-P4. Rests on `acceptsTexts === true`, an owner-confirmed fact (KK6-M1). */
 export const PHONE_TEXT = "If your number takes texts, a Text button sits beside it.";
-/** V5-P5, the speed row's caption, under C1 exactly as before (`./landing-proof`). */
-export const PHONE_SPEED = "Phone speed score out of 100 for one test site we built, the middle of three runs.";
+/**
+ * V5-P5, the speed row's caption, under C1 exactly as before (`./landing-proof`).
+ * Issue #404: the figure is a range (97 to 100) of medians, one per design the
+ * test site was built in (`LANDING_PROOF_RUN.speed`), so the caption says five
+ * designs. "The middle of three runs" alone read as one number. It keeps "one
+ * test site we built" so it agrees with `CHECKED_NOTE` under it.
+ */
+export const PHONE_SPEED = "Phone speed score out of 100 for one test site we built in five designs, the middle of three runs each.";
 /**
  * V5-P6 and V5-P7, under `LEADS_REACH_OWNER`. P6's fields must stay ADR-0028's
  * required name and phone with the request field offered; a change re-cuts it.
