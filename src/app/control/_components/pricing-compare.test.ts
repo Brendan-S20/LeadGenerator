@@ -101,6 +101,44 @@ describe("the compare header pins under the site header", () => {
     }, 60_000);
   }
 
+  for (const width of [320, 340, 360, 375, 390, 414] as const) {
+    it(`at ${width}px every word in the plan cells fits its cell, so "business days" is not clipped (#396)`, async () => {
+      const page = await open(width);
+      const over = await page.evaluate(() => {
+        const box = document.querySelector(".pc-scroll")!.getBoundingClientRect();
+        const out: string[] = [];
+        for (const v of document.querySelectorAll(".pc-table td .pc-value")) {
+          const td = v.closest("td")!;
+          const cs = getComputedStyle(td);
+          const content = td.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          for (const word of (v.textContent ?? "").split(/\s+/)) {
+            const s = document.createElement("span");
+            s.textContent = word;
+            s.style.cssText = "position:absolute;white-space:nowrap";
+            v.appendChild(s);
+            const w = s.getBoundingClientRect().width;
+            s.remove();
+            if (w > content + 0.5) out.push(`${word} ${w.toFixed(1)} > ${content.toFixed(1)}`);
+          }
+          const range = document.createRange();
+          range.selectNodeContents(v);
+          for (const r of range.getClientRects()) if (r.right > box.right - 1) out.push(`${v.textContent} right ${r.right.toFixed(1)} past ${box.right - 1}`);
+        }
+        return out;
+      });
+      expect(over).toEqual([]);
+      await page.close();
+    }, 60_000);
+  }
+
+  it("below 375px the plan cells give the values room: 36% label column, 4px side padding, 11px values (#396)", () => {
+    const css = html.replace(/\s+/g, " ");
+    const narrow = css.slice(css.indexOf("@media (max-width:374px)"));
+    expect(narrow).toContain(".pc-table .pc-first{width:36%}");
+    expect(narrow).toContain(".pc-table td{padding-left:4px;padding-right:4px}");
+    expect(narrow).toContain(".pc-value{font-size:11px}");
+  });
+
   it("clips the table to the rounded corner at 1280px", async () => {
     const page = await open(1280);
     await page.evaluate(() => {

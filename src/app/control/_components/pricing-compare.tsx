@@ -167,4 +167,12 @@ const CSS = `
   .pc .planned-tag{padding:1px 5px;font-size:10px}
   .pc .pc-coming{white-space:normal}
 }
+/* #396: at 12px "business" needs 52.5px, and a 320px phone left each plan cell 45px, so
+   "2 business days" ran past the card edge. Below 375 the label column and cell padding
+   give a little back and the values drop to 11px. */
+@media (max-width:374px){
+  .pc-table .pc-first{width:36%}
+  .pc-table td{padding-left:4px;padding-right:4px}
+  .pc-value{font-size:11px}
+}
 `;
