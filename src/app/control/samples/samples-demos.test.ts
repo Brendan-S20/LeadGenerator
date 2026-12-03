@@ -150,7 +150,9 @@ describe.each(DEMOS)("issue #43: $slug through the route", (demo) => {
     expect(html).not.toMatch(/class="(?:review|stars|rev-summary)"/);
     // Issue #196 (acceptance 2): the sticky call bar at 390, on the demo's 555-01xx line. #78 confirmed the plans' line.
     expect(html).toContain('<div class="callbar">');
-    expect(html).toContain(`<div class="callbar"><a href="${demo.tel}">Call ${demo.phone}</a>`);
+    // Issue #408: the number is one unbreakable run, so a narrow bar wraps after "Call", not at "555-".
+    expect(html).toContain(`<div class="callbar"><a href="${demo.tel}"><span class="cb-label">Call <span class="cb-num">${demo.phone}</span></span></a>`);
+    expect(html).toContain(".callbar .cb-num{white-space:nowrap}");
     expect(html).not.toContain("Nothing here yet.");
     expect(text).not.toMatch(/\bsince (?:19|20)\d{2}\b|years in business|\d+\+? years\b|jobs (?:done|completed)/i);
     expect(text).not.toMatch(/SAMPLE-\d+|licen[cs]ed|licen[cs]e (?:#|number|no\.)|\bROC\b|insured|bonded|certified|award/i);

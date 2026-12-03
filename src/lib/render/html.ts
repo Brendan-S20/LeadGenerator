@@ -2673,6 +2673,8 @@ footer p{font-size:14px;color:var(--ink-muted)}
    under the hero could move them. See docs/05-design-system.md section 6.1. */
 .callbar{position:sticky;bottom:0;z-index:12;display:flex;background:var(--accent);border-top:2px solid color-mix(in srgb, var(--ink) 55%, var(--accent));box-shadow:0 -10px 24px -14px rgba(0,0,0,.55);padding-bottom:env(safe-area-inset-bottom,0px)}
 .callbar a{flex:1;display:flex;align-items:center;justify-content:center;color:var(--accent-ink);text-decoration:none;font-weight:700;padding:19px 10px;min-height:56px;letter-spacing:.02em}
+.callbar .cb-label{text-align:center}
+.callbar .cb-num{white-space:nowrap}
 .callbar a+a{border-left:1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent)}
 .callbar a:active{background:color-mix(in srgb, var(--accent-ink) 16%, var(--accent))}
 /* The preview notice. It is the first bar on the first screen of a cold link,
@@ -2813,8 +2815,14 @@ function stickyBar(
      #196's directions carry the bar on the three demos, so a sample draws it
      like any site: the number is the sample's own 555-01xx line. */
   const digits = facts.phone.replace(/\D/g, "").slice(-10);
-  /* A direction's bar carries the number itself (the mockups' "Call now" bar). */
-  const links: string[] = [`<a href="tel:+1${digits}">${direction ? `Call ${esc(facts.phone)}` : "Call"}</a>`];
+  /* A direction's bar carries the number itself (the mockups' "Call now" bar).
+     Issue #408: the number is one unbreakable run, so a label too wide for its
+     button (Cobbanridge's half width bar at 320px) wraps after "Call", never
+     at the number's hyphen ("555- / 0164"). One outer span is the anchor's
+     single flex item, so the label wraps as text. */
+  const links: string[] = [
+    `<a href="tel:+1${digits}">${direction ? `<span class="cb-label">Call <span class="cb-num">${esc(facts.phone)}</span></span>` : "Call"}</a>`,
+  ];
 
   /* The bar is the same on every page, so its section links cannot assume the
      section is on this one. "Prices" on the about page was a bare #pricing that
