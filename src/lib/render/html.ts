@@ -2078,6 +2078,13 @@ nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 v
 .bsub{font-size:10px;line-height:1.3;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${brandCss}
 .hcall{justify-self:end;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:14px;padding:10px 12px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
+/* Issue #384: at 320px a single long word in the name (HALVERNOOK, Cobbanridge)
+   was wider than the name column and was clipped mid word. Below 360px the
+   name and the call button each give up a little room so the longest word fits. */
+@media (max-width:359px){
+  .bname{font-size:14px}
+  .hcall{font-size:13px;padding:10px 9px}
+}
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
    the widest item's max-content width, so the scrolling nav stopped being
