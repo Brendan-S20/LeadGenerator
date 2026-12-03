@@ -320,6 +320,7 @@ const ATTENTION_CATEGORIES: ReadonlyArray<{ key: keyof Omit<NeedsAttentionView, 
   { key: "stockTakedown", title: "Stock takedowns not finished", unmodeled: "stock takedowns (no ops_audit ledger)" },
   { key: "factCorrections", title: "Owner fact reports", unmodeled: "owner fact reports (no fact tables)" },
   { key: "noPhone", title: "No phone on file", unmodeled: "phone on file" },
+  { key: "factsChanged", title: "Facts changed, rebuild", unmodeled: "facts changed since the live build" },
   { key: "changeRequestsDue", title: "Change requests due or late", unmodeled: "change requests" },
   { key: "takedownsOverdue", title: "Take-down requests past 1 business day", unmodeled: "take-down requests" },
   { key: "unnotified", title: "Action log unnotified past 36 hours", unmodeled: "the 36-hour check" },
@@ -415,6 +416,14 @@ export function NeedsAttention({ view }: { view: DashboardView }) {
           note="Launch is call-only (issue #54), so the phone is the only way a customer reaches the owner. Each tenant here has no valid US phone in its confirmed facts, and claim, checkout and publish all refuse it until one is added. Add the number the owner gives you, have it confirmed, then regenerate."
           />
         ) : null}
+      {needsAttention.factsChanged ? (
+        <AttentionTable
+          id="attn-facts-changed"
+          title="Facts changed, rebuild"
+          group={needsAttention.factsChanged}
+          note="The facts on record changed after the live version was built, most often because an owner saved their street address on /account (issue #239). The live site and its publish block still show the old facts. Regenerate from the business page; the row clears once the live version is built from the current facts."
+        />
+      ) : null}
       {needsAttention.changeRequestsDue ? (
         <AttentionTable
           id="attn-change-requests"

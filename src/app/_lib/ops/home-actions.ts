@@ -82,6 +82,7 @@ export const ACTION_RULES: readonly GroupRule[] = [
   { key: "changeRequestsDue", type: "Change request", owner: "operator", priority: "soon", actionLabel: "Open queue", due: asIs },
   { key: "qaFailed", type: "Generation failed", owner: "operator", priority: "soon", actionLabel: "Open business", due: none },
   { key: "noPhone", type: "No phone on file", owner: "operator", priority: "soon", actionLabel: "Add a phone", due: none },
+  { key: "factsChanged", type: "Facts changed, rebuild", owner: "operator", priority: "soon", actionLabel: "Open business", due: none },
   { key: "ownerPending", type: "Owner photo review", owner: "operator", priority: "soon", actionLabel: "Review", due: none },
   { key: "stockPending", type: "Stock photo review", owner: "operator", priority: "later", actionLabel: "Review", due: none },
 ];
