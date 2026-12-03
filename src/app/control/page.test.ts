@@ -2725,6 +2725,10 @@ describe("ll1 ruling: landing v5", () => {
     expect(LL1.length).toBeGreaterThan(3000);
     for (const line of V5_LINES) if (line !== COPY.PHONE_SPEED) expect(PINNED_LL1, line).toContain(line);
     expect(COPY.PHONE_SPEED).toContain("one test site");
+    // Issue #404: the 97 to 100 figure is a range of five medians, and the caption says so.
+    expect(COPY.PHONE_SPEED).toContain("five designs");
+    expect(COPY.PHONE_SPEED).toContain("the middle of three runs each");
+    expect(Object.keys(LANDING_PROOF_RUN?.speed ?? {})).toHaveLength(5);
   });
 
   it("the refused lines and the drafts the office re-cut are in no source file", () => {
