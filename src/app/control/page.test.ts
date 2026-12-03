@@ -3183,6 +3183,13 @@ describe("mm1 ruling: landing v6", () => {
     expect(text(view(WITH_SHOTS))).toContain(`<span class="shot-addr">${sampleAddress(HERO_SAMPLE_SLUG)}</span>`);
   });
 
+  it("#394: the hero address bar scales on phones and ends in an ellipsis, never a mid-word cut", () => {
+    const css = LANDING_CSS.replace(/\s+/g, " ");
+    expect(css).toMatch(/\.shot-addr\{[^}]*white-space:nowrap;overflow:hidden;text-overflow:ellipsis\}/);
+    const phone = css.slice(css.lastIndexOf("@media (max-width:640px)"));
+    expect(phone).toContain(".shot-addr{margin-left:0;padding:4px 8px;font-size:clamp(9px,calc(4vw - 3.5px),12px)}");
+  });
+
   it("FX2 under the flip: one sample, laptop and phone, the label as the figure's caption, FX2's alt with the trade; never with the flag off", () => {
     expect(DOC).toContain('"A sample CustomerReady site for a made-up roofing business, on a laptop"');
     expect(heroShotAlt("roofing")).toBe("A sample CustomerReady site for a made-up roofing business, on a laptop");
