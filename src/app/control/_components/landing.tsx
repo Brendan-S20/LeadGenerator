@@ -1575,7 +1575,7 @@ export const LANDING_CSS = minifyCss(`
 .shot-chrome{display:flex;align-items:center;gap:6px;height:36px;padding:0 12px}
 .shot-chrome i{display:block;flex:0 0 auto;width:9px;height:9px;border-radius:50%;background:var(--np-ink-line)}
 .shot-addr{flex:1;min-width:0;margin-left:6px;padding:4px 10px;border-radius:var(--np-radius-s);background:var(--np-ink);color:var(--np-inverse);
-  font-size:var(--np-micro);font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden}
+  font-size:var(--np-micro);font-weight:700;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .shot-laptop img{display:block;width:100%;height:auto;background:var(--np-ink)}
 .shot-phone{position:absolute;right:0;bottom:0;width:${fluid(116, 168)};padding:6px;border-radius:${fluid(20, 28)};background:var(--np-ink);box-shadow:var(--np-shadow-lift)}
 .shot-phone img{display:block;width:100%;height:auto;border-radius:${fluid(15, 22)};background:var(--np-surface)}
@@ -1839,7 +1839,9 @@ export const LANDING_CSS = minifyCss(`
   .shot-laptop,.shot-phone{grid-area:1/1}
   .shot-chrome{height:30px;padding:0 8px}
   .shot-chrome i{display:none}
-  .shot-addr{margin-left:0}
+  /* #394: at 12px the address needs about 300px of text; a 320px phone gives the bar 242px,
+     so it read "tessaloma-p". Below 640px it scales with the viewport, up to the same 12px. */
+  .shot-addr{margin-left:0;padding:4px 8px;font-size:clamp(9px,calc(4vw - 3.5px),12px)}
   .shot-phone{position:relative;right:auto;bottom:auto;justify-self:end;align-self:end;width:92px;margin:0 -6px -10px 0;padding:4px;border-radius:16px}
   .shot-phone img{border-radius:12px}
   .shot-caption{grid-area:2/1;max-width:none;margin-top:24px}
