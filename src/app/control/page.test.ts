@@ -2041,7 +2041,7 @@ describe("kk3: the page, section by section", () => {
   it("issue #267: Organization, WebSite and one Product per plan as JSON-LD, prices from the tiers, and nothing else scripted", async () => {
     const html = await homeMarkup();
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1] ?? "") as Record<string, unknown>);
-    expect(blocks.map((b) => b["@type"])).toEqual(["Organization", "WebSite", "Product", "Product", "Product"]);
+    expect(blocks.map((b) => b["@type"])).toEqual(["Organization", "WebSite", "Service", "Service", "Service"]);
     const prices = blocks.slice(2).map((b) => (b.offers as { price: string }).price);
     expect(prices).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
     expect(html.replace(LD_JSON_BLOCK, "")).not.toMatch(/<script/);

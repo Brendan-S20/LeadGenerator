@@ -105,7 +105,7 @@ describe("public page metadata (issue #60)", () => {
     const plans = plansJsonLd();
     expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
     expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation", "CustomerReady Growth", "CustomerReady Command"]);
-    // #274: each Product is complete and links to its own plan card; Organization has a logo.
+    // #274: each plan is complete and links to its own plan card; Organization has a logo.
     expect(org).toMatchObject({ logo: "https://customerready.app/brand/customerready-logo.png" });
     for (const p of plans) {
       expect(typeof p.description).toBe("string");
@@ -116,6 +116,17 @@ describe("public page metadata (issue #60)", () => {
       "https://customerready.app/#plan-growth",
       "https://customerready.app/#plan-command",
     ]);
+    // #402: plans are subscription services, so no merchant-listing or rating fields are invented.
+    expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(["149.00", "299.00", "549.00"]);
+    for (const p of plans) {
+      expect(p["@type"]).toBe("Service");
+      expect(p.brand).toEqual({ "@type": "Brand", name: "CustomerReady" });
+      expect(p.provider).toEqual({ "@id": "https://customerready.app/#organization" });
+      const json = JSON.stringify(p);
+      for (const field of ["aggregateRating", "review", "hasMerchantReturnPolicy", "shippingDetails"]) {
+        expect(json).not.toContain(field);
+      }
+    }
     expect(JSON.parse(jsonLdString({ a: "</script>" })).a).toBe("</script>");
     expect(jsonLdString({ a: "</script>" })).not.toContain("<");
   });
