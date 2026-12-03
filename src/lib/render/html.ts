@@ -2073,8 +2073,10 @@ nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 v
 .btext{display:flex;flex-direction:column;min-width:0;gap:1px}
 /* The name wraps to a second line rather than truncating. A business name cut
    off mid word is the one thing on this page that cannot look generated, and
-   two lines of a logotype is normal typesetting. */
-.bname{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;line-height:1.12;letter-spacing:-.01em;text-transform:${t.font.headingTransform};display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+   two lines of a logotype is normal typesetting. Issue #388: a three word
+   uppercase name (HALVERNOOK HEATING AND COOLING) needs three lines on a phone,
+   and a two line clamp hid "Cooling", so the clamp allows three. */
+.bname{font-family:${t.font.heading};font-weight:${t.font.headingWeight};font-size:16px;line-height:1.12;letter-spacing:-.01em;text-transform:${t.font.headingTransform};display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .bsub{font-size:10px;line-height:1.3;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 ${brandCss}
 .hcall{justify-self:end;text-decoration:none;font-weight:700;white-space:nowrap;background:var(--accent);color:var(--accent-ink);font-size:14px;padding:10px 12px;border-radius:var(--radius);min-height:44px;display:inline-flex;align-items:center}
@@ -2084,6 +2086,12 @@ ${brandCss}
 @media (max-width:359px){
   .bname{font-size:14px}
   .hcall{font-size:13px;padding:10px 9px}
+}
+/* Issue #388: below 360px the name column is about 83px, so the same name
+   takes four lines. Four lines at 14px keep the header at 128px, inside the
+   #382 jump clearance. */
+@media (max-width:359px){
+  .bname{-webkit-line-clamp:4}
 }
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
