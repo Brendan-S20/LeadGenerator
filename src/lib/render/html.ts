@@ -787,6 +787,15 @@ function typePlate(ctx: Ctx, ask: string | undefined, townInEyebrow = false): st
   </div>`;
 }
 
+/**
+ * The type plate's size cap from 760 up, in cqi of the plate (#398): the
+ * longest word of its size class must fit the plate on one line. An
+ * uppercase heading face sets wider, so it gets the smaller cap.
+ */
+export function tpCap(t: { font: { headingTransform: "none" | "uppercase" } }): { word: number; mid: number } {
+  return t.font.headingTransform === "uppercase" ? { word: 17, mid: 10.5 } : { word: 21, mid: 14 };
+}
+
 /** One grain layer for a ground, with a page-unique filter id. docs/05 5.5. */
 function grain(ctx: Ctx): string {
   ctx.grains += 1;
@@ -2279,6 +2288,13 @@ ${plateCss}
 @media (min-width:760px){
   .hero.split .visual.tplate{min-height:360px}
   .hero.stacked .visual.tplate,.hero.panel .visual.tplate{min-height:260px}
+  /* From 760 the plate sits in a column, not the full viewport, so a size read
+     off vw broke the word mid-letter ("Plumb|ing" at 768, "Heatin|g" at 1024).
+     Cap it by the plate's own width. Widest 8 letter noun: 5.44em uppercase
+     (Archivo 800), 4.45em otherwise; widest 13: 8.91em and 6.70em. */
+  .visual.tplate{container-type:inline-size}
+  .tp-word{font-size:min(88px, ${tpCap(t).word}cqi)}
+  .tp-word.mid{font-size:min(68px, ${tpCap(t).mid}cqi)}
 }
 /* Grain, docs/05 5.5: drawn in the text colour of its ground, so the worst
    pixel is what checkPresentation measures. */
