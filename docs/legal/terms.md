@@ -28,7 +28,7 @@ We may also publish your site on a customerready.app address, before anyone talk
 
 If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.
 
-Some things are not built yet. Our website lists them under "Coming, not included yet." You are not paying for anything on a Coming line. We add it to your plan only when it is built, and we tell you when that happens.
+Some things are not built yet. Our website lists them under "What are you still building?" in the pricing questions. You are not paying for anything on that list. We add it to your plan only when it is built, and we tell you when that happens.
 
 ### Quote requests from your site
 

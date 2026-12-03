@@ -9,7 +9,7 @@ import { LEAD_RETENTION_AFTER_END_DAYS, LEAD_RETENTION_DAYS } from "@/app/_lib/l
 import { LEAD_THROTTLE_CODE_RETENTION_DAYS } from "@/app/_lib/leads/throttle-sweep";
 import { LEAD_FIELD_SPECS, type LeadFieldKey } from "@/lib/schemas/lead";
 import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE, STEP_AFTER, STEP_BUILD, STEP_LOOK } from "./landing-copy";
-import { LADDER_LINE, LADDER_LINE_AFTER, LADDER_LINE_OUTREACH, LADDER_LINE_PREVIEW } from "@/app/_lib/billing/copy";
+import { FEATURE_CONDITIONS, LADDER_LINE, LADDER_LINE_AFTER, LADDER_LINE_OUTREACH, LADDER_LINE_PREVIEW, pricingFaq } from "@/app/_lib/billing/copy";
 import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
 import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
@@ -268,6 +268,15 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
     for (const price of ["| Foundation | $149 a month |", "| Growth | $299 a month |", "| Command | $549 a month |"]) {
       expect(DRAFTS.terms).toContain(price);
     }
+  });
+
+  it("terms section 1 points to the unbuilt list by a heading the public pricing questions actually show", () => {
+    const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
+    // The site no longer prints a "Coming, not included yet." list; Terms named it anyway.
+    expect(section1).not.toMatch(/Coming, not included yet|on a Coming line/);
+    const named = /Our website lists them under "([^"]+)"/.exec(section1)?.[1];
+    expect(named, "Terms names where the unbuilt list is").toBeDefined();
+    expect(pricingFaq(FEATURE_CONDITIONS).map((f) => f.q)).toContain(named);
   });
 });
 
