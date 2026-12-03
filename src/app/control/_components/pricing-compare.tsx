@@ -113,6 +113,9 @@ function Cell({ cell }: { cell: CompareCell }) {
 // table fits, the box stops scrolling (visible, then clip so the 20px corners stay) and the
 // thead sticks at 65px. From 641px to 699px the table is wider than the column, so the
 // thead stays at the top of the box.
+// Issue #386: below 640px a plan column is about a fifth of the viewport, and "Foundation"
+// at a fixed 12.5px needed about 71px, so phones under about 410px cut it mid-word. The name
+// now scales with the viewport to fit its column, up to the same 12.5px.
 const CSS = `
 .pc{margin-top:var(--np-band-s)}
 .pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
@@ -156,7 +159,7 @@ const CSS = `
   .pc-table th,.pc-table td{padding:10px 6px}
   .pc-table .pc-first{width:38%;padding-left:12px;position:static}
   .pc-table thead th{top:65px;padding:14px 2px;vertical-align:top}
-  .pc-plan-name{font-size:12.5px;letter-spacing:-.01em}
+  .pc-plan-name{font-size:clamp(9px,calc(3.6vw - 2.5px),12.5px);letter-spacing:-.01em}
   .pc-plan-price{font-size:11.5px}
   .pc-status{padding:2px 5px;font-size:10px;line-height:1.2;white-space:normal}
   .pc-value{font-size:12px}
