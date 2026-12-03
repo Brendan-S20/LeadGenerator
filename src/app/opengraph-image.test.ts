@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MARK_HEIGHT, MARK_PATH, MARK_WIDTH, OG_ALT, OG_LINE } from "./_lib/og";
 import OpengraphImage, { alt, contentType, size } from "./opengraph-image";
-import { PRODUCT_OG_IMAGE_PATH } from "@/middleware";
+import { isControlPublicAsset, PRODUCT_OG_IMAGE_PATH } from "@/middleware";
 
 /** Issue #26: the share image and the tags that point at it. */
 describe("the share image route", () => {
@@ -69,5 +69,20 @@ describe("the root layout's share tags", () => {
     vi.resetModules();
     const preview = (await import("./layout")).metadata;
     expect(preview.metadataBase).toBeUndefined();
+  });
+});
+
+/** The home screen and bookmark tile on iPhone and iPad. */
+describe("the Apple touch icon", () => {
+  it("is a 180 x 180 opaque PNG at the path Safari asks for, and the root layout names it", async () => {
+    const png = readFileSync(join(process.cwd(), "public", "apple-touch-icon.png"));
+    expect(png.subarray(1, 4).toString("ascii")).toBe("PNG");
+    expect(png.readUInt32BE(16)).toBe(180);
+    expect(png.readUInt32BE(20)).toBe(180);
+    // Colour type 2 is RGB with no alpha: iOS fills a transparent corner with black.
+    expect(png[25]).toBe(2);
+    expect(isControlPublicAsset("/apple-touch-icon.png")).toBe(true);
+    const { metadata } = await import("./layout");
+    expect(metadata.icons).toEqual({ apple: "/apple-touch-icon.png" });
   });
 });

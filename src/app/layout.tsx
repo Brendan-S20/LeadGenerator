@@ -35,6 +35,11 @@ export const metadata: Metadata = {
     title: HOME_TITLE,
     description: DESCRIPTION,
   },
+  // The home screen and bookmark tile on iPhone and iPad: `public/apple-touch-icon.png`,
+  // the CR monogram, 180 x 180 on the product surface. Without it Safari
+  // shows a page screenshot and its default probe of this path 404s.
+  // Control host only: the middleware serves `public/` files there alone.
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
