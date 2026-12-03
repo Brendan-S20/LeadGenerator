@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { PRODUCT_SURFACE_CSS } from "./control/_components/product-surface";
+import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./control/_components/site-chrome";
 
 /**
  * The one not-found page for every unmatched route (#273 item 3). Without its
@@ -15,14 +17,37 @@ export const metadata: Metadata = {
   twitter: { title: "Page not found | CustomerReady" },
 };
 
+/**
+ * Issue #400: this page rendered bare, in system-ui with the browser's blue
+ * underlined links and no header or footer, so a mistyped link on the
+ * product's own domain looked like a broken site. Unmatched routes reach the
+ * root not-found, outside the `/control` layout, so the page brings the
+ * product surface (`.np` and its palette) and the shared header and footer
+ * itself, as `/samples` and the legal pages do. Tenant hosts never reach it:
+ * their catch-all route answers its own 404s (`app/site/[[...path]]`).
+ * The words are unchanged.
+ */
 export default function NotFound() {
   return (
-    <main style={{ maxWidth: 560, margin: "0 auto", padding: "96px 20px", fontFamily: "system-ui, sans-serif" }}>
-      <h1>Page not found</h1>
-      <p>
-        There is nothing at this address. <a href="/">Back to CustomerReady</a>. Owners sign in at{" "}
-        <a href="/account">/account</a>.
-      </p>
-    </main>
+    <div className="np">
+      <style>{PRODUCT_SURFACE_CSS}</style>
+      <SiteHeader />
+      <main>
+        <section className="np-section">
+          <div className="np-container-narrow">
+            <h1 className="np-h1">Page not found</h1>
+            <p className="np-lead nf-lead">
+              There is nothing at this address. <a href="/">Back to CustomerReady</a>. Owners sign in at{" "}
+              <a href="/account">/account</a>.
+            </p>
+          </div>
+        </section>
+      </main>
+      <SiteFooter />
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{NOT_FOUND_CSS}</style>
+    </div>
   );
 }
+
+const NOT_FOUND_CSS = `.nf-lead{margin-top:16px}.nf-lead a{text-decoration:underline;text-underline-offset:3px;color:var(--np-ink)}`;
