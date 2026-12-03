@@ -85,6 +85,22 @@ describe("the compare header pins under the site header", () => {
     }, 60_000);
   }
 
+  for (const width of [320, 360, 375, 390, 414] as const) {
+    it(`at ${width}px every plan name fits its column, not cut mid-word (#386)`, async () => {
+      const page = await open(width);
+      const names = await page.evaluate(() =>
+        [...document.querySelectorAll(".pc-plan-name")].map((n) => ({
+          text: n.textContent,
+          scroll: n.scrollWidth,
+          client: n.clientWidth,
+        })),
+      );
+      expect(names.map((n) => n.text)).toEqual(["Foundation", "Growth", "Command"]);
+      for (const n of names) expect(n.scroll, JSON.stringify(names)).toBeLessThanOrEqual(n.client);
+      await page.close();
+    }, 60_000);
+  }
+
   it("clips the table to the rounded corner at 1280px", async () => {
     const page = await open(1280);
     await page.evaluate(() => {
