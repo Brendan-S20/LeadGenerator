@@ -93,15 +93,22 @@ export function planAnchor(tierId: string): string {
   return `plan-${tierId}`;
 }
 
-/** Issue #267: one `Product` with an `Offer` per plan, prices read from `TIERS`, never typed here. */
+/**
+ * Issue #267: one plan entry with an `Offer` per plan, prices read from `TIERS`, never typed here.
+ * Issue #402: the plans are monthly subscription services, not shippable goods, so they are typed
+ * `Service` (not `Product`). That keeps them out of Google's merchant-listing checks (shipping,
+ * returns) without inventing either, and out of product-snippet checks without inventing ratings.
+ * `brand` is an inline `Brand` object; the company is linked as `provider`.
+ */
 export function plansJsonLd(): Record<string, unknown>[] {
   return TIERS.filter((t) => t.available).map((t) => ({
     "@context": "https://schema.org",
-    "@type": "Product",
+    "@type": "Service",
     name: `CustomerReady ${t.name}`,
     description: `The ${t.name} plan: a website for your local business, ${t.priceUsd} dollars a month, month to month, with no setup fee.`,
     image: `${MARKETING_ORIGIN}/brand/customerready-logo.png`,
-    brand: { "@id": `${MARKETING_ORIGIN}/#organization` },
+    brand: { "@type": "Brand", name: "CustomerReady" },
+    provider: { "@id": `${MARKETING_ORIGIN}/#organization` },
     offers: {
       "@type": "Offer",
       url: canonicalUrl(`/#${planAnchor(t.id)}`),
