@@ -35,7 +35,7 @@ describe("SG9: every sample page", () => {
     const body = /<body\b[^>]*>/.exec(html)!;
     expect(html.slice(body.index + body[0].length).trimStart().startsWith(SAMPLE_BAR_HTML)).toBe(true);
     expect(html.split(SAMPLE_BAR_HTML)).toHaveLength(2);
-    expect(SAMPLE_BAR_HTML).toContain(`<p>${SAMPLE_LABEL}</p>`);
+    expect(SAMPLE_BAR_HTML).toContain(`<p role="note">${SAMPLE_LABEL}</p>`);
     expect(SAMPLE_LABEL).toBe("Sample site. The business and everything about it are made up.");
     // Above the skip link and the site header.
     expect(html.indexOf(SAMPLE_BAR_HTML)).toBeLessThan(html.indexOf('class="skip"'));
