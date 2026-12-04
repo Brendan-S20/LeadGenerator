@@ -23,3 +23,19 @@ describe("next.config headers", () => {
     expect(host.test("evilcustomerready.app")).toBe(false);
   });
 });
+
+/** Issue #418: `/pricing` 404'd; it now sends the visitor to the home page plans, on the control host only. */
+describe("next.config redirects", () => {
+  it("sends /pricing to /#pricing with a temporary redirect, on the control host only", async () => {
+    const rules = await config.redirects!();
+    expect(rules).toHaveLength(1);
+    const rule = rules[0]!;
+    expect(rule.source).toBe("/pricing");
+    expect(rule.destination).toBe("/#pricing");
+    expect(rule.permanent).toBe(false);
+    const host = new RegExp(`^${(rule.has![0] as { value: string }).value.replace("?<host>", "")}$`);
+    expect(host.test("customerready.app")).toBe(true);
+    expect(host.test("alpha-roofing.customerready.app")).toBe(false);
+    expect(host.test("evilcustomerready.app")).toBe(false);
+  });
+});

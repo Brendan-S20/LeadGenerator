@@ -3,6 +3,9 @@ import type { NextConfig } from "next";
 /** Issue #274 item 2: `/marketing/**` images, 30 days plus a day of stale-while-revalidate. */
 export const MARKETING_ASSET_CACHE_CONTROL = "public, max-age=2592000, stale-while-revalidate=86400";
 
+/** The product domain, a `*.vercel.app` deployment, or localhost; never a tenant host. */
+const CONTROL_HOST = "(?<host>customerready\\.app|localhost|.*\\.vercel\\.app)";
+
 const config: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
@@ -38,11 +41,25 @@ const config: NextConfig = {
   // (the sample shots are regenerated in place), so a replaced image has to
   // reach a returning visitor within a bounded time. Fingerprinting them is the
   // way to `immutable`.
+  // Issue #418: `/pricing` is a guessed or spoken URL with no page behind it;
+  // the plans are the home page's `#pricing` section. Temporary (307) so a real
+  // /pricing page can replace it later, and limited to the product host so a
+  // tenant site's own `/pricing` is never redirected.
+  async redirects() {
+    return [
+      {
+        source: "/pricing",
+        has: [{ type: "host", value: CONTROL_HOST }],
+        destination: "/#pricing",
+        permanent: false,
+      },
+    ];
+  },
   async headers() {
     return [
       {
         source: "/marketing/:path*\\.(webp|png|jpg|jpeg|avif|svg|gif)",
-        has: [{ type: "host", value: "(?<host>customerready\\.app|localhost|.*\\.vercel\\.app)" }],
+        has: [{ type: "host", value: CONTROL_HOST }],
         headers: [{ key: "Cache-Control", value: MARKETING_ASSET_CACHE_CONTROL }],
       },
     ];
