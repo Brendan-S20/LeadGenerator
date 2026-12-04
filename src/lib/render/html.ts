@@ -2791,6 +2791,11 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
   .items.cards{grid-template-columns:repeat(3,1fr)}
   .k-services .items.cards{grid-template-columns:repeat(2,1fr)}
 }
+/* Issue #416: services cards run two across from 760px up, so an odd last
+   card (three services, five) sat alone in the left column beside an empty
+   slot. It takes the whole row instead. On a phone the list is one column and
+   this changes nothing. */
+.k-services .items.cards>li:last-child:nth-child(odd){grid-column:1/-1}
 .btn:hover,.hcall:hover{filter:brightness(1.06)}
 ${kkCss}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
