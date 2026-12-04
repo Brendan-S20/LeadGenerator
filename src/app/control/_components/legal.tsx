@@ -329,7 +329,9 @@ export function LegalDocument({ md }: { md: string }) {
                     {b.rows.map((row, j) => (
                       <tr key={j}>
                         {row.map((c, k) => (
-                          <td key={k}>{inline(c)}</td>
+                          <td key={k} data-label={b.head[k]?.replace(/`/g, "")}>
+                            {inline(c)}
+                          </td>
                         ))}
                       </tr>
                     ))}
@@ -362,4 +364,11 @@ export const LEGAL_CSS = `
 .legal table{border-collapse:collapse;width:100%;font-size:15px}
 .legal th,.legal td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--np-line)}
 .legal th{font-weight:800}
+@media (max-width:560px){
+.legal table,.legal tbody,.legal tr,.legal td{display:block;width:100%}
+.legal thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.legal tr{padding:10px 0;border-bottom:1px solid var(--np-line)}
+.legal td{border:0;padding:2px 0}
+.legal td[data-label]::before{content:attr(data-label);display:block;font-weight:800;font-size:13px}
+}
 `;
