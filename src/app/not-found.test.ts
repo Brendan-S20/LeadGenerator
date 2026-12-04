@@ -22,6 +22,11 @@ describe("not-found page", () => {
     expect(html).toContain('<h1 class="np-h1">Page not found</h1>');
   });
 
+  it("has a skip link that lands on its main (#422)", () => {
+    expect(html).toContain('<a href="#main" class="np-skip">Skip to content</a>');
+    expect(html).toContain('<main id="main">');
+  });
+
   it("drops the bare inline system-ui style", () => {
     expect(html).not.toContain("system-ui");
   });

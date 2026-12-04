@@ -106,7 +106,7 @@ import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type Sample
 import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
-import { minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
+import { MAIN_ID, minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The control host's landing page, v6 (docs/copy-funnel-spec.md section 15,
@@ -246,9 +246,9 @@ export function Landing({ state }: { state: LandingState }) {
       <style>{LANDING_FONT_CSS}</style>
       <style>{SITE_CHROME_CSS}</style>
       <style>{LANDING_CSS}</style>
-      <SiteHeader />
+      <SiteHeader skipTo={MAIN_ID} />
 
-      <main className="lp">
+      <main className="lp" id={MAIN_ID}>
         {/* Band 2, the hero (15.4). Today the art is the text-free wireframe
             with the signal rings at its call bar (landing-system 3.7, 3.8).
             Under the gallery flip, FX2's one sample shot takes its place, and

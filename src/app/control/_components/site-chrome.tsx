@@ -56,7 +56,13 @@ export function headerNavItems(flags = { samples: SAMPLES_GALLERY_APPROVED }): N
   ];
 }
 
-export function SiteHeader() {
+/**
+ * The id the skip link jumps to. A page that passes `skipTo={MAIN_ID}` to
+ * `SiteHeader` puts the same id on its `<main>` (issue #422).
+ */
+export const MAIN_ID = "main";
+
+export function SiteHeader({ skipTo }: { readonly skipTo?: string } = {}) {
   const items = headerNavItems();
   const links = items.map((item) => (
     <li key={item.href}>
@@ -65,6 +71,11 @@ export function SiteHeader() {
   ));
   return (
     <header className="np-header">
+      {skipTo ? (
+        <a href={`#${skipTo}`} className="np-skip">
+          Skip to content
+        </a>
+      ) : null}
       <div className="np-header-row">
         <a href="/" className="np-wordmark" aria-label="CustomerReady, home">
           <img
@@ -205,6 +216,14 @@ export const SITE_CHROME_CSS = minifyCss(`
 .np-header{background:var(--np-surface-frost);
   -webkit-backdrop-filter:saturate(1.6) blur(14px);backdrop-filter:saturate(1.6) blur(14px)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.np-header{background:var(--np-surface)}}
+/* Off screen until a keyboard user tabs to it, then shown over the header
+   (issue #422). Scoped under .np-header so ".np a{color:inherit}" does not
+   paint its text the colour of its own background. The jump lands with the
+   page's top clear of the sticky header, as the landing's sections do. */
+.np-header .np-skip{position:absolute;left:-9999px;top:8px;z-index:6;padding:12px 16px;border-radius:var(--np-radius-s);
+  background:var(--np-ink);color:var(--np-surface);font-weight:700;text-decoration:none}
+.np-header .np-skip:focus{left:12px}
+#${MAIN_ID}{scroll-margin-top:80px}
 .np-wordmark{display:inline-flex;align-items:center}
 .np-logo{height:26px;width:auto;max-width:52vw;display:block}
 .np-nav-group{display:flex;align-items:center;gap:4px}
