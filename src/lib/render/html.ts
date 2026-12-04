@@ -2284,6 +2284,14 @@ ${plateCss}
   .hero.lean{padding-bottom:150px}
   .hero.lean>.wrap{flex:1 1 auto;display:flex;flex-direction:column;gap:0}
   .hero.lean .visual{order:-1;flex:1 1 auto;margin:0 0 26px;min-height:190px}
+  /* Issue #412: the promise and offer heroes keep the copy first and wrap the
+     plate in .vis-wrap, so the wrapper is the flex child that grows into the
+     room under the call button, and the 150px kept for copy under a leading
+     plate goes back to the hero's own bottom band. Without it that room is an
+     empty band under the plate. */
+  .hero.lean.promise,.hero.lean.offer{padding-bottom:var(--band-y)}
+  .hero.lean.promise>.wrap>.vis-wrap,.hero.lean.offer>.wrap>.vis-wrap{flex:1 1 auto;display:flex;flex-direction:column}
+  .hero.lean.promise>.wrap>.vis-wrap>.visual,.hero.lean.offer>.wrap>.vis-wrap>.visual{margin:0}
 }
 @media (min-width:760px){
   .hero.split .visual.tplate{min-height:360px}
