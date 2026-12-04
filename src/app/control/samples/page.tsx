@@ -3,7 +3,7 @@ import { SAMPLES_DESCRIPTION, canonicalUrl, pageOpenGraph, pageTwitter } from "@
 import { notFound } from "next/navigation";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
+import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { readySamples } from "./_lib/build";
 import { sampleHref } from "./_lib/document";
 import { SAMPLES_INTRO_V5 } from "../_components/landing-copy";
@@ -54,8 +54,8 @@ export default function SamplesPage() {
   const samples = readySamples();
   return (
     <>
-      <SiteHeader />
-      <main>
+      <SiteHeader skipTo={MAIN_ID} />
+      <main id={MAIN_ID}>
         <section className="np-section">
           <div className="np-container">
             <h1 className="np-h1">{SAMPLES_HEADING}</h1>

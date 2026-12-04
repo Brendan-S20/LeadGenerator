@@ -1422,6 +1422,8 @@ const LABELS = new Set<string>([
   COPY.OPERATOR_PHONE,
   COPY.OPERATOR_EMAIL,
   "Main",
+  // Issue #422: the header's skip link, the same label every sample site's renderer uses.
+  "Skip to content",
   "Footer",
   "CustomerReady",
   "CustomerReady, home",
@@ -2857,7 +2859,7 @@ describe("ll1 ruling: landing v5", () => {
 
   it("the motif and the wireframe: no live call control, and the rings never move", async () => {
     for (const html of [await landing(), await landing("1"), view(ALL_ON)]) {
-      const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+      const main = html.slice(html.indexOf('<main class="lp" id="main">'), html.indexOf("</main>"));
       expect(main).not.toMatch(/href="(tel|sms):/);
     }
     const animated = [...LANDING_CSS.matchAll(/([^{}]+)\{[^{}]*animation[^{}]*\}/g)].map((m) => m[1] as string);
@@ -2894,7 +2896,7 @@ const SHOT_LABELS = PLANTED.flatMap((s) => [s.trade, s.name, heroShotAlt(s.trade
 
 /** Each `<section>` of the main element, its class and its markup, in order. */
 function bands(html: string): { cls: string; id: string; body: string }[] {
-  const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+  const main = html.slice(html.indexOf('<main class="lp" id="main">'), html.indexOf("</main>"));
   return main
     .split(/(?=<section )/)
     .filter((part) => part.startsWith("<section "))
@@ -3017,7 +3019,7 @@ describe("mm1 ruling: landing v6", () => {
       "questions",
       "get-started",
     ]);
-    expect(html.indexOf('<header class="np-header"')).toBeLessThan(html.indexOf('<main class="lp">'));
+    expect(html.indexOf('<header class="np-header"')).toBeLessThan(html.indexOf('<main class="lp" id="main">'));
     expect(html.indexOf("</main>")).toBeLessThan(html.indexOf('<footer class="np-footer">'));
   });
 
@@ -3207,7 +3209,7 @@ describe("mm1 ruling: landing v6", () => {
     expect(figure).toContain(`srcSet="${hero.laptop.w640} 640w, ${hero.laptop.w1280} 1280w"`);
     expect(figure).toMatch(/<div class="shot-phone" aria-hidden="true"><img [^>]*alt=""/);
     // In main, the laptop shot is the one high-priority image (the header's logo keeps its own).
-    const main = html.slice(html.indexOf('<main class="lp">'), html.indexOf("</main>"));
+    const main = html.slice(html.indexOf('<main class="lp" id="main">'), html.indexOf("</main>"));
     expect(main.match(/fetchpriority="high"/gi)).toHaveLength(1);
     expect(figure).toMatch(/<div class="shot-laptop">.*fetchPriority="high"/);
     for (const m of html.matchAll(/<img [^>]*src="([^"]+)"/g)) if (!(m[1] as string).startsWith("/_next/")) expect(m[1]).toMatch(new RegExp(`^${SAMPLE_SHOT_ROOT}`));

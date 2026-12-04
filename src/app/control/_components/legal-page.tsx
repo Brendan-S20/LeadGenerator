@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { LEGAL_CSS, LegalDocument, legalProblems, readLegal, resolveLegal, type LegalName } from "./legal";
 import { contactInbox } from "./launch-flags";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
+import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The shell of `/privacy` and `/terms`: the shared header and footer around
@@ -17,8 +17,8 @@ export function LegalPage({ name, approved }: { name: LegalName; approved: boole
   if (legalProblems(md, inbox).length > 0) notFound();
   return (
     <>
-      <SiteHeader />
-      <main>
+      <SiteHeader skipTo={MAIN_ID} />
+      <main id={MAIN_ID}>
         <LegalDocument md={resolveLegal(md, inbox)} />
       </main>
       <SiteFooter />

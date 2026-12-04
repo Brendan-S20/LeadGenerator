@@ -1,5 +1,5 @@
 import { PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "../_components/launch-flags";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
+import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { submitStartAction } from "./actions";
 import { START_CSS } from "./start-css";
 import { StartForm } from "./start-form";
@@ -10,8 +10,8 @@ import { START_MARKS_SCRIPT } from "./start-marks";
 export function StartBody({ sent }: { sent: boolean }) {
   return (
     <>
-      <SiteHeader />
-      <main className="st">
+      <SiteHeader skipTo={MAIN_ID} />
+      <main className="st" id={MAIN_ID}>
         <div className="np-container">
           {sent ? (
             <StartSent />

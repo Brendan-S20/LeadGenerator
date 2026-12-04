@@ -14,7 +14,7 @@ import {
   OPERATOR_PHONE_HREF,
 } from "./landing-copy";
 import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE, contactInbox } from "./launch-flags";
-import { footerEntityLines, footerLinks, headerNavItems, SiteFooter, SiteHeader } from "./site-chrome";
+import { footerEntityLines, footerLinks, headerNavItems, MAIN_ID, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The control host's header and footer, `docs/copy-funnel-spec.md` 12.2 and
@@ -45,6 +45,13 @@ describe("header", () => {
     // The approved gallery is linked in both responsive menus.
     expect(html).toContain('href="/samples"');
     expect(html.match(/href="\/#pricing"/g)).toHaveLength(2);
+  });
+
+  // Issue #422: a page that asks for it gets "Skip to content" as the header's first link.
+  it("renders a skip link first only when a page passes skipTo", () => {
+    expect(renderToStaticMarkup(createElement(SiteHeader))).not.toContain("np-skip");
+    const html = renderToStaticMarkup(SiteHeader({ skipTo: MAIN_ID }));
+    expect(html).toMatch(/^<header class="np-header"><a href="#main" class="np-skip">Skip to content<\/a><div class="np-header-row">/);
   });
 });
 

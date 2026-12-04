@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PRODUCT_SURFACE_CSS } from "./control/_components/product-surface";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./control/_components/site-chrome";
+import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./control/_components/site-chrome";
 
 /**
  * The one not-found page for every unmatched route (#273 item 3). Without its
@@ -31,8 +31,8 @@ export default function NotFound() {
   return (
     <div className="np">
       <style>{PRODUCT_SURFACE_CSS}</style>
-      <SiteHeader />
-      <main>
+      <SiteHeader skipTo={MAIN_ID} />
+      <main id={MAIN_ID}>
         <section className="np-section">
           <div className="np-container-narrow">
             <h1 className="np-h1">Page not found</h1>
