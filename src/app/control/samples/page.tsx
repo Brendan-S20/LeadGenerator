@@ -94,10 +94,12 @@ export default function SamplesPage() {
   );
 }
 
+/* Issue #414: auto-fit, not auto-fill, so three cards share the row on a wide
+   screen instead of leaving an empty fourth column. */
 const SAMPLES_CSS = `
 .samples-intro{margin:12px 0 10px;max-width:60ch}
 .samples-photo-note{margin:0 0 28px;max-width:60ch;font-size:15px;line-height:1.5;color:var(--np-ink)}
-.samples-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.samples-grid{list-style:none;margin:0;padding:0;display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .sample-card{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .sample-card .np-h3{margin:0}
 .sample-thumb{display:block;width:100%;height:auto;border-radius:6px;border:1px solid var(--np-line)}
