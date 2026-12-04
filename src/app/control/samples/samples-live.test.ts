@@ -25,6 +25,12 @@ describe("the approved samples with the committed flag and real fixtures", () =>
     expect(html.indexOf(SAMPLES_PHOTO_NOTE)).toBeLessThan(html.indexOf('class="samples-grid"'));
   });
 
+  it("lets the three cards fill a wide row, with no empty fourth column (#414)", () => {
+    const html = renderToStaticMarkup(SamplesPage());
+    expect(html).toContain("grid-template-columns:repeat(auto-fit,minmax(260px,1fr))");
+    expect(html).not.toContain("auto-fill");
+  });
+
   it("generates and serves every approved demo page with its label and noindex", async () => {
     const params = generateStaticParams();
     expect([...new Set(params.map((p) => p.slug))].sort()).toEqual([...SLUGS].sort());
