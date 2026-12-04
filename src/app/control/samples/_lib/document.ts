@@ -76,7 +76,12 @@ function prefixed(text: string): string {
 
 export const SAMPLE_BAR_CLASS = "sample-bar";
 
-export const SAMPLE_BAR_HTML = `<div class="${SAMPLE_BAR_CLASS}" role="note"><p>${escAttr(SAMPLE_LABEL)}</p></div>`;
+/**
+ * A labelled `<section>` is a region landmark, so a screen reader moving by
+ * landmarks reaches the "made up" notice too; as a bare `<div>` it sat outside
+ * every landmark and was skipped (axe `region`). The note role stays on the text.
+ */
+export const SAMPLE_BAR_HTML = `<section class="${SAMPLE_BAR_CLASS}" aria-label="Sample site notice"><p role="note">${escAttr(SAMPLE_LABEL)}</p></section>`;
 
 /**
  * Theme tokens only: `--ink` on `--surface` is the pair every theme's body

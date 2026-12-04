@@ -46,7 +46,7 @@ describe("/samples/<slug>, SG5 and SG9", () => {
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(res.headers.get("content-security-policy")).toBe(TENANT_SITE_CSP);
     const html = await res.text();
-    expect(html).toMatch(/<body\b[^>]*>\s*<div class="sample-bar"/);
+    expect(html).toMatch(/<body\b[^>]*>\s*<section class="sample-bar" aria-label="Sample site notice"><p role="note">/);
     expect(html).toContain(SAMPLE_BAR_HTML);
     expect(html).toMatch(/<title>Sample: /);
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
