@@ -3049,8 +3049,9 @@ ${
 }
 ${
   /* Issue #196: the direction's alert ribbon is the record's own response
-     promise, verbatim, above the header. No promise on record, no ribbon. */
-  direction?.alert && facts.responsePromise ? `<div class="alert"><div class="wrap"><p>${esc(holdClock(facts.responsePromise))}</p></div></div>` : ""
+     promise, verbatim, above the header. No promise on record, no ribbon.
+     Issue #424: a labelled aside, so it sits in a landmark like the offer bar. */
+  direction?.alert && facts.responsePromise ? `<aside class="alert" aria-label="Response time"><div class="wrap"><p>${esc(holdClock(facts.responsePromise))}</p></div></aside>` : ""
 }
 <header>
   <div class="wrap hbar">
