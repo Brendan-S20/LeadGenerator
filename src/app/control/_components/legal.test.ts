@@ -137,11 +137,11 @@ describe("the legal pages are published from final files", () => {
 
   it("/privacy keeps both request forms 180 days unless the sender becomes a customer (issue #39)", () => {
     const html = renderToStaticMarkup(createElement(PrivacyPage));
-    const rows = [...html.matchAll(/<tr><td>([^<]*)<\/td><td>([^<]*)<\/td><\/tr>/g)].map((m) => [m[1], m[2]]);
+    const rows = [...html.matchAll(/<tr><td[^>]*>([^<]*)<\/td><td[^>]*>([^<]*)<\/td><\/tr>/g)].map((m) => [m[1], m[2]]);
     const rule = "180 days from when you send it, unless you become a customer";
     expect(rows).toContainEqual(["A request from the home page form", rule]);
     expect(rows).toContainEqual(["A request from our start form", rule]);
-    expect(html).not.toContain("<td>A request from the home page form</td><td>Until you ask us to delete it</td>");
+    expect(rows).not.toContainEqual(["A request from the home page form", "Until you ask us to delete it"]);
   });
 
   it("the committed files have no publication problems", () => {
@@ -193,6 +193,9 @@ describe("the renderer, for the day the files are final", () => {
     );
     expect(html).toContain("<li>one item continued</li>");
     expect(html).toContain("<code>nl_account_session</code>");
+    // Issue #410: on a phone each cell stacks under its column name, so the
+    // cell carries that name and no column is cut off at 320px.
+    expect(html).toMatch(/<td data-label="Cookie"><code>nl_account_session<\/code><\/td>/);
     expect(html).toContain("The North LLC<br/>1 Main St<br/>Town, MI 48000");
     expect(html).toContain("<strong>Last updated: October 1, 2026</strong>");
   });
