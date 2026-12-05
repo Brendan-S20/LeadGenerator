@@ -12,6 +12,7 @@ import { DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { FOUNDATION_PHOTO_SENTENCE } from "@/app/_lib/billing/copy";
 import { SAMPLE_CARD_LINK, SAMPLES_HEADING, SAMPLES_PHOTO_NOTE } from "@/app/control/samples/_lib/copy";
+import { SampleStrip } from "./sample-strip";
 import {
   FAQ_AI,
   FAQ_CALLS,
@@ -904,7 +905,7 @@ function SampleRow({ shots }: { shots: readonly SampleShot[] }) {
           {/* Issue #378: the thumbnails show the samples' stock hero photos, so the home row says so, as /samples does. */}
           <p className="smp-photo-note">{SAMPLES_PHOTO_NOTE}</p>
         </div>
-        <ul className="smp-row">
+        <SampleStrip>
           {shots.map((s) => (
             <li key={s.slug}>
               <a className="smp-card" href={`/samples/${s.slug}`}>
@@ -918,7 +919,7 @@ function SampleRow({ shots }: { shots: readonly SampleShot[] }) {
               </a>
             </li>
           ))}
-        </ul>
+        </SampleStrip>
         <p className="smp-all">
           <a href="/samples">{SAMPLES_HEADING}</a>
         </p>
