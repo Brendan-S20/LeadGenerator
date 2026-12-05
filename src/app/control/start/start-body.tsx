@@ -10,6 +10,10 @@ import { START_MARKS_SCRIPT } from "./start-marks";
 export function StartBody({ sent }: { sent: boolean }) {
   return (
     <>
+      {/* Issue #441: styles first, before the header, as on the home page; after the
+          footer, a slow streamed load painted the header unstyled and then shifted <main>. */}
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{START_CSS}</style>
       <SiteHeader skipTo={MAIN_ID} />
       <main className="st" id={MAIN_ID}>
         <div className="np-container">
@@ -24,8 +28,6 @@ export function StartBody({ sent }: { sent: boolean }) {
         </div>
       </main>
       <SiteFooter />
-      <style>{SITE_CHROME_CSS}</style>
-      <style>{START_CSS}</style>
     </>
   );
 }
