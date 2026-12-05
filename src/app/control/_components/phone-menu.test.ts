@@ -30,3 +30,52 @@ describe("issue #380: the phone menu closes when one of its links is tapped", ()
     for (const href of ["/samples", "/#pricing", "/#questions"]) expect(phone).toContain(`href="${href}"`);
   });
 });
+
+/** Issue #443: with a keyboard, Escape did not close the menu and tabbing out left it over the page. */
+describe("issue #443: the phone menu closes on Escape and when focus leaves it", () => {
+  type Details = { open: boolean; contains: (n: unknown) => boolean; querySelector: (s: string) => unknown };
+  const menu = PhoneMenu({ children: createElement("nav", null) }) as ReactElement<{
+    onKeyDown: (e: { key: string; currentTarget: Details }) => void;
+    onBlur: (e: { relatedTarget: unknown; currentTarget: Details }) => void;
+  }>;
+  const inside = { inside: true };
+  const make = (open: boolean) => {
+    const summary = { focused: false, focus() { summary.focused = true; } };
+    const details: Details = {
+      open,
+      contains: (n) => n === inside || n === summary,
+      querySelector: (s) => (s === "summary" ? summary : null),
+    };
+    return { details, summary };
+  };
+
+  it("Escape closes an open menu and puts focus back on Menu", () => {
+    const { details, summary } = make(true);
+    menu.props.onKeyDown({ key: "Escape", currentTarget: details });
+    expect(details.open).toBe(false);
+    expect(summary.focused).toBe(true);
+  });
+
+  it("other keys, or Escape on a closed menu, change nothing", () => {
+    const open = make(true);
+    menu.props.onKeyDown({ key: "Tab", currentTarget: open.details });
+    expect(open.details.open).toBe(true);
+    const closed = make(false);
+    menu.props.onKeyDown({ key: "Escape", currentTarget: closed.details });
+    expect(closed.summary.focused).toBe(false);
+  });
+
+  it("focus moving to something outside the menu closes it", () => {
+    const { details } = make(true);
+    menu.props.onBlur({ relatedTarget: { outside: true }, currentTarget: details });
+    expect(details.open).toBe(false);
+  });
+
+  it("focus moving within the menu, or to nothing, leaves it open", () => {
+    const { details } = make(true);
+    menu.props.onBlur({ relatedTarget: inside, currentTarget: details });
+    expect(details.open).toBe(true);
+    menu.props.onBlur({ relatedTarget: null, currentTarget: details });
+    expect(details.open).toBe(true);
+  });
+});
