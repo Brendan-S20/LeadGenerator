@@ -1,6 +1,6 @@
 "use client";
 
-import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode, SyntheticEvent } from "react";
 
 /**
  * The header's phone menu: a native `<details>`, so it opens and closes with
@@ -10,6 +10,9 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
  * keyboard, Escape did not close it, and tabbing out left the panel over the
  * page, hiding the controls that took focus under it. Escape now closes it and
  * returns focus to Menu, and focus moving to anything outside it closes it.
+ * Issue #445: a tap on plain page text moves no focus, so the panel stayed
+ * open and followed the page as it scrolled. While it is open, a press
+ * anywhere outside it now closes it.
  * The server HTML is the same `<details>`; without JavaScript the menu works
  * as before.
  */
@@ -29,8 +32,26 @@ export function PhoneMenu({ children }: { children: ReactNode }) {
     const next = event.relatedTarget as Node | null;
     if (next && !event.currentTarget.contains(next)) event.currentTarget.open = false;
   }
+  function closeOnOutsidePress(event: SyntheticEvent<HTMLDetailsElement>) {
+    // Listen only while open: the listener goes on when it opens and comes off
+    // at the next toggle, which is the close however it happens.
+    const details = event.currentTarget;
+    if (!details.open) return;
+    const doc = details.ownerDocument;
+    const onPress = (press: Event) => {
+      if (!details.contains(press.target as Node)) details.open = false;
+    };
+    doc.addEventListener("pointerdown", onPress);
+    details.addEventListener("toggle", () => doc.removeEventListener("pointerdown", onPress), { once: true });
+  }
   return (
-    <details className="np-menu" onClick={closeOnLinkTap} onKeyDown={closeOnEscape} onBlur={closeOnFocusOut}>
+    <details
+      className="np-menu"
+      onClick={closeOnLinkTap}
+      onKeyDown={closeOnEscape}
+      onBlur={closeOnFocusOut}
+      onToggle={closeOnOutsidePress}
+    >
       <summary>Menu</summary>
       {children}
     </details>

@@ -79,3 +79,48 @@ describe("issue #443: the phone menu closes on Escape and when focus leaves it",
     expect(details.open).toBe(true);
   });
 });
+
+/** Issue #445: a tap on plain page text left the open menu over the page. */
+describe("issue #445: the phone menu closes on a press outside it", () => {
+  type Listener = (e: { target: unknown }) => void;
+  const menu = PhoneMenu({ children: createElement("nav", null) }) as ReactElement<{
+    onToggle: (e: { currentTarget: unknown }) => void;
+  }>;
+  const inside = { inside: true };
+  const make = (open: boolean) => {
+    const doc = { listeners: new Set<Listener>(), addEventListener(_: string, l: Listener) { doc.listeners.add(l); }, removeEventListener(_: string, l: Listener) { doc.listeners.delete(l); } };
+    let onToggle: (() => void) | undefined;
+    const details = {
+      open,
+      ownerDocument: doc,
+      contains: (n: unknown) => n === inside,
+      addEventListener: (type: string, l: () => void) => { if (type === "toggle") onToggle = l; },
+      toggle: () => onToggle?.(),
+    };
+    const press = (target: unknown) => { for (const l of [...doc.listeners]) l({ target }); };
+    return { details, doc, press };
+  };
+
+  it("a press outside the open menu closes it, and the listener comes off at the close", () => {
+    const { details, doc, press } = make(true);
+    menu.props.onToggle({ currentTarget: details });
+    expect(doc.listeners.size).toBe(1);
+    press({ outside: true });
+    expect(details.open).toBe(false);
+    details.toggle();
+    expect(doc.listeners.size).toBe(0);
+  });
+
+  it("a press inside the menu leaves it open", () => {
+    const { details, press } = make(true);
+    menu.props.onToggle({ currentTarget: details });
+    press(inside);
+    expect(details.open).toBe(true);
+  });
+
+  it("closing adds no listener", () => {
+    const { details, doc } = make(false);
+    menu.props.onToggle({ currentTarget: details });
+    expect(doc.listeners.size).toBe(0);
+  });
+});
