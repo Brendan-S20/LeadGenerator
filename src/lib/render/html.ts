@@ -2036,6 +2036,13 @@ main{counter-reset:band}
 
 /* header */
 header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3px double var(--line)" : "1px solid var(--line)"};position:sticky;top:0;z-index:10}
+/* Issue #437: on a short screen (a desktop at 400% zoom is about 320 by 200
+   CSS px, a phone held sideways about 340 tall) the sticky header and the
+   sticky call bar together covered all but 13px of the page. Below 360px of
+   height the header scrolls away with the page and jumps stop reserving room
+   for it; the call bar stays as the one docked control. :root outranks the
+   html selector of the jump clearance rule that comes later. */
+@media (max-height:360px){header{position:static}:root{scroll-padding-top:0}}
 /* The header is a grid, not a wrapping flex row.
    Flex wrap moves an item that does not fit to the next line instead of
    shrinking it, so a brand lockup and a ten digit phone button could not share
