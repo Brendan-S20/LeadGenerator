@@ -11,6 +11,8 @@ import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 export const PORTAL_NAV_LABEL = "Your account";
 export const SIGNED_IN_AS = (email: string) => `Signed in as ${email}`;
 export const SIGN_OUT = "Sign out";
+/** The keyboard skip link, the same words the marketing pages and sample sites use (issue #428). */
+export const SKIP_TO_CONTENT = "Skip to content";
 
 // Overview
 export const OVERVIEW_HEADING = "Overview";
