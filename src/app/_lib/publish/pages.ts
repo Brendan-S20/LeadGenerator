@@ -7,6 +7,7 @@ import { factsDigest, ownerMapOf, type StoredSiteInputs } from "@/app/_lib/sites
 import { renderFromInputs } from "@/app/_lib/sites/render";
 import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import type { ProspectRecord } from "@/app/_lib/sites/store";
+import { fixtureCopyCheck } from "./fixture-copy";
 
 /**
  * The pages that publish (ADR-0034 decision 2). One function makes them, and
@@ -28,6 +29,9 @@ import type { ProspectRecord } from "@/app/_lib/sites/store";
  * the served-gate audit runs it), on the publish surface, so every publish
  * rule applies: no invented composite review (16 CFR Part 465), no sample
  * (SG1), and the INV-11 state rules. Any blocker stops the publish.
+ * Beside it, issue #439's fixture-copy check (`./fixture-copy.ts`): a page
+ * carrying a fixture's sentences that are not the tenant's own facts blocks
+ * with rule `fixture_copy`.
  */
 
 export type PublishableRead =
@@ -110,8 +114,14 @@ export async function gatePublishable(slug: string, site: PublishableSite, sourc
     findings = gated.qa.findings;
     passed = gated.passed;
   }
-  const rules = [...new Set(findings.filter((f) => f.severity === "blocker").map((f) => ruleLabel(f.rule)))].slice(0, 50);
-  return { passed, rules };
+  const rules = [...new Set(findings.filter((f) => f.severity === "blocker").map((f) => ruleLabel(f.rule)))];
+  // Issue #439: no fixture's copy goes public under another tenant's name.
+  const fixture = fixtureCopyCheck(slug, pages, record.facts);
+  if (!fixture.ok) {
+    passed = false;
+    if (!rules.includes(fixture.rule)) rules.unshift(fixture.rule);
+  }
+  return { passed, rules: rules.slice(0, 50) };
 }
 
 const ROBOTS_NOINDEX = '<meta name="robots" content="noindex, nofollow">';
