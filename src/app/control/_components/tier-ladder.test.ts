@@ -165,3 +165,13 @@ describe("issue #72: no plan reads Coming soon", () => {
     for (const tier of TIERS) expect(html).toContain(`data-tier="${tier.id}"`);
   });
 });
+
+/** Issue #447: on a 768px tablet the one-word plan name and the no-wrap pill overflowed the card; the heading row wraps instead. */
+describe("issue #447: the plan heading row wraps", () => {
+  it("lets the status pill drop under the plan name when they don't fit", () => {
+    const html = renderToStaticMarkup(createElement(TierLadder, { anchorTo: "/start", compact: true }));
+    const rule = html.match(/\.tier-heading\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("flex-wrap:wrap");
+    expect(html).toMatch(/\.status-pill\{[^}]*white-space:nowrap/);
+  });
+});

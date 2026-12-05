@@ -258,7 +258,7 @@ const CSS = `
 .tier-highlight{border-color:var(--np-accent)}
 .tier .badge{align-self:flex-start}
 .tier .badge-spacer{visibility:hidden}
-.tier-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.tier-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;min-width:0}
 .tier-heading .np-h3{margin:0;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:0}
 .status-pill{flex:0 0 auto;display:inline-flex;align-items:center;min-height:24px;padding:0 10px;border-radius:var(--np-radius-pill);font-size:12px;font-weight:700;line-height:1;white-space:nowrap}
 .status-open{background:var(--np-accent);color:#fff}
