@@ -34,6 +34,7 @@ import {
   PRIVACY_LINK,
   REQUESTS_QUESTION,
   SIGN_OUT,
+  SKIP_TO_CONTENT,
   SIGNED_IN_AS,
   SITE_QUESTION,
   TERMS_LINK,
@@ -51,6 +52,9 @@ type FormAction = (formData: FormData) => void | Promise<void>;
  * markup only: each tab is a plain link, so there is no client script.
  */
 export const LOGO_SRC = "/brand/customerready-lockup.webp";
+
+/** Where the skip link lands: the open tab's body, past the header and the tab list (issue #428). */
+export const PORTAL_CONTENT_ID = "portal-content";
 
 export function PortalShell({
   businessName,
@@ -71,6 +75,9 @@ export function PortalShell({
     <main className="account portal np-container-narrow">
       <style>{PORTAL_CSS}</style>
       <header className="portal-top">
+        <a href={`#${PORTAL_CONTENT_ID}`} className="portal-skip">
+          {SKIP_TO_CONTENT}
+        </a>
         <div className="portal-top-row">
           <a href="/" className="portal-brand" aria-label="CustomerReady, home">
             <img src={logoSrc} alt="CustomerReady" width={640} height={74} />
@@ -95,7 +102,9 @@ export function PortalShell({
           </ul>
         </nav>
       </header>
-      <div className="portal-page">{children}</div>
+      <div className="portal-page" id={PORTAL_CONTENT_ID}>
+        {children}
+      </div>
     </main>
   );
 }
@@ -367,6 +376,10 @@ export function HelpSection({
 export const PORTAL_CSS = `
 .portal{padding:20px 20px 96px}
 .portal-top{border-bottom:1px solid var(--np-line);padding:0 0 12px;margin:0 0 20px}
+/* Off screen until a keyboard user tabs to it (issue #428), like the marketing header's (#422). */
+.portal-top .portal-skip{position:absolute;left:-9999px;top:8px;z-index:6;padding:12px 16px;border-radius:var(--np-radius-s);
+  background:var(--np-ink);color:var(--np-surface);font-weight:700;text-decoration:none}
+.portal-top .portal-skip:focus{left:12px}
 .portal-top-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px}
 .portal-brand{display:inline-flex;align-items:center;text-decoration:none;color:inherit}
 .portal-brand img{height:24px;width:auto;display:block}
