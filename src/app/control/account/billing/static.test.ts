@@ -89,4 +89,22 @@ describe("billing page, server render", () => {
     const html = renderToStaticMarkup((await BillingPage({ actions: actions(no("signed_out")) })) as never);
     expect(html).toContain(PAY.signedOut);
   });
+
+  // Issue #430: every message page has one h1, the panel's own "Billing", before the message.
+  it("every message page has one h1 before the message", async () => {
+    const pages = [
+      await BillingPage({ actions: actions(no("signed_out")) }),
+      await BillingPage({ actions: actions(no("not_enabled")) }),
+      await PayPage({ actions: actions(no("not_enabled")), tier: "growth" }),
+      await PayPage({ actions: actions(ok(view({ state: "none", tier: null }))), tier: "nope" }),
+      await PayPage({ actions: actions(ok(view())), tier: "growth" }),
+    ];
+    for (const page of pages) {
+      const html = renderToStaticMarkup(page as never);
+      expect(html.match(/<h1[ >]/g)).toHaveLength(1);
+      expect(html).toContain(`<h1 class="np-h1">${BILLING.heading}</h1>`);
+      expect(html.indexOf("<h1")).toBeLessThan(html.indexOf('role="status"'));
+    }
+    expect(BILLING.heading).toBe("Billing");
+  });
 });

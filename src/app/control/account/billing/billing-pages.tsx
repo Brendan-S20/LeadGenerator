@@ -6,7 +6,7 @@ import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
 import type { EmbeddedBillingActions } from "@/app/_lib/billing/embedded/contract";
 import { BillingPanel } from "./billing-panel";
 import { BILLING_CSS } from "./billing-css";
-import { PAY, refusalLine } from "./copy";
+import { BILLING, PAY, refusalLine } from "./copy";
 import { PayFlow } from "./pay-flow";
 import type { StripeFactory } from "./stripe-js";
 
@@ -25,6 +25,8 @@ function Message({ children, href, label }: { children: ReactNode; href: string;
     <main className="bill np-container-narrow">
       <style>{BILLING_CSS}</style>
       <p className="np-eyebrow">CustomerReady</p>
+      {/* The page's one heading, the same word the signed-in billing panel shows (issue #430). */}
+      <h1 className="np-h1">{BILLING.heading}</h1>
       <section className="np-card bill-msg" role="status">
         <p className="np-body">{children}</p>
         <a className="np-btn np-btn-ghost" href={href}>
