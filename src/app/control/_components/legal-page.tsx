@@ -17,13 +17,15 @@ export function LegalPage({ name, approved }: { name: LegalName; approved: boole
   if (legalProblems(md, inbox).length > 0) notFound();
   return (
     <>
+      {/* Issue #441: styles first, before the header, as on the home page; after the
+          footer, a slow streamed load painted the header unstyled and then shifted <main>. */}
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{LEGAL_CSS}</style>
       <SiteHeader skipTo={MAIN_ID} />
       <main id={MAIN_ID}>
         <LegalDocument md={resolveLegal(md, inbox)} />
       </main>
       <SiteFooter />
-      <style>{SITE_CHROME_CSS}</style>
-      <style>{LEGAL_CSS}</style>
     </>
   );
 }

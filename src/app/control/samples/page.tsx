@@ -54,6 +54,10 @@ export default function SamplesPage() {
   const samples = readySamples();
   return (
     <>
+      {/* Issue #441: styles first, before the header, as on the home page; after the
+          footer, a slow streamed load painted the header unstyled and then shifted <main>. */}
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{SAMPLES_CSS}</style>
       <SiteHeader skipTo={MAIN_ID} />
       <main id={MAIN_ID}>
         <section className="np-section">
@@ -88,8 +92,6 @@ export default function SamplesPage() {
         </section>
       </main>
       <SiteFooter />
-      <style>{SITE_CHROME_CSS}</style>
-      <style>{SAMPLES_CSS}</style>
     </>
   );
 }
