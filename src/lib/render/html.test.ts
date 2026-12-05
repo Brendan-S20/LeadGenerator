@@ -1023,6 +1023,18 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(css).toContain("overflow-x:auto;padding-bottom:2px");
   });
 
+  it("issue #437: on a short screen the header scrolls away and jumps stop reserving room for it", () => {
+    const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+    const rule = "@media (max-height:360px){header{position:static}:root{scroll-padding-top:0}}";
+    expect(css).toContain(rule);
+    /* After the sticky header rule it overrides, and :root outranks the later html jump clearance. */
+    expect(css.indexOf(rule)).toBeGreaterThan(css.indexOf("position:sticky;top:0;z-index:10}"));
+    expect(css).toContain("html{scroll-padding-top:128px}");
+    /* Above 360px tall the header stays sticky and the call bar is untouched. */
+    expect(css).toContain(".callbar{position:sticky;bottom:0;z-index:12;");
+  });
+
   it("item 12: prints hours the way a US reader says them, and leaves every other shape as stored", () => {
     const cases: Array<[string, string]> = [
       ["7:00-17:00", "7 am to 5 pm"],
