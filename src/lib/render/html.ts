@@ -2072,6 +2072,14 @@ nav{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--nav-fade)
   nav{--nav-fade:32px}
   nav::after{content:"";flex:0 0 14px}
 }
+/* Keyboard focus in the nav (issue #433). Chrome scrolls a fully hidden link
+   into view when it takes focus but leaves one that is already partly visible
+   where it is, so a link cut at the edge stayed cut, under the fade, with half
+   its focus ring. While a key has put focus inside the nav it wraps the way it
+   does on a wide screen, so every link is whole. Touch, mouse and the page at
+   rest keep the scroller and the two row header. No JavaScript. */
+nav:has(:focus-visible){overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}
+nav:has(:focus-visible)::after{display:none}
 nav a{white-space:nowrap;text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 /* The brand is a mark, not a text node: a monogram plate, the name, and the

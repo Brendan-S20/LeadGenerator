@@ -1010,6 +1010,19 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toMatch(/<nav aria-label="Main"><a href="\/" aria-current="page">Home<\/a><\/nav>/);
   });
 
+  it("issue #433: a phone nav with keyboard focus inside wraps, so a focused link is never cut under the fade", () => {
+    const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+    const rule = "nav:has(:focus-visible){overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}";
+    expect(css).toContain(rule);
+    expect(css).toContain("nav:has(:focus-visible)::after{display:none}");
+    /* A phone rule, not tied to the wide screen query, and after the scroller and fade rules it overrides. */
+    expect(css.indexOf(rule)).toBeLessThan(css.indexOf("@media (min-width:760px)"));
+    expect(css.indexOf(rule)).toBeGreaterThan(css.indexOf("@supports not (animation-timeline:scroll())"));
+    /* Keyboard only: nothing about the resting scroller changes. */
+    expect(css).toContain("overflow-x:auto;padding-bottom:2px");
+  });
+
   it("item 12: prints hours the way a US reader says them, and leaves every other shape as stored", () => {
     const cases: Array<[string, string]> = [
       ["7:00-17:00", "7 am to 5 pm"],
