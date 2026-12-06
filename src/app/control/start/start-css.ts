@@ -22,6 +22,14 @@ export const START_CSS = minifyCss(`
 .st-field{min-width:0}
 .st-help{margin:-2px 0 8px}
 .st-area{min-height:120px;resize:vertical;line-height:1.5}
+/* Issue #452: WebKit's native menu list ignores .np-input's padding and
+   min-height, so Safari drew both dropdowns 23px tall beside 48px fields.
+   appearance:none lets the box take the system size, with a drawn chevron
+   in --np-ink. Forced colours keep the native control and its arrow. */
+select.np-input.st-select{-webkit-appearance:none;appearance:none;padding-right:44px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23122019' stroke-width='2'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 16px center;background-size:12px 8px}
+@media (forced-colors:active){select.np-input.st-select{-webkit-appearance:auto;appearance:auto;background-image:none;padding-right:14px}}
 .st-error{margin:6px 0 0}
 .st-has-error .np-input{border-color:var(--np-danger);border-width:2px}
 
