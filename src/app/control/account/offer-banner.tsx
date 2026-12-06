@@ -158,44 +158,61 @@ export function OfferBannerSection({
         </div>
       ) : null}
 
-      <form action={saveAction} className="offer-form">
-        <label className="offer-wide">
-          <span>{offer ? "New offer (replaces the one above)" : "Your offer"}</span>
-          <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="Fall furnace tune-up" defaultValue={draft?.offerText} />
-        </label>
-        <label className="offer-wide">
-          <span>Amount (optional)</span>
-          <input name="price" maxLength={SITE_OFFER_PRICE_MAX} placeholder="from $189" defaultValue={draft?.price} />
-        </label>
-        <label className="offer-wide">
-          <span>Terms (optional)</span>
-          <input name="terms" maxLength={SITE_OFFER_TERMS_MAX} placeholder="One per household. Not with other discounts." defaultValue={draft?.terms} />
-        </label>
-        <label>
-          <span>First day</span>
-          <input name="startsOn" type="date" required defaultValue={draft?.startsOn || view.today} min={view.today} />
-        </label>
-        <label>
-          <span>Last day</span>
-          <input name="endsOn" type="date" required min={view.today} defaultValue={draft?.endsOn || undefined} />
-        </label>
-        <p className="np-small">
-          State the amount. Leave out &quot;up to&quot;, &quot;was&quot; or &quot;regular&quot; prices, &quot;today only&quot;, asterisks and
-          financing. Write any condition out in the terms line.
-        </p>
-        <label className="offer-attest">
-          <input type="checkbox" name="attest" value="yes" required />
-          <span>{OFFER_ATTEST_LABEL}</span>
-        </label>
-        <p className="np-small">Needed only when the amount or the offer takes an amount off, like &quot;$50 off&quot;:</p>
-        <label className="offer-attest">
-          <input type="checkbox" name="attestOff" value="yes" required={draft ? offerTakesAmountOff(draft) : false} />
-          <span>{OFFER_ATTEST_OFF_LABEL}</span>
-        </label>
-        <button type="submit" className="np-btn np-btn-primary">
-          Save offer
-        </button>
-      </form>
+      <OfferForm saveAction={saveAction} today={view.today} replacing={offer !== null} draft={draft} />
     </section>
+  );
+}
+
+/** The offer form, shared by the offer section and the takedown note (issue #211). Every rule is checked again on the server. */
+export function OfferForm({
+  saveAction,
+  today,
+  replacing,
+  draft,
+}: {
+  saveAction: Action;
+  today: string;
+  replacing: boolean;
+  draft?: OfferDraft;
+}): ReactElement {
+  return (
+    <form action={saveAction} className="offer-form">
+      <label className="offer-wide">
+        <span>{replacing ? "New offer (replaces the one above)" : "Your offer"}</span>
+        <input name="offerText" required maxLength={SITE_OFFER_TEXT_MAX} placeholder="Fall furnace tune-up" defaultValue={draft?.offerText} />
+      </label>
+      <label className="offer-wide">
+        <span>Amount (optional)</span>
+        <input name="price" maxLength={SITE_OFFER_PRICE_MAX} placeholder="from $189" defaultValue={draft?.price} />
+      </label>
+      <label className="offer-wide">
+        <span>Terms (optional)</span>
+        <input name="terms" maxLength={SITE_OFFER_TERMS_MAX} placeholder="One per household. Not with other discounts." defaultValue={draft?.terms} />
+      </label>
+      <label>
+        <span>First day</span>
+        <input name="startsOn" type="date" required defaultValue={draft?.startsOn || today} min={today} />
+      </label>
+      <label>
+        <span>Last day</span>
+        <input name="endsOn" type="date" required min={today} defaultValue={draft?.endsOn || undefined} />
+      </label>
+      <p className="np-small">
+        State the amount. Leave out &quot;up to&quot;, &quot;was&quot; or &quot;regular&quot; prices, &quot;today only&quot;, asterisks and
+        financing. Write any condition out in the terms line.
+      </p>
+      <label className="offer-attest">
+        <input type="checkbox" name="attest" value="yes" required />
+        <span>{OFFER_ATTEST_LABEL}</span>
+      </label>
+      <p className="np-small">Needed only when the amount or the offer takes an amount off, like &quot;$50 off&quot;:</p>
+      <label className="offer-attest">
+        <input type="checkbox" name="attestOff" value="yes" required={draft ? offerTakesAmountOff(draft) : false} />
+        <span>{OFFER_ATTEST_OFF_LABEL}</span>
+      </label>
+      <button type="submit" className="np-btn np-btn-primary">
+        Save offer
+      </button>
+    </form>
   );
 }

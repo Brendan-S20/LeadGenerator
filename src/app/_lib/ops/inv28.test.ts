@@ -138,6 +138,12 @@ const COMMAND_ACT_ROUTE = join(OPS_ROUTES, "command/act/route.ts");
  * review on the PR.
  */
 const SHOP_CATALOG_ACT_ROUTE = join(OPS_ROUTES, "shop/catalog/act/route.ts");
+/**
+ * Issue #211 (Terms §5): an operator takes down one tenant's posted offer, one
+ * route (`offers/act/route.ts`), with a reason, logged in ops_audit. A clause 5
+ * allowlist addition, held for this office's review on the PR.
+ */
+const OFFERS_ACT_ROUTE = join(OPS_ROUTES, "offers/act/route.ts");
 const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   STOCK_ACT_ROUTE,
   UPLOADS_ACT_ROUTE,
@@ -151,6 +157,7 @@ const NAMED_WRITE_ROUTES: ReadonlySet<string> = new Set([
   FACTS_ACT_ROUTE,
   COMMAND_ACT_ROUTE,
   SHOP_CATALOG_ACT_ROUTE,
+  OFFERS_ACT_ROUTE,
 ]);
 const GATE = join(OPS_LIB, "gate.ts");
 const REQUIRE_OPERATOR = join(OPS_LIB, "require-operator.ts");
@@ -193,6 +200,7 @@ const FORM_TARGETS: ReadonlySet<string> = new Set([
   "/ops/facts/act",
   "/ops/command/act",
   "/ops/shop/catalog/act",
+  "/ops/offers/act",
 ]);
 const URL_IDENTIFIERS: ReadonlySet<string> = new Set(["searchParams", "nextUrl", "useSearchParams"]);
 const URL_PROPERTIES: ReadonlySet<string> = new Set(["search", "hash"]);

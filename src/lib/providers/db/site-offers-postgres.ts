@@ -88,12 +88,15 @@ export function postgresSiteOffers(h: PgHelpers): SiteOffersTable {
         return toRow(row);
       }),
 
-    remove: (slug) =>
+    remove: (slug, onlyIfUpdatedAt) =>
       run("siteOffers.remove", async () => {
         const op = "siteOffers.remove";
         const tenantId = await tenantIdOrNull(op, slug);
         if (tenantId === null) return false;
-        const gone = await rows(op, TenantIdRow, client.from(SITE_OFFERS_TABLE).delete().eq("tenant_id", tenantId).select("tenant_id"));
+        let del = client.from(SITE_OFFERS_TABLE).delete().eq("tenant_id", tenantId);
+        // updated_at is written from a millisecond ISO string (put), so the exact save compares equal.
+        if (onlyIfUpdatedAt !== undefined) del = del.eq("updated_at", onlyIfUpdatedAt);
+        const gone = await rows(op, TenantIdRow, del.select("tenant_id"));
         return gone.length === 1;
       }),
 
