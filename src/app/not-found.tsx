@@ -11,10 +11,21 @@ import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./control/_com
  * on every 404 response, so setting it again shipped a second, different robots
  * tag on the same page.
  */
+const NOT_FOUND_TITLE = "Page not found | CustomerReady";
+/**
+ * Issue #464: without its own description the 404 kept the home page's
+ * "Foundation is $149 a month" pitch in its description and og/X text, under
+ * the title "Page not found". It uses the page's own first sentence instead,
+ * so no new words. `twitter` is replaced rather than merged, so the large
+ * card type is set again here; the share image still comes from the root.
+ */
+const NOT_FOUND_DESCRIPTION = "There is nothing at this address.";
+
 export const metadata: Metadata = {
-  title: "Page not found | CustomerReady",
-  openGraph: { title: "Page not found | CustomerReady" },
-  twitter: { title: "Page not found | CustomerReady" },
+  title: NOT_FOUND_TITLE,
+  description: NOT_FOUND_DESCRIPTION,
+  openGraph: { title: NOT_FOUND_TITLE, description: NOT_FOUND_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: NOT_FOUND_TITLE, description: NOT_FOUND_DESCRIPTION },
 };
 
 /**
