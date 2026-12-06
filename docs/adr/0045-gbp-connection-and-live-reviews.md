@@ -20,6 +20,12 @@
   (`src/app/_lib/gbp/cancel.ts`, best effort, never thrown; INV-5). The nightly purge is
   `/api/cron/gbp-purge` in `vercel.json` (0046's `purge_gbp_content` at 29 days), answering `disabled`
   while the flag is off; the pg_cron line in 0046 stays a comment. `GBP_ENABLED` is unchanged.
+- Follow-up note 2026-12-06 (issue #468): **API access was applied for and approved; the approving case
+  is 2-7449000041654, not 5-3458000042388.** Applied Oct 24, 2026 (case 5-3458000042388, issue #64).
+  Google rejected that case on Oct 28, 2026 (the website URL on the application did not exactly match
+  the one on the Business Profile), then approved project 4023184502 on Oct 29, 2026 at the default 300
+  QPM under case 2-7449000041654. Source: Google Business Profile support's two emails to the owner.
+  Not checked here: the consent screen verification, and that the APIs are switched on in the Console.
 - Date: 2026-11-09
 - Related: issues #64, #65, #71, ADR-0005, ADR-0011, ADR-0042, INV-1, INV-2, INV-3, INV-4, INV-5, INV-6,
   INV-8, INV-21, INV-22.
