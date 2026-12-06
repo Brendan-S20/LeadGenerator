@@ -109,7 +109,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     label: "Trades, emergency and breakdown",
     coreFear: "Nobody will actually come out, and I am standing in water right now.",
     examples: ["Plumbing", "Drain cleaning", "Emergency HVAC", "Water damage", "Locksmith"],
-    home: ["hero", "trust_bar", "availability", "services", "reviews", "service_area", "process", "faq", "cta"],
+    home: ["hero", "trust_bar", "availability", "services", "gallery", "reviews", "service_area", "process", "faq", "cta"],
     cta: {
       primary: "Call Now",
       secondary: [],
@@ -255,6 +255,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "services",
       "diagnostic_policy",
       "team",
+      "gallery",
       "reviews",
       "warranty",
       "pricing",
@@ -298,7 +299,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     coreFear:
       "I hire someone out of their depth for a high-stakes problem I cannot undo, and I do not know if I can afford them.",
     examples: ["Law", "Accounting", "Insurance", "Consulting", "Financial advice"],
-    home: ["hero", "trust_bar", "services", "bios", "results", "reviews", "process", "fees", "faq", "cta"],
+    home: ["hero", "trust_bar", "services", "bios", "results", "gallery", "reviews", "process", "fees", "faq", "cta"],
     cta: {
       primary: "Book a Consultation",
       offer: { label: "Get a Free Consultation", kind: "consultation" },
@@ -351,6 +352,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
       "services",
       "team",
       "office",
+      "gallery",
       "reviews",
       "new_patient",
       "financing",
@@ -404,7 +406,7 @@ export const PACKS: Record<PackId, IndustryPack> = {
     label: "Apparel and custom print shops",
     coreFear: "I pay for shirts that show up late, in the wrong size, or with my logo printed badly.",
     examples: ["Screen printing", "Embroidery", "Custom apparel", "Team and club wear", "Sign and vinyl shops"],
-    home: ["hero", "catalog", "services", "about", "reviews", "faq", "cta"],
+    home: ["hero", "catalog", "services", "about", "gallery", "reviews", "faq", "cta"],
     cta: {
       // A link to the shop is true of every business in the pack, and states no offer.
       primary: "Shop Now",
@@ -522,6 +524,28 @@ export const SECTION_FACTS: Partial<Record<SectionKind, readonly (keyof Business
   insurance: ["insuranceAccepted"],
   results: [],
 };
+
+/**
+ * Issue #307 follow-up: the packs whose home page has a place for the one
+ * owner before and after pair (Foundation's pair, placed by the operator
+ * promote) without a confirmed gallery job behind it. Each lists "gallery" in
+ * its home order, just before reviews. The renderer adds that band to "/" only
+ * when the pair is drawable (`pairPlaceFor`, `src/lib/render/html.ts`), so an
+ * absent pair leaves no empty band. "gallery" stays out of each `required`
+ * list: an optional pair never blocks photo readiness or publish.
+ * trades_replacement is not here: its gallery band is planned from confirmed
+ * jobs, as before. showroom_retail is (Sentry on #308): without a confirmed
+ * job its plan has no gallery band, so an owner pair would otherwise have
+ * nowhere to show.
+ */
+export const HOME_PAIR_PLACE_PACKS: ReadonlySet<PackId> = new Set<PackId>([
+  "trades_emergency",
+  "auto_marine",
+  "professional_b2b",
+  "medical_dental",
+  "apparel_print",
+  "showroom_retail",
+]);
 
 /**
  * Universal banned copy.

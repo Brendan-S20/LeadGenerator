@@ -1,3 +1,4 @@
+import { PACK_IDS } from "@/lib/industry/packs";
 import { describe, expect, it } from "vitest";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { OWNER_GALLERY_MAX_PAIRS } from "@/lib/providers/db/owner-gallery";
@@ -42,9 +43,9 @@ describe("owner gallery: who has it (issue #66)", () => {
     expect(await world.store.list(SLUG)).toEqual([]);
   });
 
-  it("a pack that asks for no before and after photos has no gallery section in /account", async () => {
+  it("every pack asks for a before and after (issue #307), so every pack on Growth has the gallery; no pack or Foundation has none", async () => {
     const { world } = setup();
-    expect(await ownerGalleryView(SLUG, GROWTH, "trades_emergency", world.tables, world.store)).toBeNull();
+    for (const pack of PACK_IDS) expect(await ownerGalleryView(SLUG, GROWTH, pack, world.tables, world.store), pack).not.toBeNull();
     expect(await ownerGalleryView(SLUG, GROWTH, null, world.tables, world.store)).toBeNull();
     expect(await ownerGalleryView(SLUG, { state: "active", tier: "foundation" }, "trades_replacement", world.tables, world.store)).toBeNull();
   });

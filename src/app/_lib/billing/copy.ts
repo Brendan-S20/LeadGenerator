@@ -76,13 +76,14 @@ export const FOUNDATION_PHOTO_SENTENCE = "We send you a link so you can add phot
  * plan. The pricing FAQ must never list it as unbuilt or left out.
  *
  * Product GATE on PR #234 and the compliance check (PS1): only packs whose
- * photo slots ask for a before and after can fill a pair, which today is
- * trades_replacement alone (`src/lib/photos/slots.ts`). So the public line
- * names those trades, and a buyer whose pack is known and takes no pairs does
- * not see the line at all (`packTakesPairs`, read by `tierLineup` and
- * `compareGroups`).
+ * photo slots ask for a before and after can fill a pair. Issue #307 (option 1,
+ * Brendan, 2026-11-28): every pack now asks for one pair
+ * (`src/lib/photos/slots.ts`), so the line names no trades. A buyer whose pack
+ * is known and takes no pairs still does not see it (`packTakesPairs`, read by
+ * `tierLineup` and `compareGroups`), which keeps the line honest if a pack is
+ * ever added without a pair.
  */
-export const FOUNDATION_PAIR_ITEM = "One before and after pair from your own job photos (roofing, siding, windows and remodeling)";
+export const FOUNDATION_PAIR_ITEM = "One before and after pair from your own job photos";
 
 /** The comparison cell for Growth and Command: they get the owner gallery, not one pair (issue #66). */
 export const GALLERY_PAIR_CELL = "Full before and after gallery";
@@ -99,7 +100,7 @@ export function packTakesPairs(pack: PackId): boolean {
 /**
  * Whether an item that needs pairs shows for this buyer. `pack` is undefined
  * or null on the public page and for a buyer whose pack is not known: the line
- * shows, and names the trades it covers. A known pack shows it only when it
+ * shows, since every pack takes a pair (issue #307). A known pack shows it only when it
  * takes pairs.
  */
 function pairsShownFor(pack: PackId | null | undefined): boolean {
@@ -241,8 +242,8 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       { text: "Reviews, license, insurance, warranty and financing shown from your facts" },
       { text: "Pricing ranges and FAQ sections" },
       // Issue #66 (Brendan, 2026-11-16): back on the card. The operator's promote places one owner pair, but
-      // only packs whose photo slots ask for a before and after (trades_replacement today, slots.ts) can fill it,
-      // so the line names those trades and a known pack without pairs drops it (Product GATE on PR #234, PS1).
+      // only packs whose photo slots ask for a before and after can fill it. Issue #307: every pack asks for one
+      // (slots.ts), so the line names no trades; a known pack without pairs would still drop it (Product GATE on PR #234, PS1).
       // It rides `photo_links`, since a real owner's photos arrive only through the photo link.
       { text: FOUNDATION_PAIR_ITEM, key: true, liveWhen: "photo_links", needsPairs: true },
       { text: "One change a quarter, done by us within 5 business days", key: true },

@@ -19,14 +19,14 @@ import {
   type Presentation,
   type PresentationRecord,
 } from "@/lib/design/variation";
-import { ctaFor, leadFormFor, pack } from "@/lib/industry/packs";
+import { ctaFor, HOME_PAIR_PLACE_PACKS, leadFormFor, pack } from "@/lib/industry/packs";
 import { leadFormGoesHere, type LeadForm } from "@/lib/schemas/lead";
 import { leadFormCss, leadFormHtml } from "./lead-form";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import { slotsFor } from "@/lib/photos/slots";
 import type { StockImage } from "@/lib/photos/stock";
 import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-positions";
-import { OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
+import { drawableOwnerPair, OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
 import { fallbackFaceCss, fontFaceCss, fontPreload, priceWeight } from "@/lib/design/fonts/faces";
 import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
 import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
@@ -642,6 +642,8 @@ interface Ctx {
   templateCells: ReadonlySet<TrustSignal>;
   /** True when this page carries a pricing band of its own, so the direction's board is not drawn. */
   pageHasPricing: boolean;
+  /** The gallery band `pairPlaceFor` added for the one owner pair, so its block draws the pair with no job list. */
+  pairPlace?: Section;
 }
 
 /**
@@ -1119,7 +1121,7 @@ function galleryBlock(ctx: Ctx, section: Section): string {
      and that job's card does not render: its caption, town and date describe
      a confirmed job the photographs may not show, and a card beside the pair
      would read as its caption. Half a pair never renders. */
-  const pair = section.gallery.length > 0 ? ctx.photos?.pair() : undefined;
+  const pair = section.gallery.length > 0 || section === ctx.pairPlace ? ctx.photos?.pair() : undefined;
   /* The owner's approved pair draws whether or not a confirmed job matched:
      it was asked for as a before and an after, not as any job. */
   if (jobs.length === 0 && !pair) return "";
@@ -2935,13 +2937,49 @@ export const LEGAL_LINKS_WITH_TERMS_HTML = '<p class="legal-links"><a href="/pri
  */
 export const JUMP_CLEARANCE_CSS = "\nhtml{scroll-padding-top:128px}\n";
 
+/**
+ * Issue #307 follow-up: the home page with a gallery band for the one owner
+ * pair, for a pack in `HOME_PAIR_PLACE_PACKS` whose plan has no gallery band
+ * (the record has no confirmed gallery job, so the plan cannot carry one,
+ * INV-9). The band goes where the pack's home order puts "gallery", in front of
+ * the first band the order puts after it. It is added only when both halves are
+ * drawable and clear the pair floor, so an absent or refused pair leaves no
+ * empty band. The heading names what the pair is and nothing else: no lead, no
+ * claim, no job list. The page as it came, otherwise.
+ */
+export function pairPlaceFor(page: SitePage, packId: SitePlan["pack"], photos: RenderInput["ownerPhotos"]): { page: SitePage; place?: Section } {
+  if (page.path !== "/" || !HOME_PAIR_PLACE_PACKS.has(packId)) return { page };
+  if (page.sections.some((s) => s.kind === "gallery") || !drawableOwnerPair(photos)) return { page };
+  const order = pack(packId).home;
+  const at = order.indexOf("gallery");
+  if (at < 0) return { page };
+  const next = page.sections.findIndex((s) => order.indexOf(s.kind) > at);
+  const place: Section = {
+    kind: "gallery",
+    heading: "Before and after",
+    takeaways: [],
+    claims: [],
+    items: [],
+    bullets: [],
+    prices: [],
+    gallery: [],
+    people: [],
+    signals: [],
+    priceDrivers: [],
+    actions: [],
+  };
+  const sections = next < 0 ? [...page.sections, place] : [...page.sections.slice(0, next), place, ...page.sections.slice(next)];
+  return { page: { ...page, sections }, place };
+}
+
 export function renderSite(input: RenderInput): string {
   const { facts, plan, pages, activePath, siteUrl, proof } = input;
   const found = pages.find((p) => p.path === activePath) ?? pages[0];
   if (!found) throw new Error("No pages to render");
   /* Absent or 1 is the page exactly as stored. ADR-0026 migration. */
   const drawn = input.claimsContract === 2 ? drawTemplates(found, facts) : null;
-  const page = drawn ? drawn.page : found;
+  const placed = pairPlaceFor(drawn ? drawn.page : found, input.plan.pack, input.ownerPhotos);
+  const page = placed.page;
   const templateCells: ReadonlySet<TrustSignal> = drawn ? drawn.cells : new Set();
   const templateRow = page.sections.some(
     (s) => s.kind === "trust_bar" && s.signals.some((c) => templateCells.has(c) && wrappedLines(c.label, TB_LABEL_CHARS) > 2),
@@ -2988,6 +3026,7 @@ export function renderSite(input: RenderInput): string {
     sitePaths: pages.map((p) => p.path),
     templateCells,
     pageHasPricing: page.sections.some((s) => s.kind === "pricing"),
+    ...(placed.place ? { pairPlace: placed.place } : {}),
     ...(direction ? { direction } : {}),
     ...(foldedTrust ? { heroTrust: foldedTrust } : {}),
     ...offerFor(industry.id, facts),

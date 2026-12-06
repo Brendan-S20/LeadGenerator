@@ -60,6 +60,8 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "truck", kind: "hero", ask: "Your truck, with the name on it", coach: "Parked in a driveway beats parked in a lot.", required: true },
     { id: "crew", kind: "crew", ask: "Someone working", coach: "Mid-job, real clothes, real mess. This is the photo that says you turn up.", required: true },
     OWNER,
+    { id: "job1_before", kind: "job_before", ask: "A repair before you fixed it", coach: "The leak, the dead unit, the water on the floor. Get the problem itself in frame, with light on it.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same repair, done", coach: "Same spot, same angle as the before. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 
   auto_marine: [
@@ -69,6 +71,8 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "exterior", kind: "exterior", ask: "The front of the shop with your sign", coach: "This is how people know they found the right place.", required: true },
     { id: "inspection", kind: "product", ask: "A photo from a real inspection", coach: "The kind you text a customer. Showing one of these beats describing the process.", required: false },
     OWNER,
+    { id: "job1_before", kind: "job_before", ask: "A vehicle or boat before the work", coach: "The dent, the worn part or the hull, in daylight. Customer's permission first, and no plate or hull number readable.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same vehicle or boat, finished", coach: "Same spot, same angle as the before. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 
   showroom_retail: [
@@ -77,12 +81,16 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "exterior", kind: "exterior", ask: "The outside with your sign and the door", coach: "People use this to find you from the parking lot.", required: true },
     { id: "installed1", kind: "product", ask: "Something you sold, installed in a local home", coach: "Customer's permission first. Say which town it is in.", required: false },
     OWNER,
+    { id: "job1_before", kind: "job_before", ask: "A customer's room before you installed something", coach: "Customer's permission first. Shoot from the doorway so the whole room is in frame.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same room, with it installed", coach: "Same doorway, same angle as the before. Say which town it is in.", required: false, pairsWith: "job1_before" },
   ],
 
   professional_b2b: [
     { id: "person1", kind: "person", ask: "A photo of each person who meets clients", coach: "Plain background, daylight, no stock. The individual is the product here.", required: true },
     { id: "office", kind: "interior", ask: "Where you meet people", coach: "The room a client actually sits in.", required: true },
     { id: "exterior", kind: "exterior", ask: "The building entrance", coach: "Helps somebody nervous find the door.", required: false },
+    { id: "job1_before", kind: "job_before", ask: "Something you worked on, before", coach: "A client's office before a fit-out, a cluttered records room, a page before your edit. Client's written permission first, and no names, numbers or case details readable.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same thing, after your work", coach: "Same spot, same angle as the before. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 
   medical_dental: [
@@ -91,6 +99,8 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "reception", kind: "interior", ask: "The reception area", coach: "Empty, lights on, tidy. No patients in frame.", required: true },
     { id: "room", kind: "interior", ask: "A treatment room", coach: "Clean, nothing personal on the counters, no charts or screens visible.", required: true },
     { id: "exterior", kind: "exterior", ask: "The outside with your sign", coach: "Parking and the door, if you can get both.", required: false },
+    { id: "job1_before", kind: "job_before", ask: "A room in your office before an update", coach: "A treatment room or the reception area before a remodel or new equipment. Empty, lights on. No patients, charts or screens in frame.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same room, after the update", coach: "Same angle and light as the before. No patients, charts or screens in frame. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 
   apparel_print: [
@@ -99,6 +109,8 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "press", kind: "interior", ask: "The press or the machine running", coach: "Mid-job, lights on. This is the proof the work happens here.", required: false },
     { id: "exterior", kind: "exterior", ask: "The outside with your sign and the door", coach: "For people picking up an order.", required: false },
     OWNER,
+    { id: "job1_before", kind: "job_before", ask: "A blank garment before you printed or stitched it", coach: "Laid flat on a plain table in daylight, the whole garment in frame.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same garment, finished", coach: "Same table, same angle as the before. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 };
 
