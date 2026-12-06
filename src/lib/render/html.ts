@@ -2043,6 +2043,10 @@ header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3p
    for it; the call bar stays as the one docked control. :root outranks the
    html selector of the jump clearance rule that comes later. */
 @media (max-height:360px){header{position:static}:root{scroll-padding-top:0}}
+/* Printed, a sticky header is drawn wherever the page was scrolled to: off
+   page 1 and over a heading partway down the document. Paper has no scroll,
+   so in print the header stays at the top of the page like any other block. */
+@media print{header{position:static}}
 /* The header is a grid, not a wrapping flex row.
    Flex wrap moves an item that does not fit to the next line instead of
    shrinking it, so a brand lockup and a ten digit phone button could not share

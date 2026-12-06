@@ -1035,6 +1035,17 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(css).toContain(".callbar{position:sticky;bottom:0;z-index:12;");
   });
 
+  it("printed after scrolling, the header stays at the top instead of landing over the page's text", () => {
+    const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+    const rule = "@media print{header{position:static}}";
+    expect(css).toContain(rule);
+    /* After the sticky header rule it overrides. */
+    expect(css.indexOf(rule)).toBeGreaterThan(css.indexOf("position:sticky;top:0;z-index:10}"));
+    /* On screen the header is still sticky. */
+    expect(css).toContain("position:sticky;top:0;z-index:10}");
+  });
+
   it("item 12: prints hours the way a US reader says them, and leaves every other shape as stored", () => {
     const cases: Array<[string, string]> = [
       ["7:00-17:00", "7 am to 5 pm"],

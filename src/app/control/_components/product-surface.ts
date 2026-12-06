@@ -202,6 +202,9 @@ body{margin:0}
 
 /* Header / footer, shared by every control page */
 .np-header{position:sticky;top:0;z-index:5;background:var(--np-surface);border-bottom:1px solid var(--np-line)}
+/* Printed, a sticky header lands wherever the page was scrolled to, over the
+   text partway down. In print it stays at the top like any other block. */
+@media print{.np-header{position:static}}
 .np-header-row{max-width:var(--np-wrap);margin:0 auto;padding:10px var(--np-gutter);min-height:64px;display:flex;align-items:center;justify-content:space-between;gap:16px}
 .np-wordmark{font-size:18px;font-weight:800;letter-spacing:-.01em;text-decoration:none;color:var(--np-ink)}
 .np-signin{font-size:15px;font-weight:700;text-decoration:none;color:var(--np-ink);

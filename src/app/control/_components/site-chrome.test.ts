@@ -145,3 +145,14 @@ describe("issue #449: the header logo stays readable under forced colours", () =
     expect(css).toMatch(/\.np-logo\{height:26px;width:auto;max-width:52vw;display:block\}/);
   });
 });
+
+describe("print", () => {
+  it("printed after scrolling, the control header stays at the top instead of landing over the page's text", async () => {
+    const { PRODUCT_SURFACE_CSS } = await import("./product-surface");
+    const sticky = ".np-header{position:sticky;top:0;";
+    const rule = "@media print{.np-header{position:static}}";
+    expect(PRODUCT_SURFACE_CSS).toContain(sticky);
+    expect(PRODUCT_SURFACE_CSS).toContain(rule);
+    expect(PRODUCT_SURFACE_CSS.indexOf(rule)).toBeGreaterThan(PRODUCT_SURFACE_CSS.indexOf(sticky));
+  });
+});
