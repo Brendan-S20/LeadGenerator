@@ -42,10 +42,11 @@ export default async function TakedownPage({ params, searchParams }: { params: P
         <div className="np-container">
           <div className="st-body">
             {sent ? (
-              <header className="st-intro" role="status">
+              // Issue #456: a <div>, not a <header>; ARIA in HTML doesn't allow role="status" on <header>.
+              <div className="st-intro" role="status">
                 <h1 className="st-title">{TAKEDOWN_COPY.sentHeading}</h1>
                 <p className="np-lead st-lead">{sentBody}</p>
-              </header>
+              </div>
             ) : (
               <>
                 <header className="st-intro">
