@@ -226,6 +226,12 @@ export const SITE_CHROME_CSS = minifyCss(`
 #${MAIN_ID}{scroll-margin-top:80px}
 .np-wordmark{display:inline-flex;align-items:center}
 .np-logo{height:26px;width:auto;max-width:52vw;display:block}
+/* Windows high contrast: forced colours repaint the header black but leave
+   images alone, and the lockup is dark ink on transparent, so on a dark
+   contrast theme "CR" and "CUSTOMER" all but vanish (issue #449). A light
+   plate behind the image keeps it readable. The outline widens the plate
+   without padding, so the logo keeps its size. Nothing changes otherwise. */
+@media (forced-colors:active){.np-logo{forced-color-adjust:none;background:#fff;outline:4px solid #fff;border-radius:4px}}
 .np-nav-group{display:flex;align-items:center;gap:4px}
 .np-nav ul,.np-menu ul{list-style:none;margin:0;padding:0}
 .np-nav-wide ul{display:flex;gap:4px}
