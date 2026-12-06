@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, ResolvingMetadata } from "next";
 import { notFound } from "next/navigation";
+import { pageTwitter } from "@/app/_lib/page-meta";
 import { TAKEDOWN_HONEYPOT } from "@/app/_lib/takedown/store";
 import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../../_components/site-chrome";
 import { START_CSS } from "../../start/start-css";
@@ -16,10 +17,24 @@ import { TakedownForm } from "./takedown-form";
  */
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: TAKEDOWN_COPY.title,
-  robots: { index: false, follow: false },
-};
+/*
+ * Issue #462: without its own description and share cards the page inherited
+ * the home page's ("Websites for local businesses... Foundation is $149 a
+ * month"), so the link in an outreach notice, pasted into a text or chat,
+ * previewed as a sales pitch. It now describes itself with its own approved
+ * lead. No og:url and no canonical: the page stays out of the index.
+ */
+export async function generateMetadata(_props: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const title = TAKEDOWN_COPY.title;
+  const description = TAKEDOWN_COPY.lead;
+  return {
+    title,
+    description,
+    robots: { index: false, follow: false },
+    openGraph: { title, description, images: (await parent).openGraph?.images },
+    twitter: await pageTwitter(parent, { title, description }),
+  };
+}
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 
