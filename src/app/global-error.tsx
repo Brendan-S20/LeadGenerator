@@ -21,7 +21,16 @@ export const ERROR_DESCRIPTION = "This page could not load.";
 
 const ERROR_CSS = `.ge-lead{margin-top:16px}.ge-lead a{text-decoration:underline;text-underline-offset:3px;color:var(--np-ink)}.ge-retry{margin-top:24px;font:inherit;padding:12px 20px;border-radius:8px;border:1px solid var(--np-ink);background:transparent;color:var(--np-ink);cursor:pointer}.ge-retry:focus-visible{outline:3px solid var(--np-ink);outline-offset:3px}`;
 
-export default function GlobalError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+/**
+ * "Try again" reloads the page. Next's `reset()` only re-renders the client
+ * tree, so after a server error it sends no request and the error stays
+ * (Sentry, PR #467); a reload asks the server again.
+ */
+export function retry(): void {
+  window.location.reload();
+}
+
+export default function GlobalError(_props: { error: Error & { digest?: string }; reset: () => void }) {
   return (
     <html lang="en">
       <head>
@@ -39,7 +48,7 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
                 <p className="np-lead ge-lead">
                   {ERROR_DESCRIPTION} <a href="/">Back to CustomerReady</a>.
                 </p>
-                <button type="button" className="ge-retry" onClick={() => reset()}>
+                <button type="button" className="ge-retry" onClick={retry}>
                   Try again
                 </button>
               </div>

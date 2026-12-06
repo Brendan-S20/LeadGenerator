@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import GlobalError, { ERROR_DESCRIPTION, ERROR_HEADING, ERROR_TITLE } from "./global-error";
+import GlobalError, { ERROR_DESCRIPTION, ERROR_HEADING, ERROR_TITLE, retry } from "./global-error";
 import { HOME_DESCRIPTION, HOME_TITLE } from "./_lib/page-meta";
 
 /**
@@ -36,5 +36,39 @@ describe("global error page", () => {
     for (const s of [ERROR_TITLE, ERROR_DESCRIPTION, html]) expect(s).not.toContain("$");
     expect(html).not.toContain("Application error");
     expect(html).not.toContain("Digest");
+  });
+});
+
+/** Sentry on PR #467: `reset()` alone sends no request after a server error, so Try again reloads. */
+describe("global error retry", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reloads the page instead of only re-rendering", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
+    retry();
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("is the button's click handler, and reset() is not called", () => {
+    const reset = vi.fn();
+    const reload = vi.fn();
+    vi.stubGlobal("window", { location: { reload } });
+    const find = (n: unknown): { props: { onClick?: () => void } } | undefined => {
+      if (!n || typeof n !== "object") return undefined;
+      const el = n as { type?: unknown; props?: { children?: unknown; onClick?: () => void } };
+      if (el.type === "button") return el as { props: { onClick?: () => void } };
+      const kids = el.props?.children;
+      for (const k of Array.isArray(kids) ? kids : [kids]) {
+        const hit = find(k);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+    const button = find(GlobalError({ error: new Error("x"), reset }));
+    expect(button?.props.onClick).toBe(retry);
+    button?.props.onClick?.();
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reset).not.toHaveBeenCalled();
   });
 });
