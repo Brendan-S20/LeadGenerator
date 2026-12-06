@@ -14,7 +14,7 @@ import {
   OPERATOR_PHONE_HREF,
 } from "./landing-copy";
 import { ASSUMED_NAME_FILING_RECORDED, CONTACT_INBOX, CONTACT_INBOX_LIVE, contactInbox } from "./launch-flags";
-import { footerEntityLines, footerLinks, headerNavItems, MAIN_ID, SiteFooter, SiteHeader } from "./site-chrome";
+import { footerEntityLines, footerLinks, headerNavItems, MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 
 /**
  * The control host's header and footer, `docs/copy-funnel-spec.md` 12.2 and
@@ -128,5 +128,20 @@ describe("footer", () => {
     expect(off.split(CONTACT_INBOX).length - 1).toBe(2);
     expect(off).toContain(`<a href="mailto:${OPERATOR_EMAIL}">${OPERATOR_EMAIL}</a>`);
     expect(off).toContain("np-footer-contact");
+  });
+});
+
+describe("issue #449: the header logo stays readable under forced colours", () => {
+  it("puts a light plate behind .np-logo only when forced colours are active", () => {
+    const css = SITE_CHROME_CSS.replace(/\s+/g, "");
+    const block = css.match(/@media\(forced-colors:active\)\{\.np-logo\{([^}]*)\}\}/);
+    expect(block, "forced-colors rule for .np-logo").not.toBeNull();
+    const rule = block?.[1] ?? "";
+    expect(rule).toContain("forced-color-adjust:none");
+    expect(rule).toContain("background:#fff");
+    // No padding: under border-box it would shrink the 26px logo.
+    expect(rule).not.toContain("padding");
+    // The resting logo rule carries no plate.
+    expect(css).toMatch(/\.np-logo\{height:26px;width:auto;max-width:52vw;display:block\}/);
   });
 });
