@@ -33,6 +33,10 @@ export default async function TakedownPage({ params, searchParams }: { params: P
   const action = submitTakedownAction.bind(null, slug);
   return (
     <>
+      {/* Issue #454: styles first, before the header, as on /start (#441); after the
+          footer, a slow streamed load painted the header unstyled and then shifted <main>. */}
+      <style>{SITE_CHROME_CSS}</style>
+      <style>{START_CSS}</style>
       <SiteHeader />
       <main className="st">
         <div className="np-container">
@@ -55,8 +59,6 @@ export default async function TakedownPage({ params, searchParams }: { params: P
         </div>
       </main>
       <SiteFooter />
-      <style>{SITE_CHROME_CSS}</style>
-      <style>{START_CSS}</style>
     </>
   );
 }
