@@ -10,13 +10,13 @@ import { withOwnerGallery } from "@/app/_lib/owner-gallery/serve";
 import { renderSite } from "./html";
 
 /**
- * Issue #307 follow-up: five packs take one optional owner before and after
+ * Issue #307 follow-up: six packs take one optional owner before and after
  * pair (PR #308) and had no home band to draw it in. Each now has "gallery" in
  * its home order, just before reviews, and the renderer adds that band to "/"
  * only when the pair is drawable. No pair, no band.
  */
 
-const FIVE = ["trades_emergency", "auto_marine", "professional_b2b", "medical_dental", "apparel_print"] as const satisfies readonly PackId[];
+const FIVE = ["trades_emergency", "auto_marine", "professional_b2b", "medical_dental", "apparel_print", "showroom_retail"] as const satisfies readonly PackId[];
 
 const FACTS = BusinessFacts.parse({
   tenantId: "00000000-0000-4000-8000-0000000000ac",
@@ -81,8 +81,8 @@ const render = (pack: PackId, activePath: string, ownerPhotos?: OwnerPhotoMap, p
 const bandIds = (html: string) => [...html.matchAll(/<section id="([a-z_]+)" /g)].map((m) => m[1]);
 const gallery = (html: string) => /<section id="gallery" [\s\S]*?<\/section>/.exec(html)?.[0] ?? "";
 
-describe("a home place for the one owner pair on five packs (issue #307 follow-up)", () => {
-  it("names exactly the five packs, and each lists gallery just before reviews and never as required", () => {
+describe("a home place for the one owner pair on six packs (issue #307 follow-up)", () => {
+  it("names exactly the six packs, and each lists gallery just before reviews and never as required", () => {
     expect([...HOME_PAIR_PLACE_PACKS].sort()).toEqual([...FIVE].sort());
     for (const id of FIVE) {
       const home = PACKS[id].home;
@@ -91,16 +91,16 @@ describe("a home place for the one owner pair on five packs (issue #307 follow-u
     }
   });
 
-  it("leaves the roofing and showroom home orders as they were", () => {
+  it("leaves the roofing and showroom home orders as they were, and places the pair for showroom", () => {
     expect(PACKS.trades_replacement.home).toEqual([
       "hero", "trust_bar", "services", "gallery", "reviews", "pricing", "financing", "process", "service_area", "team", "faq", "cta",
     ]);
     expect(PACKS.showroom_retail.home).toEqual(["hero", "catalog", "brands", "showroom", "services", "gallery", "reviews", "financing", "faq", "cta"]);
     expect(HOME_PAIR_PLACE_PACKS.has("trades_replacement")).toBe(false);
-    expect(HOME_PAIR_PLACE_PACKS.has("showroom_retail")).toBe(false);
+    expect(HOME_PAIR_PLACE_PACKS.has("showroom_retail")).toBe(true);
   });
 
-  it("keeps a missing pair from gating the plan: gallery is never required, written or waiting, for the five", () => {
+  it("keeps a missing pair from gating the plan: gallery is never required, written or waiting, for the six", () => {
     for (const id of FIVE) {
       const r = requiredHomeSections(id, FACTS);
       expect([...r.write, ...r.served, ...r.waiting.map((w) => w.kind)], id).not.toContain("gallery");
@@ -147,8 +147,8 @@ describe("a home place for the one owner pair on five packs (issue #307 follow-u
     });
   }
 
-  it("does not add a band for roofing or showroom, whose gallery is planned from confirmed jobs", () => {
-    for (const id of ["trades_replacement", "showroom_retail"] as const) {
+  it("does not add a band for roofing, whose gallery is planned from confirmed jobs", () => {
+    for (const id of ["trades_replacement"] as const) {
       expect(render(id, "/", PAIR)).not.toContain('<section id="gallery" ');
     }
   });

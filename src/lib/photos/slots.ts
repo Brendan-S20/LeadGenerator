@@ -99,8 +99,8 @@ export const SLOTS: Record<PackId, PhotoSlot[]> = {
     { id: "reception", kind: "interior", ask: "The reception area", coach: "Empty, lights on, tidy. No patients in frame.", required: true },
     { id: "room", kind: "interior", ask: "A treatment room", coach: "Clean, nothing personal on the counters, no charts or screens visible.", required: true },
     { id: "exterior", kind: "exterior", ask: "The outside with your sign", coach: "Parking and the door, if you can get both.", required: false },
-    { id: "job1_before", kind: "job_before", ask: "A patient's result, before treatment", coach: "Only with the patient's signed consent to use it on your website. Close on the treated area, and no face unless they agreed to that too.", required: false, pairsWith: "job1_after" },
-    { id: "job1_after", kind: "job_after", ask: "That same patient, after treatment", coach: "Same angle and light as the before. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
+    { id: "job1_before", kind: "job_before", ask: "A room in your office before an update", coach: "A treatment room or the reception area before a remodel or new equipment. Empty, lights on. No patients, charts or screens in frame.", required: false, pairsWith: "job1_after" },
+    { id: "job1_after", kind: "job_after", ask: "That same room, after the update", coach: "Same angle and light as the before. No patients, charts or screens in frame. The match is what makes it convincing.", required: false, pairsWith: "job1_before" },
   ],
 
   apparel_print: [

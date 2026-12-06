@@ -533,8 +533,10 @@ export const SECTION_FACTS: Partial<Record<SectionKind, readonly (keyof Business
  * when the pair is drawable (`pairPlaceFor`, `src/lib/render/html.ts`), so an
  * absent pair leaves no empty band. "gallery" stays out of each `required`
  * list: an optional pair never blocks photo readiness or publish.
- * trades_replacement and showroom_retail are not here: their gallery band is
- * planned from confirmed jobs, as before.
+ * trades_replacement is not here: its gallery band is planned from confirmed
+ * jobs, as before. showroom_retail is (Sentry on #308): without a confirmed
+ * job its plan has no gallery band, so an owner pair would otherwise have
+ * nowhere to show.
  */
 export const HOME_PAIR_PLACE_PACKS: ReadonlySet<PackId> = new Set<PackId>([
   "trades_emergency",
@@ -542,6 +544,7 @@ export const HOME_PAIR_PLACE_PACKS: ReadonlySet<PackId> = new Set<PackId>([
   "professional_b2b",
   "medical_dental",
   "apparel_print",
+  "showroom_retail",
 ]);
 
 /**
