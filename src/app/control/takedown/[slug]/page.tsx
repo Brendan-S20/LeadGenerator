@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TAKEDOWN_HONEYPOT } from "@/app/_lib/takedown/store";
-import { SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../../_components/site-chrome";
+import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../../_components/site-chrome";
 import { START_CSS } from "../../start/start-css";
 import { submitTakedownAction } from "./actions";
 import { TAKEDOWN_COPY } from "./copy";
@@ -37,8 +37,9 @@ export default async function TakedownPage({ params, searchParams }: { params: P
           footer, a slow streamed load painted the header unstyled and then shifted <main>. */}
       <style>{SITE_CHROME_CSS}</style>
       <style>{START_CSS}</style>
-      <SiteHeader />
-      <main className="st">
+      {/* Issue #458: the "Skip to content" link every other control page has (#422). */}
+      <SiteHeader skipTo={MAIN_ID} />
+      <main className="st" id={MAIN_ID}>
         <div className="np-container">
           <div className="st-body">
             {sent ? (
