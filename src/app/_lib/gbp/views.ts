@@ -31,10 +31,11 @@ export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus 
 export async function ownerManagerView(
   tenantSlug: string,
   deps: { enabled?: boolean; store: GbpStore | null; inviteEmail: string | null },
+  locationPosition = 1,
 ): Promise<OwnerManagerView> {
   if (!(deps.enabled ?? GBP_ENABLED)) return { kind: "hidden" };
   if (!deps.store || !deps.inviteEmail) return { kind: "unavailable" };
-  const invite = await deps.store.latestInvite(tenantSlug);
+  const invite = await deps.store.latestInvite(tenantSlug, locationPosition);
   const status = ownerStatusOf(invite);
   const since = !invite
     ? null
@@ -50,8 +51,27 @@ export async function ownerManagerView(
   return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since };
 }
 
+/**
+ * Location 2's own step (issue #474), or null for no section. `offer` is
+ * whether the owner may invite for it now (LOCATIONS_LIVE and location 2
+ * saved). Access still held or being removed shows whatever `offer` says, so
+ * the owner can always take it back (INV-5).
+ */
+export async function ownerSecondManagerView(
+  tenantSlug: string,
+  deps: { enabled?: boolean; store: GbpStore | null; inviteEmail: string | null },
+  offer: boolean,
+): Promise<OwnerManagerView | null> {
+  const view = await ownerManagerView(tenantSlug, deps, 2);
+  if (view.kind === "hidden") return null;
+  if (view.kind === "unavailable") return offer ? view : null;
+  return offer || ["invited", "pending", "accepted", "removing"].includes(view.status) ? view : null;
+}
+
 export interface OpsManagerRow {
   readonly tenantSlug: string;
+  /** Absent reads as location 1. */
+  readonly locationPosition?: number;
   readonly state: ManagerInviteState;
   readonly invitedAt: Date;
   readonly googleInvitation: string | null;
@@ -82,6 +102,7 @@ export async function opsManagerView(deps: { enabled?: boolean; store: GbpStore 
     const due = i.removeRequestedAt && !i.removedAt ? removalDueBy(i.removeRequestedAt) : null;
     return {
       tenantSlug: i.tenantSlug,
+      locationPosition: i.locationPosition,
       state: i.state,
       invitedAt: i.invitedAt,
       googleInvitation: i.googleInvitation,

@@ -3,7 +3,7 @@ import { profileManagerAccessOf } from "@/app/_lib/accounts/tenant-state";
 import { disconnectManager, pollManagerInvitations, recordInviteSent } from "./manager";
 import { memoryGbpStore } from "./store";
 import { SLUG, connectedManager, managerGoogle, namesOf } from "./testing";
-import { opsManagerView, ownerManagerView } from "./views";
+import { opsManagerView, ownerManagerView, ownerSecondManagerView } from "./views";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const EMAIL = "manager@customerready.test";
@@ -78,5 +78,24 @@ describe("profileManagerAccessOf reads the manager record", () => {
   it("is false for every tenant today (flag off, no app store)", async () => {
     expect(await profileManagerAccessOf(SLUG)).toBe(false);
     expect(await profileManagerAccessOf("any-tenant")).toBe(false);
+  });
+});
+
+describe("issue #474: location 2's view", () => {
+  const deps = (store = memoryGbpStore()) => ({ enabled: true, store, inviteEmail: EMAIL });
+
+  it("shows nothing while the flag is off, or when location 2 is not offered and holds nothing", async () => {
+    const store = memoryGbpStore();
+    expect(await ownerSecondManagerView(SLUG, { store, inviteEmail: EMAIL }, true)).toBeNull();
+    expect(await ownerSecondManagerView(SLUG, deps(store), false)).toBeNull();
+    expect(await ownerSecondManagerView(SLUG, deps(store), true)).toMatchObject({ status: "not_started" });
+  });
+
+  it("keeps showing an invitation on file after the offer ends, so it can be taken back, and ops names the location", async () => {
+    const store = memoryGbpStore();
+    await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], locationPosition: 2, allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    expect(await ownerSecondManagerView(SLUG, deps(store), false)).toMatchObject({ status: "invited" });
+    expect(await ownerManagerView(SLUG, deps(store))).toMatchObject({ status: "not_started" });
+    expect(await opsManagerView({ enabled: true, store, now: NOW })).toMatchObject({ rows: [{ tenantSlug: SLUG, locationPosition: 2 }] });
   });
 });

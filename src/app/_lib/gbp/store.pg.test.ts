@@ -10,9 +10,8 @@ import { purgeExpired } from "./sync";
  * that refuses for a revoked connection and without a live `site_reviews`
  * grant (the condition on PR #161); a revoke drops the cached Content with
  * it; the purge removes exactly the expired rows; and no client role reads
- * any of it. Skips loudly without a cluster. This session did not run it:
- * the brief forbids applying 0062 to any database, and no scratch cluster
- * was available.
+ * any of it. 0073 (issue #474): one open invitation per location, so location
+ * 2 connects beside location 1. Skips loudly without a cluster.
  */
 
 const config = requireScratchOrAnnounceSkip("app/_lib/gbp/store.pg.test.ts");
@@ -106,6 +105,27 @@ describe.skipIf(!config)("scratch Postgres: the Business Profile store (0046, 00
     expect((await store.reviews(connection.id)).map((r) => r.id)).toEqual(["d_fresh"]);
     expect((await store.connections("delta-plumbing"))[0]).toMatchObject({ snapshotFetchedAt: null, mapsUri: null, revokedAt: null });
     expect(await purgeExpired(store, NOW)).toBe(0);
+  });
+
+  it("0073: location 2 is invited and accepted beside location 1, and each location still holds only one open invitation", async () => {
+    const s = stack();
+    await s.sqlAs("postgres", `insert into organizations (name) values ('Org E');`);
+    await tenant(s, "echo-plumbing", "Org E");
+    const { store, invite: first } = await connected(s, "echo-plumbing", "4444444444");
+    expect(await rejects(() => store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: daysAgo(2) }))).toMatch(/conflict|duplicate|unique|exists/i);
+
+    const second = await store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: daysAgo(2), locationPosition: 2 });
+    const ref = { accountId: "1234567890", locationId: "5555555555" };
+    await store.saveConnection({ tenantSlug: "echo-plumbing", ref, inviteId: second.id, grantedAt: daysAgo(1) });
+    await store.updateInvite(second.id, { state: "accepted", ref, acceptedAt: daysAgo(1), updatedAt: daysAgo(1) });
+    expect((await store.connections("echo-plumbing")).map((c) => c.ref.locationId).sort()).toEqual(["4444444444", "5555555555"]);
+    expect(await store.latestInvite("echo-plumbing")).toMatchObject({ id: first.id, locationPosition: 1 });
+    expect(await store.latestInvite("echo-plumbing", 2)).toMatchObject({ id: second.id, locationPosition: 2, state: "accepted" });
+
+    await store.updateInvite(second.id, { state: "removed", removeRequestedAt: NOW, removedAt: NOW, updatedAt: NOW });
+    expect(await store.latestInvite("echo-plumbing")).toMatchObject({ state: "accepted", removeRequestedAt: null });
+    expect((await store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: NOW, locationPosition: 2 })).state).toBe("invited");
+    expect(await rejects(() => store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: NOW, locationPosition: 6 }))).toMatch(/./);
   });
 
   it("tenant isolation: neither anon nor an owner session reads or runs any of it", async () => {

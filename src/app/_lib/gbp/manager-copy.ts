@@ -64,6 +64,10 @@ export const MANAGER_DECLINED_LINE: Readonly<Record<ManagerDeclineReason, string
   location_taken: "This profile is already connected to another CustomerReady account, so we did not connect it here.",
 };
 
+/** Issue #474: location 2's own section. */
+export const MANAGER_SECOND_HEADING = "Your second location on Google";
+export const MANAGER_SECOND_LINE = "This is for location 2 only. Use that location's own Business Profile.";
+
 export const MANAGER_UNAVAILABLE_LINE = "This is not available just now. Try again later.";
 
 export const MANAGER_REMOVE_BUTTON = "Remove CustomerReady as manager";
@@ -77,6 +81,8 @@ export const MANAGER_MESSAGES: Readonly<Record<string, string>> = {
   disabled: "This is not available yet.",
   copy_not_approved: "This is not available yet.",
   already_open: "Your invitation is already on file.",
+  other_pending: "Your other location's invitation is still waiting. Send this one after that one is accepted, or cancel it first.",
+  bad_location: MANAGER_UNAVAILABLE_LINE,
   not_connected: "There is nothing to remove.",
   unavailable: MANAGER_UNAVAILABLE_LINE,
 };

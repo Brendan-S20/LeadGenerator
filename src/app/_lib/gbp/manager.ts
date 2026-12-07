@@ -2,7 +2,7 @@ import { GbpError, type GbpManagerProvider } from "@/lib/providers/gbp";
 import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
 import { GBP_ENABLED } from "./flag";
-import { OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
+import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
 import { liveManagerAdapters } from "./wiring";
 
 /**
@@ -23,6 +23,10 @@ import { liveManagerAdapters } from "./wiring";
  *      profile (`disconnectManager`). It is not behind the flag (INV-5), and
  *      a failed removal is retried (`retryManagerRemovals`) and shown on /ops
  *      against its seven-business-day deadline.
+ *
+ * Each location (issue #474) has its own invitation, connection and removal:
+ * `locationPosition` is `business_locations.position`, 1 to 5. Consent grants
+ * stay per tenant.
  *
  * We never request, hold or use the signing owner's own OAuth token, which
  * carries owner powers over every location that owner manages.
@@ -56,8 +60,12 @@ interface BaseDeps {
 export interface PollDeps extends BaseDeps {
   /** Builds the adapters with CustomerReady's manager credential. Tests pass fakes; production falls back to the live adapters, after the flag check. */
   readonly adapters?: () => ManagerAdapters;
-  /** The tenant's confirmed business name (`business_facts.displayName`), compared in memory with the invitation's location title. */
-  readonly businessNameOf: (tenantSlug: string) => Promise<string | null>;
+  /**
+   * That location's confirmed business name (`business_facts.displayName` for
+   * location 1, the location row's name after), compared in memory with the
+   * invitation's location title.
+   */
+  readonly businessNameOf: (tenantSlug: string, locationPosition: number) => Promise<string | null>;
   readonly log?: (event: ManagerLog) => void;
 }
 
@@ -89,7 +97,7 @@ export function normalizeBusinessName(value: string): string {
 
 export type InviteSentResult =
   | { ok: true; invite: ManagerInvite; grantIds: string[] }
-  | { ok: false; reason: "disabled" | "copy_not_approved" | "already_open" };
+  | { ok: false; reason: "disabled" | "copy_not_approved" | "already_open" | "other_pending" | "bad_location" };
 
 /**
  * The owner says they sent the invitation from Google's screen. Records it as
@@ -102,16 +110,22 @@ export type InviteSentResult =
  * the compliance officer approved.
  */
 export async function recordInviteSent(
-  args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; allowDraftCopy?: boolean },
+  args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; locationPosition?: number; allowDraftCopy?: boolean },
   deps: BaseDeps,
 ): Promise<InviteSentResult> {
   if (!(deps.enabled ?? GBP_ENABLED)) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
   const now = deps.now?.() ?? new Date();
-  const open = await deps.store.latestInvite(args.tenantSlug);
+  const locationPosition = args.locationPosition ?? 1;
+  if (!Number.isInteger(locationPosition) || locationPosition < 1 || locationPosition > 5) return { ok: false, reason: "bad_location" };
+  const latest = latestPerLocation(await deps.store.tenantInvites(args.tenantSlug));
+  const open = latest.find((i) => i.locationPosition === locationPosition);
   // An accepted one stays open until Google confirms our removal.
   if (open && OPEN_INVITE_STATES.includes(open.state)) return { ok: false, reason: "already_open" };
-  const invite = await deps.store.saveInvite({ tenantSlug: args.tenantSlug, invitedBy: args.invitedBy, invitedAt: now });
+  // Google's invitation names a title only, and two locations often share one:
+  // one invitation per tenant waits for acceptance at a time, so it is never guessed.
+  if (latest.some((i) => i.state === "invited" || i.state === "pending")) return { ok: false, reason: "other_pending" };
+  const invite = await deps.store.saveInvite({ tenantSlug: args.tenantSlug, invitedBy: args.invitedBy, invitedAt: now, locationPosition });
   const grantIds: string[] = [];
   for (const cls of GBP_CONNECT_CLASSES.filter((c) => args.classes.includes(c))) {
     const g = await deps.store.grant({ tenantSlug: args.tenantSlug, class: cls, grantedBy: args.invitedBy, grantedAt: now, method: "portal_toggle", evidence: GBP_CONSENT_WORDING[cls] });
@@ -191,7 +205,7 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
   const open = (await deps.store.invites()).filter((i) => i.state === "invited" || i.state === "pending");
   const names = new Map<string, string>();
   for (const i of open) {
-    const name = await deps.businessNameOf(i.tenantSlug);
+    const name = await deps.businessNameOf(i.tenantSlug, i.locationPosition);
     if (name) names.set(i.id, normalizeBusinessName(name));
   }
   const invitations = await adapters().manager.listPendingInvitations();
@@ -262,7 +276,8 @@ async function patch(deps: BaseDeps, invite: ManagerInvite, p: ManagerInvitePatc
 
 /**
  * After Google accepted: find the location by title among those our account
- * now manages and no other tenant holds, check it with the manager
+ * now manages and nothing holds yet (no live connection, no other accepted
+ * invitation), check it with the manager
  * credential, and record the connection, with no token. A refused check
  * takes our account back off the profile.
  */
@@ -280,9 +295,17 @@ async function completeAcceptance(invite: ManagerInvite, name: string, adapters:
     if (e instanceof GbpError) return fail(e.kind);
     throw e;
   }
+  // A removal Google has not confirmed leaves its invitation accepted with no live connection: still held.
+  const accepted = (await deps.store.invites()).filter((i) => i.state === "accepted" && i.id !== invite.id);
   const free = [];
-  for (const l of titled) if (!(await deps.store.liveConnectionForLocation(l.locationId))) free.push(l);
-  if (titled.length > 0 && free.length === 0) {
+  const holders: string[] = [];
+  for (const l of titled) {
+    const holder = (await deps.store.liveConnectionForLocation(l.locationId))?.tenantSlug ?? accepted.find((i) => i.ref?.locationId === l.locationId)?.tenantSlug;
+    if (holder === undefined) free.push(l);
+    else holders.push(holder);
+  }
+  // All held by this tenant's own other location: Google has not listed the new one yet, so retry.
+  if (titled.length > 0 && free.length === 0 && holders.some((h) => h !== invite.tenantSlug)) {
     // Another tenant holds it live under the same manager account. Never remove
     // ourselves here: that would take the other tenant's access away.
     await patch(deps, invite, { state: "declined", declinedAt: now(), declineReason: "location_taken", lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
@@ -338,43 +361,62 @@ export type ManagerDisconnectResult =
   | { ok: false; reason: "not_connected" };
 
 /**
- * Takes CustomerReady off the owner's profile (INV-5). Not behind the flag: an
- * owner can always take access back. Our side goes first (grants revoked, the
- * connection revoked, cached Content dropped), so a Google outage never
- * leaves us able to act. Then, for an accepted relationship, our manager
- * account is removed from the location; for an invitation matched but not
- * accepted, it is declined; for one we never saw at Google, nothing is
- * called. A failed removal stays `accepted` with `remove_failed` and the
- * request time, for `retryManagerRemovals` and /ops.
+ * Takes CustomerReady off the owner's profile (INV-5): one location's when
+ * `locationPosition` is named, every location's otherwise (cancellation). Not
+ * behind the flag: an owner can always take access back. Our side goes first
+ * (the connections revoked, cached Content dropped, and the grants revoked
+ * once no location is left), so a Google outage never leaves us able to act.
+ * Then, for an accepted relationship, our manager account is removed from the
+ * location; for an invitation matched but not accepted, it is declined; for
+ * one we never saw at Google, nothing is called. A failed removal stays
+ * `accepted` with `remove_failed` and the request time, for
+ * `retryManagerRemovals` and /ops.
  */
-export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps): Promise<ManagerDisconnectResult> {
+export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps, locationPosition?: number): Promise<ManagerDisconnectResult> {
   const now = () => deps.now?.() ?? new Date();
-  const invite = await deps.store.latestInvite(tenantSlug);
-  const live = (await deps.store.connections(tenantSlug)).filter((c) => !c.revokedAt);
-  if ((!invite || invite.state === "declined" || invite.state === "removed") && live.length === 0) return { ok: false, reason: "not_connected" };
+  const all = await deps.store.tenantInvites(tenantSlug);
+  const named = (i: ManagerInvite) => locationPosition === undefined || i.locationPosition === locationPosition;
+  const latest = latestPerLocation(all);
+  const targets = latest.filter(named);
+  const open = targets.filter((i) => OPEN_INVITE_STATES.includes(i.state));
+  const connected = (await deps.store.connections(tenantSlug)).filter((c) => !c.revokedAt);
+  const ids = new Set(all.filter(named).map((i) => i.id));
+  const live = locationPosition === undefined ? connected : connected.filter((c) => ids.has(c.inviteId));
+  if (open.length === 0 && live.length === 0) return { ok: false, reason: "not_connected" };
 
-  await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now());
+  const staying =
+    latest.some((i) => !named(i) && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) || connected.some((c) => !live.includes(c));
+  if (!staying) await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now());
   for (const c of live) await deps.store.revokeConnection(c.id, now());
-  if (!invite || invite.state === "declined" || invite.state === "removed") return { ok: true, state: invite?.state ?? "removed", googleAnswered: true };
+  if (open.length === 0) return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
+
+  // Every removal is on record before the first call to Google, so the retry finds them all.
+  const requested: ManagerInvite[] = [];
+  for (const i of open) requested.push(i.state === "accepted" && i.ref ? await patch(deps, i, { removeRequestedAt: i.removeRequestedAt ?? now() }, now) : i);
 
   const adapters = lazyAdapters(deps.adapters);
-  if (invite.state === "accepted" && invite.ref) {
-    const requested = await patch(deps, invite, { removeRequestedAt: invite.removeRequestedAt ?? now() }, now);
-    const removed = await removeAtGoogle(requested, invite.ref.locationId, adapters, deps, now);
-    return { ok: true, state: removed ? "removed" : "accepted", googleAnswered: removed };
-  }
+  let state: ManagerInviteState = "removed";
   let googleAnswered = true;
-  if (invite.state === "pending" && invite.googleInvitation) {
-    try {
-      await adapters().manager.declineInvitation(invite.googleInvitation);
-    } catch (e) {
-      if (!(e instanceof GbpError)) throw e;
-      // Not found means Google no longer lists it: nothing left to decline.
-      googleAnswered = e.kind === "not_found";
+  for (const invite of requested) {
+    if (invite.state === "accepted" && invite.ref) {
+      if (!(await removeAtGoogle(invite, invite.ref.locationId, adapters, deps, now))) {
+        state = "accepted";
+        googleAnswered = false;
+      }
+      continue;
     }
+    if (invite.state === "pending" && invite.googleInvitation) {
+      try {
+        await adapters().manager.declineInvitation(invite.googleInvitation);
+      } catch (e) {
+        if (!(e instanceof GbpError)) throw e;
+        // Not found means Google no longer lists it: nothing left to decline.
+        if (e.kind !== "not_found") googleAnswered = false;
+      }
+    }
+    await patch(deps, invite, { state: "removed", removeRequestedAt: now(), removedAt: now() }, now);
   }
-  await patch(deps, invite, { state: "removed", removeRequestedAt: now(), removedAt: now() }, now);
-  return { ok: true, state: "removed", googleAnswered };
+  return { ok: true, state, googleAnswered };
 }
 
 async function removeAtGoogle(invite: ManagerInvite, locationId: string, adapters: () => ManagerAdapters, deps: DisconnectDeps, now: () => Date): Promise<boolean> {
@@ -423,14 +465,14 @@ export function removalDueBy(requestedAt: Date): Date {
 // ------------------------------------------------------------- the reads
 
 /**
- * Whether CustomerReady holds accepted manager access to this tenant's
- * profile: the flag is on, the newest invitation is accepted, no removal was
- * asked for, and its connection is live. False for every tenant while the
- * flag is off.
+ * Whether CustomerReady holds accepted manager access to any of this tenant's
+ * locations: the flag is on, that location's newest invitation is accepted, no
+ * removal was asked for, and its connection is live. False for every tenant
+ * while the flag is off.
  */
 export async function managerAccessOf(tenantSlug: string, deps: { enabled?: boolean; store: GbpStore | null }): Promise<boolean> {
   if (!(deps.enabled ?? GBP_ENABLED) || !deps.store) return false;
-  const invite = await deps.store.latestInvite(tenantSlug);
-  if (!invite || invite.state !== "accepted" || invite.removeRequestedAt) return false;
-  return (await deps.store.connections(tenantSlug)).some((c) => c.inviteId === invite.id && !c.revokedAt);
+  const accepted = latestPerLocation(await deps.store.tenantInvites(tenantSlug)).filter((i) => i.state === "accepted" && !i.removeRequestedAt);
+  if (accepted.length === 0) return false;
+  return (await deps.store.connections(tenantSlug)).some((c) => !c.revokedAt && accepted.some((i) => i.id === c.inviteId));
 }

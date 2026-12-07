@@ -137,6 +137,16 @@ export interface SecondLocationInput {
   readonly userId: string;
 }
 
+/**
+ * A saved location's name after location 1, or null: none saved, or the flag
+ * off (read nothing). For the Business Profile steps (issue #474).
+ */
+export async function savedLocationName(slug: string, position: number, deps: OwnerLocationsDeps = {}): Promise<string | null> {
+  if (!enabledOf(deps)) return null;
+  const row = (await storeOf(deps).list(slug)).find((l) => l.position === position && l.status !== "removed");
+  return row?.displayName.trim() || null;
+}
+
 /** Add or change location 2. */
 export async function saveSecondLocation(
   slug: string,
