@@ -211,6 +211,11 @@ function isCorePage(path: string): boolean {
   return path === "/" || /^\/(about|contact|privacy|terms)(?:\/|$)/.test(path);
 }
 
+/** Command's `/go/` ad landing pages: noindex and out of the menu. */
+function isLandingPath(path: string): boolean {
+  return path.startsWith("/go/");
+}
+
 function allowedByOwnerOrder(indexes: readonly number[], cap: number): boolean {
   return indexes.length === 0 || indexes.some((index) => index < cap);
 }
@@ -256,7 +261,8 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
     }
     const townMatches = townIndexes(page, towns);
     if (townMatches.length > 0) {
-      townPages.push(page);
+      // Issue #493: a `/go/` ad landing page is not a town page, so it takes none of the town slots.
+      if (!isLandingPath(page.path)) townPages.push(page);
       if (!allowedByOwnerOrder(townMatches, caps.townPages)) {
         violations.push({ kind: "town", path: page.path, cap: caps.townPages, matched: matchedNames(townMatches, towns) });
       }
@@ -280,12 +286,12 @@ export interface TownPage {
  * The pages the city page gate judges: their path names a confirmed
  * service-area town, whatever the title says (issue #478, T7). Core pages
  * never are, and neither are Command's `/go/` ad landing pages, which are
- * noindex, out of the menu and still counted on the town cap.
+ * noindex, out of the menu and off the town cap's count (issue #493).
  */
 export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts): TownPage[] {
   const out: TownPage[] = [];
   for (const page of pages) {
-    if (isCorePage(page.path) || page.path.startsWith("/go/")) continue;
+    if (isCorePage(page.path) || isLandingPath(page.path)) continue;
     const towns = matchedNames(townIndexes(page, facts.serviceArea), facts.serviceArea);
     if (towns[0] !== undefined) out.push({ path: page.path, town: towns[0] });
   }

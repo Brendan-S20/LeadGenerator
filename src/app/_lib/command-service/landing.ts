@@ -26,7 +26,9 @@ import { commandPlanAllows, commandServiceOn, commandServiceStore } from "./stor
  *     exists; when one ships it lists the plan's pages, which excludes it.
  *   - Page cap: it is checked as a page beside the site's own (`pageCapViolations`
  *     at the tenant's tier) when an operator makes it, and the text gate
- *     checks the cap again at every serve, with this page in the set.
+ *     checks the cap again at every serve, with this page in the set. It
+ *     counts against the service page cap, not the town page total (#493);
+ *     its area must still be one of the tier's first towns.
  *   - QA: the whole site with the page added goes through the publish gate
  *     (`gatePublishable`, which is the served-bytes gate with the owner photo
  *     rule), at make time and at every serve. A page that fails is not served.
