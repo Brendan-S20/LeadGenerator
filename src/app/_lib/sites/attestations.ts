@@ -97,7 +97,7 @@ export const CONFIRMABLE_FACT_KEYS = [
   "gallery",
   // 0022 (PB1 option B, rulings kk27 and kk29): routing-only, confirmed like any fact.
   "practiceArea",
-  // 0072 (issue #487): the owner's own job, detail and review per town.
+  // 0074 (issue #487): the owner's own job, detail and review per town.
   "townEvidence",
 ] as const;
 
