@@ -62,6 +62,8 @@ export function canonicalUrl(origin: string, path: string): string {
 
 const CANONICAL_LINK = /<link rel="canonical" href="([^"]*)">\n?/;
 const OG_URL = /<meta property="og:url" content="[^"]*">/;
+/** The share card's two tags (issue #485); group 2 is the origin it was rendered on. */
+const SHARE_IMAGE = /(<meta (?:property="og:image"|name="twitter:image") content=")([^"]*)(\/_share-card\.png">)/g;
 const JSON_LD_SCRIPT = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 
 /**
@@ -77,11 +79,13 @@ const JSON_LD_SCRIPT = /<script type="application\/ld\+json">[\s\S]*?<\/script>/
  * the stored origin the canonical link named.
  */
 export function withCanonical(html: string, indexable: boolean, origin: string, path: string): string {
-  if (!indexable) return html.replace(CANONICAL_LINK, "");
+  // Issue #485: noindex or not, the share card is named on the origin that serves it, not one that 301s.
+  const carded = html.replace(SHARE_IMAGE, (_w, open: string, _from: string, close: string) => `${open}${esc(origin)}${close}`);
+  if (!indexable) return carded.replace(CANONICAL_LINK, "");
   const stored = storedOrigin(html);
   const url = esc(canonicalUrl(origin, path));
   // Issue #478: the share tag's URL is the canonical, on the same origin.
-  const canonicalized = html
+  const canonicalized = carded
     .replace(CANONICAL_LINK, `<link rel="canonical" href="${url}">\n`)
     .replace(OG_URL, `<meta property="og:url" content="${url}">`);
   if (stored === null || stored === origin) return canonicalized;

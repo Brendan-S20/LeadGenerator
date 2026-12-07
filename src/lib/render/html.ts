@@ -29,6 +29,7 @@ import { resolveStockBand, type ResolvedStockBand } from "@/lib/design/stock-pos
 import { drawableOwnerPair, OWNER_POSITIONS, OwnerPhotoPage } from "@/lib/design/owner-positions";
 import { fallbackFaceCss, fontFaceCss, fontPreload, priceWeight } from "@/lib/design/fonts/faces";
 import { FAVICON_SERVED, faviconLink } from "@/lib/design/favicon";
+import { SHARE_CARD_PATH, SHARE_CARD_SIZE, shareCard, type ShareCard } from "./share-card";
 import { iconFor, iconSvg, tradeMark } from "@/lib/design/icons";
 import { grainFor, grainSvg } from "@/lib/design/grain";
 import { ownerVariantWidthsIn, type OwnerPhotoMap, type OwnerPhotoRender, type OwnerVariantSet } from "@/lib/photos/owner";
@@ -393,20 +394,29 @@ function homeBusinessJsonLd(facts: BusinessFacts, siteUrl: string, packId: SiteP
  * Share tags (issue #478, P1): what a link preview shows when the page is
  * pasted into a text, a post or a chat. Same title and description as the
  * page; `og:url` is the canonical link, and the site route moves both to the
- * canonical origin together (`withCanonical`). No `og:image` yet: it must be
- * the business's own photo on our origin (never stock, qa-rendered S5), and
- * the photo store has no stable public URL for one. Exported for the sample
+ * canonical origin together (`withCanonical`). The image (issue #485) is the
+ * generated card on our own origin (`./share-card`): never an owner photo
+ * (INV-14) and never stock (qa-rendered S5). Exported for the sample
  * document, which replaces these with its own labelled tags.
  */
-export function shareTags(page: Pick<SitePage, "path" | "title" | "metaDescription">, siteUrl: string): string {
-  return `<meta property="og:type" content="website">
+export function shareTags(page: Pick<SitePage, "path" | "title" | "metaDescription">, siteUrl: string, card: ShareCard | null = null): string {
+  const tags = `<meta property="og:type" content="website">
 <meta property="og:title" content="${esc(page.title)}">
 <meta property="og:description" content="${esc(page.metaDescription)}">
 <meta property="og:url" content="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">`;
+  if (card === null) return tags;
+  const image = esc(siteUrl + SHARE_CARD_PATH);
+  return `${tags}
+<meta property="og:image" content="${image}">
+<meta property="og:image:width" content="${SHARE_CARD_SIZE.width}">
+<meta property="og:image:height" content="${SHARE_CARD_SIZE.height}">
+<meta property="og:image:alt" content="${esc(card.alt)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${image}">`;
 }
 
 /** The renderer's share-tag block, as `shareTags` writes it. */
-export const SHARE_TAGS = /<meta property="og:type" content="website">\n<meta property="og:title" content="[^"]*">\n<meta property="og:description" content="[^"]*">\n<meta property="og:url" content="[^"]*">\n?/;
+export const SHARE_TAGS = /<meta property="og:type" content="website">\n<meta property="og:title" content="[^"]*">\n<meta property="og:description" content="[^"]*">\n<meta property="og:url" content="[^"]*">\n?(?:<meta property="og:image" content="[^"]*">\n<meta property="og:image:width" content="\d+">\n<meta property="og:image:height" content="\d+">\n<meta property="og:image:alt" content="[^"]*">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="[^"]*">\n?)?/;
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
@@ -3189,7 +3199,7 @@ ${stickyBar(facts, industry, page, pages, direction)}
 <meta name="description" content="${esc(page.metaDescription)}">
 <meta name="theme-color" content="${present.accent.color.accent}">
 <link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
-${shareTags(page, siteUrl)}${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
+${shareTags(page, siteUrl, input.previewBanner ? null : shareCard(facts, plan.pack))}${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${stripCssComments(`${fontFaceCss(t)}
