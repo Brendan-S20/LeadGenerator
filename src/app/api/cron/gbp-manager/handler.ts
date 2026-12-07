@@ -2,6 +2,7 @@ import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { pollManagerInvitations, removalDueBy, retryManagerRemovals, type PollResult } from "@/app/_lib/gbp/manager";
 import type { GbpStore, ManagerInvite } from "@/app/_lib/gbp/store";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
+import { savedLocationName } from "@/app/_lib/locations/owner";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { thrownKind } from "@/app/_lib/ops/write-audit";
 import { refusalBody } from "@/app/_lib/preview-gate";
@@ -78,9 +79,15 @@ export interface GbpManagerRouteDeps {
   readonly log: (line: string) => void;
 }
 
-/** The tenant's confirmed business name (`business_facts.displayName`), for the poller's in-memory match. */
-async function businessNameOf(slug: string): Promise<string | null> {
-  return (await loadProspect(slug))?.facts.displayName?.trim() || null;
+/**
+ * One location's confirmed business name, for the poller's in-memory match:
+ * `business_facts.displayName` for location 1, the location row's own name
+ * after (issue #474). Null when there is none (or LOCATIONS_LIVE is false), and
+ * the invitation waits.
+ */
+export async function businessNameOf(slug: string, locationPosition: number): Promise<string | null> {
+  if (locationPosition === 1) return (await loadProspect(slug))?.facts.displayName?.trim() || null;
+  return savedLocationName(slug, locationPosition);
 }
 
 export function defaultGbpManagerRouteDeps(): GbpManagerRouteDeps {

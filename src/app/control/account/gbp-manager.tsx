@@ -15,6 +15,8 @@ import {
   MANAGER_OWNERSHIP_LINE,
   MANAGER_REMOVE_BUTTON,
   MANAGER_REMOVE_NOTE,
+  MANAGER_SECOND_HEADING,
+  MANAGER_SECOND_LINE,
   MANAGER_SENT_BUTTON,
   MANAGER_STATUS_LINE,
   MANAGER_STEPS,
@@ -58,39 +60,49 @@ export const GBP_MANAGER_CSS = `
  * PRD 5.2 consent moment one, the manager model (finding 4 on PR #147,
  * INV-5): the owner invites CustomerReady as Manager from Google's own
  * screen, then tells us here. Not rendered while `GBP_ENABLED` is false.
+ * `location={2}` is location 2's own section (issue #474); its forms say so.
  */
 export function GbpManagerSection({
   view,
   sentAction,
   removeAction,
   message,
+  location = 1,
 }: {
   view: OwnerManagerView | null;
   sentAction: Action;
   removeAction: Action;
   message?: ReturnType<typeof gbpMessage>;
+  location?: 1 | 2;
 }): ReactElement | null {
   if (view === null || view.kind === "hidden") return null;
   return (
-    <section className="gbp-own np-card" id="gbp" aria-labelledby="gbp-h">
+    <section className="gbp-own np-card" id={location === 1 ? "gbp" : "gbp-2"} aria-labelledby={location === 1 ? "gbp-h" : "gbp-2-h"}>
       <style>{GBP_MANAGER_CSS}</style>
-      <h2 className="np-h2" id="gbp-h">
-        {MANAGER_HEADING}
+      <h2 className="np-h2" id={location === 1 ? "gbp-h" : "gbp-2-h"}>
+        {location === 1 ? MANAGER_HEADING : MANAGER_SECOND_HEADING}
       </h2>
       {message ? (
         <div className={`gbp-msg gbp-msg-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>
           <p>{message.line}</p>
         </div>
       ) : null}
-      <p className="np-body">{MANAGER_OWNERSHIP_LINE}</p>
-      <p className="gbp-note">{MANAGER_FREE_LINE}</p>
-      {view.kind === "unavailable" ? <p className="gbp-note">{MANAGER_UNAVAILABLE_LINE}</p> : <Body view={view} sentAction={sentAction} removeAction={removeAction} />}
+      {location === 1 ? (
+        <>
+          <p className="np-body">{MANAGER_OWNERSHIP_LINE}</p>
+          <p className="gbp-note">{MANAGER_FREE_LINE}</p>
+        </>
+      ) : (
+        <p className="np-body">{MANAGER_SECOND_LINE}</p>
+      )}
+      {view.kind === "unavailable" ? <p className="gbp-note">{MANAGER_UNAVAILABLE_LINE}</p> : <Body view={view} location={location} sentAction={sentAction} removeAction={removeAction} />}
     </section>
   );
 }
 
-function Body({ view, sentAction, removeAction }: { view: Extract<OwnerManagerView, { kind: "ready" }>; sentAction: Action; removeAction: Action }) {
+function Body({ view, location, sentAction, removeAction }: { view: Extract<OwnerManagerView, { kind: "ready" }>; location: 1 | 2; sentAction: Action; removeAction: Action }) {
   const { status } = view;
+  const which = <input type="hidden" name="location" value={location} />;
   if (status === "invited" || status === "pending" || status === "accepted") {
     return (
       <>
@@ -98,6 +110,7 @@ function Body({ view, sentAction, removeAction }: { view: Extract<OwnerManagerVi
           {MANAGER_STATUS_LINE[status]}
         </p>
         <form action={removeAction}>
+          {which}
           <p className="gbp-note">{MANAGER_REMOVE_NOTE}</p>
           <button type="submit" className="np-btn np-btn-ghost">
             {status === "accepted" ? MANAGER_REMOVE_BUTTON : MANAGER_CANCEL_BUTTON}
@@ -145,6 +158,7 @@ function Body({ view, sentAction, removeAction }: { view: Extract<OwnerManagerVi
         </a>
       </p>
       <form action={sentAction}>
+        {which}
         <fieldset>
           <legend>{MANAGER_CLASSES_LEAD}</legend>
           {GBP_CONNECT_CLASSES.map((cls) => (

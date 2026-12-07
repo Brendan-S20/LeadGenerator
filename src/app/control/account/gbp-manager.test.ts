@@ -65,3 +65,17 @@ describe("the /account Business Profile manager section", () => {
     expect(gbpMessage("<script>")).toBeUndefined();
   });
 });
+
+describe("issue #474: location 2's own section", () => {
+  const second = (view: OwnerManagerView | null) => renderToStaticMarkup(createElement(GbpManagerSection, { view, sentAction: noop, removeAction: noop, location: 2 }));
+
+  it("has its own ids and heading, and both forms say location 2", () => {
+    const steps = second(ready());
+    expect(steps).toContain('id="gbp-2"');
+    expect(text(steps)).toContain("This is for location 2 only.");
+    expect(steps).toContain('name="location" value="2"');
+    expect(second(ready({ status: "accepted" }))).toContain('name="location" value="2"');
+    expect(render(ready({ status: "accepted" }))).toContain('name="location" value="1"');
+    expect(second(null)).toBe("");
+  });
+});

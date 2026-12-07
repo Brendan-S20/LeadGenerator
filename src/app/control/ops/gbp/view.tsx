@@ -76,7 +76,10 @@ export function GbpManagerOps({ view }: { view: OpsManagerView }): ReactElement 
                 <tbody>
                   {view.rows.map((r, i) => (
                     <tr key={`${r.tenantSlug}-${i}`}>
-                      <td className="ops-mono">{r.tenantSlug}</td>
+                      <td className="ops-mono">
+                        {r.tenantSlug}
+                        {(r.locationPosition ?? 1) > 1 ? <div className="gbp-sub">Location {r.locationPosition}</div> : null}
+                      </td>
                       <td>
                         {STATE_LABEL[r.state]}
                         {r.declineReason ? <div className="gbp-sub">{r.declineReason}</div> : null}

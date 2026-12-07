@@ -10,11 +10,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
  * adds a location through the /account server actions, reads it on /account
  * (the real page), and the tenant site route serves that location's own page.
  * Location 1's typed profile id is the one a fake Google connects through the
- * manager flow.
- *
- * The one gap, pinned below: a tenant holds at most one open manager
- * invitation (0051 `gbp_manager_invites_open_tenant`), so location 2's profile
- * id is saved but gets no connection of its own.
+ * manager flow, then location 2 connects its own (issue #474, migration 0073).
  *
  * LOCATIONS_LIVE is mocked on for this file only and GBP_ENABLED stays false
  * (the GBP steps pass `enabled`). No request leaves the process: `fetch` is
@@ -55,7 +51,8 @@ const sitesStore = await import("@/app/_lib/sites/store");
 const { emptySubscription, overwriteSubscription } = await import("@/app/_lib/billing/store");
 const { memoryLocationsStore, setLocationsStoreForTests } = await import("@/app/_lib/locations/store");
 const { GBP_ENABLED } = await import("@/app/_lib/gbp/flag");
-const { pollManagerInvitations, recordInviteSent } = await import("@/app/_lib/gbp/manager");
+const { disconnectManager, managerAccessOf, pollManagerInvitations, recordInviteSent, retryManagerRemovals } = await import("@/app/_lib/gbp/manager");
+const { businessNameOf } = await import("@/app/api/cron/gbp-manager/handler");
 const { memoryGbpStore } = await import("@/app/_lib/gbp/store");
 const { syncReviews } = await import("@/app/_lib/gbp/sync");
 const { MANAGER_ACCOUNT, reviewPage } = await import("@/app/_lib/gbp/testing");
@@ -170,9 +167,8 @@ function fakeGoogle() {
     locations: [PROFILE_1, PROFILE_2].map((locationId) => ({ locationId, title: "Vandenberg Roofing", owners: ["accounts/555000111"] })),
     invitations: [{ name: `accounts/${MANAGER_ACCOUNT}/invitations/first`, role: "MANAGER", locationId: PROFILE_1 }],
   });
-  const ref = { accountId: MANAGER_ACCOUNT, locationId: PROFILE_1 };
   const gbp = fakeGbpProvider({
-    locations: [{ ref, title: "Vandenberg Roofing", primaryPhone: "(313) 884-0142", hours: {}, newReviewUri: "https://g.page/r/CabcDEF123456/review", mapsUri: "https://maps.google.com/maps?cid=1" }],
+    locations: [PROFILE_1, PROFILE_2].map((locationId) => ({ ref: { accountId: MANAGER_ACCOUNT, locationId }, title: "Vandenberg Roofing", primaryPhone: "(313) 884-0142", hours: {}, newReviewUri: "https://g.page/r/CabcDEF123456/review", mapsUri: "https://maps.google.com/maps?cid=1" })),
     reviews: { [`${MANAGER_ACCOUNT}/${PROFILE_1}`]: reviewPage() },
   });
   return { manager, gbp };
@@ -206,6 +202,9 @@ describe("issue #470: multi-location end to end on fakes", () => {
         expect(mainOf(res.html)).toContain(`Vandenberg Roofing in ${p.city}</h1>`);
         expect(mainOf(res.html)).toContain(`href="tel:${p.own}"`);
         expect(mainOf(res.html)).not.toContain(p.other);
+        // Issue #474: the header and call bar dial this location too, not the main number.
+        expect(res.html).toContain(`href="tel:+1${p.own}"`);
+        expect(res.html).not.toContain(p.other);
         expect(res.html).not.toContain("19340 Mack Ave");
         expect(res.html).not.toContain(PROFILE_1);
         expect(res.html).not.toContain(PROFILE_2);
@@ -217,7 +216,7 @@ describe("issue #470: multi-location end to end on fakes", () => {
   );
 
   it(
-    "location 1's saved profile id is the one the fake Google connects; location 2 cannot get its own connection yet",
+    "location 2 connects after location 1, each on its own saved profile, and each disconnects on its own",
     async () => {
       await act(saveMainProfileAction, { gbp: `locations/${PROFILE_1}` });
       await act(saveSecondLocationAction, SECOND);
@@ -226,23 +225,54 @@ describe("issue #470: multi-location end to end on fakes", () => {
       const store = memoryGbpStore();
       const google = fakeGoogle();
       const deps = { enabled: true, store, now: NOW };
-      const send = () => recordInviteSent({ tenantSlug: SLUG, invitedBy: `owner:${ACCOUNT}`, classes: ["site_reviews"], allowDraftCopy: true }, deps);
-      const poll = () => pollManagerInvitations({ ...deps, adapters: () => google, businessNameOf: async () => "Vandenberg Roofing" });
+      const adapters = () => google;
+      const send = (locationPosition: number) => recordInviteSent({ tenantSlug: SLUG, invitedBy: `owner:${ACCOUNT}`, classes: ["site_reviews"], locationPosition, allowDraftCopy: true }, deps);
+      // The cron's own name lookup: the facts for location 1, the saved row for location 2.
+      const poll = () => pollManagerInvitations({ ...deps, adapters, businessNameOf });
+      const live = async () => (await store.connections(SLUG)).filter((c) => !c.revokedAt).map((c) => c.ref.locationId);
 
       expect(GBP_ENABLED).toBe(false);
-      expect((await send()).ok).toBe(true);
+      expect((await send(1)).ok).toBe(true);
+      // One invitation waits at a time: the two profiles share a name, so neither is guessed.
+      expect(await send(2)).toEqual({ ok: false, reason: "other_pending" });
       expect(await poll()).toMatchObject({ accepted: 1, declined: 0, failed: 0 });
-      const [connection, ...rest] = await store.connections(SLUG);
-      expect(rest).toEqual([]);
-      expect(first).toContain(`locations/${connection!.ref.locationId}`);
-      expect(second).not.toContain(`locations/${connection!.ref.locationId}`);
-      expect(await syncReviews(connection!, { enabled: true, store, gbp: google.gbp, now: NOW })).toMatchObject({ status: "synced" });
+      expect(await live()).toEqual([PROFILE_1]);
 
-      // The gap: the owner's invitation for the second profile is refused, and one sent at Google anyway matches nothing.
-      expect(await send()).toEqual({ ok: false, reason: "already_open" });
+      expect(await send(1)).toEqual({ ok: false, reason: "already_open" });
+      expect((await send(2)).ok).toBe(true);
       google.manager.invite({ name: `accounts/${MANAGER_ACCOUNT}/invitations/second`, role: "MANAGER", locationId: PROFILE_2 });
-      expect(await poll()).toMatchObject({ accepted: 0, unmatched: 1 });
-      expect(await store.liveConnectionForLocation(PROFILE_2)).toBeNull();
+      expect(await poll()).toMatchObject({ accepted: 1, declined: 0, unmatched: 0, failed: 0 });
+
+      expect(await live()).toEqual([PROFILE_1, PROFILE_2]);
+      const one = (await store.latestInvite(SLUG, 1))!;
+      const two = (await store.latestInvite(SLUG, 2))!;
+      expect(first).toContain(`locations/${one.ref!.locationId}`);
+      expect(second).toContain(`locations/${two.ref!.locationId}`);
+      for (const connection of await store.connections(SLUG)) {
+        expect(await syncReviews(connection, { enabled: true, store, gbp: google.gbp, now: NOW })).toMatchObject({ status: "synced" });
+      }
+
+      // Google refuses location 2's removal once: only location 2 is left owing it, and the retry finds it.
+      google.manager.failNext("removeManager", "unavailable");
+      expect(await disconnectManager(SLUG, { store, adapters, now: NOW }, 2)).toEqual({ ok: true, state: "accepted", googleAnswered: false });
+      expect(await store.latestInvite(SLUG, 2)).toMatchObject({ state: "accepted", removeRequestedAt: NOW(), removedAt: null, lastFailure: "remove_failed" });
+      expect(await store.latestInvite(SLUG, 1)).toMatchObject({ state: "accepted", removeRequestedAt: null, lastFailure: null });
+      expect(await live()).toEqual([PROFILE_1]);
+      expect(await store.activeGrant(SLUG, "site_reviews")).not.toBeNull();
+      expect(await managerAccessOf(SLUG, { enabled: true, store })).toBe(true);
+      expect(await retryManagerRemovals({ store, adapters, now: NOW })).toEqual({ removed: 1, failed: 0 });
+      expect(await store.latestInvite(SLUG, 2)).toMatchObject({ state: "removed", removedAt: NOW() });
+      expect((await google.manager.listManagedLocations()).map((l) => l.locationId)).toEqual([PROFILE_1]);
+
+      // Location 2 reconnects, then a disconnect with no location named (cancellation) takes both.
+      expect((await send(2)).ok).toBe(true);
+      google.manager.invite({ name: `accounts/${MANAGER_ACCOUNT}/invitations/third`, role: "MANAGER", locationId: PROFILE_2 });
+      expect(await poll()).toMatchObject({ accepted: 1 });
+      expect(await disconnectManager(SLUG, { store, adapters, now: NOW })).toEqual({ ok: true, state: "removed", googleAnswered: true });
+      expect(await live()).toEqual([]);
+      expect((await store.tenantInvites(SLUG)).map((i) => i.state)).toEqual(["removed", "removed", "removed"]);
+      expect(await store.activeGrant(SLUG, "site_reviews")).toBeNull();
+      expect(await google.manager.listManagedLocations()).toEqual([]);
       expect(http).toEqual([]);
     },
     TIMEOUT_MS,

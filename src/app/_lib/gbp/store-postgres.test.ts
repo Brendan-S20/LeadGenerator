@@ -105,17 +105,30 @@ describe("postgresGbpStore: invitations (0051)", () => {
     expect(saved).toMatchObject({ id: INVITE_ID, tenantSlug: SLUG, state: "invited", ref: null, invitedAt: NOW, updatedAt: NOW });
   });
 
-  it("latestInvite reads the tenant's newest row; an unknown slug reads null without a second request", async () => {
-    const h = harness((req) => tenantLookup(req) ?? json(inviteRow({ state: "accepted", account_id: REF.accountId, location_id: REF.locationId, accepted_at: "2026-11-12T04:00:00+00:00" })));
+  it("latestInvite reads the location's newest row; an unknown slug reads null without a second request", async () => {
+    // A row without location_position is what a database before 0073 returns: location 1's.
+    const h = harness((req) => tenantLookup(req) ?? json([inviteRow({ state: "accepted", account_id: REF.accountId, location_id: REF.locationId, accepted_at: "2026-11-12T04:00:00+00:00" })]));
     const row = await h.store.latestInvite(SLUG);
     expect(row).toMatchObject({ state: "accepted", ref: { accountId: REF.accountId, locationId: REF.locationId }, acceptedAt: new Date("2026-11-12T04:00:00.000Z") });
     const read = h.requests[1]!;
     expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
     expect(read.params.get("order")).toContain("invited_at.desc");
-    expect(read.params.get("limit")).toBe("1");
+    // Nothing in the query names 0073's column, so disconnect reads before it is applied.
+    expect(read.params.get("select")).toBe("*");
+    expect(read.params.get("location_position")).toBeNull();
+    expect(row!.locationPosition).toBe(1);
+    expect(await h.store.latestInvite(SLUG, 2)).toBeNull();
     const none = harness((req) => (req.table === "tenants" ? json([]) : json(null, 500)));
     expect(await none.store.latestInvite("nobody")).toBeNull();
     expect(none.requests).toHaveLength(1);
+  });
+
+  it("saveInvite names location_position only past location 1, and rows read back by location (0073)", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json(req.method === "POST" ? inviteRow({ location_position: 2 }) : [inviteRow({ location_position: 2 }), inviteRow({ id: CONNECTION_ID, location_position: 1, state: "removed" })]));
+    expect((await h.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:acct_owner", invitedAt: NOW, locationPosition: 2 })).locationPosition).toBe(2);
+    expect(h.requests[1]!.body).toMatchObject({ location_position: 2 });
+    expect((await h.store.tenantInvites(SLUG)).map((i) => i.locationPosition)).toEqual([2, 1]);
+    expect(await h.store.latestInvite(SLUG, 1)).toMatchObject({ id: CONNECTION_ID, state: "removed" });
   });
 
   it("invites reads every row newest first with the tenant's slug embedded", async () => {

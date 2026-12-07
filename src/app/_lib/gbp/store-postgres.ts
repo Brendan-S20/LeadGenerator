@@ -60,28 +60,14 @@ const slugOf = (t: z.infer<typeof Slugged>) => (Array.isArray(t) ? t[0]!.slug : 
 
 // ---------------------------------------------------------------- invites
 
-const INVITE_COLS = [
-  "id",
-  "state",
-  "invited_by",
-  "invited_at",
-  "google_invitation",
-  "account_id",
-  "location_id",
-  "accepted_at",
-  "declined_at",
-  "decline_reason",
-  "remove_requested_at",
-  "removed_at",
-  "last_failure",
-  "last_failure_at",
-  "last_failure_kind",
-  "updated_at",
-].join(", ");
+// `*`, not a column list: `location_position` is 0073's, and disconnect and
+// cancellation (INV-5) must keep reading rows if the code deploys first.
+const INVITE_COLS = "*";
 const INVITE_COLS_WITH_SLUG = `${INVITE_COLS}, tenants!inner(slug)`;
-
 const RawInvite = z.object({
   id: z.string(),
+  /** Absent before 0073, when every invitation is location 1's. */
+  location_position: z.number().int().min(1).max(5).optional(),
   state: z.enum(MANAGER_INVITE_STATES),
   invited_by: z.string(),
   invited_at: Timestamp,
@@ -104,6 +90,7 @@ function toInvite(raw: z.infer<typeof RawInvite>, tenantSlug: string): ManagerIn
   return {
     id: raw.id,
     tenantSlug,
+    locationPosition: raw.location_position ?? 1,
     state: raw.state,
     invitedBy: raw.invited_by,
     invitedAt: at(raw.invited_at),
@@ -312,6 +299,19 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
     return parsed.data;
   }
 
+  const tenantInvites = (tenantSlug: string): Promise<ManagerInvite[]> =>
+    run("gbp.tenantInvites", async () => {
+      const op = "gbp.tenantInvites";
+      const tenantId = await tenantIdOrNull(op, tenantSlug);
+      if (tenantId === null) return [];
+      const raws = await rows(
+        op,
+        RawInvite,
+        client.from(GBP_MANAGER_INVITES_TABLE).select(INVITE_COLS).eq("tenant_id", tenantId).order("invited_at", { ascending: false }).order("id", { ascending: false }),
+      );
+      return raws.map((r) => toInvite(r, tenantSlug));
+    });
+
   return {
     saveInvite: (row) =>
       run("gbp.saveInvite", async () => {
@@ -322,7 +322,15 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
           RawInvite,
           client
             .from(GBP_MANAGER_INVITES_TABLE)
-            .insert({ tenant_id: tenantId, state: "invited", invited_by: row.invitedBy, invited_at: row.invitedAt.toISOString(), updated_at: row.invitedAt.toISOString() })
+            // Location 1 is the column's default, so its insert needs nothing from 0073.
+            .insert({
+              tenant_id: tenantId,
+              state: "invited",
+              invited_by: row.invitedBy,
+              invited_at: row.invitedAt.toISOString(),
+              updated_at: row.invitedAt.toISOString(),
+              ...(row.locationPosition && row.locationPosition !== 1 ? { location_position: row.locationPosition } : {}),
+            })
             .select(INVITE_COLS)
             .single(),
         );
@@ -330,18 +338,9 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         return toInvite(raw, row.tenantSlug);
       }),
 
-    latestInvite: (tenantSlug) =>
-      run("gbp.latestInvite", async () => {
-        const op = "gbp.latestInvite";
-        const tenantId = await tenantIdOrNull(op, tenantSlug);
-        if (tenantId === null) return null;
-        const raw = await one(
-          op,
-          RawInvite,
-          client.from(GBP_MANAGER_INVITES_TABLE).select(INVITE_COLS).eq("tenant_id", tenantId).order("invited_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
-        );
-        return raw ? toInvite(raw, tenantSlug) : null;
-      }),
+    latestInvite: async (tenantSlug, locationPosition = 1) => (await tenantInvites(tenantSlug)).find((i) => i.locationPosition === locationPosition) ?? null,
+
+    tenantInvites,
 
     invites: () =>
       run("gbp.invites", async () => {

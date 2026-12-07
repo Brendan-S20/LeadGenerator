@@ -341,3 +341,32 @@ describe("tenant isolation in the store", () => {
     await expect(store.saveConnection(row as never)).rejects.toThrow(/never stores a token/);
   });
 });
+
+describe("issue #474: per location", () => {
+  const second = { ...sentArgs, locationPosition: 2 };
+
+  it("a location number outside 1 to 5 writes nothing", async () => {
+    const store = memoryGbpStore();
+    for (const locationPosition of [0, 6, 1.5, Number.NaN]) {
+      expect(await recordInviteSent({ ...sentArgs, locationPosition }, { enabled: true, store, now })).toEqual({ ok: false, reason: "bad_location" });
+    }
+    expect(await store.invites()).toEqual([]);
+  });
+
+  it("location 2 waits, not declined as taken, while Google lists only this tenant's own first profile", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    expect((await recordInviteSent(second, { enabled: true, store, now })).ok).toBe(true);
+    // An invitation matched to location 2 and accepted, whose location Google does not list yet.
+    const pending = (await store.latestInvite(SLUG, 2))!;
+    await store.updateInvite(pending.id, { state: "pending", googleInvitation: `accounts/${MANAGER_ACCOUNT}/invitations/gone` });
+    expect(await pollManagerInvitations({ enabled: true, store, now, adapters: google.adapters, businessNameOf: namesOf() })).toMatchObject({ accepted: 0, declined: 0, failed: 1 });
+    expect(await store.latestInvite(SLUG, 2)).toMatchObject({ state: "pending", lastFailure: "location_unresolved" });
+    expect(await store.latestInvite(SLUG)).toMatchObject({ state: "accepted" });
+  });
+
+  it("removing location 2 when it was never invited changes nothing on location 1", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    expect(await disconnectManager(SLUG, { store, now, adapters: google.adapters }, 2)).toEqual({ ok: false, reason: "not_connected" });
+    expect(await managerAccessOf(SLUG, { enabled: true, store })).toBe(true);
+  });
+});

@@ -119,6 +119,8 @@ export type ManagerFailure = (typeof MANAGER_FAILURES)[number];
 export interface ManagerInvite {
   readonly id: string;
   readonly tenantSlug: string;
+  /** Which location this invitation is for: `business_locations.position`, 1 to 5 (issue #474, migration 0073). */
+  readonly locationPosition: number;
   readonly state: ManagerInviteState;
   /** `owner:{accountId}` of the signed-in owner who said they sent it. */
   readonly invitedBy: string;
@@ -144,15 +146,17 @@ export interface ManagerInvite {
   readonly updatedAt: Date;
 }
 
-export type ManagerInvitePatch = Partial<Omit<ManagerInvite, "id" | "tenantSlug" | "invitedBy" | "invitedAt">>;
+export type ManagerInvitePatch = Partial<Omit<ManagerInvite, "id" | "tenantSlug" | "locationPosition" | "invitedBy" | "invitedAt">>;
 
-/** States that hold a tenant's one open invitation (0051: at most one per tenant). */
+/** States that hold a location's one open invitation (0073: at most one per tenant and location). */
 export const OPEN_INVITE_STATES: readonly ManagerInviteState[] = ["invited", "pending", "accepted"];
 
 export interface GbpStore {
-  saveInvite(row: { tenantSlug: string; invitedBy: string; invitedAt: Date }): Promise<ManagerInvite>;
-  /** The tenant's newest invitation, whatever its state. */
-  latestInvite(tenantSlug: string): Promise<ManagerInvite | null>;
+  saveInvite(row: { tenantSlug: string; invitedBy: string; invitedAt: Date; locationPosition?: number }): Promise<ManagerInvite>;
+  /** One location's newest invitation, whatever its state. Location 1 when none is named. */
+  latestInvite(tenantSlug: string, locationPosition?: number): Promise<ManagerInvite | null>;
+  /** Every invitation of one tenant, all locations, newest first. */
+  tenantInvites(tenantSlug: string): Promise<ManagerInvite[]>;
   /** Every invitation, newest first, for the poller and /ops. */
   invites(): Promise<ManagerInvite[]>;
   updateInvite(id: string, patch: ManagerInvitePatch): Promise<ManagerInvite>;
@@ -181,6 +185,13 @@ export interface GbpStore {
   reviews(connectionId: string): Promise<CachedReview[]>;
   /** INV-6: deletes every cached review fetched before `cutoff`, and nulls every snapshot fetched before it. Returns the count of reviews removed. */
   purgeBefore(cutoff: Date): Promise<number>;
+}
+
+/** The newest invitation of each location, from rows ordered newest first. */
+export function latestPerLocation(newestFirst: readonly ManagerInvite[]): ManagerInvite[] {
+  const seen = new Map<number, ManagerInvite>();
+  for (const i of newestFirst) if (!seen.has(i.locationPosition)) seen.set(i.locationPosition, i);
+  return [...seen.values()].sort((a, b) => a.locationPosition - b.locationPosition);
 }
 
 /**
@@ -214,14 +225,21 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     if (row) connections.set(id, { ...row, ...patch });
   };
 
+  const mineNewestFirst = (tenantSlug: string) =>
+    [...invites.values()].filter((i) => i.tenantSlug === tenantSlug).sort((a, b) => order.get(b.id)! - order.get(a.id)!);
+
   return {
     async saveInvite(row) {
-      // 0051 gbp_manager_invites_open_tenant: one open invitation per tenant.
+      // 0073 gbp_manager_invites_open_location: one open invitation per tenant and location.
+      const locationPosition = row.locationPosition ?? 1;
       for (const i of invites.values()) {
-        if (i.tenantSlug === row.tenantSlug && OPEN_INVITE_STATES.includes(i.state)) throw new Error("an open invitation for this tenant already exists");
+        if (i.tenantSlug === row.tenantSlug && i.locationPosition === locationPosition && OPEN_INVITE_STATES.includes(i.state)) {
+          throw new Error("an open invitation for this location already exists");
+        }
       }
       const saved: ManagerInvite = {
         ...row,
+        locationPosition,
         id: randomUUID(),
         state: "invited",
         googleInvitation: null,
@@ -240,9 +258,11 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       order.set(saved.id, inviteSeq++);
       return saved;
     },
-    async latestInvite(tenantSlug) {
-      const mine = [...invites.values()].filter((i) => i.tenantSlug === tenantSlug);
-      return mine.sort((a, b) => order.get(b.id)! - order.get(a.id)!)[0] ?? null;
+    async latestInvite(tenantSlug, locationPosition = 1) {
+      return mineNewestFirst(tenantSlug).find((i) => i.locationPosition === locationPosition) ?? null;
+    },
+    async tenantInvites(tenantSlug) {
+      return mineNewestFirst(tenantSlug);
     },
     async invites() {
       return [...invites.values()].sort((a, b) => order.get(b.id)! - order.get(a.id)!);

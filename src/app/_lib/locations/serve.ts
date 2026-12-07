@@ -82,19 +82,29 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+/** Every `+1` link and shown copy of `from` becomes `to`. Unchanged unless both are US numbers that differ. */
+function withPhone(html: string, from: string | undefined, to: string): string {
+  const ten = (phone: string) => phone.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  if (!from || ten(from).length !== 10 || ten(to).length !== 10 || ten(from) === ten(to)) return html;
+  return html.split(`+1${ten(from)}`).join(`+1${ten(to)}`).split(esc(from)).join(esc(to));
+}
+
 /**
  * The location body inside the home page's chrome, with its own title,
  * description and canonical path, and no structured data. `streets` (the
  * main location's, from the facts) are taken out of the chrome too, so the
  * footer's address shows the town and state only on a location page.
+ * `mainPhone` (the facts') is swapped for the location's own in the chrome, so
+ * the header and call bar dial this location (issue #474).
  */
-export function locationDocument(home: string, location: BusinessLocation, streets: readonly string[] = []): string | null {
+export function locationDocument(home: string, location: BusinessLocation, streets: readonly string[] = [], mainPhone?: string): string | null {
   const open = home.indexOf(MAIN_OPEN);
   const close = home.indexOf("</main>", open);
   if (open === -1 || close === -1 || !home.includes("</head>") || !/<title>[\s\S]*?<\/title>/.test(home)) return null;
   // No street on a location page: the town and state stand for the address, and no map link is drawn.
   const shown: BusinessLocation = { ...location, street: undefined, gbpLocationId: undefined };
-  let out = `${home.slice(0, open)}${MAIN_OPEN}\n${locationPageBody(shown)}\n</main>${home.slice(close + "</main>".length)}`;
+  const chrome = (part: string) => withPhone(part, mainPhone, location.phone);
+  let out = `${chrome(home.slice(0, open))}${MAIN_OPEN}\n${locationPageBody(shown)}\n</main>${chrome(home.slice(close + "</main>".length))}`;
   const title = `${location.displayName} in ${location.city}, ${location.region}`;
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(title)}</title>`);
   out = out.replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(`${title}. Call ${location.phone}.`)}">`);
@@ -124,7 +134,7 @@ export async function serveLocationPage(slug: string, path: string, home: string
     const rows = await deps.store().list(slug);
     const location = publishedLocations(publicLocations(rows, facts), facts.displayName).find((l) => l.slug === want);
     if (!location) return { kind: "not_found" };
-    const html = locationDocument(home, location, facts.street ? [facts.street] : []);
+    const html = locationDocument(home, location, facts.street ? [facts.street] : [], facts.phone);
     return html === null ? { kind: "not_found" } : { kind: "page", html };
   } catch {
     return { kind: "not_found" };
