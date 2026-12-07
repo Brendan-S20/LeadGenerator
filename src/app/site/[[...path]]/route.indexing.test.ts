@@ -155,7 +155,12 @@ describe("an owned (paid, owner-reviewed) site", () => {
     const xml = await sitemap.text();
     expect(xml).toContain(`<loc>https://${HOST}</loc>`);
     expect(xml).toContain(`<loc>https://${HOST}/roof-repair</loc>`);
-    expect(xml).not.toContain("/privacy");
+    // Issue #478 (S2, S3): the linked privacy page is listed, with no lastmod
+    // of its own; the site's pages carry the publish date. /terms only while
+    // texting is on, which it is not here.
+    expect(xml).toContain(`<url><loc>https://${HOST}/privacy</loc></url>`);
+    expect(xml).not.toContain("/terms");
+    expect(xml).toMatch(new RegExp(`<loc>https://${HOST}/roof-repair</loc><lastmod>\\d{4}-\\d{2}-\\d{2}</lastmod>`));
     const paths = (out as { paths: readonly string[] }).paths;
     expect(paths).toContain("/");
     expect(paths).toContain("/roof-repair");

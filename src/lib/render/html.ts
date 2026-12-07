@@ -304,6 +304,69 @@ export function hoursInWeekOrder(hours: Record<string, string>): Array<[string, 
     .map(({ e }) => e);
 }
 
+export const DAY_SCHEMA: Readonly<Record<string, string>> = {
+  mon: "Monday",
+  tue: "Tuesday",
+  wed: "Wednesday",
+  thu: "Thursday",
+  fri: "Friday",
+  sat: "Saturday",
+  sun: "Sunday",
+};
+
+/**
+ * openingHoursSpecification from stored hours. Only the unambiguous 24 hour
+ * `H:MM-H:MM` shape becomes structured data; anything else ("by appointment")
+ * is left off the markup rather than guessed, and still shows on the page.
+ */
+export function openingHoursSpecification(hours: Record<string, string> | undefined): Array<Record<string, string>> {
+  if (!hours) return [];
+  const out: Array<Record<string, string>> = [];
+  const range = /^(\d{1,2}):(\d{2})\s*(?:-|\u2013|to)\s*(\d{1,2}):(\d{2})$/i;
+  for (const [day, value] of hoursInWeekOrder(hours)) {
+    const dayOfWeek = DAY_SCHEMA[day.toLowerCase().slice(0, 3)];
+    if (!dayOfWeek) continue;
+    for (const part of value.split(/\s*,\s*/)) {
+      const m = range.exec(part.trim());
+      if (!m) continue;
+      const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
+      out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
+    }
+  }
+  return out;
+}
+
+/**
+ * The site's LocalBusiness markup with the owner's stored hours (issue #478,
+ * J5): Google lists openingHoursSpecification as recommended, and the same
+ * hours are drawn on the page from the same facts. Only unambiguous ranges
+ * are written (see `openingHoursSpecification`); none means none is claimed.
+ */
+function homeBusinessJsonLd(facts: BusinessFacts, siteUrl: string, packId: SitePlan["pack"]): Record<string, unknown> {
+  const json = localBusinessJsonLd(facts, siteUrl, packId);
+  const spec = openingHoursSpecification(facts.hours);
+  return spec.length > 0 ? { ...json, openingHoursSpecification: spec } : json;
+}
+
+/**
+ * Share tags (issue #478, P1): what a link preview shows when the page is
+ * pasted into a text, a post or a chat. Same title and description as the
+ * page; `og:url` is the canonical link, and the site route moves both to the
+ * canonical origin together (`withCanonical`). No `og:image` yet: it must be
+ * the business's own photo on our origin (never stock, qa-rendered S5), and
+ * the photo store has no stable public URL for one. Exported for the sample
+ * document, which replaces these with its own labelled tags.
+ */
+export function shareTags(page: Pick<SitePage, "path" | "title" | "metaDescription">, siteUrl: string): string {
+  return `<meta property="og:type" content="website">
+<meta property="og:title" content="${esc(page.title)}">
+<meta property="og:description" content="${esc(page.metaDescription)}">
+<meta property="og:url" content="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">`;
+}
+
+/** The renderer's share-tag block, as `shareTags` writes it. */
+export const SHARE_TAGS = /<meta property="og:type" content="website">\n<meta property="og:title" content="[^"]*">\n<meta property="og:description" content="[^"]*">\n<meta property="og:url" content="[^"]*">\n?/;
+
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 /**
@@ -3085,12 +3148,13 @@ ${stickyBar(facts, industry, page, pages, direction)}
 <title>${esc(page.title)}</title>
 <meta name="description" content="${esc(page.metaDescription)}">
 <meta name="theme-color" content="${present.accent.color.accent}">
-<link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
+<link rel="canonical" href="${esc(siteUrl + (page.path === "/" ? "" : page.path))}">
+${shareTags(page, siteUrl)}${(input.favicon ?? FAVICON_SERVED) ? `\n${faviconLink(present, facts.displayName)}` : ""}
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${stripCssComments(`${fontFaceCss(t)}
 ${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : JUMP_CLEARANCE_CSS}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}`)}</style>
-<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
+<script type="application/ld+json">${jsonForScript(homeBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
 <a class="skip" href="#main">Skip to content</a>

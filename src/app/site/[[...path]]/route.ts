@@ -20,7 +20,7 @@ import { tenantDomainForOps } from "@/app/_lib/ops/domains";
 import { isOwnDomain } from "@/lib/domains/host";
 import { indexApproval, siteIndexable } from "@/app/_lib/indexing/approve";
 import { PROSPECT_SITES_PUBLIC } from "@/app/_lib/indexing/flag";
-import { isTenantCrawlPath, TENANT_ROBOTS_PATH, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "@/app/_lib/indexing/crawl";
+import { isTenantCrawlPath, sitemapDate, TENANT_ROBOTS_PATH, tenantLegalSitemapPaths, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "@/app/_lib/indexing/crawl";
 import { prospectNoticeLinks, withProspectNotice } from "@/app/_lib/indexing/prospect-notice";
 import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
@@ -219,6 +219,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Second lock: the tenant's own status, beside the middleware's SQL rule.
   // A store error here or in the domain check answers the retry page.
   let liveRef: string | null;
+  let publishedAt: string | null = null;
   const host = (req.headers.get("x-northlight-host") ?? req.headers.get("host") ?? "").toLowerCase();
   try {
     const store = publishStore();
@@ -226,7 +227,9 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
     // On a custom domain, also the domain row: still this host's and still
     // verified, whatever the middleware cached (ADR-0035).
     if ((await customDomainStillServes(slug, host)) !== "serve") return htmlResponse(refusalBody(), 404);
-    liveRef = (await store.latestEvent(slug, "publish"))?.siteRef ?? null;
+    const lastPublish = await store.latestEvent(slug, "publish");
+    liveRef = lastPublish?.siteRef ?? null;
+    publishedAt = lastPublish?.at ?? null;
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }
@@ -260,7 +263,19 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
     } catch {
       return htmlResponse(retryLaterPageHtml(), 503);
     }
-    return textResponse(tenantSitemapXml(canonical.origin, [...read.site.index.map((p) => p.path), ...shopPaths, ...blogPaths]), "application/xml; charset=utf-8");
+    // Issue #478: the legal pages are linked from every page and indexable, so
+    // they are listed too (/terms only while it serves). The site's own pages
+    // carry the last publish date as lastmod: a publish is the only thing that
+    // changes their bytes. Shop, blog and legal entries change on their own
+    // clocks, so they carry none rather than a date that may be wrong.
+    const sitePaths = read.site.index.map((p) => p.path);
+    const lastmod = sitemapDate(publishedAt);
+    const entries = [
+      ...sitePaths.map((path) => ({ path, lastmod })),
+      ...tenantLegalSitemapPaths(textingProgramOn(slug)).map((path) => ({ path })),
+      ...[...shopPaths, ...blogPaths].map((path) => ({ path })),
+    ];
+    return textResponse(tenantSitemapXml(canonical.origin, entries), "application/xml; charset=utf-8");
   }
   // Issue #98: an outreach site (published before the business bought it)
   // carries the take-down notice on every page, added here and never stored.
@@ -272,7 +287,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
     if (!outreach) return html;
     return approval.approvedAt !== null && PROSPECT_SITES_PUBLIC ? withProspectNotice(html, name, prospectNoticeLinks(slug)) : withOutreachNotice(html, name, slug);
   };
-  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], approved, notice);
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], approved, notice, canonical.origin);
   if (legal !== undefined) return legal;
   // Issue #176 through issue #41: a shop page indexes only with this site's
   // approval (the cart never does), carries the outreach or prospect notice
@@ -475,6 +490,7 @@ async function legalPage(
   home: string | undefined,
   indexable?: boolean,
   decorate: (html: string) => string = (html) => html,
+  origin?: string,
 ): Promise<NextResponse | undefined> {
   const kind = tenantLegalKindOf(activePath);
   if (kind === null) return undefined;
@@ -489,5 +505,9 @@ async function legalPage(
   if (html === null) return htmlResponse(pageNotFoundHtml(), 404);
   const linked = await serveWithOfferBanner(withTermsLink(decorate(html), slug), slug);
   if (indexable === undefined) return htmlResponse(linked, 200);
-  return htmlResponse(withRobotsMeta(linked, indexable), 200, undefined, indexable);
+  // Issue #478 (C2): on the published host the canonical is this path on the
+  // canonical origin, as on every other page, not the stored origin the home
+  // page was rendered with (which 301s once a custom domain is verified).
+  const canonicalized = origin === undefined ? linked : withCanonical(linked, indexable, origin, activePath);
+  return htmlResponse(withRobotsMeta(canonicalized, indexable), 200, undefined, indexable);
 }

@@ -1088,7 +1088,10 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toContain('<tr><th scope="row">Friday</th><td>7:30 am to 4:30 pm</td></tr>');
     expect(html).toContain('<tr><th scope="row">Saturday</th><td>By appointment</td></tr>');
     expect(html).toContain('<tr><th scope="row">Sunday</th><td>Closed</td></tr>');
-    expect(html).not.toContain("17:00");
+    // Issue #478 (J5): the markup carries schema.org's 24 hour times; the page a person reads never does.
+    expect(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")).not.toContain("17:00");
+    expect(html).toContain('{"@type":"OpeningHoursSpecification","dayOfWeek":"Monday","opens":"07:00","closes":"17:00"}');
+    expect(html).not.toContain('"dayOfWeek":"Saturday"');
     expect(JSON.stringify(withMethod.hours)).toBe(before);
   });
 

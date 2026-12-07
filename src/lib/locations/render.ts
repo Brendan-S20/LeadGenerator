@@ -1,7 +1,9 @@
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
 import { schemaOrgBusinessType } from "@/lib/pipeline/dress";
-import { formatHours, hoursInWeekOrder } from "@/lib/render/html";
+import { DAY_SCHEMA, formatHours, hoursInWeekOrder, openingHoursSpecification } from "@/lib/render/html";
+
+export { openingHoursSpecification };
 import { locationPath, type BusinessLocation } from "./index";
 
 /**
@@ -22,38 +24,6 @@ export function organizationId(siteUrl: string): string {
 
 export function locationId(siteUrl: string, location: Pick<BusinessLocation, "slug">): string {
   return `${siteUrl}${locationPath(location)}#business`;
-}
-
-const DAY_SCHEMA: Record<string, string> = {
-  mon: "Monday",
-  tue: "Tuesday",
-  wed: "Wednesday",
-  thu: "Thursday",
-  fri: "Friday",
-  sat: "Saturday",
-  sun: "Sunday",
-};
-
-/**
- * openingHoursSpecification from stored hours. Only the unambiguous 24 hour
- * `H:MM-H:MM` shape becomes structured data; anything else ("by appointment")
- * is left off the markup rather than guessed, and still shows on the page.
- */
-export function openingHoursSpecification(hours: Record<string, string> | undefined): Array<Record<string, string>> {
-  if (!hours) return [];
-  const out: Array<Record<string, string>> = [];
-  const range = /^(\d{1,2}):(\d{2})\s*(?:-|\u2013|to)\s*(\d{1,2}):(\d{2})$/i;
-  for (const [day, value] of hoursInWeekOrder(hours)) {
-    const dayOfWeek = DAY_SCHEMA[day.toLowerCase().slice(0, 3)];
-    if (!dayOfWeek) continue;
-    for (const part of value.split(/\s*,\s*/)) {
-      const m = range.exec(part.trim());
-      if (!m) continue;
-      const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
-      out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
-    }
-  }
-  return out;
 }
 
 export function locationJsonLd(location: BusinessLocation, facts: BusinessFacts, packId: PackId, siteUrl: string): Record<string, unknown> {

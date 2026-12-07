@@ -22,7 +22,7 @@ import {
   type UnsupportedOffer,
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
-import { pageCapViolations } from "@/lib/seo";
+import { cityPageGateFailures, pageCapViolations } from "@/lib/seo";
 import { normalizeState } from "@/lib/geo/us-states";
 import { licenseRuleFor, packHasStateLicenseRule, ruleCoversLicense, ruleStateName } from "@/lib/industry/state-rules";
 import { bannedPhrasePattern } from "./banned-phrase";
@@ -1109,6 +1109,17 @@ export function runQaGate(
         violation.path === "*"
           ? `${violation.matched.length} ${violation.kind} pages exceed this tier's cap of ${violation.cap}. Keep the owner-confirmed order and remove the extras.`
           : `${violation.path} matches ${violation.matched.join(", ")}, outside this tier's first ${violation.cap} owner-confirmed ${violation.kind === "service" ? "services" : "towns"}.`,
+    });
+  }
+
+  // Issue #478 (T8): a town page publishes only with material find-and-replace
+  // could not have produced (docs/08-seo-standard.md section 4).
+  for (const failure of cityPageGateFailures(pages, facts)) {
+    findings.push({
+      severity: "blocker",
+      rule: "seo city-page-gate",
+      where: failure.path,
+      detail: `Town page for ${failure.town} is missing ${failure.missing.join("; ")}.`,
     });
   }
 
