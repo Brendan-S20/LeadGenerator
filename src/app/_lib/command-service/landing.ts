@@ -103,7 +103,7 @@ export function withLandingPage(inputs: StoredSiteInputs, page: SitePage, tier: 
 /** Every page the site shows plus every landing page, as the page cap counts them. */
 export function landingCapViolations(inputs: StoredSiteInputs, facts: BusinessFacts, landings: readonly Pick<LandingPageRow, "path" | "serviceName" | "areaName">[], tier: string | null) {
   const extra: PageIdentity[] = landings.map((l) => ({ path: l.path, title: `${l.serviceName} in ${l.areaName}` }));
-  return pageCapViolations([...inputs.pages, ...extra], facts, tier);
+  return pageCapViolations([...inputs.pages, ...extra], facts, tier, new Set(landings.map((l) => l.path)));
 }
 
 export type LandingRenderResult =
@@ -141,6 +141,7 @@ export async function renderLanding(
     pages,
     index: extended.pages.map((p) => ({ path: p.path, title: p.title })),
     sha256: pagesDigest(pages),
+    landingPaths: new Set([landing.path]),
   };
   const gate = await gatePublishable(slug, site, source);
   if (!gate.passed) return { ok: false, reason: "qa_blocked", rules: gate.rules };
