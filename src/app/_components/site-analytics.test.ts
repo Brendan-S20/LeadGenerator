@@ -83,6 +83,29 @@ describe("issue #504: no token reaches the analytics payload", () => {
     }
   });
 
+  it("issue #507: a damaged claim link, a truncated one, and one both damaged and truncated", () => {
+    const cut = SHAPED.slice(0, -1);
+    // `&` in place of `?`: the token sits in the path, so nothing is sent.
+    for (const type of ["pageview", "event"] as const) {
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${SHAPED}`)).toBe("");
+    }
+    // Missing its last character: the `?k=` query is dropped, the rest is sent without it.
+    for (const type of ["pageview", "event"] as const) {
+      const out = outgoing(type, `${HOST}/claim/alpha-roofing?k=${cut}`);
+      expect(out).toContain(`${HOST}/claim/alpha-roofing`);
+      expect(out.toLowerCase()).not.toContain(cut.toLowerCase());
+    }
+    // Both together (the case that leaked): nothing is sent, encoded or not.
+    for (const type of ["pageview", "event"] as const) {
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${cut}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing%26k%3D${cut}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${SHAPED.slice(0, -6)}`)).toBe("");
+    }
+    // A truncated token in a campaign tag or in event data is caught the same way.
+    expect(outgoing("pageview", `${HOST}/start?utm_content=${cut}`)).toBe("");
+    expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: cut.toLowerCase() } })).toBe("");
+  });
+
   it("sends nothing for an event whose data holds a token", () => {
     expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: SHAPED.toLowerCase() } })).toBe("");
     expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: "news" } })).not.toBe("");
