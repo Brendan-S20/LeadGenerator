@@ -420,11 +420,13 @@ describe("item 7: the tier ladder", () => {
     expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth, plus");
     for (const tier of TIERS) {
       const caps = TIER_PAGE_CAPS[tier.id];
-      expect(TIER_LINEUPS[tier.id].features.map((feature) => feature.text)).toContain(`Up to ${caps.servicePages} service pages and ${caps.townPages} town pages`);
+      expect(TIER_LINEUPS[tier.id].features.map((feature) => feature.text)).toContain(`Up to ${caps.servicePages} service pages`);
       expect(PRICING_PAGE.groups[0]!.rows[0]!.cells[tier.id]).toBe(`Up to ${caps.servicePages}`);
-      expect(PRICING_PAGE.groups[0]!.rows[1]!.cells[tier.id]).toBe(`Up to ${caps.townPages}`);
     }
     expect(html).not.toMatch(/monthly report|analytics|call clicks|tracked calls in report|service area map/i);
+    // Town pages are not built and #483's gate refuses them, so no plan surface may list them.
+    expect(html).not.toMatch(/town pages?/i);
+    expect(PRICING_PAGE.groups.flatMap((g) => g.rows).map((r) => r.label)).not.toContain("Town pages");
   });
 
   it("the comparison table keeps Planned items Planned and the pricing questions render", async () => {
@@ -578,7 +580,7 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     for (const label of [...WAITING_ITEMS, ...NOT_BUILT_ITEMS]) expect(tag(label), label).toBe("coming_soon");
     for (const label of [
       "Written only from facts you confirm",
-      "Up to 5 service pages and 3 town pages",
+      "Up to 5 service pages",
       "Hosting and SSL",
       "Reviews, license, insurance, warranty and financing shown from your facts",
       "Pricing ranges and FAQ sections",
