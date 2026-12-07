@@ -20,7 +20,8 @@
 
 import { useEffect } from "react";
 import { Analytics } from "@vercel/analytics/next";
-import { track } from "@vercel/analytics";
+import { track, type BeforeSendEvent } from "@vercel/analytics";
+import { analyticsSafeUrl } from "@/app/_lib/analytics/safe-url";
 import {
   ATTR_STORAGE_KEY,
   INTERNAL_STORAGE_KEY,
@@ -77,10 +78,19 @@ function markOnLanding(): void {
   }, undefined);
 }
 
+/**
+ * Runs before every pageview and custom event: an internal browser sends
+ * nothing, and every other address goes out with its token and any other
+ * non-campaign query removed (issue #504).
+ */
+export function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
+  if (isInternalBrowser()) return null;
+  return { ...event, url: analyticsSafeUrl(event.url) };
+}
+
 export function SiteAnalytics() {
   useEffect(markOnLanding, []);
-  // Runs before every pageview and event: an internal browser sends nothing.
-  return <Analytics beforeSend={(event) => (isInternalBrowser() ? null : event)} />;
+  return <Analytics beforeSend={beforeSend} />;
 }
 
 /**
