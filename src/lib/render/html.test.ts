@@ -1099,6 +1099,42 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(JSON.stringify(withMethod.hours)).toBe(before);
   });
 
+  it("issue #485: leaves ambiguous and out of range hours off the markup, keeps the clear ones", () => {
+    const spec = (v: string) => openingHoursSpecification({ mon: v });
+    // Ambiguous: could be 12 hour afternoon times.
+    expect(spec("12:00-5:00")).toEqual([]);
+    expect(spec("1:00-5:00")).toEqual([]);
+    expect(spec("6:00-12:00")).toEqual([]);
+    // All or nothing per day: half a split shift would claim a noon close.
+    expect(spec("8:00-12:00, 1:00-5:00")).toEqual([]);
+    expect(openingHoursSpecification({ mon: "8:00-12:00, 1:00-5:00", tue: "08:00-12:00, 13:00-17:00" })).toEqual([
+      { "@type": "OpeningHoursSpecification", dayOfWeek: "Tuesday", opens: "08:00", closes: "12:00" },
+      { "@type": "OpeningHoursSpecification", dayOfWeek: "Tuesday", opens: "13:00", closes: "17:00" },
+    ]);
+    // Out of range: not a time at all.
+    expect(spec("25:00-99:99")).toEqual([]);
+    expect(spec("9:00-17:60")).toEqual([]);
+    expect(spec("9:00-24:30")).toEqual([]);
+    // Clear 24 hour ranges still go in.
+    const one = (opens: string, closes: string) => [{ "@type": "OpeningHoursSpecification", dayOfWeek: "Monday", opens, closes }];
+    expect(spec("01:00-05:00")).toEqual(one("01:00", "05:00"));
+    expect(spec("7:00-12:00")).toEqual(one("07:00", "12:00"));
+    expect(spec("13:00-17:00")).toEqual(one("13:00", "17:00"));
+    expect(spec("0:00-24:00")).toEqual(one("00:00", "24:00"));
+    expect(spec("18:00-01:00")).toEqual(one("18:00", "01:00"));
+    expect(spec("12:00-17:00")).toEqual(one("12:00", "17:00"));
+    expect(spec("06:00-12:00")).toEqual(one("06:00", "12:00"));
+  });
+
+  it("issue #485: the page shows unclear hours as written, never as a wrong 12 hour reading", () => {
+    expect(formatHours("12:00-5:00")).toBe("12:00-5:00");
+    expect(formatHours("8:00-5:00")).toBe("8:00-5:00");
+    expect(formatHours("8:00-12:00, 1:00-5:00")).toBe("8:00-12:00, 1:00-5:00");
+    expect(formatHours("7:00-17:00")).toBe("7 am to 5 pm");
+    expect(formatHours("06:00-12:00")).toBe("6 am to noon");
+    expect(formatHours("22:00-02:00")).toBe("10 pm to 2 am");
+  });
+
   it("lists the contact hours Monday through Sunday even when stored alphabetically, and leaves the fact alone", () => {
     // Postgres jsonb hands object keys back sorted, so this is the shape a
     // fact read from the database arrives in: Friday first, Wednesday last.

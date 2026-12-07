@@ -314,29 +314,64 @@ export const DAY_SCHEMA: Readonly<Record<string, string>> = {
   sun: "Sunday",
 };
 
+/** One opening range from a stored hours value, in 24 hour numbers. */
+interface HourRange {
+  readonly oh: number;
+  readonly om: number;
+  readonly ch: number;
+  readonly cm: number;
+  readonly opens: string;
+  readonly closes: string;
+}
+
 /**
- * openingHoursSpecification from stored hours. Only the unambiguous 24 hour
- * `H:MM-H:MM` shape becomes structured data; anything else ("by appointment")
- * is left off the markup rather than guessed, and still shows on the page.
+ * The ranges in one day's stored hours, or null when any part of the day is
+ * not a clear 24 hour range. All or nothing (issue #485): reading half of a
+ * split shift ("8:00-12:00, 1:00-5:00") would claim the business closes at
+ * noon. The same reading drives the markup and the page, so neither states a
+ * time the other would not.
+ *
+ * Not clear, so null:
+ * - not `H:MM-H:MM` at all ("by appointment");
+ * - out of range ("25:00-99:99", "9:00-17:60"); 24:00 is allowed only as a close;
+ * - closes at or before it opens, unless it opens in 24 hour evening time
+ *   ("22:00-02:00" is an overnight shift; "8:00-5:00" and "12:00-5:00" are
+ *   12 hour times);
+ * - opens 1 to 6 with no leading zero and closes by 12 ("1:00-5:00" reads as
+ *   1 pm to 5 pm as easily as 1 am to 5 am). "01:00-05:00" and "06:00-12:00"
+ *   state 24 hour time, and the hours editor saves that shape.
+ */
+export function clearHourRanges(value: string): HourRange[] | null {
+  const range = /^(\d{1,2}):(\d{2})\s*(?:-|\u2013|to)\s*(\d{1,2}):(\d{2})$/i;
+  const out: HourRange[] = [];
+  for (const part of value.trim().split(/\s*,\s*/)) {
+    const m = range.exec(part);
+    if (!m) return null;
+    const [oh, om, ch, cm] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+    if (oh > 23 || om > 59 || cm > 59 || ch > 24 || (ch === 24 && cm !== 0)) return null;
+    const open = oh * 60 + om;
+    const close = ch * 60 + cm;
+    if (close <= open && oh < 13) return null;
+    if (oh >= 1 && oh <= 6 && m[1]!.length === 1 && ch <= 12) return null;
+    const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
+    out.push({ oh, om, ch, cm, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
+  }
+  return out;
+}
+
+/**
+ * openingHoursSpecification from stored hours. Only a day whose every range
+ * is clear (see `clearHourRanges`) becomes structured data; any other day is
+ * left off the markup rather than guessed, and shows on the page as written.
  */
 export function openingHoursSpecification(hours: Record<string, string> | undefined): Array<Record<string, string>> {
   if (!hours) return [];
   const out: Array<Record<string, string>> = [];
-  const range = /^(\d{1,2}):(\d{2})\s*(?:-|\u2013|to)\s*(\d{1,2}):(\d{2})$/i;
   for (const [day, value] of hoursInWeekOrder(hours)) {
     const dayOfWeek = DAY_SCHEMA[day.toLowerCase().slice(0, 3)];
     if (!dayOfWeek) continue;
-    for (const part of value.split(/\s*,\s*/)) {
-      const m = range.exec(part.trim());
-      if (!m) continue;
-      // Issue #478: "8:00-5:00" is a 12 hour range, not open until 5 am. A
-      // range that closes before it opens is written only when it opens in
-      // the evening (an overnight shift, "22:00-02:00"); otherwise no claim.
-      const open = Number(m[1]) * 60 + Number(m[2]);
-      const close = Number(m[3]) * 60 + Number(m[4]);
-      if (close <= open && Number(m[1]) < 12) continue;
-      const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
-      out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
+    for (const r of clearHourRanges(value) ?? []) {
+      out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: r.opens, closes: r.closes });
     }
   }
   return out;
@@ -408,14 +443,13 @@ function clockTime(h: number, m: number): string | null {
 export function formatHours(value: string): string {
   const stored = value.trim();
   const asStored = stored.charAt(0).toUpperCase() + stored.slice(1);
-  const range = /^(\d{1,2}):(\d{2})\s*(?:-|–|to)\s*(\d{1,2}):(\d{2})$/i;
-  const parts = stored.split(/\s*,\s*/);
+  // Issue #485: a day that is not clear 24 hour time ("8:00-5:00",
+  // "12:00-5:00") is shown as the owner wrote it, never as "8 am to 5 am".
+  const ranges = clearHourRanges(stored);
+  if (ranges === null) return asStored;
   const out: string[] = [];
-  for (const part of parts) {
-    const m = range.exec(part);
-    if (!m) return asStored;
-    const [oh, om, ch, cm] = [m[1], m[2], m[3], m[4]].map(Number) as [number, number, number, number];
-    if (parts.length === 1 && oh === 0 && om === 0 && ((ch === 24 && cm === 0) || (ch === 23 && cm === 59))) {
+  for (const { oh, om, ch, cm } of ranges) {
+    if (ranges.length === 1 && oh === 0 && om === 0 && ((ch === 24 && cm === 0) || (ch === 23 && cm === 59))) {
       return "Open 24 hours";
     }
     const opens = clockTime(oh, om);

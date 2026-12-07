@@ -196,7 +196,9 @@ export function hoursText(form: FormLike, current: BusinessFacts): { ok: true; t
     const close = minutes(closeRaw);
     if (open === null || close === null) return { ok: false, error: "hours_bad_time" };
     if (close <= open) return { ok: false, error: "hours_order" };
-    next.push([day, `${hhmm(open).replace(/^0(\d)/, "$1")}-${hhmm(close).replace(/^0(\d)/, "$1")}`]);
+    // Issue #485: saved as HH:MM, so a picked 06:00 to 12:00 stays clear 24
+    // hour time and reaches the site's markup ("6:00-12:00" would not).
+    next.push([day, `${hhmm(open)}-${hhmm(close)}`]);
   }
   // Untouched hours stay byte for byte what the record holds, so they are not an edit.
   if (sameHours(before, next)) return { ok: true, text: formatField(current, "hours") };

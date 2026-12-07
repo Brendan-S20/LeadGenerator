@@ -534,7 +534,8 @@ describe("structured fact inputs (issue #170): hours by day, service areas, serv
     );
     expect(location).toMatch(/facts=saved&edit=/);
     const facts = (await loadProspect(SLUG))!.facts;
-    expect(facts.hours).toEqual({ mon: "7:00-17:00", tue: "7:00-17:00", wed: "7:00-17:00", thu: "7:00-17:00", fri: "7:00-16:00", sat: "8:00-12:00" });
+    // Issue #485: the picker saves HH:MM, clear 24 hour time for the site markup.
+    expect(facts.hours).toEqual({ mon: "07:00-17:00", tue: "07:00-17:00", wed: "07:00-17:00", thu: "07:00-17:00", fri: "07:00-16:00", sat: "08:00-12:00" });
     expect(facts.serviceArea?.at(-1)).toBe("Warren");
     expect(facts.services?.at(-1)).toEqual({ name: "Skylights", description: "Install and repair" });
     expect(facts.licenses).toHaveLength(2);
