@@ -8,8 +8,10 @@
  * Manager and we accept it; no owner token is held. Disconnect is not behind
  * this flag (INV-5).
  *
- * Flipping it is Brendan's call, after: Google grants Business Profile API
- * access to the Cloud project (case 5-3458000042388), the OAuth consent screen
+ * Flipping it is Brendan's call, after: Business Profile API access for the
+ * Cloud project (granted Oct 29, 2026, case 2-7449000041654, project 4023184502,
+ * 300 QPM; the earlier case 5-3458000042388 was rejected, see ADR-0045) is
+ * confirmed switched on in the Cloud Console, the OAuth consent screen
  * is verified for business.manage, migrations 0046, 0051 and 0062 are approved and
  * applied (0062 holds the store's transactions; a disconnect before it is
  * applied falls back to two writes), the compliance officer rules on the

@@ -316,8 +316,9 @@ export const DAY_SCHEMA: Readonly<Record<string, string>> = {
 
 /**
  * openingHoursSpecification from stored hours. Only the unambiguous 24 hour
- * `H:MM-H:MM` shape becomes structured data; anything else ("by appointment")
- * is left off the markup rather than guessed, and still shows on the page.
+ * `H:MM-H:MM` shape becomes structured data; anything else ("by appointment",
+ * "1:00-5:00", "25:00-99:99") is left off the markup rather than guessed, and
+ * still shows on the page as written.
  */
 export function openingHoursSpecification(hours: Record<string, string> | undefined): Array<Record<string, string>> {
   if (!hours) return [];
@@ -332,9 +333,20 @@ export function openingHoursSpecification(hours: Record<string, string> | undefi
       // Issue #478: "8:00-5:00" is a 12 hour range, not open until 5 am. A
       // range that closes before it opens is written only when it opens in
       // the evening (an overnight shift, "22:00-02:00"); otherwise no claim.
-      const open = Number(m[1]) * 60 + Number(m[2]);
-      const close = Number(m[3]) * 60 + Number(m[4]);
-      if (close <= open && Number(m[1]) < 12) continue;
+      const [oh, om, ch, cm] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+      // Issue #485: out of range values ("25:00-99:99") are not a time. A
+      // close of 24:00 is the one allowed hour 24 (open until midnight).
+      if (oh > 23 || om > 59 || cm > 59 || ch > 24 || (ch === 24 && cm !== 0)) continue;
+      const open = oh * 60 + om;
+      const close = ch * 60 + cm;
+      // A range that closes before it opens is an overnight shift only when
+      // it opens in 24 hour evening time ("22:00-02:00"). "12:00-5:00" is a
+      // 12 hour noon to 5 pm, so no claim.
+      if (close <= open && oh < 13) continue;
+      // Issue #485: "1:00-5:00" reads as 1 pm to 5 pm as easily as 1 am to
+      // 5 am. A small hours open written without a leading zero, closing at
+      // 12 or earlier, is ambiguous; "01:00-05:00" states 24 hour time.
+      if (oh >= 1 && oh <= 6 && m[1]!.length === 1 && ch <= 12) continue;
       const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
       out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
     }

@@ -15,8 +15,9 @@ import { hoursToPeriods, normalizeHours, periodsToHours } from "./hours";
  * caller's (refresh and decrypt live with the connection, not here).
  *
  * Not called by anything that runs today. The callers sit behind `GBP_ENABLED`,
- * which is false, and the API itself answers only once Google grants access to
- * the Cloud project (case 5-3458000042388).
+ * which is false. Google granted API access to the Cloud project on Oct 29,
+ * 2026 (case 2-7449000041654; the earlier case 5-3458000042388 was rejected,
+ * see ADR-0045).
  */
 
 export const BUSINESS_INFO_BASE = "https://mybusinessbusinessinformation.googleapis.com/v1";

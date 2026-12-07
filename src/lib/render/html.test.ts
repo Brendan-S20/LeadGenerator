@@ -1099,6 +1099,26 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(JSON.stringify(withMethod.hours)).toBe(before);
   });
 
+  it("issue #485: leaves ambiguous and out of range hours off the markup, keeps the clear ones", () => {
+    const spec = (v: string) => openingHoursSpecification({ mon: v });
+    // Ambiguous: could be 12 hour afternoon times.
+    expect(spec("12:00-5:00")).toEqual([]);
+    expect(spec("1:00-5:00")).toEqual([]);
+    expect(spec("6:00-12:00")).toEqual([]);
+    // Out of range: not a time at all.
+    expect(spec("25:00-99:99")).toEqual([]);
+    expect(spec("9:00-17:60")).toEqual([]);
+    expect(spec("9:00-24:30")).toEqual([]);
+    // Clear 24 hour ranges still go in.
+    const one = (opens: string, closes: string) => [{ "@type": "OpeningHoursSpecification", dayOfWeek: "Monday", opens, closes }];
+    expect(spec("01:00-05:00")).toEqual(one("01:00", "05:00"));
+    expect(spec("7:00-12:00")).toEqual(one("07:00", "12:00"));
+    expect(spec("13:00-17:00")).toEqual(one("13:00", "17:00"));
+    expect(spec("0:00-24:00")).toEqual(one("00:00", "24:00"));
+    expect(spec("18:00-01:00")).toEqual(one("18:00", "01:00"));
+    expect(spec("12:00-17:00")).toEqual(one("12:00", "17:00"));
+  });
+
   it("lists the contact hours Monday through Sunday even when stored alphabetically, and leaves the fact alone", () => {
     // Postgres jsonb hands object keys back sorted, so this is the shape a
     // fact read from the database arrives in: Friday first, Wednesday last.
