@@ -35,7 +35,8 @@ vi.mock("./actions", () => {
 });
 
 const { mintPreviewToken } = await import("@/app/_lib/preview-token");
-const { default: ClaimPage } = await import("./page");
+const { default: ClaimPage, generateMetadata } = await import("./page");
+const { metadata: notFoundMetadata } = await import("./not-found");
 
 beforeAll(() => {
   process.env.PREVIEW_SHARE_SECRET = "c".repeat(40);
@@ -134,5 +135,29 @@ describe("PB1a: the claim page for a held tenant, after the share token verifies
     expect(html).not.toContain("Plans are not open yet for businesses like yours.");
     expect(html).not.toContain("Not open yet");
     expect(html).not.toContain("<form");
+  });
+});
+
+describe("issue #502: a refused link gets the not-found metadata from the page too", () => {
+  const meta = (slug: string, q: Record<string, string>) =>
+    generateMetadata({ params: Promise.resolve({ slug }), searchParams: Promise.resolve(q) });
+
+  it("for a bad, missing or unknown-slug token", async () => {
+    expect(await meta("vandenberg-roofing", {})).toEqual(notFoundMetadata);
+    expect(await meta("vandenberg-roofing", { k: "abc" })).toEqual(notFoundMetadata);
+    expect(await meta("nobody", { k: await mintPreviewToken("nobody") })).toEqual(notFoundMetadata);
+  });
+
+  it("for a good token with nothing to claim, but not for a real claim page", async () => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    for (const why of ["no_site", "no_inputs"] as const) {
+      hold.value = { held: true, why };
+      expect(await meta("vandenberg-roofing", { k })).toEqual(notFoundMetadata);
+    }
+    for (const value of [{ held: false } as const, { held: true, why: "pack_held" } as const]) {
+      hold.value = value;
+      expect(await meta("vandenberg-roofing", { k })).toEqual({ referrer: "no-referrer", robots: { index: false, follow: false } });
+    }
+    hold.value = { held: false };
   });
 });
