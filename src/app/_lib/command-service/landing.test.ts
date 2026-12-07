@@ -5,11 +5,13 @@ import { fakeCommandService } from "@/lib/providers/db/command-service-fake";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
 import { pageCapViolations, townPagesOf } from "@/lib/seo";
 import { buildLandingPage, createLandingPage, landingCapViolations, landingDocument, landingPathFor, renderLanding } from "./landing";
+import { factsDigest } from "@/app/_lib/sites/inputs";
+import { renderFromInputs } from "@/app/_lib/sites/render";
 import { commandServiceOn } from "./store";
 
 /**
  * Issue #70, acceptance 2: a landing page renders at its path, is absent from
- * the menu and the sitemap, counts toward the page cap, passes the same QA
+ * the menu and the sitemap, is held to the page cap, passes the same QA
  * gate, and carries noindex by default. The site is the vandenberg fixture
  * replay with owner-supplied reviews, which passes the publish gate.
  */
@@ -91,7 +93,7 @@ describe("rendering and the gate", () => {
 });
 
 describe("the page cap", () => {
-  it("counts landing pages beside the site's own, at the tenant's tier", () => {
+  it("checks landing pages beside the site's own, at the tenant's tier", () => {
     const inputs = served.inputs!;
     const landings = record.facts.serviceArea.map((area) => ({ path: landingPathFor("Roof repair", area)!, serviceName: "Roof repair", areaName: area }));
     // Foundation's 5 service pages: the site's own service pages plus six more is past it.
@@ -99,7 +101,8 @@ describe("the page cap", () => {
     // Command's 15: the same set fits.
     expect(landingCapViolations(inputs, record.facts, landings, "command")).toEqual([]);
     const many = Array.from({ length: 16 }, (_, i) => ({ path: `/go/roof-repair-${i}`, serviceName: "Roof repair", areaName: "Roseville" }));
-    expect(landingCapViolations(inputs, record.facts, many, "command").map((v) => v.kind)).toContain("service");
+    // Issue #497: on Command they take no service slots, however many there are.
+    expect(landingCapViolations(inputs, record.facts, many, "command")).toEqual([]);
   });
 });
 
@@ -154,6 +157,68 @@ describe("town pages and landing pages on Command (issue #493)", () => {
   });
 });
 
+describe("service pages and landing pages on Command (issue #497)", () => {
+  const FIXTURE_SLUG = "vandenberg-roofing";
+  // With the fixture's four, fifteen services. The sixteenth is past Command's cap.
+  const added = ["Skylights", "Chimney flashing", "Attic fans", "Soffit", "Fascia", "Downspouts", "Roof vents", "Ice dams", "Tarping", "Metal panels", "Flat membranes"];
+  const sixteenth = "Decking";
+  let full: ProspectRecord;
+  let built: ServedSite;
+
+  const factsWith = (extra: readonly string[]) => ({ ...vandenbergFacts(), services: [...vandenbergFacts().services, ...extra.map((name) => ({ name }))] });
+
+  /** A further service page, worded as the site's repair page. */
+  const pageFor = (name: string) => ({
+    ...served.inputs!.pages.find((p) => p.path === "/roof-repair")!,
+    path: `/${name.toLowerCase().replace(/ /g, "-")}`,
+    title: `${name} | Vandenberg Roofing`,
+    metaDescription: `${name} from Vandenberg Roofing. Call to ask about it.`,
+  });
+
+  const serviceTotal = (pages: ServedSite["inputs"], facts: ProspectRecord["facts"]) =>
+    pageCapViolations(pages!.pages, facts, "foundation").find((v) => v.kind === "service" && v.path === "*")!.matched.length;
+
+  beforeAll(() => {
+    const facts = factsWith(added);
+    // The replay's three service pages (gutters and siding share one), one per added service, and a second repair page: fifteen.
+    const pages = [...served.inputs!.pages, ...added.map(pageFor), pageFor("Small roof repair")];
+    const inputs = { ...served.inputs!, pages, tier: "command" as const, factsSha256: factsDigest(facts) };
+    full = { slug: FIXTURE_SLUG, facts, proof: ownerSuppliedProof() };
+    built = { ...served, inputs, pages: renderFromInputs(inputs, { facts, proof: full.proof! }) };
+  });
+
+  it("serves every landing page beside fifteen service pages", async () => {
+    expect(serviceTotal(built.inputs, full.facts)).toBe(15);
+    const deps = { enabled: true, table: table(), subscription: command, source: stubSource({ record: full, served: built }) };
+    const paths: string[] = [];
+    for (const [serviceName, areaName] of [["Roof repair", "St. Clair Shores"], ["Gutters", "Roseville"]] as const) {
+      const made = await createLandingPage(FIXTURE_SLUG, { serviceName, areaName, requestNote: "Ads", by: "ops:1", at: AT }, deps);
+      if (!made.ok) throw new Error(`${made.reason} ${made.rules?.join(",") ?? ""}`);
+      paths.push(made.landing.path);
+    }
+    for (const path of paths) {
+      for (const surface of ["preview", "publish"] as const) expect(await landingDocument(FIXTURE_SLUG, path, surface, deps)).toContain(" in ");
+    }
+  }, 60_000);
+
+  it("still holds the service cap: a sixteenth service page and a landing page for a sixteenth service are refused", () => {
+    const facts = factsWith([...added, sixteenth]);
+    const over = [...built.inputs!.pages, pageFor(sixteenth)];
+    expect(pageCapViolations(over, facts, "command").map((v) => [v.kind, v.path])).toEqual([
+      ["service", "/decking"],
+      ["service", "*"],
+    ]);
+    const past = { path: landingPathFor(sixteenth, "Roseville")!, serviceName: sixteenth, areaName: "Roseville" };
+    expect(landingCapViolations(built.inputs!, facts, [past], "command").map((v) => [v.kind, v.path])).toEqual([["service", past.path]]);
+  });
+
+  it("a planner's /go/ page on Foundation is still reserved", () => {
+    const planner = { path: "/go/roof-repair-roseville", title: "Roof repair in Roseville" };
+    const found = pageCapViolations([planner], vandenbergFacts(), "foundation", new Set([planner.path]));
+    expect(found.map((v) => [v.kind, v.path])).toContainEqual(["reserved", planner.path]);
+  });
+});
+
 describe("serving", () => {
   const deps = (t: ReturnType<typeof table>, enabled = true) => ({ enabled, table: t, subscription: command, source: stubSource({ record, served }) });
 
@@ -182,9 +247,9 @@ describe("serving", () => {
     expect(await landingDocument(SLUG, PATH, "publish", { ...withDefault, enabled: commandServiceOn(true, false) })).toBeNull();
   });
 
-  it("counts every live landing page against the cap when serving, not just the one asked for", async () => {
+  it("keeps serving when the live landing pages outnumber the service page cap (#497)", async () => {
     const t = table();
-    // Rows written straight to the table: 15 landing pages plus the site's own service pages is past Command's 15.
+    // Rows written straight to the table, until landing pages plus the site's own service pages are past 15.
     for (const area of record.facts.serviceArea) {
       await t.addLandingPage(SLUG, { path: landingPathFor("Roof repair", area)!, serviceName: "Roof repair", areaName: area, requestNote: "x", by: "ops:1", at: AT });
     }
@@ -193,9 +258,7 @@ describe("serving", () => {
     for (let i = 0; i < 9; i++) {
       await t.addLandingPage(SLUG, { path: `/go/roof-repair-roseville-${i}`, serviceName: "Roof repair", areaName: "Roseville", requestNote: "x", by: "ops:1", at: AT });
     }
-    expect(await landingDocument(SLUG, PATH, "publish", commandPlan)).toBeNull();
-    const rendered = await renderLanding(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores" }, "publish", stubSource({ record, served }), "command", await t.listLandingPages(SLUG));
-    expect(rendered).toEqual({ ok: false, reason: "qa_blocked", rules: ["page-cap"] });
+    expect(await landingDocument(SLUG, PATH, "publish", commandPlan)).not.toBeNull();
   });
 
   it("is Command only: a Growth plan cannot have one made or served", async () => {

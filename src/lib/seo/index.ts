@@ -270,7 +270,8 @@ export function pageCapViolations(
     // Issue #487: a town page's title carries the business name, which may name a service.
     const serviceMatches = townOfPath(page.path, towns) === undefined ? matchingIndexes(page, services) : [];
     if (serviceMatches.length > 0) {
-      servicePages.push(page);
+      // Issue #497: an ad landing page is not a service page either, so it takes none of the service slots.
+      if (!landing) servicePages.push(page);
       if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) {
         violations.push({ kind: "service", path: page.path, cap: caps.servicePages, matched: matchedNames(serviceMatches, services) });
       }
