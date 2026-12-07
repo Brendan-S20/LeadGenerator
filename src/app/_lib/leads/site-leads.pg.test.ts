@@ -56,10 +56,11 @@ describe.skipIf(!config)("scratch Postgres: site_leads (0025)", () => {
     const s = stack();
     const t = await tenant(s, "vandenberg-roofing");
     await s.sqlAs("service_role", insert(t));
-    const [row] = await s.sql<{ days: number; attempts: number }>(
-      "select extract(day from purge_after - received_at)::int as days, notify_attempts as attempts from site_leads",
+    // Compared as the column default computes it: counting elapsed days gives 179 across a daylight saving change.
+    const [row] = await s.sql<{ default_180_days: boolean; attempts: number }>(
+      "select purge_after = received_at + interval '180 days' as default_180_days, notify_attempts as attempts from site_leads",
     );
-    expect(row).toEqual({ days: 180, attempts: 0 });
+    expect(row).toEqual({ default_180_days: true, attempts: 0 });
     const cols = await s.sql<{ column_name: string }>("select column_name from information_schema.columns where table_schema = 'public' and table_name = 'site_leads' order by ordinal_position");
     const names = cols.map((c) => c.column_name);
     expect(names).toEqual([
@@ -153,7 +154,8 @@ describe.skipIf(!config)("scratch Postgres: site_leads (0025)", () => {
 
   it("reverses by its stated steps, then applies again in one transaction", async () => {
     const s = stack();
-    await s.sqlAs("postgres", reverseSql());
+    // 0063's site_lead_files references site_leads, so its foreign key goes first.
+    await s.sqlAs("postgres", `alter table site_lead_files drop constraint site_lead_files_lead_fk;\n${reverseSql()}`);
     const [gone] = await s.sql<{ gone: boolean }>("select (to_regclass('public.site_leads') is null) as gone");
     expect(gone!.gone).toBe(true);
     await s.sqlAs("postgres", `begin;\n${MIGRATION}\ncommit;`);

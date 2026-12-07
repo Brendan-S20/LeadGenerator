@@ -3,7 +3,7 @@
  * Postgres, through PostgREST 12, the way the live project serves it (INV-28
  * ruling 2026-09-27, single-use magic links). This is the run that proves the
  * ignore-duplicates insert answers "did this call insert" under 0015's grants
- * (service_role insert and select, nothing else), that racing consumes of one
+ * (service_role insert and select, plus 0068's delete for the expiry sweep), that racing consumes of one
  * link have exactly one winner, and that the app's own store
  * (`src/app/_lib/accounts/magic-link-use.ts`) picks the method up off `Db` by
  * name with no change on its side. Skips loudly without a cluster.
@@ -27,9 +27,9 @@ describe.skipIf(!config)("magicLinkUses on scratch Postgres with 0015", () => {
     expect(await s.db.magicLinkUses.consume(hash, EXPIRES)).toBe(false);
     expect(await s.db.magicLinkUses.consume(hash, "2027-01-01T00:00:00.000Z")).toBe(false);
     const rows = await s.sql<{ token_hash: string; expires_at: string; used: boolean }>(
-      "select token_hash, expires_at::text as expires_at, used_at is not null as used from magic_link_uses",
+      "select token_hash, (expires_at at time zone 'UTC')::text as expires_at, used_at is not null as used from magic_link_uses",
     );
-    expect(rows).toEqual([{ token_hash: hash, expires_at: "2026-09-27 12:15:00+00", used: true }]);
+    expect(rows).toEqual([{ token_hash: hash, expires_at: "2026-09-27 12:15:00", used: true }]);
   });
 
   it("twenty racing consumes of one digest through PostgREST: exactly one wins", async () => {
@@ -47,19 +47,31 @@ describe.skipIf(!config)("magicLinkUses on scratch Postgres with 0015", () => {
     expect(await s.sql("select count(*)::int as n from magic_link_uses")).toEqual([{ n: 0 }]);
   });
 
-  it("service_role holds insert and select only: a use can never be undone by the app", async () => {
+  it("service_role holds select, insert and the sweep's delete, never update or truncate", async () => {
     const s = stack();
     const privileges = await s.sql<{ p: string; has: boolean }>(
       `select p, has_table_privilege('service_role', 'public.magic_link_uses', p) as has
          from unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) as p order by p`,
     );
     expect(privileges).toEqual([
-      { p: "DELETE", has: false },
+      { p: "DELETE", has: true },
       { p: "INSERT", has: true },
       { p: "SELECT", has: true },
       { p: "TRUNCATE", has: false },
       { p: "UPDATE", has: false },
     ]);
+  });
+
+  it("a used link stays used: the sweep drops a row only once its link has expired", async () => {
+    const s = stack();
+    const hash = "d".repeat(64);
+    const expiresAt = Date.parse(EXPIRES);
+    expect(await s.db.magicLinkUses.consume(hash, EXPIRES)).toBe(true);
+    expect(await s.db.magicLinkUses.deleteExpired(new Date(expiresAt - 1).toISOString())).toBe(0);
+    expect(await s.db.magicLinkUses.consume(hash, EXPIRES)).toBe(false);
+    // At its expiry the row goes; `verifyMagicLink` refuses that token as expired from the same instant.
+    expect(await s.db.magicLinkUses.deleteExpired(EXPIRES)).toBe(1);
+    expect(await s.sql("select count(*)::int as n from magic_link_uses")).toEqual([{ n: 0 }]);
   });
 
   it("the app's store picks the method up off Db by name: a real link signs in once, then is `used`", async () => {

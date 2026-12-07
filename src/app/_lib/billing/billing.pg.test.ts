@@ -4,6 +4,7 @@ import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testin
 import { ensureTenant } from "@/app/_lib/testing/store-backend";
 import { getOrCreateAccount } from "@/app/_lib/accounts/store";
 import { emptySubscription, listSubscriptionSlugs, loadSubscription, saveSubscription, overwriteSubscription } from "./store";
+import { IllegalTransitionError } from "./state";
 import { handleBillingEvent } from "./webhook";
 
 // Scratch Postgres: the subscription store and the state machine's writes
@@ -46,7 +47,19 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
     expect((await handleBillingEvent(checkout)).applied).toBe(false);
     await handleBillingEvent(event("payment.failed", "2026-10-21T00:00:00.000Z"));
     expect((await loadSubscription("acme-hvac")).state).toBe("past_due");
-    await handleBillingEvent(event("checkout.completed", "2026-10-22T00:00:00.000Z", { tier: "growth" }));
+    // A checkout cannot revive a running plan; past_due returns to active through a paid invoice.
+    await expect(handleBillingEvent(event("checkout.completed", "2026-10-22T00:00:00.000Z", { tier: "growth" }))).rejects.toThrow(IllegalTransitionError);
+    expect((await loadSubscription("acme-hvac")).state).toBe("past_due");
+    await handleBillingEvent(
+      event("invoice.paid", "2026-10-22T00:00:00.000Z", {
+        invoiceId: "in_test_retry",
+        amountPaidCents: tierById("growth").priceUsd * 100,
+        currency: "usd",
+        tier: "growth",
+        billingReason: "subscription_cycle",
+      }),
+    );
+    expect((await loadSubscription("acme-hvac")).state).toBe("active");
     await handleBillingEvent(event("subscription.canceled", "2026-11-01T00:00:00.000Z"));
     await handleBillingEvent(event("checkout.completed", "2026-12-05T00:00:00.000Z", { tier: "command" }));
 
@@ -56,7 +69,14 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
     expect(record.publishedAt).toBe("2026-09-21T12:00:00.000Z");
     expect(record.canceledAt).toBeNull();
     expect(record.receipts.map((r) => r.tier)).toEqual(["growth", "growth", "command"]);
-    expect(record.processedEventKeys).toHaveLength(5);
+    // One key per applied event, none for the refused checkout; `steps_` entries are the cancel's own bookkeeping.
+    expect(record.processedEventKeys.filter((k) => !k.startsWith("steps_")).map((k) => k.split(":")[0])).toEqual([
+      "checkout.completed",
+      "payment.failed",
+      "invoice.paid",
+      "subscription.canceled",
+      "checkout.completed",
+    ]);
 
     const [row] = await stack().sql<{
       state: string;
@@ -68,7 +88,7 @@ describe.skipIf(!config)("scratch Postgres: subscriptions and the state machine 
           from subscriptions s join tenants t on t.id = s.tenant_id where t.slug = 'acme-hvac'`);
     expect(row?.state).toBe("active");
     expect(row?.billing_anchor_day).toBe(21);
-    expect(row?.processed_event_keys.filter((k) => !k.startsWith("save_token:"))).toHaveLength(5);
+    expect(row?.processed_event_keys.filter((k) => !k.startsWith("save_token:") && !k.startsWith("steps_"))).toHaveLength(5);
     expect(row?.receipts).toHaveLength(3);
     expect(row?.account_id).toBe(account.id);
   });

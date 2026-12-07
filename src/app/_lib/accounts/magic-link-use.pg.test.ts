@@ -3,8 +3,8 @@ import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testin
 
 // Scratch Postgres: migration 0015, `magic_link_uses`, the record that makes a
 // magic link single use. Proves the table, its CHECK and its grants as the
-// migration states them: service_role may insert and read, and nothing else;
-// anon and authenticated may do nothing; insert-on-conflict-do-nothing is
+// migration states them, with 0068's one added grant: service_role may insert,
+// read and delete (the sweep of expired rows), never update or truncate; anon and authenticated may do nothing; insert-on-conflict-do-nothing is
 // the "first use wins" check the db provider's `magicLinkUses.consume` will
 // run. The provider method itself is owed (integrations-engineer), so the
 // supabase-js wire path is not exercised here yet. Skips loudly without a
@@ -52,11 +52,14 @@ describe.skipIf(!config)("scratch Postgres: magic_link_uses (0015)", () => {
     }
   });
 
-  it("a used link cannot be un-used: service_role has no update and no delete", async () => {
+  it("a used link stays used: the sweep leaves a live row, and service_role cannot update or truncate", async () => {
     await stack().sqlAs("service_role", consumeExpecting(HASH_A, 1));
     await expect(stack().sqlAs("service_role", "update magic_link_uses set expires_at = now();")).rejects.toThrow(/permission denied/);
-    await expect(stack().sqlAs("service_role", "delete from magic_link_uses;")).rejects.toThrow(/permission denied/);
     await expect(stack().sqlAs("service_role", "truncate magic_link_uses;")).rejects.toThrow(/permission denied/);
+    // 0068 grants delete for the sweep alone. Run the app's own sweep: the
+    // unexpired row survives it, so the same hash still inserts nothing.
+    expect(await stack().db.magicLinkUses.deleteExpired(new Date().toISOString())).toBe(0);
+    await stack().sqlAs("service_role", consumeExpecting(HASH_A, 0));
   });
 
   it("anon and authenticated can do nothing with it", async () => {
