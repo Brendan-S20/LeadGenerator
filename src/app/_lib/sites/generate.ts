@@ -2,6 +2,7 @@ import { after } from "next/server";
 import type { StockLibraryPort } from "@/lib/pipeline/stock";
 import { defaultStockPort } from "@/app/_lib/media/stock-port";
 import { buildCandidate } from "./candidate";
+import { planTierFor } from "./plan-tier";
 import { spendOfError } from "@/lib/pipeline/run";
 import {
   defaultFirstGenerationPhotoDeps,
@@ -243,6 +244,7 @@ async function runGeneration(
       stockPort,
       channel,
       startedAt,
+      tier: await planTierFor(slug),
       ...(offer?.kind === "offered" ? { ownerPhotos: offer.source } : {}),
     });
 

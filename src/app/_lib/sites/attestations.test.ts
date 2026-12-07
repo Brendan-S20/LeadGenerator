@@ -39,6 +39,7 @@ import {
 
 const MIGRATION = readFileSync(join(process.cwd(), "supabase/migrations/0021_fact_confirmation.sql"), "utf8");
 const MIGRATION_0022 = readFileSync(join(process.cwd(), "supabase/migrations/0022_practice_area_fact.sql"), "utf8").replace(/^\s*--.*$/gm, "");
+const MIGRATION_0074 = readFileSync(join(process.cwd(), "supabase/migrations/0074_town_evidence_fact.sql"), "utf8").replace(/^\s*--.*$/gm, "");
 const A = "alpha-roofing";
 const B = "beta-plumbing";
 const SAMPLE = "quarrenby-marine";
@@ -74,15 +75,18 @@ describe("the key list", () => {
     else for (const k of routing) expect(CONFIRMABLE_FACT_KEYS as readonly string[], k).not.toContain(k);
   });
 
-  it("is exactly both of 0022's lists (0021's lists plus practiceArea), both ways, and a superset of 0001's nine", () => {
+  it("is exactly both of 0074's lists (0022's plus townEvidence), both ways, and a superset of 0001's nine", () => {
     // 0021's two lists, then 0022's two (its reverse comment is stripped): 0022 is 0021 plus practiceArea, at the end.
-    const of = (sql: string) => [...sql.matchAll(/'displayName',[\s\S]*?'gallery'(?:,\s*'practiceArea')?/g)].map((m) => [...m[0].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]));
+    const of = (sql: string) => [...sql.matchAll(/'displayName',[\s\S]*?'gallery'(?:,\s*'practiceArea')?(?:,\s*'townEvidence')?/g)].map((m) => [...m[0].matchAll(/'([A-Za-z]+)'/g)].map((x) => x[1]));
     const lists0021 = of(MIGRATION);
     const lists0022 = of(MIGRATION_0022);
     expect(lists0021).toHaveLength(2);
     expect(lists0022).toHaveLength(2);
-    for (const list of lists0022) expect(list).toEqual([...CONFIRMABLE_FACT_KEYS]);
-    for (const list of lists0021) expect([...list, "practiceArea"]).toEqual([...CONFIRMABLE_FACT_KEYS]);
+    const lists0074 = of(MIGRATION_0074);
+    expect(lists0074).toHaveLength(2);
+    for (const list of lists0074) expect(list).toEqual([...CONFIRMABLE_FACT_KEYS]);
+    for (const list of lists0022) expect([...list, "townEvidence"]).toEqual([...CONFIRMABLE_FACT_KEYS]);
+    for (const list of lists0021) expect([...list, "practiceArea", "townEvidence"]).toEqual([...CONFIRMABLE_FACT_KEYS]);
     for (const key of ["displayName", "legalName", "street", "city", "region", "postalCode", "phone", "email", "description"]) {
       expect(CONFIRMABLE_FACT_KEYS as readonly string[]).toContain(key);
     }

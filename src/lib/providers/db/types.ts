@@ -1657,7 +1657,7 @@ export interface FixturePurgeTable {
 // dropped. Neither namespace can delete: both tables are append-only in the
 // schema, and the one change a correction admits is its resolution, once.
 
-/** 0021's field list plus 0022's `practiceArea`, in the app's display order. Every `BusinessFacts` key except `tenantId` and `sample`. */
+/** 0021's field list plus 0022's `practiceArea` and 0074's `townEvidence`, in the app's display order. Every `BusinessFacts` key except `tenantId` and `sample`. */
 export const FACT_CONFIRM_FIELDS = [
   "displayName",
   "legalName",
@@ -1692,6 +1692,7 @@ export const FACT_CONFIRM_FIELDS = [
   "specialties",
   "gallery",
   "practiceArea",
+  "townEvidence",
 ] as const;
 
 export type FactConfirmField = (typeof FACT_CONFIRM_FIELDS)[number];
@@ -1798,12 +1799,13 @@ export interface FactAttestationsTable {
 /**
  * Issue #227: the street address (and, when missing, the city and ZIP) the
  * signed-in owner typed on /account because a state license rule needs it.
+ * Issue #487 adds the owner's town page entries (`townEvidence`).
  * Stored as a `fact_attestations` row of 0001's own shape: provenance
  * `typed`, no suggestion, no `facts_version` and no `confirmation_id`, so it
  * is never read as a confirmation of the site's facts (`listBySlug` above
  * skips every row without a version). Never the value: its sha256 only.
  */
-export const OWNER_ENTERED_FACT_FIELDS = ["street", "city", "postalCode"] as const;
+export const OWNER_ENTERED_FACT_FIELDS = ["street", "city", "postalCode", "townEvidence"] as const;
 export type OwnerEnteredFactField = (typeof OWNER_ENTERED_FACT_FIELDS)[number];
 
 export interface OwnerEnteredFactInsert {

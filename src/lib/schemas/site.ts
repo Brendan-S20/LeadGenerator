@@ -332,6 +332,25 @@ export const PRACTICE_AREAS_HELD_FROM_SALE = ["law", "insurance", "financial_adv
  */
 export const ROUTING_ONLY_FACT_KEYS = ["practiceArea"] as const;
 
+/**
+ * Issue #487: what the owner states about one town in the service area. It is
+ * the only material a town page is built from (INV-15). The review is a
+ * customer's words as the owner supplies them, never Google content (INV-6).
+ */
+export const TOWN_EVIDENCE_LIMITS = Object.freeze({ town: 80, job: 600, detail: 400, author: 60, review: 600 });
+
+export const TownEvidence = z.object({
+  town: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.town),
+  job: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.job),
+  detail: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.detail),
+  review: z.object({
+    author: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.author),
+    body: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.review),
+    rating: z.number().int().min(1).max(5),
+  }),
+});
+export type TownEvidence = z.infer<typeof TownEvidence>;
+
 /** The confirmed record. The only legitimate input to generation. ADR-0003. */
 export const BusinessFacts = z.object({
   tenantId: z.string().uuid(),
@@ -422,6 +441,9 @@ export const BusinessFacts = z.object({
    * `factsDigest` is unchanged.
    */
   practiceArea: PracticeArea.optional(),
+
+  /** Issue #487. Optional with no default, so a stored record's `factsDigest` is unchanged. */
+  townEvidence: z.array(TownEvidence).max(30).optional(),
 });
 export type BusinessFacts = z.infer<typeof BusinessFacts>;
 
@@ -430,6 +452,17 @@ export function withoutRoutingFacts(facts: BusinessFacts): BusinessFacts {
   const out: Record<string, unknown> = { ...facts };
   for (const key of ROUTING_ONLY_FACT_KEYS) delete out[key];
   return out as BusinessFacts;
+}
+
+/**
+ * What PLAN and WRITE may read: no routing keys, and no town evidence. Town
+ * pages are composed from it directly, so the model never rewrites a job or
+ * moves one town's story onto another page.
+ */
+export function forModel(facts: BusinessFacts): BusinessFacts {
+  const out = withoutRoutingFacts(facts);
+  delete out.townEvidence;
+  return out;
 }
 
 /**

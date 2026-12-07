@@ -146,6 +146,7 @@ export const FACT_LABELS: Readonly<Record<ConfirmableFactKey, string>> = {
   gallery: "Past jobs",
   // Approved kk27 item 1. No explanatory line: one would tell a held business which answer opens plans.
   practiceArea: "Type of business",
+  townEvidence: "Town page entries",
 };
 
 /** Approved kk27 item 1. The practice area's value on the step, one per area. */
