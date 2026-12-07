@@ -415,6 +415,11 @@ export function shareTags(page: Pick<SitePage, "path" | "title" | "metaDescripti
 <meta name="twitter:image" content="${image}">`;
 }
 
+/** A document with the card's tags taken out: every site that is not a paying customer's (`app/_lib/share-card/paying`). */
+export function withoutShareImage(html: string): string {
+  return html.replace(/<meta (?:property="og:image(?::[a-z_]+)?"|name="twitter:(?:card|image)") content="[^"]*">\n?/g, "");
+}
+
 /** The renderer's share-tag block, as `shareTags` writes it. */
 export const SHARE_TAGS = /<meta property="og:type" content="website">\n<meta property="og:title" content="[^"]*">\n<meta property="og:description" content="[^"]*">\n<meta property="og:url" content="[^"]*">\n?(?:<meta property="og:image" content="[^"]*">\n<meta property="og:image:width" content="\d+">\n<meta property="og:image:height" content="\d+">\n<meta property="og:image:alt" content="[^"]*">\n<meta name="twitter:card" content="summary_large_image">\n<meta name="twitter:image" content="[^"]*">\n?)?/;
 

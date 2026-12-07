@@ -81,6 +81,7 @@ describe("a tenant carrying fixture copy is refused", () => {
   it("blocks the publish gate with rule fixture_copy", async () => {
     const site: PublishableSite = {
       ref: "v1",
+      channel: "api",
       inputs: vandenbergServed.inputs!,
       record: { slug: REDS, facts: redsFacts, proof: ownerSuppliedProof() },
       pages: redsPages,

@@ -41,6 +41,8 @@ export type PublishableRead =
 export interface PublishableSite {
   /** The served version (`ServedSite.ref`). */
   readonly ref: string;
+  /** The served version's generation channel (`GenerationRecord.channel`). */
+  readonly channel: string;
   readonly inputs: StoredSiteInputs;
   readonly record: ProspectRecord;
   /** Every page, as it publishes, by path. */
@@ -80,6 +82,7 @@ export async function readPublishable(slug: string, source: ServedGateAuditSourc
       ok: true,
       site: {
         ref: served.ref,
+        channel: served.generation.channel,
         inputs,
         record,
         pages,

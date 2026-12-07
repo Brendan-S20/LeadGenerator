@@ -134,6 +134,7 @@ export async function renderLanding(
   const pages = renderFromInputs(extended, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
   const site: PublishableSite = {
     ref: served.ref,
+    channel: served.generation.channel,
     inputs: extended,
     record,
     pages,
