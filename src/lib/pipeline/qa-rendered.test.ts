@@ -4,7 +4,7 @@ import { BusinessFacts, type SitePage, type SitePlan } from "@/lib/schemas/site"
 import { fakeModelProvider, loadFixture } from "@/lib/providers/models/fake";
 import { setProviders } from "@/lib/providers";
 import { stockSubject } from "@/lib/industry/stock-subjects";
-import { jsonForScript, renderSite } from "@/lib/render/html";
+import { jsonForScript, openingHoursSpecification, renderSite } from "@/lib/render/html";
 import { breadcrumbJsonLd } from "@/lib/seo";
 import type { StockImage } from "@/lib/photos/stock";
 import type { StockPlacedMedia } from "@/lib/schemas/stock";
@@ -375,7 +375,10 @@ describe("JSON-LD as published: the subtype plus a second BreadcrumbList script 
 
   /** The head html.ts is asked to emit: the typed LocalBusiness, then, off the home page, the crumbs. */
   function publishedHead(path: string, f: BusinessFacts, labelOf: (p: string) => string | undefined, crumbJson = jsonForScript): string {
-    const business = `<script type="application/ld+json">${jsonForScript(localBusinessJsonLd(f, SITE, plan.pack))}</script>`;
+    // Issue #478 (J5): the owner's hours, when stored in a shape that reads unambiguously.
+    const hours = openingHoursSpecification(f.hours);
+    const json = hours.length > 0 ? { ...localBusinessJsonLd(f, SITE, plan.pack), openingHoursSpecification: hours } : localBusinessJsonLd(f, SITE, plan.pack);
+    const business = `<script type="application/ld+json">${jsonForScript(json)}</script>`;
     if (path === "/") return business;
     return `${business}\n<script type="application/ld+json">${crumbJson(breadcrumbJsonLd({ path }, SITE, f.displayName, labelOf))}</script>`;
   }

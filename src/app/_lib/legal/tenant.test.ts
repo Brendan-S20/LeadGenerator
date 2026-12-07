@@ -266,4 +266,16 @@ describe("tenantLegalHtml", () => {
   it("refuses a document without the renderer's shape", () => {
     expect(tenantLegalHtml("<html><body>x</body></html>", tenantTermsPage(WITH_PHONE), "/terms")).toBeNull();
   });
+  it("issue #478: the share tags name this page, not the home page", () => {
+    const withShare = home.replace(
+      '<link rel="canonical" href="https://alpha-roofing.customerready.app">',
+      '<link rel="canonical" href="https://alpha-roofing.customerready.app">\n<meta property="og:type" content="website">\n<meta property="og:title" content="Alpha Roofing | Home">\n<meta property="og:description" content="Roofing.">\n<meta property="og:url" content="https://alpha-roofing.customerready.app">',
+    );
+    const page = tenantPrivacyPage(WITH_PHONE);
+    const html = tenantLegalHtml(withShare, page, "/privacy")!;
+    expect(html).toContain('<meta property="og:url" content="https://alpha-roofing.customerready.app/privacy">');
+    expect(html).toContain(`<meta property="og:title" content="${page.title.replace(/&/g, "&amp;")}">`);
+    expect(html).not.toContain('content="Alpha Roofing | Home"');
+    expect(html).not.toContain('<meta property="og:description" content="Roofing.">');
+  });
 });

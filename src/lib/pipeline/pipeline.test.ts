@@ -11,7 +11,7 @@ import { checkTheme, runQaGate } from "./qa";
 import { renderSite } from "@/lib/render/html";
 import { THEME_IDS } from "@/lib/design/themes";
 import { PACKS } from "@/lib/industry/packs";
-import { canPublishCityPage, capSitePlan, cityPageCap, localBusinessType, pageCapViolations } from "@/lib/seo";
+import { canPublishCityPage, capSitePlan, cityPageCap, cityPageGateFailures, localBusinessType, pageCapViolations, townPagesOf } from "@/lib/seo";
 
 const FIXTURES = join(process.cwd(), "src/lib/pipeline/__fixtures__");
 const ROOFING = join(FIXTURES, "vandenberg-roofing");
@@ -275,6 +275,72 @@ describe("SEO rules", () => {
       ["service", "/service-six"],
       ["town", "/town-four"],
     ]);
+  });
+
+  // Issue #478 (T7): five Foundation service pages titled "<Service> in <City>"
+  // for the one service-area town were all counted as town pages and blocked.
+  it("does not count a service page that names its town as a town page", () => {
+    const facts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000099",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: ["Roof repair", "Roof replacement", "Gutters", "Siding", "Skylights"].map((name) => ({ name })),
+      serviceArea: ["Troy"],
+    });
+    const services = facts.services.map((s) => s.name);
+    const pages = [
+      { path: "/", title: "Cap Test", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+      ...services.map((name) => ({ path: `/${name.toLowerCase().replace(/\s+/g, "-")}`, title: `${name} in Troy`, navLabel: name.slice(0, 20), purpose: `${name} in Troy`, sections: ["hero"] })),
+      // A service page whose name does not repeat the service exactly still is not a town page.
+      { path: "/tune-ups", title: "Tune-ups in Troy", navLabel: "Tune-ups", purpose: "Seasonal tune-ups for Troy homes", sections: ["hero"] },
+    ];
+    const plan = SitePlan.parse({ tone: "plainspoken", theme: "ironwood", pack: "trades_replacement", pages });
+    expect(pageCapViolations(plan.pages, facts, "foundation").filter((v) => v.kind === "town")).toEqual([]);
+    expect(capSitePlan(plan, facts, "foundation").pages).toHaveLength(pages.length);
+    expect(townPagesOf(plan.pages, facts)).toEqual([]);
+  });
+
+  // Issue #478, Sentry on e6e163a: a town page whose title names a service is still a town page.
+  it("counts and gates a town page whose title names a service", () => {
+    const towns = ["Troy", "Clawson", "Royal Oak", "Berkley", "Ferndale", "Madison Heights", "Hazel Park", "Birmingham"];
+    const facts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000099",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: [{ name: "Roof Repair" }],
+      serviceArea: towns,
+    });
+    const slug = (t: string) => t.toLowerCase().replace(/\s+/g, "-");
+    const pages = [
+      { path: "/", title: "Cap Test", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+      ...towns.map((t) => ({ path: `/${slug(t)}`, title: `Roof Repair in ${t}`, navLabel: t, purpose: `Roof repair in ${t}`, sections: ["hero"] })),
+    ];
+    const plan = SitePlan.parse({ tone: "plainspoken", theme: "ironwood", pack: "trades_replacement", pages });
+    expect(capSitePlan(plan, facts, "foundation").pages.map((p) => p.path)).toEqual(["/", "/troy", "/clawson", "/royal-oak"]);
+    expect(pageCapViolations(plan.pages, facts, "foundation").some((v) => v.kind === "town" && v.path === "*")).toBe(true);
+    expect(cityPageGateFailures(plan.pages, facts).map((f) => f.path)).toEqual(towns.map((t) => `/${slug(t)}`));
+    // Command's noindex ad landing pages are counted on the cap but are not judged as town pages.
+    expect(townPagesOf([{ path: "/go/roof-repair-troy", title: "Roof Repair in Troy" }], facts)).toEqual([]);
+  });
+
+  // Issue #478 (T8): the city page gate runs on the publish path. With no
+  // per-town evidence in the facts, a town page is blocked with what it lacks.
+  it("gates a town page with canPublishCityPage", () => {
+    const facts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000099",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: [{ name: "Roof repair" }],
+      serviceArea: ["Troy", "Sterling Heights"],
+    });
+    const pages = [
+      { path: "/roof-repair", title: "Roof repair in Troy" },
+      { path: "/areas/sterling-heights", title: "Roofing in Sterling Heights" },
+    ];
+    expect(townPagesOf(pages, facts)).toEqual([{ path: "/areas/sterling-heights", town: "Sterling Heights" }]);
+    const failures = cityPageGateFailures(pages, facts);
+    expect(failures.map((f) => f.path)).toEqual(["/areas/sterling-heights"]);
+    expect(failures[0]!.missing.length).toBe(3);
   });
 
   it("trims the generated plan before WRITE for the tenant tier", async () => {

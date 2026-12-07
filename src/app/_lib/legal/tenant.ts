@@ -287,6 +287,10 @@ export function tenantLegalHtml(home: string, page: TenantLegalPage, path: strin
   out = out.replace(/<title>[\s\S]*?<\/title>/, `<title>${esc(page.title)}</title>`);
   out = out.replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${esc(page.description)}">`);
   out = out.replace(/<link rel="canonical" href="([^"]*)">/, (_w, href: string) => `<link rel="canonical" href="${href.replace(/\/$/, "")}${path}">`);
+  // Issue #478: the share tags follow the page they are on, not the home page.
+  out = out.replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${esc(page.title)}">`);
+  out = out.replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${esc(page.description)}">`);
+  out = out.replace(/<meta property="og:url" content="([^"]*)">/, (_w, href: string) => `<meta property="og:url" content="${href.replace(/\/$/, "")}${path}">`);
   out = out.replace(/\n?<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
   out = out.replace(/\n?<aside class="ownerblock"[\s\S]*?<\/aside>/, "");
   out = out.replace(' aria-current="page"', "");

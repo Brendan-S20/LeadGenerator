@@ -20,10 +20,40 @@ export function tenantRobotsTxt(indexable: boolean, origin: string): string {
 const ESC: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 
-/** The approved pages on the canonical origin, in the site's own order. Only called for an approved site. */
-export function tenantSitemapXml(origin: string, paths: readonly string[]): string {
-  const urls = paths.map((p) => `  <url><loc>${esc(canonicalUrl(origin, p))}</loc></url>`).join("\n");
+export interface SitemapEntry {
+  readonly path: string;
+  /** W3C date (YYYY-MM-DD), only when it is the day this page's content last changed. */
+  readonly lastmod?: string | null;
+}
+
+/**
+ * The approved pages on the canonical origin, in the site's own order. Only
+ * called for an approved site. A path appears once, at its first position.
+ */
+export function tenantSitemapXml(origin: string, entries: readonly (string | SitemapEntry)[]): string {
+  const seen = new Set<string>();
+  const urls = entries
+    .map((e) => (typeof e === "string" ? { path: e } : e))
+    .filter((e) => (seen.has(e.path) ? false : (seen.add(e.path), true)))
+    .map((e) => `  <url><loc>${esc(canonicalUrl(origin, e.path))}</loc>${e.lastmod ? `<lastmod>${esc(e.lastmod)}</lastmod>` : ""}</url>`)
+    .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+}
+
+/**
+ * The tenant legal pages that serve and are linked from every page (issue
+ * #478, S2): /privacy always, /terms only while the texting program is on
+ * (it answers 404 otherwise, and a sitemap must not list a 404).
+ */
+export function tenantLegalSitemapPaths(texting: boolean): string[] {
+  return texting ? ["/privacy", "/terms"] : ["/privacy"];
+}
+
+/** The calendar date of an ISO timestamp for `<lastmod>`, or null when there is none or it does not parse. */
+export function sitemapDate(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : new Date(t).toISOString().slice(0, 10);
 }
 
 export function canonicalUrl(origin: string, path: string): string {
@@ -31,6 +61,7 @@ export function canonicalUrl(origin: string, path: string): string {
 }
 
 const CANONICAL_LINK = /<link rel="canonical" href="([^"]*)">\n?/;
+const OG_URL = /<meta property="og:url" content="[^"]*">/;
 const JSON_LD_SCRIPT = /<script type="application\/ld\+json">[\s\S]*?<\/script>/g;
 
 /**
@@ -48,7 +79,11 @@ const JSON_LD_SCRIPT = /<script type="application\/ld\+json">[\s\S]*?<\/script>/
 export function withCanonical(html: string, indexable: boolean, origin: string, path: string): string {
   if (!indexable) return html.replace(CANONICAL_LINK, "");
   const stored = storedOrigin(html);
-  const canonicalized = html.replace(CANONICAL_LINK, `<link rel="canonical" href="${esc(canonicalUrl(origin, path))}">\n`);
+  const url = esc(canonicalUrl(origin, path));
+  // Issue #478: the share tag's URL is the canonical, on the same origin.
+  const canonicalized = html
+    .replace(CANONICAL_LINK, `<link rel="canonical" href="${url}">\n`)
+    .replace(OG_URL, `<meta property="og:url" content="${url}">`);
   if (stored === null || stored === origin) return canonicalized;
   const quoted = JSON.stringify(stored).slice(1, -1);
   const target = JSON.stringify(origin).slice(1, -1);

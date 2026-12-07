@@ -26,6 +26,7 @@ import {
   SAMPLE_REVIEWS_LEAD,
   SAMPLE_REVIEWS_TEXT,
   wrappedLines,
+  openingHoursSpecification,
 } from "./html";
 
 /**
@@ -1088,7 +1089,13 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toContain('<tr><th scope="row">Friday</th><td>7:30 am to 4:30 pm</td></tr>');
     expect(html).toContain('<tr><th scope="row">Saturday</th><td>By appointment</td></tr>');
     expect(html).toContain('<tr><th scope="row">Sunday</th><td>Closed</td></tr>');
-    expect(html).not.toContain("17:00");
+    // Issue #478 (J5): the markup carries schema.org's 24 hour times; the page a person reads never does.
+    expect(html.replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "")).not.toContain("17:00");
+    expect(html).toContain('{"@type":"OpeningHoursSpecification","dayOfWeek":"Monday","opens":"07:00","closes":"17:00"}');
+    expect(html).not.toContain('"dayOfWeek":"Saturday"');
+    // A 12 hour range written without am or pm is not read as closing at 5 am.
+    const ambiguous = openingHoursSpecification({ mon: "8:00-5:00", tue: "22:00-02:00" });
+    expect(ambiguous).toEqual([{ "@type": "OpeningHoursSpecification", dayOfWeek: "Tuesday", opens: "22:00", closes: "02:00" }]);
     expect(JSON.stringify(withMethod.hours)).toBe(before);
   });
 

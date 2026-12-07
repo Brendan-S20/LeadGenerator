@@ -187,6 +187,16 @@ function matchingIndexes(page: PageIdentity, names: readonly string[]): number[]
   return out;
 }
 
+/**
+ * Issue #478 (T7): a town page is a page at its own address for a town, so the
+ * town is read from the path alone, whatever the title says ("/troy" titled
+ * "Roof repair in Troy" is a town page). A service page's title or purpose
+ * naming the town it serves ("Tune-ups in Halvernook") does not make it one.
+ */
+function townIndexes(page: PageIdentity, towns: readonly string[]): number[] {
+  return matchingIndexes({ path: page.path }, towns);
+}
+
 function matchedNames(indexes: readonly number[], names: readonly string[]): string[] {
   return indexes.map((i) => names[i]).filter((name): name is string => Boolean(name));
 }
@@ -213,7 +223,8 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
     if (isCorePage(page.path)) return true;
     const serviceMatches = matchingIndexes(page, services);
     if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
-    const townMatches = matchingIndexes(page, towns);
+    // Issue #478 (T7): a town page is one whose path names a town (`townIndexes`).
+    const townMatches = townIndexes(page, towns);
     if (!allowedByOwnerOrder(townMatches, caps.townPages)) return false;
     return true;
   });
@@ -236,7 +247,7 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
         violations.push({ kind: "service", path: page.path, cap: caps.servicePages, matched: matchedNames(serviceMatches, services) });
       }
     }
-    const townMatches = matchingIndexes(page, towns);
+    const townMatches = townIndexes(page, towns);
     if (townMatches.length > 0) {
       townPages.push(page);
       if (!allowedByOwnerOrder(townMatches, caps.townPages)) {
@@ -251,6 +262,41 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
     violations.push({ kind: "town", path: "*", cap: caps.townPages, matched: townPages.map((page) => page.path) });
   }
   return violations;
+}
+
+export interface TownPage {
+  readonly path: string;
+  readonly town: string;
+}
+
+/**
+ * The pages the city page gate judges: their path names a confirmed
+ * service-area town, whatever the title says (issue #478, T7). Core pages
+ * never are, and neither are Command's `/go/` ad landing pages, which are
+ * noindex, out of the menu and still counted on the town cap.
+ */
+export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts): TownPage[] {
+  const out: TownPage[] = [];
+  for (const page of pages) {
+    if (isCorePage(page.path) || page.path.startsWith("/go/")) continue;
+    const towns = matchedNames(townIndexes(page, facts.serviceArea), facts.serviceArea);
+    if (towns[0] !== undefined) out.push({ path: page.path, town: towns[0] });
+  }
+  return out;
+}
+
+
+/**
+ * The city page gate on the publish path (issue #478, T8): every town page,
+ * judged by `canPublishCityPage`. The facts record holds no per-town job,
+ * review, photo or detail yet, so today every town page fails here with what
+ * it is missing, which is the intended answer until that evidence exists.
+ * Every plan page is in the site menu, so `linkedFromNav` is true for them.
+ */
+export function cityPageGateFailures(pages: readonly PageIdentity[], facts: BusinessFacts): Array<TownPage & { missing: string[] }> {
+  return townPagesOf(pages, facts)
+    .map((page) => ({ ...page, missing: canPublishCityPage({ city: page.town, linkedFromNav: true }).missing }))
+    .filter((page) => page.missing.length > 0);
 }
 
 export function planSeoSummary(plan: SitePlan, facts: BusinessFacts, tier?: string | null) {

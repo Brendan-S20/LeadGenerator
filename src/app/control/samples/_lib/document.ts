@@ -1,6 +1,7 @@
 import { SAMPLE_FORM_NOTE, SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schemas/sample";
 import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { MARKETING_ORIGIN } from "@/app/_lib/crawl";
+import { SHARE_TAGS } from "@/lib/render/html";
 import { SAMPLE_SHOTS } from "../../_components/sample-shots";
 import { samplePhotoRoot, samplePhotoSet } from "./photos";
 
@@ -126,6 +127,8 @@ export function sampleDocument(html: string, opts: SampleDocumentOptions): strin
   let out = html;
 
   out = out.replace(LD_JSON, "").replace(CANONICAL, "").replace(ROBOTS_META, "");
+  // Issue #478: the renderer's share tags go; the sample writes its own labelled ones below.
+  out = out.replace(SHARE_TAGS, "");
   // Issue #74: a client site's own privacy and text terms. A fictional business has none.
   out = out.replace(LEGAL_LINKS, "");
 
