@@ -54,6 +54,7 @@ export const START_LABELS = {
   emergencyYes: "Yes",
   emergencyNo: "No",
   license: "License number",
+  street: "Business street address",
   notes: "Anything else we should know (optional)",
 } as const;
 
@@ -70,6 +71,8 @@ export const START_HELP = {
   emergency: "Required for plumbing, drain, HVAC and locksmith work.",
   // Michigan: Mich. Admin. Code R 338.1532. Other states vary.
   license: "Some states require it on your site, like Michigan for roofing, siding, windows and remodeling.",
+  // Issue #484: Michigan, Mich. Admin. Code R 338.1532(1). A PO box does not count there.
+  street: "As shown on your license. Required in Michigan for roofing, siding, windows and remodeling. Leave it blank otherwise.",
   notes: "Up to 600 characters.",
 } as const;
 

@@ -36,6 +36,7 @@ function roofingForm(extra: Record<string, string> = {}): FormData {
     services: "Roof replacement",
     hours: "",
     license: "2102000123",
+    street: "412 Lake St",
     notes: "We also do gutters.",
     consent: "on",
     ...extra,
@@ -306,6 +307,7 @@ function roofingRecord() {
     hours: null,
     emergency: null,
     license: "2102000123",
+    street: "412 Lake St",
     notes: null,
     consentEmail: true as const,
   };

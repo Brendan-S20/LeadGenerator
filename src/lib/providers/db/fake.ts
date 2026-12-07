@@ -867,6 +867,7 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
       hours: input.hours,
       emergency: input.emergency,
       license: input.license,
+      street: input.street ?? null,
       notes: input.notes,
       consentEmail: input.consentEmail,
       submittedAt: stamp(op, input.submittedAt),

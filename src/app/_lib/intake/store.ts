@@ -23,7 +23,9 @@ import type { TradeIntakeData } from "./schema";
 
 const BACKEND = selectDataBackend();
 
-export interface TradeIntakeRecord extends TradeIntakeData {
+export interface TradeIntakeRecord extends Omit<TradeIntakeData, "street"> {
+  /** Issue #484 (0072). Absent on records written before the form asked. */
+  street?: string | null;
   submittedAt: string;
   /** Set only for the operator's own test submissions (the /start internal mark). Absent otherwise. */
   isTest?: boolean;
@@ -33,10 +35,12 @@ export interface TradeIntakeRecord extends TradeIntakeData {
  * One stored submission as ops reads it. `error` is set when a file or row
  * could not be read. `state` is null on requests sent before the form asked.
  */
-export interface StoredIntake extends Omit<TradeIntakeRecord, "state"> {
+export interface StoredIntake extends Omit<TradeIntakeRecord, "state" | "street"> {
   id: string;
   error: string | null;
   state: string | null;
+  /** Issue #484 (0072). Absent on requests sent before the form asked. */
+  street?: string | null;
 }
 
 /** What /start writes through. */

@@ -52,14 +52,28 @@ describe("0028_trade_intake.sql", () => {
     expect(CODE).not.toMatch(/^\s*(update|delete|truncate)\s/im);
   });
 
-  it("has exactly the columns the adapter reads and writes, less 0030's state and 0069's is_test", () => {
+  it("has exactly the columns the adapter reads and writes, less 0030's state, 0069's is_test and 0072's street", () => {
     expect(TRADE_INTAKE_TABLE).toBe("trade_intake_requests");
-    expect(createdColumns().sort()).toEqual(TRADE_INTAKE_COLUMNS.filter((c) => c !== "state" && c !== "is_test").sort());
+    expect(createdColumns().sort()).toEqual(TRADE_INTAKE_COLUMNS.filter((c) => c !== "state" && c !== "is_test" && c !== "street").sort());
   });
 
   it("names the CHECKs the fake raises (Postgres's default names for inline checks)", () => {
     for (const column of ["business_name", "trade", "owner_name", "email", "phone", "city", "services", "emergency", "consent_email"]) {
       expect(CODE).toMatch(new RegExp(`^\\s*${column}\\s+[^\\n]*\\bcheck\\b`, "m"));
     }
+  });
+});
+
+describe("0072_trade_intake_street.sql (issue #484)", () => {
+  const SQL72 = readFileSync(join(process.cwd(), "supabase/migrations/0072_trade_intake_street.sql"), "utf8");
+  const CODE72 = SQL72.split("\n")
+    .map((line) => line.replace(/--.*$/, ""))
+    .join("\n");
+
+  it("adds only the nullable street column the adapter reads, and says it is not applied", () => {
+    expect(TRADE_INTAKE_COLUMNS).toContain("street");
+    expect(CODE72.trim()).toBe("alter table trade_intake_requests add column if not exists street text;");
+    expect(SQL72).toMatch(/NOT APPLIED/);
+    expect(SQL72).toMatch(/drop column if exists street/);
   });
 });

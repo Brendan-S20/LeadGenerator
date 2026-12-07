@@ -858,6 +858,12 @@ export interface TradeIntakeRow {
   readonly hours: string | null;
   readonly emergency: "yes" | "no" | null;
   readonly license: string | null;
+  /**
+   * 0072 (issue #484): the business street address, asked on /start and
+   * required where a state rule needs it (Michigan, trades_replacement).
+   * Absent (not null) on files-backend records from before it.
+   */
+  readonly street?: string | null;
   readonly notes: string | null;
   readonly consentEmail: boolean;
   readonly submittedAt: string;

@@ -1,0 +1,24 @@
+-- 0072: the business street address on /start requests (issue #484).
+-- NOT APPLIED. Needs Brendan's approval and a dry run inside BEGIN ... ROLLBACK
+-- on north-leads before the code that reads it merges: the adapter's
+-- TRADE_INTAKE_COLUMNS lists `street`, so the ops request list and the insert
+-- read-back fail against a table without it.
+--
+-- WHY. A Michigan roofing, siding, windows or remodeling site without a street
+-- address fails the QA gate's INV-11 mi-builder-address (R 338.1532(1)). /start
+-- never asked for it, and the /account step that does is reached only after a
+-- site is built, so a Michigan roofer who signed up through /start could not get
+-- a site. The form now asks for the street, required only where the state rule
+-- requires it (src/app/_lib/intake/schema.ts, tradeNeedsStreet).
+--
+-- MIRROR. street -> TradeIntakeRow.street. Nullable, no CHECK: the zod schema
+-- owns the length cap and the per-trade rule, as with `license` (0028).
+-- Not a confirmed fact: ops still confirms it before business_facts (INV-9).
+-- Same access posture as 0028 (RLS on, no policies, service_role only); adding
+-- a column changes none of it.
+--
+-- One plain file with no BEGIN or COMMIT and nothing CONCURRENTLY.
+--
+-- ROLLBACK: alter table trade_intake_requests drop column if exists street;
+
+alter table trade_intake_requests add column if not exists street text;
