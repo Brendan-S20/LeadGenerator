@@ -29,7 +29,7 @@ describe.skipIf(!config)("scratch Postgres: 0054 pins search_path on sms_consent
 
   it("is safe to re-run: a second 0054 leaves the same setting", async () => {
     const s = stack();
-    await s.sql(MIGRATION);
+    await s.sqlAs("postgres", MIGRATION);
     const [row] = await s.sql<{ proconfig: string[] | null }>(PROCONFIG);
     expect(row!.proconfig).toEqual(['search_path=""']);
   });
@@ -44,7 +44,7 @@ describe.skipIf(!config)("scratch Postgres: 0054 pins search_path on sms_consent
     let refused = "";
     try {
       // The trigger fires per row, so give it a row to refuse without needing a tenant: disable the FK check only inside this statement's transaction.
-      await s.sql(`
+      await s.sqlAs("postgres", `
         begin;
         set local session_replication_role = replica;
         insert into public.sms_consent_events (tenant_id, phone, event, source, evidence, at)
@@ -54,7 +54,6 @@ describe.skipIf(!config)("scratch Postgres: 0054 pins search_path on sms_consent
         commit;`);
     } catch (error) {
       refused = error instanceof Error ? error.message : String(error);
-      await s.sql("rollback;").catch(() => undefined);
     }
     expect(refused).toMatch(/sms_consent_events is append only/);
   });

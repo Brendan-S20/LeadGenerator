@@ -16,6 +16,12 @@ afterAll(() => {
   else process.env.DATA_BACKEND = pinnedBackend;
 });
 
+// The route is retired (410) while /start is live; the flag is off here to prove the stored path.
+vi.mock("@/app/_lib/intake/flag", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/_lib/intake/flag")>()),
+  START_FORM_LIVE: false,
+}));
+
 const config = requireScratchOrAnnounceSkip("api/interest/interest.pg.test.ts");
 
 function post(fields: Record<string, string>): NextRequest {
@@ -31,9 +37,9 @@ describe.skipIf(!config)("scratch Postgres: interest_submissions (0007)", () => 
   const roots = { prospectsRoot: "", sitesRoot: "", subscriptionsRoot: "", interestRoot: "/nonexistent", outboxRoot: "" };
 
   it("the route writes a row, and the console lists it newest first", async () => {
-    expect((await POST(post({ businessName: "Older Co", email: "a@b.com" }))).status).toBe(303);
+    expect((await POST(post({ businessName: "Older Co", email: "a@b.com", state: "MI" }))).status).toBe(303);
     await new Promise((resolve) => setTimeout(resolve, 5));
-    expect((await POST(post({ businessName: "Vandenberg Roofing", email: "owner@vandenberg.example", city: "Grand Rapids" }))).status).toBe(303);
+    expect((await POST(post({ businessName: "Vandenberg Roofing", email: "owner@vandenberg.example", city: "Grand Rapids", state: "MI" }))).status).toBe(303);
 
     const rows = await listInterest(roots);
     expect(rows.map((r) => [r.businessName, r.city])).toEqual([
@@ -44,7 +50,7 @@ describe.skipIf(!config)("scratch Postgres: interest_submissions (0007)", () => 
   });
 
   it("is service-role only: anon and authenticated can neither read nor write", async () => {
-    await POST(post({ businessName: "Acme", email: "a@b.com" }));
+    await POST(post({ businessName: "Acme", email: "a@b.com", state: "MI" }));
     await expect(stack().sqlAs("anon", `select * from interest_submissions;`)).rejects.toThrow(/permission denied/);
     await expect(stack().sqlAs("authenticated", `insert into interest_submissions (business_name, email) values ('x', 'y');`)).rejects.toThrow(
       /permission denied/,

@@ -128,8 +128,8 @@ describe.skipIf(!config)("before 0025 is live: every siteLeads method fails, and
   const stack = useScratchStack(config);
 
   beforeAll(async () => {
-    // 0025's own reverse steps, then PostgREST's schema reload.
-    await stack().sqlAs("postgres", "drop table if exists site_leads;\ndrop function if exists site_leads_guard_update();\nnotify pgrst, 'reload schema';");
+    // 0063's foreign key onto site_leads, then 0025's own reverse steps, then PostgREST's schema reload.
+    await stack().sqlAs("postgres", "alter table site_lead_files drop constraint site_lead_files_lead_fk;\ndrop table if exists site_leads;\ndrop function if exists site_leads_guard_update();\nnotify pgrst, 'reload schema';");
     await new Promise((resolve) => setTimeout(resolve, 500));
   });
 

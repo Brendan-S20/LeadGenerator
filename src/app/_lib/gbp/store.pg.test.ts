@@ -18,7 +18,8 @@ import { purgeExpired } from "./sync";
 const config = requireScratchOrAnnounceSkip("app/_lib/gbp/store.pg.test.ts");
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
-const NOW = new Date("2026-11-12T03:00:00.000Z");
+// The real clock: 0001's reviews_cache_ttl CHECK compares fetched_at with the database's now().
+const NOW = new Date();
 const DAY = 86_400_000;
 const daysAgo = (n: number) => new Date(NOW.getTime() - n * DAY);
 const review = (id: string, connectionId: string, fetchedAt: Date) => ({ id, connectionId, author: "Dana K.", rating: 5 as const, comment: `Review ${id}.`, createdAt: daysAgo(60), fetchedAt });

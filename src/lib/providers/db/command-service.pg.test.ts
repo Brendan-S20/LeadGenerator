@@ -91,7 +91,8 @@ describe.skipIf(!config)("scratch Postgres: command service (0043)", () => {
            rollback;`,
         ),
       ),
-    ).toMatch(/row-level security/);
+    // Refused either way: call_bookings_guard reads call_slots (revoked by 0043) before the RLS check runs.
+    ).toMatch(/row-level security|permission denied for table call_slots/);
   });
 
   it("one live booking per time and per tenant, a booked time is kept, and a failed reschedule keeps the booking", async () => {

@@ -30,7 +30,7 @@ async function resolve(s: ScratchStack, domain: string): Promise<string | null> 
 }
 
 describe.skipIf(!config)("0027 tenant_domains on scratch Postgres", () => {
-  it("serves only a verified domain on a live, published, active, live-mode tenant", async () => {
+  it("serves only a verified domain on a live, published, live-mode tenant that is active or past_due", async () => {
     const s = stack();
     await s.reset();
     await tenant(s, "alpha-roofing");
@@ -38,19 +38,23 @@ describe.skipIf(!config)("0027 tenant_domains on scratch Postgres", () => {
     await tenant(s, "paused-roofing", { status: "paused" });
     await tenant(s, "due-roofing", { state: "past_due" });
     await tenant(s, "test-roofing", { live: false });
+    await tenant(s, "gone-roofing", { state: "canceled" });
     for (const [slug, domain] of [
       ["alpha-roofing", "alpha.com"],
       ["unpub-roofing", "unpub.com"],
       ["paused-roofing", "paused.com"],
       ["due-roofing", "due.com"],
       ["test-roofing", "testmode.com"],
+      ["gone-roofing", "gone.com"],
     ] as const) {
       await s.db.tenantDomains.insert(slug, domain, new Date());
       await s.db.tenantDomains.updateState(slug, domain, { status: "verified", records: [], at: new Date() });
     }
     expect(await resolve(s, "alpha.com")).toBe("alpha-roofing");
     expect(await resolve(s, "ALPHA.com")).toBe("alpha-roofing");
-    for (const d of ["unpub.com", "paused.com", "due.com", "testmode.com", "unknown.com"]) expect(await resolve(s, d)).toBeNull();
+    // 0035 (#52): a past_due site keeps serving.
+    expect(await resolve(s, "due.com")).toBe("due-roofing");
+    for (const d of ["unpub.com", "paused.com", "testmode.com", "gone.com", "unknown.com"]) expect(await resolve(s, d)).toBeNull();
 
     await s.db.tenantDomains.updateState("alpha-roofing", "alpha.com", { status: "misconfigured", records: [], at: new Date() });
     expect(await resolve(s, "alpha.com")).toBeNull();
