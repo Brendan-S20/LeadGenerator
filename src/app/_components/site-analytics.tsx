@@ -62,7 +62,42 @@ export function trackFunnel(name: FunnelEvent, props?: Record<string, string>): 
   // A child's effect runs before the layout's, so the landing is read here too.
   markOnLanding();
   if (isInternalBrowser()) return;
-  safe(() => track(name, props ?? readAttribution()), undefined);
+  // Issue #506: on a hard load this runs before `<Analytics />` has set up the
+  // script's queue (`window.va`), and `track()` would drop the event. Hold it
+  // until the queue and `beforeSend` exist, then send in order.
+  pending.push([name, props ?? readAttribution()]);
+  flushPendingFunnel();
+}
+
+/** Funnel events waiting for the analytics queue, oldest first. */
+const pending: [FunnelEvent, Record<string, string>][] = [];
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+const RETRY_MS = 100;
+const MAX_RETRIES = 50;
+
+function analyticsReady(): boolean {
+  return safe(() => typeof (window as Window & { va?: unknown }).va === "function", false);
+}
+
+/**
+ * Sends held funnel events once `<Analytics />` has set up the queue. Its
+ * `inject()` registers `beforeSend` before anything else is queued, so these
+ * pass through it. Vercel's component sits inside Suspense and may mount in a
+ * later commit than ours, so until then this retries briefly (about 5 s) and
+ * then gives up, sending nothing.
+ */
+export function flushPendingFunnel(): void {
+  if (analyticsReady()) {
+    for (const [name, data] of pending.splice(0)) safe(() => track(name, data), undefined);
+    return;
+  }
+  if (!pending.length || retryTimer !== null || retries >= MAX_RETRIES) return;
+  retries += 1;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    flushPendingFunnel();
+  }, RETRY_MS);
 }
 
 function markOnLanding(): void {
@@ -101,6 +136,7 @@ export function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
 
 export function SiteAnalytics() {
   useEffect(markOnLanding, []);
+  useEffect(flushPendingFunnel, []);
   return <Analytics beforeSend={beforeSend} />;
 }
 
