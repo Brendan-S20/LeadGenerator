@@ -46,9 +46,9 @@ export function ownerSuppliedProof(): ProofFeed {
 }
 
 /** A served version built by the fixture replay, as the store would hand it back. */
-export async function builtServed(slug: string, record: ProspectRecord, ref = "v1"): Promise<ServedSite> {
+export async function builtServed(slug: string, record: ProspectRecord, ref = "v1", tier?: string): Promise<ServedSite> {
   useFixtureModels();
-  const built = await buildCandidate({ slug, record, stockPort: null, channel: "fixture-replay", startedAt: new Date("2026-10-17T12:00:00.000Z") });
+  const built = await buildCandidate({ slug, record, stockPort: null, channel: "fixture-replay", startedAt: new Date("2026-10-17T12:00:00.000Z"), ...(tier ? { tier } : {}) });
   if (built.status !== "built") throw new Error(`the vandenberg replay should build for ${slug}: ${JSON.stringify(built).slice(0, 600)}`);
   return { ref, pages: built.site.pages, generation: built.site.generation, inputs: built.site.inputs };
 }

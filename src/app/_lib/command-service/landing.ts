@@ -26,7 +26,9 @@ import { commandPlanAllows, commandServiceOn, commandServiceStore } from "./stor
  *     exists; when one ships it lists the plan's pages, which excludes it.
  *   - Page cap: it is checked as a page beside the site's own (`pageCapViolations`
  *     at the tenant's tier) when an operator makes it, and the text gate
- *     checks the cap again at every serve, with this page in the set.
+ *     checks the cap again at every serve, with this page in the set. It
+ *     counts against the service page cap, not the town page total (#493);
+ *     its area must still be one of the tier's first towns.
  *   - QA: the whole site with the page added goes through the publish gate
  *     (`gatePublishable`, which is the served-bytes gate with the owner photo
  *     rule), at make time and at every serve. A page that fails is not served.
@@ -101,7 +103,7 @@ export function withLandingPage(inputs: StoredSiteInputs, page: SitePage, tier: 
 /** Every page the site shows plus every landing page, as the page cap counts them. */
 export function landingCapViolations(inputs: StoredSiteInputs, facts: BusinessFacts, landings: readonly Pick<LandingPageRow, "path" | "serviceName" | "areaName">[], tier: string | null) {
   const extra: PageIdentity[] = landings.map((l) => ({ path: l.path, title: `${l.serviceName} in ${l.areaName}` }));
-  return pageCapViolations([...inputs.pages, ...extra], facts, tier);
+  return pageCapViolations([...inputs.pages, ...extra], facts, tier, new Set(landings.map((l) => l.path)));
 }
 
 export type LandingRenderResult =
@@ -139,6 +141,7 @@ export async function renderLanding(
     pages,
     index: extended.pages.map((p) => ({ path: p.path, title: p.title })),
     sha256: pagesDigest(pages),
+    landingPaths: new Set([landing.path]),
   };
   const gate = await gatePublishable(slug, site, source);
   if (!gate.passed) return { ok: false, reason: "qa_blocked", rules: gate.rules };

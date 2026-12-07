@@ -791,6 +791,8 @@ export function runQaGate(
    */
   claimsContract: ClaimsContract = 1,
   tier?: string | null,
+  /** Ad landing pages the command-service added to `pages`. See `pageCapViolations`. */
+  landingPaths?: ReadonlySet<string>,
 ): QaReport {
   const contract2 = claimsContract === 2;
   // Contract 2: P1's support drops every template-owned field (ADR-0026
@@ -1102,7 +1104,16 @@ export function runQaGate(
     }
   }
 
-  for (const violation of pageCapViolations(pages, facts, tier)) {
+  for (const violation of pageCapViolations(pages, facts, tier, landingPaths)) {
+    if (violation.kind === "reserved") {
+      findings.push({
+        severity: "blocker",
+        rule: "tier reserved-path",
+        where: violation.path,
+        detail: `${violation.path} is under /go/, which is reserved for Command ad landing pages. Move the page or remove it.`,
+      });
+      continue;
+    }
     findings.push({
       severity: "blocker",
       rule: violation.kind === "service" ? "tier service-page-cap" : "tier town-page-cap",

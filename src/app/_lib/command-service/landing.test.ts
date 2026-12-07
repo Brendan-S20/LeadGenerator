@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { activePlan, builtServed, ownerSuppliedProof, stubSource, vandenbergFacts, vandenbergProof } from "@/app/_lib/publish/testing";
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import { fakeCommandService } from "@/lib/providers/db/command-service-fake";
+import { townEntry } from "@/lib/pipeline/town-pages.fixture";
+import { pageCapViolations, townPagesOf } from "@/lib/seo";
 import { buildLandingPage, createLandingPage, landingCapViolations, landingDocument, landingPathFor, renderLanding } from "./landing";
 import { commandServiceOn } from "./store";
 
@@ -98,6 +100,57 @@ describe("the page cap", () => {
     expect(landingCapViolations(inputs, record.facts, landings, "command")).toEqual([]);
     const many = Array.from({ length: 16 }, (_, i) => ({ path: `/go/roof-repair-${i}`, serviceName: "Roof repair", areaName: "Roseville" }));
     expect(landingCapViolations(inputs, record.facts, many, "command").map((v) => v.kind)).toContain("service");
+  });
+});
+
+describe("town pages and landing pages on Command (issue #493)", () => {
+  // Sixteen towns: fifteen get a page, the sixteenth is past Command's cap. Made-up evidence, worded differently per town.
+  const extra = ["Fraser", "Clinton Township", "Warren", "Center Line", "Sterling Heights", "Utica", "Mount Clemens", "Harrison Township", "Hamtramck", "Ferndale"];
+  const words = ["maple", "cedar", "birch", "walnut", "spruce", "willow", "poplar", "hickory", "linden", "aspen", "alder", "laurel", "juniper", "sycamore", "chestnut"];
+  // The fixture's own slug: the publish gate refuses fixture copy under any other (#439).
+  const FIXTURE_SLUG = "vandenberg-roofing";
+  let full: ProspectRecord;
+  let built: ServedSite;
+  let towns: string[];
+
+  beforeAll(async () => {
+    const base = vandenbergFacts();
+    towns = [...base.serviceArea, ...extra];
+    const townEvidence = towns.slice(0, 15).map((town, i) =>
+      townEntry(town, {
+        job: `We put a new roof on a house by the ${words[i]} tree. We hauled the old one off.`,
+        detail: `Roofs by the ${words[i]} trees get full of leaves. We check each gutter.`,
+        review: { author: "Dana K.", body: `They came on time and raked up the ${words[i]} leaves before they left.`, rating: 5 },
+      }),
+    );
+    full = { slug: FIXTURE_SLUG, facts: { ...base, serviceArea: towns, townEvidence }, proof: ownerSuppliedProof() };
+    // Built on Command, so all fifteen towns with evidence get their page.
+    built = await builtServed(FIXTURE_SLUG, full, "v1", "command");
+  }, 60_000);
+
+  it("serves every landing page beside fifteen town pages", async () => {
+    expect(townPagesOf(built.inputs!.pages, full.facts)).toHaveLength(15);
+    const t = table();
+    const deps = { enabled: true, table: t, subscription: command, source: stubSource({ record: full, served: built }) };
+    const paths: string[] = [];
+    for (const areaName of towns.slice(0, 3)) {
+      const made = await createLandingPage(FIXTURE_SLUG, { serviceName: "Roof repair", areaName, requestNote: "Ads", by: "ops:1", at: AT }, deps);
+      if (!made.ok) throw new Error(`${made.reason} ${made.rules?.join(",") ?? ""}`);
+      paths.push(made.landing.path);
+    }
+    for (const path of paths) {
+      for (const surface of ["preview", "publish"] as const) expect(await landingDocument(FIXTURE_SLUG, path, surface, deps)).toContain("Roof repair in ");
+    }
+  }, 60_000);
+
+  it("still holds the town cap: a sixteenth town page and a landing page past the fifteenth town are refused", () => {
+    const sixteenth = { path: "/areas/ferndale", title: "Ferndale | Vandenberg Roofing" };
+    expect(pageCapViolations([...built.inputs!.pages, sixteenth], full.facts, "command").map((v) => [v.kind, v.path])).toEqual([
+      ["town", "/areas/ferndale"],
+      ["town", "*"],
+    ]);
+    const past = { path: "/go/roof-repair-ferndale", serviceName: "Roof repair", areaName: "Ferndale" };
+    expect(landingCapViolations(built.inputs!, full.facts, [past], "command").map((v) => [v.kind, v.path])).toEqual([["town", "/go/roof-repair-ferndale"]]);
   });
 });
 

@@ -154,7 +154,7 @@ export interface PageIdentity {
   readonly purpose?: string;
 }
 
-export type PageCapKind = "service" | "town";
+export type PageCapKind = "service" | "town" | "reserved";
 
 export interface PageCapViolation {
   readonly kind: PageCapKind;
@@ -211,6 +211,16 @@ function isCorePage(path: string): boolean {
   return path === "/" || /^\/(about|contact|privacy|terms)(?:\/|$)/.test(path);
 }
 
+/**
+ * `/go/` is reserved for Command's ad landing pages, which the command-service
+ * builds per request. A planned or written page there is never kept or exempted.
+ */
+function isReservedPath(path: string): boolean {
+  return path === "/go" || path.startsWith("/go/");
+}
+
+const NO_LANDINGS: ReadonlySet<string> = new Set();
+
 function allowedByOwnerOrder(indexes: readonly number[], cap: number): boolean {
   return indexes.length === 0 || indexes.some((index) => index < cap);
 }
@@ -226,6 +236,7 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
   const services = facts.services.map((service) => service.name);
   const towns = facts.serviceArea;
   const pages = plan.pages.filter((page) => {
+    if (isReservedPath(page.path)) return false;
     if (isCorePage(page.path)) return true;
     const serviceMatches = matchingIndexes(page, services);
     if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
@@ -237,7 +248,13 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
   return pages.length > 0 ? { ...plan, pages } : plan;
 }
 
-export function pageCapViolations(pages: readonly PageIdentity[], facts: BusinessFacts, tier?: string | null): PageCapViolation[] {
+export function pageCapViolations(
+  pages: readonly PageIdentity[],
+  facts: BusinessFacts,
+  tier?: string | null,
+  /** The paths the command-service added as ad landing pages. Honoured on Command only. */
+  landingPaths: ReadonlySet<string> = NO_LANDINGS,
+): PageCapViolation[] {
   const caps = pageCapsForTier(tier);
   const services = facts.services.map((service) => service.name);
   const towns = facts.serviceArea;
@@ -246,6 +263,10 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
   const townPages: PageIdentity[] = [];
   for (const page of pages) {
     if (isCorePage(page.path)) continue;
+    const landing = tier === "command" && landingPaths.has(page.path);
+    if (isReservedPath(page.path) && !landing) {
+      violations.push({ kind: "reserved", path: page.path, cap: 0, matched: [] });
+    }
     // Issue #487: a town page's title carries the business name, which may name a service.
     const serviceMatches = townOfPath(page.path, towns) === undefined ? matchingIndexes(page, services) : [];
     if (serviceMatches.length > 0) {
@@ -256,7 +277,8 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
     }
     const townMatches = townIndexes(page, towns);
     if (townMatches.length > 0) {
-      townPages.push(page);
+      // Issue #493: an ad landing page is not a town page, so it takes none of the town slots.
+      if (!landing) townPages.push(page);
       if (!allowedByOwnerOrder(townMatches, caps.townPages)) {
         violations.push({ kind: "town", path: page.path, cap: caps.townPages, matched: matchedNames(townMatches, towns) });
       }
@@ -279,13 +301,14 @@ export interface TownPage {
 /**
  * The pages the city page gate judges: their path names a confirmed
  * service-area town, whatever the title says (issue #478, T7). Core pages
- * never are, and neither are Command's `/go/` ad landing pages, which are
- * noindex, out of the menu and still counted on the town cap.
+ * never are, and neither is anything under `/go/`: a real ad landing page is
+ * noindex and out of the menu, and any other page there is refused as reserved
+ * by `pageCapViolations` (issue #493).
  */
 export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts): TownPage[] {
   const out: TownPage[] = [];
   for (const page of pages) {
-    if (isCorePage(page.path) || page.path.startsWith("/go/")) continue;
+    if (isCorePage(page.path) || isReservedPath(page.path)) continue;
     const towns = matchedNames(townIndexes(page, facts.serviceArea), facts.serviceArea);
     if (towns[0] !== undefined) out.push({ path: page.path, town: towns[0] });
   }
