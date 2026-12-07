@@ -53,8 +53,17 @@ export function analyticsSafeUrl(href: string): string {
  * The MAC part needs only 16 characters, not all 22 (issue #507): a link cut
  * short by a character or a few still holds a token that can be rebuilt (the
  * last character carries 2 bits, so 4 guesses), and must be caught too.
+ * The leading `1` may be missing (issue #511): then the dot must not follow a
+ * letter, digit or dot, so a host name such as `www.example-site.app` is not
+ * mistaken for a token.
  */
-const CLAIM_TOKEN_SHAPE = /1\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
+const CLAIM_TOKEN_SHAPE = /(?:1|(?<![0-9a-z.]))\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
+
+/** Whether `text`, as given or with its whitespace removed, has the token shape. */
+function hasTokenShape(text: string): boolean {
+  // Issue #511: a space (`%20`, `+`) inside the MAC splits it below 16 characters.
+  return CLAIM_TOKEN_SHAPE.test(text) || CLAIM_TOKEN_SHAPE.test(text.replace(/\s+/g, ""));
+}
 
 /**
  * Whether `text` still holds something shaped like a claim token, as written
@@ -67,7 +76,7 @@ const CLAIM_TOKEN_SHAPE = /1\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
 export function carriesClaimToken(text: string): boolean {
   let current = text;
   for (let i = 0; i < 4; i += 1) {
-    if (CLAIM_TOKEN_SHAPE.test(current)) return true;
+    if (hasTokenShape(current)) return true;
     let next: string;
     try {
       next = decodeURIComponent(current.replace(/\+/g, " "));
@@ -77,7 +86,7 @@ export function carriesClaimToken(text: string): boolean {
     if (next === current) return false;
     current = next;
   }
-  return CLAIM_TOKEN_SHAPE.test(current);
+  return hasTokenShape(current);
 }
 
 /**
@@ -97,4 +106,25 @@ export function keptPartsCarryClaimToken(href: string): boolean {
   const kept = [url.pathname];
   for (const name of ANALYTICS_KEPT_PARAMS) kept.push(...url.searchParams.getAll(name));
   return kept.some((part) => carriesClaimToken(part)) || carriesClaimToken(analyticsSafeUrl(href));
+}
+
+/**
+ * Issue #510. Whether the referrer the analytics script attaches as `r` is
+ * safe to send. The script reads `document.referrer` itself and adds it after
+ * `beforeSend` has run, so it cannot be cleaned there; a send that would
+ * carry an unsafe one is dropped instead. Mirrors the script (v0.1.3): `r` is
+ * left out when the referrer is empty or contains the page's own host, so
+ * those are safe (an internal link from a claim page carries `?k=`, but is
+ * never sent). Any other referrer is safe only when it can be read, has no
+ * query and no fragment (where a secret would sit), and holds no claim token.
+ */
+export function referrerIsSafe(referrer: string, ownHost: string): boolean {
+  if (!referrer || (ownHost && referrer.includes(ownHost))) return true;
+  let url: URL;
+  try {
+    url = new URL(referrer);
+  } catch {
+    return false;
+  }
+  return !url.search && !url.hash && !referrer.includes("?") && !referrer.includes("#") && !carriesClaimToken(referrer);
 }
