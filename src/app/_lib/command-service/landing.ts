@@ -29,7 +29,8 @@ import { commandPlanAllows, commandServiceOn, commandServiceStore } from "./stor
  *     checks the cap again at every serve, with this page in the set. It
  *     counts against neither the service page total (#497) nor the town page
  *     total (#493); its service and area must still be among the tier's first
- *     services and towns.
+ *     services and towns. At serve time a page past that stops alone (#500);
+ *     making a new one still needs every live page within the cap.
  *   - QA: the whole site with the page added goes through the publish gate
  *     (`gatePublishable`, which is the served-bytes gate with the owner photo
  *     rule), at make time and at every serve. A page that fails is not served.
@@ -107,6 +108,16 @@ export function landingCapViolations(inputs: StoredSiteInputs, facts: BusinessFa
   return pageCapViolations([...inputs.pages, ...extra], facts, tier, new Set(landings.map((l) => l.path)));
 }
 
+/**
+ * Issue #500: the violations that stop the page at `path` serving: its own,
+ * the site's own pages' and the totals. Another landing page's own violation
+ * stops only that page.
+ */
+export function landingServeViolations(inputs: StoredSiteInputs, facts: BusinessFacts, path: string, landings: Parameters<typeof landingCapViolations>[2], tier: string | null) {
+  const others = new Set(landings.map((l) => l.path).filter((p) => p !== path));
+  return landingCapViolations(inputs, facts, landings, tier).filter((v) => !others.has(v.path));
+}
+
 export type LandingRenderResult =
   | { readonly ok: true; readonly html: string; readonly site: PublishableSite }
   | { readonly ok: false; readonly reason: LandingBuildRefusal | "no_site" | "facts_changed" | "qa_blocked"; readonly rules?: readonly string[] };
@@ -132,7 +143,7 @@ export async function renderLanding(
   const inputs = surface === "publish" ? publishInputsOf(served.inputs) : served.inputs;
   const built = buildLandingPage(inputs, record.facts, landing);
   if (!built.ok) return built;
-  if (landingCapViolations(served.inputs, record.facts, all, tier).length > 0) return { ok: false, reason: "qa_blocked", rules: ["page-cap"] };
+  if (landingServeViolations(served.inputs, record.facts, landing.path, all, tier).length > 0) return { ok: false, reason: "qa_blocked", rules: ["page-cap"] };
   const extended = withLandingPage(inputs, built.page, tier);
   const pages = renderFromInputs(extended, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
   const site: PublishableSite = {
@@ -170,7 +181,7 @@ export async function landingDocument(slug: string, path: string, surface: "prev
     const all = await (deps.table ?? commandServiceStore()).listLandingPages(slug);
     const landing = all.find((l) => l.path === path);
     if (!landing) return null;
-    // The cap counts every live landing page at serve time too, as at make time.
+    // The cap reads every live landing page at serve time too; another page's own violation does not stop this one (#500).
     const rendered = await renderLanding(slug, landing, surface, deps.source, subscription.tier ?? "command", all);
     return rendered.ok ? rendered.html : null;
   } catch {

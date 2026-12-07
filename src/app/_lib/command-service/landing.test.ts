@@ -1,4 +1,9 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { loadOpsCommandView } from "@/app/_lib/ops/command-service";
+import { listSubscriptions, type SubscriptionRow } from "@/app/_lib/ops/subscriptions";
+import { CommandServiceOps } from "@/app/control/ops/command/view";
 import { activePlan, builtServed, ownerSuppliedProof, stubSource, vandenbergFacts, vandenbergProof } from "@/app/_lib/publish/testing";
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import { fakeCommandService } from "@/lib/providers/db/command-service-fake";
@@ -15,6 +20,9 @@ import { commandServiceOn } from "./store";
  * gate, and carries noindex by default. The site is the vandenberg fixture
  * replay with owner-supplied reviews, which passes the publish gate.
  */
+
+vi.mock("@/app/_lib/ops/subscriptions", () => ({ listSubscriptions: vi.fn(async () => []) }));
+const listed = vi.mocked(listSubscriptions);
 
 const SLUG = "alpha-roofing";
 const AT = new Date("2026-11-02T15:00:00.000Z");
@@ -146,6 +154,41 @@ describe("town pages and landing pages on Command (issue #493)", () => {
     }
   }, 60_000);
 
+  it("stops only the landing page whose town moved past the cap, and the ops list says so (issue #500)", async () => {
+    const t = table();
+    const state = { record: full, served: built };
+    const deps = { enabled: true, table: t, subscription: command, source: stubSource(state) };
+    const paths: string[] = [];
+    for (const areaName of towns.slice(0, 3)) {
+      const made = await createLandingPage(FIXTURE_SLUG, { serviceName: "Roof repair", areaName, requestNote: "Ads", by: "ops:1", at: AT }, deps);
+      if (!made.ok) throw new Error(`${made.reason} ${made.rules?.join(",") ?? ""}`);
+      paths.push(made.landing.path);
+    }
+    // The owner swaps the third town with the sixteenth, and the site is rebuilt.
+    const serviceArea = [...towns];
+    [serviceArea[2], serviceArea[15]] = [serviceArea[15]!, serviceArea[2]!];
+    state.record = { ...full, facts: { ...full.facts, serviceArea } };
+    state.served = await builtServed(FIXTURE_SLUG, state.record, "v2", "command");
+    for (const surface of ["preview", "publish"] as const) {
+      expect(await landingDocument(FIXTURE_SLUG, paths[0]!, surface, deps)).toContain("Roof repair in ");
+      expect(await landingDocument(FIXTURE_SLUG, paths[1]!, surface, deps)).toContain("Roof repair in ");
+      expect(await landingDocument(FIXTURE_SLUG, paths[2]!, surface, deps)).toBeNull();
+    }
+    // Making a new page is as strict as before.
+    expect(await createLandingPage(FIXTURE_SLUG, { serviceName: "Gutters", areaName: towns[0]!, requestNote: "Ads", by: "ops:1", at: AT }, deps)).toEqual({ ok: false, reason: "cap" });
+
+    listed.mockResolvedValue([{ slug: FIXTURE_SLUG, state: "active", tier: "command" } as SubscriptionRow]);
+    const view = await loadOpsCommandView(t, AT, deps.source);
+    expect(view.landings.map((l) => [l.path, l.capRefusal])).toEqual([
+      [paths[0], null],
+      [paths[1], null],
+      [paths[2], "town past the cap"],
+    ]);
+    const html = renderToStaticMarkup(createElement(CommandServiceOps, { view, write: false, csrf: null }));
+    expect(html.split("Not serving: ")).toHaveLength(2);
+    expect(html).toContain("Not serving: town past the cap");
+  }, 90_000);
+
   it("still holds the town cap: a sixteenth town page and a landing page past the fifteenth town are refused", () => {
     const sixteenth = { path: "/areas/ferndale", title: "Ferndale | Vandenberg Roofing" };
     expect(pageCapViolations([...built.inputs!.pages, sixteenth], full.facts, "command").map((v) => [v.kind, v.path])).toEqual([
@@ -199,6 +242,31 @@ describe("service pages and landing pages on Command (issue #497)", () => {
     for (const path of paths) {
       for (const surface of ["preview", "publish"] as const) expect(await landingDocument(FIXTURE_SLUG, path, surface, deps)).toContain(" in ");
     }
+  }, 60_000);
+
+  it("stops only the landing page whose service moved past the cap (issue #500)", async () => {
+    const t = table();
+    const state = { record: full, served: built };
+    const deps = { enabled: true, table: t, subscription: command, source: stubSource(state) };
+    for (const [serviceName, areaName] of [["Roof repair", "St. Clair Shores"], ["Gutters", "Roseville"], ["Skylights", "Roseville"]] as const) {
+      const made = await createLandingPage(FIXTURE_SLUG, { serviceName, areaName, requestNote: "Ads", by: "ops:1", at: AT }, deps);
+      if (!made.ok) throw new Error(`${made.reason} ${made.rules?.join(",") ?? ""}`);
+    }
+    // Gutters moves to sixteenth. Its shared page stays, because siding is still within the cap.
+    const ordered = factsWith([...added, sixteenth]);
+    const gutters = ordered.services.find((s) => s.name === "Gutters")!;
+    const facts = { ...ordered, services: [...ordered.services.filter((s) => s !== gutters), gutters] };
+    const inputs = { ...built.inputs!, factsSha256: factsDigest(facts) };
+    state.record = { ...full, facts };
+    state.served = { ...built, inputs, pages: renderFromInputs(inputs, { facts, proof: full.proof! }) };
+    const rows = await t.listLandingPages(FIXTURE_SLUG);
+    for (const surface of ["preview", "publish"] as const) {
+      const served = await Promise.all(rows.map(async (r) => [r.serviceName, (await landingDocument(FIXTURE_SLUG, r.path, surface, deps)) !== null]));
+      expect(served).toEqual([["Roof repair", true], ["Gutters", false], ["Skylights", true]]);
+    }
+    listed.mockResolvedValue([{ slug: FIXTURE_SLUG, state: "active", tier: "command" } as SubscriptionRow]);
+    const view = await loadOpsCommandView(t, AT, deps.source);
+    expect(view.landings.map((l) => l.capRefusal)).toEqual([null, "service past the cap", null]);
   }, 60_000);
 
   it("still holds the service cap: a sixteenth service page and a landing page for a sixteenth service are refused", () => {
