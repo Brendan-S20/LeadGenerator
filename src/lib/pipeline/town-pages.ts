@@ -19,6 +19,9 @@ export interface TownPages {
   readonly leftOut: ReadonlyArray<{ readonly town: string; readonly why: string; readonly finding?: Finding }>;
 }
 
+/** A town page's `purpose` in the stored plan is this and the town, which is how a served town page is told from any other. */
+export const TOWN_PAGE_PURPOSE = "Town page for ";
+
 function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 }
@@ -82,7 +85,7 @@ export function composeTownPages(facts: BusinessFacts, tier: string | null | und
       path,
       title: page.title,
       navLabel: clip(town, 20),
-      purpose: `Town page for ${town}`,
+      purpose: `${TOWN_PAGE_PURPOSE}${town}`,
       sections: page.sections.map((s) => s.kind),
     });
   }
