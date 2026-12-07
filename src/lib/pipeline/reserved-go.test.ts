@@ -83,7 +83,7 @@ describe("/go/ on a Foundation site with three town pages", () => {
     const written: SitePage = { ...site.inputs.pages.find((p) => p.path !== "/" && !p.path.startsWith("/areas/"))!, path: GO, title: "Grosse Pointe roofs" };
     const inputs = { ...site.inputs, plan: { ...site.inputs.plan, pages: [...site.inputs.plan.pages, spec] }, pages: [...site.inputs.pages, written] };
     const pages = renderFromInputs(inputs, { facts, proof: record.proof });
-    const publishable = { ref: "v1", inputs, record, pages, index: inputs.pages.map((p) => ({ path: p.path, title: p.title })), sha256: pagesDigest(pages) };
+    const publishable = { ref: "v1", channel: "api", inputs, record, pages, index: inputs.pages.map((p) => ({ path: p.path, title: p.title })), sha256: pagesDigest(pages) };
     const gate = await gatePublishable(SLUG, publishable, stubSource({ record, served: null }));
     expect(gate.passed).toBe(false);
     expect(gate.rules).toEqual(expect.arrayContaining([expect.stringContaining("reserved-path"), expect.stringContaining("town-page-cap")]));
