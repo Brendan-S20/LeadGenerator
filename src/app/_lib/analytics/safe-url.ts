@@ -50,8 +50,11 @@ export function analyticsSafeUrl(href: string): string {
  * The claim/preview share token's shape (`src/app/_lib/preview-token.ts`):
  * `1.<expiry, base36>.<16-byte MAC, base64url = 22 characters>`. Matched
  * case-insensitively because campaign tags are lowercased on the way out.
+ * The MAC part needs only 16 characters, not all 22 (issue #507): a link cut
+ * short by a character or a few still holds a token that can be rebuilt (the
+ * last character carries 2 bits, so 4 guesses), and must be caught too.
  */
-const CLAIM_TOKEN_SHAPE = /1\.[0-9a-z]+\.[a-z0-9_-]{22}/i;
+const CLAIM_TOKEN_SHAPE = /1\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
 
 /**
  * Whether `text` still holds something shaped like a claim token, as written
