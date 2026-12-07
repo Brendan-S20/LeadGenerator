@@ -56,6 +56,8 @@ export interface ServedGateInput {
   readonly ownerPhotos?: OwnerPhotoMap;
   /** Tenant subscription tier. Omitted, the stored inputs tier is used. */
   readonly tier?: string | null;
+  /** Ad landing pages the command-service added to the inputs' pages. Never stored. */
+  readonly landingPaths?: ReadonlySet<string>;
 }
 
 export interface ServedGateResult {
@@ -69,7 +71,7 @@ export function gateServedBytes(input: ServedGateInput): ServedGateResult {
   const { inputs, facts, proof } = input;
   const pack = inputs.plan.pack;
   // `undefined` for claim numbers keeps runQaGate's own default (KK15-P1 on).
-  const report = runQaGate(inputs.pages, facts, pack, proof, inputs.surface, undefined, claimsContractOf(inputs), input.tier ?? inputs.tier);
+  const report = runQaGate(inputs.pages, facts, pack, proof, inputs.surface, undefined, claimsContractOf(inputs), input.tier ?? inputs.tier, input.landingPaths);
   const findings: Finding[] = [...report.findings];
   findings.push(...checkPlanFit(inputs.plan));
   findings.push(...checkPlacedStock([...(input.placed ?? inputs.stock)], inputs.pages, facts, pack));

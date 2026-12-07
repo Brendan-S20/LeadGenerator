@@ -53,6 +53,8 @@ const StoredRecord = z.object({
   hours: z.string().nullable(),
   emergency: z.enum(["yes", "no"]).nullable(),
   license: z.string().nullable(),
+  // Issue #484 (0072). Requests sent before the form asked have none.
+  street: z.string().nullable().optional(),
   notes: z.string().nullable(),
   consentEmail: z.literal(true),
   submittedAt: z.string(),

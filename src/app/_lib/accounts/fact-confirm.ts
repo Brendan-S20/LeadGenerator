@@ -100,6 +100,13 @@ function linesOf(key: ConfirmableFactKey, facts: BusinessFacts): string[] {
       return facts.acceptsTexts === true ? [FACTS_ACCEPTS_TEXTS_LINE] : [];
     case "gallery":
       return facts.gallery.map((g) => `${g.caption} (${g.town})`);
+    case "townEvidence":
+      // Everything the town page prints, so the owner confirms the words themselves.
+      return (facts.townEvidence ?? []).flatMap((t) => [
+        `${t.town}, a job: ${t.job}`,
+        `${t.town}, a local detail: ${t.detail}`,
+        `${t.town}, review by ${t.review.author} (${t.review.rating} of 5): ${t.review.body}`,
+      ]);
     case "practiceArea":
       // The approved value label (kk27 item 1), never the stored enum.
       return facts.practiceArea ? [PRACTICE_AREA_LABELS[facts.practiceArea]] : [];

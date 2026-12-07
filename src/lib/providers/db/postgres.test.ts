@@ -536,6 +536,7 @@ describe("postgresDb: tradeIntake (0028)", () => {
       hours: null,
       emergency: null,
       license: "2102000123",
+      street: "412 Lake St",
       notes: null,
       consent_email: true,
       submitted_at: T,
@@ -558,6 +559,7 @@ describe("postgresDb: tradeIntake (0028)", () => {
       hours: null,
       emergency: null,
       license: "2102000123",
+      street: "412 Lake St",
       notes: null,
       consentEmail: true,
       submittedAt: T,
@@ -577,13 +579,13 @@ describe("postgresDb: tradeIntake (0028)", () => {
   it("writes is_test only for a test request, and reads it back (0069)", async () => {
     const base = {
       id: EVENT_ID, business_name: "Test Roofing", trade: "roofing", website: null, owner_name: "T", email: "t@example.com", phone: "6165550199",
-      accepts_texts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, notes: null,
+      accepts_texts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, street: null, notes: null,
       consent_email: true, submitted_at: T,
     };
     const { db, requests } = harness(() => json([{ ...base, is_test: true }]));
     const input = {
       id: EVENT_ID, businessName: "Test Roofing", trade: "roofing", website: null, ownerName: "T", email: "t@example.com", phone: "6165550199",
-      acceptsTexts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, notes: null,
+      acceptsTexts: false, city: "Holland", state: null, towns: [], services: ["Roof repair"], hours: null, emergency: null, license: null, street: null, notes: null,
       consentEmail: true, submittedAt: T,
     };
     const row = await db.tradeIntake.insert({ ...input, isTest: true });

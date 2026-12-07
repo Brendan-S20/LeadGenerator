@@ -50,6 +50,8 @@ export interface PublishableSite {
   /** Page paths and titles in the site's own order. */
   readonly index: ReadonlyArray<{ readonly path: string; readonly title: string }>;
   readonly sha256: string;
+  /** Set only by the command-service landing render: which of the pages are its ad landing pages. */
+  readonly landingPaths?: ReadonlySet<string>;
 }
 
 /** The publish render of a version's inputs: banner off, publish surface, nothing else changed. */
@@ -103,17 +105,18 @@ export interface PublishGateResult {
 
 export async function gatePublishable(slug: string, site: PublishableSite, source: ServedGateAuditSource = defaultPublishSource()): Promise<PublishGateResult> {
   const { inputs, pages, record } = site;
+  const landing = site.landingPaths ? { landingPaths: site.landingPaths } : {};
   const media = source.stockMedia ? await source.stockMedia(slug) : undefined;
   const stored = ownerMapOf(inputs);
   let findings: readonly Finding[];
   let passed: boolean;
   if (Object.keys(stored).length > 0) {
     const live = await liveOwnerMap(slug, stored, source.ownerTables());
-    const gated = gateOwnerPhotos({ inputs, pages, record, map: live.map, rows: live.rows, ...(media ? { media } : {}) });
+    const gated = gateOwnerPhotos({ inputs, pages, record, map: live.map, rows: live.rows, ...(media ? { media } : {}), ...landing });
     findings = gated.qa.findings;
     passed = gated.passed;
   } else {
-    const gated = gateServedBytes({ inputs, pages, facts: record.facts, ...(record.proof ? { proof: record.proof } : {}), ...(media ? { media } : {}) });
+    const gated = gateServedBytes({ inputs, pages, facts: record.facts, ...(record.proof ? { proof: record.proof } : {}), ...(media ? { media } : {}), ...landing });
     findings = gated.qa.findings;
     passed = gated.passed;
   }

@@ -18,6 +18,7 @@ import {
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
+import { metadata as notFoundMetadata } from "./not-found";
 import { callablePhone, NO_PHONE_CLAIM_LINE } from "@/app/_lib/accounts/phone-gate";
 
 /**
@@ -42,11 +43,31 @@ import { callablePhone, NO_PHONE_CLAIM_LINE } from "@/app/_lib/accounts/phone-ga
  * argument and is verified there again; the preview's claim link carries it
  * (`withClaimToken`, applied where the preview is served).
  */
-export const metadata: Metadata = {
+const CLAIM_METADATA: Metadata = {
   // The token is in this page's address. No Referer leaves with it.
   referrer: "no-referrer",
   robots: { index: false, follow: false },
 };
+
+/**
+ * Issue #502: a link the page below refuses with `notFound()` must resolve the
+ * not-found metadata here too, or the browser shows the home page's title and
+ * price once it hydrates. Same two refusals, in the same order.
+ */
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ k?: string | string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const { k } = await searchParams;
+  const access = await checkClaimAccess(slug, typeof k === "string" ? k : null);
+  if (!access.ok) return notFoundMetadata;
+  const hold = await saleHoldOf(slug);
+  return hold.held && (hold.why === "no_site" || hold.why === "no_inputs") ? notFoundMetadata : CLAIM_METADATA;
+}
 
 export default async function ClaimPage({
   params,

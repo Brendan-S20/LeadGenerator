@@ -19,7 +19,7 @@ import { intakeReaderFor, type TradeIntakeReader } from "./intake";
  *
  * What is copied: the business name (as legal and display name), the phone,
  * whether it takes texts, the main city and state, the other towns, the
- * services, and the license number. Not copied, because no fact field holds
+ * services, the license number and the street (#484). Not copied, because no fact field holds
  * it truthfully: the hours line (free text, not day by day), emergency calls,
  * the current website and the note. The ops intake page still shows them.
  *
@@ -102,6 +102,8 @@ export function factsFromIntake(row: StoredIntake, tenantId: string): BusinessFa
     legalName: row.businessName,
     displayName: row.businessName,
     phone: formatPhone(row.phone),
+    // Issue #484: the street from /start, so INV-11 mi-builder-address holds on the first build.
+    ...(row.street?.trim() ? { street: row.street.trim() } : {}),
     city: row.city,
     ...(row.state ? { region: row.state } : {}),
     serviceArea: [...row.towns],

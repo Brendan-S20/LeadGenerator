@@ -137,7 +137,7 @@ describe("issue #240: the /start form offers Other business", () => {
     const plumbing = parseIntakeForm(form({ ...OTHER, trade: "plumbing" }));
     expect(plumbing.kind === "invalid" && Object.keys(plumbing.errors).sort()).toEqual(["emergency", "hours"]);
     const roofing = parseIntakeForm(form({ ...OTHER, trade: "roofing", state: "MI" }));
-    expect(roofing.kind === "invalid" && Object.keys(roofing.errors)).toEqual(["license"]);
+    expect(roofing.kind === "invalid" && Object.keys(roofing.errors)).toEqual(["license", "street"]);
     const bogus = parseIntakeForm(form({ ...OTHER, trade: "dentistry" }));
     expect(bogus.kind === "invalid" && bogus.errors.trade).toBe("Pick your type of business.");
   });

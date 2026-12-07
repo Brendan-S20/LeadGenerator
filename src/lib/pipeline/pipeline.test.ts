@@ -319,7 +319,7 @@ describe("SEO rules", () => {
     expect(capSitePlan(plan, facts, "foundation").pages.map((p) => p.path)).toEqual(["/", "/troy", "/clawson", "/royal-oak"]);
     expect(pageCapViolations(plan.pages, facts, "foundation").some((v) => v.kind === "town" && v.path === "*")).toBe(true);
     expect(cityPageGateFailures(plan.pages, facts).map((f) => f.path)).toEqual(towns.map((t) => `/${slug(t)}`));
-    // Command's noindex ad landing pages are counted on the cap but are not judged as town pages.
+    // Command's noindex ad landing pages are not judged as town pages.
     expect(townPagesOf([{ path: "/go/roof-repair-troy", title: "Roof Repair in Troy" }], facts)).toEqual([]);
   });
 

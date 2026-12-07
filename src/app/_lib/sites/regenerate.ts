@@ -27,6 +27,7 @@ import {
 import type { OwnerMediaRow } from "@/app/_lib/photos/tables";
 import { buildCandidate, type Candidate, type CandidateRequest } from "./candidate";
 import { paidFactsRefusal, type PaidFactsRefusal } from "./facts-confirmed";
+import { planTierFor } from "./plan-tier";
 import { FACT_EDIT_DRAFTS_ENABLED } from "./fact-draft-flag";
 import { ownerMapOf, type StoredSiteInputs } from "./inputs";
 import { composeSiteRebuiltEmail, G1_NOTICE_APPROVED } from "./rebuilt-notice";
@@ -427,6 +428,7 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
       channel,
       startedAt,
       now,
+      tier: await planTierFor(slug),
       ...(claimed && served.inputs ? { pin: served.inputs.presentation } : {}),
     });
   } catch (err) {

@@ -129,6 +129,14 @@ describe("the request's facts, as a preview record holds them", () => {
     for (const absent of ["ann@kowalski.example", "7am", "kowalski.example", "Family owned"]) expect(text).not.toContain(absent);
   });
 
+  // Issue #484: the street typed on /start reaches the facts, so INV-11 mi-builder-address holds on the first build.
+  it("copies the street when the request has one, and adds none when it does not", () => {
+    const tenant = "00000000-0000-4000-8000-000000000009";
+    expect(factsFromIntake({ ...REQUEST, street: " 412 Lake St " }, tenant).street).toBe("412 Lake St");
+    expect(factsFromIntake({ ...REQUEST, street: null }, tenant).street).toBeUndefined();
+    expect(factsFromIntake(REQUEST, tenant).street).toBeUndefined();
+  });
+
   it("makes slugs that are tenant slugs: the name, then name and city, then numbered", () => {
     expect(slugPart("Joe's Plumbing & Heating, LLC")).toBe("joe-s-plumbing-and-heating-llc");
     expect(slugCandidates("Kowalski Plumbing", "Grand Rapids").slice(0, 3)).toEqual([

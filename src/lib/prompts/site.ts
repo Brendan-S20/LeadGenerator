@@ -1,4 +1,4 @@
-import { withoutRoutingFacts, type BusinessFacts, type ClaimsContract, type SitePlan } from "@/lib/schemas/site";
+import { forModel, type BusinessFacts, type ClaimsContract, type SitePlan } from "@/lib/schemas/site";
 import { maskTemplateOwned, writeMaskLine } from "@/lib/industry/fact-templates";
 import { ctaFor, pack } from "@/lib/industry/packs";
 import { isServicePagePath } from "@/lib/pipeline/qa";
@@ -221,7 +221,7 @@ ${HOUSE_STYLE}
 
 export function planUser(facts: BusinessFacts): string {
   // PB1 option B: a routing-only key (practiceArea) is never shown to a model.
-  return `CONFIRMED FACTS\n${JSON.stringify(withoutRoutingFacts(facts), null, 2)}`;
+  return `CONFIRMED FACTS\n${JSON.stringify(forModel(facts), null, 2)}`;
 }
 
 /**
@@ -265,7 +265,7 @@ export function writeUser(
   const contract2 = claimsContract === 2;
   const mask = contract2 ? writeMaskLine(facts) : null;
   return [
-    `CONFIRMED FACTS\n${JSON.stringify(contract2 ? maskTemplateOwned(withoutRoutingFacts(facts)) : withoutRoutingFacts(facts), null, 2)}`,
+    `CONFIRMED FACTS\n${JSON.stringify(contract2 ? maskTemplateOwned(forModel(facts)) : forModel(facts), null, 2)}`,
     ...(mask ? [mask] : []),
     `INDUSTRY PACK: ${industry.label}`,
     `WHAT THIS BUYER IS AFRAID OF: ${industry.coreFear}`,

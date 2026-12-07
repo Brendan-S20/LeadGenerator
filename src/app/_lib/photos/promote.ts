@@ -353,6 +353,8 @@ export interface OwnerGateInput {
   readonly rows: ReadonlyMap<string, OwnerMediaRow>;
   /** The tenant's stock media rows, for the credit check. Omitted, credits are checked against the placement alone. */
   readonly media?: RenderedGateContext["media"];
+  /** As `ServedGateInput.landingPaths`. */
+  readonly landingPaths?: ReadonlySet<string>;
 }
 
 /**
@@ -384,6 +386,7 @@ export function gateOwnerPhotos(input: OwnerGateInput): OwnerGated {
     placed,
     ownerPhotos: map,
     ...(input.media ? { media: input.media } : {}),
+    ...(input.landingPaths ? { landingPaths: input.landingPaths } : {}),
   });
 }
 

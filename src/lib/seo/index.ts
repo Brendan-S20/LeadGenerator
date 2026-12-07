@@ -1,3 +1,4 @@
+import { townOfPath, usableTownEvidence } from "./town-evidence";
 import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
 import { pageCapsForTier } from "@/lib/billing/tier-caps";
@@ -146,12 +147,14 @@ export function canPublishCityPage(inputs: CityPageInputs): CityPageVerdict {
 
 export interface PageIdentity {
   readonly path: string;
+  /** Written pages carry sections (a plan carries only their kinds); the city page gate reads them for the town's own words. */
+  readonly sections?: ReadonlyArray<string | { readonly kind: string; readonly body?: string }>;
   readonly title?: string;
   readonly navLabel?: string;
   readonly purpose?: string;
 }
 
-export type PageCapKind = "service" | "town";
+export type PageCapKind = "service" | "town" | "reserved";
 
 export interface PageCapViolation {
   readonly kind: PageCapKind;
@@ -194,6 +197,9 @@ function matchingIndexes(page: PageIdentity, names: readonly string[]): number[]
  * naming the town it serves ("Tune-ups in Halvernook") does not make it one.
  */
 function townIndexes(page: PageIdentity, towns: readonly string[]): number[] {
+  // Issue #487: a /areas/ address is exactly one town, so "Troy Heights" never reads as "Troy".
+  const exact = townOfPath(page.path, towns);
+  if (exact !== undefined) return [towns.indexOf(exact)];
   return matchingIndexes({ path: page.path }, towns);
 }
 
@@ -204,6 +210,16 @@ function matchedNames(indexes: readonly number[], names: readonly string[]): str
 function isCorePage(path: string): boolean {
   return path === "/" || /^\/(about|contact|privacy|terms)(?:\/|$)/.test(path);
 }
+
+/**
+ * `/go/` is reserved for Command's ad landing pages, which the command-service
+ * builds per request. A planned or written page there is never kept or exempted.
+ */
+function isReservedPath(path: string): boolean {
+  return path === "/go" || path.startsWith("/go/");
+}
+
+const NO_LANDINGS: ReadonlySet<string> = new Set();
 
 function allowedByOwnerOrder(indexes: readonly number[], cap: number): boolean {
   return indexes.length === 0 || indexes.some((index) => index < cap);
@@ -220,6 +236,7 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
   const services = facts.services.map((service) => service.name);
   const towns = facts.serviceArea;
   const pages = plan.pages.filter((page) => {
+    if (isReservedPath(page.path)) return false;
     if (isCorePage(page.path)) return true;
     const serviceMatches = matchingIndexes(page, services);
     if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
@@ -231,7 +248,13 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
   return pages.length > 0 ? { ...plan, pages } : plan;
 }
 
-export function pageCapViolations(pages: readonly PageIdentity[], facts: BusinessFacts, tier?: string | null): PageCapViolation[] {
+export function pageCapViolations(
+  pages: readonly PageIdentity[],
+  facts: BusinessFacts,
+  tier?: string | null,
+  /** The paths the command-service added as ad landing pages. Honoured on Command only. */
+  landingPaths: ReadonlySet<string> = NO_LANDINGS,
+): PageCapViolation[] {
   const caps = pageCapsForTier(tier);
   const services = facts.services.map((service) => service.name);
   const towns = facts.serviceArea;
@@ -240,16 +263,23 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
   const townPages: PageIdentity[] = [];
   for (const page of pages) {
     if (isCorePage(page.path)) continue;
-    const serviceMatches = matchingIndexes(page, services);
+    const landing = tier === "command" && landingPaths.has(page.path);
+    if (isReservedPath(page.path) && !landing) {
+      violations.push({ kind: "reserved", path: page.path, cap: 0, matched: [] });
+    }
+    // Issue #487: a town page's title carries the business name, which may name a service.
+    const serviceMatches = townOfPath(page.path, towns) === undefined ? matchingIndexes(page, services) : [];
     if (serviceMatches.length > 0) {
-      servicePages.push(page);
+      // Issue #497: an ad landing page is not a service page either, so it takes none of the service slots.
+      if (!landing) servicePages.push(page);
       if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) {
         violations.push({ kind: "service", path: page.path, cap: caps.servicePages, matched: matchedNames(serviceMatches, services) });
       }
     }
     const townMatches = townIndexes(page, towns);
     if (townMatches.length > 0) {
-      townPages.push(page);
+      // Issue #493: an ad landing page is not a town page, so it takes none of the town slots.
+      if (!landing) townPages.push(page);
       if (!allowedByOwnerOrder(townMatches, caps.townPages)) {
         violations.push({ kind: "town", path: page.path, cap: caps.townPages, matched: matchedNames(townMatches, towns) });
       }
@@ -272,13 +302,14 @@ export interface TownPage {
 /**
  * The pages the city page gate judges: their path names a confirmed
  * service-area town, whatever the title says (issue #478, T7). Core pages
- * never are, and neither are Command's `/go/` ad landing pages, which are
- * noindex, out of the menu and still counted on the town cap.
+ * never are, and neither is anything under `/go/`: a real ad landing page is
+ * noindex and out of the menu, and any other page there is refused as reserved
+ * by `pageCapViolations` (issue #493).
  */
 export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts): TownPage[] {
   const out: TownPage[] = [];
   for (const page of pages) {
-    if (isCorePage(page.path) || page.path.startsWith("/go/")) continue;
+    if (isCorePage(page.path) || isReservedPath(page.path)) continue;
     const towns = matchedNames(townIndexes(page, facts.serviceArea), facts.serviceArea);
     if (towns[0] !== undefined) out.push({ path: page.path, town: towns[0] });
   }
@@ -288,15 +319,30 @@ export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts
 
 /**
  * The city page gate on the publish path (issue #478, T8): every town page,
- * judged by `canPublishCityPage`. The facts record holds no per-town job,
- * review, photo or detail yet, so today every town page fails here with what
- * it is missing, which is the intended answer until that evidence exists.
- * Every plan page is in the site menu, so `linkedFromNav` is true for them.
+ * judged by `canPublishCityPage`. Issue #487: the evidence is the town's own
+ * entry on the confirmed record, and it counts only when the page actually
+ * carries it, so a page with the town's name swapped in still fails. No facts
+ * field holds a town photo, so a town page passes on its review.
+ * Every plan page is reachable from site navigation (town pages from the
+ * footer's service area list), so `linkedFromNav` is true for them.
  */
 export function cityPageGateFailures(pages: readonly PageIdentity[], facts: BusinessFacts): Array<TownPage & { missing: string[] }> {
   return townPagesOf(pages, facts)
-    .map((page) => ({ ...page, missing: canPublishCityPage({ city: page.town, linkedFromNav: true }).missing }))
+    .map((page) => ({ ...page, missing: canPublishCityPage(cityPageInputs(pages, facts, page)).missing }))
     .filter((page) => page.missing.length > 0);
+}
+
+function cityPageInputs(pages: readonly PageIdentity[], facts: BusinessFacts, page: TownPage): CityPageInputs {
+  const evidence = townOfPath(page.path, facts.serviceArea) === undefined ? null : usableTownEvidence(facts, page.town);
+  const sections = (pages.find((p) => p.path === page.path)?.sections ?? []).flatMap((s) => (typeof s === "string" ? [] : [s]));
+  const carries = (text: string) => sections.some((s) => s.body === text);
+  return {
+    city: page.town,
+    ...(evidence && carries(evidence.job) ? { localJob: evidence.job } : {}),
+    ...(evidence && sections.some((s) => s.kind === "reviews") ? { localReview: true } : {}),
+    ...(evidence && carries(evidence.detail) ? { localDetail: evidence.detail } : {}),
+    linkedFromNav: true,
+  };
 }
 
 export function planSeoSummary(plan: SitePlan, facts: BusinessFacts, tier?: string | null) {
