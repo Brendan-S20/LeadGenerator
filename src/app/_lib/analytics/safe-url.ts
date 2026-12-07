@@ -57,7 +57,9 @@ export function analyticsSafeUrl(href: string): string {
  * letter, digit or dot, so a host name such as `www.example-site.app` is not
  * mistaken for a token.
  */
-const CLAIM_TOKEN_SHAPE = /(?:1|(?<![0-9a-z.]))\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
+// No lookbehind: it is a syntax error on Safari and iOS before 16.4, and this
+// module loads with the root layout (Sentry, #512).
+const CLAIM_TOKEN_SHAPE = /(?:1|(?:^|[^0-9a-z.]))\.[0-9a-z]+\.[a-z0-9_-]{16,}/i;
 
 /** Whether `text`, as given or with its whitespace removed, has the token shape. */
 function hasTokenShape(text: string): boolean {
@@ -77,12 +79,15 @@ export function carriesClaimToken(text: string): boolean {
   let current = text;
   for (let i = 0; i < 4; i += 1) {
     if (hasTokenShape(current)) return true;
-    let next: string;
-    try {
-      next = decodeURIComponent(current.replace(/\+/g, " "));
-    } catch {
-      return false;
-    }
+    // Each run of valid escapes is decoded on its own, so one bad escape
+    // elsewhere (`%zz`) does not stop the rest from being read.
+    const next = current.replace(/\+/g, " ").replace(/(?:%[0-9a-f]{2})+/gi, (run) => {
+      try {
+        return decodeURIComponent(run);
+      } catch {
+        return run;
+      }
+    });
     if (next === current) return false;
     current = next;
   }

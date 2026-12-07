@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -149,6 +150,19 @@ describe("issue #504: no token reaches the analytics payload", () => {
     }
     expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: noOne.toLowerCase() } })).toBe("");
     expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: decodeURIComponent(spaced) } })).toBe("");
+  });
+
+  it("issue #511: a spaced token is caught even next to a bad percent escape", () => {
+    const spaced = `${SHAPED.slice(0, 12)}%20${SHAPED.slice(12)}`;
+    for (const type of ["pageview", "event"] as const) {
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing%zz&k=${spaced}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${spaced}%E0%A4`)).toBe("");
+    }
+  });
+
+  it("uses no regex lookbehind in safe-url.ts (a syntax error on Safari and iOS before 16.4)", () => {
+    const source = readFileSync(new URL("../_lib/analytics/safe-url.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/\(\?<[=!]/);
   });
 
   it("issue #511: host names and ordinary text are not mistaken for a token", () => {
