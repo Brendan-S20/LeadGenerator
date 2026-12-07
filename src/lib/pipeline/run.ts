@@ -415,6 +415,8 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   pages = [...pages, ...towns.pages];
 
   const surface = options.surface ?? "preview";
+  // The gate below is told the same address, so what the render names on it (the share card) reads as ours.
+  const renderUrl = options.siteUrl ?? "https://preview.invalid";
   const renderAll = (owner: OwnerPhotoMap) =>
     pages.map((page) => ({
       path: page.path,
@@ -423,7 +425,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
         plan: sitePlan,
         pages,
         activePath: page.path,
-        siteUrl: options.siteUrl ?? "https://preview.invalid",
+        siteUrl: renderUrl,
         ...(options.proof ? { proof: options.proof } : {}),
         previewBanner: surface === "preview",
         stock: placement.images,
@@ -482,7 +484,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
     }
     qa.findings.push(
       ...gateRenderedSite(rendered, {
-        ...(options.siteUrl ? { siteUrl: options.siteUrl } : {}),
+        siteUrl: renderUrl,
         stock: placement.images,
         media: placement.media,
         // KK7-F1: the record and pack, so the free offer's drawn terms are checked.

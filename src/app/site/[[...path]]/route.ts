@@ -10,7 +10,7 @@ import { serveWithLeadForm } from "@/app/_lib/leads/live-form";
 import { SHOP_CHECKOUT_CSP, SHOP_FORM_CSP, TENANT_SITE_CSP } from "../csp";
 import { INDEXABLE_HEADER } from "@/middleware";
 import { loadSubscription } from "@/app/_lib/billing/store";
-import { readPublishable, withRobotsMeta } from "@/app/_lib/publish/pages";
+import { readPublishable, withRobotsMeta, type PublishableSite } from "@/app/_lib/publish/pages";
 import { PUBLISH_VIEW_PARAM, PUBLISH_VIEW_VALUE } from "@/app/_lib/publish/review";
 import { publishStore } from "@/app/_lib/publish/store";
 import { servesAsOutreach } from "@/app/_lib/publish/outreach";
@@ -25,7 +25,7 @@ import { prospectNoticeLinks, withProspectNotice } from "@/app/_lib/indexing/pro
 import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
 import { textingProgramOn } from "@/lib/compliance/texting";
-import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML } from "@/lib/render/html";
+import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML, withoutShareImage } from "@/lib/render/html";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGalleryAt } from "@/app/_lib/owner-gallery/serve";
 import { serveWithHeldPhotos } from "@/app/_lib/takedown/held-page";
@@ -37,6 +37,9 @@ import { serveShopPage, serveWithShop, shopSitemapPathsFor } from "@/app/_lib/sh
 import { blogSitemapPaths, serveBlogPage, serveWithBlog } from "@/app/_lib/blog/serve";
 import { serveCustomOrderPage, serveWithCustomOrderLink } from "@/app/_lib/shop/custom-order-serve";
 import { serveLocationPage } from "@/app/_lib/locations/serve";
+import { shareCard, SHARE_CARD_PATH } from "@/lib/render/share-card";
+import { shareCardPng } from "@/app/_lib/share-card/image";
+import { getsShareCard } from "@/app/_lib/share-card/paying";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -142,6 +145,8 @@ export async function GET(
   // Issue #41: a preview host's robots.txt disallows everything; its sitemap
   // is the page 404 it always was. Answered before any store read.
   if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(false, ""), "text/plain; charset=utf-8");
+  // Issue #485: the share card exists for a published, paying site only, so no card is drawn here, token or not.
+  if (activePath === SHARE_CARD_PATH) return htmlResponse(pageNotFoundHtml(), 404);
 
   // The owner's review (ADR-0034 decision 3): on the preview host, behind the
   // share token the middleware already verified, `?view=publish` shows a page
@@ -249,6 +254,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
+  // Issue #485: the card and its tags are a paying customer's only, read from stored records.
+  if (activePath === SHARE_CARD_PATH) return (await getsShareCard(slug, read.site)) ? shareCardResponse(slug, read.site, approved) : htmlResponse(pageNotFoundHtml(), 404);
   if (isTenantCrawlPath(activePath)) {
     // The sitemap: the approved pages, and the shop's while it serves (issue
     // #176 review), on the canonical origin. An unapproved site lists nothing,
@@ -283,7 +290,9 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // the approved prospect notice at the top of every page takes its place.
   // Every page includes /privacy and /terms (`legalPage` below).
   const name = read.site.record.facts.displayName;
-  const notice = (html: string): string => {
+  const carded = await getsShareCard(slug, read.site);
+  const notice = (page: string): string => {
+    const html = carded ? page : withoutShareImage(page);
     if (!outreach) return html;
     return approval.approvedAt !== null && PROSPECT_SITES_PUBLIC ? withProspectNotice(html, name, prospectNoticeLinks(slug)) : withOutreachNotice(html, name, slug);
   };
@@ -315,6 +324,30 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // `no-store, private` (the quote form or shop live) keeps its own header.
   if (served.cacheControl === "no-store, private") for (const [name, value] of Object.entries(tenantCacheHeaders(slug))) res.headers.set(name, value);
   return res;
+}
+
+/**
+ * Issue #485: the published site's share card, from the stored record alone.
+ * The query string is never read. Cached and purged as the page is.
+ */
+async function shareCardResponse(slug: string, site: PublishableSite, indexable: boolean): Promise<NextResponse> {
+  const card = shareCard(site.record.facts, site.inputs.plan.pack);
+  if (card === null) return htmlResponse(pageNotFoundHtml(), 404);
+  let png: ArrayBuffer;
+  try {
+    png = await shareCardPng(card, site.inputs);
+  } catch {
+    return htmlResponse(retryLaterPageHtml(), 503);
+  }
+  return new NextResponse(png, {
+    status: 200,
+    headers: {
+      "content-type": "image/png",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": indexable ? "index, follow" : "noindex, nofollow",
+      ...tenantCacheHeaders(slug),
+    },
+  });
 }
 
 /** Issue #176 and #178: the Shop menu link and featured products, then the Custom orders link, per response. */
@@ -364,19 +397,20 @@ function textResponse(body: string, contentType: string): NextResponse {
 async function servePublishView(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
   const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(retryLaterPageHtml(), 503);
-  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], false);
+  const legal = await legalPage(req, slug, activePath, read.site.pages["/"], false, withoutShareImage);
   if (legal !== undefined) return legal;
-  const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], false);
+  const shop = await shopPageResponse(req, slug, activePath, read.site.pages["/"], false, withoutShareImage);
   if (shop !== undefined) return shop;
-  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], false);
+  const blog = await blogPageResponse(slug, activePath, read.site.pages["/"], false, withoutShareImage);
   if (blog !== undefined) return blog;
-  const location = await locationPageResponse(slug, activePath, read.site.pages["/"], false);
+  const location = await locationPageResponse(slug, activePath, read.site.pages["/"], false, withoutShareImage);
   if (location !== undefined) return location;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug), slug), slug), slug);
-  return htmlResponse(withRobotsMeta(html, false), 200, { csp: served.csp, cacheControl: served.cacheControl });
+  // Issue #485: the preview host serves no card, so its review names none.
+  return htmlResponse(withRobotsMeta(withoutShareImage(html), false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
 
 /**

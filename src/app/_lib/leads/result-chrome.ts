@@ -1,4 +1,5 @@
 import { readPublishable } from "@/app/_lib/publish/pages";
+import { withoutShareImage } from "@/lib/render/html";
 import { TENANT_LEGAL_CSS } from "@/app/_lib/legal/tenant";
 
 /**
@@ -52,7 +53,9 @@ export function inSiteChrome(plain: string, home: string | null): string {
 export async function publishedHome(slug: string): Promise<string | null> {
   try {
     const read = await readPublishable(slug);
-    return read.ok ? (read.site.pages["/"] ?? null) : null;
+    const home = read.ok ? read.site.pages["/"] : undefined;
+    // Issue #485: a form's own pages are never shared, so they name no card.
+    return home === undefined ? null : withoutShareImage(home);
   } catch {
     return null;
   }

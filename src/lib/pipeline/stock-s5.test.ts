@@ -132,7 +132,11 @@ describe("INV-29 S5, placement", () => {
   });
 
   it("S5.3 stock never enters og:image", () => {
-    for (const page of renderAll()) expect(page.html).not.toMatch(/og:image|twitter:image/);
+    // The only share image is the generated card (issue #485), never a stock file.
+    for (const page of renderAll()) {
+      const images = [...page.html.matchAll(/<meta (?:property="og:image"|name="twitter:image") content="([^"]*)">/g)].map((m) => m[1]);
+      for (const image of images) expect(image).toBe(`${SITE}/_share-card.png`);
+    }
     const planted = renderAll().map((p) =>
       p.path === "/" ? { ...p, html: p.html.replace("</head>", `<meta property="og:image" content="${SITE}${stock[0]!.variants.webp[1280]}"></head>`) } : p,
     );
