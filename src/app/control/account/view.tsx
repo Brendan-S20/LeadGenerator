@@ -103,6 +103,8 @@ export interface AccountViewProps {
    * sale hold too (a hold for no site is the case the street unblocks).
    */
   readonly ownerAddress?: OwnerAddressStepProps;
+  /** Issue #487: the town page step (`TownPagesSection`), on the site tab below the facts. */
+  readonly townPages?: ReactNode;
   /**
    * PB1a: the sale hold's line (`PACK_HELD_LINE`, or the F2 unavailable line
    * for a hold that is not about the kind of business). Set, the confirm step
@@ -180,6 +182,7 @@ export function AccountView({
   confirmFactsAction,
   reportFactsAction,
   ownerAddress,
+  townPages,
   heldLine,
   phoneMissing,
   paymentConfirming,
@@ -306,6 +309,8 @@ export function AccountView({
           address={address}
         />
       ) : null}
+
+      {on("site") && paymentConfirming !== true ? (townPages ?? null) : null}
 
       {/* PB1a: the hold wins. A claimed tenant's status line already says it;
           a canceled one gets it here, once, in the plans' place. */}

@@ -179,6 +179,7 @@ const LABEL_OF: Readonly<Record<string, string>> = {
   displayName: "Business name",
   legalName: "Legal name",
   practiceArea: "Practice area",
+  townEvidence: "Town page entries",
 };
 
 export function fieldLabel(key: string): string {

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { TIER_PAGE_CAPS } from "@/lib/billing/tier-caps";
 import { BusinessFacts, ClaimsContract, SitePage, SitePlan, withoutRoutingFacts, type ProofFeed } from "@/lib/schemas/site";
 import { StockImageRef } from "@/lib/schemas/stock";
 import { THEME_IDS } from "@/lib/design/themes";
@@ -79,7 +80,8 @@ const Sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 export const StoredSiteInputs = z
   .object({
     schema: z.literal(SITE_INPUTS_SCHEMA),
-    plan: SitePlan,
+    // Issue #487: town pages are added after PLAN, so a stored plan may hold them beyond PLAN's twelve.
+    plan: SitePlan.extend({ pages: z.array(SitePlan.shape.pages.element).min(1).max(12 + TIER_PAGE_CAPS.command.townPages) }),
     pages: z.array(SitePage).min(1),
     stock: z.array(StockImageRef),
     presentation: PresentationSchema,

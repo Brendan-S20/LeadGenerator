@@ -1,3 +1,4 @@
+import { townOfPath, townPagePath, townReviewFor } from "@/lib/seo/town-evidence";
 import type {
   Action,
   BusinessFacts,
@@ -1130,8 +1131,29 @@ function sampleReviewsPlate(): string {
   </div>`;
 }
 
+/** A town in the footer: linked when this site has its page. */
+function townLink(town: string, pages: readonly SitePage[], active: string): string {
+  const path = townPagePath(town);
+  if (!path || !pages.some((p) => p.path === path)) return esc(town);
+  return `<a href="${esc(path)}"${path === active ? ' aria-current="page"' : ""}>${esc(town)}</a>`;
+}
+
 function reviewsBlock(ctx: Ctx): string {
   const { proof } = ctx;
+  // Issue #487: a town page shows its own town's review, labelled as supplied by the business.
+  const town = townReviewFor(ctx.facts, ctx.path);
+  if (town) {
+    return `<div class="reviews">
+    <figure class="review">
+      ${stars(town.rating)}
+      <blockquote>${esc(town.body)}</blockquote>
+      <figcaption>
+        <strong>${esc(town.author)}</strong>
+        <span>Shared by ${esc(ctx.facts.displayName)}</span>
+      </figcaption>
+    </figure>
+  </div>`;
+  }
   const list = proof?.reviews ?? [];
   if (list.length === 0) {
     if (ctx.facts.sample === true) return sampleReviewsPlate();
@@ -3067,7 +3089,9 @@ export function renderSite(input: RenderInput): string {
   const direction = directionOf(t);
   const foldedTrust = direction?.foldTrustBar ? page.sections.find((s) => s.kind === "trust_bar") : undefined;
 
-  const navItems = plan.pages.filter((spec) => pages.some((p) => p.path === spec.path));
+  /* Issue #487: town pages are linked from the footer's service area list, so
+     fifteen of them never crowd the header menu. */
+  const navItems = plan.pages.filter((spec) => pages.some((p) => p.path === spec.path) && townOfPath(spec.path, facts.serviceArea) === undefined);
   const nav = navItems
     .map(
       (spec) =>
@@ -3201,7 +3225,7 @@ ${ownerBlockHtml}
     </div>
     ${
       facts.serviceArea.length > 0
-        ? `<div><strong>Service area</strong><p>${esc(facts.serviceArea.join(", "))}</p></div>`
+        ? `<div><strong>Service area</strong><p>${facts.serviceArea.map((town) => townLink(town, pages, page.path)).join(", ")}</p></div>`
         : ""
     }
     ${

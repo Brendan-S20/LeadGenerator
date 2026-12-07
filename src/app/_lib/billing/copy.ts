@@ -197,12 +197,10 @@ export interface ResolvedLineup {
 
 function pageCapFeature(tier: TierId): string {
   const caps = pageCapsForTier(tier);
-  // Town pages are not built yet and #483's cityPageGateFailures refuses them, so the
-  // plans do not list them until they ship (SIC's call, Dec 6; restore with the build issue).
-  return `Up to ${caps.servicePages} service pages`;
+  return `Up to ${caps.servicePages} service pages and ${caps.townPages} town pages`;
 }
 
-function pageCapCell(tier: TierId, kind: "servicePages"): string {
+function pageCapCell(tier: TierId, kind: "servicePages" | "townPages"): string {
   return `Up to ${pageCapsForTier(tier)[kind]}`;
 }
 
@@ -600,7 +598,10 @@ export const PRICING_PAGE = {
           label: "Service pages",
           cells: { foundation: pageCapCell("foundation", "servicePages"), growth: pageCapCell("growth", "servicePages"), command: pageCapCell("command", "servicePages") },
         },
-        // Town pages row removed until town pages are built (see pageCapFeature).
+        {
+          label: "Town pages",
+          cells: { foundation: pageCapCell("foundation", "townPages"), growth: pageCapCell("growth", "townPages"), command: pageCapCell("command", "townPages") },
+        },
         { label: "See your site before you pay", cells: all },
         { label: "Written only from facts you confirm", cells: all, liveWhen: "fact_confirm" },
         // Issue #53: the five unbuilt Foundation items came off with their card lines. Each row was `cells: all`.

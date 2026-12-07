@@ -2268,7 +2268,7 @@ function claimNumbers(text: string, applyE1: boolean, name: string | null = null
 /** Fields that are identifiers or flags, never a number's support. */
 // `practiceArea` routes the sale (PB1 option B, ROUTING_ONLY_FACT_KEYS in
 // schemas/site.ts) and supports nothing.
-const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses", ...ROUTING_ONLY_KEYS]);
+const NOT_SUPPORT = new Set(["tenantId", "sample", "phone", "email", "postalCode", "street", "licenses", "townEvidence", ...ROUTING_ONLY_KEYS]);
 
 /** Fields where a dollar amount or a percentage may stand (ruling kk16, P1 rule 6). */
 const MONEY_FIELDS = new Set(["diagnosticFee", "financing", "warranty", "freeOffers", "insuranceLiability"]);

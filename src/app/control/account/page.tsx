@@ -34,6 +34,9 @@ import {
 } from "@/app/_lib/accounts/copy";
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { ownerAddressView, ownerPackOf } from "@/app/_lib/accounts/owner-address";
+import { ownerTownView } from "@/app/_lib/accounts/town-evidence";
+import { TownPagesSection } from "./town-pages";
+import { townEvidenceAction } from "./town-actions";
 import { saveOwnerAddressAction } from "./address-actions";
 import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { requestAccountLinkAction } from "./sign-in-actions";
@@ -379,6 +382,9 @@ export default async function AccountPage({
       confirmFactsAction={confirmFactsAction}
       reportFactsAction={reportFactsAction}
       ownerAddress={{ view: ownerAddress, action: saveOwnerAddressAction, notice: q.address }}
+      townPages={
+        <TownPagesSection view={ownerTownView(prospect?.facts, subscription)} action={townEvidenceAction} />
+      }
       timeZone={timeZone}
       publicAddress={publicAddress}
       tierSale={checkoutTierSale(process.env)}

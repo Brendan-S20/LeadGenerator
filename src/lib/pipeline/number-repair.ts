@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { BusinessFacts, ClaimsContract, Section, SitePage } from "@/lib/schemas/site";
-import { withoutRoutingFacts } from "@/lib/schemas/site";
+import { forModel } from "@/lib/schemas/site";
 import { maskTemplateOwned } from "@/lib/industry/fact-templates";
 import type { ModelProvider } from "@/lib/providers/types";
 import type { Finding } from "./qa";
@@ -120,7 +120,7 @@ Return JSON: {"rewrites": [{"original": "<the sentence exactly as given>", "repl
 `.trim();
 
 export function repairUser(facts: BusinessFacts, claimsContract: ClaimsContract, targets: readonly RepairTarget[]): string {
-  const record = claimsContract === 2 ? maskTemplateOwned(withoutRoutingFacts(facts)) : withoutRoutingFacts(facts);
+  const record = claimsContract === 2 ? maskTemplateOwned(forModel(facts)) : forModel(facts);
   const items = targets.map((t, i) => `${i + 1}. SENTENCE: ${t.sentence}\n   WHY IT WAS REFUSED: ${t.finding}`);
   return [`CONFIRMED FACTS\n${JSON.stringify(record, null, 2)}`, `SENTENCES TO FIX\n${items.join("\n")}`].join("\n\n");
 }

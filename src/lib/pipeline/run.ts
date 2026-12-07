@@ -1,3 +1,6 @@
+import { composeTownPages } from "./town-pages";
+import { townOfPath } from "@/lib/seo/town-evidence";
+import { townPagesOf } from "@/lib/seo";
 import { SitePage, SitePlan, type BusinessFacts, type ClaimsContract, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
 import { checkPlanFit, populatedFields, runQaGate, type QaReport, type QaSurface } from "./qa";
@@ -364,11 +367,20 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   // estimate link always has a real place to land (see rewriteUnplannedLinks).
   const planned = { ...modelPlan, value: ensureHomeContactAnchor(capSitePlan(backedPlan(themed, facts), facts, options.tier)) };
 
+  // Issue #487: town pages come from the owner's evidence, not from WRITE. A
+  // plan page for a town that gets one is dropped before WRITE spends on it.
+  const towns = composeTownPages(facts, options.tier, planned.value.pack);
+  const townNames = new Set(towns.pages.map((p) => townOfPath(p.path, facts.serviceArea)));
+  const replaced = new Set(townPagesOf(planned.value.pages, facts).filter((p) => townNames.has(p.town)).map((p) => p.path));
+  const modelPages = planned.value.pages.filter((p) => !replaced.has(p.path));
+  const writePlan = { ...planned.value, pages: modelPages };
+  const sitePlan = { ...planned.value, pages: [...modelPages, ...towns.specs] };
+
   // Pages share a cached prompt prefix. That caching is the difference between
   // roughly eighteen cents and sixty cents per site.
   const written: SitePage[] = [];
-  for (const spec of planned.value.pages) {
-    const page = await models.structured(writeCall(facts, planned.value, spec, claimsContract));
+  for (const spec of writePlan.pages) {
+    const page = await models.structured(writeCall(facts, writePlan, spec, claimsContract));
     spent.usd += page.costUsd;
     written.push(page.value);
   }
@@ -380,7 +392,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   // pointed at the contact target, and a licence line with no number on
   // record is dropped. Neither adds a fact or a page; the gate judges the
   // result unchanged.
-  const linked = rewriteUnplannedLinks(composePages(written, facts, planned.value));
+  const linked = rewriteUnplannedLinks(composePages(written, facts, writePlan));
   const licensed = dropEmptyLicenceLines(linked.pages, facts);
   let pages: SitePage[] = licensed.pages;
 
@@ -399,13 +411,16 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
       )
     : { images: [], media: [], skipped: [] };
 
+  // Added after placement: a stock photo never sits on a town page, where it would read as local.
+  pages = [...pages, ...towns.pages];
+
   const surface = options.surface ?? "preview";
   const renderAll = (owner: OwnerPhotoMap) =>
     pages.map((page) => ({
       path: page.path,
       html: renderSite({
         facts,
-        plan: planned.value,
+        plan: sitePlan,
         pages,
         activePath: page.path,
         siteUrl: options.siteUrl ?? "https://preview.invalid",
@@ -481,6 +496,8 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   };
 
   let { qa, ownerPlaced } = runGate();
+  const townNotes = towns.leftOut.map((t) => ({ severity: "warning" as const, rule: "town-page left-out", where: t.town, detail: t.why }));
+  qa.findings.push(...townNotes);
   for (const r of linked.rewritten) {
     qa.findings.push({ severity: "warning", rule: "link rewritten-to-contact", where: `${r.path} action "${r.label}"`, detail: `Pointed at ${r.from}, which is not a page on this site; sent to ${r.to} before the gate.` });
   }
@@ -506,7 +523,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
           pages = reparsed.map((r) => r.data!);
           const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped");
           ({ qa, ownerPlaced } = runGate());
-          qa.findings.push(...carried);
+          qa.findings.push(...carried, ...townNotes);
           const what = applied.applied.map((a) => `${a.where}: "${a.original}" became "${a.replacement}"`).join("; ");
           note = `One repair pass rewrote ${applied.applied.length} of ${flagged} sentences flagged ${NUMBER_RULE}, and the gate ran again: ${qa.passed ? "passed" : "still failed"}. ${what}`;
         } else {
@@ -521,7 +538,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
 
   return {
     ...(claimsContract === 2 ? { claimsContract: 2 as const } : {}),
-    plan: planned.value,
+    plan: sitePlan,
     pages,
     qa,
     stock: placement.images,

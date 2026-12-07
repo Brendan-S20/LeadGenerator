@@ -82,7 +82,7 @@ describe("the provider's fact confirmation surface is the app's", () => {
     for (const source of FACT_CORRECTION_VERIFIED_SOURCES) expect(currentVerifiedSource(source)).toBe(source);
   });
 
-  it("the field list is exactly both of 0022's CHECK lists (0021's plus practiceArea), both ways, and the cap and resolutions are 0021's", () => {
+  it("the field list is exactly both of 0072's CHECK lists (0022's plus townEvidence), both ways, and the cap and resolutions are 0021's", () => {
     const sql = readFileSync(join(process.cwd(), "supabase/migrations/0021_fact_confirmation.sql"), "utf8").replace(/^\s*--.*$/gm, "");
     const sql0022 = readFileSync(join(process.cwd(), "supabase/migrations/0022_practice_area_fact.sql"), "utf8").replace(/^\s*--.*$/gm, "");
     const listsOf = (text: string) =>
@@ -91,8 +91,11 @@ describe("the provider's fact confirmation surface is the app's", () => {
     const lists0022 = listsOf(sql0022);
     expect(lists).toHaveLength(2);
     expect(lists0022).toHaveLength(2);
-    for (const list of lists0022) expect(list).toEqual([...FACT_CONFIRM_FIELDS]);
-    for (const list of lists) expect([...list, "practiceArea"]).toEqual([...FACT_CONFIRM_FIELDS]);
+    const lists0072 = listsOf(readFileSync(join(process.cwd(), "supabase/migrations/0072_town_evidence_fact.sql"), "utf8").replace(/^\s*--.*$/gm, ""));
+    expect(lists0072).toHaveLength(2);
+    for (const list of lists0072) expect(list).toEqual([...FACT_CONFIRM_FIELDS]);
+    for (const list of lists0022) expect([...list, "townEvidence"]).toEqual([...FACT_CONFIRM_FIELDS]);
+    for (const list of lists) expect([...list, "practiceArea", "townEvidence"]).toEqual([...FACT_CONFIRM_FIELDS]);
     expect(sql).toContain(`length(note) <= ${FACT_CORRECTION_NOTE_MAX}`);
     expect(sql).toContain(`resolution in (${FACT_CORRECTION_RESOLUTIONS.map((r) => `'${r}'`).join(",")})`);
   });

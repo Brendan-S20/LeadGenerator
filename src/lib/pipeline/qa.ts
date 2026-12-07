@@ -23,6 +23,7 @@ import {
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
 import { cityPageGateFailures, pageCapViolations } from "@/lib/seo";
+import { townOfPath, townReviewFor } from "@/lib/seo/town-evidence";
 import { normalizeState } from "@/lib/geo/us-states";
 import { licenseRuleFor, packHasStateLicenseRule, ruleCoversLicense, ruleStateName } from "@/lib/industry/state-rules";
 import { bannedPhrasePattern } from "./banned-phrase";
@@ -462,8 +463,9 @@ export function isServicePagePath(path: string): boolean {
   return path !== "/" && !/^\/(about|contact|privacy|terms)/.test(path);
 }
 
-function servicePages(pages: SitePage[]): SitePage[] {
-  return pages.filter((p) => isServicePagePath(p.path));
+/** Issue #487: a town page (`/areas/<town>`) is judged by the city page gate, not as a service page. */
+function servicePages(pages: SitePage[], facts: BusinessFacts): SitePage[] {
+  return pages.filter((p) => isServicePagePath(p.path) && townOfPath(p.path, facts.serviceArea) === undefined);
 }
 
 /**
@@ -1134,7 +1136,8 @@ export function runQaGate(
   const reviewsSections = pages.flatMap((page) =>
     page.sections
       .map((section, index) => ({ page, index, section }))
-      .filter((x) => x.section.kind === "reviews"),
+      // Issue #487: a town page draws its town's review from the record, not the feed.
+      .filter((x) => x.section.kind === "reviews" && !townReviewFor(facts, page.path)),
   );
 
   if (reviewsSections.length > 0) {
@@ -1279,7 +1282,7 @@ export function runQaGate(
     const needle = method.name.replace(/^(the|our)\s+/i, "").toLowerCase();
     const mentions = (page: SitePage) =>
       page.sections.some((s) => sectionText(s).toLowerCase().includes(needle));
-    for (const page of servicePages(pages)) {
+    for (const page of servicePages(pages, facts)) {
       if (!mentions(page)) {
         findings.push({
           severity: "blocker",
@@ -1303,7 +1306,7 @@ export function runQaGate(
   /* Service pages are built out of the customer's questions                 */
   /* ---------------------------------------------------------------------- */
 
-  for (const page of servicePages(pages)) {
+  for (const page of servicePages(pages, facts)) {
     const faq = page.sections.find((s) => s.kind === "faq");
     const questions = faq?.items ?? [];
     if (questions.length < 3) {

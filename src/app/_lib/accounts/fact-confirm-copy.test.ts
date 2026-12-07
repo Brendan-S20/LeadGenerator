@@ -113,6 +113,7 @@ describe("the confirm step copy (docs/03, ruling kk22)", () => {
       specialties: "Specialties",
       gallery: "Past jobs",
       practiceArea: "Type of business",
+      townEvidence: "Town page entries",
     });
   });
 

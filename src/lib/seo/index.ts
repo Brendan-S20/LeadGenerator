@@ -1,3 +1,4 @@
+import { townOfPath, usableTownEvidence } from "./town-evidence";
 import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
 import { pageCapsForTier } from "@/lib/billing/tier-caps";
@@ -146,6 +147,8 @@ export function canPublishCityPage(inputs: CityPageInputs): CityPageVerdict {
 
 export interface PageIdentity {
   readonly path: string;
+  /** Written pages carry sections (a plan carries only their kinds); the city page gate reads them for the town's own words. */
+  readonly sections?: ReadonlyArray<string | { readonly kind: string; readonly body?: string }>;
   readonly title?: string;
   readonly navLabel?: string;
   readonly purpose?: string;
@@ -194,6 +197,9 @@ function matchingIndexes(page: PageIdentity, names: readonly string[]): number[]
  * naming the town it serves ("Tune-ups in Halvernook") does not make it one.
  */
 function townIndexes(page: PageIdentity, towns: readonly string[]): number[] {
+  // Issue #487: a /areas/ address is exactly one town, so "Troy Heights" never reads as "Troy".
+  const exact = townOfPath(page.path, towns);
+  if (exact !== undefined) return [towns.indexOf(exact)];
   return matchingIndexes({ path: page.path }, towns);
 }
 
@@ -240,7 +246,8 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
   const townPages: PageIdentity[] = [];
   for (const page of pages) {
     if (isCorePage(page.path)) continue;
-    const serviceMatches = matchingIndexes(page, services);
+    // Issue #487: a town page's title carries the business name, which may name a service.
+    const serviceMatches = townOfPath(page.path, towns) === undefined ? matchingIndexes(page, services) : [];
     if (serviceMatches.length > 0) {
       servicePages.push(page);
       if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) {
@@ -288,15 +295,30 @@ export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts
 
 /**
  * The city page gate on the publish path (issue #478, T8): every town page,
- * judged by `canPublishCityPage`. The facts record holds no per-town job,
- * review, photo or detail yet, so today every town page fails here with what
- * it is missing, which is the intended answer until that evidence exists.
- * Every plan page is in the site menu, so `linkedFromNav` is true for them.
+ * judged by `canPublishCityPage`. Issue #487: the evidence is the town's own
+ * entry on the confirmed record, and it counts only when the page actually
+ * carries it, so a page with the town's name swapped in still fails. No facts
+ * field holds a town photo, so a town page passes on its review.
+ * Every plan page is reachable from site navigation (town pages from the
+ * footer's service area list), so `linkedFromNav` is true for them.
  */
 export function cityPageGateFailures(pages: readonly PageIdentity[], facts: BusinessFacts): Array<TownPage & { missing: string[] }> {
   return townPagesOf(pages, facts)
-    .map((page) => ({ ...page, missing: canPublishCityPage({ city: page.town, linkedFromNav: true }).missing }))
+    .map((page) => ({ ...page, missing: canPublishCityPage(cityPageInputs(pages, facts, page)).missing }))
     .filter((page) => page.missing.length > 0);
+}
+
+function cityPageInputs(pages: readonly PageIdentity[], facts: BusinessFacts, page: TownPage): CityPageInputs {
+  const evidence = townOfPath(page.path, facts.serviceArea) === undefined ? null : usableTownEvidence(facts, page.town);
+  const sections = (pages.find((p) => p.path === page.path)?.sections ?? []).flatMap((s) => (typeof s === "string" ? [] : [s]));
+  const carries = (text: string) => sections.some((s) => s.body === text);
+  return {
+    city: page.town,
+    ...(evidence && carries(evidence.job) ? { localJob: evidence.job } : {}),
+    ...(evidence && sections.some((s) => s.kind === "reviews") ? { localReview: true } : {}),
+    ...(evidence && carries(evidence.detail) ? { localDetail: evidence.detail } : {}),
+    linkedFromNav: true,
+  };
 }
 
 export function planSeoSummary(plan: SitePlan, facts: BusinessFacts, tier?: string | null) {
