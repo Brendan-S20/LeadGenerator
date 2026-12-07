@@ -189,8 +189,9 @@ function matchingIndexes(page: PageIdentity, names: readonly string[]): number[]
 
 /**
  * Issue #478 (T7): a town page is a page at its own address for a town, so the
- * town is read from the path alone. A service page's title or purpose naming
- * the town it serves ("Tune-ups in Halvernook") does not make it a town page.
+ * town is read from the path alone, whatever the title says ("/troy" titled
+ * "Roof repair in Troy" is a town page). A service page's title or purpose
+ * naming the town it serves ("Tune-ups in Halvernook") does not make it one.
  */
 function townIndexes(page: PageIdentity, towns: readonly string[]): number[] {
   return matchingIndexes({ path: page.path }, towns);
@@ -222,10 +223,7 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
     if (isCorePage(page.path)) return true;
     const serviceMatches = matchingIndexes(page, services);
     if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
-    // Issue #478 (T7): a page about a service is a service page, even when its
-    // title names the town ("Roof repair in Troy"). Only a page that names a
-    // town and no service is a town page, and only that counts on the town cap.
-    if (serviceMatches.length > 0) return true;
+    // Issue #478 (T7): a town page is one whose path names a town (`townIndexes`).
     const townMatches = townIndexes(page, towns);
     if (!allowedByOwnerOrder(townMatches, caps.townPages)) return false;
     return true;
@@ -249,7 +247,6 @@ export function pageCapViolations(pages: readonly PageIdentity[], facts: Busines
         violations.push({ kind: "service", path: page.path, cap: caps.servicePages, matched: matchedNames(serviceMatches, services) });
       }
     }
-    if (serviceMatches.length > 0) continue; // Issue #478 (T7): see capSitePlan.
     const townMatches = townIndexes(page, towns);
     if (townMatches.length > 0) {
       townPages.push(page);
@@ -273,16 +270,15 @@ export interface TownPage {
 }
 
 /**
- * The pages that are town pages: their path names a confirmed service-area
- * town and the page names no confirmed service (issue #478, T7). Core pages
- * never are.
+ * The pages the city page gate judges: their path names a confirmed
+ * service-area town, whatever the title says (issue #478, T7). Core pages
+ * never are, and neither are Command's `/go/` ad landing pages, which are
+ * noindex, out of the menu and still counted on the town cap.
  */
 export function townPagesOf(pages: readonly PageIdentity[], facts: BusinessFacts): TownPage[] {
-  const services = facts.services.map((service) => service.name);
   const out: TownPage[] = [];
   for (const page of pages) {
-    if (isCorePage(page.path)) continue;
-    if (matchingIndexes(page, services).length > 0) continue;
+    if (isCorePage(page.path) || page.path.startsWith("/go/")) continue;
     const towns = matchedNames(townIndexes(page, facts.serviceArea), facts.serviceArea);
     if (towns[0] !== undefined) out.push({ path: page.path, town: towns[0] });
   }

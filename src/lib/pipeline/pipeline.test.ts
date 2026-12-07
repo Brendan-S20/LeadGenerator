@@ -300,6 +300,29 @@ describe("SEO rules", () => {
     expect(townPagesOf(plan.pages, facts)).toEqual([]);
   });
 
+  // Issue #478, Sentry on e6e163a: a town page whose title names a service is still a town page.
+  it("counts and gates a town page whose title names a service", () => {
+    const towns = ["Troy", "Clawson", "Royal Oak", "Berkley", "Ferndale", "Madison Heights", "Hazel Park", "Birmingham"];
+    const facts = BusinessFacts.parse({
+      tenantId: "00000000-0000-0000-0000-000000000099",
+      legalName: "Cap Test LLC",
+      displayName: "Cap Test",
+      services: [{ name: "Roof Repair" }],
+      serviceArea: towns,
+    });
+    const slug = (t: string) => t.toLowerCase().replace(/\s+/g, "-");
+    const pages = [
+      { path: "/", title: "Cap Test", navLabel: "Home", purpose: "Home", sections: ["hero"] },
+      ...towns.map((t) => ({ path: `/${slug(t)}`, title: `Roof Repair in ${t}`, navLabel: t, purpose: `Roof repair in ${t}`, sections: ["hero"] })),
+    ];
+    const plan = SitePlan.parse({ tone: "plainspoken", theme: "ironwood", pack: "trades_replacement", pages });
+    expect(capSitePlan(plan, facts, "foundation").pages.map((p) => p.path)).toEqual(["/", "/troy", "/clawson", "/royal-oak"]);
+    expect(pageCapViolations(plan.pages, facts, "foundation").some((v) => v.kind === "town" && v.path === "*")).toBe(true);
+    expect(cityPageGateFailures(plan.pages, facts).map((f) => f.path)).toEqual(towns.map((t) => `/${slug(t)}`));
+    // Command's noindex ad landing pages are counted on the cap but are not judged as town pages.
+    expect(townPagesOf([{ path: "/go/roof-repair-troy", title: "Roof Repair in Troy" }], facts)).toEqual([]);
+  });
+
   // Issue #478 (T8): the city page gate runs on the publish path. With no
   // per-town evidence in the facts, a town page is blocked with what it lacks.
   it("gates a town page with canPublishCityPage", () => {

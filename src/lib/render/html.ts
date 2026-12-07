@@ -329,6 +329,12 @@ export function openingHoursSpecification(hours: Record<string, string> | undefi
     for (const part of value.split(/\s*,\s*/)) {
       const m = range.exec(part.trim());
       if (!m) continue;
+      // Issue #478: "8:00-5:00" is a 12 hour range, not open until 5 am. A
+      // range that closes before it opens is written only when it opens in
+      // the evening (an overnight shift, "22:00-02:00"); otherwise no claim.
+      const open = Number(m[1]) * 60 + Number(m[2]);
+      const close = Number(m[3]) * 60 + Number(m[4]);
+      if (close <= open && Number(m[1]) < 12) continue;
       const pad = (h: string, mm: string) => `${h.padStart(2, "0")}:${mm}`;
       out.push({ "@type": "OpeningHoursSpecification", dayOfWeek, opens: pad(m[1]!, m[2]!), closes: pad(m[3]!, m[4]!) });
     }
