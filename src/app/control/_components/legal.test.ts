@@ -113,7 +113,7 @@ describe("the legal pages are published from final files", () => {
     expect(html).not.toContain("When you request your site on our home page");
     expect(html).not.toContain("When you fill in our start form");
     expect(html).toContain(
-      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.",
+      "We keep what you type: your business name, trade, website, your name, email, business phone, whether it takes texts, main city and state, towns, services, hours, whether you take emergency calls, license number, business street address and your note, that you agreed we may email you, and the time you sent it. We use it to reply to you and to build your site. Nothing else.",
     );
     expect(html).toContain(
       "To stop the form being flooded, we count requests per hour from each network address and each email. Our server log keeps only the time.",

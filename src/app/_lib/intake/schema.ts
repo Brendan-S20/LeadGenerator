@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
 import { US_STATE_CODES, type UsStateCode } from "@/lib/geo/us-states";
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
+import { checkOwnerStreet } from "@/app/_lib/accounts/owner-street";
+import { OWNER_ADDRESS_ERROR_LINES } from "@/app/_lib/accounts/owner-address-copy";
 
 /**
  * The /start form's shape: what a trade owner tells us so ops can build a
@@ -357,6 +359,11 @@ function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; messa
   }
   if (trade && v.state && tradeNeedsStreet(trade, v.state) && !v.street?.trim()) {
     out.push({ field: "street", message: `Enter your business street address. ${ruleStateName(v.state)} requires it on your site.` });
+  } else if (v.street?.trim()) {
+    // Sentry on #488: a typed street gets the /account step's own check (no PO box, no phone
+    // number alone), because the site prints it as the business address.
+    const street = checkOwnerStreet(v.street);
+    if (!street.ok) out.push({ field: "street", message: OWNER_ADDRESS_ERROR_LINES[street.error] });
   }
   return out;
 }

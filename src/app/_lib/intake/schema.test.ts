@@ -222,6 +222,15 @@ describe("parseIntakeForm: trade-specific requirements", () => {
     if (plumbing.kind === "valid") expect(plumbing.data.street).toBeNull();
   });
 
+  it("refuses a PO box, a phone number or n/a as the street, with the /account step's own words (Sentry on #488)", () => {
+    const roofing = { ...without("hours", "emergency"), trade: "roofing", license: "2101234567" };
+    expect(errorsFor({ ...roofing, street: "PO Box 12" }).street).toBe("A PO box does not count. Enter the street address where your business is.");
+    expect(errorsFor({ ...roofing, street: "616-555-0142" }).street).toBe("Enter the number and street where your business is.");
+    expect(errorsFor({ ...roofing, street: "n/a" }).street).toBe("Enter the number and street where your business is.");
+    expect(errorsFor({ ...VALID, street: "P.O. Box 9" }).street).toMatch(/PO box does not count/);
+    expect(parseIntakeForm(form({ ...roofing, street: "88 Box Elder Rd" })).kind).toBe("valid");
+  });
+
   it("refuses a street past the cap", () => {
     expect(errorsFor({ ...VALID, street: "x".repeat(INTAKE_MAX.street + 1) }).street).toMatch(/under 120 characters/);
   });
