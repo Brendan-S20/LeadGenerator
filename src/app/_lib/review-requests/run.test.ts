@@ -282,7 +282,7 @@ describe("review requests: the issue #65 acceptance", () => {
 
   it("a failed send is recorded once and not retried", async () => {
     await add("alpha-roofing", [["Ann Lee", "ann@example.com"]]);
-    const broken = deps({ provider: { kind: "outbound", send: async () => Promise.reject(new Error("smtp down")) } });
+    const broken = deps({ provider: { kind: "outbound", live: false, send: async () => Promise.reject(new Error("smtp down")) } });
     expect(await runReviewRequests(broken)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 1, skipped: 0 });
     expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0 });
     expect((await db.reviewCustomers.list("alpha-roofing"))[0]).toMatchObject({ requestOutcome: "failed" });

@@ -11,10 +11,13 @@ import {
   fakeOutboundEmailProvider,
   normalizeEmail,
   readPostalAddress,
+  readReviewSmtpConfig,
+  smtpOutboundEmailProvider,
   type OutboundEmailProvider,
   type OutboundMessage,
   type OutboundProspect,
   type OutboundTemplateInput,
+  type ReviewSmtpSeam,
 } from "@/lib/providers/outbound";
 import type { ReviewCustomersTable, ReviewSendOutcome } from "@/lib/providers/db/types";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
@@ -33,7 +36,9 @@ import { REVIEW_SEND_WINDOW_MS, reviewCustomersStore, reviewPlanAllows } from ".
  *      the owner canceled is not due at all. A tenant that
  *      cannot send is skipped and nothing is written; its rows wait;
  *   2. composes the message, which carries the advertisement line, the
- *      postal address and the one-click unsubscribe (INV-25);
+ *      postal address and the one-click unsubscribe (INV-25). A live sender
+ *      will not carry unapproved copy, so the run stops here, before any
+ *      claim, and no customer's one send is used up on a refusal;
  *   3. claims the step, a conditional write of its time. Only the one run
  *      whose write matched sends; a racing run gets false and moves on. A
  *      claimed step is never sent again, whatever happens next: at most once,
@@ -73,7 +78,7 @@ export interface ReviewTenantContext {
 
 export type ReviewRunOutcome =
   | { readonly status: "disabled" }
-  | { readonly status: "not_configured"; readonly why: "sender" | "from_address" | "postal_address" | "origin" }
+  | { readonly status: "not_configured"; readonly why: "sender" | "from_address" | "postal_address" | "origin" | "copy" }
   | { readonly status: "ran"; readonly sent: number; readonly suppressed: number; readonly failed: number; readonly skipped: number };
 
 export interface ReviewRunDeps {
@@ -187,6 +192,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
       counts.failed++;
       continue;
     }
+    if (deps.provider.live && message.copyStatus !== "approved") return { status: "not_configured", why: "copy" };
     if (!(await deps.table.claim(item.slug, item.id, item.step, deps.now()))) {
       counts.skipped++;
       continue;
@@ -222,13 +228,16 @@ export async function reviewTenantContext(slug: string): Promise<ReviewTenantCon
 }
 
 /**
- * The provider. Files mode: the fake transport, which writes to
- * data/outbound-outbox/ behind the same suppression gate. Postgres mode:
- * none, because no live outbound transport exists yet (ADR-0042), so the
- * run reports `not_configured` and sends nothing.
+ * The provider. Files mode: always the fake transport, which writes to
+ * data/outbound-outbox/ behind the same suppression gate. Postgres mode: the
+ * SMTP sender (issue #475) when its own settings are complete, otherwise
+ * none, and the run reports `not_configured` and sends nothing. Building it
+ * opens no connection. `seam` is for tests.
  */
-export function reviewOutboundProvider(): OutboundEmailProvider | null {
-  return selectDataBackend() === "files" ? fakeOutboundEmailProvider({ gate: suppressionGate() }) : null;
+export function reviewOutboundProvider(env: Readonly<Record<string, string | undefined>> = process.env, seam?: ReviewSmtpSeam): OutboundEmailProvider | null {
+  if (selectDataBackend() === "files") return fakeOutboundEmailProvider({ gate: suppressionGate() });
+  const smtp = readReviewSmtpConfig(env);
+  return smtp.status === "complete" ? smtpOutboundEmailProvider(smtp.config, suppressionGate(), seam) : null;
 }
 
 export function defaultReviewRunDeps(): ReviewRunDeps {

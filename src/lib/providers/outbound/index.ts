@@ -72,3 +72,17 @@ export {
 export { DEFAULT_OUTBOUND_OUTBOX_DIR, type OutboundOutboxOptions, type OutboundOutboxRecord } from "./outbox";
 
 export { fakeOutboundEmailProvider, type FakeOutboundOptions } from "./fake";
+
+export {
+  readReviewSmtpConfig,
+  smtpOutboundEmailProvider,
+  REVIEW_PROVIDER_ENV,
+  REVIEW_SMTP_HOST_ENV,
+  REVIEW_SMTP_PORT_ENV,
+  REVIEW_SMTP_USER_ENV,
+  REVIEW_SMTP_PASS_ENV,
+  type ReviewSmtpClient,
+  type ReviewSmtpConfig,
+  type ReviewSmtpMail,
+  type ReviewSmtpSeam,
+} from "./smtp";
