@@ -37,8 +37,10 @@ import { REVIEW_SEND_WINDOW_MS, reviewCustomersStore, reviewPlanAllows } from ".
  *      cannot send is skipped and nothing is written; its rows wait;
  *   2. composes the message, which carries the advertisement line, the
  *      postal address and the one-click unsubscribe (INV-25). A live sender
- *      will not carry unapproved copy, so the run stops here, before any
- *      claim, and no customer's one send is used up on a refusal;
+ *      will not carry unapproved copy, so that item is skipped here, before
+ *      any claim, and no customer's one send is used up on a refusal. Items
+ *      whose template is approved still go. A run that could send nothing
+ *      for this reason reports `not_configured`, why `copy`;
  *   3. claims the step, a conditional write of its time. Only the one run
  *      whose write matched sends; a racing run gets false and moves on. A
  *      claimed step is never sent again, whatever happens next: at most once,
@@ -165,6 +167,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
   };
 
   const counts = { sent: 0, suppressed: 0, failed: 0, skipped: 0 };
+  let unapproved = 0;
   for (const item of due) {
     const ctx = await contextFor(item.slug);
     if (!ctx || !ctx.available || ctx.prospect.sample !== false || isSampleSlug(item.slug) || !ctx.businessName || !ctx.businessAddress || !ctx.replyTo || !ctx.reviewUrl) {
@@ -192,7 +195,11 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
       counts.failed++;
       continue;
     }
-    if (deps.provider.live && message.copyStatus !== "approved") return { status: "not_configured", why: "copy" };
+    if (deps.provider.live && message.copyStatus !== "approved") {
+      unapproved++;
+      counts.skipped++;
+      continue;
+    }
     if (!(await deps.table.claim(item.slug, item.id, item.step, deps.now()))) {
       counts.skipped++;
       continue;
@@ -209,6 +216,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
     await deps.table.record(item.slug, item.id, item.step, outcome).catch(() => false);
     counts[outcome]++;
   }
+  if (unapproved > 0 && counts.sent + counts.suppressed + counts.failed === 0) return { status: "not_configured", why: "copy" };
   return { status: "ran", ...counts };
 }
 

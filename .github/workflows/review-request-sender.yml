@@ -1,0 +1,31 @@
+# Issue #475: the review request sender proven against a fake SMTP client.
+# Narrow on purpose: these files only, not the whole suite (#479). No secrets,
+# no database and no mail host. The scratch-Postgres half of e2e.test.ts skips
+# here with its banner.
+name: review-request-sender
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fake-smtp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: >-
+          npx vitest run
+          src/lib/providers/outbound/smtp.test.ts
+          src/app/_lib/review-requests/e2e.test.ts
+          src/app/_lib/review-requests/run.test.ts
+          src/app/api/cron/review-requests/handler.test.ts
