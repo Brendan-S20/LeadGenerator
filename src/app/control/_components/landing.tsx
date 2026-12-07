@@ -23,6 +23,7 @@ import {
   FAQ_RANKINGS,
   FAQ_TERMS,
   FAQ_TIME,
+  formButton,
   formHeading,
   FORM_FINE_PRINT,
   FORM_SENT_HEADING,
@@ -476,7 +477,7 @@ function InterestForm({ privacyLink, billingLive }: { privacyLink: boolean; bill
           </select>
         </div>
         <button type="submit" className="np-btn np-btn-on-ink np-btn-block">
-          {heading}
+          {formButton(billingLive)}
         </button>
         <p className="np-small fine">{FORM_FINE_PRINT}</p>
         {/* R1's privacy link, beside the button, once the page may serve. */}
@@ -503,7 +504,7 @@ function StartLink() {
       <h2 className="np-h1">{heading}</h2>
       <p>
         <a className="np-btn np-btn-on-ink" href={WAITLIST_HREF}>
-          {heading}
+          {formButton(false, true)}
         </a>
       </p>
       <p className="np-small fine">{FORM_FINE_PRINT}</p>

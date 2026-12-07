@@ -170,6 +170,11 @@ describe("/start as served in files mode", () => {
     expect(consent).toContain('type="checkbox"');
     expect(consent).toContain('required=""');
     expect(html).toContain(START_BESIDE_BUTTON);
+    // Issue #476: the lead, button and note, word for word.
+    const read = html.replace(/<!-- -->/g, "");
+    expect(read).toContain("We build your site from these answers. A person reads them and replies by email. Sending this is free.");
+    expect(read).toMatch(/<button type="submit"[^>]*>Get your site started<\/button>/);
+    expect(read).toContain("We email you only about the site you asked for here. Nothing else.");
   });
 
   it("may be indexed with the flag on, and is kept out of search with it off", async () => {

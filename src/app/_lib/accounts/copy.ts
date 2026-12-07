@@ -55,7 +55,10 @@ export function claimSentLine(ttlSeconds?: number): string {
  * that mails a sign-in link to an address that already owns a site.
  * `docs/copy-funnel-spec.md` section 6.3.
  */
-export const ACCOUNT_SIGNED_OUT_LINE = "Enter the email you claimed your site with. We'll send you a link to sign in.";
+export const ACCOUNT_SIGNED_OUT_LINE = "Enter the email for your CustomerReady site. We'll send you a link to sign in.";
+/** Issue #476: the signed-out /account's way out, while /start is live. The second string is the link. */
+export const ACCOUNT_NO_SITE_LEAD = "No site yet?";
+export const ACCOUNT_NO_SITE_LINK = "Get your site started";
 export const ACCOUNT_LINK_EMAIL_LABEL = "Your email";
 export const ACCOUNT_LINK_BUTTON = "Send me a sign-in link";
 

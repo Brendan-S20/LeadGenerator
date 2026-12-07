@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { FunnelMark } from "@/app/_components/site-analytics";
+import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import { PhotoHeldNote } from "./photo-held";
 import { dayIn, offerBannerAvailable, siteOfferStore } from "@/app/_lib/site-offers/store";
@@ -22,6 +23,8 @@ import { draftPending, loadFactsGate, type FactsGate } from "@/app/_lib/accounts
 import {
   ACCOUNT_LINK_BUTTON,
   ACCOUNT_LINK_EMAIL_LABEL,
+  ACCOUNT_NO_SITE_LEAD,
+  ACCOUNT_NO_SITE_LINK,
   ACCOUNT_SIGNED_OUT_LINE,
   CLAIMED_FACTS_LINES,
   PACK_HELD_LINE,
@@ -168,6 +171,11 @@ export default async function AccountPage({
             {ACCOUNT_LINK_BUTTON}
           </button>
         </form>
+        {START_FORM_LIVE ? (
+          <p className="np-body account-no-site">
+            {ACCOUNT_NO_SITE_LEAD} <a href="/start">{ACCOUNT_NO_SITE_LINK}</a>
+          </p>
+        ) : null}
       </main>
     );
   }

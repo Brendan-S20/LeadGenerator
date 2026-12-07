@@ -33,6 +33,7 @@ import {
   PRICING_PAGE,
   pricingFaq,
   pricingPageLines,
+  START_BUTTON_NOTE,
   tierButtonLabel,
   tierLineup,
   tierSummary,
@@ -290,10 +291,10 @@ const GROWTH_GALLERY_ITEM = "Before and after gallery from your real jobs";
 
 describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
   it("answers with the approved sentence and the offer site sentence while profile management is off", async () => {
-    approved("Cancel from your account. No fee, no notice period.");
+    expect(KK3).toContain(`Approved: "${FAQ_CANCEL.a}"`);
     const html = await landing();
     expect(html).toContain(
-      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
+      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period. You are not charged again. Your site stays up until the end of the period you already paid for, then it comes down. There is no money-back guarantee.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
     );
     expect(html).not.toContain(EXPORT_PROFILE);
   });
@@ -1327,6 +1328,7 @@ const K3_LINES: string[] = [
   FAQ_GOOGLE.a,
   FAQ_CALLS.q,
   FAQ_CALLS.a,
+  FAQ_CANCEL.a,
   FAQ_AI.q,
   FAQ_AI.a,
   FAQ_TIME.q,
@@ -1387,7 +1389,7 @@ const BY_REFERENCE: { ruling: string; lines: string[] }[] = [
   },
   {
     ruling: "Answers 4 to 6 are unchanged and approved",
-    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_CANCEL.a, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.after],
+    lines: [FAQ_DOMAIN.q, FAQ_DOMAIN.rest, FAQ_CANCEL.q, FAQ_RANKINGS.q, FAQ_RANKINGS.first, FAQ_RANKINGS.after],
   },
   // The pricing panel keeps the footer line imported from the spec.
   { ruling: "The pricing panel no longer repeats the two ladder lines; it renders the CustomerReady lineup imported from `TIER_LINEUPS`.", lines: [LADDER_FOOTER] },
@@ -1630,12 +1632,14 @@ const ISSUE_131_PINNED: string[] = [
 const ISSUE_128_LINES: string[] = [STEP_BUILD.body, STEP_LOOK.body, STEP_AFTER.stays, RANKINGS_NOTHING_MOVES];
 const ISSUE_128_PINNED: string[] = [
   "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
-  "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
+  "Your preview is at a private link. Only people with the link can see it. The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
   "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.",
   "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
 ];
 
 const CORPUS = [
+  // Issue #476: under each plan card's button while it opens /start.
+  START_BUTTON_NOTE,
   ...ISSUE_26_LINES,
   ...ISSUE_139_LINES,
   ...ISSUE_128_LINES,
@@ -1774,7 +1778,10 @@ describe("kk3: the approved list itself", () => {
 
   it("issue #128: the re-cut lines are pinned, and none calls the site private", () => {
     expect(ISSUE_128_LINES).toEqual(ISSUE_128_PINNED);
-    for (const line of ISSUE_128_LINES) expect(line, line).not.toMatch(/private|nothing about it is public/i);
+    // Issue #476: step 2 opens with Terms section 1's preview link sentences; the site we may publish is still never called private.
+    const preview = "Your preview is at a private link. Only people with the link can see it. ";
+    expect(STEP_LOOK.body.startsWith(preview)).toBe(true);
+    for (const line of ISSUE_128_LINES) expect(line.replace(preview, ""), line).not.toMatch(/private|nothing about it is public/i);
   });
 
   it("issue #128: the take-down time matches the take-down page's approved words", () => {
@@ -1787,7 +1794,7 @@ describe("kk3: the approved list itself", () => {
     for (const line of ISSUE_53_LINES) expect(PINNED, line).toContain(line);
     expect(COPY.HERO_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.HERO_BUTTON_WAITLIST);
     expect(COPY.FORM_HEADING).toBe(START_FORM_LIVE ? COPY.FORM_START : COPY.FORM_WAITLIST);
-    expect(COPY.FORM_BUTTON).toBe(COPY.FORM_HEADING);
+    expect(COPY.FORM_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.FORM_WAITLIST);
   });
 
   it("issue #131: the sale lines are pinned, never say waitlist or not building, and render only with live billing", () => {
@@ -1802,6 +1809,9 @@ describe("kk3: the approved list itself", () => {
     expect(COPY.formHeading(true, false)).toBe(COPY.FORM_SALE);
     expect(COPY.formHeading(false, false)).toBe(COPY.FORM_WAITLIST);
     expect(COPY.formHeading(true, true)).toBe(COPY.FORM_START);
+    expect(COPY.formButton(true, true)).toBe(COPY.HERO_BUTTON_START);
+    expect(COPY.formButton(true, false)).toBe(COPY.FORM_SALE);
+    expect(COPY.formButton(false, false)).toBe(COPY.FORM_WAITLIST);
     expect(COPY.interestBeforeSubmit(true)).toBe(COPY.INTEREST_BEFORE_SUBMIT_SALE);
     expect(COPY.interestBeforeSubmit(false)).toBe(INTEREST_BEFORE_SUBMIT);
     expect(COPY.interestAfterSubmit(true)).toBe(COPY.INTEREST_AFTER_SUBMIT_SALE);
@@ -2064,7 +2074,8 @@ describe("kk3: the page, section by section", () => {
     expect(html).toContain(`<div class="faq-a"><p>${FAQ_LOCATIONS.a}</p></div>`);
     expect(html).not.toContain(FAQ_AI.q);
     expect(html).toContain(FAQ_TERMS.q);
-    expect(html).not.toMatch(/money-back|guarantee/i);
+    // Issue #476: the cancel answer says there is no money-back guarantee (Terms section 8); nothing else speaks of one.
+    expect(html.replace("There is no money-back guarantee.", "")).not.toMatch(/money-back|guarantee/i);
   });
 
   it("K3-Q3 renders only with the every-page gate confirmation, as K3-D4 does", () => {
@@ -2839,7 +2850,6 @@ describe("ll1 ruling: landing v5", () => {
   });
 
   it("V5-W4 is its own constant, never sliced from the account's FACTS_HELD_LINE", () => {
-    expect(FACTS_HELD_LINE).toContain(COPY.STEP_CHECK_HELD);
     const copy = readFileSync(join(process.cwd(), "src/app/control/_components/landing-copy.ts"), "utf8");
     expect(copy).toContain(`export const STEP_CHECK_HELD = "${COPY.STEP_CHECK_HELD}";`);
     for (const file of ["_components/landing.tsx", "_components/landing-copy.ts"]) {

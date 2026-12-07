@@ -284,12 +284,13 @@ export const FAQ_TERMS = {
 
 /**
  * K3-F1 to K3-F4, form version T. Issue #26: the heading and button match the buttons that send people here.
- * Issue #53: once `START_FORM_LIVE` is on, the band links to /start and both read `FORM_START`.
+ * Issue #53: once `START_FORM_LIVE` is on, the band links to /start under `FORM_START`.
+ * Issue #476: its button reads `HERO_BUTTON_START`, like every other button to /start.
  */
 export const FORM_WAITLIST = "Join the waitlist";
 export const FORM_START = "Tell us about your business";
 export const FORM_HEADING = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
-export const FORM_BUTTON = START_FORM_LIVE ? FORM_START : FORM_WAITLIST;
+export const FORM_BUTTON = START_FORM_LIVE ? HERO_BUTTON_START : FORM_WAITLIST;
 /** Issue #131: the band's heading and button while live billing is on and the start form is not. */
 export const FORM_SALE = "Request your site";
 
@@ -298,7 +299,12 @@ export function formHeading(billingLive: boolean, startFormLive: boolean = START
   if (startFormLive) return FORM_START;
   return billingLive ? FORM_SALE : FORM_WAITLIST;
 }
-export const FORM_FINE_PRINT = "Nobody will call you. No card, no contract.";
+
+/** The band's button for a render: the start link's label, else the same words as the heading. */
+export function formButton(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
+  return startFormLive ? HERO_BUTTON_START : formHeading(billingLive, false);
+}
+export const FORM_FINE_PRINT = "Sending the form is free and needs no card. Nobody will call you. Plans are month to month.";
 export const FORM_SENT_HEADING = "Got it.";
 
 /** K3-G1. May render now, with the footer's first line and the links. */
@@ -340,7 +346,7 @@ export const STEP_BUILD = {
 } as const;
 export const STEP_LOOK = {
   title: "You look at the work.",
-  body: "The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
+  body: "Your preview is at a private link. Only people with the link can see it. The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
 } as const;
 
 /** 8.6 answers, now 12.10 answers 4 to 6. Answer 4 opens with `DOMAIN_IF_WE_REGISTER`. */
@@ -351,7 +357,7 @@ export const FAQ_DOMAIN = {
 /** Answer 5: this line, then `EXPORT_PROFILE`, then `OFFER_EXPORT_SITE`, three paragraphs, never merged. */
 export const FAQ_CANCEL = {
   q: "What if I cancel?",
-  a: "Cancel from your account. No fee, no notice period.",
+  a: "Cancel from your account. No fee, no notice period. You are not charged again. Your site stays up until the end of the period you already paid for, then it comes down. There is no money-back guarantee.",
 } as const;
 /**
  * Answer 6: `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph.
@@ -531,10 +537,10 @@ export const STEP_CHECK = {
   title: "You check the facts.",
   // Issue #139: the confirm step gates checkout today, so the line is present tense.
   before: "Before you pay, you check each fact your site is built from.",
-  wrong: "If one is wrong, you tell us.",
+  wrong: "If one is wrong, pick it and send us a note.",
 } as const;
 /** V5-W4, its own constant, never sliced from the account page's held line, so a change there cannot reach the landing. */
-export const STEP_CHECK_HELD = "Plans stay closed while your report is open.";
+export const STEP_CHECK_HELD = "You can't buy a plan while that report is open.";
 /** V5-W5, the last step's title under `LEADS_REACH_OWNER`. */
 export const STEP_LIVE_TITLE = "It goes live, and requests come to you.";
 
