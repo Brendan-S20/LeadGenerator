@@ -412,6 +412,7 @@ describe("fakeDb: tradeIntake (0028)", () => {
     hours: "Mon to Sat 8am to 5pm",
     emergency: "no" as const,
     license: "2102000123",
+    street: "412 Lake St",
     notes: "We also do gutters.",
     consentEmail: true,
     submittedAt: "2026-10-17T14:00:00Z",

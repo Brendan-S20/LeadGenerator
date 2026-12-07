@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
 import { US_STATE_CODES, type UsStateCode } from "@/lib/geo/us-states";
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
+import { checkOwnerStreet } from "@/app/_lib/accounts/owner-street";
+import { OWNER_ADDRESS_ERROR_LINES } from "@/app/_lib/accounts/owner-address-copy";
 
 /**
  * The /start form's shape: what a trade owner tells us so ops can build a
@@ -24,6 +26,10 @@ import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
  *   license           -> licenses[].number (optional, and required only when
  *                        the state has a rule for the trade's pack, today
  *                        Michigan for trades_replacement, R 338.1532(1))
+ *   street            -> street (issue #484: optional, and required only when
+ *                        that state rule also requires the street address, so a
+ *                        Michigan roofing build is not blocked by INV-11
+ *                        mi-builder-address before the owner ever reaches /account)
  *
  * Only packs we build for are offered: no medical, legal or insurance.
  *
@@ -126,6 +132,11 @@ export function tradeNeedsLicense(trade: IntakeTradeId, state: string | null | u
   return licenseRuleForTrade(trade, state) !== null;
 }
 
+/** Issue #484: the street address is required for this trade in this state (the rule's `requires` names it). */
+export function tradeNeedsStreet(trade: IntakeTradeId, state: string | null | undefined): boolean {
+  return licenseRuleForTrade(trade, state)?.requires.includes("streetAddress") ?? false;
+}
+
 export const INTAKE_MAX = {
   businessName: 120,
   ownerName: 80,
@@ -139,6 +150,8 @@ export const INTAKE_MAX = {
   services: 10,
   hours: 200,
   license: 60,
+  // Issue #484: the same cap as the /account owner address step (STREET_MAX).
+  street: 120,
   notes: 600,
   tradeDescription: 200,
 } as const;
@@ -160,6 +173,7 @@ export const INTAKE_FIELDS = [
   "hours",
   "emergency",
   "license",
+  "street",
   "notes",
   "consent",
 ] as const;
@@ -255,6 +269,7 @@ export const TradeIntake = z
       .enum(["yes", "no"], { errorMap: () => ({ message: "Pick yes or no." }) })
       .optional(),
     license: optional("the license number", INTAKE_MAX.license),
+    street: optional("the street address", INTAKE_MAX.street),
     notes: optional("this note", INTAKE_MAX.notes),
     consent: z.literal(true, { errorMap: () => ({ message: "Tick the box so we can email you about this request." }) }),
   })
@@ -276,6 +291,7 @@ export const TradeIntake = z
       hours: v.hours,
       emergency: v.emergency ?? null,
       license: v.license,
+      street: v.street,
       notes: v.notes,
       consentEmail: true as const,
     };
@@ -292,6 +308,7 @@ interface CrossFieldInput {
   hours?: string | null;
   emergency?: string | null;
   license?: string | null;
+  street?: string | null;
 }
 
 /**
@@ -339,6 +356,14 @@ function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; messa
   }
   if (trade && v.state && tradeNeedsLicense(trade, v.state) && !v.license?.trim()) {
     out.push({ field: "license", message: `Enter your license number. ${ruleStateName(v.state)} requires it on your site.` });
+  }
+  if (trade && v.state && tradeNeedsStreet(trade, v.state) && !v.street?.trim()) {
+    out.push({ field: "street", message: `Enter your business street address. ${ruleStateName(v.state)} requires it on your site.` });
+  } else if (v.street?.trim()) {
+    // Sentry on #488: a typed street gets the /account step's own check (no PO box, no phone
+    // number alone), because the site prints it as the business address.
+    const street = checkOwnerStreet(v.street);
+    if (!street.ok) out.push({ field: "street", message: OWNER_ADDRESS_ERROR_LINES[street.error] });
   }
   return out;
 }
@@ -405,6 +430,7 @@ export function parseIntakeForm(form: FormData): IntakeParse {
     hours: text(form, "hours"),
     emergency: text(form, "emergency") || undefined,
     license: text(form, "license"),
+    street: text(form, "street"),
     notes: text(form, "notes"),
     consent: text(form, "consent") === "on",
   };

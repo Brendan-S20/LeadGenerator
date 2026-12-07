@@ -11,8 +11,8 @@ import { NextRequest } from "next/server";
  * the hand-off to Stripe checkout, on `brendan-test-roofing` only.
  *
  *   /start form → ops alert → operator creates the prospect and preview link →
- *   owner asks for a sign-in link → signs in → adds the street address →
- *   (operator rebuilds) → confirms the facts → picks Foundation →
+ *   owner asks for a sign-in link → signs in → (street already on the facts
+ *   from /start, #484) → confirms the facts → picks Foundation →
  *   /checkout/<session> → Stripe's hosted address.
  *
  * The real actions and routes run in postgres mode. Faked: the database (in
@@ -101,8 +101,6 @@ import { requestMagicLinkAction } from "../claim/[slug]/actions";
 import { GET as verifySignIn } from "../account/verify/route";
 import { chooseTierAction, confirmFactsAction } from "../account/actions";
 import AccountPage from "../account/page";
-import { saveOwnerAddressAction } from "../account/address-actions";
-import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { factsDigest } from "@/app/_lib/sites/inputs";
 import { renderCheckoutPage } from "../checkout/checkout-page";
 import { continueToPaymentAction } from "../checkout/actions";
@@ -237,6 +235,8 @@ describe("a test-marked /start request reaches the checkout hand-off (#477)", ()
           towns: "Wyoming, Kentwood",
           services: "Roof repair, Roof replacement",
           license: "TEST-0000000",
+          // Issue #484: /start asks a Michigan roofer for the street.
+          street: "100 Test Street",
           notes: "TEST request for issue 477. Not a customer.",
           consent: "on",
         }),
@@ -306,15 +306,13 @@ describe("a test-marked /start request reaches the checkout hand-off (#477)", ()
     const sessionCookie = /nl_[a-z_]+=([^;]+)/.exec(verified.headers.get("set-cookie") ?? "")?.[1];
     shared.cookies.set(ACCOUNT_SESSION_COOKIE, decodeURIComponent(sessionCookie!));
 
-    // 4. A Michigan roofer is first asked for the street on their license (R 338.1532(1)).
+    // 4. Issue #484: the street typed on /start is already on the facts, so the
+    // build is not blocked by INV-11 mi-builder-address (R 338.1532(1)) and
+    // /account does not ask for it again.
     const accountPage = async () =>
       renderToStaticMarkup(createElement("div", null, await AccountPage({ searchParams: Promise.resolve({ tab: "site" }) })));
-    expect(await accountPage()).toContain('name="street"');
-    const saved = await redirectOf(async () => await saveOwnerAddressAction(formOf({ street: "100 Test Street", postalCode: "49503" })));
-    expect(saved).toContain("address=saved");
-    // Plans stay closed until an operator rebuilds the site with the new facts (#239).
-    expect(await loadFactsGate(SLUG)).toEqual({ kind: "unavailable", reason: "site_out_of_date" });
-    await buildFromFactsOnRecord();
+    expect((await loadProspect(SLUG))?.facts.street).toBe("100 Test Street");
+    expect(await accountPage()).not.toContain('name="street"');
 
     // The owner reviews the facts on /account and confirms them.
     const account = await accountPage();

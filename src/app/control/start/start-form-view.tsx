@@ -377,6 +377,7 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
               ) : null}
             </fieldset>
             <TextField name="license" label={START_LABELS.license} help={START_HELP.license} max={INTAKE_MAX.license} {...common} />
+            <TextField name="street" label={START_LABELS.street} help={START_HELP.street} max={INTAKE_MAX.street} {...common} />
           </div>
         </fieldset>
 

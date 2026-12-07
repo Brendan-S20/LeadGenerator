@@ -10,6 +10,7 @@ import {
   splitList,
   tradeNeedsHours,
   tradeNeedsLicense,
+  tradeNeedsStreet,
 } from "./schema";
 
 /**
@@ -74,6 +75,7 @@ describe("parseIntakeForm: a valid request", () => {
       hours: "Mon to Fri 7am to 6pm",
       emergency: "yes",
       license: null,
+      street: null,
       notes: "Family run since 1998.",
       consentEmail: true,
     });
@@ -194,8 +196,43 @@ describe("parseIntakeForm: trade-specific requirements", () => {
 
   it("a replacement trade in Michigan needs a license number and not hours", () => {
     const roofing = { ...without("hours", "emergency"), trade: "roofing" };
-    expect(errorsFor(roofing)).toEqual({ license: "Enter your license number. Michigan requires it on your site." });
-    expect(parseIntakeForm(form({ ...roofing, license: "2101234567" })).kind).toBe("valid");
+    expect(errorsFor(roofing)).toEqual({
+      license: "Enter your license number. Michigan requires it on your site.",
+      street: "Enter your business street address. Michigan requires it on your site.",
+    });
+    expect(parseIntakeForm(form({ ...roofing, license: "2101234567", street: "412 Lake St" })).kind).toBe("valid");
+  });
+
+  // Issue #484: without a street, INV-11 mi-builder-address blocks the first build.
+  it("in Michigan, asks a street of exactly the trades whose state rule requires it", () => {
+    for (const t of INTAKE_TRADES) {
+      expect(tradeNeedsStreet(t.id, "MI"), t.id).toBe(t.pack === "trades_replacement");
+      expect(tradeNeedsStreet(t.id, "OK"), t.id).toBe(false);
+      expect(tradeNeedsStreet(t.id, null), t.id).toBe(false);
+    }
+  });
+
+  it("keeps the street a Michigan roofer typed, trimmed, and leaves it null when another trade leaves it blank", () => {
+    const roofing = { ...without("hours", "emergency"), trade: "roofing", license: "2101234567", street: "  412 Lake St " };
+    const parsed = parseIntakeForm(form(roofing));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.street).toBe("412 Lake St");
+    const plumbing = parseIntakeForm(form(VALID));
+    expect(plumbing.kind).toBe("valid");
+    if (plumbing.kind === "valid") expect(plumbing.data.street).toBeNull();
+  });
+
+  it("refuses a PO box, a phone number or n/a as the street, with the /account step's own words (Sentry on #488)", () => {
+    const roofing = { ...without("hours", "emergency"), trade: "roofing", license: "2101234567" };
+    expect(errorsFor({ ...roofing, street: "PO Box 12" }).street).toBe("A PO box does not count. Enter the street address where your business is.");
+    expect(errorsFor({ ...roofing, street: "616-555-0142" }).street).toBe("Enter the number and street where your business is.");
+    expect(errorsFor({ ...roofing, street: "n/a" }).street).toBe("Enter the number and street where your business is.");
+    expect(errorsFor({ ...VALID, street: "P.O. Box 9" }).street).toMatch(/PO box does not count/);
+    expect(parseIntakeForm(form({ ...roofing, street: "88 Box Elder Rd" })).kind).toBe("valid");
+  });
+
+  it("refuses a street past the cap", () => {
+    expect(errorsFor({ ...VALID, street: "x".repeat(INTAKE_MAX.street + 1) }).street).toMatch(/under 120 characters/);
   });
 
   it("a replacement trade in another state may leave the license blank", () => {
