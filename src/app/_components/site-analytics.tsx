@@ -21,7 +21,7 @@
 import { useEffect } from "react";
 import { Analytics } from "@vercel/analytics/next";
 import { track, type BeforeSendEvent } from "@vercel/analytics";
-import { analyticsSafeUrl, carriesClaimToken, keptPartsCarryClaimToken } from "@/app/_lib/analytics/safe-url";
+import { analyticsSafeUrl, carriesClaimToken, keptPartsCarryClaimToken, referrerIsSafe } from "@/app/_lib/analytics/safe-url";
 import {
   ATTR_STORAGE_KEY,
   INTERNAL_STORAGE_KEY,
@@ -120,10 +120,15 @@ function markOnLanding(): void {
  * the script before it builds the request, so its `dp` route/path field goes
  * nowhere either) when the address cannot be read, or when the cleaned
  * address or the event's data still holds a claim token: a damaged claim link
- * keeps its token in the path, and a campaign tag can carry one.
+ * keeps its token in the path, and a campaign tag can carry one. It is also
+ * dropped when the referrer the script attaches as `r` (outside this hook,
+ * issue #510) has a query, a fragment or a claim token, or cannot be read.
  */
 export function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
   if (isInternalBrowser()) return null;
+  const referrer = safe<string | null>(() => (typeof document === "undefined" ? "" : document.referrer), null);
+  const ownHost = safe(() => (typeof window === "undefined" ? "" : window.location.host), "");
+  if (referrer === null || !referrerIsSafe(referrer, ownHost)) return null;
   const url = analyticsSafeUrl(event.url);
   if (!url || keptPartsCarryClaimToken(event.url)) return null;
   const extra = event as BeforeSendEvent & { payload?: unknown };

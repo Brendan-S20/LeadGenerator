@@ -1,5 +1,6 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 
 /**
@@ -19,7 +20,7 @@ vi.mock("@vercel/analytics/next", () => ({
 }));
 
 const { beforeSend, SiteAnalytics } = await import("./site-analytics");
-const { analyticsSafeUrl, carriesClaimToken } = await import("@/app/_lib/analytics/safe-url");
+const { analyticsSafeUrl, carriesClaimToken, referrerIsSafe } = await import("@/app/_lib/analytics/safe-url");
 
 const TOKEN = "SECRET-TEST-TOKEN-504";
 // Same shape as a real claim token (`1.<base36>.<22 base64url>`), made up.
@@ -129,5 +130,98 @@ describe("issue #504: no token reaches the analytics payload", () => {
   it("sends nothing for an address it cannot read", () => {
     expect(analyticsSafeUrl(`not a url ?k=${TOKEN}`)).toBe("");
     expect(outgoing("pageview", `not a url ?k=${TOKEN}`)).toBe("");
+  });
+
+  it("issue #511: a token with a space inside its MAC, or without its leading 1", () => {
+    const spaced = `${SHAPED.slice(0, 12)}%20${SHAPED.slice(12)}`;
+    const plused = `${SHAPED.slice(0, 12)}+${SHAPED.slice(12)}`;
+    const noOne = SHAPED.slice(1);
+    for (const type of ["pageview", "event"] as const) {
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${spaced}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing%3Fk%3D${encodeURIComponent(spaced)}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${plused}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${noOne}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing%26k%3D${noOne}`)).toBe("");
+      expect(outgoing(type, `${HOST}/start?utm_content=${noOne}`)).toBe("");
+      // The normal ?k= forms still send the page, without the token.
+      const out = outgoing(type, `${HOST}/claim/alpha-roofing?k=${noOne}`);
+      expect(out).toContain(`${HOST}/claim/alpha-roofing`);
+      expect(out.toLowerCase()).not.toContain(noOne.slice(1).toLowerCase());
+    }
+    expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: noOne.toLowerCase() } })).toBe("");
+    expect(outgoing("event", `${HOST}/start`, { name: "start_view", data: { source: decodeURIComponent(spaced) } })).toBe("");
+  });
+
+  it("issue #511: a spaced token is caught even next to a bad percent escape", () => {
+    const spaced = `${SHAPED.slice(0, 12)}%20${SHAPED.slice(12)}`;
+    for (const type of ["pageview", "event"] as const) {
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing%zz&k=${spaced}`)).toBe("");
+      expect(outgoing(type, `${HOST}/claim/alpha-roofing&k=${spaced}%E0%A4`)).toBe("");
+    }
+  });
+
+  it("uses no regex lookbehind in safe-url.ts (a syntax error on Safari and iOS before 16.4)", () => {
+    const source = readFileSync(new URL("../_lib/analytics/safe-url.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/\(\?<[=!]/);
+  });
+
+  it("issue #511: host names and ordinary text are not mistaken for a token", () => {
+    expect(carriesClaimToken("https://lead-generator-ayb0glx6e-brendan-s20s-projects.vercel.app/start")).toBe(false);
+    expect(carriesClaimToken("https://www.customerready.app/samples/cobbanridge-roofing")).toBe(false);
+    expect(carriesClaimToken("Spring sale. Book a roofing estimate today")).toBe(false);
+    expect(outgoing("pageview", "https://lead-generator-ayb0glx6e-brendan-s20s-projects.vercel.app/samples/tessaloma-plumbing")).not.toBe("");
+  });
+});
+
+describe("issue #510: the referrer the script sends as r", () => {
+  function withReferrer(referrer: string, run: () => void) {
+    vi.stubGlobal("document", { referrer });
+    vi.stubGlobal("window", { location: { host: "customerready.app" } });
+    try {
+      run();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }
+
+  it("sends nothing when another site's referrer has a query, a fragment or a claim token", () => {
+    const unsafe = [
+      `https://mail.example.com/inbox?k=${TOKEN}`,
+      `https://mail.example.com/read?msg=1&ref=${encodeURIComponent(SHAPED)}`,
+      `https://mail.example.com/#k=${TOKEN}`,
+      `https://mail.example.com/claim/alpha-roofing&k=${SHAPED}`,
+      `https://mail.example.com/x/${SHAPED.slice(1)}`,
+      "not a url",
+    ];
+    for (const referrer of unsafe) {
+      withReferrer(referrer, () => {
+        for (const type of ["pageview", "event"] as const) expect(outgoing(type, `${HOST}/start`)).toBe("");
+      });
+    }
+  });
+
+  it("still sends with no referrer, a plain one, or the site's own (which the script leaves out)", () => {
+    const fine = [
+      "",
+      "https://www.google.com/",
+      "https://news.example.org/local/best-roofers",
+      `${HOST}/claim/alpha-roofing?k=${SHAPED}`,
+      `${HOST}/start?utm_source=news`,
+      // Holds the site's host, so the script leaves r out: the page view is safe to send.
+      `https://mail.example.com/read?link=${encodeURIComponent(`${HOST}/claim/alpha-roofing?k=${SHAPED}`)}`,
+    ];
+    for (const referrer of fine) {
+      withReferrer(referrer, () => {
+        for (const type of ["pageview", "event"] as const) expect(outgoing(type, `${HOST}/start`)).not.toBe("");
+      });
+    }
+  });
+
+  it("checks the referrer the way the script decides to send it", () => {
+    expect(referrerIsSafe("", "customerready.app")).toBe(true);
+    expect(referrerIsSafe(`${HOST}/claim/a?k=${TOKEN}`, "customerready.app")).toBe(true);
+    expect(referrerIsSafe(`https://other.example/?q=${TOKEN}`, "customerready.app")).toBe(false);
+    expect(referrerIsSafe("https://other.example/?", "customerready.app")).toBe(false);
+    expect(referrerIsSafe("https://other.example/", "customerready.app")).toBe(true);
   });
 });
