@@ -344,7 +344,10 @@ export function CommandServiceOps({ view, write, csrf }: { view: OpsCommandView;
                 {view.landings.map((l) => (
                   <tr key={l.id}>
                     <td className="ops-wrap">{l.slug}</td>
-                    <td className="ops-wrap">{l.path}</td>
+                    <td className="ops-wrap">
+                      {l.path}
+                      {l.capRefusal ? <div className="ops-err">Not serving: {l.capRefusal}</div> : null}
+                    </td>
                     <td className="ops-wrap">
                       {l.serviceName} in {l.areaName}
                     </td>
