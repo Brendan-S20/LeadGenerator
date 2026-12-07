@@ -124,6 +124,9 @@ describe("issue #131: pill and anchor button pair on every billingLive x startFo
       const found = anchors(html);
       expect(found.length, gate).toBeGreaterThan(0);
       for (const a of found) expect(a, gate).toEqual({ href, label });
+      // Issue #476: each button that opens /start says sending the form is free; no other state has that form.
+      const notes = html.split("Sending the form is free. You pay only if you want the site.").length - 1;
+      expect(notes, gate).toBe(startFormLive ? found.length : 0);
     }
   });
 

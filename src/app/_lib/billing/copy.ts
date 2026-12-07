@@ -456,6 +456,8 @@ export function tierButtonLabel(tierName: string): string {
  */
 export const WAITLIST_BUTTON_WAITLIST = "Join the waitlist";
 export const WAITLIST_BUTTON_START = "Get your site started";
+/** Issue #476: under each plan card's button while it opens /start. */
+export const START_BUTTON_NOTE = "Sending the form is free. You pay only if you want the site.";
 export const WAITLIST_BUTTON_LABEL = START_FORM_LIVE ? WAITLIST_BUTTON_START : WAITLIST_BUTTON_WAITLIST;
 /**
  * Issue #131, Path A: with live billing on, the open pill reads "For sale now",

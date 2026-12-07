@@ -537,6 +537,7 @@ export const ACCOUNT_CSS = `
 .signed-in .signed-in-as{margin:0;overflow-wrap:anywhere}
 .sign-out-btn{min-height:44px;padding:8px 14px;font-size:14px}
 .account-link-form{margin-top:20px}
+.account-no-site{margin-top:16px}
 .confirm{padding:12px 14px;border:1.5px solid var(--np-accent);border-radius:var(--np-radius-m);background:var(--np-surface-alt);margin:0 0 16px}
 .status{margin-bottom:24px}
 .state-line{margin:0 0 10px;font-weight:700;display:flex;align-items:flex-start;gap:9px}

@@ -125,6 +125,8 @@ describe("signed-out /account: the sign-in link form", () => {
     expect(html).toContain('name="email"');
     expect(html).not.toContain(accountLinkSentLine());
     expect(html).not.toContain("Use the link from your claim email");
+    // Issue #476: the way out for a visitor with no site.
+    expect(html).toContain('No site yet? <a href="/start">Get your site started</a>');
   });
 
   it("after a request, shows the one generic line above the form", async () => {

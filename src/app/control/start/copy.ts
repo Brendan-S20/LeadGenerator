@@ -16,8 +16,8 @@ import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 export const START_EYEBROW = START_FORM_LIVE ? "Get your site started" : "Join the waitlist";
 export const START_HEADING = "Tell us about your business";
 export const START_LEAD = START_FORM_LIVE
-  ? "We build your site from these answers. A person reads every request and replies by email. Sending it is free."
-  : "We are not building sites yet. When we are, we build yours from these answers. A person reads every request and replies by email. Sending it is free.";
+  ? "We build your site from these answers. A person reads them and replies by email. Sending this is free."
+  : "We are not building sites yet. When we are, we build yours from these answers. A person reads them and replies by email. Sending this is free.";
 /**
  * Issue #153: the title is in the RSC payload even while the page 404s, so it
  * names the form's heading in every state and never says waitlist.
@@ -74,8 +74,8 @@ export const START_HELP = {
 } as const;
 
 export const START_CONSENT = "You may email me about this request.";
-export const START_BUTTON = "Send my request";
-export const START_BESIDE_BUTTON = "We reply by email, about this request only. Nothing else.";
+export const START_BUTTON = "Get your site started";
+export const START_BESIDE_BUTTON = "We email you only about the site you asked for here. Nothing else.";
 
 export const START_ERROR_SUMMARY = (n: number) => (n === 1 ? "Please fix 1 thing below." : `Please fix ${n} things below.`);
 export const START_LIMITED = "Too many requests from here in the last hour. Please try again later.";

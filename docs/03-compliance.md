@@ -1024,8 +1024,8 @@ No new primary source was read, except where named.
 **14.6, how it works.**
 - **V5-W1.** Approved: "You check the facts."
 - **V5-W2.** Approved: "Before you pay, you check each fact your site is built from."
-- **V5-W3.** Approved: "If one is wrong, you tell us."
-- **V5-W4.** Approved: "Plans stay closed while your report is open." Pin it as its own constant. Do not slice it from `FACTS_HELD_LINE`, so that a change to the account line cannot reach the landing.
+- **V5-W3.** Amended 2026-12-06 (issue #476, finding 2). Approved: "If one is wrong, pick it and send us a note."
+- **V5-W4.** Amended 2026-12-06 (issue #476, finding 2): it no longer repeats the account's held line word for word. Approved: "You can't buy a plan while that report is open." Pin it as its own constant. Do not slice it from `FACTS_HELD_LINE`, so that a change to the account line cannot reach the landing.
 - W1 to W4 render while `FACT_CONFIRM_STEP_ENABLED` is true and come off in any commit that turns it off. A pack-held tenant never reaches this step, and also never reaches a plan, so nothing on the page is false for them.
 - **V5-W5.** Approved, under `LEADS_REACH_OWNER`: "It goes live, and requests come to you."
 - **V5-W6: not approved now.** "After you pay, your site goes public on your own domain." depends on who registers the domain and when the site goes public (ADR-0013, INV-26). It comes back with the domain-flow commit, together with the withdrawal of `STEP_AFTER.stays`, `LADDER_LINE.ship` and `RANKINGS_NOTHING_MOVES`.
@@ -7856,6 +7856,7 @@ imported and not pinned again.
 - K3-N7. Approved: "We will not charge you to leave." Coupling: no fee on cancel, export or transfer-out (INV-27), and L10-gg6 before live billing.
 
 **12.10, questions.** Answers 4 to 6 are unchanged and approved; answer 5 keeps the pair as two sentences, profile first.
+- Answer 5, amended 2026-12-06 (issue #476, finding 8): the first paragraph now says what happens to the site, with the facts of Terms section 8. Approved: "Cancel from your account. No fee, no notice period. You are not charged again. Your site stays up until the end of the period you already paid for, then it comes down. There is no money-back guarantee." The export paragraphs under it are unchanged. K3-Q7 stays out: there is still no money-back question.
 - K3-Q1. Approved: "Do you work for Google?" Approved: "No. We are not a Google partner, and we can't promise you a spot on Google." Then `DISCLOSURE_GBP`'s first sentence, derived from the constant in code, never retyped.
 - K3-Q2. Approved: "Will this get me more calls?" Approved: "We can't promise that, and we won't guess. We have no customer results to show you yet." Off the day it is false. Any result shown later comes here first.
 - K3-Q3, changed. Approved: "Who writes the site? Is it AI?" Approved: "Yes. AI software writes it from what is public about your business. Every page is checked before you see it: plain words, short pages, and nothing made up." "Software writes it" did not answer the question the page asks, and the dodge is the misleading part. K3-D4's confirmation applies.
@@ -7868,6 +7869,7 @@ imported and not pinned again.
 - K3-F1. Approved: "Want to see yours?"
 - K3-F2. Approved: "Save My Request"
 - K3-F3. Approved: "Nobody will call you. No card, no contract." It is true of submitting the form, and it is the 8.7 line. The Privacy link renders only while `PRIVACY_PAGE_APPROVED` is on, and the standing rule stays: no traffic before then.
+  - Amended 2026-12-06 (issue #476, finding 3 of the Dec 6 wording recheck): the line says what is free and drops "No contract", which the terms are (X1). Approved: "Sending the form is free and needs no card. Nobody will call you. Plans are month to month." The button under the band's heading now reads the K3-H5 label (`HERO_BUTTON_START`), like every other button to `/start`; the heading is unchanged.
 - K3-F4. Approved: "Got it."
 
 **12.12, footer.** K3-G1. Approved: "CustomerReady is not affiliated with Google." It may render now, with the first line and the links.

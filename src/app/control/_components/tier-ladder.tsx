@@ -11,6 +11,7 @@ import {
   PLAN_EXTRAS_COPY,
   PRICING_PAGE,
   shopAddonNote,
+  START_BUTTON_NOTE,
   tierButtonLabel,
   tierLineup,
   trustItems,
@@ -163,9 +164,19 @@ export function TierLadder({
                   {TIER_NOT_FOR_SALE}
                 </button>
               ) : anchorTo ? (
-                <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
-                  {anchorLabel}
-                </a>
+                START_FORM_LIVE ? (
+                  // One wrapper, so the button and its note share the card's action row.
+                  <div className="tier-action">
+                    <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
+                      {anchorLabel}
+                    </a>
+                    <p className="np-small tier-action-note">{START_BUTTON_NOTE}</p>
+                  </div>
+                ) : (
+                  <a className="np-btn np-btn-primary np-btn-block" href={`${anchorTo}`}>
+                    {anchorLabel}
+                  </a>
+                )
               ) : onAction ? (
                 <TierChooseForm tier={tier} onAction={onAction} shopAddon={shopAddon} />
               ) : (
@@ -281,6 +292,8 @@ const CSS = `
 .tier .np-btn{padding-left:8px;padding-right:8px}
 .tier .tier-unavailable{margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:transparent;font-weight:700;color:var(--np-ink-muted);cursor:not-allowed}
 .tier-no-action{display:none}
+.tier-action{display:flex;flex-direction:column;gap:8px}
+.tier-action-note{margin:0;font-size:13px;line-height:1.45;text-align:center;color:var(--np-ink-muted)}
 .footer{margin:16px 0 0;font-weight:700;color:var(--np-ink)}
 .trust-row{list-style:none;margin:24px 0 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 28px}
 .trust-row li{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:var(--np-ink)}
