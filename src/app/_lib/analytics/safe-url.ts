@@ -45,3 +45,53 @@ export function analyticsSafeUrl(href: string): string {
   const query = kept.toString();
   return `${url.origin}${url.pathname}${query ? `?${query}` : ""}`;
 }
+
+/**
+ * The claim/preview share token's shape (`src/app/_lib/preview-token.ts`):
+ * `1.<expiry, base36>.<16-byte MAC, base64url = 22 characters>`. Matched
+ * case-insensitively because campaign tags are lowercased on the way out.
+ */
+const CLAIM_TOKEN_SHAPE = /1\.[0-9a-z]+\.[a-z0-9_-]{22}/i;
+
+/**
+ * Whether `text` still holds something shaped like a claim token, as written
+ * or once decoded (up to three times, so `%3Fk%3D` and double-encoded links
+ * are read too). A damaged link (`/claim/<slug>&k=<token>`,
+ * `/claim/<slug>%3Fk%3D<token>`) keeps the token in the path, where cleaning
+ * the query cannot reach it, and a token pasted into a campaign tag survives
+ * `cleanTag`.
+ */
+export function carriesClaimToken(text: string): boolean {
+  let current = text;
+  for (let i = 0; i < 4; i += 1) {
+    if (CLAIM_TOKEN_SHAPE.test(current)) return true;
+    let next: string;
+    try {
+      next = decodeURIComponent(current.replace(/\+/g, " "));
+    } catch {
+      return false;
+    }
+    if (next === current) return false;
+    current = next;
+  }
+  return CLAIM_TOKEN_SHAPE.test(current);
+}
+
+/**
+ * Whether the parts of `href` that `analyticsSafeUrl` keeps (the path and the
+ * campaign tags, read raw, before cleaning trims or lowercases them) hold a
+ * claim token. An unreadable address counts as holding one. The query values
+ * that are dropped anyway (`?k=`) are not looked at, so a normal claim link
+ * is still recorded, without its token.
+ */
+export function keptPartsCarryClaimToken(href: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return true;
+  }
+  const kept = [url.pathname];
+  for (const name of ANALYTICS_KEPT_PARAMS) kept.push(...url.searchParams.getAll(name));
+  return kept.some((part) => carriesClaimToken(part)) || carriesClaimToken(analyticsSafeUrl(href));
+}

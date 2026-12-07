@@ -21,7 +21,7 @@
 import { useEffect } from "react";
 import { Analytics } from "@vercel/analytics/next";
 import { track, type BeforeSendEvent } from "@vercel/analytics";
-import { analyticsSafeUrl } from "@/app/_lib/analytics/safe-url";
+import { analyticsSafeUrl, carriesClaimToken, keptPartsCarryClaimToken } from "@/app/_lib/analytics/safe-url";
 import {
   ATTR_STORAGE_KEY,
   INTERNAL_STORAGE_KEY,
@@ -79,13 +79,24 @@ function markOnLanding(): void {
 }
 
 /**
- * Runs before every pageview and custom event: an internal browser sends
- * nothing, and every other address goes out with its token and any other
- * non-campaign query removed (issue #504).
+ * Runs before every pageview and custom event (issue #504). An internal
+ * browser sends nothing. Every other address goes out with its query reduced
+ * to cleaned campaign tags. The whole send is dropped (returning `null` stops
+ * the script before it builds the request, so its `dp` route/path field goes
+ * nowhere either) when the address cannot be read, or when the cleaned
+ * address or the event's data still holds a claim token: a damaged claim link
+ * keeps its token in the path, and a campaign tag can carry one.
  */
 export function beforeSend(event: BeforeSendEvent): BeforeSendEvent | null {
   if (isInternalBrowser()) return null;
-  return { ...event, url: analyticsSafeUrl(event.url) };
+  const url = analyticsSafeUrl(event.url);
+  if (!url || keptPartsCarryClaimToken(event.url)) return null;
+  const extra = event as BeforeSendEvent & { payload?: unknown };
+  if (extra.payload !== undefined) {
+    const data = safe<string | null>(() => JSON.stringify(extra.payload) ?? "", null);
+    if (data === null || carriesClaimToken(data)) return null;
+  }
+  return { ...event, url };
 }
 
 export function SiteAnalytics() {
