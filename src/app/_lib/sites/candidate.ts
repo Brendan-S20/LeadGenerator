@@ -1,4 +1,5 @@
 import { generateSite, type OwnerPhotoSource } from "@/lib/pipeline/run";
+import { blockedSentences, type BlockedSentence } from "@/lib/pipeline/blocked-sentences";
 import type { Finding, QaReport } from "@/lib/pipeline/qa";
 import { mediaIdsInText } from "@/lib/pipeline/qa-rendered";
 import type { OwnerPhotoRender } from "@/lib/photos/owner";
@@ -106,7 +107,7 @@ interface Spend {
 
 export type Candidate =
   /** The pipeline's own QA gate refused it. Nothing was rendered for serving. */
-  | (Spend & { readonly status: "qa_failed"; readonly failure: FailureRecord; readonly plan: SitePlan; readonly qa: QaReport })
+  | (Spend & { readonly status: "qa_failed"; readonly failure: FailureRecord; readonly plan: SitePlan; readonly qa: QaReport; readonly blocked?: readonly BlockedSentence[] })
   /** Rendered from its inputs; the pages are exactly what would be served. */
   | (Spend & { readonly status: "built"; readonly site: StoredSite & { inputs: StoredSiteInputs } });
 
@@ -158,7 +159,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
       costUsd: result.costUsd,
       ms: result.ms,
     };
-    return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: result.qa };
+    return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: result.qa, blocked: blockedSentences(result.pages, result.qa.findings) };
   }
 
   // A pinned run echoes the pin; storing anything else would change the look
@@ -245,7 +246,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
         costUsd: result.costUsd,
         ms: result.ms,
       };
-      return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: { passed: false, metrics: gated.qa.metrics, findings } };
+      return { ...spend, status: "qa_failed", failure, plan: result.plan, qa: { passed: false, metrics: gated.qa.metrics, findings }, blocked: blockedSentences(result.pages, findings) };
     }
   }
 

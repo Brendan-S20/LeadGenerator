@@ -459,7 +459,7 @@ async function regenerateOnce(slug: string, deps: RegenerateDeps): Promise<Regen
     const blockers = candidate.qa.findings.filter((f) => f.severity === "blocker");
     return discard("qa_failed", {
       detail: blockerDetail("pipeline gate", blockers.map((f) => f.rule)),
-      qaReport: { channel, passed: false, metrics: candidate.qa.metrics, findings: candidate.qa.findings },
+      qaReport: { channel, passed: false, metrics: candidate.qa.metrics, findings: candidate.qa.findings, ...(candidate.blocked ? { blocked: candidate.blocked } : {}) },
       planJson: { ...candidate.plan },
       blockers: blockers.length,
     });

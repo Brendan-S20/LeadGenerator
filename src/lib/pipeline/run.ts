@@ -19,6 +19,7 @@ import type { OwnerImage } from "@/lib/photos/stock";
 import { refuseSample } from "@/lib/schemas/sample";
 import { capSitePlan } from "@/lib/seo";
 import { planCall, writeCall } from "./model-calls";
+import { dropRepaymentPeriods } from "./repayment-period";
 import { carryFinancingTerms, carryMethodName, dropEmptyLicenceLines, ensureHomeContactAnchor, rewriteUnplannedLinks } from "./pre-gate";
 import { applyRewrites, NUMBER_RULE, repairTargets, requestRewrites } from "./number-repair";
 
@@ -397,7 +398,8 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   // #520 v3 run: the financing terms and the named process on record are
   // carried onto the pages the gate requires them on, taken from the record
   // (financing cut only by gateSafeTerms). The gate's checks are unchanged and judge the result.
-  const financed = carryFinancingTerms(licensed.pages, facts);
+  const periodFree = dropRepaymentPeriods(licensed.pages, facts);
+  const financed = carryFinancingTerms(periodFree.pages, facts);
   const methodPaths = new Set(["/", ...servicePages(financed.pages, facts).map((p) => p.path)]);
   let pages: SitePage[] = carryMethodName(financed.pages, facts, methodPaths).pages;
 
