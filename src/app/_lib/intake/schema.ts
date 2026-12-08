@@ -436,9 +436,13 @@ export type IntakeParse =
 /** The longest a single raw value may be before we stop reading it into the echo. */
 const ECHO_MAX = 2000;
 
+/**
+ * A posted textarea sends each line break as CRLF, but the box's `maxlength`
+ * counts it as one character. Read it back as LF so both count the same.
+ */
 function text(form: FormData, name: string): string | undefined {
   const v = form.get(name);
-  return typeof v === "string" ? v : undefined;
+  return typeof v === "string" ? v.replace(/\r\n/g, "\n") : undefined;
 }
 
 /** The form's own fields as typed, each capped, for drawing a refused form again. */
