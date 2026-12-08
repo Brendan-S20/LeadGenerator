@@ -41,9 +41,8 @@ import { serveLocationPage } from "@/app/_lib/locations/serve";
 import { shareCard, SHARE_CARD_PATH } from "@/lib/render/share-card";
 import { shareCardPng } from "@/app/_lib/share-card/image";
 import { getsShareCard } from "@/app/_lib/share-card/paying";
-import { factsDigest } from "@/app/_lib/sites/inputs";
+import { servedVersionFacts } from "@/app/_lib/sites/published-facts";
 import { withServedFacts } from "@/app/_lib/sites/served-facts";
-import { readServedSite } from "@/app/_lib/sites/store";
 import type { BusinessFacts } from "@/lib/schemas/site";
 
 /**
@@ -223,10 +222,9 @@ async function onActivePlan(slug: string): Promise<boolean> {
  * record as it is, and a fact change answers the 404 it always did.
  */
 async function servePublishedPinned(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
-  let built: BusinessFacts | undefined;
+  let built: BusinessFacts | null;
   try {
-    const inputs = (await readServedSite(slug))?.inputs;
-    if (inputs?.builtFacts && factsDigest(inputs.builtFacts) === inputs.factsSha256) built = inputs.builtFacts;
+    built = await servedVersionFacts(slug);
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }

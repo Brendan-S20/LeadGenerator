@@ -22,6 +22,12 @@ import { loadProspect, promoteServedSite, readFactDraft, readServedSite, recordR
 import { installMemoryTakedownRequestsForTests } from "@/app/_lib/takedown/memory";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
 import { installMemoryCommandServiceForTests, memoryCommandService } from "@/app/_lib/command-service/memory";
+import { defaultNoticePageDeps, noticeResponse } from "@/app/_lib/leads/notice-page";
+import { LEAD_BASE_FIELDS } from "@/lib/schemas/lead";
+import { inMemoryLeadStore } from "@/app/_lib/leads/store";
+import { visitorBusiness } from "@/app/_lib/sites/published-facts";
+import { withServedFacts } from "@/app/_lib/sites/served-facts";
+import { PRACTICE_AREAS } from "@/lib/schemas/site";
 import { GET } from "./route";
 
 /**
@@ -243,5 +249,32 @@ describe("a published paying site through a fact change (issue #520)", () => {
       },
     });
     expect(await confirmNow(failing)).toEqual({ ok: true, published: "not_promoted" });
+  });
+
+  it("keeps the quote form's notice and result pages on the published name and phone", async () => {
+    await seedLive();
+    const record = (await loadProspect(SLUG))!;
+    await saveProspect({ ...record, facts: { ...record.facts, displayName: "Unconfirmed Name Roofing", phone: "(313) 555-0199" } });
+
+    const live = { live: true as const, slug: SLUG, pack: "trades_replacement" as const, fields: [...LEAD_BASE_FIELDS], secret: "k".repeat(40), store: inMemoryLeadStore() };
+    const notice = await noticeResponse(SLUG, { ...defaultNoticePageDeps("public"), state: async () => live });
+    expect(notice.status).toBe(200);
+    const html = await notice.text();
+    expect(html).toContain(record.facts.displayName.replace(/&/g, "&amp;"));
+    expect(html).not.toContain("Unconfirmed Name Roofing");
+    expect(html).not.toContain("555-0199");
+    // The POST routes' visitor-facing business (and its consent version) take the same answer.
+    expect(await visitorBusiness(SLUG)).toEqual({ name: record.facts.displayName, phone: record.facts.phone ?? null });
+  });
+
+  it("pins the confirmed facts but keeps the routing-only practice area current", async () => {
+    await seedLive();
+    const record = (await loadProspect(SLUG))!;
+    const area = PRACTICE_AREAS[0];
+    await saveProspect({ ...record, facts: { ...record.facts, displayName: "Unconfirmed Name Roofing", practiceArea: area } });
+    const seen = await withServedFacts(SLUG, record.facts, async () => (await loadProspect(SLUG))!.facts);
+    expect(seen.displayName).toBe(record.facts.displayName);
+    expect(seen.practiceArea).toBe(area);
+    await expect(withServedFacts(SLUG, record.facts, () => saveProspect(record))).rejects.toThrow(/refusing to write/);
   });
 });

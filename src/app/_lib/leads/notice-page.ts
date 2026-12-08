@@ -1,10 +1,10 @@
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { contactInbox } from "@/app/control/_components/launch-flags";
 import { LEAD_NOTICE_EFFECTIVE_DATE, noticeEntityLines, privacyNotice, type BusinessOnRecord } from "./copy";
 import { inSiteChrome, publishedHome } from "./result-chrome";
 import { defaultEligibilityDeps, leadFormState, type LeadFormState, type LeadSurface } from "./eligibility";
+import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
 /**
  * The tenant-site privacy notice page at `/_lead/privacy` (LF1; ll3b "served
@@ -29,10 +29,8 @@ export interface NoticePageDeps {
 export function defaultNoticePageDeps(surface: LeadSurface): NoticePageDeps {
   return {
     state: (slug) => leadFormState(slug, defaultEligibilityDeps(surface)),
-    business: async (slug) => {
-      const record = await loadProspect(slug);
-      return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
-    },
+    // Issue #520: the name and phone the visitor's page shows, not unconfirmed ones.
+    business: (slug) => visitorBusiness(slug),
     inbox: () => contactInbox(),
     effectiveDate: LEAD_NOTICE_EFFECTIVE_DATE,
     entityLines: () => noticeEntityLines(),
