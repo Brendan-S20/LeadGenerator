@@ -20,16 +20,17 @@ import { confirmPlacesPort, setConfirmPlacesPort, wrapProvider } from "./places-
  * is served. Wiring the real adapters is a separate, app-wide bootstrap
  * outside CONFIRM's ownership for this sprint.
  *
- * Deliberately not gated on `NODE_ENV`: `next start` (used for this sprint's
- * own build-and-curl proof, and by Vercel in every environment including
- * production) sets `NODE_ENV=production` regardless of whether a real
- * registry exists, so that check would silently disable the very thing it
- * is meant to demonstrate. The idempotency check above is the real guard;
- * this one logs loudly instead of failing silently, so a real deployment
- * missing its provider bootstrap is a visible warning in the logs rather
- * than a page that quietly renders sample data forever.
+ * Not gated on `NODE_ENV`: a local `next start` sets `NODE_ENV=production`
+ * too, and should still show the sample panel. It is gated on `VERCEL`
+ * instead, which Vercel sets in every deployed build and function (preview
+ * and production) and nothing sets locally. Issue #517: deployed, the fake
+ * listed invented businesses to anyone who reached the flow by a path the
+ * `/confirm` redirect does not match (`/confirm.rsc`, `/./confirm`). A
+ * deployment with no real registry now gets the compliant degraded mode,
+ * the form alone, never sample data.
  */
-export function ensureDevPlacesPortForConfirm(): void {
+export function ensureDevPlacesPortForConfirm(env: Readonly<Record<string, string | undefined>> = process.env): void {
+  if (isDeployed(env)) return;
   if (confirmPlacesPort()) return;
   // eslint-disable-next-line no-console
   console.warn(
@@ -38,4 +39,8 @@ export function ensureDevPlacesPortForConfirm(): void {
       "setProviders() with the real adapters before serving requests.",
   );
   setConfirmPlacesPort(wrapProvider(fakePlacesProvider()));
+}
+
+function isDeployed(env: Readonly<Record<string, string | undefined>>): boolean {
+  return typeof env.VERCEL === "string" && env.VERCEL.trim() !== "";
 }
