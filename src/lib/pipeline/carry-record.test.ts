@@ -118,6 +118,9 @@ describe("gateSafeTerms never changes what the offer means (Sentry, PR #526)", (
   it("drops only a bare repayment period", () => {
     expect(terms("Third party financing, 9.99% APR, up to 84 months, no money down")).toBe("Third party financing, 9.99% APR, no money down.");
   });
+  it("reads 9.0% as a rate, not a 0% offer", () => {
+    expect(terms("9.0% APR, up to 60 months")).toBe("9.0% APR.");
+  });
   it("never splits inside a number", () => {
     expect(terms("Financing up to $25,000, 9.99% APR, up to 84 months")).toBe("Financing up to $25,000, 9.99% APR.");
   });
@@ -126,6 +129,9 @@ describe("gateSafeTerms never changes what the offer means (Sentry, PR #526)", (
     "No interest if paid in full within 12 months, otherwise 29.99% APR",
     "0% APR, for 12 months, on approved credit",
     "Up to $10,000 financed at 6.9% interest",
+    "4.99% APR, for 12 months, after that 19.99% APR",
+    "4.99% APR, for 12 months, 19.99% APR thereafter",
+    "4.99% APR, for 12 months",
   ])("carries nothing for %s", (financing) => {
     expect(terms(financing)).toBeNull();
   });

@@ -139,10 +139,10 @@ export interface FinancingCarry {
   readonly path: string;
 }
 
-/** A clause that is nothing but a period of repayment ("up to 84 months"). */
-const PERIOD_ONLY = /^(?:(?:for|over|up to|within|across)\s+)?\d+\s+(?:months?|years?)(?:\s+to pay)?$/i;
+/** A clause that is nothing but a maximum repayment period ("up to 84 months"); "for 12 months" may bound a rate, so it is never dropped. */
+const PERIOD_ONLY = /^up to\s+\d+\s+(?:months?|years?)(?:\s+to pay)?$/i;
 /** Promotional or conditional terms: a cut could change what the offer means, so these are never cut. */
-const CONDITIONAL = /\b0(?:\.0+)?\s?%|\bintro|\bpromo|\bthen\b|\botherwise\b|\bif paid\b|\bdeferred\b|\bno interest\b|\binterest[- ]free\b|\bsame[- ]as[- ]cash\b/i;
+const CONDITIONAL = /(?<![\d.])0(?:\.0+)?\s?%|\bintro|\bpromo|\bthen\b|\botherwise\b|\bif paid\b|\bdeferred\b|\bno interest\b|\binterest[- ]free\b|\bsame[- ]as[- ]cash\b/i;
 
 /**
  * The record's financing text as the gate's own offer check (INV-9/INV-13,
@@ -160,6 +160,8 @@ export function gateSafeTerms(facts: BusinessFacts): string | null {
   const sentence = asSentence(terms);
   if (ok(sentence)) return sentence;
   if (CONDITIONAL.test(terms)) return null;
+  // More than one rate may be an introductory rate and the rate after it: never cut those.
+  if ((terms.match(/%/g) ?? []).length > 1) return null;
   const clauses = terms.replace(/[.!?]+$/, "").split(/,(?!\d{3})/).map((c) => c.trim()).filter(Boolean);
   const kept = clauses.filter((c) => !PERIOD_ONLY.test(c));
   if (kept.length === clauses.length || kept.length === 0) return null;
