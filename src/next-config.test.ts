@@ -28,13 +28,26 @@ describe("next.config headers", () => {
 describe("next.config redirects", () => {
   it("sends /pricing to /#pricing with a temporary redirect, on the control host only", async () => {
     const rules = await config.redirects!();
-    expect(rules).toHaveLength(1);
-    const rule = rules[0]!;
-    expect(rule.source).toBe("/pricing");
+    const rule = rules.find((r) => r.source === "/pricing")!;
     expect(rule.destination).toBe("/#pricing");
     expect(rule.permanent).toBe(false);
     const host = new RegExp(`^${(rule.has![0] as { value: string }).value.replace("?<host>", "")}$`);
     expect(host.test("customerready.app")).toBe(true);
+    expect(host.test("alpha-roofing.customerready.app")).toBe(false);
+    expect(host.test("evilcustomerready.app")).toBe(false);
+  });
+
+  // Issue #515: deployed, the confirm flow listed made-up businesses and kept nothing submitted.
+  it("sends every /confirm path to /start on the deployed product hosts, and not locally or on a tenant", async () => {
+    const rules = await config.redirects!();
+    expect(rules).toHaveLength(2);
+    const rule = rules.find((r) => r.source === "/confirm/:path*")!;
+    expect(rule.destination).toBe("/start");
+    expect(rule.permanent).toBe(false);
+    const host = new RegExp(`^${(rule.has![0] as { value: string }).value.replace("?<host>", "")}$`);
+    expect(host.test("customerready.app")).toBe(true);
+    expect(host.test("deploy-abc.vercel.app")).toBe(true);
+    expect(host.test("localhost")).toBe(false);
     expect(host.test("alpha-roofing.customerready.app")).toBe(false);
     expect(host.test("evilcustomerready.app")).toBe(false);
   });
