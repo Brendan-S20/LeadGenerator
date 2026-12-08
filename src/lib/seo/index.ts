@@ -1,3 +1,4 @@
+import { townName } from "@/lib/geo/us-states";
 import { townOfPath, usableTownEvidence } from "./town-evidence";
 import type { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
@@ -200,7 +201,9 @@ function townIndexes(page: PageIdentity, towns: readonly string[]): number[] {
   // Issue #487: a /areas/ address is exactly one town, so "Troy Heights" never reads as "Troy".
   const exact = townOfPath(page.path, towns);
   if (exact !== undefined) return [towns.indexOf(exact)];
-  return matchingIndexes({ path: page.path }, towns);
+  // Issue #524: "Toledo, OH" names the "/toledo" pages too.
+  const named = new Set([towns, towns.map(townName)].flatMap((names) => matchingIndexes({ path: page.path }, names)));
+  return [...named].sort((a, b) => a - b);
 }
 
 function matchedNames(indexes: readonly number[], names: readonly string[]): string[] {

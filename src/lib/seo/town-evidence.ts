@@ -1,3 +1,4 @@
+import { townName } from "@/lib/geo/us-states";
 import type { BusinessFacts, TownEvidence } from "@/lib/schemas/site";
 
 /**
@@ -35,7 +36,9 @@ export function townOfPath(path: string, serviceArea: readonly string[]): string
 /** The words of an entry with every town name and punctuation taken out, so a swapped town name reads as the same text. */
 function comparable(text: string, serviceArea: readonly string[]): string {
   let out = `-${townSlug(text)}-`;
-  for (const town of [...serviceArea].map(townSlug).sort((a, b) => b.length - a.length)) {
+  // Issue #524: a town stored as "City, ST" is also taken out as the bare "City" its copy writes.
+  const names = serviceArea.flatMap((town) => [town, townName(town)]);
+  for (const town of names.map(townSlug).sort((a, b) => b.length - a.length)) {
     if (town) out = out.split(`-${town}-`).join("-");
   }
   return out;
