@@ -7,6 +7,9 @@ import { saveTownEvidence } from "@/app/_lib/accounts/town-evidence";
 import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
+import { galleryWorld } from "@/app/_lib/owner-gallery/testing";
+import { serveWithTownPhoto } from "@/app/_lib/accounts/town-photo";
+import { TOWN_PHOTO_MARK } from "@/lib/seo/town-evidence";
 import { filesAttestationStore, recordConfirmation, type AttestationStore } from "./attestations";
 import { buildCandidate } from "./candidate";
 import { promoteFactDraft, type DraftPromoteDeps } from "./fact-draft";
@@ -96,5 +99,64 @@ describe("a paying Growth owner saves a town entry", () => {
     const factsVersion = factsDigest((await loadProspect(SLUG))!.facts);
     expect(await confirmFacts(SLUG, { factsVersion, attested: true, accountId: "acct_1" }, gateDeps())).toEqual({ ok: true, published: "promoted" });
     expect(await paths()).toContain(PATH);
+  });
+});
+
+const rebuild = () =>
+  regenerateSite(SLUG, {
+    ...served,
+    ...owner,
+    recordDiscard: (s, d) => recordRegenerateDiscard(s, d),
+    firstGeneration: async () => {
+      throw new Error("a served site never takes the first generation path");
+    },
+    email: mail,
+    replyTo: "help@customerready.test",
+    channel: () => "fixture-replay",
+    stockPort: null,
+    factsConfirmation: kk6,
+    writeDraft: (s, d) => writeFactDraft(s, d),
+    draftsEnabled: true,
+  });
+
+describe("a paying owner picks a photo for a live town page", () => {
+  it("shows no photo until they confirm it, lists it in the confirm step, then shows it as a photo from the town", async () => {
+    const entry = townEntry("Harper Woods");
+    await overwriteSubscription(activePlan(SLUG, { tier: "growth" }));
+    await saveProspect({ slug: SLUG, facts: { ...vandenbergFacts(), townEvidence: [entry] }, proof: ownerSuppliedProof() });
+    const record = (await loadProspect(SLUG))!;
+    const built = await buildCandidate({ slug: SLUG, record, stockPort: null, channel: "fixture-replay", startedAt: new Date(), tier: "growth" });
+    if (built.status !== "built") throw new Error("the fixture should build");
+    await writeStoredSite(SLUG, built.site);
+    await recordConfirmation(SLUG, { facts: record.facts, factsVersion: factsDigest(record.facts), actor: "acct_1", wording: "These facts are right." }, store);
+    const live = async () => (await readServedSite(SLUG))!.pages[PATH]!;
+    expect(await live()).not.toMatch(TOWN_PHOTO_MARK);
+
+    const w = galleryWorld();
+    const photo = w.photo(SLUG, "job_after_1");
+    const serveDeps = { tables: () => w.tables, held: async () => new Set<string>() };
+    const saved = await saveTownEvidence(
+      SLUG,
+      { town: entry.town, job: entry.job, detail: entry.detail, review: entry.review.body, author: entry.review.author, rating: "5", attested: true, accountId: "acct_1", photo },
+      { store: { insert: async () => [] } as unknown as OwnerEnteredStore, loadPack: async () => "trades_replacement", photoTables: () => w.tables, held: async () => new Set() },
+    );
+    expect(saved).toEqual({ kind: "saved" });
+    // Saved but not confirmed: the live page names no photo, so none is served.
+    expect(await live()).not.toMatch(TOWN_PHOTO_MARK);
+    expect(await serveWithTownPhoto(await live(), SLUG, PATH, serveDeps)).not.toContain("town-photo");
+
+    expect(await rebuild()).toMatchObject({ kind: "drafted" });
+    expect(await live()).not.toMatch(TOWN_PHOTO_MARK);
+    const gate = await loadFactsGate(SLUG, gateDeps());
+    if (gate.kind !== "needs_confirmation") throw new Error("the draft should need confirmation");
+    const town = gate.rows.find((r) => r.key === "townEvidence");
+    expect(JSON.stringify(town)).toContain(`Harper Woods, a photo from Harper Woods: your approved photo ref ${photo.slice(0, 8)}`);
+
+    const factsVersion = factsDigest((await loadProspect(SLUG))!.facts);
+    expect(await confirmFacts(SLUG, { factsVersion, attested: true, accountId: "acct_1" }, gateDeps())).toEqual({ ok: true, published: "promoted" });
+    const html = await serveWithTownPhoto(await live(), SLUG, PATH, serveDeps);
+    expect(html).toContain(`/_media/${photo}/`);
+    expect(html).toContain("<figcaption>Photo from Harper Woods</figcaption>");
+    expect(html).not.toMatch(TOWN_PHOTO_MARK);
   });
 });

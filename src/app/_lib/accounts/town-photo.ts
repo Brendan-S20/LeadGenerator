@@ -1,4 +1,3 @@
-import { loadProspect } from "@/app/_lib/sites/store";
 import { photoTablesFor, reviewTablesFor } from "@/app/_lib/photos/wiring";
 import { ownerRenderOf } from "@/app/_lib/photos/promote";
 import { heldMediaIds } from "@/app/_lib/takedown/holds";
@@ -6,16 +5,17 @@ import type { GalleryPhotoTables } from "@/app/_lib/owner-gallery/store";
 import { isGalleryId } from "@/lib/providers/db/owner-gallery";
 import type { OwnerMediaRow } from "@/lib/providers/db/types";
 import { ownerPicture } from "@/lib/render/html";
-import type { BusinessFacts } from "@/lib/schemas/site";
 import type { TownPhotoOption } from "./town-evidence-copy";
-import { townOfPath, townSlug, TOWN_PAGE_PREFIX } from "@/lib/seo/town-evidence";
+import { TOWN_PAGE_PREFIX, TOWN_PHOTO_MARK } from "@/lib/seo/town-evidence";
 
 /**
  * Issue #487: a photo from the town, on that town's page.
  *
  * The owner picks one of their own photos already approved for the site; only
- * its id is saved on the town's entry. The page is drawn with it as it is
- * served, like the before and after gallery (ADR-0040), so a photo withdrawn,
+ * its id is saved on the town's entry, which the owner confirms with the rest of
+ * the entry (ADR-0041). The build writes a slot naming it into the stored town
+ * page; the slot is filled as the page is served, like the before and after
+ * gallery (ADR-0040), so a photo withdrawn,
  * a grant revoked or a take-down hold takes it off on the next request with no
  * rebuild. Every rule is checked again at serve: this tenant's owner upload,
  * approved, under a live grant, and not held. Any failed read serves the page
@@ -57,47 +57,52 @@ export function defaultTownPhotoTables(): GalleryPhotoTables {
 
 export interface TownPhotoServeDeps {
   readonly tables: () => TownPhotoTables;
-  readonly facts: (slug: string) => Promise<BusinessFacts | null>;
   readonly held: (slug: string) => Promise<ReadonlySet<string>>;
 }
 
 export const defaultTownPhotoServeDeps: TownPhotoServeDeps = {
   tables: defaultTownPhotoTables,
-  facts: async (slug) => (await loadProspect(slug))?.facts ?? null,
   held: (slug) => heldMediaIds(slug),
 };
 
 const SIZES = "(min-width:820px) 780px, calc(100vw - 40px)";
-const ESC: Readonly<Record<string, string>> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]!);
 const CSS = "<style>.town-photo{margin:0 auto;padding:24px 20px;max-width:820px}.town-photo picture,.town-photo img{display:block;width:100%;height:auto;border-radius:12px}.town-photo figcaption{margin-top:8px;font-size:14px;opacity:.8}</style>";
 
-/** The town page with its photo drawn before the review band (or at the end of the main content). Unchanged when there is none to draw. */
-export function withTownPhoto(html: string, row: OwnerMediaRow, town: string): string {
-  const photo = ownerRenderOf(row, "job_after");
-  const figure = `<figure class="town-photo">${ownerPicture(photo, SIZES, false)}<figcaption>A job in ${esc(town)}</figcaption></figure>`;
-  const at = html.indexOf('<section id="reviews"');
-  const end = at >= 0 ? at : html.indexOf("</main>");
-  if (end < 0) return html;
-  const withFigure = `${html.slice(0, end)}${figure}${html.slice(end)}`;
-  const head = withFigure.indexOf("</head>");
-  return head < 0 ? withFigure : `${withFigure.slice(0, head)}${CSS}${withFigure.slice(head)}`;
+/** The page with its town photo slot taken out, so nothing of it is ever served. */
+export function withoutTownPhotoSlot(html: string): string {
+  return html.replace(new RegExp(TOWN_PHOTO_MARK.source, "g"), "");
 }
 
-/** Serve path: draws the town's photo on its `/areas/<town>` page. Never throws. */
+/**
+ * The slot filled with the photo. `townHtml` is the town name as the build
+ * escaped it into the slot. The caption claims only where the photo is from,
+ * which the owner attested when they picked it.
+ */
+export function withTownPhoto(html: string, row: OwnerMediaRow, townHtml: string): string {
+  const photo = ownerRenderOf(row, "job_after");
+  const figure = `<figure class="town-photo">${ownerPicture(photo, SIZES, false)}<figcaption>Photo from ${townHtml}</figcaption></figure>`;
+  const filled = withoutTownPhotoSlot(html.replace(TOWN_PHOTO_MARK, () => figure));
+  const head = filled.indexOf("</head>");
+  return head < 0 ? filled : `${filled.slice(0, head)}${CSS}${filled.slice(head)}`;
+}
+
+/**
+ * Serve path: fills the photo slot the stored, confirmed build wrote on a
+ * `/areas/<town>` page. The photo id comes only from that stored page, never
+ * from unconfirmed facts (ADR-0041). Never throws; on any failure the slot is
+ * removed and the page served without a photo.
+ */
 export async function serveWithTownPhoto(html: string, slug: string, path: string, deps: TownPhotoServeDeps = defaultTownPhotoServeDeps): Promise<string> {
-  if (!path.startsWith(TOWN_PAGE_PREFIX)) return html;
+  const mark = TOWN_PHOTO_MARK.exec(html);
+  if (!mark) return html;
+  const bare = withoutTownPhotoSlot(html);
+  if (!path.startsWith(TOWN_PAGE_PREFIX)) return bare;
   try {
-    const facts = await deps.facts(slug);
-    if (!facts || facts.sample === true) return html;
-    const town = townOfPath(path, facts.serviceArea);
-    if (town === undefined) return html;
-    const mediaId = (facts.townEvidence ?? []).find((e) => townSlug(e.town) === townSlug(town))?.photo?.mediaId;
-    if (!mediaId) return html;
-    if ((await deps.held(slug)).has(mediaId)) return html;
-    const row = await usableTownPhoto(slug, mediaId, deps.tables());
-    return row ? withTownPhoto(html, row, town) : html;
+    const [, mediaId, townHtml] = mark;
+    if ((await deps.held(slug)).has(mediaId!)) return bare;
+    const row = await usableTownPhoto(slug, mediaId!, deps.tables());
+    return row ? withTownPhoto(html, row, townHtml!) : bare;
   } catch {
-    return html;
+    return bare;
   }
 }

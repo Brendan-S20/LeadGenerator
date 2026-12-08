@@ -8,7 +8,7 @@ export const TOWN_INTRO =
   "A town gets its own page only when you give us something real from that town: a job you did there, one thing that is true of working there, and what a customer there said. We print your words as you type them.";
 export const TOWN_NO_AREA_LINE = "We have no service area on record, so there are no towns to add yet.";
 export const TOWN_ATTEST_LINE =
-  "This job and this detail are real. The review is the customer's own words, they agreed to be named, and I did not write it for them or pay for it.";
+  "This job and this detail are real. The review is the customer's own words, they agreed to be named, and I did not write it for them or pay for it. Any photo I picked was taken in this town.";
 /** ADR-0041: a paid fact change goes live only after a rebuilt draft and the owner's confirmation. */
 export const TOWN_SAVED_LINE =
   "Saved. The page is not on your site yet. We rebuild your site, then ask you to check your facts here. It goes live when you confirm them.";

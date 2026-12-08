@@ -1,4 +1,4 @@
-import { townOfPath, townPagePath, townReviewFor } from "@/lib/seo/town-evidence";
+import { townOfPath, townPagePath, townPhotoIdFor, townReviewFor } from "@/lib/seo/town-evidence";
 import type {
   Action,
   BusinessFacts,
@@ -3183,12 +3183,21 @@ export function renderSite(input: RenderInput): string {
 
   const isInvert = toneFor(page.sections, present.rhythm);
   let bandIndex = 0;
+  /* Issue #487: a town page's photo slot, from the facts this build renders,
+     placed after the job it shows. Filled (or removed) per request. */
+  const townPhoto = townPhotoIdFor(facts, page.path);
+  const townName = townPhoto ? townOfPath(page.path, facts.serviceArea) : undefined;
+  let townPhotoSlot = townPhoto && townName ? `\n<!--town-photo:${townPhoto} ${esc(townName)}-->` : "";
   const rendered = page.sections.map((section, i) => {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
     /* A folded trust bar was drawn inside the hero; it is not a band here. */
     if (section.kind === "trust_bar") return { hero: false, html: section === foldedTrust ? "" : trustBar(section, templateCells) };
     let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
     bandIndex += 1;
+    if (section.kind === "about" && townPhotoSlot) {
+      html += townPhotoSlot;
+      townPhotoSlot = "";
+    }
     if (stockBand && i === stockBand.afterIndex) html += `\n${atmosphereBand(stockBand)}`;
     return { hero: false, html };
   });

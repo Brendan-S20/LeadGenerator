@@ -62,6 +62,24 @@ export function usableTownEvidence(facts: BusinessFacts, town: string): TownEvid
 }
 
 /** The review a town page draws: its own town's, and only at its `/areas/` address. */
+/**
+ * Issue #487: the photo the owner picked for this town page, as the confirmed
+ * facts a build renders from name it. Only a well-formed gallery id; the serve
+ * path checks it is this tenant's approved, granted, unheld upload.
+ */
+export function townPhotoIdFor(facts: BusinessFacts, path: string): string | null {
+  if (facts.sample === true) return null;
+  const town = townOfPath(path, facts.serviceArea);
+  if (town === undefined || usableTownEvidence(facts, town) === null) return null;
+  const id = (facts.townEvidence ?? []).find((e) => townSlug(e.town) === townSlug(town))?.photo?.mediaId;
+  return id && TOWN_PHOTO_ID.test(id) ? id : null;
+}
+
+const TOWN_PHOTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** The stored town page's photo slot: written at build, filled or removed at serve. */
+export const TOWN_PHOTO_MARK = /<!--town-photo:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) ([^<>]{1,240})-->/;
+
 export function townReviewFor(facts: BusinessFacts, path: string): TownEvidence["review"] | null {
   const town = townOfPath(path, facts.serviceArea);
   return town === undefined ? null : (usableTownEvidence(facts, town)?.review ?? null);
