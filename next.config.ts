@@ -6,6 +6,9 @@ export const MARKETING_ASSET_CACHE_CONTROL = "public, max-age=2592000, stale-whi
 /** The product domain, a `*.vercel.app` deployment, or localhost; never a tenant host. */
 const CONTROL_HOST = "(?<host>customerready\\.app|localhost|.*\\.vercel\\.app)";
 
+/** Issue #515: the deployed product hosts. Not localhost, where the confirm flow is still worked on. */
+const DEPLOYED_CONTROL_HOST = "(?<host>customerready\\.app|.*\\.vercel\\.app)";
+
 const config: NextConfig = {
   reactStrictMode: true,
   typedRoutes: true,
@@ -51,6 +54,16 @@ const config: NextConfig = {
         source: "/pricing",
         has: [{ type: "host", value: CONTROL_HOST }],
         destination: "/#pricing",
+        permanent: false,
+      },
+      // Issue #515: the confirm flow has no real Places provider and no store
+      // yet, so deployed it listed made-up businesses and dropped what was
+      // submitted. `/start` is the intake that is read. Temporary (307) so the
+      // flow can come back. `:path*` covers `/confirm` itself.
+      {
+        source: "/confirm/:path*",
+        has: [{ type: "host", value: DEPLOYED_CONTROL_HOST }],
+        destination: "/start",
         permanent: false,
       },
     ];
