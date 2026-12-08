@@ -35,6 +35,7 @@ import {
 import { saleHoldOf, type SaleHold } from "@/app/_lib/billing/sale-hold";
 import { ownerAddressView, ownerPackOf } from "@/app/_lib/accounts/owner-address";
 import { ownerTownView } from "@/app/_lib/accounts/town-evidence";
+import { defaultTownPhotoTables, townPhotoChoices } from "@/app/_lib/accounts/town-photo";
 import { TownPagesSection } from "./town-pages";
 import { townEvidenceAction } from "./town-actions";
 import { saveOwnerAddressAction } from "./address-actions";
@@ -250,6 +251,10 @@ export default async function AccountPage({
   const packId = await loadProspectVertical(session.slug)
     .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
+  // Issue #487: the approved photos an owner may pick for a town page. None on a failed read.
+  const townView = ownerTownView(prospect?.facts, subscription);
+  const townPhotos =
+    townView.kind === "shown" ? await heldMediaIds(session.slug).then((held) => townPhotoChoices(session.slug, defaultTownPhotoTables(), held)).catch(() => []) : [];
   // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs (its own gates, in `ownerGalleryView`).
   const galleryView = await ownerGalleryView(session.slug, subscription, packId, galleryPhotoTables(), undefined, prospect?.facts).catch(() => null);
   // Issue #227: the owner address step, where a state license rule needs a street none is on record for.
@@ -386,7 +391,7 @@ export default async function AccountPage({
       reportFactsAction={reportFactsAction}
       ownerAddress={{ view: ownerAddress, action: saveOwnerAddressAction, notice: q.address }}
       townPages={
-        <TownPagesSection view={ownerTownView(prospect?.facts, subscription)} action={townEvidenceAction} />
+        <TownPagesSection view={townView} action={townEvidenceAction} photos={townPhotos} />
       }
       timeZone={timeZone}
       publicAddress={publicAddress}

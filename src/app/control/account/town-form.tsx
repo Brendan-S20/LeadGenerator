@@ -12,9 +12,11 @@ import {
   TOWN_HELP,
   TOWN_LABELS,
   TOWN_MAX,
+  TOWN_NO_PHOTO_LINE,
   TOWN_REMOVED_LINE,
   TOWN_SAVED_LINE,
   type TownFormState,
+  type TownPhotoOption,
   type TownValues,
 } from "@/app/_lib/accounts/town-evidence-copy";
 
@@ -27,12 +29,14 @@ export function TownForm({
   id,
   saved,
   action,
+  photos = [],
 }: {
   town: string;
   id: string;
   /** The entry on record, or null. */
   saved: TownValues | null;
   action: TownAction;
+  photos?: readonly TownPhotoOption[];
 }): ReactElement {
   const [state, formAction, pending] = useActionState(action, IDLE);
   const values = (state.kind === "error" ? state.values : undefined) ?? (state.kind === "removed" ? null : saved);
@@ -100,6 +104,27 @@ export function TownForm({
           ))}
         </select>
       </div>
+      {photos.length > 0 ? (
+        <fieldset className="np-field" key={values?.photo ?? ""} aria-describedby={`${id}-photo-help`}>
+          <legend>{TOWN_LABELS.photo}</legend>
+          <p className="np-help" id={`${id}-photo-help`}>
+            {TOWN_HELP.photo}
+          </p>
+          <div className="town-photos">
+            <label>
+              <input type="radio" name="photo" value="" defaultChecked={!values?.photo} />
+              {TOWN_NO_PHOTO_LINE}
+            </label>
+            {photos.map((p) => (
+              <label key={p.mediaId}>
+                <input type="radio" name="photo" value={p.mediaId} defaultChecked={values?.photo === p.mediaId} aria-invalid={bad === "photo" || undefined} />
+                {/* eslint-disable-next-line @next/next/no-img-element -- the owner's own thumbnail route, already sized */}
+                <img src={`/account/gallery-photo/${p.mediaId}`} alt={p.alt} width={160} height={120} loading="lazy" />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       <label className="town-attest">
         <input type="checkbox" name="attest" aria-invalid={bad === "attest" || undefined} required />
         <span>{TOWN_ATTEST_LINE}</span>

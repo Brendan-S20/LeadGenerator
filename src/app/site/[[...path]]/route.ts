@@ -28,6 +28,7 @@ import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML, withoutShareImage } from "@/lib/render/html";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGalleryAt } from "@/app/_lib/owner-gallery/serve";
+import { serveWithTownPhoto as serveWithTownPhotoAt } from "@/app/_lib/accounts/town-photo";
 import { serveWithHeldPhotos } from "@/app/_lib/takedown/held-page";
 import { landingDocument, LANDING_PAGES_INDEXABLE } from "@/app/_lib/command-service/landing";
 import { serveWithTrackingNumber } from "@/app/_lib/call-tracking/site";
@@ -190,7 +191,7 @@ export async function GET(
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
   // Issue #180: with posts showing, the Blog link in the menu, per response.
   // Issue #257: a held photo's alt goes neutral while it shows the placeholder.
-  return htmlResponse(await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(tracked, slug), slug, activePath), slug), slug), slug), slug), 200, {
+  return htmlResponse(await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(tracked, slug), slug, activePath), slug, activePath), slug), slug), slug), slug), 200, {
     csp: served.csp,
     cacheControl: served.cacheControl,
   });
@@ -316,7 +317,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug), slug), slug), slug);
+  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug, activePath), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   const res = htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
   // Issue #283: a published page with no live form is edge-cacheable (see
@@ -408,7 +409,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
   if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
-  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug), slug), slug), slug);
+  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug, activePath), slug), slug), slug), slug);
   // Issue #485: the preview host serves no card, so its review names none.
   return htmlResponse(withRobotsMeta(withoutShareImage(html), false), 200, { csp: served.csp, cacheControl: served.cacheControl });
 }
