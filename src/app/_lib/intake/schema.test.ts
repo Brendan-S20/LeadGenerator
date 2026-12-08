@@ -106,6 +106,10 @@ describe("parseIntakeForm: a valid request", () => {
     expect(splitList("Drain cleaning, water heaters,  leak repair")).toEqual(["Drain cleaning", "water heaters", "leak repair"]);
     expect(splitList("Drain cleaning; Leak repair, pipes")).toEqual(["Drain cleaning", "Leak repair, pipes"]);
     expect(splitList("Heating, ventilation\r\nPlumbing")).toEqual(["Heating, ventilation", "Plumbing"]);
+    expect(splitList("Drain cleaning,\n, Leak repair, pipes ,\nDrain cleaning")).toEqual(["Drain cleaning", "Leak repair, pipes"]);
+    expect(splitList(",;,")).toEqual([]);
+    expect(splitList(",\n,\n")).toEqual([]);
+    expect(errorsFor({ ...VALID, services: ",;," }).services).toMatch(/at least one service/);
     const six = [
       "Drain cleaning, snaking and jetting",
       "Leak repair, pipes and fixtures",

@@ -214,7 +214,9 @@ const optional = (label: string, max: number) =>
  */
 export function splitList(raw: string | undefined): string[] {
   const lines = (raw ?? "").split(/[\r\n;]+/).filter((line) => line.trim().length > 0);
-  return dedupe(lines.length > 1 ? lines : lines.flatMap((line) => line.split(",")));
+  if (lines.length <= 1) return dedupe(lines.flatMap((line) => line.split(",")));
+  // Sentry on #530: a comma at either end of a line is a stray separator, not part of the name.
+  return dedupe(lines.map((line) => line.replace(/^[\s,]+|[\s,]+$/g, "")));
 }
 
 /**
