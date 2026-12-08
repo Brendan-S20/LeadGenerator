@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { OwnerTownView } from "@/app/_lib/accounts/town-evidence";
-import { TOWN_HEADING, TOWN_INTRO, TOWN_NO_AREA_LINE } from "@/app/_lib/accounts/town-evidence-copy";
+import { TOWN_HEADING, TOWN_INTRO, TOWN_NO_AREA_LINE, type TownPhotoOption } from "@/app/_lib/accounts/town-evidence-copy";
 import { townSlug } from "@/lib/seo/town-evidence";
 import { TownForm, type TownAction } from "./town-form";
 
@@ -12,9 +12,12 @@ import { TownForm, type TownAction } from "./town-form";
 export function TownPagesSection({
   view,
   action,
+  photos = [],
 }: {
   view: OwnerTownView;
   action: TownAction;
+  /** The owner's approved photos a town may show. */
+  photos?: readonly TownPhotoOption[];
 }): ReactElement | null {
   if (view.kind === "hidden") return null;
   return (
@@ -45,10 +48,11 @@ export function TownPagesSection({
                     id={`town-${townSlug(town)}`}
                     saved={
                       entry
-                        ? { job: entry.job, detail: entry.detail, review: entry.review.body, author: entry.review.author, rating: String(entry.review.rating) }
+                        ? { job: entry.job, detail: entry.detail, review: entry.review.body, author: entry.review.author, rating: String(entry.review.rating), photo: entry.photo?.mediaId ?? "" }
                         : null
                     }
                     action={action}
+                    photos={photos}
                   />
                 </details>
               </li>
@@ -75,5 +79,8 @@ const TOWN_CSS = `
 .town-attest{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-weight:600;line-height:1.45;cursor:pointer}
 .town-attest input{width:20px;height:20px;margin:2px 0 0;flex:0 0 auto;accent-color:var(--np-accent)}
 .town-notice{padding:12px 14px;border:1.5px solid var(--np-accent);border-radius:var(--np-radius-m);background:var(--np-surface-alt);margin:0 0 12px}
+.town-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin:6px 0 8px;padding:0;border:0}
+.town-photos label{display:flex;flex-direction:column;gap:6px;align-items:flex-start;cursor:pointer;font-weight:600}
+.town-photos img{width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:var(--np-radius-s);border:1px solid var(--np-line)}
 .town-buttons{display:flex;flex-wrap:wrap;gap:10px}
 `;

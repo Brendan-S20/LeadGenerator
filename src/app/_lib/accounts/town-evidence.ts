@@ -9,11 +9,14 @@ import type { PackId } from "@/lib/industry/packs";
 import type { BusinessFacts, TownEvidence } from "@/lib/schemas/site";
 import { TOWN_EVIDENCE_MIN, townSlug, usableTownEvidence } from "@/lib/seo/town-evidence";
 import { cleanLine, ownerPackOf } from "./owner-address";
+import { defaultTownPhotoTables, usableTownPhoto, type TownPhotoTables } from "./town-photo";
+import { heldMediaIds } from "@/app/_lib/takedown/holds";
 import {
   TOWN_ATTEST_LINE,
   TOWN_LABELS,
   TOWN_MAX,
   TOWN_NOT_OFFERED_LINE,
+  TOWN_PHOTO_REFUSED_LINE,
   TOWN_UNAVAILABLE_LINE,
   type TownFormState,
   type TownValues,
@@ -66,6 +69,9 @@ export interface TownEvidenceDeps {
   readonly loadTier?: (slug: string) => Promise<TierId | undefined>;
   readonly store?: OwnerEnteredStore | null;
   readonly now?: () => Date;
+  /** Issue #487: the photo tables and holds a picked town photo is checked against. */
+  readonly photoTables?: () => TownPhotoTables;
+  readonly held?: (slug: string) => Promise<ReadonlySet<string>>;
 }
 
 export interface TownEvidenceInput {
@@ -75,6 +81,8 @@ export interface TownEvidenceInput {
   readonly review?: unknown;
   readonly author?: unknown;
   readonly rating?: unknown;
+  /** A media id from the owner's approved photos, or empty for none. */
+  readonly photo?: unknown;
   readonly attested?: boolean;
   /** The signed-in owner's account id, from the session. */
   readonly accountId: string;
@@ -124,6 +132,7 @@ export async function saveTownEvidence(slug: string, input: TownEvidenceInput, d
     review: cleanLine(input.review),
     author: cleanLine(input.author),
     rating: cleanLine(input.rating),
+    photo: cleanLine(input.photo),
   };
   const refuse = (message: string, field?: keyof TownValues | "attest"): TownFormState => ({ kind: "error", message, values, ...(field ? { field } : {}) });
 
@@ -142,7 +151,24 @@ export async function saveTownEvidence(slug: string, input: TownEvidenceInput, d
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return refuse("Pick the star rating the customer gave.", "rating");
   if (input.attested !== true) return refuse("Tick the box to say these words are real.", "attest");
 
-  const entry: TownEvidence = { town, job: values.job, detail: values.detail, review: { author: values.author, body: values.review, rating } };
+  // Issue #487: a picked photo must be this tenant's own approved upload, under a live grant, not held. Checked again at serve.
+  if (values.photo !== "") {
+    try {
+      const held = await (deps.held ?? heldMediaIds)(slug);
+      const row = held.has(values.photo) ? null : await usableTownPhoto(slug, values.photo, (deps.photoTables ?? defaultTownPhotoTables)());
+      if (!row) return refuse(TOWN_PHOTO_REFUSED_LINE, "photo");
+    } catch {
+      return refuse(TOWN_UNAVAILABLE_LINE);
+    }
+  }
+
+  const entry: TownEvidence = {
+    town,
+    job: values.job,
+    detail: values.detail,
+    review: { author: values.author, body: values.review, rating },
+    ...(values.photo !== "" ? { photo: { mediaId: values.photo } } : {}),
+  };
   const others = (prospect.facts.townEvidence ?? []).filter((e) => townSlug(e.town) !== townSlug(town));
   const position = (e: TownEvidence) => prospect.facts.serviceArea.findIndex((t) => townSlug(t) === townSlug(e.town));
   const entries = [...others, entry].sort((a, b) => position(a) - position(b));

@@ -349,6 +349,12 @@ export const TownEvidence = z.object({
     body: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.review),
     rating: z.number().int().min(1).max(5),
   }),
+  /**
+   * Issue #487: one of the owner's own approved photos, from this town. Only
+   * the id is kept; the photo is drawn when the page is served, and only while
+   * it is approved, under a live grant and not held.
+   */
+  photo: z.object({ mediaId: z.string().min(1).max(64) }).optional(),
 });
 export type TownEvidence = z.infer<typeof TownEvidence>;
 

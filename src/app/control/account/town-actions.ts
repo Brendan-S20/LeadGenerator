@@ -27,6 +27,7 @@ export async function townEvidenceAction(_previous: TownFormState, formData: For
           review: formData.get("review"),
           author: formData.get("author"),
           rating: formData.get("rating"),
+          photo: formData.get("photo"),
           attested: formData.get("attest") === "on",
         });
   if (result.kind !== "error") revalidatePath("/account");

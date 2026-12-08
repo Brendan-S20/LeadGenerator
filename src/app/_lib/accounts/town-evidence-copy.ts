@@ -20,6 +20,7 @@ export const TOWN_LABELS = {
   review: "What a customer there said",
   author: "Their name, as they agreed to show it",
   rating: "Their star rating",
+  photo: "A photo from this town (optional)",
 } as const;
 
 export const TOWN_HELP = {
@@ -27,7 +28,17 @@ export const TOWN_HELP = {
   detail: `The houses, the roads, the weather, a local rule. At least ${TOWN_EVIDENCE_MIN.detail} characters.`,
   review: `Copy it word for word. At least ${TOWN_EVIDENCE_MIN.review} characters.`,
   author: "For example: Dana K.",
+  photo: "Pick one of your approved photos taken in this town. Only photos you sent us and we approved are listed.",
 } as const;
+
+/** One of the owner's approved photos, as the town form lists it. */
+export interface TownPhotoOption {
+  readonly mediaId: string;
+  readonly alt: string;
+}
+
+export const TOWN_NO_PHOTO_LINE = "No photo";
+export const TOWN_PHOTO_REFUSED_LINE = "That photo is not one of your approved photos. Pick another, or choose no photo.";
 
 export const TOWN_MAX = TOWN_EVIDENCE_LIMITS;
 
@@ -37,6 +48,7 @@ export interface TownValues {
   readonly review: string;
   readonly author: string;
   readonly rating: string;
+  readonly photo: string;
 }
 
 export type TownFormState =
