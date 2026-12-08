@@ -1,4 +1,4 @@
-import { TOWN_EVIDENCE_LIMITS } from "@/lib/schemas/site";
+import { TOWN_EVIDENCE_LIMITS } from "@/lib/schemas/town-evidence-limits";
 import { TOWN_EVIDENCE_MIN } from "@/lib/seo/town-evidence";
 
 /** Issue #487: the words of the town page step on /account. Client safe. */
