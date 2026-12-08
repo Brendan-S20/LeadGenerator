@@ -344,6 +344,22 @@ describe("parseIntakeForm: length caps", () => {
   });
 });
 
+describe("parseIntakeForm: line breaks count once (#527)", () => {
+  // 600 characters as the box counts them, 659 as a browser posts them.
+  const note = `${Array(60).fill("abcdefghi").join("\n")}j`;
+  const posted = note.replace(/\n/g, "\r\n");
+
+  it("accepts a note at the cap and keeps it with plain line breaks", () => {
+    const parsed = parseIntakeForm(form({ ...VALID, notes: posted }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.notes).toBe(note);
+  });
+
+  it("still refuses a note one character over", () => {
+    expect(errorsFor({ ...VALID, notes: `${posted}k` }).notes).toBe("Keep this note under 600 characters.");
+  });
+});
+
 describe("parseIntakeForm: honeypot", () => {
   it("reports a filled honeypot and reads nothing else", () => {
     expect(parseIntakeForm(form({ ...VALID, [INTAKE_HONEYPOT]: "555-0100" }))).toEqual({ kind: "honeypot" });
