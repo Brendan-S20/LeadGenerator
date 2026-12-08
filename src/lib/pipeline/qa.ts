@@ -341,7 +341,7 @@ export function countWords(text: string): number {
 /* Helpers                                                                     */
 /* -------------------------------------------------------------------------- */
 
-function sectionText(section: Section): string {
+export function sectionText(section: Section): string {
   return [
     section.eyebrow ?? "",
     section.heading,
@@ -464,7 +464,7 @@ export function isServicePagePath(path: string): boolean {
 }
 
 /** Issue #487: a town page (`/areas/<town>`) is judged by the city page gate, not as a service page. */
-function servicePages(pages: SitePage[], facts: BusinessFacts): SitePage[] {
+export function servicePages(pages: SitePage[], facts: BusinessFacts): SitePage[] {
   return pages.filter((p) => isServicePagePath(p.path) && townOfPath(p.path, facts.serviceArea) === undefined);
 }
 

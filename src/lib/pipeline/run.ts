@@ -3,7 +3,7 @@ import { townOfPath } from "@/lib/seo/town-evidence";
 import { townPagesOf } from "@/lib/seo";
 import { SitePage, SitePlan, type BusinessFacts, type ClaimsContract, type ProofFeed } from "@/lib/schemas/site";
 import { providers } from "@/lib/providers";
-import { checkPlanFit, populatedFields, runQaGate, type QaReport, type QaSurface } from "./qa";
+import { checkPlanFit, populatedFields, runQaGate, servicePages, type QaReport, type QaSurface } from "./qa";
 import { renderSite } from "@/lib/render/html";
 import type { StockImage } from "@/lib/photos/stock";
 import { placeStock, type StockLibraryPort, type StockPlacement, type StockSkip } from "./stock";
@@ -19,7 +19,7 @@ import type { OwnerImage } from "@/lib/photos/stock";
 import { refuseSample } from "@/lib/schemas/sample";
 import { capSitePlan } from "@/lib/seo";
 import { planCall, writeCall } from "./model-calls";
-import { dropEmptyLicenceLines, ensureHomeContactAnchor, rewriteUnplannedLinks } from "./pre-gate";
+import { carryFinancingTerms, carryMethodName, dropEmptyLicenceLines, ensureHomeContactAnchor, rewriteUnplannedLinks } from "./pre-gate";
 import { applyRewrites, NUMBER_RULE, repairTargets, requestRewrites } from "./number-repair";
 
 /**
@@ -394,7 +394,12 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   // result unchanged.
   const linked = rewriteUnplannedLinks(composePages(written, facts, writePlan));
   const licensed = dropEmptyLicenceLines(linked.pages, facts);
-  let pages: SitePage[] = licensed.pages;
+  // #520 v3 run: the financing terms and the named process on record are
+  // carried onto the pages the gate requires them on, copied from the record
+  // verbatim. The gate's checks are unchanged and judge the result.
+  const financed = carryFinancingTerms(licensed.pages, facts);
+  const methodPaths = new Set(["/", ...servicePages(financed.pages, facts).map((p) => p.path)]);
+  let pages: SitePage[] = carryMethodName(financed.pages, facts, methodPaths).pages;
 
   // DRESS: stock placement. Design data and the tenant's identity pick; no
   // model is asked anything. INV-29, ADR-0020 decision 3.
