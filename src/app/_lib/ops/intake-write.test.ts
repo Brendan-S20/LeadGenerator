@@ -10,6 +10,7 @@ import { installOpsAccounts, inMemoryOpsAccounts, type OpsAuditEntry, type Resol
 import { applyIntakeWrite, type IntakeWriteDeps } from "./intake-write";
 import { createProspectFromIntake, factsFromIntake, slugCandidates, slugPart, type IntakeProspectDeps } from "./intake-prospect";
 import { previewLinkEmail } from "./preview-link-email";
+import { usableTownEvidence } from "@/lib/seo/town-evidence";
 
 /**
  * Issue #56: a /start request becomes a prospect, a preview link and an email
@@ -135,6 +136,30 @@ describe("the request's facts, as a preview record holds them", () => {
     expect(factsFromIntake({ ...REQUEST, street: " 412 Lake St " }, tenant).street).toBe("412 Lake St");
     expect(factsFromIntake({ ...REQUEST, street: null }, tenant).street).toBeUndefined();
     expect(factsFromIntake(REQUEST, tenant).street).toBeUndefined();
+  });
+
+  // Issue #522: /start keeps "Toledo, OH" on the request for ops; the site's facts hold the town alone,
+  // so town pages and their copy checks read bare names (Sentry's FAIL on #523).
+  it("puts each town in the facts without its state, once", () => {
+    const tenant = "00000000-0000-4000-8000-000000000009";
+    const facts = factsFromIntake({ ...REQUEST, towns: ["Toledo, OH", "Akron, Ohio", "Kentwood", "Wyoming"] }, tenant);
+    expect(facts.serviceArea).toEqual(["Toledo", "Akron", "Kentwood", "Wyoming"]);
+  });
+
+  it("issue #522: copy with only the town swapped is still refused for towns typed with their state", () => {
+    const tenant = "00000000-0000-4000-8000-000000000009";
+    const entry = (town: string) => ({
+      town,
+      job: `Replaced a full tear-off roof on a ranch house in ${town} after hail.`,
+      detail: `Crews park on the street in ${town}, permits take a week.`,
+      review: { author: "Pat", body: `Great work in ${town}, on time.`, rating: 5 },
+    });
+    const facts = {
+      ...factsFromIntake({ ...REQUEST, towns: ["Toledo, OH", "Akron, OH"] }, tenant),
+      townEvidence: [entry("Toledo"), entry("Akron")],
+    };
+    expect(usableTownEvidence(facts, "Toledo")).toBeNull();
+    expect(usableTownEvidence(facts, "Akron")).toBeNull();
   });
 
   it("makes slugs that are tenant slugs: the name, then name and city, then numbered", () => {

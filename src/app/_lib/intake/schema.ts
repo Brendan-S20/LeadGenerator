@@ -210,19 +210,24 @@ export function splitList(raw: string | undefined): string[] {
 
 /**
  * Issue #522: the towns box asks for the state when it differs from the main
- * city ("Toledo, OH"), so a part after a comma that is a US state (code or
- * name) stays with the town before it on the same line. Every other comma
- * still splits, as `splitList` does.
+ * city, so "Toledo, OH" is one town, kept as the owner wrote it for ops to
+ * read. A two-letter state code (or "OH 43604", "O.H.") after a comma joins
+ * the town before it anywhere on a line. A full state name joins only when
+ * the line is exactly "Town, State": "Grand Rapids, Wyoming, Kentwood" is
+ * three Michigan towns, as before. Every other comma still splits. Two
+ * entries for the same town ("Gary", "Gary, IN") count once.
  */
 export function splitTowns(raw: string | undefined): string[] {
   const items: string[] = [];
   for (const line of (raw ?? "").split(/[\n;]+/)) {
     const parts = line.split(",").map(clean).filter((p) => p.length > 0);
+    const pairLine = parts.length === 2;
     let i = 0;
     while (i < parts.length) {
       const part = parts[i] ?? "";
       const next = parts[i + 1];
-      if (next !== undefined && normalizeState(next)) {
+      const joins = next !== undefined && (stateCodeOf(next) !== null || (pairLine && normalizeState(next) !== null));
+      if (joins) {
         items.push(`${part}, ${next}`);
         i += 2;
       } else {
@@ -231,7 +236,30 @@ export function splitTowns(raw: string | undefined): string[] {
       }
     }
   }
-  return dedupe(items);
+  const seen = new Set<string>();
+  return dedupe(items).filter((town) => {
+    const key = townName(town).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** "OH", "oh", "O.H.", "OH 43604" to "OH"; anything else (a full name too) to null. */
+function stateCodeOf(part: string): UsStateCode | null {
+  const v = part.replace(/\./g, "").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
+  return /^[a-z]{2}$/i.test(v) ? normalizeState(v) : null;
+}
+
+/**
+ * Issue #522: the town alone, for the site's facts ("Toledo, OH" to "Toledo").
+ * Town pages, their quality checks and the footer all read bare town names.
+ */
+export function townName(town: string): string {
+  const comma = town.lastIndexOf(",");
+  if (comma <= 0) return town;
+  const tail = town.slice(comma + 1);
+  return stateCodeOf(tail) !== null || normalizeState(tail) !== null ? clean(town.slice(0, comma)) : town;
 }
 
 function clean(part: string): string {
