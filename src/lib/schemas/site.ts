@@ -2,6 +2,7 @@ import { z } from "zod";
 import { THEME_IDS } from "@/lib/design/themes";
 import { PACK_IDS } from "@/lib/industry/packs";
 import { FREE_OFFER_KINDS } from "@/lib/industry/offers";
+import { TOWN_EVIDENCE_LIMITS } from "./town-evidence-limits";
 
 /**
  * Structured output contracts for the generation pipeline.
@@ -337,7 +338,7 @@ export const ROUTING_ONLY_FACT_KEYS = ["practiceArea"] as const;
  * the only material a town page is built from (INV-15). The review is a
  * customer's words as the owner supplies them, never Google content (INV-6).
  */
-export const TOWN_EVIDENCE_LIMITS = Object.freeze({ town: 80, job: 600, detail: 400, author: 60, review: 600 });
+export { TOWN_EVIDENCE_LIMITS };
 
 export const TownEvidence = z.object({
   town: z.string().min(1).max(TOWN_EVIDENCE_LIMITS.town),
