@@ -1,5 +1,6 @@
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { accountAddress, promoteDepsFor, siteLinkFor } from "@/app/_lib/photos/wiring";
+import { livePublishDeps } from "@/app/_lib/publish/republish";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import { tenantClaimed } from "./claimed";
 import { promoteFactDraft, type DraftPromoteDeps, type DraftPromoteOutcome } from "./fact-draft";
@@ -22,6 +23,8 @@ export function defaultDraftPromoteDeps(env: Readonly<Record<string, string | un
     email: transactionalEmailFromEnv(env),
     replyTo: watchedReplyTo(env),
     ownerPhotos: () => promoteDepsFor(undefined, env),
+    // Issue #520: a live site publishes the confirmed draft with the swap.
+    livePublish: livePublishDeps(),
   };
 }
 

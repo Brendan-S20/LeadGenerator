@@ -1,6 +1,5 @@
 import { takeSlots, type ThrottleRule, type ThrottleVerdict } from "@/app/_lib/accounts/throttle";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "@/app/_lib/leads/contract";
 import { notSentPageHtml, sentPageHtml } from "@/app/_lib/leads/copy";
@@ -21,6 +20,7 @@ import type { CustomOrderFileStore } from "@/lib/providers/db/custom-order-files
 import { after } from "next/server";
 import { checkArtwork, CUSTOM_ORDER_BASE_FIELDS, CUSTOM_ORDER_PACK, customOrderFormVersion, customOrdersOn, parseCustomOrder } from "./custom-order";
 import { appCustomOrderFileStore } from "./custom-order-wiring";
+import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
 /**
  * `POST /_lead/custom-order` on a tenant host (issue #178, ADR-0059). The
@@ -75,10 +75,8 @@ export function defaultCustomOrderPostDeps(req: Request): CustomOrderPostDeps {
     files: () => appCustomOrderFileStore(),
     now: () => new Date(),
     throttle: (rules) => takeSlots(rules),
-    business: async (slug) => {
-      const record = await loadProspect(slug);
-      return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
-    },
+    // Issue #520: the name and phone the visitor's page shows, not unconfirmed ones.
+    business: (slug) => visitorBusiness(slug),
     log: (line) => console.warn(line),
     noticeVersion: (business) => defaultNoticeVersion(business, CUSTOM_ORDER_BASE_FIELDS),
     schedule: (task) => after(task),

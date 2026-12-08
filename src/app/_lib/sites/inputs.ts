@@ -89,6 +89,15 @@ export const StoredSiteInputs = z
     surface: z.enum(["preview", "publish"]),
     previewBanner: z.boolean(),
     factsSha256: Sha256,
+    /**
+     * Issue #520: the facts this version was built from (`factsSha256` is
+     * their digest). The public host renders the published version with
+     * these while the record holds newer facts the owner has not confirmed
+     * yet, so a saved change neither takes the site down nor goes public
+     * early. Absent on a version stored before #520: such a version serves
+     * only while the record's facts still match, as before.
+     */
+    builtFacts: BusinessFacts.optional(),
     proofSha256: Sha256.nullable(),
     seed: z.string().min(1),
     tier: z.enum(["foundation", "growth", "command"]).optional(),

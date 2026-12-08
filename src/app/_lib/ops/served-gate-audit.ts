@@ -13,6 +13,7 @@ import { factsDigest, ownerMapOf, proofDigest } from "@/app/_lib/sites/inputs";
 import * as pg from "@/app/_lib/sites/postgres";
 import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import { defaultRoots, type ProspectRecord, type ServedSite, type StoreRoots } from "@/app/_lib/sites/store";
+import { pinnedRecord } from "@/app/_lib/sites/served-facts";
 
 /**
  * The stored-version dry run (docs/03, "Ruling 2026-09-30 (sprint kk20)",
@@ -71,7 +72,7 @@ export function filesAuditSource(roots: StoreRoots = defaultRoots(), photoRoot: 
   return {
     backend: "files",
     listSlugs: async () => files.listProspectSlugs(roots),
-    prospect: async (slug) => files.loadProspect(slug, roots),
+    prospect: async (slug) => pinnedRecord(files.loadProspect(slug, roots)),
     served: async (slug) => files.readServedSite(slug, roots),
     ownerTables: () => filesPhotoTables(async (slug) => files.loadProspect(slug, roots)?.facts.tenantId ?? null, photoRoot),
   };
@@ -84,7 +85,7 @@ export function postgresAuditSource(dbOf: () => Db = storeDb): ServedGateAuditSo
   return {
     backend: "postgres",
     listSlugs: () => pg.listProspectSlugs(get()),
-    prospect: (slug) => pg.loadProspect(get(), slug),
+    prospect: async (slug) => pinnedRecord(await pg.loadProspect(get(), slug)),
     served: (slug) => pg.readServedSite(get(), slug),
     // The regenerate's own mapping (`src/app/_lib/ops/generation-write.ts`, `stockMedia`).
     stockMedia: async (slug) =>

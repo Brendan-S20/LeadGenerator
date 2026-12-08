@@ -4,7 +4,6 @@ import { alertOnFormRequest } from "@/app/_lib/growth-sms/alerts";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { growthSmsDeps } from "@/app/_lib/growth-sms/wiring";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { loadProspect } from "@/app/_lib/sites/store";
 import { TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
 import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadFormState } from "./eligibility";
@@ -16,6 +15,7 @@ import type { LeadStore } from "./store";
 import { defaultDeliveryDeps, deliverLead } from "./delivery";
 import { checkLeadToken } from "./token";
 import { inSiteChrome, publishedHome } from "./result-chrome";
+import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
 /**
  * `POST /_lead` on a tenant host (ADR-0028 decision 3), in the ADR's order:
@@ -107,10 +107,8 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
     state: (slug) => leadFormState(slug, defaultEligibilityDeps(surfaceOf(req.headers))),
     now: () => new Date(),
     throttle: (rules) => takeSlots(rules),
-    business: async (slug) => {
-      const record = await loadProspect(slug);
-      return record ? { name: record.facts.displayName, phone: record.facts.phone ?? null } : null;
-    },
+    // Issue #520: the name and phone the visitor's page shows, not unconfirmed ones.
+    business: (slug) => visitorBusiness(slug),
     log: (line) => console.warn(line),
     home: publishedHome,
     noticeVersion: defaultNoticeVersion,
