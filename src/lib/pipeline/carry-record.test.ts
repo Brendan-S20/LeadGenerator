@@ -8,7 +8,7 @@ import { setProviders } from "@/lib/providers";
 import { generateSite } from "./run";
 import { loadFixtureProof } from "./fixture-proof";
 import { runQaGate } from "./qa";
-import { carryFinancingTerms, carryMethodName } from "./pre-gate";
+import { carryFinancingTerms, carryMethodName, gateSafeTerms } from "./pre-gate";
 
 /**
  * #520 v3 run (2026-12-08): the live model wrote "Financing available" with no
@@ -110,5 +110,33 @@ describe("carryFinancingTerms and carryMethodName add nothing the record does no
     expect(named.carried).toEqual([]);
     const outside = carryMethodName([page("/about", "process", "We look.")], facts(), new Set(["/roof-repair"]));
     expect(outside.carried).toEqual([]);
+  });
+});
+
+describe("gateSafeTerms never changes what the offer means (Sentry, PR #526)", () => {
+  const terms = (financing: string) => gateSafeTerms(BusinessFacts.parse({ ...(loadFixture(ROOFING, "facts.json") as object), financing }));
+  it("drops only a bare repayment period", () => {
+    expect(terms("Third party financing, 9.99% APR, up to 84 months, no money down")).toBe("Third party financing, 9.99% APR, no money down.");
+  });
+  it("never splits inside a number", () => {
+    expect(terms("Financing up to $25,000, 9.99% APR, up to 84 months")).toBe("Financing up to $25,000, 9.99% APR.");
+  });
+  it.each([
+    "0% APR for 12 months, then 29.99% APR",
+    "No interest if paid in full within 12 months, otherwise 29.99% APR",
+    "0% APR, for 12 months, on approved credit",
+    "Up to $10,000 financed at 6.9% interest",
+  ])("carries nothing for %s", (financing) => {
+    expect(terms(financing)).toBeNull();
+  });
+});
+
+describe("a record with a thousands figure builds clean (Sentry, PR #526)", () => {
+  it("passes the gate with the amount intact", async () => {
+    configure(v3Fixture());
+    const record = BusinessFacts.parse({ ...(loadFixture(ROOFING, "facts.json") as object), financing: "Financing up to $25,000, 9.99% APR, up to 84 months" });
+    const result = await generateSite(record, { proof: loadFixtureProof(ROOFING), surface: "preview" });
+    expect(result.qa.findings.filter((f) => f.severity === "blocker")).toEqual([]);
+    expect(result.pages.find((p) => p.path === "/")!.sections.find((s) => s.kind === "financing")!.body).toContain("Financing up to $25,000, 9.99% APR.");
   });
 });

@@ -395,8 +395,8 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   const linked = rewriteUnplannedLinks(composePages(written, facts, writePlan));
   const licensed = dropEmptyLicenceLines(linked.pages, facts);
   // #520 v3 run: the financing terms and the named process on record are
-  // carried onto the pages the gate requires them on, copied from the record
-  // verbatim. The gate's checks are unchanged and judge the result.
+  // carried onto the pages the gate requires them on, taken from the record
+  // (financing cut only by gateSafeTerms). The gate's checks are unchanged and judge the result.
   const financed = carryFinancingTerms(licensed.pages, facts);
   const methodPaths = new Set(["/", ...servicePages(financed.pages, facts).map((p) => p.path)]);
   let pages: SitePage[] = carryMethodName(financed.pages, facts, methodPaths).pages;

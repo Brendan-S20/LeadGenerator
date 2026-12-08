@@ -139,18 +139,19 @@ export interface FinancingCarry {
   readonly path: string;
 }
 
+/** A clause that is nothing but a period of repayment ("up to 84 months"). */
+const PERIOD_ONLY = /^(?:(?:for|over|up to|within|across)\s+)?\d+\s+(?:months?|years?)(?:\s+to pay)?$/i;
+/** Promotional or conditional terms: a cut could change what the offer means, so these are never cut. */
+const CONDITIONAL = /\b0(?:\.0+)?\s?%|\bintro|\bpromo|\bthen\b|\botherwise\b|\bif paid\b|\bdeferred\b|\bno interest\b|\binterest[- ]free\b|\bsame[- ]as[- ]cash\b/i;
+
 /**
- * A financing section with no figure in it, when the record holds financing
- * terms with a figure: the terms on record are added to the section verbatim
- * (#520 v3 run, `pricing empty-financing-section`). Copied from the record,
- * never written, so it adds no fact. With no figure on record nothing is
- * touched and the gate still blocks the empty section.
- */
-/**
- * The record's financing text, cut to the comma clauses the gate's own offer
- * check (INV-9/INV-13, 12 CFR 1026.24) accepts in a financing section. A
- * repayment period with no payment schedule on record is dropped, never
- * rewritten. Null when no clause with a figure survives.
+ * The record's financing text as the gate's own offer check (INV-9/INV-13,
+ * 12 CFR 1026.24) accepts it in a financing section. The whole sentence when
+ * it passes. Otherwise, only when the terms are not promotional or
+ * conditional, the sentence without the clauses that are nothing but a
+ * repayment period (a trigger term with no payment schedule on record); every
+ * other clause stays, and commas inside numbers are never split. Null when
+ * that still fails, so the gate blocks the empty section as before.
  */
 export function gateSafeTerms(facts: BusinessFacts): string | null {
   const terms = facts.financing?.trim() ?? "";
@@ -158,11 +159,21 @@ export function gateSafeTerms(facts: BusinessFacts): string | null {
   const ok = (text: string) => unsupportedOffers(text, facts as FactsForOffers, undefined, { financingSection: true }).length === 0;
   const sentence = asSentence(terms);
   if (ok(sentence)) return sentence;
-  const kept = terms.replace(/[.!?]+$/, "").split(",").map((c) => c.trim()).filter((c) => c && ok(asSentence(c)));
+  if (CONDITIONAL.test(terms)) return null;
+  const clauses = terms.replace(/[.!?]+$/, "").split(/,(?!\d{3})/).map((c) => c.trim()).filter(Boolean);
+  const kept = clauses.filter((c) => !PERIOD_ONLY.test(c));
+  if (kept.length === clauses.length || kept.length === 0) return null;
   const joined = asSentence(kept.join(", "));
   return /\d/.test(joined) && ok(joined) ? joined : null;
 }
 
+/**
+ * A financing section with no figure in it, when the record holds financing
+ * terms with a figure: the terms from `gateSafeTerms` are added to the section
+ * (#520 v3 run, `pricing empty-financing-section`). Copied from the record,
+ * never written, so it adds no fact. Otherwise nothing is touched and the gate
+ * still blocks the empty section.
+ */
 export function carryFinancingTerms(pages: readonly SitePage[], facts: BusinessFacts): { pages: SitePage[]; carried: FinancingCarry[] } {
   const terms = gateSafeTerms(facts);
   if (!terms) return { pages: [...pages], carried: [] };
