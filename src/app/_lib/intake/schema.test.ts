@@ -8,6 +8,8 @@ import {
   parseIntakeForm,
   phoneDigits,
   splitList,
+  splitTowns,
+  townName,
   tradeNeedsHours,
   tradeNeedsLicense,
   tradeNeedsStreet,
@@ -94,6 +96,45 @@ describe("parseIntakeForm: a valid request", () => {
 
   it("trims, drops blank lines and case-blind duplicates from lists", () => {
     expect(splitList("  Wyoming \n\nwyoming\nKentwood,  Walker ")).toEqual(["Wyoming", "Kentwood", "Walker"]);
+  });
+
+  it("issue #522: keeps a town with the state typed after its comma, and splits other commas", () => {
+    expect(splitTowns("Toledo, OH\nOkemos\nAnn Arbor, michigan\nKentwood,  Walker\ntoledo, oh")).toEqual([
+      "Toledo, OH",
+      "Okemos",
+      "Ann Arbor, michigan",
+      "Kentwood",
+      "Walker",
+    ]);
+    expect(splitTowns("Wyoming\nFort Wayne, IN, Toledo, OH")).toEqual(["Wyoming", "Fort Wayne, IN", "Toledo, OH"]);
+    expect(splitTowns("Toledo, OH 43604\nErie, P.A.")).toEqual(["Toledo, OH 43604", "Erie, P.A."]);
+    expect(splitTowns(", OH\n\n")).toEqual(["OH"]);
+  });
+
+  it("issue #522: a full state name joins only on a 'Town, State' line, so a comma list of towns stays split", () => {
+    expect(splitTowns("Grand Rapids, Wyoming, Kentwood")).toEqual(["Grand Rapids", "Wyoming", "Kentwood"]);
+    expect(splitTowns("Columbus, Delaware, Marion")).toEqual(["Columbus", "Delaware", "Marion"]);
+    expect(splitTowns("Akron, Ohio")).toEqual(["Akron, Ohio"]);
+  });
+
+  it("issue #522: the same town with and without its state counts once", () => {
+    expect(splitTowns("Gary, IN\nGary\nGary, Indiana")).toEqual(["Gary, IN"]);
+  });
+
+  it("issue #522: townName drops a trailing state and nothing else", () => {
+    expect(townName("Toledo, OH")).toBe("Toledo");
+    expect(townName("Toledo, OH 43604")).toBe("Toledo");
+    expect(townName("Akron, Ohio")).toBe("Akron");
+    expect(townName("Wyoming")).toBe("Wyoming");
+    expect(townName("Winston-Salem")).toBe("Winston-Salem");
+  });
+
+  it("issue #522: eight towns typed with their states pass the 8-town cap and are saved as eight", () => {
+    const towns = ["Toledo, OH", "Ann Arbor, MI", "Fort Wayne, IN", "Gary, IN", "Erie, PA", "Akron, OH", "Flint, MI", "Elkhart, IN"];
+    const parsed = parseIntakeForm(form({ ...VALID, towns: towns.join("\n") }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind !== "valid") return;
+    expect(parsed.data.towns).toEqual(towns);
   });
 
   it("accepts a ten digit number, or eleven with a leading 1, and nothing else", () => {

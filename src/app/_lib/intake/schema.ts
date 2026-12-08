@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
-import { US_STATE_CODES, type UsStateCode } from "@/lib/geo/us-states";
+import { US_STATE_CODES, normalizeState, type UsStateCode } from "@/lib/geo/us-states";
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
 import { checkOwnerStreet } from "@/app/_lib/accounts/owner-street";
 import { OWNER_ADDRESS_ERROR_LINES } from "@/app/_lib/accounts/owner-address-copy";
@@ -205,11 +205,72 @@ const optional = (label: string, max: number) =>
 
 /** Lines or commas, trimmed, blanks dropped, duplicates dropped (case blind). */
 export function splitList(raw: string | undefined): string[] {
-  if (!raw) return [];
+  return dedupe((raw ?? "").split(/[\n,;]+/));
+}
+
+/**
+ * Issue #522: the towns box asks for the state when it differs from the main
+ * city, so "Toledo, OH" is one town, kept as the owner wrote it for ops to
+ * read. A two-letter state code (or "OH 43604", "O.H.") after a comma joins
+ * the town before it anywhere on a line. A full state name joins only when
+ * the line is exactly "Town, State": "Grand Rapids, Wyoming, Kentwood" is
+ * three Michigan towns, as before. Every other comma still splits. Two
+ * entries for the same town ("Gary", "Gary, IN") count once.
+ */
+export function splitTowns(raw: string | undefined): string[] {
+  const items: string[] = [];
+  for (const line of (raw ?? "").split(/[\n;]+/)) {
+    const parts = line.split(",").map(clean).filter((p) => p.length > 0);
+    const pairLine = parts.length === 2;
+    let i = 0;
+    while (i < parts.length) {
+      const part = parts[i] ?? "";
+      const next = parts[i + 1];
+      const joins = next !== undefined && (stateCodeOf(next) !== null || (pairLine && normalizeState(next) !== null));
+      if (joins) {
+        items.push(`${part}, ${next}`);
+        i += 2;
+      } else {
+        items.push(part);
+        i += 1;
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return dedupe(items).filter((town) => {
+    const key = townName(town).toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** "OH", "oh", "O.H.", "OH 43604" to "OH"; anything else (a full name too) to null. */
+function stateCodeOf(part: string): UsStateCode | null {
+  const v = part.replace(/\./g, "").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
+  return /^[a-z]{2}$/i.test(v) ? normalizeState(v) : null;
+}
+
+/**
+ * Issue #522: the town alone, for the site's facts ("Toledo, OH" to "Toledo").
+ * Town pages, their quality checks and the footer all read bare town names.
+ */
+export function townName(town: string): string {
+  const comma = town.lastIndexOf(",");
+  if (comma <= 0) return town;
+  const tail = town.slice(comma + 1);
+  return stateCodeOf(tail) !== null || normalizeState(tail) !== null ? clean(town.slice(0, comma)) : town;
+}
+
+function clean(part: string): string {
+  return part.trim().replace(/\s+/g, " ");
+}
+
+function dedupe(parts: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const part of raw.split(/[\n,;]+/)) {
-    const item = part.trim().replace(/\s+/g, " ");
+  for (const part of parts) {
+    const item = clean(part);
     if (item.length === 0) continue;
     const key = item.toLowerCase();
     if (seen.has(key)) continue;
@@ -286,7 +347,7 @@ export const TradeIntake = z
       acceptsTexts: v.acceptsTexts,
       city: v.city,
       state: v.state,
-      towns: splitList(v.towns),
+      towns: splitTowns(v.towns),
       services: splitList(v.services),
       hours: v.hours,
       emergency: v.emergency ?? null,
@@ -333,7 +394,7 @@ function crossFieldIssues(v: CrossFieldInput): Array<{ field: IntakeField; messa
     out.push({ field: "website", message: "Enter a web address like yourbusiness.com, or leave it blank." });
   }
 
-  const towns = splitList(v.towns);
+  const towns = splitTowns(v.towns);
   if (towns.length > INTAKE_MAX.towns) {
     out.push({ field: "towns", message: `List up to ${INTAKE_MAX.towns} towns.` });
   } else if (towns.some((t) => t.length > INTAKE_MAX.town)) {

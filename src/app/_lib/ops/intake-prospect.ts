@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { BusinessFacts, ProofFeed } from "@/lib/schemas/site";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
-import { packForTrade } from "@/app/_lib/intake/schema";
+import { packForTrade, townName } from "@/app/_lib/intake/schema";
 import type { StoredIntake } from "@/app/_lib/intake/store";
 import type { PackId } from "@/lib/industry/packs";
 import { isPackId } from "@/app/_lib/photos/link";
@@ -106,7 +106,8 @@ export function factsFromIntake(row: StoredIntake, tenantId: string): BusinessFa
     ...(row.street?.trim() ? { street: row.street.trim() } : {}),
     city: row.city,
     ...(row.state ? { region: row.state } : {}),
-    serviceArea: [...row.towns],
+    // Issue #522: "Toledo, OH" is kept on the request for ops; the site's facts hold the town alone.
+    serviceArea: [...new Set(row.towns.map(townName))],
     services: row.services.map((name) => ({ name })),
     ...(row.license ? { licenses: [{ kind: "License", number: row.license }] } : {}),
     ...(row.acceptsTexts ? { acceptsTexts: true } : {}),
