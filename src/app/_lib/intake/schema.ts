@@ -205,9 +205,16 @@ const optional = (label: string, max: number) =>
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null));
 
-/** Lines or commas, trimmed, blanks dropped, duplicates dropped (case blind). */
+/**
+ * The services box: trimmed, blanks dropped, duplicates dropped (case blind).
+ * Issue #529: the box asks for one service per line, so once it has two or
+ * more lines each line is one service and its commas stay ("Leak repair,
+ * pipes and fixtures"). A single line typed as a comma list still splits on
+ * its commas. A semicolon always splits.
+ */
 export function splitList(raw: string | undefined): string[] {
-  return dedupe((raw ?? "").split(/[\n,;]+/));
+  const lines = (raw ?? "").split(/[\r\n;]+/).filter((line) => line.trim().length > 0);
+  return dedupe(lines.length > 1 ? lines : lines.flatMap((line) => line.split(",")));
 }
 
 /**
