@@ -8,6 +8,7 @@ import {
   parseIntakeForm,
   phoneDigits,
   splitList,
+  splitTowns,
   tradeNeedsHours,
   tradeNeedsLicense,
   tradeNeedsStreet,
@@ -94,6 +95,26 @@ describe("parseIntakeForm: a valid request", () => {
 
   it("trims, drops blank lines and case-blind duplicates from lists", () => {
     expect(splitList("  Wyoming \n\nwyoming\nKentwood,  Walker ")).toEqual(["Wyoming", "Kentwood", "Walker"]);
+  });
+
+  it("issue #522: keeps a town with the state typed after its comma, and splits other commas", () => {
+    expect(splitTowns("Toledo, OH\nOkemos\nAnn Arbor, michigan\nKentwood,  Walker\ntoledo, oh")).toEqual([
+      "Toledo, OH",
+      "Okemos",
+      "Ann Arbor, michigan",
+      "Kentwood",
+      "Walker",
+    ]);
+    expect(splitTowns("Wyoming\nFort Wayne, IN, Toledo, OH")).toEqual(["Wyoming", "Fort Wayne, IN", "Toledo, OH"]);
+    expect(splitTowns(", OH\n\n")).toEqual(["OH"]);
+  });
+
+  it("issue #522: eight towns typed with their states pass the 8-town cap and are saved as eight", () => {
+    const towns = ["Toledo, OH", "Ann Arbor, MI", "Fort Wayne, IN", "Gary, IN", "Erie, PA", "Akron, OH", "Flint, MI", "Elkhart, IN"];
+    const parsed = parseIntakeForm(form({ ...VALID, towns: towns.join("\n") }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind !== "valid") return;
+    expect(parsed.data.towns).toEqual(towns);
   });
 
   it("accepts a ten digit number, or eleven with a leading 1, and nothing else", () => {
