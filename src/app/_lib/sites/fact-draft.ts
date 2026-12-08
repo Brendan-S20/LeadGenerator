@@ -76,10 +76,21 @@ export type DraftPromoteRefusal =
   | PaidFactsRefusal
   /** An owner photo the draft carries is no longer approved under an unrevoked grant, or cannot be read. */
   | "owner_photos_changed"
+  /** Issue #520: the site is live and the draft does not pass the publish gate, so the live version stays. */
+  | "publish_blocked"
+  /** Issue #520: whether the site is live, or the publish gate, could not be read. */
+  | "publish_unavailable"
   | "not_found";
 
 export type DraftPromoteOutcome =
-  | { readonly kind: "promoted"; readonly ref: string; readonly createdAt: string; readonly notice: NoticeOutcome }
+  | {
+      readonly kind: "promoted";
+      readonly ref: string;
+      readonly createdAt: string;
+      readonly notice: NoticeOutcome;
+      /** Issue #520: on a live site, whether the promoted version's publish row was written. */
+      readonly republished?: boolean;
+    }
   | { readonly kind: "refused"; readonly reason: DraftPromoteRefusal }
   /** Something else was swapped in between the read and the swap; the draft is stale now. */
   | { readonly kind: "stale" };
@@ -95,7 +106,22 @@ export interface DraftPromoteDeps extends NoticeDeps {
   readonly factsConfirmation?: (slug: string, facts: ProspectRecord["facts"]) => Promise<PaidFactsRefusal | null>;
   /** The photo promote's reads, needed only when the draft carries owner photos. */
   readonly ownerPhotos?: () => PromoteDeps;
+  /**
+   * Issue #520: a live site serves only the version its last publish names,
+   * so the confirmed draft is gated and published with the swap (the owner's
+   * button is "Confirm and Publish", ADR-0041). Absent: no publish step.
+   */
+  readonly livePublish?: LivePublishDeps;
   readonly now?: () => Date;
+}
+
+export interface LivePublishDeps {
+  /** The version the last publish put live, or null when the site is not live. */
+  readonly liveRef: (slug: string) => Promise<string | null>;
+  /** The publish gate on the draft as it would publish, with the confirmed record. */
+  readonly passes: (slug: string, draft: FactDraft, record: ProspectRecord) => Promise<boolean>;
+  /** Writes the publish row naming `ref` and clears the tenant's cached pages. Throws when the row is not written. */
+  readonly publish: (slug: string, ref: string) => Promise<void>;
 }
 
 /**
@@ -133,6 +159,18 @@ export async function promoteFactDraft(slug: string, deps: DraftPromoteDeps): Pr
     }
   }
 
+  // Issue #520: on a live site, the draft must pass the publish gate before
+  // the swap; a draft that does not leaves the live version serving.
+  let live = false;
+  if (deps.livePublish) {
+    try {
+      live = (await deps.livePublish.liveRef(slug)) !== null;
+      if (live && !(await deps.livePublish.passes(slug, draft, record))) return refused("publish_blocked");
+    } catch {
+      return refused("publish_unavailable");
+    }
+  }
+
   const claimed = await deps.claimed(slug);
   const pre = claimed ? await preflightNotice(slug, deps) : null;
 
@@ -141,6 +179,15 @@ export async function promoteFactDraft(slug: string, deps: DraftPromoteDeps): Pr
     site: { pages: draft.pages, inputs: draft.inputs, generation: draft.generation },
   });
   if (result.outcome === "stale") return { kind: "stale" };
+  let republished: boolean | undefined;
+  if (live && deps.livePublish) {
+    try {
+      await deps.livePublish.publish(slug, result.ref);
+      republished = true;
+    } catch {
+      republished = false;
+    }
+  }
 
   const notice: NoticeOutcome =
     pre === null
@@ -148,5 +195,5 @@ export async function promoteFactDraft(slug: string, deps: DraftPromoteDeps): Pr
       : pre.ok
         ? await sendNotice(record, result.createdAt, pre.notice, now)
         : { status: "failed", error: pre.reason };
-  return { kind: "promoted", ref: result.ref, createdAt: result.createdAt, notice };
+  return { kind: "promoted", ref: result.ref, createdAt: result.createdAt, notice, ...(republished === undefined ? {} : { republished }) };
 }

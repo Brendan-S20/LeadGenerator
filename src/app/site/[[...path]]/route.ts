@@ -252,7 +252,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // in search. A noindex site keeps serving on its subdomain untouched.
   if (approved && canonical.redirect) return permanentRedirect(canonical.origin, activePath, req.nextUrl.search);
   if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(approved, canonical.origin), "text/plain; charset=utf-8");
-  const read = await readPublishable(slug);
+  // Issue #520: the published version with the facts it went live with, while newer facts wait for the owner.
+  const read = await readPublishable(slug, undefined, { servedVersionFacts: true });
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   // Issue #485: the card and its tags are a paying customer's only, read from stored records.

@@ -195,6 +195,7 @@ export async function buildCandidate(req: CandidateRequest): Promise<Candidate> 
     surface: "preview",
     previewBanner: true,
     factsSha256: factsDigest(record.facts),
+    builtFacts: record.facts,
     proofSha256: proofDigest(record.proof),
     seed,
     tier,
