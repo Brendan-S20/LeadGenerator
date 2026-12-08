@@ -21,6 +21,7 @@ import { regenerateSite, type RegenerateDeps } from "@/app/_lib/sites/regenerate
 import { loadProspect, promoteServedSite, readFactDraft, readServedSite, recordRegenerateDiscard, saveProspect, writeFactDraft } from "@/app/_lib/sites/store";
 import { installMemoryTakedownRequestsForTests } from "@/app/_lib/takedown/memory";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
+import { installMemoryCommandServiceForTests, memoryCommandService } from "@/app/_lib/command-service/memory";
 import { GET } from "./route";
 
 /**
@@ -30,6 +31,7 @@ import { GET } from "./route";
  * when the confirmed version is published with the swap.
  */
 
+vi.mock("@/app/_lib/command-service/flag", () => ({ COMMAND_SERVICE_ENABLED: true }));
 vi.mock("@/app/_lib/domains/serving", () => ({ customDomainStillServes: async () => "serve" }));
 vi.mock("@/app/_lib/ops/domains", () => ({ tenantDomainForOps: async () => null, listTenantDomains: async () => null }));
 
@@ -47,6 +49,7 @@ beforeEach(() => {
   process.env.PREVIEW_SHARE_SECRET = "0123456789abcdef0123456789abcdef";
   store = filesAttestationStore(join(dir, "facts"));
   installMemoryTakedownRequestsForTests(null);
+  installMemoryCommandServiceForTests(null);
   useFixtureModels();
 });
 
@@ -101,8 +104,8 @@ const rebuild = () =>
   });
 
 /** A Growth site with no town entry, its facts confirmed, reviewed and published. */
-async function seedLive(): Promise<void> {
-  await overwriteSubscription(activePlan(SLUG, { tier: "growth" }));
+async function seedLive(tier: "growth" | "command" = "growth"): Promise<void> {
+  await overwriteSubscription(activePlan(SLUG, { tier }));
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
   const facts = (await loadProspect(SLUG))!.facts;
@@ -188,5 +191,57 @@ describe("a published paying site through a fact change (issue #520)", () => {
     expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("no_site");
     const html = await (await published("/")).text();
     expect(html).not.toContain(townEntry("Harper Woods").job);
+  });
+
+  it("keeps every public page on the published facts: a saved, unconfirmed name and phone reach neither /privacy nor the home page", async () => {
+    await seedLive();
+    const old = (await loadProspect(SLUG))!.facts;
+    const livePrivacy = await (await published("/privacy")).text();
+    expect(livePrivacy).toContain(old.displayName.replace(/&/g, "&amp;"));
+    const record = (await loadProspect(SLUG))!;
+    await saveProspect({ ...record, facts: { ...record.facts, displayName: "Unconfirmed Name Roofing", phone: "(313) 555-0199" } });
+
+    for (const path of ["/", "/privacy", "/terms"]) {
+      const res = await published(path);
+      const html = await res.text();
+      expect(html, path).not.toContain("Unconfirmed Name Roofing");
+      expect(html, path).not.toContain("555-0199");
+    }
+    const privacy = await published("/privacy");
+    expect(privacy.status).toBe(200);
+    expect(await privacy.text()).toBe(livePrivacy);
+  });
+
+  it("keeps a Command site's ad landing page 200 through save, draft and confirm", async () => {
+    const GO = "/go/roof-repair-st-clair-shores";
+    await seedLive("command");
+    await memoryCommandService().addLandingPage(SLUG, { path: GO, serviceName: "Roof repair", areaName: "St. Clair Shores", requestNote: "Spring ads", by: "ops:1", at: AT });
+    const live = await published(GO);
+    expect(live.status).toBe(200);
+    const liveHtml = await live.text();
+
+    await saveTownEntry();
+    const saved = await published(GO);
+    expect(saved.status).toBe(200);
+    expect(await saved.text()).toBe(liveHtml);
+
+    expect(await rebuild()).toMatchObject({ kind: "drafted" });
+    expect((await published(GO)).status).toBe(200);
+
+    expect(await confirmNow()).toEqual({ ok: true, published: "promoted" });
+    expect((await published(GO)).status).toBe(200);
+  });
+
+  it("tells the owner it did not publish when the publish row is not written after the swap", async () => {
+    await seedLive();
+    await saveTownEntry();
+    expect(await rebuild()).toMatchObject({ kind: "drafted" });
+    const failing = promoteDeps({
+      ...livePublishDeps(),
+      publish: async () => {
+        throw new Error("publish row not written");
+      },
+    });
+    expect(await confirmNow(failing)).toEqual({ ok: true, published: "not_promoted" });
   });
 });

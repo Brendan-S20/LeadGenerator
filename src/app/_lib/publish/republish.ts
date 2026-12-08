@@ -1,9 +1,11 @@
+import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
 import { renderFromInputs } from "@/app/_lib/sites/render";
 import type { LivePublishDeps } from "@/app/_lib/sites/fact-draft";
 import type { FactDraft, ProspectRecord } from "@/app/_lib/sites/store";
 import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { defaultPublishSource, gatePublishable, pagesDigest, publishInputsOf } from "./pages";
+import { ownerPublishHold } from "./publish";
 import { publishStore, type PublishStore } from "./store";
 
 /**
@@ -15,8 +17,9 @@ import { publishStore, type PublishStore } from "./store";
  * the draft was built from (KK6-F5, checked by the promote). The publish gate
  * runs on the draft's publish render BEFORE the swap, the same gate
  * `publishSite` runs, so a draft it blocks is never swapped in and the live
- * version keeps serving. Plan, hold and pause checks need no repeat: the site
- * is live, and each of those takes it off `live` itself.
+ * version keeps serving. An open take-down request (`ownerPublishHold`) or a
+ * missing phone (issue #54) refuses it too. Plan and pause need no repeat:
+ * each takes the site off `live` itself.
  */
 
 export const FACTS_CONFIRM_PUBLISH_ACTOR = "owner:facts_confirm";
@@ -28,7 +31,9 @@ export function livePublishDeps(store: PublishStore = publishStore(), now: () =>
       if ((await store.state(slug)).status !== "live") return null;
       return (await store.latestEvent(slug, "publish"))?.siteRef ?? null;
     },
-    passes: async (slug, draft, record) => (await gateDraft(slug, draft, record)).passed,
+    // The owner-publish checks that still apply to a live site (issue #251 hold, issue #54 phone), then the gate.
+    passes: async (slug, draft, record) =>
+      (await ownerPublishHold(slug, { store })) === null && (await tenantHasPhone(slug, async () => record)) && (await gateDraft(slug, draft, record)).passed,
     publish: async (slug, ref) => {
       try {
         await store.logEvent(slug, { action: "publish", result: FACTS_CONFIRM_PUBLISH_RESULT, actor: FACTS_CONFIRM_PUBLISH_ACTOR, siteRef: ref, rules: [], at: now() });

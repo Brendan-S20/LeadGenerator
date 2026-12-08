@@ -70,35 +70,14 @@ export function defaultPublishSource(): ServedGateAuditSource {
   return auditSourceFor(selectDataBackend());
 }
 
-export interface PublishableReadOptions {
-  /**
-   * Issue #520, the public host only: when the record holds facts newer than
-   * the version's, render the version with the facts it was built from
-   * (`inputs.builtFacts`, checked against `factsSha256`) instead of refusing.
-   * Those are the facts the owner confirmed when it went live; the newer ones
-   * wait for the owner's confirmation and never render here. The owner's
-   * review and the publish step leave this off, so they still refuse.
-   */
-  readonly servedVersionFacts?: boolean;
-}
-
-export async function readPublishable(
-  slug: string,
-  source: ServedGateAuditSource = defaultPublishSource(),
-  options: PublishableReadOptions = {},
-): Promise<PublishableRead> {
+export async function readPublishable(slug: string, source: ServedGateAuditSource = defaultPublishSource()): Promise<PublishableRead> {
   try {
-    const current = await source.prospect(slug);
-    if (!current) return { ok: false, reason: "no_record" };
+    const record = await source.prospect(slug);
+    if (!record) return { ok: false, reason: "no_record" };
     const served = await source.served(slug);
     if (!served) return { ok: false, reason: "no_site" };
     if (!served.inputs) return { ok: false, reason: "no_inputs" };
-    let record = current;
-    if (served.inputs.factsSha256 !== factsDigest(current.facts)) {
-      const built = served.inputs.builtFacts;
-      if (!options.servedVersionFacts || !built || factsDigest(built) !== served.inputs.factsSha256) return { ok: false, reason: "facts_changed" };
-      record = { ...current, facts: built };
-    }
+    if (served.inputs.factsSha256 !== factsDigest(record.facts)) return { ok: false, reason: "facts_changed" };
     const inputs = publishInputsOf(served.inputs);
     const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
     return {

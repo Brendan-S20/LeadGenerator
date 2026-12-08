@@ -9,6 +9,7 @@ import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import * as files from "./files";
 import type { StoredSiteInputs } from "./inputs";
 import * as postgres from "./postgres";
+import { pinnedRecord, refuseWriteWhilePinned } from "./served-facts";
 
 /**
  * The prospect store and the site store behind generate-on-request. Sprint
@@ -226,7 +227,8 @@ export interface GenerationStart {
  * one (facts that fail the schema) throws, because that is an operator error
  * worth surfacing, not a 404 indistinguishable from "nobody built this yet". */
 export async function loadProspect(slug: string, roots: StoreRoots = defaultRoots()): Promise<ProspectRecord | null> {
-  return BACKEND === "files" ? files.loadProspect(slug, roots) : postgres.loadProspect(storeDb(), slug);
+  const record = BACKEND === "files" ? files.loadProspect(slug, roots) : await postgres.loadProspect(storeDb(), slug);
+  return pinnedRecord(record);
 }
 
 /** Writes one prospect record, creating it or overwriting its prospect-stage
@@ -234,6 +236,7 @@ export async function loadProspect(slug: string, roots: StoreRoots = defaultRoot
 export async function saveProspect(record: ProspectRecord, roots: StoreRoots = defaultRoots()): Promise<void> {
   // SG1: a made-up sample never enters the tenant store (docs/03 INV-10, sprint kk).
   refuseSampleTenant(record.slug, "tenant_store", record.facts);
+  refuseWriteWhilePinned(record.slug);
   if (BACKEND === "files") files.saveProspect(record, roots);
   else await postgres.saveProspect(storeDb(), record);
 }

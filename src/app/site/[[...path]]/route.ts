@@ -41,6 +41,10 @@ import { serveLocationPage } from "@/app/_lib/locations/serve";
 import { shareCard, SHARE_CARD_PATH } from "@/lib/render/share-card";
 import { shareCardPng } from "@/app/_lib/share-card/image";
 import { getsShareCard } from "@/app/_lib/share-card/paying";
+import { factsDigest } from "@/app/_lib/sites/inputs";
+import { withServedFacts } from "@/app/_lib/sites/served-facts";
+import { readServedSite } from "@/app/_lib/sites/store";
+import type { BusinessFacts } from "@/lib/schemas/site";
 
 /**
  * Tenant site serving, generate-on-request. Sprint 2026-09-21-d,
@@ -141,7 +145,7 @@ export async function GET(
   // ADR-0030 and ADR-0034: the middleware sets this on a published host only
   // (a resolved custom domain, a published subdomain) and replaces or removes
   // any value a visitor sent.
-  if (req.headers.get(INDEXABLE_HEADER) === "1") return servePublished(req, slug, activePath);
+  if (req.headers.get(INDEXABLE_HEADER) === "1") return servePublishedPinned(req, slug, activePath);
 
   // Issue #41: a preview host's robots.txt disallows everything; its sitemap
   // is the page 404 it always was. Answered before any store read.
@@ -211,6 +215,25 @@ async function onActivePlan(slug: string): Promise<boolean> {
 }
 
 /**
+ * Issue #520: the whole published response reads the record with the facts
+ * the served version was built from (`builtFacts`, checked against its
+ * digest), so a fact the owner saved and has not confirmed reaches no public
+ * page: not the home page, legal pages, shop, blog, custom orders or ad
+ * landing pages. A version without `builtFacts` (built before #520) reads the
+ * record as it is, and a fact change answers the 404 it always did.
+ */
+async function servePublishedPinned(req: NextRequest, slug: string, activePath: string): Promise<NextResponse> {
+  let built: BusinessFacts | undefined;
+  try {
+    const inputs = (await readServedSite(slug))?.inputs;
+    if (inputs?.builtFacts && factsDigest(inputs.builtFacts) === inputs.factsSha256) built = inputs.builtFacts;
+  } catch {
+    return htmlResponse(retryLaterPageHtml(), 503);
+  }
+  return built ? withServedFacts(slug, built, () => servePublished(req, slug, activePath)) : servePublished(req, slug, activePath);
+}
+
+/**
  * A published page: the publish render (`readPublishable`), only while the
  * served version is the one the last publish put live. A regenerate or photo
  * promote after publish changes the version; the public host then answers
@@ -252,8 +275,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // in search. A noindex site keeps serving on its subdomain untouched.
   if (approved && canonical.redirect) return permanentRedirect(canonical.origin, activePath, req.nextUrl.search);
   if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(approved, canonical.origin), "text/plain; charset=utf-8");
-  // Issue #520: the published version with the facts it went live with, while newer facts wait for the owner.
-  const read = await readPublishable(slug, undefined, { servedVersionFacts: true });
+  // Issue #520: inside `servePublishedPinned`, the record carries the live version's own facts.
+  const read = await readPublishable(slug);
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   // Issue #485: the card and its tags are a paying customer's only, read from stored records.

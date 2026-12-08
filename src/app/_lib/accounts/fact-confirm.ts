@@ -261,7 +261,9 @@ export async function confirmFacts(
 async function promoteQuietly(slug: string, deps: FactsGateDeps): Promise<"promoted" | "not_promoted"> {
   try {
     const promote = deps.promoteDraft ?? (async (s: string) => (await import("@/app/_lib/sites/fact-draft-wiring")).promoteFactDraftNow(s));
-    return (await promote(slug)).kind === "promoted" ? "promoted" : "not_promoted";
+    const out = await promote(slug);
+    // Issue #520: swapped but not published (the publish row failed) is not live for the owner either.
+    return out.kind === "promoted" && out.republished !== false ? "promoted" : "not_promoted";
   } catch {
     return "not_promoted";
   }
