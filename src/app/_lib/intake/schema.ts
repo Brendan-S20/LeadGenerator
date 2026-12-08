@@ -205,9 +205,32 @@ const optional = (label: string, max: number) =>
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null));
 
-/** Lines or commas, trimmed, blanks dropped, duplicates dropped (case blind). */
+/**
+ * The services box: trimmed, blanks dropped, duplicates dropped (case blind).
+ * Issue #529: the box asks for one service per line, so once it has two or
+ * more lines each line is one service and its commas stay ("Leak repair,
+ * pipes and fixtures"). A single line typed as a comma list still splits on
+ * its commas. A semicolon always splits.
+ */
 export function splitList(raw: string | undefined): string[] {
-  return dedupe((raw ?? "").split(/[\n,;]+/));
+  const lines = (raw ?? "").split(/[\r\n;]+/).filter((line) => line.trim().length > 0);
+  if (lines.length <= 1) return dedupe(lines.flatMap((line) => line.split(",")));
+  // Sentry on #530: a comma at either end of a line is a stray separator, not part of the name.
+  return dedupe(lines.map(trimEdgeCommas));
+}
+
+/**
+ * Sentry on #530: strips spaces and commas from both ends with index scans,
+ * not an end-anchored regex, which is quadratic on a long run of commas.
+ * No lookbehind either (#513: old Safari).
+ */
+function trimEdgeCommas(line: string): string {
+  const edge = (i: number) => line[i] === "," || line.charAt(i).trim() === "";
+  let start = 0;
+  let end = line.length;
+  while (start < end && edge(start)) start += 1;
+  while (end > start && edge(end - 1)) end -= 1;
+  return line.slice(start, end);
 }
 
 /**

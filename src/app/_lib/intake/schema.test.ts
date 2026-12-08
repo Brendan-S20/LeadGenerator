@@ -95,7 +95,36 @@ describe("parseIntakeForm: a valid request", () => {
   });
 
   it("trims, drops blank lines and case-blind duplicates from lists", () => {
-    expect(splitList("  Wyoming \n\nwyoming\nKentwood,  Walker ")).toEqual(["Wyoming", "Kentwood", "Walker"]);
+    expect(splitList("  Wyoming \n\nwyoming\nKentwood\n  Walker ")).toEqual(["Wyoming", "Kentwood", "Walker"]);
+  });
+
+  it("issue #529: one service per line keeps its commas; a single comma line still splits", () => {
+    expect(splitList("Drain cleaning, snaking and jetting\nLeak repair, pipes and fixtures\n")).toEqual([
+      "Drain cleaning, snaking and jetting",
+      "Leak repair, pipes and fixtures",
+    ]);
+    expect(splitList("Drain cleaning, water heaters,  leak repair")).toEqual(["Drain cleaning", "water heaters", "leak repair"]);
+    expect(splitList("Drain cleaning; Leak repair, pipes")).toEqual(["Drain cleaning", "Leak repair, pipes"]);
+    expect(splitList("Heating, ventilation\r\nPlumbing")).toEqual(["Heating, ventilation", "Plumbing"]);
+    expect(splitList("Drain cleaning,\n, Leak repair, pipes ,\nDrain cleaning")).toEqual(["Drain cleaning", "Leak repair, pipes"]);
+    expect(splitList(",;,")).toEqual([]);
+    expect(splitList(",\n,\n")).toEqual([]);
+    const t0 = performance.now();
+    expect(splitList(`a\nb${",".repeat(40_000)}${" ".repeat(40_000)}x`)).toEqual(["a", `b${",".repeat(40_000)} x`]);
+    expect(splitList(`a\n${", ".repeat(40_000)}`)).toEqual(["a"]);
+    expect(performance.now() - t0).toBeLessThan(500);
+    expect(errorsFor({ ...VALID, services: ",;," }).services).toMatch(/at least one service/);
+    const six = [
+      "Drain cleaning, snaking and jetting",
+      "Leak repair, pipes and fixtures",
+      "Water heaters, tank and tankless",
+      "Toilets, sinks and faucets",
+      "Sump pumps, install and repair",
+      "Gas lines, repair and install",
+    ];
+    const parsed = parseIntakeForm(form({ ...VALID, services: six.join("\r\n") }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.services).toEqual(six);
   });
 
   it("issue #522: keeps a town with the state typed after its comma, and splits other commas", () => {
