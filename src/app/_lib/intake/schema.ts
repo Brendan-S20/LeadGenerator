@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
-import { US_STATE_CODES, normalizeState, type UsStateCode } from "@/lib/geo/us-states";
+import { US_STATE_CODES, normalizeState, stateCodeOf, townName, type UsStateCode } from "@/lib/geo/us-states";
+
+export { townName };
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
 import { checkOwnerStreet } from "@/app/_lib/accounts/owner-street";
 import { OWNER_ADDRESS_ERROR_LINES } from "@/app/_lib/accounts/owner-address-copy";
@@ -243,23 +245,6 @@ export function splitTowns(raw: string | undefined): string[] {
     seen.add(key);
     return true;
   });
-}
-
-/** "OH", "oh", "O.H.", "OH 43604" to "OH"; anything else (a full name too) to null. */
-function stateCodeOf(part: string): UsStateCode | null {
-  const v = part.replace(/\./g, "").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
-  return /^[a-z]{2}$/i.test(v) ? normalizeState(v) : null;
-}
-
-/**
- * Issue #522: the town alone, for the site's facts ("Toledo, OH" to "Toledo").
- * Town pages, their quality checks and the footer all read bare town names.
- */
-export function townName(town: string): string {
-  const comma = town.lastIndexOf(",");
-  if (comma <= 0) return town;
-  const tail = town.slice(comma + 1);
-  return stateCodeOf(tail) !== null || normalizeState(tail) !== null ? clean(town.slice(0, comma)) : town;
 }
 
 function clean(part: string): string {

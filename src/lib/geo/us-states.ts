@@ -87,6 +87,23 @@ export function normalizeState(raw: string | null | undefined): UsStateCode | nu
   return BY_NAME.get(v.toLowerCase()) ?? null;
 }
 
+/** "OH", "oh", "O.H.", "OH 43604" to "OH"; anything else (a full name too) to null. */
+export function stateCodeOf(part: string): UsStateCode | null {
+  const v = part.replace(/\./g, "").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
+  return /^[a-z]{2}$/i.test(v) ? normalizeState(v) : null;
+}
+
+/**
+ * Issue #522: the town alone ("Toledo, OH" to "Toledo"). Town pages, their
+ * quality checks (issue #524) and the footer all read bare town names.
+ */
+export function townName(town: string): string {
+  const comma = town.lastIndexOf(",");
+  if (comma <= 0) return town;
+  const tail = town.slice(comma + 1);
+  return stateCodeOf(tail) !== null || normalizeState(tail) !== null ? town.slice(0, comma).trim().replace(/\s+/g, " ") : town;
+}
+
 export function isStateCode(raw: string): raw is UsStateCode {
   return BY_CODE.has(raw);
 }

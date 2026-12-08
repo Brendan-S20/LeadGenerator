@@ -68,6 +68,36 @@ describe("composing town pages", () => {
   });
 });
 
+/** Issue #524: the ops fact editor can store a town as "City, ST". */
+describe('a service-area town stored as "City, ST"', () => {
+  const base = vandenbergFacts();
+  const area = (serviceArea: string[], townEvidence: TownEvidence[] = []) => BusinessFacts.parse({ ...base, serviceArea, townEvidence });
+
+  it("refuses copy with only the bare town name swapped", () => {
+    // Only the job repeats; the detail and review are each town's own.
+    const job = (town: string) => `We took the old roof off a brick house in ${town} and rebuilt the chimney seals.`;
+    const toledo = townEntry("Grosse Pointe", { job: job("Toledo") });
+    const swapped = townEntry("Harper Woods", { job: job("Lima") });
+    const facts = area(["Toledo, OH", "Lima, OH"], [{ ...toledo, town: "Toledo, OH" }, { ...swapped, town: "Lima, OH" }]);
+    expect(usableTownEvidence(facts, "Toledo, OH")).toBeNull();
+    expect(usableTownEvidence(facts, "Lima, OH")).toBeNull();
+  });
+
+  it("judges the /toledo and /roof-repair-toledo pages by the city page gate", () => {
+    const pages = ["/toledo", "/roof-repair-toledo"].map((path) => ({ path, sections: [] }));
+    expect(cityPageGateFailures(pages, area(["Toledo, OH"])).map((f) => [f.path, f.town])).toEqual([
+      ["/toledo", "Toledo, OH"],
+      ["/roof-repair-toledo", "Toledo, OH"],
+    ]);
+  });
+
+  it("counts those pages toward the town cap", () => {
+    const towns = ["Toledo, OH", "Lima, Ohio", "Troy, MI", "Gary, IN"];
+    const pages = ["/gary"].map((path) => ({ path }));
+    expect(pageCapViolations(pages, area(towns), "foundation").map((v) => [v.kind, v.path])).toEqual([["town", "/gary"]]);
+  });
+});
+
 describe("a Growth build with town evidence", () => {
   beforeEach(() => useFixtureModels());
 
