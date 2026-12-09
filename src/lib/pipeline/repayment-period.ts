@@ -19,7 +19,8 @@ import { CONDITIONAL } from "./pre-gate";
  * reported so run.ts can log it as a warning.
  */
 const UP_TO = /up to\s+\d+\s*(?:-\s*)?(?:months?|years?)(?:\s+to pay)?/i;
-const CUT = new RegExp(`(?:,\\s*|\\s+(?:(?:for|with|over|and|or|of)\\s+)?)${UP_TO.source}|^${UP_TO.source}(?:\\s*,)?\\s*`, "gi");
+// Only a clause that stands alone: its own comma clause, hung directly off "APR", or the whole unit. Any other shape is kept for the gate.
+const CUT = new RegExp(`(?:,\\s*|(?<=\\bAPR)\\s+(?:for\\s+|with\\s+)?)${UP_TO.source}(?=\\s*(?:,|[.!?]?$|and\\b))|^${UP_TO.source}(?=[.!?]?$)`, "gi");
 const CREDIT = /\b(?:apr|financ\w*|loans?|credit|lenders?|pay|payments?|monthly)\b/i;
 
 export interface PeriodDrop {
@@ -37,7 +38,7 @@ function flagged(text: string, facts: FactsForOffers, financingSection: boolean)
 
 /** The unit with the period phrase cut, `null` to remove the whole unit, or `undefined` to keep it unchanged. */
 function cut(text: string, facts: FactsForOffers, fin: boolean): string | null | undefined {
-  if (!UP_TO.test(text) || CONDITIONAL.test(text) || (!fin && !CREDIT.test(text))) return undefined;
+  if (!UP_TO.test(text) || CONDITIONAL.test(text) || /\bno payments?\b/i.test(text) || (!fin && !CREDIT.test(text))) return undefined;
   if (!flagged(text, facts, fin)) return undefined;
   const rest = text.replace(CUT, "").replace(/\s+([,.!?])/g, "$1").replace(/^[\s,]+/, "").trim();
   if (!/[a-z]{2}/i.test(rest.replace(/^(?:to pay|financing|available)[.!]?$/i, ""))) return null;

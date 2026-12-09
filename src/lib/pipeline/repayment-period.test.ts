@@ -96,6 +96,20 @@ describe("dropRepaymentPeriods", () => {
     expect(out.pages[0]!.sections[0]!.bullets).toEqual(["Up to 84 months to pay"]);
     expect(out.dropped).toEqual([]);
   });
+  // Sentry's FAIL on 24e3791: a cut inside these would publish a broken sentence or a new offer.
+  it.each([
+    "No payments for up to 12 months.",
+    "Pay it off in up to 84 months.",
+    "You can take up to 84 months to pay.",
+    "Spread the payments across up to 84 months.",
+    "Loan terms run up to 84 months.",
+    "Choose a term of up to 84 months.",
+  ])("keeps %s unchanged for the gate", (sentence) => {
+    const body = `We offer 9.99% APR. ${sentence}`;
+    const out = dropRepaymentPeriods([page(body)], facts());
+    expect(out.pages[0]!.sections[0]!.body).toBe(body);
+    expect(out.dropped).toEqual([]);
+  });
   it("leaves non-credit copy outside financing sections alone", () => {
     const p = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the period drop.", sections: [{ kind: "faq", heading: "H", body: "Most jobs are planned up to 12 months ahead." }] });
     expect(dropRepaymentPeriods([p], facts("Third party financing, 9.99% APR, up to 12 months, no money down")).dropped).toEqual([]);
