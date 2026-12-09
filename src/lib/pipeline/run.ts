@@ -20,6 +20,7 @@ import { refuseSample } from "@/lib/schemas/sample";
 import { capSitePlan } from "@/lib/seo";
 import { planCall, writeCall } from "./model-calls";
 import { dropRepaymentPeriods } from "./repayment-period";
+import { dropUnsupportedFacts } from "./unsupported-facts";
 import { carryFinancingTerms, carryMethodName, dropEmptyLicenceLines, ensureHomeContactAnchor, rewriteUnplannedLinks } from "./pre-gate";
 import { applyRewrites, NUMBER_RULE, repairTargets, requestRewrites } from "./number-repair";
 
@@ -399,7 +400,9 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   // carried onto the pages the gate requires them on, taken from the record
   // (financing cut only by gateSafeTerms). The gate's checks are unchanged and judge the result.
   const periodFree = dropRepaymentPeriods(licensed.pages, facts);
-  const financed = carryFinancingTerms(periodFree.pages, facts);
+  // #520 third run: a sentence stating years, a licence or another business fact with nothing on record comes off before the gate.
+  const factFree = dropUnsupportedFacts(periodFree.pages, facts, claimsContract);
+  const financed = carryFinancingTerms(factFree.pages, facts);
   const methodPaths = new Set(["/", ...servicePages(financed.pages, facts).map((p) => p.path)]);
   let pages: SitePage[] = carryMethodName(financed.pages, facts, methodPaths).pages;
 
@@ -513,6 +516,9 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   for (const d of periodFree.dropped) {
     qa.findings.push({ severity: "warning", rule: "financing period-dropped", where: `${d.path} ${d.kind}`, detail: d.to === null ? `"${d.from}" only stated a repayment period, and no payment schedule is on record, so it was removed before the gate.` : `"${d.from}" became "${d.to}": a repayment period with no payment schedule on record was cut before the gate.` });
   }
+  for (const d of factFree.dropped) {
+    qa.findings.push({ severity: "warning", rule: "fact sentence-dropped", where: `${d.path} ${d.where}`, detail: `"${d.text}" stated a fact about the business that the confirmed record does not hold, so it was removed before the gate.` });
+  }
   for (const d of licensed.dropped) {
     qa.findings.push({ severity: "warning", rule: "licence line-dropped", where: d.path, detail: `"${d.text}" cited licenses, and no licence on record has a number, so the line was dropped before the gate.` });
   }
@@ -533,7 +539,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
         const reparsed = applied.pages.map((p) => SitePage.safeParse(p));
         if (applied.applied.length > 0 && reparsed.every((r) => r.success)) {
           pages = reparsed.map((r) => r.data!);
-          const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped" || f.rule === "financing period-dropped");
+          const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped" || f.rule === "financing period-dropped" || f.rule === "fact sentence-dropped");
           ({ qa, ownerPlaced } = runGate());
           qa.findings.push(...carried, ...townNotes);
           const what = applied.applied.map((a) => `${a.where}: "${a.original}" became "${a.replacement}"`).join("; ");
