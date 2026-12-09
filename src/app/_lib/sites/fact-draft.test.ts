@@ -247,6 +247,75 @@ describe("a paid fact edit: draft, confirm against the draft, promote", () => {
   });
 });
 
+describe("issue #520: unconfirmed facts the live site was built from, unchanged", () => {
+  /** A paying customer whose live site states the facts on record, which the owner never confirmed. */
+  async function paidLiveUnconfirmed(slug: string): Promise<void> {
+    await saveProspect({ slug, facts: baseFacts(), proof: proof() }, roots);
+    const record = (await loadProspect(slug, roots))!;
+    const built = await buildCandidate({ slug, record, stockPort: null, channel: "fixture-replay", startedAt: new Date() });
+    if (built.status !== "built") throw new Error("the fixture should build");
+    await writeStoredSite(slug, built.site, roots);
+  }
+
+  it("with no draft, the step asks as before and marks no draft (the paid page keeps it off)", async () => {
+    const slug = "unconfirmed-nodraft-roofing";
+    await paidLiveUnconfirmed(slug);
+    const gate = await loadFactsGate(slug, gateDeps());
+    expect(gate.kind).toBe("needs_confirmation");
+    expect(draftPending(gate)).toBe(false);
+  });
+
+  it("a rebuild's current draft of the same facts is offered, and confirming promotes it with no new build", async () => {
+    const slug = "unconfirmed-draft-roofing";
+    await paidLiveUnconfirmed(slug);
+    const live = (await readServedSite(slug, roots))!;
+    const version = factsDigest(baseFacts());
+    expect(live.inputs?.factsSha256).toBe(version);
+
+    expect(await regenerateSite(slug, regenerateDeps())).toMatchObject({ kind: "drafted", basedOn: live.ref });
+    const draft = (await readFactDraft(slug, roots))!;
+    expect(draftIsCurrent(draft, live, version)).toBe(true);
+
+    const gate = await loadFactsGate(slug, gateDeps());
+    expect(gate).toMatchObject({ kind: "needs_confirmation", factsVersion: version, draft: true });
+    expect(draftPending(gate)).toBe(true);
+
+    expect(await confirmFacts(slug, { factsVersion: version, attested: true, accountId: ACCOUNT }, gateDeps())).toEqual({
+      ok: true,
+      published: "promoted",
+    });
+    const swapped = (await readServedSite(slug, roots))!;
+    expect(swapped.ref).not.toBe(live.ref);
+    expect(swapped.pages).toEqual(draft.pages);
+    const after = await loadFactsGate(slug, gateDeps());
+    expect(after).toMatchObject({ kind: "confirmed", factsVersion: version });
+    expect(draftPending(after)).toBe(false);
+  });
+
+  it("a draft read that fails leaves the step as it was without a draft", async () => {
+    const slug = "unconfirmed-readfail-roofing";
+    await paidLiveUnconfirmed(slug);
+    await regenerateSite(slug, regenerateDeps());
+    const failing = {
+      ...gateDeps(),
+      readFactDraft: async () => {
+        throw new Error("store down");
+      },
+    };
+    const gate = await loadFactsGate(slug, failing);
+    expect(gate.kind).toBe("needs_confirmation");
+    expect(draftPending(gate)).toBe(false);
+  });
+
+  it("with drafts off, the draft is not read or offered", async () => {
+    const slug = "unconfirmed-off-roofing";
+    await paidLiveUnconfirmed(slug);
+    await regenerateSite(slug, regenerateDeps());
+    const gate = await loadFactsGate(slug, { ...gateDeps(), draftsEnabled: false });
+    expect(draftPending(gate)).toBe(false);
+  });
+});
+
 describe("a canceled tenant taken offline stays offline (ADR-0041 decision 7)", () => {
   it("confirm and promote swap the served version only; the publish status stays off live", async () => {
     state = "canceled";

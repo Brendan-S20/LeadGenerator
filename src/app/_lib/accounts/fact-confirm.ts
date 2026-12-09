@@ -53,6 +53,8 @@ export { checkoutAllowed, checkoutRefusal, draftPending, type FactRow, type Fact
  * current draft (none built yet, or its build failed) the step stays
  * unavailable, so the owner is never asked to confirm facts no site was
  * built from. A confirmation of a draft's facts promotes the draft.
+ * Issue #520: a current draft of the very facts the live site states (a
+ * rebuild of unconfirmed, unedited facts) is offered the same way.
  */
 
 export interface FactsGateDeps {
@@ -177,6 +179,13 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
         return unavailable("site_out_of_date");
       }
       draft = true;
+    } else if (deps.draftsEnabled ?? FACT_EDIT_DRAFTS_ENABLED) {
+      // Issue #520: a rebuild drafts whenever paid facts are unconfirmed, even
+      // when they are the facts the live site was built from. A current draft
+      // of those same facts is the owner's to confirm too. Optional here: a
+      // failed draft read leaves the step as it was without one.
+      const candidate = await (deps.readFactDraft ?? ((s: string) => readFactDraftFromStore(s)))(slug).catch(() => null);
+      draft = draftIsCurrent(candidate, served.ref ? { ref: served.ref } : null, factsVersion);
     }
 
     const rows = factRows(facts);
