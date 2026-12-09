@@ -122,6 +122,7 @@ import { addPairAction, captionPairAction, movePairAction, removePairAction } fr
 import { tabFor, tabHref } from "./portal/tabs";
 import { exportOfferedFor, pausedLineHeldBack, planStateLineFor, portalOverview } from "./portal/overview";
 import { ownerSiteOf } from "./portal/site-standing";
+import { publicSiteServes } from "@/app/_lib/sites/published-facts";
 import { HelpSection, OverviewSection, PhotosSection, PortalShell, SiteCard, TabHeading } from "./portal/portal-view";
 import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "./portal/copy";
 
@@ -316,7 +317,11 @@ export default async function AccountPage({
   const publishRead = await ownerPublishView(session.slug, subscription, { root: TENANT_ROOT, token: previewToken }).catch(
     (): OwnerPublishView => ({ kind: "unavailable" }),
   );
-  const publishView: OwnerPublishView = publishRead.kind === "live" || model.displayState === "active" ? publishRead : { kind: "hidden" };
+  // A live site whose served version the host cannot serve right now (a fact
+  // change saved over a version stored before #520) is not called public.
+  const servesNow = publishRead.kind === "live" ? await publicSiteServes(session.slug).catch(() => false) : true;
+  const shownRead: OwnerPublishView = publishRead.kind === "live" && !servesNow ? { kind: "unavailable" } : publishRead;
+  const publishView: OwnerPublishView = publishRead.kind === "live" || model.displayState === "active" ? shownRead : { kind: "hidden" };
   // A custom domain is the public address only once it serves with SSL (ADR-0035).
   const liveDomain = liveDomainOf(domainView);
   const publicAddress = publishView.kind === "live" ? (liveDomain ?? `${session.slug}.${TENANT_ROOT}`) : null;
@@ -340,7 +345,7 @@ export default async function AccountPage({
   // Issue #172: the portal. One tab draws at a time; a code from an action
   // lands on the tab that draws its line (`tabFor`).
   const tab = tabFor(q);
-  const ownerSite = await ownerSiteOf(session.slug, subscription, publishView).catch(() => "private_preview" as const);
+  const ownerSite = await ownerSiteOf(session.slug, subscription, publishView, undefined, servesNow).catch(() => "private_preview" as const);
   const reviewNeeded = publishView.kind === "review" && publishView.confirmedAt === null;
   // Issue #255 item 2: a paused plan whose site is still live (take-down failed) shows no paused line until the retry lands.
   const shownStatusView: AccountStatusView = pausedLineHeldBack(model.displayState, ownerSite) ? { ...statusView, line: null } : statusView;
@@ -384,6 +389,7 @@ export default async function AccountPage({
       updateCardAction={updateCardAction}
       signOutAction={signOutAction}
       factsGate={factsGate}
+      liveSiteUp={publishRead.kind === "live" && servesNow}
       heldLine={heldLine}
       phoneMissing={choosable && phoneMissing}
       paymentConfirming={confirming}

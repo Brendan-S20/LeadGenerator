@@ -157,6 +157,18 @@ describe("the account page with the step on", () => {
     expect(tierButtons(html)).toBe(0);
   });
 
+  it("a draft waiting while the public site is not up never says the live site has not changed", () => {
+    const html = render(
+      { kind: "needs_confirmation", factsVersion: VERSION, rows, draft: true },
+      { liveSiteUp: false },
+      { state: "active", tier: "foundation", activeSessionId: "cs_test_1", live: false },
+    );
+    expect(html).toContain(FACTS_DRAFT_HEADING);
+    expect(html).not.toContain(esc(FACTS_DRAFT_INTRO));
+    expect(html).not.toContain("Your live site has not changed");
+    expect(html).toContain(FACTS_DRAFT_CONFIRM_BUTTON);
+  });
+
   it("ADR-0041: confirmed but not yet live offers the publish again; the result lines render", () => {
     const paid = { state: "active" as const, tier: "foundation" as const, activeSessionId: "cs_test_1", live: false };
     const waiting = render({ kind: "confirmed", factsVersion: VERSION, confirmedAt: "2026-10-29T12:00:00.000Z", rows, draft: true }, { query: { facts: "publish_waiting" } }, paid);

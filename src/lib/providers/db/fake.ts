@@ -1278,6 +1278,18 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const row: ServedSiteRow = { ...siteRow(served), pages: pagesOf(served.id), planJson: clone(served.planJson) };
         return row;
       },
+      stampBuiltFacts: async (slug, input) => {
+        const tenant = tenants.get(slug);
+        if (!tenant) throw new DbError("not_found", "sites.stampBuiltFacts", {}, "No tenant for that slug.");
+        const site = sites.get(input.siteId);
+        if (!site || site.tenantId !== tenant.id || site.status !== "ready") return false;
+        const plan = site.planJson;
+        if (!plan || typeof plan !== "object" || Array.isArray(plan)) return false;
+        const fields = plan as Record<string, unknown>;
+        if (fields["factsSha256"] !== input.factsSha256 || fields["builtFacts"] !== undefined) return false;
+        site.planJson = { ...clone(fields), builtFacts: clone(input.builtFacts) };
+        return true;
+      },
       promote: async (slug, input) => promoteSite(slug, input.replaces, input.output),
       recordPromoteFailure: async (slug, failure) => recordPromoteFailure(slug, failure),
       recordRegenerateDiscard: async (slug, discard) => recordRegenerateDiscard(slug, discard),

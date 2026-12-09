@@ -95,6 +95,11 @@ export interface AccountViewProps {
    * the plan buttons render only once the current facts are confirmed.
    */
   readonly factsGate?: FactsGate;
+  /**
+   * The public site is up and serving its published version. The draft
+   * step's "Your live site has not changed" shows only then. Omitted reads true.
+   */
+  readonly liveSiteUp?: boolean;
   readonly confirmFactsAction?: FormAction;
   readonly reportFactsAction?: FormAction;
   /**
@@ -179,6 +184,7 @@ export function AccountView({
   updateCardAction,
   signOutAction,
   factsGate,
+  liveSiteUp,
   confirmFactsAction,
   reportFactsAction,
   ownerAddress,
@@ -307,6 +313,7 @@ export function AccountView({
           notice={query.facts}
           timeZone={timeZone}
           address={address}
+          liveSiteUp={liveSiteUp !== false}
         />
       ) : null}
 

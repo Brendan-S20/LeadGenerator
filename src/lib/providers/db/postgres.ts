@@ -466,6 +466,7 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
 });
 
 const IdRow = z.object({ id: z.string() });
+const PlanOnly = z.object({ plan_json: z.unknown() });
 
 // ---- request retention (issue #39, 0034)
 
@@ -1023,6 +1024,33 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
     return { ...toSite(raw, slug), pages: storedPages(raw.site_pages), planJson: raw.plan_json ?? null };
   }
 
+  async function stampBuiltFacts(op: string, slug: string, input: { siteId: string; factsSha256: string; builtFacts: unknown }): Promise<boolean> {
+    const tenantId = await tenantIdFor(op, slug);
+    const current = await one(
+      op,
+      PlanOnly,
+      client.from("sites").select("plan_json").eq("id", input.siteId).eq("tenant_id", tenantId).eq("status", "ready").maybeSingle(),
+    );
+    const plan = current?.plan_json;
+    if (!plan || typeof plan !== "object" || Array.isArray(plan)) return false;
+    const fields = plan as Record<string, unknown>;
+    if (fields["factsSha256"] !== input.factsSha256 || fields["builtFacts"] !== undefined) return false;
+    const updated = await rows(
+      op,
+      IdRow,
+      client
+        .from("sites")
+        .update({ plan_json: { ...fields, builtFacts: input.builtFacts } })
+        .eq("id", input.siteId)
+        .eq("tenant_id", tenantId)
+        .eq("status", "ready")
+        .eq("plan_json->>factsSha256", input.factsSha256)
+        .is("plan_json->builtFacts", null)
+        .select("id"),
+    );
+    return updated.length > 0;
+  }
+
   /**
    * After a promote whose answer never arrived (a timeout, a dropped socket,
    * a 5xx), the swap may have committed. It did when `replaces` is now
@@ -1541,6 +1569,7 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
         }),
 
       getServed: (slug) => run("sites.getServed", () => servedRow("sites.getServed", slug)),
+      stampBuiltFacts: (slug, input) => run("sites.stampBuiltFacts", () => stampBuiltFacts("sites.stampBuiltFacts", slug, input)),
 
       promote: (slug, input) => run("sites.promote", () => promote(slug, input.replaces, input.output)),
 

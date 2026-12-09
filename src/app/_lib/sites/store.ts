@@ -7,7 +7,7 @@ import type { RegenerateDiscard, RegenerateDiscardReason } from "@/lib/providers
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import * as files from "./files";
-import type { StoredSiteInputs } from "./inputs";
+import { factsDigest, type StoredSiteInputs } from "./inputs";
 import * as postgres from "./postgres";
 import { pinnedRecord, refuseWriteWhilePinned } from "./served-facts";
 
@@ -237,8 +237,31 @@ export async function saveProspect(record: ProspectRecord, roots: StoreRoots = d
   // SG1: a made-up sample never enters the tenant store (docs/03 INV-10, sprint kk).
   refuseSampleTenant(record.slug, "tenant_store", record.facts);
   refuseWriteWhilePinned(record.slug);
+  await keepServedVersionUp(record, roots);
   if (BACKEND === "files") files.saveProspect(record, roots);
   else await postgres.saveProspect(storeDb(), record);
+}
+
+/**
+ * Issue #520 follow-up: a version stored before #520 carries no `builtFacts`,
+ * so the first fact change saved over it took the live site down (404) until
+ * the owner confirmed a new draft. Before such a change is written, while the
+ * stored facts are still the ones the served version was built from (its
+ * `factsSha256`), those facts are recorded on the served version as its
+ * `builtFacts`. The public host then keeps serving it, unchanged, until the
+ * owner confirms. A failure here fails the save: nothing is written, and the
+ * live site stays as it was.
+ */
+async function keepServedVersionUp(record: ProspectRecord, roots: StoreRoots): Promise<void> {
+  const served = await readServedSite(record.slug, roots);
+  const inputs = served?.inputs;
+  if (!served || !inputs || inputs.builtFacts) return;
+  if (factsDigest(record.facts) === inputs.factsSha256) return;
+  const stored = BACKEND === "files" ? files.loadProspect(record.slug, roots) : await postgres.loadProspect(storeDb(), record.slug);
+  if (!stored || factsDigest(stored.facts) !== inputs.factsSha256) return;
+  const args = { ref: served.ref, factsSha256: inputs.factsSha256, builtFacts: stored.facts };
+  if (BACKEND === "files") files.stampBuiltFacts(record.slug, args, roots);
+  else await postgres.stampBuiltFacts(storeDb(), record.slug, args);
 }
 
 /**

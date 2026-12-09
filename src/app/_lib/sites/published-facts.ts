@@ -16,6 +16,22 @@ export async function servedVersionFacts(slug: string): Promise<BusinessFacts | 
 }
 
 /**
+ * Whether the public host serves the tenant's served version right now, as far
+ * as its facts go: it carries `builtFacts` (#520), or the record's facts are
+ * still the ones it was built from. False when a fact change was saved over a
+ * version stored before #520 without its `builtFacts`: the host answers 404
+ * until the owner confirms the new draft, and /account must not say the site
+ * is public or unchanged then.
+ */
+export async function publicSiteServes(slug: string): Promise<boolean> {
+  const inputs = (await readServedSite(slug))?.inputs;
+  if (!inputs) return false;
+  if (inputs.builtFacts && factsDigest(inputs.builtFacts) === inputs.factsSha256) return true;
+  const record = await loadProspect(slug);
+  return record !== null && factsDigest(record.facts) === inputs.factsSha256;
+}
+
+/**
  * The business name and phone a visitor is shown, for pages outside the
  * published site's own route (the quote form's notice and result pages, and
  * the consent version they record): the served version's, never facts the

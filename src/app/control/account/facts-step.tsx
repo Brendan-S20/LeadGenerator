@@ -89,6 +89,12 @@ export interface FactsStepProps {
   readonly timeZone?: string;
   /** Issue #227: the owner address step, when the page read one. */
   readonly address?: OwnerAddressStepProps;
+  /**
+   * The public site is up on its published version. False (a fact change
+   * saved over a version the host cannot pin, or no live site): the draft
+   * intro, which says the live site has not changed, is not shown.
+   */
+  readonly liveSiteUp?: boolean;
 }
 
 /** Whether the address step draws anything for this view and notice. */
@@ -201,7 +207,7 @@ export function OwnerAddressStep({ view, action, notice }: OwnerAddressStepProps
   );
 }
 
-export function FactsStep({ gate, confirmAction, reportAction, notice, now, timeZone, address }: FactsStepProps) {
+export function FactsStep({ gate, confirmAction, reportAction, notice, now, timeZone, address, liveSiteUp = true }: FactsStepProps) {
   if (!gate && !ownerAddressShows(address)) return null;
   const draft = gate !== null && (gate.kind === "needs_confirmation" || gate.kind === "confirmed") && gate.draft === true;
   return (
@@ -248,7 +254,7 @@ export function FactsStep({ gate, confirmAction, reportAction, notice, now, time
       ) : null}
       {gate?.kind === "needs_confirmation" ? (
         <>
-          <p className="np-body facts-intro">{draft ? FACTS_DRAFT_INTRO : FACTS_STEP_INTRO}</p>
+          {draft && !liveSiteUp ? null : <p className="np-body facts-intro">{draft ? FACTS_DRAFT_INTRO : FACTS_STEP_INTRO}</p>}
           <dl className="facts-list">
             {gate.rows.map((row) => (
               <div className="facts-row" key={row.key}>

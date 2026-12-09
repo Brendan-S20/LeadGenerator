@@ -9,7 +9,8 @@ import { ownerSiteStatusOf, siteStandingOf, type OwnerSiteStatus, type PagesAppr
  * review step already reads, and the pages approval from the review view the
  * page already built, said in owner words (`ownerSiteStatusOf`). A failed
  * publish read falls back to the review view alone, which never calls a site
- * live that is not.
+ * live that is not. `servesNow` false (the page's `publicSiteServes` read)
+ * says offline in place of live.
  */
 export function pagesApprovalOf(view: OwnerPublishView): PagesApproval | null {
   if (view.kind !== "review") return null;
@@ -21,6 +22,7 @@ export async function ownerSiteOf(
   subscription: Pick<SubscriptionRecord, "state" | "live">,
   view: OwnerPublishView,
   store: PublishStore = publishStore(),
+  servesNow = true,
 ): Promise<OwnerSiteStatus> {
   let standing: SiteStanding;
   try {
@@ -36,5 +38,7 @@ export async function ownerSiteOf(
   } catch {
     standing = { visibility: view.kind === "live" ? "customer_live" : "private_draft", cause: null, publishedAt: null };
   }
+  // A live record whose served version the host cannot serve (`publicSiteServes`) is not live to a visitor.
+  if (standing.visibility === "customer_live" && !servesNow) standing = { ...standing, visibility: "offline", cause: "not served: facts changed" };
   return ownerSiteStatusOf(standing, pagesApprovalOf(view), subscription.state, subscription.live);
 }
