@@ -146,6 +146,8 @@ describe("#520 run 3, failure 2: no years or licence the record does not hold", 
     ["a second FAQ section whose only entry is flagged", { kind: "faq", heading: "Insurance", items: [{ title: "Are you insured?", text: "Yes. We are fully insured." }] }],
     ["a section headed by the question", { kind: "about", heading: "Are you insured?", body: "Yes. We are fully insured." }],
     ["a service item titled with the question", { kind: "services", heading: "H", items: [{ title: "Are you insured?", text: "Yes. We are fully insured." }] }],
+    ["a services section headed by the question (Sentry FAIL on ac08eb0)", { kind: "services", heading: "Are you insured?", items: [{ title: "Coverage", text: "Yes. We are fully insured." }] }],
+    ["a claim under a question heading", { kind: "about", heading: "Are you insured?", claims: [{ text: "Yes. We are fully insured.", sourceField: "description" }] }],
     ["a body that asks the question itself", { kind: "about", heading: "H", body: "Are you insured? Yes. We are fully insured." }],
   ])("keeps the answer whole for the gate: %s", (_label, section) => {
     const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [section] });

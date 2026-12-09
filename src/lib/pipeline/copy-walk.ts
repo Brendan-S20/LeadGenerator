@@ -80,14 +80,17 @@ export function fixSectionCopy(
   const changes: CopyChange[] = [];
   let s: Section = section;
 
+  const headedByQuestion = options.answers === "whole" && s.heading.trim().endsWith("?");
   // A claim or a trust signal is one statement: it comes off whole when nothing true is left of it.
   const claims = s.claims.flatMap((c) => {
-    const r = options.answers === "whole" && sentencesOf(c.text).some((x) => x.trim().endsWith("?")) ? c.text : fixProse(c.text, fix, changes);
+    const whole = headedByQuestion || (options.answers === "whole" && sentencesOf(c.text).some((x) => x.trim().endsWith("?")));
+    const r = fixProse(c.text, fix, whole ? [] : changes);
     if (r === null) {
       changes.push({ from: c.text, to: null });
       return [];
     }
-    return [r === c.text ? c : { ...c, text: r }];
+    // Under a question, a claim comes off whole or stays whole for the gate; it is never cut down.
+    return [r === c.text || whole ? c : { ...c, text: r }];
   });
   const signals = s.signals.filter((g) => {
     const joined = `${g.value} ${g.label}`;
@@ -103,7 +106,6 @@ export function fixSectionCopy(
   // stays, and is otherwise kept for the gate. A section headed by a question
   // keeps its body for the gate too.
   const asked = (i: (typeof s.items)[number]) => s.kind === "faq" || i.title.trim().endsWith("?");
-  const headedByQuestion = options.answers === "whole" && s.heading.trim().endsWith("?");
   if (options.answers === "whole") {
     const touched = (i: (typeof s.items)[number]) => !!i.text && fixProse(i.text, fix, []) !== i.text;
     const kept = s.items.filter((i) => !(asked(i) && touched(i)));
@@ -113,7 +115,7 @@ export function fixSectionCopy(
     }
     // Any other item keeps its title (a real service name): only its description changes, and goes when nothing true is left of it.
     const next = items.map((i) => {
-      if (!i.text || asked(i)) return i;
+      if (!i.text || asked(i) || headedByQuestion) return i;
       const r = fixProse(i.text, fix, changes);
       if (r === i.text) return i;
       if (r !== null) return { ...i, text: r };
