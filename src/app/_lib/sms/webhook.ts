@@ -13,6 +13,7 @@ import {
 } from "@/lib/providers/telephony";
 import type { SmsMessageRow } from "@/lib/providers/db/sms";
 import { alertOnInboundText } from "@/app/_lib/growth-sms/alerts";
+import { applyOwnerKeyword } from "@/app/_lib/growth-sms/owner";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
 import { numberServesAccount } from "@/app/_lib/call-tracking/number-owner";
@@ -37,6 +38,13 @@ import { checkUsage } from "./usage";
  * alert is considered (`alertOnInboundText`, once per message SID). It is
  * skipped unless `ownerAlerts` is given and GROWTH_SMS_ALERTS_LIVE is on,
  * and it cannot change the answer.
+ *
+ * And the owner's half of #68: STOP, START or HELP texted to CustomerReady's
+ * own alert number (a number in the main account that is no tracking number)
+ * from an owner's registered mobile goes to `applyOwnerKeyword`
+ * (`ownerKeywordAnswer`). This route opens for it while either
+ * SMS_TEXT_BACK_LIVE or GROWTH_SMS_ALERTS_LIVE is on, so an owner's STOP is
+ * read whenever alerts can send.
  *
  * Every delivery is checked first, as #11's are: the flag (404, nothing
  * read), then the signature over the exact public URL with the token of the
@@ -71,7 +79,9 @@ async function verified(
   req: Req,
   deps: SmsWebhookDeps,
 ): Promise<{ ok: true; field: (n: string) => string | null } | { ok: false; answer: SmsWebhookAnswer }> {
-  if (!deps.live) return { ok: false, answer: plain(404, "Not found") };
+  // The sms route also carries owners' STOP while owner alerts are on; the keypress route is texting's alone.
+  const open = deps.live || (event === "sms" && deps.ownerAlerts?.live === true);
+  if (!open) return { ok: false, answer: plain(404, "Not found") };
   if (!deps.origin) return { ok: false, answer: plain(403, "Forbidden") };
   const field = (name: string): string | null => req.params.find(([k]) => k === name)?.[1] ?? null;
   const token = await resolveWebhookAuthToken(field("AccountSid"), deps.env, deps.subaccountToken);
@@ -111,11 +121,38 @@ async function openConversation(slug: string, row: SmsMessageRow, deps: SmsWebho
   );
 }
 
+/**
+ * Issue #68: a keyword an owner texted to CustomerReady's own alert number.
+ * Only for a delivery signed by the main account (never a client
+ * subaccount) to a number that is no tracking number at all, from a mobile
+ * registered for owner alerts. STOP turns alerts off for every business on
+ * that mobile whatever the flags say; START needs GROWTH_SMS_ALERTS_LIVE;
+ * HELP changes nothing. The reply is sent only once the CustomerReady
+ * campaign is approved (`campaignApproved`); before that the change is
+ * recorded and nothing is answered, as for a customer. Null when the
+ * delivery is not an owner keyword, so the caller answers as before.
+ */
+async function ownerKeywordAnswer(to: string | null, from: string | null, accountSid: string | null, body: string, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer | null> {
+  const owners = deps.ownerAlerts;
+  const keyword = keywordOf(body);
+  if (!owners || keyword === null || !isE164(to) || !isE164(from)) return null;
+  if (!accountSid || accountSid !== deps.env.TWILIO_ACCOUNT_SID) return null;
+  if ((await deps.calls.numberByE164(to)) !== null) return null;
+  const applied = await applyOwnerKeyword(from, keyword, owners);
+  if (!applied) return null;
+  const approved = await owners.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false);
+  return xml(approved ? messageTwiml(applied.reply) : emptyTwiml());
+}
+
 export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
   const v = await verified("sms", req, deps);
   if (!v.ok) return v.answer;
   const { field } = v;
   try {
+    const owner = await ownerKeywordAnswer(field("To"), field("From"), field("AccountSid"), (field("Body") ?? "").slice(0, 1600), deps);
+    if (owner) return owner;
+    // Customers' texts to tracking numbers are texting's (#12), and only while SMS_TEXT_BACK_LIVE is on.
+    if (!deps.live) return xml(emptyTwiml());
     const number = await numberFor(field("To"), field("AccountSid"), deps);
     const from = field("From");
     if (!number || !isE164(from)) return xml(emptyTwiml());
