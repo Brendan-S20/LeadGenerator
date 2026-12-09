@@ -351,6 +351,16 @@ export interface SitePromoteTable {
    */
   recordPromoteFailure(slug: string, failure: GenerationFailure): Promise<void>;
   /**
+   * Issue #520 follow-up: records on the served (`ready`) row `siteId` the
+   * facts it was built from, as `plan_json.builtFacts`, and touches nothing
+   * else. Only while that row is still ready, still carries `factsSha256` and
+   * has no `builtFacts` yet: true when written, false otherwise (the row moved
+   * on, or already carries them). A version stored before #520 gets this just
+   * before the owner's first fact change, so that change neither takes the
+   * site down nor goes public before the owner confirms it.
+   */
+  stampBuiltFacts(slug: string, input: { readonly siteId: string; readonly factsSha256: string; readonly builtFacts: Jsonb }): Promise<boolean>;
+  /**
    * A regenerate candidate that was built and then not swapped in (ADR-0023
    * decision 4), recorded without touching what is served. The same marked
    * row mechanism as `recordPromoteFailure`, with the second mark: status

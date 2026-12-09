@@ -199,6 +199,17 @@ export function readServedSite(slug: string, roots: StoreRoots): ServedSite | nu
   return { ref, pages: site.pages, generation: site.generation, inputs };
 }
 
+/** `stampBuiltFacts` for the files backend: `inputs.json` only, so the served ref (pages and generation) is unchanged. */
+export function stampBuiltFacts(slug: string, args: { ref: string; factsSha256: string; builtFacts: BusinessFacts }, roots: StoreRoots): boolean {
+  const dir = siteDir(slug, roots);
+  const inputsFile = join(dir, "inputs.json");
+  if (fileRef(dir) !== args.ref || !existsSync(inputsFile)) return false;
+  const inputs = JSON.parse(readFileSync(inputsFile, "utf8")) as Record<string, unknown>;
+  if (inputs["factsSha256"] !== args.factsSha256 || inputs["builtFacts"] !== undefined) return false;
+  writeAtomically(inputsFile, JSON.stringify({ ...inputs, builtFacts: args.builtFacts }));
+  return true;
+}
+
 function writeAtomically(file: string, body: string): void {
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, body, "utf8");

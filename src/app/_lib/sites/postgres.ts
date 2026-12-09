@@ -339,6 +339,11 @@ export async function readServedSite(db: Db, slug: string): Promise<ServedSite |
   return { ref: row.id, pages: pagesOf(slug, row), generation: generationOf(row), inputs: inputsFromRow(row) };
 }
 
+/** Records `builtFacts` on the served row `ref` (see `SitePromoteTable.stampBuiltFacts`). */
+export async function stampBuiltFacts(db: Db, slug: string, args: { ref: string; factsSha256: string; builtFacts: BusinessFacts }): Promise<boolean> {
+  return sitePromoteTableOf(db).stampBuiltFacts(slug, { siteId: args.ref, factsSha256: args.factsSha256, builtFacts: args.builtFacts });
+}
+
 export async function promoteServedSite(db: Db, slug: string, args: PromoteInput): Promise<PromoteResult> {
   const result = await sitePromoteTableOf(db).promote(slug, { replaces: args.replaces, output: outputOf(args.site) });
   return result.outcome === "promoted" ? { outcome: "promoted", ref: result.site.id, createdAt: result.site.createdAt } : { outcome: "stale" };

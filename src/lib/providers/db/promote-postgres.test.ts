@@ -349,3 +349,44 @@ describe("sites.recordRegenerateDiscard (ADR-0023 decision 4)", () => {
     expect(requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 });
+
+describe("sites.stampBuiltFacts (issue #520 follow-up)", () => {
+  const SHA = "a".repeat(64);
+  const facts = { displayName: "Alpha Roofing" };
+  const route = (plan: unknown, patched: unknown[] = [{ id: OLD_ID }]) => (req: Req) => {
+    if (req.path === "tenants") return json({ id: TENANT_ID });
+    if (req.path === "sites" && req.method === "GET") return json(plan === null ? null : { plan_json: plan });
+    if (req.path === "sites" && req.method === "PATCH") return json(patched);
+    return json({ message: "unexpected" }, 500);
+  };
+
+  it("reads the ready row by id and tenant, then patches only plan_json, guarded on ready, the digest and no builtFacts yet", async () => {
+    const { db, requests } = harness(route({ schema: 1, factsSha256: SHA }));
+    expect(await db.sites.stampBuiltFacts("alpha", { siteId: OLD_ID, factsSha256: SHA, builtFacts: facts })).toBe(true);
+    const read = requests.find((r) => r.path === "sites" && r.method === "GET")!;
+    expect(read.params.get("id")).toBe(`eq.${OLD_ID}`);
+    expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(read.params.get("status")).toBe("eq.ready");
+    const patch = requests.filter((r) => r.method === "PATCH");
+    expect(patch).toHaveLength(1);
+    expect(patch[0]!.body).toEqual({ plan_json: { schema: 1, factsSha256: SHA, builtFacts: facts } });
+    expect(patch[0]!.params.get("id")).toBe(`eq.${OLD_ID}`);
+    expect(patch[0]!.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(patch[0]!.params.get("status")).toBe("eq.ready");
+    expect(patch[0]!.params.get("plan_json->>factsSha256")).toBe(`eq.${SHA}`);
+    expect(patch[0]!.params.get("plan_json->builtFacts")).toBe("is.null");
+  });
+
+  it("writes nothing when the row moved on, carries another digest, or already has builtFacts", async () => {
+    for (const plan of [null, { factsSha256: "b".repeat(64) }, { factsSha256: SHA, builtFacts: facts }]) {
+      const { db, requests } = harness(route(plan));
+      expect(await db.sites.stampBuiltFacts("alpha", { siteId: OLD_ID, factsSha256: SHA, builtFacts: facts })).toBe(false);
+      expect(requests.filter((r) => r.method === "PATCH")).toHaveLength(0);
+    }
+  });
+
+  it("is false when the guarded patch matched no row (a promote landed in between)", async () => {
+    const { db } = harness(route({ factsSha256: SHA }, []));
+    expect(await db.sites.stampBuiltFacts("alpha", { siteId: OLD_ID, factsSha256: SHA, builtFacts: facts })).toBe(false);
+  });
+});
