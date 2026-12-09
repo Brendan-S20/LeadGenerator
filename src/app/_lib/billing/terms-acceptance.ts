@@ -22,7 +22,7 @@ import { defaultStoreRoot, type StoreRoot } from "./store";
  * moves that date, and `terms-acceptance.test.ts` fails until this moves with
  * it, so a stored version always names wording a buyer could have read.
  */
-export const TERMS_VERSION = "2026-11-18";
+export const TERMS_VERSION = "2026-12-09";
 
 const BACKEND = selectDataBackend();
 
