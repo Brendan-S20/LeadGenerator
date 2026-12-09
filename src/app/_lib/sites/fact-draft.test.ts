@@ -187,6 +187,7 @@ describe("a paid fact edit: draft, confirm against the draft, promote", () => {
     // /account checks the draft's facts, not the live site's.
     const gate = await loadFactsGate(slug, gateDeps());
     expect(gate).toMatchObject({ kind: "needs_confirmation", factsVersion: newVersion, draft: true });
+    expect(gate).not.toHaveProperty("factsUnchanged");
     expect(draftPending(gate)).toBe(true);
 
     // KK6-F5 still blocks the promote without the owner's confirmation.
@@ -277,7 +278,7 @@ describe("issue #520: unconfirmed facts the live site was built from, unchanged"
     expect(draftIsCurrent(draft, live, version)).toBe(true);
 
     const gate = await loadFactsGate(slug, gateDeps());
-    expect(gate).toMatchObject({ kind: "needs_confirmation", factsVersion: version, draft: true });
+    expect(gate).toMatchObject({ kind: "needs_confirmation", factsVersion: version, draft: true, factsUnchanged: true });
     expect(draftPending(gate)).toBe(true);
 
     expect(await confirmFacts(slug, { factsVersion: version, attested: true, accountId: ACCOUNT }, gateDeps())).toEqual({

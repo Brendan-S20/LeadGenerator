@@ -20,6 +20,8 @@ import {
   FACTS_DRAFT_CONFIRM_BUTTON,
   FACTS_DRAFT_HEADING,
   FACTS_DRAFT_INTRO,
+  FACTS_REBUILD_DRAFT_HEADING,
+  FACTS_REBUILD_DRAFT_INTRO,
   FACTS_DRAFT_PUBLISH_BUTTON,
   FACTS_DRAFT_PUBLISHED_LINE,
   FACTS_DRAFT_WAITING_LINE,
@@ -155,6 +157,21 @@ describe("the account page with the step on", () => {
     expect(html).not.toContain(FACTS_STEP_HEADING);
     // The plan ladder is a claimed or canceled owner's; a paying owner sees none here.
     expect(tierButtons(html)).toBe(0);
+  });
+
+  it("changed facts keep the 'updated' heading and intro; an unchanged rebuild draft gets the neutral ones", () => {
+    const paid = { state: "active", tier: "foundation", activeSessionId: "cs_test_1", live: false } as const;
+    const changed = render({ kind: "needs_confirmation", factsVersion: VERSION, rows, draft: true }, {}, paid);
+    expect(changed).toContain(FACTS_DRAFT_HEADING);
+    expect(changed).toContain(esc(FACTS_DRAFT_INTRO));
+    expect(changed).not.toContain(esc(FACTS_REBUILD_DRAFT_INTRO));
+    const same = render({ kind: "needs_confirmation", factsVersion: VERSION, rows, draft: true, factsUnchanged: true }, {}, paid);
+    expect(same).toContain(FACTS_REBUILD_DRAFT_HEADING);
+    expect(same).toContain(esc(FACTS_REBUILD_DRAFT_INTRO));
+    expect(same).not.toContain(FACTS_DRAFT_HEADING);
+    expect(same).not.toContain("We updated your business facts");
+    expect(same).toContain(FACTS_DRAFT_CONFIRM_BUTTON);
+    expect(same).toContain(esc(FACTS_ATTEST_LABEL));
   });
 
   it("a draft waiting while the public site is not up never says the live site has not changed", () => {

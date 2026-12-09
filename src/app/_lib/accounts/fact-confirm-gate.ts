@@ -29,7 +29,8 @@ export type FactsGate =
   | { readonly kind: "off" }
   | { readonly kind: "unavailable"; readonly reason: FactsUnavailableReason }
   | { readonly kind: "held"; readonly factsVersion: string; readonly reportedAt: string }
-  | { readonly kind: "needs_confirmation"; readonly factsVersion: string; readonly rows: readonly FactRow[]; readonly draft?: true }
+  /** `factsUnchanged`: a draft whose facts are the very facts the live site states (issue #520 rebuild), not an edit. */
+  | { readonly kind: "needs_confirmation"; readonly factsVersion: string; readonly rows: readonly FactRow[]; readonly draft?: true; readonly factsUnchanged?: true }
   | {
       readonly kind: "confirmed";
       readonly factsVersion: string;
@@ -41,6 +42,8 @@ export type FactsGate =
        * confirmed build until a confirmation promotes the draft.
        */
       readonly draft?: true;
+      /** Issue #520 rebuild draft: the facts are the ones the live site already states. Set only with `draft`. */
+      readonly factsUnchanged?: true;
     };
 
 /** ADR-0041: true when the step is checking the facts of an unpublished draft, not of the live site. */

@@ -171,6 +171,7 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
     if (!served) return unavailable("no_site");
     if (!served.inputs) return unavailable("site_without_inputs");
     let draft = false;
+    let factsUnchanged = false;
     if (served.inputs.factsSha256 !== factsVersion) {
       // ADR-0041: the facts of a current unpublished draft, or nothing.
       if (!(deps.draftsEnabled ?? FACT_EDIT_DRAFTS_ENABLED)) return unavailable("site_out_of_date");
@@ -186,12 +187,13 @@ async function resolve(slug: string, deps: FactsGateDeps): Promise<{ gate: Facts
       // failed draft read leaves the step as it was without one.
       const candidate = await (deps.readFactDraft ?? ((s: string) => readFactDraftFromStore(s)))(slug).catch(() => null);
       draft = draftIsCurrent(candidate, served.ref ? { ref: served.ref } : null, factsVersion);
+      factsUnchanged = draft;
     }
 
     const rows = factRows(facts);
     const confirmation = currentConfirmation(await store.attestations.listBySlug(slug), facts, factsVersion, deps.confirmableKeys);
     const resolved = { facts, factsVersion, store };
-    const marker = draft ? ({ draft: true } as const) : {};
+    const marker = draft ? (factsUnchanged ? ({ draft: true, factsUnchanged: true } as const) : ({ draft: true } as const)) : {};
     if (confirmation) {
       return { gate: { kind: "confirmed", factsVersion, confirmedAt: confirmation.confirmedAt, rows, ...marker }, resolved };
     }
