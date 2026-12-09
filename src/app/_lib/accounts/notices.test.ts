@@ -24,6 +24,7 @@ import {
   NoticeCompositionError,
   PINNED_NOTICES,
   RECEIPT_NOTICE,
+  RECEIPT_NOTICE_V1,
   SUBSCRIPTION_CANCELED_NOTICE,
   type PinnedNotice,
 } from "./notices";
@@ -71,7 +72,8 @@ describe("the customer notices are the approved blocks, byte for byte", () => {
   it("the pins are the ruling's, typed here too so a doc edit alone cannot move them", () => {
     expect(MAGIC_LINK_NOTICE.sha256).toBe("800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd");
     expect(MAGIC_LINK_NOTICE_V2.sha256).toBe("6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44");
-    expect(RECEIPT_NOTICE.sha256).toBe("ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d");
+    expect(RECEIPT_NOTICE_V1.sha256).toBe("ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d");
+    expect(RECEIPT_NOTICE.sha256).toBe("73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750");
     expect(SUBSCRIPTION_CANCELED_NOTICE.sha256).toBe("9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862");
   });
 
@@ -87,7 +89,7 @@ describe("the customer notices are the approved blocks, byte for byte", () => {
 
   it("the receipt's domain_line.none is the shared conditional domain sentence the checkout and offer surfaces read", () => {
     expect(new Map(RECEIPT_NOTICE.entries).get("domain_line.none")).toBe(DOMAIN_IF_WE_REGISTER);
-    expect(DOMAIN_IF_WE_REGISTER).toBe("If we register a domain for you, it goes in your name, not ours.");
+    expect(DOMAIN_IF_WE_REGISTER).toBe("We do not offer domain registration yet.");
   });
 });
 
@@ -147,7 +149,7 @@ describe("composeReceiptEmail", () => {
       DISCLOSURE_GBP,
       "Cancel any time from your account page. No fee, no notice period.",
       "http://localhost:3000/account",
-      "If we register a domain for you, it goes in your name, not ours.",
+      "We do not offer domain registration yet.",
       "Your site:",
       SITE,
       "CustomerReady, a product of The North.",

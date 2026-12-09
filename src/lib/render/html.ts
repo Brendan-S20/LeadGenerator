@@ -273,7 +273,7 @@ export const OFFER_EXPORT_SITE: string = PURCHASE_INCLUDES_DOMAIN_FLOW ? EXPORT_
  * and the preview owner block (INV-28 ruling 2026-09-27, sprint gg, items 1,
  * 5 and 8). Coupled the INV-26 way to ADR-0013 decisions 1, 2 and 5.
  */
-export const DOMAIN_IF_WE_REGISTER = "If we register a domain for you, it goes in your name, not ours.";
+export const DOMAIN_IF_WE_REGISTER = "We do not offer domain registration yet.";
 
 const DAY_LABEL: Record<string, string> = {
   mon: "Monday",

@@ -84,11 +84,47 @@ export const MAGIC_LINK_NOTICE_V2: PinnedNotice = {
 /** The `magic_link` version the sign-in email composes from. */
 export const MAGIC_LINK_NOTICE_WIRED: PinnedNotice = MAGIC_LINK_NOTICE_V2;
 
-/** Item 5: approved with changes. */
-export const RECEIPT_NOTICE: PinnedNotice = {
+/**
+ * Item 5: approved with changes. Version 1 stays here as the record of what it
+ * approved; nothing composes from it now. The receipt email sends version 2.
+ */
+export const RECEIPT_NOTICE_V1: PinnedNotice = {
   template: "receipt",
   version: 1,
   sha256: "ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d",
+  entries: [
+    ["subject", "Your CustomerReady receipt"],
+    ["body.1", "Hi,"],
+    ["body.2", "Thanks. Here's your receipt."],
+    ["body.3", "{disclosure_fee}"],
+    ["body.4", "{paid_line}"],
+    ["body.5", "{next_charge_line}"],
+    ["body.6", "{disclosure_gbp}"],
+    ["body.7", "Cancel any time from your account page. No fee, no notice period."],
+    ["body.8", "{account_url}"],
+    ["body.9", "{domain_line}"],
+    ["body.10", "Your site:"],
+    ["body.11", "{site_url}"],
+    ["body.12", "CustomerReady, a product of The North."],
+    ["paid_line.live", "Paid {amount_paid} on {paid_on}."],
+    ["paid_line.test", "Billed {paid_on} in test mode. No real card was charged."],
+    ["next_charge_line.scheduled", "Next charge: {next_charge_on}."],
+    ["domain_line.registered", "The domain is in your name. It stays that way whether you stay or not."],
+    ["domain_line.brought", "The domain you brought stays where it is. We never hold it."],
+    ["domain_line.none", "If we register a domain for you, it goes in your name, not ours."],
+  ],
+  optional: ["next_charge_line"],
+};
+
+/**
+ * `receipt` version 2 (amendment 2026-12-09, approved by Brendan): version 1
+ * with `domain_line.none` changed to "We do not offer domain registration
+ * yet.", and nothing else. This is the version the receipt email composes.
+ */
+export const RECEIPT_NOTICE: PinnedNotice = {
+  template: "receipt",
+  version: 2,
+  sha256: "73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750",
   entries: [
     ["subject", "Your CustomerReady receipt"],
     ["body.1", "Hi,"],
@@ -143,7 +179,7 @@ export const SUBSCRIPTION_CANCELED_NOTICE: PinnedNotice = {
   optional: ["export_profile", "test_line"],
 };
 
-export const PINNED_NOTICES: readonly PinnedNotice[] = [MAGIC_LINK_NOTICE, MAGIC_LINK_NOTICE_V2, RECEIPT_NOTICE, SUBSCRIPTION_CANCELED_NOTICE];
+export const PINNED_NOTICES: readonly PinnedNotice[] = [MAGIC_LINK_NOTICE, MAGIC_LINK_NOTICE_V2, RECEIPT_NOTICE_V1, RECEIPT_NOTICE, SUBSCRIPTION_CANCELED_NOTICE];
 
 /** The block as docs/03 prints it: `key = value` lines joined by one newline. */
 export function noticeBlockText(notice: PinnedNotice): string {
