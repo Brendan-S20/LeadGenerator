@@ -1,4 +1,5 @@
 import { townOfPath, townPagePath, townPhotoIdFor, townReviewFor } from "@/lib/seo/town-evidence";
+import { distinctPlaces } from "@/lib/geo/us-states";
 import type {
   Action,
   BusinessFacts,
@@ -3113,7 +3114,10 @@ export function pairPlaceFor(page: SitePage, packId: SitePlan["pack"], photos: R
 }
 
 export function renderSite(input: RenderInput): string {
-  const { facts, plan, pages, activePath, siteUrl, proof } = input;
+  const { plan, pages, activePath, siteUrl, proof } = input;
+  /* Issue #540: a town stored twice is drawn once, in the route, the footer
+     and the JSON-LD. The stored facts are not changed. */
+  const facts: BusinessFacts = { ...input.facts, serviceArea: distinctPlaces(input.facts.serviceArea) };
   const found = pages.find((p) => p.path === activePath) ?? pages[0];
   if (!found) throw new Error("No pages to render");
   /* Absent or 1 is the page exactly as stored. ADR-0026 migration. */
