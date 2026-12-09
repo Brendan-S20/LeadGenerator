@@ -141,6 +141,27 @@ describe("#520 run 3, failure 2: no years or licence the record does not hold", 
     expect(dropUnsupportedFacts([lone], noYear()).pages[0]!.sections[0]!.body).toBe("Since 28 years we have served St. Clair Shores.");
   });
 
+  // Sentry FAIL on f803e43, rows 1 and 2: no bare "Yes." under a question, in any form.
+  it.each([
+    ["a second FAQ section whose only entry is flagged", { kind: "faq", heading: "Insurance", items: [{ title: "Are you insured?", text: "Yes. We are fully insured." }] }],
+    ["a section headed by the question", { kind: "about", heading: "Are you insured?", body: "Yes. We are fully insured." }],
+    ["a service item titled with the question", { kind: "services", heading: "H", items: [{ title: "Are you insured?", text: "Yes. We are fully insured." }] }],
+    ["a body that asks the question itself", { kind: "about", heading: "H", body: "Are you insured? Yes. We are fully insured." }],
+  ])("keeps the answer whole for the gate: %s", (_label, section) => {
+    const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [section] });
+    const out = dropUnsupportedFacts([page], without("yearFounded", "insuranceLiability"));
+    expect(JSON.stringify(out.pages)).toContain("Yes. We are fully insured.");
+    expect(out.dropped).toEqual([]);
+  });
+
+  // Sentry FAIL on f803e43, row 3: the period cut works whatever starts the next sentence, as on main.
+  it.each(["$0 down on approved credit.", "- no money down.", "no money down."])("still cuts the period before %s", (next) => {
+    const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the period drop.", sections: [{ kind: "financing", heading: "H", body: `We offer 9.99% APR, up to 84 months. ${next}` }] });
+    const body = dropRepaymentPeriods([page], record()).pages[0]!.sections[0]!.body!;
+    expect(body).not.toContain("84 months");
+    expect(body).toContain(next);
+  });
+
   // Sentry FAIL on bebab3a: a service keeps its real title; only the unsupported description goes.
   it("keeps a service title when its description is only the unsupported sentence", () => {
     const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [{ kind: "services", heading: "H", items: [{ title: "Vinyl siding", text: "We have been in the trade for 28 years." }, { title: "Seamless gutters", text: "Cut on site. Licensed by the state for 28 years." }] }] });
