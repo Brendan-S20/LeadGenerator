@@ -143,7 +143,7 @@ describe("STOP, START and HELP from the owner's phone (routed by #12)", () => {
   });
 
   it("reads an opt-out exactly as a customer's text is read", () => {
-    for (const body of ["Stop?", "STOP,", '"stop"', "'Stop'", "...STOP", "stop!!", " Quit. ", "Revoke;", "OPTOUT:"]) {
+    for (const body of ["Stop?", "STOP,", '"stop"', "'Stop'", "...STOP", "\u201cStop\u201d", "\u2018stop\u2019", "Stop\u2026", "stop!!", " Quit. ", "Revoke;", "OPTOUT:"]) {
       expect(ownerKeyword(body)).toBe("stop");
       expect(ownerKeyword(body)).toBe(keywordOf(body));
     }

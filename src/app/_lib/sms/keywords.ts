@@ -14,11 +14,17 @@ const HELP = new Set(["HELP", "INFO"]);
 /** The keyword lists, as the campaign registration lists them (`campaign-paste.ts`). */
 export const KEYWORDS: Readonly<Record<Keyword, readonly string[]>> = { stop: [...STOP], start: [...START], help: [...HELP] };
 
+/**
+ * Spaces and punctuation at either end, any script's: phones turn "Stop" into
+ * “Stop” and "..." into "…", and those are still the keyword alone.
+ */
+const EDGE = /^[\s\p{P}]+|[\s\p{P}]+$/gu;
+
 export function keywordOf(body: string | null | undefined): Keyword | null {
   if (typeof body !== "string") return null;
   const word = body
     .trim()
-    .replace(/^[\s.!?,;:'"]+|[\s.!?,;:'"]+$/g, "")
+    .replace(EDGE, "")
     .toUpperCase();
   if (STOP.has(word)) return "stop";
   if (START.has(word)) return "start";
