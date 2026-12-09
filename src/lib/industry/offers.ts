@@ -2419,7 +2419,7 @@ function withoutRecordServiceNames(sentence: string, facts: FactsForOffers): str
 }
 
 /** The record's financing text states the full payment schedule (1026.24(d)(2)). */
-function scheduleOnRecord(facts: FactsForOffers): boolean {
+export function scheduleOnRecord(facts: FactsForOffers): boolean {
   return /\b\d+\s+(?:monthly\s+)?payments\s+of\s+\$\s?\d/i.test(facts.financing ?? "");
 }
 

@@ -142,7 +142,7 @@ export interface FinancingCarry {
 /** A clause that is nothing but a maximum repayment period ("up to 84 months"); "for 12 months" may bound a rate, so it is never dropped. */
 const PERIOD_ONLY = /^up to\s+\d+\s+(?:months?|years?)(?:\s+to pay)?$/i;
 /** Promotional or conditional terms: a cut could change what the offer means, so these are never cut. */
-const CONDITIONAL = /(?<![\d.])0(?:\.0+)?\s?%|\bintro|\bpromo|\bthen\b|\botherwise\b|\bif paid\b|\bdeferred\b|\bno interest\b|\binterest[- ]free\b|\bsame[- ]as[- ]cash\b/i;
+export const CONDITIONAL = /(?<![\d.])0(?:\.0+)?\s?%|\bintro|\bpromo|\bthen\b|\botherwise\b|\bif paid\b|\bdeferred\b|\bno interest\b|\binterest[- ]free\b|\bsame[- ]as[- ]cash\b/i;
 
 /**
  * The record's financing text as the gate's own offer check (INV-9/INV-13,
