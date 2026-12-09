@@ -63,6 +63,11 @@ const noYear = () => {
   delete r.yearFounded;
   return BusinessFacts.parse(r);
 };
+const without = (...keys: string[]) => {
+  const r = { ...(loadFixture(ROOFING, "facts.json") as Record<string, unknown>) };
+  for (const k of keys) delete r[k];
+  return BusinessFacts.parse(r);
+};
 const build = (facts: BusinessFacts) => generateSite(facts, { proof: loadFixtureProof(ROOFING), surface: "preview" });
 const blockers = (r: { qa: { findings: { severity: string; rule: string; where: string }[] } }) => r.qa.findings.filter((f) => f.severity === "blocker");
 
@@ -109,13 +114,40 @@ describe("#520 run 3, failure 2: no years or licence the record does not hold", 
     expect(result.qa.findings.some((f) => f.rule === "fact sentence-dropped" && f.severity === "warning")).toBe(true);
   });
 
-  it("only the unsupported sentence of a longer answer comes off", async () => {
+  it("a longer answer with the run 3 sentence goes whole, never cut down", async () => {
     configure(fixtureWith({ "gutters-and-siding.json": tenureFaq(`The owner is on every job. ${RUN3_TENURE}`) }));
     const result = await build(noYear());
-    // The fixture's other pages cite the founding year this record leaves out; only the siding page is under test.
     expect(blockers(result).filter((f) => f.where.startsWith("/gutters-and-siding"))).toEqual([]);
-    const item = result.pages.find((p) => p.path === "/gutters-and-siding")!.sections.find((s) => s.kind === "faq")!.items.find((i) => i.title === "Who does the work?");
-    expect(item?.text).toBe("The owner is on every job.");
+    const faq = result.pages.find((p) => p.path === "/gutters-and-siding")!.sections.find((s) => s.kind === "faq")!;
+    expect(faq.items.find((i) => i.title === "Who does the work?")).toBeUndefined();
+    expect(faq.items.length).toBeGreaterThan(0);
+  });
+
+  // Sentry FAIL on bebab3a, row 1: "Yes." left under "Are you insured?" still claims insurance.
+  it("never leaves a bare reply under a question: the insured answer goes whole", () => {
+    const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [{ kind: "faq", heading: "H", items: [{ title: "Are you insured?", text: "Yes. We are fully insured." }, { title: "Do you do gutters?", text: "Yes, seamless aluminum." }] }] });
+    const out = dropUnsupportedFacts([page], without("yearFounded", "insuranceLiability"));
+    expect(out.pages[0]!.sections[0]!.items.map((i) => i.title)).toEqual(["Do you do gutters?"]);
+    expect(JSON.stringify(out.pages)).not.toContain("insured");
+  });
+
+  // Sentry FAIL on bebab3a, row 2: "St." is not a sentence end.
+  it("never splits a sentence at St. or an initial", () => {
+    expect(sentencesOf("We work in St. Clair Shores. Call J. R. Smith today.")).toEqual(["We work in St. Clair Shores.", "Call J. R. Smith today."]);
+    const body = "Most of our jobs are in St. Clair Shores. We have been in the trade for 28 years.";
+    const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [{ kind: "about", heading: "H", body }] });
+    expect(dropUnsupportedFacts([page], noYear()).pages[0]!.sections[0]!.body).toBe("Most of our jobs are in St. Clair Shores.");
+    const lone = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [{ kind: "about", heading: "H", body: "Since 28 years we have served St. Clair Shores." }] });
+    expect(dropUnsupportedFacts([lone], noYear()).pages[0]!.sections[0]!.body).toBe("Since 28 years we have served St. Clair Shores.");
+  });
+
+  // Sentry FAIL on bebab3a: a service keeps its real title; only the unsupported description goes.
+  it("keeps a service title when its description is only the unsupported sentence", () => {
+    const page = SitePage.parse({ path: "/", title: "T", metaDescription: "A plain local page used in this test of the fact drop here.", sections: [{ kind: "services", heading: "H", items: [{ title: "Vinyl siding", text: "We have been in the trade for 28 years." }, { title: "Seamless gutters", text: "Cut on site. Licensed by the state for 28 years." }] }] });
+    const items = dropUnsupportedFacts([page], noYear()).pages[0]!.sections[0]!.items;
+    expect(items.map((i) => i.title)).toEqual(["Vinyl siding", "Seamless gutters"]);
+    expect(items[0]!.text).toBeUndefined();
+    expect(items[1]!.text).toBe("Cut on site.");
   });
 
   it("keeps a tenure line and a licence number the record does hold", () => {

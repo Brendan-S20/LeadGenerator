@@ -20,8 +20,22 @@ export interface CopyChange {
   readonly to: string | null;
 }
 
+/**
+ * Words whose period is not a sentence end: "St. Clair Shores", "Dr. Ruiz",
+ * "Acme Co. crews" (Sentry FAIL on bebab3a). A single capital initial counts too.
+ */
+const ABBREVIATION = /(?:^|\s)(?:st|mt|ft|dr|mr|mrs|ms|jr|sr|inc|co|corp|ltd|llc|no|vs|etc|approx|est|estd|estab|ave|blvd|rd|hwy|apt|ste|e\.g|i\.e|[A-Z])\.$/i;
+
+/** Sentences, split only after . ! or ? followed by space and a capital, digit or quote, and never after an abbreviation. */
 export function sentencesOf(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+/).filter((s) => s.trim() !== "");
+  const parts = text.split(/(?<=[.!?])\s+(?=["'“(\[]?[A-Z0-9])/);
+  const out: string[] = [];
+  for (const part of parts) {
+    const prev = out[out.length - 1];
+    if (prev !== undefined && ABBREVIATION.test(prev)) out[out.length - 1] = `${prev} ${part}`;
+    else out.push(part);
+  }
+  return out.filter((s) => s.trim() !== "");
 }
 
 /** The field fixed sentence by sentence; `null` when every sentence would come off, the input itself when nothing changed. */
@@ -56,8 +70,11 @@ export function fixSectionCopy(
   section: Section,
   fix: UnitFix,
   options: {
-    /** Remove an item whose text would come off entirely (an FAQ answer that is only the bad sentence), while another item stays. */
-    dropEmptyItems?: boolean;
+    /**
+     * "whole": an FAQ entry with any sentence to come off is removed whole (while another stays), and any other
+     * item keeps its title while its description is cut, or dropped when nothing is left. Absent: items are prose like any field.
+     */
+    answers?: "whole";
   } = {},
 ): { section: Section; changes: CopyChange[] } {
   const changes: CopyChange[] = [];
@@ -79,11 +96,31 @@ export function fixSectionCopy(
     return false;
   });
   let items = s.items;
-  if (options.dropEmptyItems) {
-    const kept = s.items.filter((i) => !i.text || fixProse(i.text, fix, []) !== null);
-    if (kept.length > 0 && kept.length < s.items.length) {
-      for (const i of s.items) if (!kept.includes(i)) changes.push({ from: i.text!, to: null });
-      items = kept;
+  if (options.answers === "whole") {
+    // Sentry FAIL on bebab3a: an answer read against its question ("Are you
+    // insured?" / "Yes. We are fully insured.") still claims what a cut
+    // sentence said, so an FAQ answer is never cut down. When any sentence of
+    // it would come off, the whole entry goes while another entry stays;
+    // otherwise it is kept for the gate.
+    if (s.kind === "faq") {
+      const touched = (i: (typeof s.items)[number]) => !!i.text && fixProse(i.text, fix, []) !== i.text;
+      const kept = s.items.filter((i) => !touched(i));
+      if (kept.length > 0 && kept.length < s.items.length) {
+        for (const i of s.items) if (!kept.includes(i)) changes.push({ from: `${i.title} ${i.text}`, to: null });
+        items = kept;
+      }
+    } else {
+      // Any other item keeps its title (a real service name): only its description changes, and goes when nothing true is left of it.
+      items = s.items.map((i) => {
+        if (!i.text) return i;
+        const r = fixProse(i.text, fix, changes);
+        if (r === i.text) return i;
+        if (r !== null) return { ...i, text: r };
+        changes.push({ from: i.text, to: null });
+        const { text: _t, ...rest } = i;
+        return rest as typeof i;
+      });
+      if (items.every((i, n) => i === s.items[n])) items = s.items;
     }
   }
   if (claims.length !== s.claims.length || claims.some((c, i) => c !== s.claims[i]) || signals.length !== s.signals.length || items !== s.items) {

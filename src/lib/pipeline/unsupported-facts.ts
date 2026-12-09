@@ -16,7 +16,10 @@ import { HEAD_MIN } from "./repayment-period";
  * year, a licence, certification, insurance or bond, ownership, generations,
  * an award or a rank, and a licence number that equals none on record. The
  * sentence goes, so any number in it goes with it. Nothing is rewritten or
- * added; a field that would be left empty is kept for the gate, and the gate's
+ * added; a field that would be left empty is kept for the gate. An FAQ
+ * answer is never cut down, since a leftover "Yes." still answers the
+ * question: the entry goes whole, or stays for the gate. Any other item keeps
+ * its title and loses only the sentence. The gate's
  * checks are unchanged. Offers (free, 24/7, financing and the rest) are left
  * to the gate and to their own fixes. Each removal is reported as a warning.
  */
@@ -60,7 +63,7 @@ export function dropUnsupportedFacts(
     let pageChanged = false;
     const sections = page.sections.map((section) => {
       const fin = section.kind === "financing";
-      const r = fixSectionCopy(section, (t) => (unsupportedFactIn(t, facts, fin, claimsContract) ? null : undefined), { dropEmptyItems: true });
+      const r = fixSectionCopy(section, (t) => (unsupportedFactIn(t, facts, fin, claimsContract) ? null : undefined), { answers: "whole" });
       if (r.changes.length === 0) return section;
       r.changes.forEach(note(page.path, section.kind));
       pageChanged = true;
