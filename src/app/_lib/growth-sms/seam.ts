@@ -1,4 +1,4 @@
-import { unwiredSmsSender, type SmsSender } from "@/lib/providers/telephony";
+import { twilioCampaignSmsSender, unwiredSmsSender, type SmsSender, type TwilioOptions } from "@/lib/providers/telephony";
 
 /**
  * Issue #68: the seam the real sender fills. Owner alerts go out on
@@ -13,7 +13,7 @@ import { unwiredSmsSender, type SmsSender } from "@/lib/providers/telephony";
  * an owner's registered mobile, and `alertOnInboundText` (./alerts) for a new
  * inbound text with no open conversation.
  *
- * Until it is wired the seam fails closed: no campaign is approved and every
+ * Until the flag is on the seam fails closed: no campaign is approved and every
  * send refuses.
  */
 export interface GrowthSmsSeam {
@@ -22,4 +22,9 @@ export interface GrowthSmsSeam {
 
 export function unwiredGrowthSmsSeam(): GrowthSmsSeam {
   return { sender: unwiredSmsSender() };
+}
+
+/** The real sender on the CustomerReady campaign. Wired only behind GROWTH_SMS_ALERTS_LIVE (see wiring.ts). */
+export function twilioGrowthSmsSeam(options: Omit<TwilioOptions, "live"> = {}): GrowthSmsSeam {
+  return { sender: twilioCampaignSmsSender(options) };
 }

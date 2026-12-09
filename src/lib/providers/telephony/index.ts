@@ -36,3 +36,4 @@ export {
   type SmsSendRequest,
   type SmsSendResult,
 } from "./sms";
+export { twilioCampaignSmsSender, CR_MESSAGING_SERVICE_ENV, CR_CAMPAIGN_ID_ENV } from "./sms-campaign";
