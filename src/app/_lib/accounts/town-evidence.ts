@@ -152,11 +152,13 @@ export async function saveTownEvidence(slug: string, input: TownEvidenceInput, d
   if (input.attested !== true) return refuse("Tick the box to say these words are real.", "attest");
 
   // Issue #487: a picked photo must be this tenant's own approved upload, under a live grant, not held. Checked again at serve.
+  let photoAlt = "";
   if (values.photo !== "") {
     try {
       const held = await (deps.held ?? heldMediaIds)(slug);
       const row = held.has(values.photo) ? null : await usableTownPhoto(slug, values.photo, (deps.photoTables ?? defaultTownPhotoTables)());
       if (!row) return refuse(TOWN_PHOTO_REFUSED_LINE, "photo");
+      photoAlt = row.altText.trim().slice(0, 300);
     } catch {
       return refuse(TOWN_UNAVAILABLE_LINE);
     }
@@ -167,7 +169,7 @@ export async function saveTownEvidence(slug: string, input: TownEvidenceInput, d
     job: values.job,
     detail: values.detail,
     review: { author: values.author, body: values.review, rating },
-    ...(values.photo !== "" ? { photo: { mediaId: values.photo } } : {}),
+    ...(values.photo !== "" ? { photo: { mediaId: values.photo, ...(photoAlt ? { alt: photoAlt } : {}) } } : {}),
   };
   const others = (prospect.facts.townEvidence ?? []).filter((e) => townSlug(e.town) !== townSlug(town));
   const position = (e: TownEvidence) => prospect.facts.serviceArea.findIndex((t) => townSlug(t) === townSlug(e.town));

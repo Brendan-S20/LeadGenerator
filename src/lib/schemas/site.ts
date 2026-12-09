@@ -352,9 +352,11 @@ export const TownEvidence = z.object({
   /**
    * Issue #487: one of the owner's own approved photos, from this town. Only
    * the id is kept; the photo is drawn when the page is served, and only while
-   * it is approved, under a live grant and not held.
+   * it is approved, under a live grant and not held. `alt` is the photo's own
+   * description at save time, kept only so the confirm step can name the photo
+   * in words; it is never printed on the page.
    */
-  photo: z.object({ mediaId: z.string().min(1).max(64) }).optional(),
+  photo: z.object({ mediaId: z.string().min(1).max(64), alt: z.string().min(1).max(300).optional() }).optional(),
 });
 export type TownEvidence = z.infer<typeof TownEvidence>;
 
