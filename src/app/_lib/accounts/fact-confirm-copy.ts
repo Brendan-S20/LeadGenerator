@@ -205,6 +205,15 @@ export const FACTS_DRAFT_HEADING = "Check your updated facts";
 export const FACTS_DRAFT_INTRO =
   "We updated your business facts. Your live site has not changed. It shows the facts you confirmed before until you confirm these. When you confirm, the new version of your site goes live.";
 
+/**
+ * Issue #520: heading and intro when the draft was rebuilt from the very facts
+ * the live site already states (nothing was updated). PENDING compliance
+ * review: needs SIC/Brendan's OK before merge, like any copy change here.
+ */
+export const FACTS_REBUILD_DRAFT_HEADING = "Check your business facts";
+export const FACTS_REBUILD_DRAFT_INTRO =
+  "Your site was rebuilt with the facts you have on record. Your live site has not changed. When you confirm, the new version of your site goes live.";
+
 /** The confirm button while a draft waits. */
 export const FACTS_DRAFT_CONFIRM_BUTTON = "Confirm and Publish";
 

@@ -6,9 +6,13 @@ import {
   FACTS_ACCEPTS_TEXTS_LINE,
   FACTS_ATTEST_LABEL,
   FACTS_CONFIRM_BUTTON,
+  FACTS_DRAFT_HEADING,
+  FACTS_DRAFT_INTRO,
   FACTS_ERROR_LINES,
   FACTS_HELD_LINE,
   FACTS_PLANS_WAIT_LINE,
+  FACTS_REBUILD_DRAFT_HEADING,
+  FACTS_REBUILD_DRAFT_INTRO,
   FACTS_REPORT_BUTTON,
   FACTS_REPORT_FIELDS_LEGEND,
   FACTS_REPORT_NOTE_HELP,
@@ -138,5 +142,17 @@ describe("the confirm step copy (docs/03, ruling kk22)", () => {
       second_opinion: "Free second opinion",
       service_call: "Free service call",
     });
+  });
+
+  it("pins the draft strings: the changed-facts pair word for word, and the new unchanged-rebuild pair", () => {
+    expect(FACTS_DRAFT_HEADING).toBe("Check your updated facts");
+    expect(FACTS_DRAFT_INTRO).toBe(
+      "We updated your business facts. Your live site has not changed. It shows the facts you confirmed before until you confirm these. When you confirm, the new version of your site goes live.",
+    );
+    expect(FACTS_REBUILD_DRAFT_HEADING).toBe("Check your business facts");
+    expect(FACTS_REBUILD_DRAFT_INTRO).toBe(
+      "Your site was rebuilt with the facts you have on record. Your live site has not changed. When you confirm, the new version of your site goes live.",
+    );
+    expect(FACTS_REBUILD_DRAFT_INTRO).not.toContain("updated");
   });
 });

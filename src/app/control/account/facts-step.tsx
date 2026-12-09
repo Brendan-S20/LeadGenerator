@@ -15,6 +15,8 @@ import {
   FACTS_DRAFT_CONFIRM_BUTTON,
   FACTS_DRAFT_HEADING,
   FACTS_DRAFT_INTRO,
+  FACTS_REBUILD_DRAFT_HEADING,
+  FACTS_REBUILD_DRAFT_INTRO,
   FACTS_DRAFT_PUBLISH_BUTTON,
   FACTS_DRAFT_PUBLISH_LINE,
   FACTS_DRAFT_PUBLISHED_LINE,
@@ -210,11 +212,14 @@ export function OwnerAddressStep({ view, action, notice }: OwnerAddressStepProps
 export function FactsStep({ gate, confirmAction, reportAction, notice, now, timeZone, address, liveSiteUp = true }: FactsStepProps) {
   if (!gate && !ownerAddressShows(address)) return null;
   const draft = gate !== null && (gate.kind === "needs_confirmation" || gate.kind === "confirmed") && gate.draft === true;
+  const unchanged = draft && gate !== null && (gate.kind === "needs_confirmation" || gate.kind === "confirmed") && gate.factsUnchanged === true;
+  const draftHeading = unchanged ? FACTS_REBUILD_DRAFT_HEADING : FACTS_DRAFT_HEADING;
+  const draftIntro = unchanged ? FACTS_REBUILD_DRAFT_INTRO : FACTS_DRAFT_INTRO;
   return (
     <section className="facts np-card" aria-labelledby="facts-heading">
       <style>{FACTS_CSS}</style>
       <h2 id="facts-heading" className="np-h3">
-        {draft ? FACTS_DRAFT_HEADING : FACTS_STEP_HEADING}
+        {draft ? draftHeading : FACTS_STEP_HEADING}
       </h2>
       {address ? <OwnerAddressStep {...address} /> : null}
       {notice === "published" ? (
@@ -254,7 +259,7 @@ export function FactsStep({ gate, confirmAction, reportAction, notice, now, time
       ) : null}
       {gate?.kind === "needs_confirmation" ? (
         <>
-          {draft && !liveSiteUp ? null : <p className="np-body facts-intro">{draft ? FACTS_DRAFT_INTRO : FACTS_STEP_INTRO}</p>}
+          {draft && !liveSiteUp ? null : <p className="np-body facts-intro">{draft ? draftIntro : FACTS_STEP_INTRO}</p>}
           <dl className="facts-list">
             {gate.rows.map((row) => (
               <div className="facts-row" key={row.key}>
