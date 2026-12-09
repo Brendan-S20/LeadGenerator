@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: November 18, 2026**
+**Effective date: December 9, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -32,17 +32,17 @@ Some things are not built yet. Our website lists them under "What are you still 
 
 ### Quote requests from your site
 
-When quote requests are built, people will be able to send you a request through your site's form. You will collect those requests. We will run the form and deliver them to you.
+People can send you a request through your site's form. You collect those requests. We run the form and deliver them to you.
 
-You will use each request only to reply to that person about what they asked.
+You use each request only to reply to that person about what they asked.
 
-You will not call, text or email them to sell or market anything else unless they agree to it separately.
+You do not call, text or email them to sell or market anything else unless they agree to it separately.
 
-You will not sell a request or share it with another business.
+You do not sell a request or share it with another business.
 
-When you reply by phone or text, you will follow the laws that cover calls and texts.
+When you reply by phone or text, you follow the laws that cover calls and texts.
 
-We will delete requests on the schedule in your site's privacy notice. You will be responsible for the copies we email you.
+We delete requests on the schedule in your site's privacy notice. You are responsible for the copies we email you.
 
 Texts and calls through your site's number follow section 14.
 
@@ -94,7 +94,7 @@ We look at every photo before it goes on your site, and we may not use all of th
 
 The site and the writing are yours. Ask and we export them to you.
 
-If we register a domain for you, it goes in your name, not ours. If you bring your own, it stays where it is. We never hold it.
+We do not offer domain registration yet. If you already own a domain, it stays where it is. We never hold it.
 
 Some photos on your site may come from a free photo library, and not from you. Those are not yours or ours. We will tell you which ones they are.
 
@@ -147,7 +147,7 @@ These terms are governed by the laws of Michigan.
 
 This section applies if you use text alerts or texts from your site's number.
 
-**Alerts to you.** If you turn on text alerts, CustomerReady texts you about missed calls, new texts and new requests for your business. Up to 20 texts a day. Msg & data rates may apply. Reply **HELP** for help. Reply **STOP** to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
+**Alerts to you.** If CustomerReady texts you about missed calls, new texts and new requests for your business, these rules apply. Up to 20 texts a day. Msg & data rates may apply. Reply **HELP** for help. Reply **STOP** to opt out. Help is also at support@customerready.app. Carriers are not liable for delayed or undelivered messages. You do not have to turn on texts to buy any plan.
 
 **Texts to your customers.** If your plan texts your customers from your site's number, those texts go out in your business's name, and you agree that:
 

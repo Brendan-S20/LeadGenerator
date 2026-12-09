@@ -53,12 +53,13 @@ describe("the legal pages are published from final files", () => {
     // Privacy moved again the same day: issue #83 named Resend as our account email sender and Google as the support mailbox host.
     // Privacy moved alone on 2026-11-18: issue #257 added that a single disputed photo is swapped for a plain placeholder while we look into it.
     // Privacy moved alone on 2026-11-19: issue #259 switched on the quote form, so the section for people who send a request now shows.
-    expect(privacy).toContain(`Effective date: November 23, 2026`);
+    // Both moved on 2026-12-09: Brendan approved the texting, STOP, quote-request (present tense) and domain lines (assignment 8b81c30e).
+    expect(privacy).toContain(`Effective date: December 9, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
     // Terms moved alone on 2026-11-18: section 11 gained "As it is", "The most we owe you" and "Your calls, texts and requests" (docs/03 ruling 2026-11-18).
-    expect(terms).toContain(`Effective date: November 18, 2026`);
+    expect(terms).toContain(`Effective date: December 9, 2026`);
     expect(terms).toContain("the most we owe you, for everything together, is what you paid us in the 12 months before it happened.");
     expect(terms).toContain("This does not cover anything we did wrong ourselves.");
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");

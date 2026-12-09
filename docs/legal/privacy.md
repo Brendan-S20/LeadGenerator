@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: November 23, 2026**
+**Effective date: December 9, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -89,13 +89,13 @@ We keep that list for good, even if you ask us to delete everything else. Deleti
 
 This section covers the texts CustomerReady sends you and the phone numbers on our sites.
 
-If you have a Growth or Command plan and turn on text alerts in your account, CustomerReady texts you about your own business: a missed call to your site's number, a new text from a customer, and a new request from your site. We text only the mobile number you give us, and only after you tick the box that asks.
+Texts about a missed call, a new text from a customer and a new request are not included in any plan today. If we send you texts, we text only the mobile number you give us, and only after you tick the box that asks. These rules apply to any texts we send.
 
 How often: it depends on how many calls and messages your business gets. Up to 20 texts a day.
 
 Msg & data rates may apply.
 
-Reply **HELP** for help. Reply **STOP** to opt out. STOP stops all texts from us. You can also turn them off in your account or by writing to support@customerready.app. We send one text to confirm you are opted out, and nothing after it.
+Reply **HELP** for help. Reply **STOP** to opt out. STOP stops all texts from us. You can also turn them off in your account. We send one text to confirm you are opted out, and nothing after it.
 
 We keep a record of when you agreed, the exact words you agreed to, and when you opted out.
 
