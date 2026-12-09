@@ -543,13 +543,46 @@ export function populatedFields(facts: BusinessFacts): Set<string> {
  */
 const NOT_COPY = new Set(["kind", "sourceField", "href", "path", "imageSlot", "beforeSlot", "afterSlot", "photoSlot", "provenance"]);
 
-/** Every string a reader can see in a value, one per line, identifier keys excluded. */
-function copyStrings(value: unknown, out: string[] = []): string[] {
-  if (typeof value === "string") out.push(value);
-  else if (Array.isArray(value)) for (const v of value) copyStrings(v, out);
-  else if (value && typeof value === "object") {
-    for (const [k, v] of Object.entries(value)) if (!NOT_COPY.has(k)) copyStrings(v, out);
+/** Where a copy string sits inside the value walked: keys and array indexes. */
+export type CopyPath = readonly (string | number)[];
+
+/**
+ * #520: the one walk over the strings the gate reads as copy. The value is
+ * rebuilt with `fn` applied to every string a reader can see, identifier keys
+ * (NOT_COPY) left as they are. `copyStrings` is this walk, so a pre-gate fix
+ * or a report that uses it reads exactly the fields the gate reads, and a
+ * field added to Section later reaches both at once.
+ */
+export function mapCopyStrings<T>(value: T, fn: (text: string, path: CopyPath) => string, path: CopyPath = []): T {
+  if (typeof value === "string") return fn(value, path) as T;
+  if (Array.isArray(value)) {
+    let changed = false;
+    const next = value.map((v, i) => {
+      const r = mapCopyStrings(v, fn, [...path, i]);
+      if (r !== v) changed = true;
+      return r;
+    });
+    return (changed ? next : value) as T;
   }
+  if (value && typeof value === "object") {
+    let changed = false;
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const r = NOT_COPY.has(k) ? v : mapCopyStrings(v, fn, [...path, k]);
+      if (r !== v) changed = true;
+      next[k] = r;
+    }
+    return (changed ? next : value) as T;
+  }
+  return value;
+}
+
+/** Every string a reader can see in a value, one per line, identifier keys excluded. */
+export function copyStrings(value: unknown, out: string[] = []): string[] {
+  mapCopyStrings(value, (s) => {
+    out.push(s);
+    return s;
+  });
   return out;
 }
 
@@ -568,7 +601,7 @@ function folded(text: string): string {
 }
 
 /** The copy a reader sees on one section, trust signals joined value then label (KK13-H6S). */
-function sectionCopy(section: Section): string {
+export function sectionCopy(section: Section): string {
   return [...copyStrings({ ...section, signals: [] }), ...section.signals.map((s) => `${s.value} ${s.label}`)].join("\n");
 }
 
@@ -845,10 +878,7 @@ export function runQaGate(
       // A trust signal is read as one statement, value then label, the way a
       // reader sees it (KK13-H6S): "30 years" over "in Warren" is "30 years in
       // Warren", not a bare count beside a place. Only the offer scan joins them.
-      const writtenCopy = [
-        ...copyStrings({ ...section, signals: [] }),
-        ...section.signals.map((s) => `${s.value} ${s.label}`),
-      ].join("\n");
+      const writtenCopy = sectionCopy(section);
       const offerHits = unsupportedOffers(writtenCopy, facts, undefined, { financingSection: section.kind === "financing", claimsContract });
       // KK15-P3: every string a reader sees on the section, signals joined.
       findings.push(...ratingFinding(writtenCopy, where));

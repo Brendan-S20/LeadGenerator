@@ -1,5 +1,5 @@
 import type { SitePage } from "@/lib/schemas/site";
-import { sectionText } from "./qa";
+import { sectionCopy } from "./qa";
 
 /**
  * #520: what a failed run's blockers point at, so the next failure can be
@@ -35,14 +35,17 @@ export function blockedSentences(pages: readonly SitePage[], findings: readonly 
   const out: BlockedSentence[] = [];
   for (const f of findings) {
     if (f.severity !== "blocker" || out.length >= MAX_FINDINGS) continue;
-    const at = /^(\S+)\s+section\[(\d+)\]/.exec(f.where);
+    const at = /^(\S+)\s+(?:section\[(\d+)\]|(title|metaDescription)$)/.exec(f.where);
     const quoted = /"([^"]{2,120})"/.exec(f.detail)?.[1];
     let sentences: string[] = [];
     if (at && quoted) {
-      const section = pages.find((p) => p.path === at[1])?.sections[Number(at[2])];
-      if (section) {
+      // #520 third run: read the same strings the gate read (claims included), not sectionText.
+      const page = pages.find((p) => p.path === at[1]);
+      const section = at[2] !== undefined ? page?.sections[Number(at[2])] : undefined;
+      const copy = section ? sectionCopy(section) : page && at[3] ? page[at[3] as "title" | "metaDescription"] : undefined;
+      if (copy !== undefined) {
         const needle = quoted.toLowerCase();
-        sentences = sectionText(section)
+        sentences = copy
           .split(/\n|(?<=[.!?])\s+/)
           .filter((s) => s.toLowerCase().includes(needle))
           .slice(0, MAX_SENTENCES)

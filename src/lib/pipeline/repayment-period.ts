@@ -1,6 +1,7 @@
 import { scheduleOnRecord, unsupportedOffers, type FactsForOffers } from "@/lib/industry/offers";
 import type { BusinessFacts, SitePage } from "@/lib/schemas/site";
 import { CONDITIONAL } from "./pre-gate";
+import { fixProse, fixSectionCopy, type CopyChange } from "./copy-walk";
 
 /**
  * #520 v4 run (2026-12-08): the model wrote the record's own "up to 84
@@ -46,9 +47,8 @@ function cut(text: string, facts: FactsForOffers, fin: boolean): string | null |
   return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-function sentences(text: string): string[] {
-  return text.split(/(?<=[.!?])\s+/).filter((s) => s.trim() !== "");
-}
+/** The schema minimums: a cut that would go under one is not made. */
+export const HEAD_MIN = { title: 1, metaDescription: 50 } as const;
 
 export function dropRepaymentPeriods(pages: readonly SitePage[], facts: BusinessFacts): { pages: SitePage[]; dropped: PeriodDrop[] } {
   const record = facts as FactsForOffers;
@@ -56,49 +56,30 @@ export function dropRepaymentPeriods(pages: readonly SitePage[], facts: Business
   const plain = UP_TO.test(terms) && !CONDITIONAL.test(terms) && (terms.match(/%/g) ?? []).length <= 1;
   if (!plain || scheduleOnRecord(record)) return { pages: [...pages], dropped: [] };
   const dropped: PeriodDrop[] = [];
+  const note = (path: string, kind: string) => (c: CopyChange) => dropped.push({ path, kind, from: c.from.slice(0, 200), to: c.to?.slice(0, 200) ?? null });
+  // #520 third run: every field the gate reads (claims included), through the gate's own walk.
   const out = pages.map((page) => {
     let pageChanged = false;
     const sections = page.sections.map((section) => {
       const fin = section.kind === "financing";
-      const note = (from: string, to: string | null) => dropped.push({ path: page.path, kind: section.kind, from: from.slice(0, 200), to: to?.slice(0, 200) ?? null });
-      // Prose (body, item text): cut inside a sentence; remove a whole sentence only when others remain.
-      const prose = (t: string | undefined) => {
-        if (!t) return t;
-        const all = sentences(t);
-        const next = all.map((s) => {
-          const r = cut(s, record, fin);
-          return r === undefined ? s : r;
-        });
-        if (next.every((s, i) => s === all[i])) return t;
-        const kept = next.filter((s): s is string => s !== null);
-        if (kept.length === 0) return t;
-        all.forEach((s, i) => s !== next[i] && note(s, next[i]!));
-        return kept.join(" ");
-      };
-      // List entries: cut inside an entry, or remove the entry when nothing else is left of it and the list keeps one.
-      const list = (xs: readonly string[]) => {
-        const next = xs.map((x) => {
-          const r = cut(x, record, fin);
-          return r === undefined ? x : r;
-        });
-        const kept = next.filter((x): x is string => x !== null);
-        if (kept.length === 0 && xs.length > 0) return [...xs];
-        xs.forEach((x, i) => x !== next[i] && note(x, next[i]!));
-        return kept;
-      };
-      const next = {
-        ...section,
-        ...(section.body !== undefined ? { body: prose(section.body) } : {}),
-        bullets: list(section.bullets),
-        takeaways: list(section.takeaways),
-        priceDrivers: list(section.priceDrivers),
-        items: section.items.map((i) => (i.text ? { ...i, text: prose(i.text) } : i)),
-      };
-      if (JSON.stringify(next) === JSON.stringify(section)) return section;
+      const r = fixSectionCopy(section, (t) => cut(t, record, fin));
+      if (r.changes.length === 0) return section;
+      r.changes.forEach(note(page.path, section.kind));
       pageChanged = true;
-      return next as typeof section;
+      return r.section;
     });
-    return pageChanged ? { ...page, sections } : page;
+    // The title and meta description are read by the gate too, outside any financing section.
+    const head: Partial<Pick<SitePage, "title" | "metaDescription">> = {};
+    for (const field of ["title", "metaDescription"] as const) {
+      const changes: CopyChange[] = [];
+      const next = fixProse(page[field], (t) => cut(t, record, false), changes);
+      if (next !== null && next !== page[field] && next.length >= HEAD_MIN[field]) {
+        head[field] = next;
+        changes.forEach(note(page.path, field));
+        pageChanged = true;
+      }
+    }
+    return pageChanged ? { ...page, ...head, sections } : page;
   });
   return { pages: out, dropped };
 }
