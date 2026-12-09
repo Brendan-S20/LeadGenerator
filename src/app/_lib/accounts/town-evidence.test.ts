@@ -50,6 +50,13 @@ describe("the town page step", () => {
     expect(ownerTownView(facts, { state: "canceled", tier: "growth" }).kind).toBe("hidden");
   });
 
+  it("a plan that cannot be read saves nothing and says so, rather than holding a Growth owner to Foundation's towns", async () => {
+    const h = harness({ loadTier: () => Promise.reject(new Error("subscriptions read timed out")) });
+    const result = await saveTownEvidence("vandenberg", input("Grosse Pointe"), h.deps);
+    expect(result.kind).toBe("error");
+    expect(h.log).toEqual([]);
+  });
+
   it("writes the audit row before the facts, with the words the owner attested to", async () => {
     const h = harness();
     expect(await saveTownEvidence("vandenberg", input("Harper Woods"), h.deps)).toEqual({ kind: "saved" });
