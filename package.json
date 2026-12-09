@@ -21,6 +21,7 @@
     "preview:link": "tsx scripts/preview-link.ts",
     "photo-link": "tsx scripts/photo-link.ts",
     "ops-account": "tsx scripts/ops-account.ts",
+    "owner-alert-test-text": "tsx --require ./scripts/asset-stub.cjs scripts/owner-alert-test-text.ts",
     "leads": "tsx scripts/leads.ts",
     "shop:buyer-delete": "tsx scripts/shop-buyer-delete.ts",
     "facts:corrections": "tsx scripts/fact-corrections.ts",
