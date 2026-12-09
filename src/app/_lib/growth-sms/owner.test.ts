@@ -3,6 +3,7 @@ import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { OWNER_ALERTS_CLASS, OPT_IN_ACTION, OPT_OUT_ACTION } from "@/lib/providers/db/growth-sms";
 import { OWNER_HELP_REPLY, PRIVACY_URL, TERMS_URL, ownerOptInEvidence, ownerOptInStatement, versionOf } from "./copy";
 import { applyOwnerKeyword, optInOwnerAlerts, optOutOwnerAlerts, ownerAlertsView, ownerKeyword } from "./owner";
+import { KEYWORDS, keywordOf } from "@/app/_lib/sms/keywords";
 import { BUSINESS, OWNER_MOBILE, TZ, optedIn, smsWorld } from "./testing";
 
 const GROWTH = { state: "active", tier: "growth" } as const;
@@ -139,6 +140,26 @@ describe("STOP, START and HELP from the owner's phone (routed by #12)", () => {
     expect(ownerKeyword("START")).toBe("start");
     expect(ownerKeyword("help")).toBe("help");
     expect(ownerKeyword("stop calling me")).toBeNull();
+  });
+
+  it("reads an opt-out exactly as a customer's text is read", () => {
+    for (const body of ["Stop?", "STOP,", '"stop"', "'Stop'", "...STOP", "stop!!", " Quit. ", "Revoke;", "OPTOUT:"]) {
+      expect(ownerKeyword(body)).toBe("stop");
+      expect(ownerKeyword(body)).toBe(keywordOf(body));
+    }
+    for (const body of ["Stop by at 3", "please stop", "", "   "]) expect(ownerKeyword(body)).toBeNull();
+    for (const word of [...KEYWORDS.stop, ...KEYWORDS.start, ...KEYWORDS.help]) expect(ownerKeyword(word)).toBe(keywordOf(word));
+  });
+
+  it("a punctuated STOP turns alerts off and sends nothing, with the flag off", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    const keyword = ownerKeyword("Stop?");
+    expect(keyword).toBe("stop");
+    const out = await applyOwnerKeyword(OWNER_MOBILE, keyword!, { ...w.deps, live: false });
+    expect(out?.changed).toEqual(["alpha"]);
+    expect((await w.store.settings("alpha"))?.enabled).toBe(false);
+    expect(w.sender.sent).toEqual([]);
   });
 });
 

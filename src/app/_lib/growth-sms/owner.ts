@@ -2,6 +2,7 @@ import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import { SMS_KEYWORD_METHOD, type OwnerAlertSetting } from "@/lib/providers/db/growth-sms";
 import { toE164 } from "@/lib/providers/telephony";
+import { keywordOf, type Keyword } from "@/app/_lib/sms/keywords";
 import { sendOptInConfirmation } from "./alerts";
 import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY, START_EVIDENCE, ownerOptInEvidence, ownerOptInStatement, versionOf } from "./copy";
 import { nowOf, type GrowthSmsDeps } from "./deps";
@@ -107,19 +108,17 @@ export async function optOutOwnerAlerts(slug: string, input: { readonly by: stri
   }
 }
 
-const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "OPTOUT", "REVOKE"]);
-const START_WORDS = new Set(["START", "UNSTOP", "YES"]);
-const HELP_WORDS = new Set(["HELP", "INFO"]);
+export type OwnerKeyword = Keyword;
 
-export type OwnerKeyword = "stop" | "start" | "help";
-
-/** The carrier keyword a text is, or null. Whole message only, case and spacing ignored. */
+/**
+ * The carrier keyword a text is, or null. The same parser and the same lists
+ * as a customer's text (`@/app/_lib/sms/keywords`, which the campaign
+ * registration lists): whole message only, case, spaces and surrounding
+ * punctuation ignored. A separate, narrower parser here missed "Stop?",
+ * "STOP," and a quoted "STOP", so an owner's opt-out could go unrecorded.
+ */
 export function ownerKeyword(body: string): OwnerKeyword | null {
-  const word = body.trim().toUpperCase().replace(/[\s.!]+$/g, "");
-  if (STOP_WORDS.has(word)) return "stop";
-  if (START_WORDS.has(word)) return "start";
-  if (HELP_WORDS.has(word)) return "help";
-  return null;
+  return keywordOf(body);
 }
 
 /**
