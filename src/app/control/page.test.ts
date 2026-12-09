@@ -352,7 +352,8 @@ describe("item 4 and magic_link version 2: the claim page's sent state", () => {
 describe("item 5: the landing 8.6 answer 1 and 8.5 step 3", () => {
   it("renders answer 1; step 3 was dropped in landing v2 (kk3: 'Dropping 8.5 step 3 is accepted')", async () => {
     const answer1 = `${DOMAIN_IF_WE_REGISTER} You can check that at the registrar yourself. If you bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and every photo you send us stays yours.`;
-    const step3 = `Like it, pick a plan, and it's yours. ${DOMAIN_IF_WE_REGISTER} Don't like it, close the tab. Nothing happens either way.`;
+    // Step 3 is the sprint gg record with the domain line it was approved with; it is no longer rendered.
+    const step3 = "Like it, pick a plan, and it's yours. If we register a domain for you, it goes in your name, not ours. Don't like it, close the tab. Nothing happens either way.";
     approved(answer1);
     approved("It's yours when you say so.");
     approved(step3);

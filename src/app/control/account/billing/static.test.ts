@@ -62,7 +62,7 @@ describe("pay page, server render", () => {
     expect(all).toContain("$299/mo");
     expect(all).toContain(CANCEL_TERMS_LINE.replace(/\s+/g, " "));
     expect(all).toContain(DISCLOSURE_GBP);
-    expect(all).toContain("If we register a domain for you, it goes in your name, not ours.");
+    expect(all).toContain("We do not offer domain registration yet.");
     expect(all).toMatch(/terms/i);
     expect(all).not.toMatch(/stripe/i);
   });

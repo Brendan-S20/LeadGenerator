@@ -362,7 +362,7 @@ describe("the owner block, the claim path entrance", () => {
   it("carries the registrant line, not the retired fallback", () => {
     const html = renderPage("/");
     expect(html).toContain(
-      "If we register a domain for you, it goes in your name, not ours. The site and the writing are yours too, and every photo you send us stays yours.",
+      "We do not offer domain registration yet. The site and the writing are yours too, and every photo you send us stays yours.",
     );
     expect(html).not.toContain("The site and its content are yours, and we export them when you ask.");
   });
@@ -375,7 +375,7 @@ describe("the owner block, the claim path entrance", () => {
    */
   it("says the domain sentence conditionally, from the shared constant, and never the retired present tense", () => {
     const html = renderPage("/");
-    expect(DOMAIN_IF_WE_REGISTER).toBe("If we register a domain for you, it goes in your name, not ours.");
+    expect(DOMAIN_IF_WE_REGISTER).toBe("We do not offer domain registration yet.");
     expect(html).toContain(`<p class="ob-own">${DOMAIN_IF_WE_REGISTER} `);
     expect(html).not.toContain("The domain goes in your name, not ours.");
   });

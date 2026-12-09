@@ -56,7 +56,7 @@ describe("buildReceiptMessage", () => {
     });
     expect(message.data.subject).toBe(expected.subject);
     expect(message.data.text).toContain("Billed Sunday, September 27 in test mode. No real card was charged.");
-    expect(message.data.text).toContain("If we register a domain for you, it goes in your name, not ours.");
+    expect(message.data.text).toContain("We do not offer domain registration yet.");
     expect(message.data.text).toContain(`Your site:\n\n${SITE}`);
   });
 

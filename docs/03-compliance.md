@@ -6036,6 +6036,7 @@ removed once added.
 | `subscription_canceled_by_operator` | 1 | `8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc` |
 | `magic_link` | 1 | `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd` |
 | `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
+| `receipt` | 2 | `73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750` |
 | `subscription_canceled` | 1 | `9dc2bd93fc4e7513440d1e46f0357708b147812c0053b298416be14381c93862` |
 | `magic_link` | 2 | `6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44` |
 | `stock_photo_removed` | 1 | `e3d648ddce500c50dd922f56a30e017e230dc1a145d29a563c3ea305a9ac51ef` |
@@ -6999,6 +7000,51 @@ owed, and the console's pause sends the same approved notice. Ops pauses only fr
 CONDITIONS); a review at the final head is owed. The "Compliance read" in the PR body is the
 implementing session's own read, not this office's. This entry stays PROPOSED until Brendan approves
 it in writing.
+
+**Amendment 2026-12-09, the domain line (approved by Brendan via SIC).** We do not offer domain
+registration, so `DOMAIN_IF_WE_REGISTER` (sprint gg items 1, 5 and 8, and the receipt's
+`domain_line.none`) no longer promises where a domain we register would go. Before: "If we register a
+domain for you, it goes in your name, not ours." After: "We do not offer domain registration yet." It
+matches Terms section 7 as amended on 2026-12-09 (#537). Every surface reads the one constant, so the
+checkout line, the billing page, the receipt email, the claim pitch and the preview owner block change
+with it, and every other word around it is unchanged. The homepage answer "Who owns the domain?" now
+reads: "We do not offer domain registration yet. You can check that at the registrar yourself. If you
+bring your own, it stays where it is. We never hold it. The site and the writing are yours too, and
+every photo you send us stays yours." The claim pitch's first paragraph now reads: "We do not offer
+domain registration yet. The site and the writing are yours, and every photo you send us stays yours.
+Your Google Business Profile stays yours the whole time. Any work we do on it, we do as your manager
+and never as its owner, which is how Google requires anyone who works on your profile to do it."
+`domain_line.registered` is unchanged and still unused: no domain is registered through us.
+
+The receipt changes with it, as a new version: `receipt` version 2 is version 1 with
+`domain_line.none` changed to the new line, and nothing else. Version 1 stays below its marker as the
+record; the receipt email composes version 2.
+
+**Approved verbatim as transactional notice `receipt`, version 2**
+
+```text
+subject = Your CustomerReady receipt
+body.1 = Hi,
+body.2 = Thanks. Here's your receipt.
+body.3 = {disclosure_fee}
+body.4 = {paid_line}
+body.5 = {next_charge_line}
+body.6 = {disclosure_gbp}
+body.7 = Cancel any time from your account page. No fee, no notice period.
+body.8 = {account_url}
+body.9 = {domain_line}
+body.10 = Your site:
+body.11 = {site_url}
+body.12 = CustomerReady, a product of The North.
+paid_line.live = Paid {amount_paid} on {paid_on}.
+paid_line.test = Billed {paid_on} in test mode. No real card was charged.
+next_charge_line.scheduled = Next charge: {next_charge_on}.
+domain_line.registered = The domain is in your name. It stays that way whether you stay or not.
+domain_line.brought = The domain you brought stays where it is. We never hold it.
+domain_line.none = We do not offer domain registration yet.
+```
+
+Pin `73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750`, computed the way the version 1 pin reproduces.
 
 ## INV-29: Stock photography is Pexels only, self-hosted, credited, never representational, and never called the customer's
 
