@@ -510,6 +510,9 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
   for (const r of linked.rewritten) {
     qa.findings.push({ severity: "warning", rule: "link rewritten-to-contact", where: `${r.path} action "${r.label}"`, detail: `Pointed at ${r.from}, which is not a page on this site; sent to ${r.to} before the gate.` });
   }
+  for (const d of periodFree.dropped) {
+    qa.findings.push({ severity: "warning", rule: "financing period-dropped", where: `${d.path} ${d.kind}`, detail: d.to === null ? `"${d.from}" only stated a repayment period, and no payment schedule is on record, so it was removed before the gate.` : `"${d.from}" became "${d.to}": a repayment period with no payment schedule on record was cut before the gate.` });
+  }
   for (const d of licensed.dropped) {
     qa.findings.push({ severity: "warning", rule: "licence line-dropped", where: d.path, detail: `"${d.text}" cited licenses, and no licence on record has a number, so the line was dropped before the gate.` });
   }
@@ -530,7 +533,7 @@ async function runGeneration(facts: BusinessFacts, options: GenerateSiteOptions,
         const reparsed = applied.pages.map((p) => SitePage.safeParse(p));
         if (applied.applied.length > 0 && reparsed.every((r) => r.success)) {
           pages = reparsed.map((r) => r.data!);
-          const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped");
+          const carried = qa.findings.filter((f) => f.rule === "link rewritten-to-contact" || f.rule === "licence line-dropped" || f.rule === "financing period-dropped");
           ({ qa, ownerPlaced } = runGate());
           qa.findings.push(...carried, ...townNotes);
           const what = applied.applied.map((a) => `${a.where}: "${a.original}" became "${a.replacement}"`).join("; ");
