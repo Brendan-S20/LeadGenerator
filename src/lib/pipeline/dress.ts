@@ -2,7 +2,7 @@ import { Section, type BusinessFacts, type SitePage, type SitePlan } from "@/lib
 import { theme } from "@/lib/design/themes";
 import type { PackId } from "@/lib/industry/packs";
 import { localBusinessType } from "@/lib/seo";
-import { normalizeState, stateName } from "@/lib/geo/us-states";
+import { distinctPlaces, normalizeState, stateName } from "@/lib/geo/us-states";
 import { isServicePagePath } from "./qa";
 
 /**
@@ -238,7 +238,7 @@ export function localBusinessJsonLd(facts: BusinessFacts, siteUrl: string, packI
     };
   }
   if (facts.serviceArea.length > 0) {
-    json.areaServed = facts.serviceArea.map((a) => ({ "@type": "Place", name: a }));
+    json.areaServed = distinctPlaces(facts.serviceArea).map((a) => ({ "@type": "Place", name: a }));
   }
   if (facts.yearFounded) json.foundingDate = String(facts.yearFounded);
   if (facts.services.length > 0) {

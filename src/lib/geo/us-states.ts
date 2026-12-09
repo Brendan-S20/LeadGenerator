@@ -94,6 +94,24 @@ export function stateCodeOf(part: string): UsStateCode | null {
 }
 
 /**
+ * Issue #540: each place once, in the order given. Blank entries are dropped,
+ * and a repeat (compared trimmed, spaces collapsed, case blind) keeps the
+ * first spelling. "Saginaw" and "Saginaw, TX" stay two places. Used where a
+ * stored `serviceArea` is drawn, so a town saved twice is never listed twice.
+ */
+export function distinctPlaces(places: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const place of places) {
+    const key = place.trim().replace(/\s+/g, " ").toLowerCase();
+    if (key.length === 0 || seen.has(key)) continue;
+    seen.add(key);
+    out.push(place.trim());
+  }
+  return out;
+}
+
+/**
  * Issue #522: the town alone ("Toledo, OH" to "Toledo"). Town pages, their
  * quality checks (issue #524) and the footer all read bare town names.
  */
