@@ -22,6 +22,7 @@ import { unsubscribeComposeDeps } from "@/app/api/unsubscribe/token";
 import { suppressionGate } from "@/app/_lib/suppression/store";
 import { fakeDb, NORTH_ORG_NAME, type FakeDb } from "@/lib/providers/db";
 import { composeOutbound, fakeOutboundEmailProvider, silentOutboundLogger, type OutboundOutboxRecord } from "@/lib/providers/outbound";
+import { OUTBOUND_TEMPLATES } from "@/lib/providers/outbound/templates";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { addReviewCustomers } from "./store";
 import { businessAddressOf, reviewFromAddress, runReviewRequests, type ReviewRunDeps, type ReviewTenantContext } from "./run";
@@ -282,11 +283,32 @@ describe("review requests: the issue #65 acceptance", () => {
 
   it("a failed send is recorded once and not retried", async () => {
     await add("alpha-roofing", [["Ann Lee", "ann@example.com"]]);
-    const broken = deps({ provider: { kind: "outbound", send: async () => Promise.reject(new Error("smtp down")) } });
+    const broken = deps({ provider: { kind: "outbound", live: false, send: async () => Promise.reject(new Error("smtp down")) } });
     expect(await runReviewRequests(broken)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 1, skipped: 0 });
     expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0 });
     expect((await db.reviewCustomers.list("alpha-roofing"))[0]).toMatchObject({ requestOutcome: "failed" });
     expect(mail()).toEqual([]);
+  });
+
+  it("an unapproved template holds only its own emails, unclaimed, and the approved one still goes", async () => {
+    await add("alpha-roofing", [["Ann Lee", "ann@example.com"]]);
+    const base = deps();
+    await runReviewRequests(base);
+    clock = new Date(T0.getTime() + 7 * DAY);
+    await add("alpha-roofing", [["Bo Diaz", "bo@example.com"]]);
+    // One outbox across both runs, marked live so the approval guard applies. Only the reminder's words are approved.
+    const live = deps({ provider: { kind: "outbound", live: true, send: base.provider!.send } });
+    const reminder = OUTBOUND_TEMPLATES.review_reminder as unknown as { copyStatus: string };
+    const before = reminder.copyStatus;
+    reminder.copyStatus = "approved";
+    try {
+      expect(await runReviewRequests(live)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, skipped: 1 });
+      expect((await db.reviewCustomers.list("alpha-roofing")).find((c) => c.email === "bo@example.com")!.requestAt).toBeNull();
+      // Only the held one is left: the run says why nothing could go.
+      expect(await runReviewRequests(live)).toEqual({ status: "not_configured", why: "copy" });
+    } finally {
+      reminder.copyStatus = before;
+    }
   });
 
   it("two runs racing over the same due rows send each email once", async () => {

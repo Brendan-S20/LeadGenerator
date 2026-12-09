@@ -85,6 +85,7 @@ export function createOutboundEmailProvider(options: OutboundProviderOptions): O
 
   return {
     kind: "outbound",
+    live: transport.live,
 
     async send(args: OutboundSendArgs): Promise<OutboundSendResult> {
       const message = args?.message;

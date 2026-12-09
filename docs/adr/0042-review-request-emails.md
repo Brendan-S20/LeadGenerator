@@ -69,3 +69,17 @@ addresses the owner gives us. The issue asks us to decide the from address.
 - Opens are not tracked. A tracking pixel is a separate decision with its own compliance review.
 - A customer added more than 30 days before the cron can send (no Place ID, plan lapsed) is not sent
   late; the row stays and the owner can see it never went.
+
+## Amendment 2026-12-06 (issue #475): the live transport exists, unconfigured
+
+`providers/outbound/smtp.ts` is a vendor-neutral SMTP transport behind
+`createOutboundEmailProvider`. It replaces the sentences above that say no live outbound transport
+exists. In postgres mode the runner uses it only when `REVIEW_REQUEST_EMAIL_PROVIDER=smtp` and the
+four `REVIEW_REQUEST_SMTP_*` values are set. Resend (docs/03 INV-8 RS5), Google hosts and anything
+shared with the transactional sender are refused. One attempt per send. A live sender meeting
+unapproved copy stops the run before any claim (`not_configured`, `copy`).
+
+Everything else under Consequences is still owed before the flag can flip, including a chosen
+provider whose acceptable use policy docs/03 records, and the bounce and complaint webhooks.
+`REVIEW_REQUESTS_ENABLED` stays false.
+

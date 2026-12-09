@@ -175,6 +175,8 @@ export interface OutboundSendArgs {
  */
 export interface OutboundEmailProvider {
   readonly kind: "outbound";
+  /** The transport's `live`, so a caller that claims before sending can see an unapproved-copy refusal coming. */
+  readonly live: boolean;
   send(args: OutboundSendArgs): Promise<OutboundSendResult>;
 }
 

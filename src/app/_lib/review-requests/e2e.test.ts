@@ -1,6 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createTransport } from "nodemailer";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -49,9 +50,10 @@ import { GET as unsubscribePage, POST as unsubscribe } from "@/app/api/unsubscri
 import { cancelReviewReminderAction, uploadReviewCustomersAction } from "@/app/control/account/review-request-actions";
 import { reviewMessage, ReviewRequestsSection } from "@/app/control/account/review-requests";
 import { fakeDb } from "@/lib/providers/db";
-import { fakeOutboundEmailProvider, silentOutboundLogger, type OutboundOutboxRecord } from "@/lib/providers/outbound";
+import { fakeOutboundEmailProvider, silentOutboundLogger, type OutboundOutboxRecord, type ReviewSmtpClient, type ReviewSmtpMail } from "@/lib/providers/outbound";
+import { OUTBOUND_TEMPLATES } from "@/lib/providers/outbound/templates";
 import { BusinessFacts } from "@/lib/schemas/site";
-import { defaultReviewRunDeps, runReviewRequests } from "./run";
+import { defaultReviewRunDeps, reviewOutboundProvider, runReviewRequests } from "./run";
 import { ownerReviewView } from "./store";
 
 const SLUG = "vandenberg-roofing";
@@ -232,6 +234,94 @@ async function scenario(): Promise<void> {
   expect(done).toContain("You canceled the reminder.");
 }
 
+/** Made-up settings for a host that does not exist. The client below stands in for the socket. */
+const SMTP_ENV = {
+  REVIEW_REQUEST_EMAIL_PROVIDER: "smtp",
+  REVIEW_REQUEST_SMTP_HOST: "smtp.askreviews.test",
+  REVIEW_REQUEST_SMTP_PORT: "587",
+  REVIEW_REQUEST_SMTP_USER: "fake-user",
+  REVIEW_REQUEST_SMTP_PASS: "fake-pass",
+};
+
+/** nodemailer's own composer into a buffer: the raw message is real, nothing is sent. `failFor` refuses one address. */
+function fakeSmtp(failFor?: string) {
+  const composer = createTransport({ streamTransport: true, buffer: true });
+  const calls: { mail: ReviewSmtpMail; raw: string }[] = [];
+  const client: ReviewSmtpClient = {
+    async sendMail(mail) {
+      const info = (await composer.sendMail(mail)) as unknown as { message: Buffer; messageId: string };
+      calls.push({ mail, raw: info.message.toString("utf8") });
+      if (mail.to === failFor) throw Object.assign(new Error("connection reset"), { code: "ESOCKET" });
+      return info;
+    },
+  };
+  return { client, calls };
+}
+
+/** Growth has not approved the words. Only inside `run` are they marked approved, as the live sender requires. */
+async function withApprovedCopy(run: () => Promise<void>): Promise<void> {
+  const defs = [OUTBOUND_TEMPLATES.review_request, OUTBOUND_TEMPLATES.review_reminder] as unknown as { copyStatus: string }[];
+  const before = defs.map((d) => d.copyStatus);
+  defs.forEach((d) => (d.copyStatus = "approved"));
+  try {
+    await run();
+  } finally {
+    defs.forEach((d, i) => (d.copyStatus = before[i]!));
+  }
+}
+
+async function liveSenderScenario(): Promise<void> {
+  for (const [name, value] of Object.entries(SMTP_ENV)) vi.stubEnv(name, value);
+  const form = new FormData();
+  form.set("statement", "yes");
+  form.set("file", new File([CSV], "customers.csv", { type: "text/csv" }));
+  await redirectOf(() => uploadReviewCustomersAction(form));
+
+  const smtp = fakeSmtp("cy@example.com");
+  const run = (at: Date, enabled?: boolean) => {
+    const deps = defaultReviewRunDeps();
+    const provider = reviewOutboundProvider(process.env, { client: smtp.client, logger: silentOutboundLogger });
+    return runReviewRequests({ ...deps, enabled: enabled ?? deps.enabled, provider, now: () => at });
+  };
+  const counts = (c: { sent?: number; failed?: number }) => ({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0, ...c });
+  const first = new Date(Date.now() + 60_000);
+
+  // The shipped flag: a fully configured sender sends nothing.
+  const { REVIEW_REQUESTS_ENABLED: shipped } = await vi.importActual<typeof import("./flag")>("./flag");
+  expect(await run(first, shipped)).toEqual({ status: "disabled" });
+  // Flag on, words not yet approved: stopped before any claim, so no customer's send is used up.
+  expect(await run(first)).toEqual({ status: "not_configured", why: "copy" });
+  expect(smtp.calls).toHaveLength(0);
+
+  await withApprovedCopy(async () => {
+    // Cy's delivery fails once. Running again, as a retried cron would, sends nothing to anyone.
+    expect(await run(first)).toEqual(counts({ sent: 2, failed: 1 }));
+    expect(await run(first)).toEqual(counts({}));
+    expect(smtp.calls.map((c) => c.mail.to).sort()).toEqual(EVERYONE);
+
+    const day7 = new Date(first.getTime() + 7 * DAY + HOUR);
+    expect(await run(day7)).toEqual(counts({ sent: 2 }));
+    expect(await run(day7)).toEqual(counts({}));
+    expect(await run(new Date(first.getTime() + 14 * DAY))).toEqual(counts({}));
+  });
+
+  const reminders = smtp.calls.slice(3);
+  expect(reminders.map((c) => c.mail.to).sort()).toEqual(["ann@example.com", "bo@example.com"]);
+  for (const { mail, raw } of smtp.calls) {
+    expect(mail.from).toEqual({ name: "Vandenberg Roofing via CustomerReady", address: ENV.REVIEW_REQUEST_FROM_ADDRESS });
+    expect(mail.replyTo).toBe(OWNER);
+    expect(mail.text).toContain(REVIEW_LINK);
+    // One-click unsubscribe survives nodemailer's header folding.
+    expect(raw.replace(/\r\n[ \t]+/g, " ")).toContain(`List-Unsubscribe: ${mail.headers["List-Unsubscribe"]}`);
+    expect(raw).toContain("List-Unsubscribe-Post: List-Unsubscribe=One-Click");
+  }
+
+  const view = await ownerReviewView(SLUG, await loadSubscription(SLUG));
+  if (view.kind !== "ready") throw new Error(`owner view is ${view.kind}`);
+  expect(view.customers).toHaveLength(3);
+  expect(await ownerScreen()).toContain("Reminder sent ");
+}
+
 it("the flag in code is still false", async () => {
   const real = await vi.importActual<typeof import("./flag")>("./flag");
   expect(real.REVIEW_REQUESTS_ENABLED).toBe(false);
@@ -245,6 +335,13 @@ describe("review requests end to end, database path on the in-memory Db", () => 
     setStoreDbForTests(db);
     await signedInOwner(async () => db.setTenantPlaceId(SLUG, PLACE_ID));
     await scenario();
+  });
+
+  it("SMTP sender with a fake client: request and reminder once each, nothing with the flag off or on retry", async () => {
+    const db = fakeDb();
+    setStoreDbForTests(db);
+    await signedInOwner(async () => db.setTenantPlaceId(SLUG, PLACE_ID));
+    await liveSenderScenario();
   });
 });
 
@@ -264,6 +361,19 @@ describe.skipIf(!config)("review requests end to end, scratch Postgres", () => {
       { email: "ann@example.com", request: "sent", reminder: "sent", canceled: false, source: "owner_csv" },
       { email: "bo@example.com", request: "sent", reminder: "suppressed", canceled: false, source: "owner_csv" },
       { email: "cy@example.com", request: "sent", reminder: null, canceled: true, source: "owner_csv" },
+    ]);
+  });
+
+  it("SMTP sender with a fake client: request and reminder recorded in the database", async () => {
+    await signedInOwner(() => stack().sqlAs("postgres", `update tenants set place_id = '${PLACE_ID}' where slug = '${SLUG}';`));
+    await liveSenderScenario();
+    const rows = await stack().sql<{ email: string; request: string; reminder: string | null }>(
+      `select email, request_outcome as request, reminder_outcome as reminder from review_request_customers order by email`,
+    );
+    expect(rows).toEqual([
+      { email: "ann@example.com", request: "sent", reminder: "sent" },
+      { email: "bo@example.com", request: "sent", reminder: "sent" },
+      { email: "cy@example.com", request: "failed", reminder: null },
     ]);
   });
 });
