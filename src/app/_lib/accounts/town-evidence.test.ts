@@ -50,6 +50,20 @@ describe("the town page step", () => {
     expect(ownerTownView(facts, { state: "canceled", tier: "growth" }).kind).toBe("hidden");
   });
 
+  it("marks a saved entry that no longer makes a page, because a later entry repeats its words", () => {
+    const facts = vandenbergFacts();
+    const [a, b] = facts.serviceArea;
+    const first = townEntry(a!);
+    const second = { ...townEntry(b!), job: first.job, detail: first.detail, review: first.review };
+    const view = ownerTownView({ ...facts, townEvidence: [first, second] }, { state: "active", tier: "growth" }, "trades_replacement");
+    expect(view.kind === "shown" && view.towns.slice(0, 2).every((t) => typeof t.notPrinted === "string" && t.notPrinted !== "")).toBe(true);
+    const fine = ownerTownView({ ...facts, townEvidence: [first] }, { state: "active", tier: "growth" }, "trades_replacement");
+    expect(fine.kind === "shown" && fine.towns[0]!.notPrinted).toBeUndefined();
+    // No pack on record: no claim either way.
+    const none = ownerTownView({ ...facts, townEvidence: [first, second] }, { state: "active", tier: "growth" });
+    expect(none.kind === "shown" && none.towns[0]!.notPrinted).toBeUndefined();
+  });
+
   it("a plan that cannot be read saves nothing and says so, rather than holding a Growth owner to Foundation's towns", async () => {
     const h = harness({ loadTier: () => Promise.reject(new Error("subscriptions read timed out")) });
     const result = await saveTownEvidence("vandenberg", input("Grosse Pointe"), h.deps);
