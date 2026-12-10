@@ -31,10 +31,15 @@ export const TERMS_DESCRIPTION =
 export const SAMPLES_DESCRIPTION =
   "Sample sites for made-up trade businesses. Each passed the same checks a site must pass before its owner sees it.";
 
-/** The absolute canonical URL of a control host path, for example `canonicalUrl("/terms")`. */
+/**
+ * The absolute canonical URL of a control host path, for example `canonicalUrl("/terms")`.
+ * Issue #555: the home page is the bare origin with no trailing slash, the form
+ * Next already prints for the canonical and `og:url`, so the sitemap and the
+ * JSON-LD name the exact same string.
+ */
 export function canonicalUrl(path: string): string {
   if (!path.startsWith("/")) throw new Error(`canonicalUrl needs a path starting with "/", got ${path}`);
-  return `${MARKETING_ORIGIN}${path}`;
+  return path === "/" ? MARKETING_ORIGIN : `${MARKETING_ORIGIN}${path}`;
 }
 
 /** Issue #267: `/start` had the home description verbatim. Plain and factual; no claim beyond what the form does. */

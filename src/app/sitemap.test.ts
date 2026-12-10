@@ -33,7 +33,7 @@ describe("sitemap.xml on the control host", () => {
     expect(SAMPLES_GALLERY_APPROVED).toBe(true);
     const urls = sitemap().map((e) => e.url);
     expect(urls).toEqual([
-      "https://customerready.app/",
+      "https://customerready.app",
       "https://customerready.app/start",
       "https://customerready.app/privacy",
       "https://customerready.app/terms",
