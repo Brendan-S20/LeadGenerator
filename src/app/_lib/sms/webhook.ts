@@ -19,6 +19,7 @@ import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
 import { numberServesAccount } from "@/app/_lib/call-tracking/number-owner";
 import { helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
+import { lineTypeOf } from "./line-type";
 import { REPLY_WINDOW_MS, sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
 import { checkUsage } from "./usage";
 
@@ -247,6 +248,8 @@ export async function textBackOffer(call: CallRow, number: TrackingNumberRow, de
     const now = (deps.now ?? (() => new Date()))().getTime();
     const recent = (await deps.sms.messages(tenant.slug)).some((m) => m.counterpart === call.caller && m.kind === "text_back" && now - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
     if (recent) return null;
+    // A landline, voip or unknown line is never offered a text (#68).
+    if ((await lineTypeOf(call.caller, deps.lineType)) !== "mobile") return null;
     return textBackOfferTwiml({ prompt: missedCallConsentText(tenant.businessName), actionUrl: `${deps.origin}${WEBHOOK_PATH}/textback` });
   } catch {
     return null;
