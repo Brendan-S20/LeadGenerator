@@ -54,6 +54,10 @@ let dir: string;
 let outbox: string;
 let db: FakeDb;
 let clock: Date;
+// One id sequence for the whole test, shared by every deps() call. The fake outbox names a file
+// from the clock and this id, and the clock is frozen: a counter per deps() made two concurrent
+// runs both emit "m000" and overwrite each other's file whenever the runs interleaved that way.
+let mailSeq = 0;
 
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "northlight-review-run-"));
@@ -68,6 +72,7 @@ beforeEach(async () => {
   db.setTenantPlaceId("alpha-roofing", PLACE_A);
   db.setTenantPlaceId("bravo-plumbing", PLACE_B);
   clock = T0;
+  mailSeq = 0;
 });
 
 afterEach(() => {
@@ -83,7 +88,6 @@ const contexts: Record<string, Omit<ReviewTenantContext, "reviewUrl">> = {
 };
 
 function deps(over: Partial<ReviewRunDeps> = {}): ReviewRunDeps {
-  let n = 0;
   return {
     enabled: true,
     env: ENV,
@@ -91,7 +95,7 @@ function deps(over: Partial<ReviewRunDeps> = {}): ReviewRunDeps {
     provider: fakeOutboundEmailProvider({
       gate: suppressionGate(),
       logger: silentOutboundLogger,
-      outbox: { dir: outbox, now: () => clock, idFactory: () => `m${String(n++).padStart(3, "0")}` },
+      outbox: { dir: outbox, now: () => clock, idFactory: () => `m${String(mailSeq++).padStart(3, "0")}` },
     }),
     tenant: async (slug) => {
       const base = contexts[slug];
