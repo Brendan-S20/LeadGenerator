@@ -108,8 +108,11 @@ function linesOf(key: ConfirmableFactKey, facts: BusinessFacts): string[] {
         `${t.town}, a job: ${t.job}`,
         `${t.town}, a local detail: ${t.detail}`,
         `${t.town}, review by ${t.review.author} (${t.review.rating} of 5): ${t.review.body}`,
-        // The photo shows as "Photo from <town>", so the owner confirms it with the words.
-        ...(t.photo ? [`${t.town}, a photo from ${t.town}: your approved photo ref ${t.photo.mediaId.slice(0, 8)}`] : []),
+        // The photo shows as "Photo from <town>", so the owner confirms it by its own description.
+        // An entry saved before the description was kept falls back to the short ref.
+        ...(t.photo
+          ? [`${t.town}, a photo from ${t.town}: ${t.photo.alt ?? `your approved photo ref ${t.photo.mediaId.slice(0, 8)}`}`]
+          : []),
       ]);
     case "practiceArea":
       // The approved value label (kk27 item 1), never the stored enum.

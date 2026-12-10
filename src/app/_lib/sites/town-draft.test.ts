@@ -150,7 +150,7 @@ describe("a paying owner picks a photo for a live town page", () => {
     const gate = await loadFactsGate(SLUG, gateDeps());
     if (gate.kind !== "needs_confirmation") throw new Error("the draft should need confirmation");
     const town = gate.rows.find((r) => r.key === "townEvidence");
-    expect(JSON.stringify(town)).toContain(`Harper Woods, a photo from Harper Woods: your approved photo ref ${photo.slice(0, 8)}`);
+    expect(JSON.stringify(town)).toContain(`Harper Woods, a photo from Harper Woods: Test job photo`);
 
     const factsVersion = factsDigest((await loadProspect(SLUG))!.facts);
     expect(await confirmFacts(SLUG, { factsVersion, attested: true, accountId: "acct_1" }, gateDeps())).toEqual({ ok: true, published: "promoted" });

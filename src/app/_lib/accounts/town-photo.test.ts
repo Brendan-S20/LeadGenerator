@@ -11,6 +11,7 @@ import { renderSite } from "@/lib/render/html";
 import { saveTownEvidence, type TownEvidenceDeps } from "./town-evidence";
 import { TOWN_PHOTO_REFUSED_LINE } from "./town-evidence-copy";
 import { serveWithTownPhoto, townPhotoChoices } from "./town-photo";
+import { factRows } from "./fact-confirm";
 
 /** Issue #487: a photo from the town, picked by the owner, drawn on that town's page only while it may be shown. */
 
@@ -73,7 +74,7 @@ describe("saving a town photo", () => {
     const { w, mine } = world();
     const h = saveHarness(w);
     expect(await saveTownEvidence(SLUG, input(mine), h.deps)).toEqual({ kind: "saved" });
-    expect(h.state.record.facts.townEvidence?.[0]?.photo).toEqual({ mediaId: mine });
+    expect(h.state.record.facts.townEvidence?.[0]?.photo).toEqual({ mediaId: mine, alt: "Test job photo" });
   });
 
   it("saves the entry with no photo when none is picked", async () => {
@@ -162,5 +163,19 @@ describe("serving a town page with its photo", () => {
     const { w, mine } = world();
     const deps = { ...serveDeps(w), held: async () => Promise.reject(new Error("down")) };
     expect(await serveWithTownPhoto(slotted(mine), SLUG, PATH, deps)).toBe(PAGE);
+  });
+});
+
+describe("the confirm step names a town photo", () => {
+  const lineOf = (facts: BusinessFacts) => factRows(facts).find((r) => r.key === "townEvidence")!.lines.find((l) => l.includes("a photo from"));
+
+  it("by the photo's own description when one was kept", () => {
+    const facts = factsWith("79334d27-1a82-4e54-8488-a7d56e5f3502");
+    facts.townEvidence![0]!.photo = { mediaId: "79334d27-1a82-4e54-8488-a7d56e5f3502", alt: "New gray shingle roof on a brick house" };
+    expect(lineOf(facts)).toBe(`${TOWN}, a photo from ${TOWN}: New gray shingle roof on a brick house`);
+  });
+
+  it("by the short ref for an entry saved before the description was kept", () => {
+    expect(lineOf(factsWith("79334d27-1a82-4e54-8488-a7d56e5f3502"))).toBe(`${TOWN}, a photo from ${TOWN}: your approved photo ref 79334d27`);
   });
 });
