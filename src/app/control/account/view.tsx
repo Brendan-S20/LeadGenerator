@@ -539,10 +539,12 @@ export function errorMessage(error: string | undefined) {
   );
 }
 
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// Same as the claim page: accent, so the one way back reads as a link.
+// No row renders (every receipt lacks its flag): the disclosure stands alone, set apart from the cancel line.
 export const ACCOUNT_CSS = `
 .account{padding:40px 20px 96px}
 .account header{margin-bottom:20px}
-/* Same as the claim page: accent, so the one way back reads as a link. */
 .account header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
 .account h1{margin:0 0 4px}
 .signed-in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
@@ -575,7 +577,6 @@ export const ACCOUNT_CSS = `
 .update-card{margin:4px 0 14px}
 .update-card .fine{margin:8px 0 0}
 .receipts ul{list-style:none;padding:0;margin:8px 0 12px}
-/* No row renders (every receipt lacks its flag): the disclosure stands alone, set apart from the cancel line. */
 .receipts>.np-disclosure:first-child{margin-top:28px}
 .receipts li{padding:8px 0;border-bottom:1px solid var(--np-line);font-size:14px}
 .test-marker{font-weight:800;color:var(--np-danger);font-size:12px;letter-spacing:.04em}

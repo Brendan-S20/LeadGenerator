@@ -373,10 +373,12 @@ export function HelpSection({
   );
 }
 
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// Off screen until a keyboard user tabs to it (issue #428), like the marketing header's (#422).
+// Plan & domain: the plan switch, the domain card and cancel each get room of their own.
 export const PORTAL_CSS = `
 .portal{padding:20px 20px 96px}
 .portal-top{border-bottom:1px solid var(--np-line);padding:0 0 12px;margin:0 0 20px}
-/* Off screen until a keyboard user tabs to it (issue #428), like the marketing header's (#422). */
 .portal-top .portal-skip{position:absolute;left:-9999px;top:8px;z-index:6;padding:12px 16px;border-radius:var(--np-radius-s);
   background:var(--np-ink);color:var(--np-surface);font-weight:700;text-decoration:none}
 .portal-top .portal-skip:focus{left:12px}
@@ -426,7 +428,6 @@ export const PORTAL_CSS = `
 .portal-links ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
 .portal-page>section{margin:0 0 8px}
 .portal-page .status,.portal-page .publish,.portal-page .facts,.portal-page .change-requests{margin-top:0}
-/* Plan & domain: the plan switch, the domain card and cancel each get room of their own. */
 .portal-page .plan-switch{margin:28px 0 0;padding-top:4px}
 .portal-page .plan-switch h2{margin:0 0 8px}
 .portal-page .plan-switch ul{margin-top:14px;gap:12px}
