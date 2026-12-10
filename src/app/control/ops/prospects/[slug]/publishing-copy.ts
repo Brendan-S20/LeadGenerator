@@ -57,18 +57,23 @@ const LIVE_CHECK_TEXT: Readonly<Record<string, string>> = {
   unreachable: "The public address could not be reached from here. Open it and check before telling the owner it is live.",
 };
 
+/** A table's own line for a query value, never an inherited one such as `constructor` (#41 review). */
+function own(table: Readonly<Record<string, string>>, key: string): string | null {
+  return Object.hasOwn(table, key) ? (table[key] ?? null) : null;
+}
+
 /** The result line for `?pub=`, or null. Refusals read their code's line. */
 export function publishingBanner(pub: string | string[] | undefined, requests?: string | string[], live?: string | string[]): string | null {
   const v = Array.isArray(pub) ? pub[0] : pub;
   if (!v) return null;
   if (v.startsWith("refused_")) {
-    const code = v.slice("refused_".length) as ReadinessCode;
-    const why = READINESS_TEXT[code];
+    const why = own(READINESS_TEXT, v.slice("refused_".length));
     return why ? `Not published. ${why}` : null;
   }
-  const line = RESULT[v] ?? null;
+  const line = own(RESULT, v);
   const l = Array.isArray(live) ? live[0] : live;
-  if (line && v.startsWith("published_") && l && LIVE_CHECK_TEXT[l]) return `${line} ${LIVE_CHECK_TEXT[l]}`;
+  const liveLine = l ? own(LIVE_CHECK_TEXT, l) : null;
+  if (line && v.startsWith("published_") && liveLine) return `${line} ${liveLine}`;
   const r = Array.isArray(requests) ? requests[0] : requests;
   if (line && r === "failed") return `${line.replace(" and its open take-down requests are closed.", ".")} Its open take-down requests could not be closed; close them by hand.`;
   return line;

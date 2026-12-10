@@ -45,4 +45,12 @@ describe("publishingBanner with the live check", () => {
     expect(publishingBanner("published_owner", undefined, "bogus")).toBe("Published through the owner's review. It serves on its public address.");
     expect(publishingBanner("refused_review_needed", undefined, "gated")).toBe("Not published. The owner has not reviewed the pages.");
   });
+  it("reads only a table's own lines: a crafted query never prints an inherited property (#41 review)", () => {
+    const plain = "Published through the owner's review. It serves on its public address.";
+    for (const key of ["constructor", "__proto__", "toString", "hasOwnProperty"]) {
+      expect(publishingBanner("published_owner", undefined, key), key).toBe(plain);
+      expect(publishingBanner(key), key).toBeNull();
+      expect(publishingBanner(`refused_${key}`), key).toBeNull();
+    }
+  });
 });
