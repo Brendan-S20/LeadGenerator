@@ -4,6 +4,7 @@ import type { SmsAccountRow, SmsMessageRow, SmsStore } from "@/lib/providers/db/
 import { isE164, SMS_BODY_MAX, type E164, type MessagingProvider } from "@/lib/providers/telephony";
 import { smsAllows } from "./gate";
 import type { SmsNotifier } from "./notify";
+import { lineTypeOf, type LineTypeLookup } from "./line-type";
 import { recipientInQuietHours } from "./recipient-zone";
 import { checkUsage, type UsageCheckResult } from "./usage";
 
@@ -19,8 +20,10 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *      (INV-25 applied to texts; checked here, inside the send, every time)
  *   5. consent: a text-back needs the caller's keypress; a reply needs a
  *      text from that person first (a keypress alone allows no reply)
- *   6. the 24 hour limit: one text-back per caller per day
- *   7. quiet hours: nothing that is not a reply between 8 PM and 8 AM in
+ *   6. (text-backs) the caller's line is a mobile: landline, voip, unknown and a
+ *      failed lookup get nothing (`line_type`, #68)
+ *   7. the 24 hour limit: one text-back per caller per day
+ *   8. quiet hours: nothing that is not a reply between 8 PM and 8 AM in
  *      the recipient's own zone, from their area code. S6 binds texts to a
  *      business's customers, which is everything this path sends; owner
  *      alerts (#68) go by `growth-sms/alerts.ts` and send at any hour
@@ -53,6 +56,8 @@ export interface SmsDeps {
    * suppression, consent, the 24 hour limit and quiet hours still apply.
    */
   readonly allows?: (subscription: Pick<SubscriptionRecord, "state" | "tier">) => boolean;
+  /** #68: line-type lookup for text-backs. Absent, every caller is `unknown` and no text-back sends. */
+  readonly lineType?: LineTypeLookup;
   readonly now?: () => Date;
 }
 
@@ -66,6 +71,7 @@ export type SendRefusal =
   | "suppressed"
   | "no_consent"
   | "rate_limited"
+  | "line_type"
   | "quiet_hours"
   | "failed";
 
@@ -140,6 +146,7 @@ async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readon
 
     if (req.kind === "text_back") {
       if (!keypress) return { ok: false, reason: "no_consent" };
+      if ((await lineTypeOf(to, deps.lineType)) !== "mobile") return { ok: false, reason: "line_type" };
       const recent = thread.find((m) => m.kind === "text_back" && now.getTime() - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
       if (recent) return { ok: false, reason: "rate_limited" };
     } else if (!lastInbound) {

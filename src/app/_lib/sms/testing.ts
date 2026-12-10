@@ -1,6 +1,7 @@
 import { memoryCallTracking } from "@/lib/providers/db/call-tracking";
 import { memorySms } from "@/lib/providers/db/sms";
 import { fakeMessaging, twilioSignature } from "@/lib/providers/telephony";
+import { fakeLineTypes } from "./line-type";
 import { recordingNotifier } from "./notify";
 import type { SmsTenant } from "./send";
 import type { SmsWebhookDeps } from "./webhook";
@@ -36,6 +37,8 @@ export async function smsWorld(opts: { approved?: boolean; template?: string | n
   const messaging = fakeMessaging();
   const notifier = recordingNotifier();
   const tenant = tenantOf();
+  /** Every number is a mobile unless a test says otherwise: set `lineTypes` entries or `deps.lineType`. */
+  const lineTypes = fakeLineTypes({ [CUSTOMER]: "mobile", [OTHER]: "mobile" });
   let clock = opts.now ?? DAYTIME;
   const number = await calls.saveNumber(tenant.slug, {
     source: "site",
@@ -54,6 +57,7 @@ export async function smsWorld(opts: { approved?: boolean; template?: string | n
     calls,
     messaging,
     notifier,
+    lineType: lineTypes,
     live: true,
     now: () => clock,
     origin: ORIGIN,
@@ -66,6 +70,7 @@ export async function smsWorld(opts: { approved?: boolean; template?: string | n
     sms,
     messaging,
     notifier,
+    lineTypes,
     tenant,
     number,
     deps,

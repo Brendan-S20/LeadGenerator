@@ -10,6 +10,7 @@ import { memorySms, type SmsStore } from "@/lib/providers/db/sms";
 import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
 import { twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
 import { SMS_TEXT_BACK_LIVE } from "./flag";
+import { unwiredLineTypeLookup } from "./line-type";
 import { recordingNotifier, type SmsNotifier } from "./notify";
 import type { SmsDeps, SmsTenant } from "./send";
 
@@ -119,5 +120,5 @@ export async function loadSmsTenant(slug: string): Promise<SmsTenant | null> {
 }
 
 export function smsDeps(): SmsDeps {
-  return { sms: smsStore(), calls: callTrackingStore(), messaging: messaging(), notifier, live: SMS_LIVE_NOW };
+  return { sms: smsStore(), calls: callTrackingStore(), messaging: messaging(), notifier, live: SMS_LIVE_NOW, lineType: unwiredLineTypeLookup };
 }
