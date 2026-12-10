@@ -68,6 +68,7 @@ beforeEach(async () => {
   db.setTenantPlaceId("alpha-roofing", PLACE_A);
   db.setTenantPlaceId("bravo-plumbing", PLACE_B);
   clock = T0;
+  nextMailId = 0;
 });
 
 afterEach(() => {
@@ -82,8 +83,13 @@ const contexts: Record<string, Omit<ReviewTenantContext, "reviewUrl">> = {
   "bravo-plumbing": { available: true, businessName: "Bravo Plumbing", businessAddress: "12 Main St, Okemos, MI 48864", replyTo: "owner@bravo.test", prospect: { sample: false } },
 };
 
+/* One id counter per test, shared by every deps() call in it. A counter per
+   call restarted at m000, so two runs racing over one outbox could write the
+   same file name (same clock, same template, same id) and one email overwrote
+   the other; whether they did depended on how the two runs interleaved (#548). */
+let nextMailId = 0;
+
 function deps(over: Partial<ReviewRunDeps> = {}): ReviewRunDeps {
-  let n = 0;
   return {
     enabled: true,
     env: ENV,
@@ -91,7 +97,7 @@ function deps(over: Partial<ReviewRunDeps> = {}): ReviewRunDeps {
     provider: fakeOutboundEmailProvider({
       gate: suppressionGate(),
       logger: silentOutboundLogger,
-      outbox: { dir: outbox, now: () => clock, idFactory: () => `m${String(n++).padStart(3, "0")}` },
+      outbox: { dir: outbox, now: () => clock, idFactory: () => `m${String(nextMailId++).padStart(3, "0")}` },
     }),
     tenant: async (slug) => {
       const base = contexts[slug];
@@ -313,7 +319,14 @@ describe("review requests: the issue #65 acceptance", () => {
 
   it("two runs racing over the same due rows send each email once", async () => {
     await add("alpha-roofing", [["Ann Lee", "ann@example.com"], ["Bo Diaz", "bo@example.com"]]);
-    const results = await Promise.all([runReviewRequests(deps()), runReviewRequests(deps())]);
+    // Each send yields first, so the two runs always interleave: one claims a row
+    // and waits to send while the other claims the next. Without it the outcome
+    // rode on scheduling, which is what made this test flaky under load (#548).
+    const slowDeps = () => {
+      const d = deps();
+      return { ...d, provider: { ...d.provider, send: async (...a: Parameters<typeof d.provider.send>) => { await new Promise((r) => setTimeout(r, 5)); return d.provider.send(...a); } } } as typeof d;
+    };
+    const results = await Promise.all([runReviewRequests(slowDeps()), runReviewRequests(slowDeps())]);
     expect(results.reduce((n, r) => n + (r.status === "ran" ? r.sent : 0), 0)).toBe(2);
     expect(mail()).toHaveLength(2);
   });

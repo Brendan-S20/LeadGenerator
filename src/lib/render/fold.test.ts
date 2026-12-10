@@ -171,7 +171,10 @@ afterAll(async () => {
   if (minClearance.size > 0) console.log(`fold: thinnest header clearance over the call bar ${Math.min(...minClearance.values()).toFixed(1)}px`);
   await browser?.close();
   await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
-});
+  /* The same 60s budget as beforeAll: closing Chromium under a loaded full run
+     overran vitest's 10s default hook timeout and failed the file with every
+     test green (#548). */
+}, 60_000);
 
 /** Measured in the page. Kept free of closures over test scope: it is serialized into the browser. */
 function measureInPage(): Omit<Measure, "pinned"> {
