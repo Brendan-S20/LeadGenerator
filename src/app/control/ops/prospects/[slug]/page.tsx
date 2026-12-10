@@ -114,6 +114,7 @@ export default async function OpsProspectDetailPage({
     pack?: string | string[];
     domain?: string | string[];
     pub?: string | string[];
+    live?: string | string[];
     requests?: string | string[];
     facts?: string | string[];
     edit?: string | string[];
@@ -145,7 +146,7 @@ export default async function OpsProspectDetailPage({
   const domainLine = domainResult(q.domain);
   // Issue #98: the readiness dry run reads and never writes.
   const readiness = await publishReadiness(detail.slug).catch(() => null);
-  const pubBanner = publishingBanner(q.pub, q.requests);
+  const pubBanner = publishingBanner(q.pub, q.requests, q.live);
   const factView = await loadFactEditView(detail.slug);
   const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
   const factsCode = one(q.facts);

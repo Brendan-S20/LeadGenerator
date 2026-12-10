@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { requireWriteOperator } from "@/app/_lib/ops/require-operator";
-import { applyPublishWrite, publishWriteRefusal } from "@/app/_lib/ops/publish-write";
+import { checkLiveUrl } from "@/app/_lib/publish/live-check";
+import { applyPublishWrite, defaultPublishWriteDeps, publishWriteRefusal } from "@/app/_lib/ops/publish-write";
 
 /**
  * `POST /ops/publishing/act`, the operator's Publish and Take offline (issue
@@ -23,7 +24,7 @@ export const maxDuration = 60;
 
 export async function POST(req: NextRequest): Promise<Response> {
   const gate = await requireWriteOperator();
-  return applyPublishWrite(req, gate);
+  return applyPublishWrite(req, gate, { ...defaultPublishWriteDeps, liveCheck: (slug) => checkLiveUrl(slug) });
 }
 
 export async function GET(): Promise<Response> {

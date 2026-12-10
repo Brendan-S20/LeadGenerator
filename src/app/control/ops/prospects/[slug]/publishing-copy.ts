@@ -50,8 +50,15 @@ const RESULT: Readonly<Record<string, string>> = {
   failed: "The publish stopped before it started: the plan could not be read. Nothing changed.",
 };
 
+/** Issue #41: what the one read of the public address saw after a publish. Operator-facing only; sent only when it was not a 200. */
+const LIVE_CHECK_TEXT: Readonly<Record<string, string>> = {
+  gated: "The public address still redirects to the share-link gate. Check the tenant's status and plan before telling the owner it is live.",
+  not_200: "The public address did not answer 200. Open it and check before telling the owner it is live.",
+  unreachable: "The public address could not be reached from here. Open it and check before telling the owner it is live.",
+};
+
 /** The result line for `?pub=`, or null. Refusals read their code's line. */
-export function publishingBanner(pub: string | string[] | undefined, requests?: string | string[]): string | null {
+export function publishingBanner(pub: string | string[] | undefined, requests?: string | string[], live?: string | string[]): string | null {
   const v = Array.isArray(pub) ? pub[0] : pub;
   if (!v) return null;
   if (v.startsWith("refused_")) {
@@ -60,6 +67,8 @@ export function publishingBanner(pub: string | string[] | undefined, requests?: 
     return why ? `Not published. ${why}` : null;
   }
   const line = RESULT[v] ?? null;
+  const l = Array.isArray(live) ? live[0] : live;
+  if (line && v.startsWith("published_") && l && LIVE_CHECK_TEXT[l]) return `${line} ${LIVE_CHECK_TEXT[l]}`;
   const r = Array.isArray(requests) ? requests[0] : requests;
   if (line && r === "failed") return `${line.replace(" and its open take-down requests are closed.", ".")} Its open take-down requests could not be closed; close them by hand.`;
   return line;
