@@ -26,8 +26,9 @@ import { growthSmsAllows } from "./gate";
  *
  * Rules, in order: the flag and the plan; one row per trigger and ref
  * (claimed `pending` first, so the dial and machine-detection callbacks for
- * one call never both send); the owner opted in; a caller who triggered a
- * sent alert in the last 24 hours triggers none; at most 20 alerts in the
+ * one call never both send); the owner opted in; a missed call from a number
+ * that triggered a sent alert in the last 24 hours triggers none (texts are
+ * not held back by it); at most 20 alerts in the
  * business's local day; and the CustomerReady campaign is approved. Every
  * outcome but `off` and `duplicate` is a row in `owner_alert_log`.
  *
@@ -76,7 +77,10 @@ export async function alertOwner(
   if (!setting || !setting.enabled || setting.consentGrantId === null) return skip("not_opted_in");
 
   const others = (await deps.store.alerts(slug)).filter((r) => r.id !== self.id && counts(r));
-  if (caller !== null && others.some((r) => r.caller === caller && at.getTime() - Date.parse(r.createdAt) < DAY_MS)) return skip("repeat_caller");
+  // The 24 hour rule is for calls (#68: "a call from a number that already triggered an alert"). A text is not
+  // held back by it: a caller who missed, pressed 1 and then writes what they need is a new request the owner
+  // must see. Texts stay bounded by "no open conversation" (#12's inbox) and the daily cap.
+  if (input.trigger === "missed_call" && caller !== null && others.some((r) => r.caller === caller && at.getTime() - Date.parse(r.createdAt) < DAY_MS)) return skip("repeat_caller");
   if (others.filter((r) => r.localDay === localDay).length >= GROWTH_ALLOWANCE.ownerAlertsPerDay) return skip("daily_cap");
 
   const time = alertTime(at, tenant.timeZone);
