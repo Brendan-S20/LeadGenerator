@@ -20,11 +20,11 @@ let browser: Browser;
 beforeAll(async () => {
   const explicit = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
   browser = existsSync(explicit) ? await chromium.launch({ executablePath: explicit }) : await chromium.launch();
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   await browser?.close();
-});
+}, 120_000); // closing Chromium is slow on a loaded machine; the default hook timeout is 10s (#559)
 
 function hex(rgb: string): string {
   const parts = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);

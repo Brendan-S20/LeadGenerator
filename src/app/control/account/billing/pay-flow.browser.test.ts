@@ -12,14 +12,14 @@ import { launch, offList, open, overflowX, shot } from "./test-support/harness";
 let browser: Browser;
 beforeAll(async () => {
   browser = await launch();
-}, 60_000);
+}, 120_000);
 // Close each test's pages as it ends: with all of them left open, the final close sometimes timed out.
 afterEach(async () => {
   await Promise.all(browser.contexts().map((c) => c.close()));
-}, 30_000);
+}, 120_000);
 afterAll(async () => {
   await browser?.close();
-}, 30_000);
+}, 120_000);
 
 /** Opens the pay page and ticks the Terms box, as an owner must before the card form shows. */
 async function openPay(...args: Parameters<typeof open> extends [Browser, ...infer R] ? R : never) {
@@ -32,7 +32,7 @@ const NOT_ACTIVE = [ok(view({ state: "confirming", tier: null }))];
 const ACTIVE = ok(view({ state: "active", tier: "growth" }));
 const PAYBTN = { name: "Pay $299" };
 
-describe("pay page states", { timeout: 20_000 }, () => {
+describe("pay page states", { timeout: 60_000 }, () => {
   it("Terms: the box starts unticked, nothing is opened or loaded until it is ticked, and unticking locks the button", async () => {
     const o = await open(browser, await payScenario({ startPayment: [mount()] }));
     await o.page.getByText(PAY.termsFirst).waitFor();

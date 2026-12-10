@@ -215,7 +215,7 @@ afterAll(() => {
   if (shared.previous === undefined) delete process.env.DATA_BACKEND;
   else process.env.DATA_BACKEND = shared.previous;
   rmSync(dir, { recursive: true, force: true });
-});
+}, 30_000);
 
 describe("a test-marked /start request reaches the checkout hand-off (#477)", () => {
   it("goes from the form to Stripe's hosted address with nothing charged and nothing really sent", async () => {
@@ -337,5 +337,5 @@ describe("a test-marked /start request reaches the checkout hand-off (#477)", ()
     expect(posts[0]!.body.get("line_items[0][price]")).toBe(PRICE);
     expect((await loadSubscription(SLUG))?.state).toBe("claimed"); // not paid, not active
     expect(outbox()).toHaveLength(2); // the ops alert and the sign-in link, both in the temp outbox
-  });
+  }, 60_000); // ~1.2s idle, but it runs the whole intake and site generation; requestSite alone allows 20s (#559)
 });
