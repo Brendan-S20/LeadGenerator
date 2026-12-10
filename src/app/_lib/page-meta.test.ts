@@ -39,7 +39,7 @@ describe("public page metadata (issue #60)", () => {
   });
 
   it("builds canonical URLs on the product domain only", () => {
-    expect(canonicalUrl("/")).toBe("https://customerready.app/");
+    expect(canonicalUrl("/")).toBe("https://customerready.app");
     expect(canonicalUrl("/terms")).toBe("https://customerready.app/terms");
     expect(() => canonicalUrl("terms")).toThrow();
   });
@@ -80,8 +80,8 @@ describe("public page metadata (issue #60)", () => {
       openGraph: { title: { absolute: HOME_TITLE, template: null }, description: "the description", images },
     } as unknown as ResolvedMetadata) as ResolvingMetadata;
     const meta = await homeMetadata(undefined, parent);
-    expect(meta.alternates?.canonical).toBe("https://customerready.app/");
-    expect(meta.openGraph).toEqual({ title: HOME_TITLE, description: "the description", images, url: "https://customerready.app/" });
+    expect(meta.alternates?.canonical).toBe("https://customerready.app");
+    expect(meta.openGraph).toEqual({ title: HOME_TITLE, description: "the description", images, url: "https://customerready.app" });
   });
 
   it("issue #139: the root description, og and twitter carry the offer, never the waitlist, in every state", () => {
@@ -100,8 +100,8 @@ describe("public page metadata (issue #60)", () => {
 
   it("issue #267: JSON-LD for the home page reads its prices from the tiers", () => {
     const [org, site] = homeJsonLd();
-    expect(org).toMatchObject({ "@type": "Organization", name: "CustomerReady", url: "https://customerready.app/" });
-    expect(site).toMatchObject({ "@type": "WebSite", url: "https://customerready.app/" });
+    expect(org).toMatchObject({ "@type": "Organization", name: "CustomerReady", url: "https://customerready.app" });
+    expect(site).toMatchObject({ "@type": "WebSite", url: "https://customerready.app" });
     const plans = plansJsonLd();
     expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
     expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation", "CustomerReady Growth", "CustomerReady Command"]);
