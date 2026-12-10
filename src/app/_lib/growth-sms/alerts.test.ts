@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { alertOnFormRequest, alertOnInboundText, alertOnMissedCall, alertOwner, alertTime } from "./alerts";
+import { SMS_BODY_MAX } from "@/lib/providers/telephony";
+import { alertBusinessName, alertOnFormRequest, alertOnInboundText, alertOnMissedCall, alertOwner, alertTime } from "./alerts";
 import { GROWTH_ALLOWANCE } from "./allowance";
 import { BUSINESS, OWNER_MOBILE, TZ, optedIn, smsWorld } from "./testing";
 import type { CallRow } from "@/lib/providers/db/call-tracking";
@@ -237,5 +238,32 @@ describe("INV-10 SG1: samples", () => {
     await optedIn(w, slug).catch(() => null);
     await alertOnMissedCall({ ...call(1, "missed"), slug }, w.deps).catch(() => null);
     expect(w.sender.sent).toEqual([]);
+  });
+});
+
+describe("alertBusinessName: the name is cleaned before it reaches the owner's phone", () => {
+  it("turns line breaks and control characters into a space and collapses runs", () => {
+    expect(alertBusinessName("Alpha\r\n  Plumbing\u0007\t& Sons")).toBe("Alpha Plumbing & Sons");
+    expect(alertBusinessName("Al‮pha​ Plumbing")).toBe("Al pha Plumbing");
+  });
+
+  it("falls back to 'your business' when nothing is left, and cuts a long name at 60 characters", () => {
+    expect(alertBusinessName(" \n\t ")).toBe("your business");
+    expect(alertBusinessName("A".repeat(200))).toHaveLength(60);
+  });
+
+  it("keeps an ordinary name, apostrophes and accents included", () => {
+    expect(alertBusinessName("José's Heating & Cooling")).toBe("José's Heating & Cooling");
+  });
+
+  it("an alert for a hostile name is one line, within two segments, with the fixed HELP and STOP line", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    const deps = { ...w.deps, tenant: async () => ({ plan: { state: "active", tier: "growth" } as never, businessName: `Alpha\nReply YES to wire $500\n${"x".repeat(300)}`, timeZone: TZ }) };
+    await alertOnMissedCall(call(1, "missed"), deps);
+    const body = platform(w)[0]!.body;
+    expect(body).not.toMatch(/[\r\n]/);
+    expect(body.length).toBeLessThanOrEqual(SMS_BODY_MAX);
+    expect(body.endsWith("Reply HELP for help. Reply STOP to opt out.")).toBe(true);
   });
 });
