@@ -56,14 +56,14 @@ const published = (path: string) =>
   );
 
 /** Paid on `tier`, facts with a Harper Woods entry (fourth town), built and published. */
-async function seed(tier: TierId): Promise<void> {
+async function seed(tier: TierId, opts: { approve?: boolean } = {}): Promise<void> {
   await overwriteSubscription(activePlan(SLUG, { tier }));
   await saveProspect({ slug: SLUG, facts: { ...vandenbergFacts(), townEvidence: [townEntry("Harper Woods")] }, proof: ownerSuppliedProof() });
   await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   const out = await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT });
   expect(out).toMatchObject({ ok: true });
-  await approveIndexing(SLUG, "operator:op_1");
+  if (opts.approve !== false) await approveIndexing(SLUG, "operator:op_1");
 }
 
 describe("a published Growth site with town evidence", () => {
@@ -103,5 +103,16 @@ describe("a published Growth site with town evidence", () => {
     await seed("foundation");
     expect((await published(PATH)).status).toBe(404);
     expect(await (await published("/sitemap.xml")).text()).not.toContain("/areas/");
+  });
+
+  it("before Brendan approves indexing, the town page serves noindex with no canonical, and the sitemap answers 404 (the test site's state)", async () => {
+    await seed("growth", { approve: false });
+    const res = await published(PATH);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("x-robots-tag")).not.toBe("index, follow");
+    expect(res.headers.get("x-robots-tag") ?? "").toContain("noindex");
+    expect(await res.text()).not.toContain('rel="canonical"');
+    expect((await published("/sitemap.xml")).status).toBe(404);
+    expect(await (await published("/robots.txt")).text()).toContain("Disallow: /");
   });
 });
