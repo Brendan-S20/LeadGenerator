@@ -91,7 +91,32 @@ export async function sendingLine(
   return { ok: true, account, number };
 }
 
-export async function sendText(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
+/**
+ * Text-backs to one caller of one tenant run one at a time inside this process. The 24 hour
+ * check reads the thread and the send records it afterwards; without this, two deliveries of
+ * the same keypress (Twilio retries a slow webhook while the first is still running) both read
+ * an empty thread and both text the caller. The tail is dropped once idle, so the map stays small.
+ * It does not cover two server instances; a store-level claim would be needed for that.
+ */
+const textBackTails = new Map<string, Promise<unknown>>();
+
+async function serialized<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const before = textBackTails.get(key) ?? Promise.resolve();
+  const mine = before.then(run, run);
+  const tail = mine.catch(() => undefined);
+  textBackTails.set(key, tail);
+  try {
+    return await mine;
+  } finally {
+    if (textBackTails.get(key) === tail) textBackTails.delete(key);
+  }
+}
+
+export function sendText(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
+  return req.kind === "text_back" ? serialized(`${tenant.slug}\u0000${req.to}`, () => sendTextNow(tenant, req, deps)) : sendTextNow(tenant, req, deps);
+}
+
+async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
   const now = (deps.now ?? (() => new Date()))();
   let line: Awaited<ReturnType<typeof sendingLine>>;
   try {

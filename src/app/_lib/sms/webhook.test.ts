@@ -237,6 +237,15 @@ describe("missed-call text-back", () => {
     expect(await onDialEnded(third.row, w.number, w.deps)).toContain("<Gather");
   });
 
+  it("two deliveries of the same keypress at once (a Twilio retry racing the first) send exactly one text-back", async () => {
+    const w = await smsWorld();
+    await missedCall(w);
+    const press = () => handleTextBackKeypress(signedSms("textback", { Digits: "1", From: CUSTOMER, To: BUSINESS, CallSid: callSid(1) }), w.deps);
+    await Promise.all([press(), press(), press()]);
+    expect(w.messaging.sent).toHaveLength(1);
+    expect((await w.sms.messages("kent-plumbing")).filter((m) => m.kind === "text_back")).toHaveLength(1);
+  });
+
   it("STOP blocks every later text, including a text-back, and a keypress does not undo it", async () => {
     const w = await smsWorld();
     await handleInboundSms(inbound("STOP"), w.deps);
