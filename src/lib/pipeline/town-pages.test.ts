@@ -165,3 +165,30 @@ describe("the per-plan town page caps (issue #487)", () => {
     expect(pageCapViolations(out.pages.map((p) => ({ path: p.path, title: p.title })), facts, tier)).toEqual([]);
   });
 });
+
+describe("the city page gate with one piece of evidence missing (#487, INV-15)", () => {
+  const facts = withEvidence(townEntry("Harper Woods"));
+  const entry = townEntry("Harper Woods");
+  const [full] = composeTownPages(facts, "growth", "trades_replacement").pages;
+  const without = (drop: (s: NonNullable<typeof full>["sections"][number]) => boolean) => ({ ...full!, sections: full!.sections.filter((s) => !drop(s)) });
+
+  it("passes the full page, so the three cases below fail for the missing piece alone", () => {
+    expect(cityPageGateFailures([full!], facts)).toEqual([]);
+  });
+
+  it("blocks a page that does not carry the job, naming only the job", () => {
+    const failures = cityPageGateFailures([without((s) => s.body === entry.job)], facts);
+    expect(failures.map((f) => f.path)).toEqual(["/areas/harper-woods"]);
+    expect(failures[0]!.missing).toEqual(["a real job done in this city, described"]);
+  });
+
+  it("blocks a page that does not carry the local detail, naming only the detail", () => {
+    const failures = cityPageGateFailures([without((s) => s.body === entry.detail)], facts);
+    expect(failures[0]?.missing).toEqual(["a service detail specific to this city"]);
+  });
+
+  it("blocks a page with no reviews section, naming only the review or photo", () => {
+    const failures = cityPageGateFailures([without((s) => s.kind === "reviews")], facts);
+    expect(failures[0]?.missing).toEqual(["a review or a photo from this city"]);
+  });
+});
