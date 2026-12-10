@@ -13,13 +13,27 @@
  * no server code (ADR-0017: no client module reaches providers/db).
  */
 
-import { useActionState, useEffect } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import { FunnelMark } from "@/app/_components/site-analytics";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { claimRequestNote } from "./claim-request";
 import { StartFormView, type StartFormViewProps } from "./start-form-view";
 
 const IDLE: IntakeState = { status: "idle" };
+
+/**
+ * Issue #577: after a refused post the form re-renders in
+ * place, and its notice sits above the fields. A visitor who pressed the
+ * button at the bottom of the form stayed there, thousands of pixels from the
+ * only sentence saying what went wrong. This names the element to bring into
+ * view: the error summary, or the notice for a busy or unavailable form. Idle
+ * and received answer nothing, so a fresh page never moves.
+ */
+export function noticeToFocus(status: IntakeState["status"]): string | null {
+  if (status === "invalid") return "#st-summary";
+  if (status === "limited" || status === "unavailable") return "#st-notice";
+  return null;
+}
 
 export function StartForm({
   action,
@@ -31,6 +45,16 @@ export function StartForm({
   initial?: StartFormViewProps["initial"];
 }) {
   const [state, formAction] = useActionState(action, IDLE);
+  const shown = useRef<IntakeState | null>(null);
+  useEffect(() => {
+    if (shown.current === state) return;
+    shown.current = state;
+    const target = noticeToFocus(state.status);
+    const el = target ? document.querySelector<HTMLElement>(target) : null;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [state]);
   // Funnel attribution rides with the post, so the server counts
   // `intake_submitted` only for a request it actually stored (it reconciles
   // with trade_intake_requests). `START_MARKS_SCRIPT` adds it.
