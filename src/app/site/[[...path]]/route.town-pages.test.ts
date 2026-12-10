@@ -99,6 +99,16 @@ describe("a published Growth site with town evidence", () => {
     expect(home).toContain(`href="${PATH}"`);
   });
 
+  it("the town page carries the same Call bar link as the home page, and no Text button for a number not on record as texting (public commitments)", async () => {
+    await seed("growth");
+    const bar = (html: string) => html.match(/<(?:nav|div)[^>]*class="callbar"[^>]*>([\s\S]*?)<\/(?:nav|div)>/)?.[1] ?? "";
+    const town = bar(await (await published(PATH)).text());
+    const home = bar(await (await published("/")).text());
+    expect(town).toMatch(/<a href="tel:\+1\d{10}">Call/);
+    expect(town.match(/<a href="tel:[^"]+">[^<]*<\/a>/)?.[0]).toBe(home.match(/<a href="tel:[^"]+">[^<]*<\/a>/)?.[0]);
+    expect(town).not.toContain("sms:");
+  });
+
   it("builds no page for that town on Foundation, whose cap stops at the third", async () => {
     await seed("foundation");
     expect((await published(PATH)).status).toBe(404);
