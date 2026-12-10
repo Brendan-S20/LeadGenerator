@@ -7,7 +7,7 @@ import { postgresGrowthSmsStore } from "@/lib/providers/db/growth-sms-postgres";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { LEAD_CAPTURE_LIVE } from "@/app/control/_components/launch-flags";
 import { GROWTH_SMS_ALERTS_LIVE } from "./flag";
-import { unwiredGrowthSmsSeam, type GrowthSmsSeam } from "./seam";
+import { twilioGrowthSmsSeam, unwiredGrowthSmsSeam, type GrowthSmsSeam } from "./seam";
 
 /**
  * Issue #68: the store and the sender seam for this process. The store is
@@ -16,8 +16,8 @@ import { unwiredGrowthSmsSeam, type GrowthSmsSeam } from "./seam";
  * backend) one in-memory store for the process. Migration 0052 is NOT
  * APPLIED, so the postgres store cannot work against the live database yet;
  * nothing reaches it while GROWTH_SMS_ALERTS_LIVE is false, and the flag must
- * not turn on before 0052 is approved and applied. The sender stays
- * `unwiredGrowthSmsSeam()`: no text leaves.
+ * not turn on before 0052 is approved and applied. The sender is
+ * `unwiredGrowthSmsSeam()` unless the flag is true: no text leaves.
  */
 
 export interface TenantInfo {
@@ -46,9 +46,17 @@ export function growthSmsStore(): GrowthSmsStore {
   return storeOverride ?? appPostgresStore() ?? (memory ??= memoryGrowthSms());
 }
 
-/** The real CustomerReady-campaign sender replaces `unwiredGrowthSmsSeam()` here. */
+/**
+ * The real CustomerReady-campaign sender, only when GROWTH_SMS_ALERTS_LIVE is
+ * true; with the flag false this is `unwiredGrowthSmsSeam()` and builds no
+ * Twilio client. `live` is a parameter so a test can prove both branches.
+ */
+export function resolveGrowthSmsSeam(live: boolean): GrowthSmsSeam {
+  return live ? twilioGrowthSmsSeam() : unwiredGrowthSmsSeam();
+}
+
 export function growthSmsSeam(): GrowthSmsSeam {
-  return seamOverride ?? unwiredGrowthSmsSeam();
+  return seamOverride ?? resolveGrowthSmsSeam(GROWTH_SMS_ALERTS_LIVE);
 }
 
 export async function loadTenantInfo(slug: string): Promise<TenantInfo | null> {

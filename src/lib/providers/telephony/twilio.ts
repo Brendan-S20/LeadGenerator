@@ -56,7 +56,7 @@ interface Creds {
 }
 
 /** The shared core: credentials at call time, the account in the path, one error shape. */
-function twilioRest(options: TwilioOptions) {
+export function twilioRest(options: TwilioOptions) {
   const env = options.env ?? process.env;
   const doFetch: Fetch = options.fetch ?? ((input, init) => fetch(input, init));
 
