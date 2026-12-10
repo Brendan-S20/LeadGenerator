@@ -246,12 +246,12 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
       </header>
 
       {state.status === "limited" ? (
-        <p className="st-summary st-banner" role="alert">
+        <p className="st-summary st-banner" role="alert" id="st-notice" tabIndex={-1}>
           {START_LIMITED}
         </p>
       ) : null}
       {state.status === "unavailable" ? (
-        <p className="st-summary st-banner" role="alert">
+        <p className="st-summary st-banner" role="alert" id="st-notice" tabIndex={-1}>
           {START_UNAVAILABLE}
         </p>
       ) : null}
