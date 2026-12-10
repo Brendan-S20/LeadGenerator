@@ -41,14 +41,15 @@ export default async function ConfirmDetails({
   );
 }
 
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// Two visually distinct regions, apart from each other with a border and a
+// background difference. This is a compliance layout constraint (INV-21's
+// attribution and content-mixing rules), not a design choice, so it stays
+// even if a theme pass touches everything else on this route.
 const CSS = `
 .confirm-details{padding:40px 20px 96px}
 .confirm-details h1{margin:8px 0 8px}
 
-/* Two visually distinct regions, apart from each other with a border and a
-   background difference. This is a compliance layout constraint (INV-21's
-   attribution and content-mixing rules), not a design choice, so it stays
-   even if a theme pass touches everything else on this route. */
 .regions{display:grid;gap:24px;margin-top:24px}
 @media (min-width:760px){.regions{grid-template-columns:300px 1fr}}
 

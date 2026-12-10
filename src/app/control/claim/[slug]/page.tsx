@@ -254,18 +254,19 @@ function errorMessage(error: string | undefined, retry?: string) {
 /** The held page's frame, the not-found page's own. */
 const HELD_CSS = `.claim{padding:40px 20px 96px}.claim h1{margin:6px 0 14px}`;
 
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// The wordmark eyebrow is the only way back to the front house from here,
+// so it is drawn in accent (6.5:1 on surface) to read as a link. Needs the
+// two-class selector to beat ".np a{color:inherit}".
+// Descending emphasis, in wedge order: the ownership paragraph is lead size
+// in full-strength ink, the integrity and terms paragraphs are body size and
+// muted. Without the colour override the muted lead read as weaker than the
+// body paragraphs under it, which inverted the ranking.
 const CSS = `
 .claim{padding:40px 20px 96px}
 .claim header{margin-bottom:24px}
-/* The wordmark eyebrow is the only way back to the front house from here,
-   so it is drawn in accent (6.5:1 on surface) to read as a link. Needs the
-   two-class selector to beat ".np a{color:inherit}". */
 .claim header .np-eyebrow{display:inline-block;text-decoration:none;margin-bottom:8px;color:var(--np-accent)}
 .claim h1{margin:6px 0 14px}
-/* Descending emphasis, in wedge order: the ownership paragraph is lead size
-   in full-strength ink, the integrity and terms paragraphs are body size and
-   muted. Without the colour override the muted lead read as weaker than the
-   body paragraphs under it, which inverted the ranking. */
 .pitch{display:grid;gap:12px;max-width:62ch}
 .pitch .np-lead{color:var(--np-ink)}
 .pitch .np-body{color:var(--np-ink-muted)}

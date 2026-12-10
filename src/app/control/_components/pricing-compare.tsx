@@ -116,6 +116,10 @@ function Cell({ cell }: { cell: CompareCell }) {
 // Issue #386: below 640px a plan column is about a fifth of the viewport, and "Foundation"
 // at a fixed 12.5px needed about 71px, so phones under about 410px cut it mid-word. The name
 // now scales with the viewport to fit its column, up to the same 12.5px.
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// #396: at 12px "business" needs 52.5px, and a 320px phone left each plan cell 45px, so
+// "2 business days" ran past the card edge. Below 375 the label column and cell padding
+// give a little back and the values drop to 11px.
 const CSS = `
 .pc{margin-top:var(--np-band-s)}
 .pc-heading{margin:0 0 var(--np-gap);font-size:28px;line-height:1.2;letter-spacing:-.01em;text-align:center}
@@ -167,9 +171,6 @@ const CSS = `
   .pc .planned-tag{padding:1px 5px;font-size:10px}
   .pc .pc-coming{white-space:normal}
 }
-/* #396: at 12px "business" needs 52.5px, and a 320px phone left each plan cell 45px, so
-   "2 business days" ran past the card edge. Below 375 the label column and cell padding
-   give a little back and the values drop to 11px. */
 @media (max-width:374px){
   .pc-table .pc-first{width:36%}
   .pc-table td{padding-left:4px;padding-right:4px}

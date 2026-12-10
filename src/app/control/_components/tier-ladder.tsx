@@ -261,6 +261,8 @@ function TierChooseForm({
 // itself from its own width (container query), since it sits in the 680px
 // column on /claim and /account and 1080px on the landing. Kept out of the CSS
 // string so it never ships in the page (issue #269).
+// Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
+// PR #161 spacing pass: the trust row stacks left at 390, so its disclosure lines up with it.
 const CSS = `
 .tier-ladder{margin:8px 0;container:tier-ladder / inline-size}
 .tiers{list-style:none;margin:0;padding:0;display:grid;gap:var(--np-gap);grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
@@ -317,7 +319,6 @@ const CSS = `
   .tier-highlight{order:-1}
   .price-row,.promise{min-height:0}
   .trust-row{justify-content:flex-start;flex-direction:column;gap:10px}
-  /* PR #161 spacing pass: the trust row stacks left at 390, so its disclosure lines up with it. */
   .trust-row[data-compact]+.np-disclosure{text-align:left}
 }
 `;
