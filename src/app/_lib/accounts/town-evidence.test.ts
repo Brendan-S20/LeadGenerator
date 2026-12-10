@@ -90,6 +90,18 @@ describe("the town page step", () => {
     expect(h.log).toEqual([]);
   });
 
+  it("offers 8 towns on Growth and 15 on Command, and refuses the next one on each", async () => {
+    const towns = Array.from({ length: 20 }, (_, i) => `Testville ${String.fromCharCode(65 + i)}`);
+    const facts = { ...vandenbergFacts(), serviceArea: towns };
+    for (const [tier, cap] of [["growth", 8], ["command", 15]] as const) {
+      const view = ownerTownView(facts, { state: "active", tier });
+      expect(view.kind === "shown" && view.towns.map((t) => t.town)).toEqual(towns.slice(0, cap));
+      const h = harness({ loadProspect: async () => ({ slug: "vandenberg", facts } as unknown as ProspectRecord) }, tier);
+      expect((await saveTownEvidence("vandenberg", input(towns[cap]!), h.deps)).kind).toBe("error");
+      expect(h.log).toEqual([]);
+    }
+  });
+
   it("fails closed when the audit row cannot be written", async () => {
     const h = harness({ store: null });
     expect((await saveTownEvidence("vandenberg", input("Grosse Pointe"), h.deps)).kind).toBe("error");
