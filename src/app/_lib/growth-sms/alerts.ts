@@ -48,6 +48,17 @@ export function alertTime(at: Date, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit" }).format(at);
 }
 
+/**
+ * The business name goes into a text to the owner, so it is cleaned first (#68): control characters and line
+ * breaks become a space, runs of spaces collapse, and it is cut to 60 characters so the alert stays within two
+ * segments. A name with nothing left falls back to "your business". The wording around it is unchanged.
+ */
+export function alertBusinessName(name: string): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = name.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, " ").replace(/\s+/g, " ").trim();
+  return clean === "" ? "your business" : Array.from(clean).slice(0, 60).join("").trim();
+}
+
 /** In-flight and sent request alerts, the ones that count toward the cap and the 24 hour rule. */
 function counts(row: OwnerAlertLogRow): boolean {
   return (row.status === "sent" || row.status === "pending") && REQUEST_TRIGGERS.includes(row.trigger);
@@ -84,13 +95,14 @@ export async function alertOwner(
   if (others.filter((r) => r.localDay === localDay).length >= GROWTH_ALLOWANCE.ownerAlertsPerDay) return skip("daily_cap");
 
   const time = alertTime(at, tenant.timeZone);
+  const businessName = alertBusinessName(tenant.businessName);
   const shown = caller === null ? "a withheld number" : displayPhone(caller);
   const body =
     input.trigger === "missed_call"
-      ? missedCallAlertText({ businessName: tenant.businessName, caller: shown, time })
+      ? missedCallAlertText({ businessName, caller: shown, time })
       : input.trigger === "inbound_text"
-        ? inboundTextAlertText({ businessName: tenant.businessName, caller: shown, time })
-        : formAlertText({ businessName: tenant.businessName, time });
+        ? inboundTextAlertText({ businessName, caller: shown, time })
+        : formAlertText({ businessName, time });
   return { kind: "settled", row: await sendToOwner(slug, self.id, setting, body, deps) };
 }
 
@@ -122,7 +134,7 @@ export async function sendOptInConfirmation(slug: string, setting: OwnerAlertSet
   const at = nowOf(deps);
   const claim = await deps.store.claimAlert(slug, { trigger: "opt_in_confirmation", triggerRef: setting.consentGrantId, caller: null, localDay: dayIn(timeZone, at), at });
   if (claim.duplicate) return { kind: "duplicate" };
-  return { kind: "settled", row: await sendToOwner(slug, claim.row.id, setting, ownerConfirmationText(businessName), deps) };
+  return { kind: "settled", row: await sendToOwner(slug, claim.row.id, setting, ownerConfirmationText(alertBusinessName(businessName)), deps) };
 }
 
 /** From the call webhooks: a call that ended missed or in voicemail. Any other status is not a trigger. */
