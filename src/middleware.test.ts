@@ -11,6 +11,7 @@ import {
   isFontFilePath,
   isIconFilePath,
   isSameHostPath,
+  isAccountPath,
   isSamplePagePath,
   isWwwRootHost,
   middleware,
@@ -876,6 +877,31 @@ describe("/samples on the control host (SG5)", () => {
     expect(isSamplePagePath("/samples")).toBe(false);
     expect(isSamplePagePath("/samples/")).toBe(false);
     expect(isSamplePagePath("/samplesx/y")).toBe(false);
+  });
+});
+
+/** Issue #556: /account is noindex by header on the control host; robots.txt keeps its disallow. */
+describe("/account noindex on the control host (#556)", () => {
+  it.each(["customerready.app", "localhost"])("/account and its subpages carry X-Robots-Tag noindex, nofollow on %s", async (host) => {
+    for (const p of ["/account", "/account/billing", "/account/portal"]) {
+      const res = await middleware(request(host, p));
+      expect(new URL(res.headers.get("x-middleware-rewrite") ?? "").pathname, p).toBe(`/control${p}`);
+      expect(res.headers.get("X-Robots-Tag"), p).toBe("noindex, nofollow");
+    }
+  });
+
+  it("the home page and /start do not", async () => {
+    for (const p of ["/", "/start"]) {
+      expect((await middleware(request("customerready.app", p))).headers.get("X-Robots-Tag"), p).toBeNull();
+    }
+  });
+
+  it("isAccountPath matches /account and below, not a lookalike", () => {
+    expect(isAccountPath("/account")).toBe(true);
+    expect(isAccountPath("/account/billing")).toBe(true);
+    expect(isAccountPath("/accounts")).toBe(false);
+    expect(isAccountPath("/accountx/y")).toBe(false);
+    expect(isAccountPath("/")).toBe(false);
   });
 });
 
