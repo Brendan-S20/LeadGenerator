@@ -90,8 +90,13 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
     expect(err).toBeInstanceOf(ConsentRecordError);
     expect(gbp.writes).toHaveLength(1);
     // The phone itself must not leak. The message carries a random grant UUID,
-    // which can contain "313" or "555" by chance, so match the number, not its digits (#548).
-    expect(String((err as Error).message)).not.toMatch(/313.?555.?0199/);
+    // which can contain "313" or "555" by chance, so match the number's tail
+    // (555, up to three separators, 0199), not its digits alone (#548).
+    // Separators exclude hex digits, so UUID text cannot read as a separator.
+    const PHONE_TAIL = /555[^\da-f]{0,3}0199/i;
+    expect(PHONE_TAIL.test("(313) 555-0199")).toBe(true);
+    expect(PHONE_TAIL.test("555-0199")).toBe(true);
+    expect(String((err as Error).message)).not.toMatch(PHONE_TAIL);
   });
 });
 
