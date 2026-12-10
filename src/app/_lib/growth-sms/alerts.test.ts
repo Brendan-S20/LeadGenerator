@@ -185,6 +185,28 @@ describe("the other triggers", () => {
     expect(platform(w)[0]!.body).toMatch(/^CustomerReady: New text for Alpha Plumbing from \(248\) 555-1005 at /);
   });
 
+  it("a text from a caller who was alerted for a missed call minutes ago still alerts; a second missed call does not", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    const same = caller(8);
+    await alertOnMissedCall(call(1, "missed", same), w.deps);
+    w.setNow(new Date("2026-11-10T15:05:00Z"));
+    await alertOnInboundText("alpha", { messageSid: `SM${"2".repeat(32)}`, from: same }, w.deps);
+    expect(platform(w).map((m) => m.body.split(" for ")[0])).toEqual(["CustomerReady: Missed call", "CustomerReady: New text"]);
+    await alertOnMissedCall(call(2, "missed", same), w.deps);
+    expect(platform(w)).toHaveLength(2);
+    expect((await w.store.alerts("alpha")).at(-1)).toMatchObject({ trigger: "missed_call", status: "skipped", skipReason: "repeat_caller" });
+  });
+
+  it("a text still counts toward the daily cap", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    for (let i = 0; i < GROWTH_ALLOWANCE.ownerAlertsPerDay + 1; i++) {
+      await alertOnInboundText("alpha", { messageSid: `SM${i.toString(16).padStart(32, "0")}`, from: caller(i) }, w.deps);
+    }
+    expect(platform(w)).toHaveLength(GROWTH_ALLOWANCE.ownerAlertsPerDay);
+  });
+
   it("with LEAD_CAPTURE_LIVE false, a form request sends nothing and records nothing", async () => {
     const w = smsWorld({ leadCaptureLive: false });
     await optedIn(w);
