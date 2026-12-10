@@ -298,3 +298,63 @@ describe("refused unless every control passes, with nothing changed", () => {
     expect(auditRows).toEqual([]);
   });
 });
+
+describe("refused at the form boundary, with nothing changed (issue #100)", () => {
+  const untouched = async () => {
+    expect(provider.has(DOMAIN)).toBe(true);
+    expect(await table.getForTenant(SLUG)).not.toBeNull();
+    expect(events).toEqual([]);
+    expect(auditRows).toEqual([]);
+  };
+
+  const raw = (headers: Record<string, string>, body: string): NextRequest =>
+    new NextRequest("http://localhost/control/ops/domains/act", {
+      method: "POST",
+      headers: { host: "localhost:3000", origin: "http://localhost:3000", cookie: `${OPS_SESSION_COOKIE}=${writeCookie}`, ...headers },
+      body,
+    });
+
+  it("refuses a body that is not a urlencoded form, even with a valid token inside it", async () => {
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const fields = { action: "remove", slug: SLUG, typedDomain: DOMAIN, csrf };
+    expect((await POST(raw({ "content-type": "application/json" }, JSON.stringify(fields)))).status).toBe(404);
+    expect((await POST(raw({ "content-type": "text/plain" }, new URLSearchParams(fields).toString()))).status).toBe(404);
+    expect((await POST(raw({}, new URLSearchParams(fields).toString()))).status).toBe(404);
+    await untouched();
+  });
+
+  it("refuses an oversized form, declared or actual", async () => {
+    shared.cookie = writeCookie;
+    const csrf = opsCsrfToken(writeCookie) as string;
+    const padded = new URLSearchParams({ action: "remove", slug: SLUG, typedDomain: DOMAIN, csrf, pad: "x".repeat(5000) }).toString();
+    expect((await POST(raw({ "content-type": "application/x-www-form-urlencoded" }, padded))).status).toBe(404);
+    expect((await POST(raw({ "content-type": "application/x-www-form-urlencoded", "content-length": "99999" }, "action=check"))).status).toBe(404);
+    await untouched();
+  });
+
+  it("refuses a missing token, a token minted for another session, and a request with no cookie", async () => {
+    shared.cookie = writeCookie;
+    const fields = { action: "remove", slug: SLUG, typedDomain: DOMAIN };
+    expect((await POST(actReq(writeCookie, fields))).status).toBe(404);
+    expect((await POST(actReq(writeCookie, { ...fields, csrf: "" }))).status).toBe(404);
+    const otherCookie = (mintWriteSession({ sessionId: "00000000-0000-4000-8000-000000000001", expiresAt: new Date(Date.now() + OPS_SESSION_MAX_AGE_SECONDS * 1000) }) as { value: string }).value;
+    expect((await POST(actReq(writeCookie, { ...fields, csrf: opsCsrfToken(otherCookie) as string }))).status).toBe(404);
+    shared.cookie = undefined;
+    await expect(POST(actReq(undefined, { ...fields, csrf: opsCsrfToken(writeCookie) as string }))).rejects.toThrow("NEXT_NOT_FOUND");
+    await untouched();
+  });
+
+  it("an unrecognized return target goes to the domains list, never to a caller-chosen path", async () => {
+    shared.cookie = writeCookie;
+    const res = await POST(actReq(writeCookie, { action: "check", slug: SLUG, from: "//evil.example/x", csrf: opsCsrfToken(writeCookie) as string }));
+    expect(res.headers.get("location")).toMatch(/^http:\/\/localhost:3000\/ops\/businesses\/domains\?domain=/);
+  });
+
+  it("accepts the typed domain in any case with surrounding spaces, and only then removes", async () => {
+    shared.cookie = writeCookie;
+    const res = await POST(actReq(writeCookie, { action: "remove", slug: SLUG, typedDomain: `  ${DOMAIN.toUpperCase()} `, csrf: opsCsrfToken(writeCookie) as string }));
+    expect(res.headers.get("location")).toContain("domain=removed");
+    expect(provider.has(DOMAIN)).toBe(false);
+  });
+});
