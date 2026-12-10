@@ -152,6 +152,15 @@ export function isSamplePagePath(pathname: string): boolean {
 }
 
 /**
+ * Issue #556: the signed-in area on the control host, `/account` and below.
+ * noindex by header, so the page is never indexed from a link even though
+ * robots.txt also disallows it. Not `/accounts` or any other lookalike.
+ */
+export function isAccountPath(pathname: string): boolean {
+  return pathname === "/account" || pathname.startsWith("/account/");
+}
+
+/**
  * The quote form's endpoint (ADR-0028 decision 3). On a tenant host it goes
  * through the same gate and rewrite as the pages; on the control host it is
  * refused, like `/_media`.
@@ -325,6 +334,7 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
   if (variant !== null) url.pathname = variant;
   const ops = isOpsPath(url.pathname);
   const samplePage = isSamplePagePath(url.pathname);
+  const account = isAccountPath(url.pathname);
   const opsReturn = ops ? opsReturnFor(req, url) : null;
   url.pathname = `/control${url.pathname}`;
   let requestHeaders = ops ? opsRequestHeaders(req, opsReturn) : null;
@@ -351,7 +361,7 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
     res.headers.set("X-Robots-Tag", "noindex, nofollow");
     res.headers.set("Cache-Control", "no-store, private");
   }
-  if (samplePage) res.headers.set("X-Robots-Tag", "noindex, nofollow");
+  if (samplePage || account) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }
 

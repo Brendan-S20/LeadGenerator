@@ -128,8 +128,11 @@ import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
-/** Issue #60: a page-specific title; robots.txt already keeps /account out of search. */
-export const metadata: Metadata = { title: ACCOUNT_TITLE };
+/**
+ * Issue #60: a page-specific title; robots.txt already keeps /account out of search.
+ * Issue #556: noindex in the page as well as the middleware's header. No new wording.
+ */
+export const metadata: Metadata = { title: ACCOUNT_TITLE, robots: { index: false, follow: false } };
 
 /**
  * /account. The owner's site, subscription state, tier, next renewal
