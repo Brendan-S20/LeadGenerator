@@ -58,14 +58,19 @@ describe("SG9: every sample page", () => {
     const served = readySamples();
     expect(served.length).toBe(3);
     for (const sample of served) {
-      for (const built of Object.values(sample.pages)) {
-        const html = withSampleShareImage(built, sample.slug);
+      for (const [pagePath, built] of Object.entries(sample.pages)) {
+        const html = withSampleShareImage(built, sample.slug, pagePath);
         expect(sampleDocumentProblems(html, sample.slug)).toEqual([]);
         expect(html).toContain(`<meta property="og:image" content="https://customerready.app/marketing/samples/${sample.slug}/laptop-1280.webp">`);
         // Issue #582: a shared sample link unfurls as a large card with alt text.
         expect(html.match(/<meta name="twitter:card" content="summary_large_image">/g)).toHaveLength(1);
         expect(html).toContain('<meta property="og:image:type" content="image/webp">');
         expect(html).toMatch(/<meta property="og:image:alt" content="Sample site for a made-up [a-z ]+ business">/);
+        // Issue #591: each page names its own address on the product host, once, and never the tenant's.
+        const own = `https://customerready.app/samples/${sample.slug}${pagePath === "/" ? "" : pagePath}`;
+        expect(html.match(/<meta property="og:url" content="[^"]*">/g)).toEqual([`<meta property="og:url" content="${own}">`]);
+        expect(html.match(/<meta property="og:type" content="website">/g)).toHaveLength(1);
+        expect(html).not.toMatch(/rel="canonical"/);
       }
     }
   });

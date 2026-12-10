@@ -106,13 +106,17 @@ export interface SampleDocumentOptions {
  * share image. Added at serve time, after the build, because the shots'
  * manifest pins the built home page's hash (C8) and a head tag would stale it.
  */
-export function withSampleShareImage(html: string, slug: string): string {
+export function withSampleShareImage(html: string, slug: string, pagePath = "/"): string {
   const shot = SAMPLE_SHOTS.find((s) => s.slug === slug);
   if (!shot) return html;
+  // Issue #591: the renderer's og:url (the made-up tenant address) is stripped by `sampleDocument`,
+  // so each page names its own address on this host. Same host, so SG5 holds; no rel=canonical.
+  const url = escAttr(`${MARKETING_ORIGIN}${sampleHref(slug, pagePath)}`);
   // Issue #582: X draws no card without `twitter:card`, and the image needs alt text. The alt is
   // SG4(c)'s thumbnail sentence, so no new wording and no business name alone.
   const alt = escAttr(thumbnailAlt(shot.trade));
   const tags =
+    `<meta property="og:type" content="website">\n<meta property="og:url" content="${url}">\n` +
     `<meta property="og:image" content="${MARKETING_ORIGIN}${shot.laptop.w1280}">\n<meta property="og:image:type" content="image/webp">\n` +
     `<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="800">\n<meta property="og:image:alt" content="${alt}">\n` +
     `<meta name="twitter:card" content="summary_large_image">\n`;
