@@ -63,7 +63,7 @@ describe("public page metadata (issue #60)", () => {
       expect(meta.description, path).toBe(description);
       expect(meta.alternates?.canonical, path).toBe(canonicalUrl(path));
       // Issue #267: own og:title, not the home page's; share image carried over.
-      expect(meta.openGraph, path).toEqual({ title, description, images, url: canonicalUrl(path) });
+      expect(meta.openGraph, path).toEqual({ type: "website", title, description, images, url: canonicalUrl(path) });
       // Issue #376: own X card text, not the home page's; card type and image carried over.
       expect(meta.twitter, path).toEqual({ card: "summary_large_image", title, description, images: twitterImages });
       expect(title).not.toBe(HOME_TITLE);
@@ -94,7 +94,7 @@ describe("public page metadata (issue #60)", () => {
     } as unknown as ResolvedMetadata) as ResolvingMetadata;
     const meta = await homeMetadata(undefined, parent);
     expect(meta.alternates?.canonical).toBe("https://customerready.app");
-    expect(meta.openGraph).toEqual({ title: HOME_TITLE, description: "the description", images, url: "https://customerready.app" });
+    expect(meta.openGraph).toEqual({ type: "website", title: HOME_TITLE, description: "the description", images, url: "https://customerready.app" });
   });
 
   it("issue #139: the root description, og and twitter carry the offer, never the waitlist, in every state", () => {

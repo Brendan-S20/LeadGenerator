@@ -59,7 +59,8 @@ export async function pageOpenGraph(
   page: { title: string; description: string; path: string },
 ): Promise<NonNullable<Metadata["openGraph"]>> {
   const og = (await parent).openGraph;
-  return { title: page.title, description: page.description, images: og?.images, url: canonicalUrl(page.path) };
+  // Issue #593: Next prints og:type only when `type` is set.
+  return { type: "website", title: page.title, description: page.description, images: og?.images, url: canonicalUrl(page.path) };
 }
 
 /**

@@ -34,6 +34,7 @@ export async function generateMetadata(_props: unknown, parent: ResolvingMetadat
   return {
     alternates: { canonical: canonicalUrl("/") },
     openGraph: {
+      type: "website", // Issue #593
       title: og?.title?.absolute,
       description: og?.description,
       images: og?.images,
