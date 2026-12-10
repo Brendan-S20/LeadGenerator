@@ -63,9 +63,10 @@ export async function GET(
   if (!SAMPLE_SLUG.test(slug)) return refuse();
   const segments = path ?? [];
   if (!segments.every((s) => SAMPLE_SLUG.test(s))) return refuse();
-  const html = samplePage(slug, segments.length === 0 ? "/" : `/${segments.join("/")}`);
+  const pagePath = segments.length === 0 ? "/" : `/${segments.join("/")}`;
+  const html = samplePage(slug, pagePath);
   if (html === null) return refuse();
-  return new NextResponse(withSampleShareImage(html, slug), {
+  return new NextResponse(withSampleShareImage(html, slug, pagePath), {
     status: 200,
     headers: {
       ...BASE_HEADERS,
