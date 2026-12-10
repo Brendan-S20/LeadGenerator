@@ -2,7 +2,7 @@ import { SAMPLE_FORM_NOTE, SAMPLE_LABEL, SAMPLE_TITLE_PREFIX } from "@/lib/schem
 import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { MARKETING_ORIGIN } from "@/app/_lib/crawl";
 import { SHARE_TAGS } from "@/lib/render/html";
-import { SAMPLE_SHOTS } from "../../_components/sample-shots";
+import { SAMPLE_SHOTS, thumbnailAlt } from "../../_components/sample-shots";
 import { samplePhotoRoot, samplePhotoSet } from "./photos";
 
 /**
@@ -109,7 +109,13 @@ export interface SampleDocumentOptions {
 export function withSampleShareImage(html: string, slug: string): string {
   const shot = SAMPLE_SHOTS.find((s) => s.slug === slug);
   if (!shot) return html;
-  const tags = `<meta property="og:image" content="${MARKETING_ORIGIN}${shot.laptop.w1280}">\n<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="800">\n`;
+  // Issue #582: X draws no card without `twitter:card`, and the image needs alt text. The alt is
+  // SG4(c)'s thumbnail sentence, so no new wording and no business name alone.
+  const alt = escAttr(thumbnailAlt(shot.trade));
+  const tags =
+    `<meta property="og:image" content="${MARKETING_ORIGIN}${shot.laptop.w1280}">\n<meta property="og:image:type" content="image/webp">\n` +
+    `<meta property="og:image:width" content="1280">\n<meta property="og:image:height" content="800">\n<meta property="og:image:alt" content="${alt}">\n` +
+    `<meta name="twitter:card" content="summary_large_image">\n`;
   return html.replace('<meta name="robots" content="noindex, nofollow">', `${tags}<meta name="robots" content="noindex, nofollow">`);
 }
 

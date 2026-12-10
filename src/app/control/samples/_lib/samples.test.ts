@@ -62,6 +62,10 @@ describe("SG9: every sample page", () => {
         const html = withSampleShareImage(built, sample.slug);
         expect(sampleDocumentProblems(html, sample.slug)).toEqual([]);
         expect(html).toContain(`<meta property="og:image" content="https://customerready.app/marketing/samples/${sample.slug}/laptop-1280.webp">`);
+        // Issue #582: a shared sample link unfurls as a large card with alt text.
+        expect(html.match(/<meta name="twitter:card" content="summary_large_image">/g)).toHaveLength(1);
+        expect(html).toContain('<meta property="og:image:type" content="image/webp">');
+        expect(html).toMatch(/<meta property="og:image:alt" content="Sample site for a made-up [a-z ]+ business">/);
       }
     }
   });
