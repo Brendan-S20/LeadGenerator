@@ -139,6 +139,44 @@ describe("alertOwner: who and when", () => {
 
 });
 
+describe("alertOwner: fails closed when the campaign check itself fails", () => {
+  const broken = (w: ReturnType<typeof smsWorld>) => {
+    w.deps.seam.sender.campaignApproved = async () => {
+      throw new Error("lookup down");
+    };
+  };
+
+  it("a throwing campaign lookup sends nothing and records campaign_not_approved", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    broken(w);
+    const out = await alertOnMissedCall(call(1, "missed"), w.deps);
+    expect(out).toMatchObject({ kind: "settled", row: { status: "skipped", skipReason: "campaign_not_approved" } });
+    expect(w.sender.sent).toEqual([]);
+  });
+
+  it("a skipped or failed alert does not start the caller's 24 hour quiet period", async () => {
+    const w = smsWorld();
+    await optedIn(w);
+    const same = caller(7);
+    broken(w);
+    await alertOnMissedCall(call(1, "missed", same), w.deps);
+    w.deps.seam.sender.campaignApproved = async () => true;
+    w.deps.seam.sender.send = async () => {
+      throw new Error("down");
+    };
+    await alertOnMissedCall(call(2, "missed", same), w.deps);
+    const rows = () => w.store.alerts("alpha").then((a) => a.filter((r) => r.trigger === "missed_call"));
+    expect((await rows()).map((r) => r.status)).toEqual(["skipped", "failed"]);
+    w.deps.seam.sender.send = async (m) => {
+      w.sender.sent.push(m as never);
+      return { messageSid: "SM" + "a".repeat(32) } as never;
+    };
+    await alertOnMissedCall(call(3, "missed", same), w.deps);
+    expect((await rows()).at(-1)).toMatchObject({ status: "sent" });
+  });
+});
+
 describe("the other triggers", () => {
   it("a new inbound text (from #12's inbox) alerts the owner", async () => {
     const w = smsWorld();

@@ -90,6 +90,17 @@ describe("an owner's STOP texted to CustomerReady's alert number (simulated, sig
     expect(await enabled(w, "alpha")).toBe(false);
   });
 
+  it("when the campaign lookup throws, STOP is still recorded and nothing is answered", async () => {
+    const w = await setup({ approved: true });
+    w.owners.seam.sender.campaignApproved = async () => {
+      throw new Error("lookup down");
+    };
+    const out = await handleInboundSms(toAlertNumber("STOP"), w.deps);
+    expect(out.body).not.toContain("<Message>");
+    expect(await enabled(w, "alpha")).toBe(false);
+    expect(w.alerts.sender.sent).toEqual([]);
+  });
+
   it("START turns alerts back on only while owner alerts are live; HELP changes nothing", async () => {
     const w = await setup({ approved: true });
     await handleInboundSms(toAlertNumber("STOP"), w.deps);

@@ -53,6 +53,16 @@ describe("owner opt in from /account", () => {
     expect((await w.store.settings("alpha"))?.enabled).toBe(true);
   });
 
+  it("records the opt in but sends no confirmation when the campaign lookup throws", async () => {
+    const w = smsWorld();
+    w.deps.seam.sender.campaignApproved = async () => {
+      throw new Error("lookup down");
+    };
+    expect(await optInOwnerAlerts("alpha", GROWTH, input(), w.deps)).toBe("on");
+    expect(w.sender.sent).toEqual([]);
+    expect((await w.store.settings("alpha"))?.enabled).toBe(true);
+  });
+
   it("refuses an unticked box, a bad number, the flag off and other plans, writing nothing", async () => {
     const w = smsWorld();
     expect(await optInOwnerAlerts("alpha", GROWTH, input({ agreed: false }), w.deps)).toBe("agree");
