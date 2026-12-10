@@ -110,6 +110,16 @@ describe("a Growth build with town evidence", () => {
     expect(pageCapViolations(result.pages, facts, "growth")).toEqual([]);
   });
 
+  it("makes one URL per evidenced town and no job-plus-town doorway (target map, Dec 10)", async () => {
+    const facts = withEvidence(townEntry("Harper Woods"), townEntry("Grosse Pointe"));
+    const result = await generateSite(facts, { proof: ownerSuppliedProof(), surface: "publish", tier: "growth" });
+    const paths = result.pages.map((p) => p.path);
+    const townPaths = paths.filter((p) => /harper-woods|grosse-pointe/.test(p));
+    expect(townPaths.sort()).toEqual(["/areas/grosse-pointe", "/areas/harper-woods"]);
+    expect(result.plan.pages.map((p) => p.path).filter((p) => /harper-woods|grosse-pointe/.test(p)).sort()).toEqual(townPaths);
+    expect(new Set(paths).size).toBe(paths.length);
+  });
+
   it("adds no town page when there is no evidence", async () => {
     const result = await generateSite(vandenbergFacts(), { proof: ownerSuppliedProof(), tier: "growth" });
     expect(result.pages).toHaveLength(6);
