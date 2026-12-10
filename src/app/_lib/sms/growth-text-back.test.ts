@@ -165,3 +165,31 @@ describe("with the real flag constants, nothing is offered, alerted or sent", ()
     expect(s.w.messaging.sent).toHaveLength(0);
   });
 });
+
+describe("Growth's text-back is one text, and the two flags are independent (#68-B)", () => {
+  it("pressing 1 twice on the same missed call sends exactly one text-back", async () => {
+    const s = await missedCallWorld("growth");
+    await s.dial();
+    await s.press1();
+    await s.press1();
+    expect(s.w.messaging.sent).toHaveLength(1);
+  });
+
+  it("text-back flag off, alerts on: the owner is still alerted once, the caller gets no offer and no text", async () => {
+    const s = await missedCallWorld("growth", "active", { textBack: false, alerts: true, calls: true });
+    const out = await s.dial();
+    expect(out.body).not.toContain("<Gather");
+    await s.press1();
+    expect(s.w.messaging.sent).toHaveLength(0);
+    expect(s.w.sms.consentRows).toHaveLength(0);
+    expect(s.ownerTexts()).toHaveLength(1);
+  });
+
+  it("alerts flag off, text-back on: the caller gets the one text-back and the owner gets no alert", async () => {
+    const s = await missedCallWorld("growth", "active", { textBack: true, alerts: false, calls: true });
+    await s.dial();
+    await s.press1();
+    expect(s.w.messaging.sent).toHaveLength(1);
+    expect(s.ownerTexts()).toHaveLength(0);
+  });
+});
