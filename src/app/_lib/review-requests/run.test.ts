@@ -322,9 +322,10 @@ describe("review requests: the issue #65 acceptance", () => {
     // Each send yields first, so the two runs always interleave: one claims a row
     // and waits to send while the other claims the next. Without it the outcome
     // rode on scheduling, which is what made this test flaky under load (#548).
-    const slowDeps = () => {
+    const slowDeps = (): ReviewRunDeps => {
       const d = deps();
-      return { ...d, provider: { ...d.provider, send: async (...a: Parameters<typeof d.provider.send>) => { await new Promise((r) => setTimeout(r, 5)); return d.provider.send(...a); } } } as typeof d;
+      const real = d.provider!;
+      return { ...d, provider: { ...real, send: async (...a: Parameters<typeof real.send>) => { await new Promise((r) => setTimeout(r, 5)); return real.send(...a); } } };
     };
     const results = await Promise.all([runReviewRequests(slowDeps()), runReviewRequests(slowDeps())]);
     expect(results.reduce((n, r) => n + (r.status === "ran" ? r.sent : 0), 0)).toBe(2);

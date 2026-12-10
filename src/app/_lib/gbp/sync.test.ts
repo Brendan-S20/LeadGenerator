@@ -89,7 +89,9 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
     const err = await syncProfile({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConsentRecordError);
     expect(gbp.writes).toHaveLength(1);
-    expect(String((err as Error).message)).not.toMatch(/313|555/);
+    // The phone itself must not leak. The message carries a random grant UUID,
+    // which can contain "313" or "555" by chance, so match the number, not its digits (#548).
+    expect(String((err as Error).message)).not.toMatch(/313.?555.?0199/);
   });
 });
 
