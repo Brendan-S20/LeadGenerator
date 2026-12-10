@@ -115,3 +115,29 @@ describe("a Growth build with town evidence", () => {
     expect(result.pages).toHaveLength(6);
   });
 });
+
+describe("the per-plan town page caps (issue #487)", () => {
+  const TOWNS = Array.from({ length: 20 }, (_, i) => `Testville ${String.fromCharCode(65 + i)}`);
+  const JOBS = ["new roof on a brick house", "fixed a leak above a porch", "replaced flashing on a chimney", "put new gutters on a ranch", "sealed a skylight that dripped", "re-laid shingles after a storm", "added vents to a hot attic", "patched a low flat roof"];
+  const DETAILS = ["Many homes here are old brick.", "Winter ice builds up on north slopes.", "Most roofs here face the lake wind.", "Tall trees drop leaves in every gutter.", "Houses here sit close and share walls.", "Hail comes through in late spring.", "Steep roofs need extra safety gear.", "Salt air wears metal flashing fast."];
+  const CREW = ["amber","birch","cedar","dune","ember","fern","grove","harbor","iris","juniper","kestrel","linden","maple","nectar","olive","pine","quartz","river","sage","thistle"];
+  const entry = (town: string, i: number): TownEvidence => ({
+    town,
+    job: `We ${JOBS[i % JOBS.length]} and cleaned up. The crew was ${CREW[i]} that week.`,
+    detail: `${DETAILS[i % DETAILS.length]} Ask us about ${CREW[i]} homes.`,
+    review: { author: `Pat ${String.fromCharCode(65 + i)}.`, body: `${CREW[i]} crew: they came on time, told me the price first, and left the yard clean.`, rating: 5 },
+  });
+  const facts = BusinessFacts.parse({ ...vandenbergFacts(), serviceArea: TOWNS, townEvidence: TOWNS.map(entry) });
+
+  it.each([
+    ["foundation", 3],
+    ["growth", 8],
+    ["command", 15],
+  ])("%s builds at most %i town pages, the first ones in the service area, with no cap violation", (tier, cap) => {
+    const out = composeTownPages(facts, tier, "trades_replacement");
+    expect(out.leftOut).toEqual([]);
+    expect(out.pages).toHaveLength(cap);
+    expect(out.pages.map((p) => p.path)).toEqual(TOWNS.slice(0, cap).map((t) => `/areas/${t.toLowerCase().replace(/ /g, "-")}`));
+    expect(pageCapViolations(out.pages.map((p) => ({ path: p.path, title: p.title })), facts, tier)).toEqual([]);
+  });
+});
