@@ -63,6 +63,20 @@ describe("composing town pages", () => {
     expect(out.leftOut.map((t) => t.town)).toEqual(["Harper Woods"]);
   });
 
+  it("builds no town page for a made-up sample business, whatever evidence is on it (#487, fail closed)", () => {
+    const sample = BusinessFacts.parse({ ...vandenbergFacts(), sample: true, townEvidence: [townEntry("Harper Woods")] });
+    expect(composeTownPages(sample, "command", "trades_replacement")).toEqual({ pages: [], specs: [], leftOut: [] });
+  });
+
+  it("on a health-care site, names a patient by first name and last initial only, or leaves the town out", () => {
+    const full = withEvidence(townEntry("Harper Woods", { review: { author: "Luis Martinez", body: "They walked me through every step and answered each question.", rating: 5 } }));
+    const refused = composeTownPages(full, "growth", "medical_dental");
+    expect(refused.pages).toEqual([]);
+    expect(refused.leftOut.map((t) => t.town)).toEqual(["Harper Woods"]);
+    const initial = withEvidence(townEntry("Harper Woods", { review: { author: "Luis M.", body: "They walked me through every step and answered each question.", rating: 5 } }));
+    expect(composeTownPages(initial, "growth", "medical_dental").leftOut.map((t) => t.why)).not.toContain("Name a patient by first name and last initial only.");
+  });
+
   it("never shows the model the evidence", () => {
     expect(forModel(facts)).not.toHaveProperty("townEvidence");
   });
