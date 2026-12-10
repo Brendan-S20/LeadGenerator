@@ -266,7 +266,7 @@ export default async function AccountPage({
     .then((vertical) => (isPackId(vertical) ? vertical : null))
     .catch(() => null);
   // Issue #487: the approved photos an owner may pick for a town page. None on a failed read.
-  const townView = ownerTownView(prospect?.facts, subscription);
+  const townView = ownerTownView(prospect?.facts, subscription, await ownerPackOf(session.slug).catch(() => null));
   const townPhotos =
     townView.kind === "shown" ? await heldMediaIds(session.slug).then((held) => townPhotoChoices(session.slug, defaultTownPhotoTables(), held)).catch(() => []) : [];
   // Issue #66: the before and after gallery, Growth and Command, for a pack that asks for job pairs (its own gates, in `ownerGalleryView`).

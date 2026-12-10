@@ -39,7 +39,12 @@ export type OwnerTownView =
       readonly kind: "shown";
       /** The plan's town page cap. */
       readonly cap: number;
-      readonly towns: ReadonlyArray<{ readonly town: string; readonly entry: TownEvidence | null }>;
+      readonly towns: ReadonlyArray<{
+        readonly town: string;
+        readonly entry: TownEvidence | null;
+        /** Set when an entry is saved but would not become a page, and why (a later entry may repeat its words). */
+        readonly notPrinted?: string;
+      }>;
     };
 
 function offeredTowns(facts: BusinessFacts, tier: TierId | undefined): string[] {
@@ -52,13 +57,22 @@ function offeredTowns(facts: BusinessFacts, tier: TierId | undefined): string[] 
 
 const entryFor = (facts: BusinessFacts, town: string) => (facts.townEvidence ?? []).find((e) => townSlug(e.town) === townSlug(town)) ?? null;
 
-export function ownerTownView(facts: BusinessFacts | null | undefined, subscription: Pick<SubscriptionRecord, "state" | "tier">): OwnerTownView {
+export function ownerTownView(
+  facts: BusinessFacts | null | undefined,
+  subscription: Pick<SubscriptionRecord, "state" | "tier">,
+  pack?: PackId | null,
+): OwnerTownView {
   const paid = subscription.state === "active" || subscription.state === "past_due";
   if (!facts || facts.sample === true || !paid || !subscription.tier) return { kind: "hidden" };
   return {
     kind: "shown",
     cap: pageCapsForTier(subscription.tier).townPages,
-    towns: offeredTowns(facts, subscription.tier).map((town) => ({ town, entry: entryFor(facts, town) })),
+    towns: offeredTowns(facts, subscription.tier).map((town) => {
+      const entry = entryFor(facts, town);
+      // Saving checks one town alone, so a later entry can leave an earlier one unprintable. Say so instead of "Saved".
+      const left = entry && pack ? composeTownPages(facts, subscription.tier, pack).leftOut.find((l) => townSlug(l.town) === townSlug(town)) : undefined;
+      return { town, entry, ...(left ? { notPrinted: left.why } : {}) };
+    }),
   };
 }
 

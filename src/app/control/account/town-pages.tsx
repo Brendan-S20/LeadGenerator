@@ -36,13 +36,18 @@ export function TownPagesSection({
             Your plan includes up to {view.cap} town pages, for the first {view.cap} towns in your service area.
           </p>
           <ul className="town-list">
-            {view.towns.map(({ town, entry }) => (
+            {view.towns.map(({ town, entry, notPrinted }) => (
               <li key={town}>
                 <details>
                   <summary>
                     <span className="town-name">{town}</span>
-                    <span className="town-status">{entry ? "Saved" : "Not added"}</span>
+                    <span className="town-status">{entry ? (notPrinted ? "Saved, not used" : "Saved") : "Not added"}</span>
                   </summary>
+                  {notPrinted ? (
+                    <p className="np-error town-note" role="status">
+                      We can&apos;t print this entry as it is, so it makes no page. {notPrinted} Change the words and save again.
+                    </p>
+                  ) : null}
                   <TownForm
                     town={town}
                     id={`town-${townSlug(town)}`}
@@ -74,6 +79,7 @@ const TOWN_CSS = `
 .town-list summary{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;align-items:center;min-height:48px;padding:10px 14px;cursor:pointer}
 .town-name{font-weight:800;overflow-wrap:anywhere}
 .town-status{color:var(--np-ink-muted)}
+.town-note{margin:0;padding:4px 14px 0}
 .town-form{padding:4px 14px 16px}
 .town-form textarea.town-area{width:100%;height:auto;min-height:96px;padding-top:10px;padding-bottom:10px;line-height:1.45;resize:vertical}
 .town-attest{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px;font-weight:600;line-height:1.45;cursor:pointer}
