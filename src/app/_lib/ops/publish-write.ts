@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import type { LiveCheck } from "@/app/_lib/publish/live-check";
 import { hasDialablePhone, publishOutreach, type OutreachOutcome } from "@/app/_lib/publish/outreach";
 import { readPublishable } from "@/app/_lib/publish/pages";
 import { OPERATOR_UNPUBLISH_CAUSES, publishSite, unpublishTenant, type OperatorUnpublishCause, type PublishOutcome, type UnpublishOutcome } from "@/app/_lib/publish/publish";
@@ -135,6 +136,11 @@ export interface PublishWriteDeps {
   readonly holds?: () => SitePhotoHoldsTable;
   /** Issue #257: whether this media id is one of the tenant's own (drawn on its site, or in its owner or stock rows). Omitted, read. */
   readonly ownsMedia?: (slug: string, mediaId: string) => Promise<boolean>;
+  /**
+   * Issue #41: one anonymous read of the public address right after a publish.
+   * A report for ops only; it never changes the outcome. Omitted, no check.
+   */
+  readonly liveCheck?: (slug: string) => Promise<LiveCheck>;
   readonly now?: () => Date;
 }
 
@@ -256,12 +262,15 @@ async function publish(req: NextRequest, slug: string, gate: ResolvedOpsSession,
     outcome = await deps.owner(slug, actor);
   }
 
+  const live: LiveCheck | null = outcome.ok && deps.liveCheck ? await deps.liveCheck(slug).catch((): LiveCheck => "unreachable") : null;
   const detail = outcome.ok
-    ? { slug, path, outcome: "live", ref: outcome.ref, publishedAt: outcome.publishedAt }
+    ? { slug, path, outcome: "live", ref: outcome.ref, publishedAt: outcome.publishedAt, ...(live ? { liveCheck: live } : {}) }
     : { slug, path, outcome: "refused", reason: outcome.reason, rules: outcome.rules };
   const audited = await recordOpsAudit({ operatorId: gate.operator.id, action: PUBLISH_AUDIT.publish, target: slug, detail });
   const result = outcome.ok ? `published_${path}` : `refused_${outcome.reason}`;
-  return seeOther(req, withAuditFlag(`${base}?pub=${result}`, audited));
+  // `live` rides only when the check ran and did not see a 200, so the result line can say so.
+  const liveFlag = live !== null && live !== "ok" ? `&live=${live}` : "";
+  return seeOther(req, withAuditFlag(`${base}?pub=${result}${liveFlag}`, audited));
 }
 
 async function takeOffline(req: NextRequest, slug: string, cause: OperatorUnpublishCause, gate: ResolvedOpsSession, deps: PublishWriteDeps): Promise<Response> {

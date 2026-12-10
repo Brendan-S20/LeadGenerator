@@ -239,6 +239,41 @@ describe("Publish", () => {
     expect(auditRows[0]).toMatchObject({ action: PUBLISH_AUDIT.publish, detail: { path: "outreach", outcome: "live", ref: "v1" } });
   });
 
+  it("issue #41: after a publish the live check runs once; a non-200 rides as ?live= and is audited, and the publish stands", async () => {
+    const source = stubSource({ record: clean, served: cleanServed });
+    const seen: string[] = [];
+    const deps: PublishWriteDeps = {
+      ...defaultPublishWriteDeps,
+      outreach: (slug, actor) => publishOutreach(slug, actor, { live: true, store, source, subscription: async (s) => emptySubscription(s) }),
+      liveCheck: async (slug) => (seen.push(slug), "gated"),
+    };
+    const res = await applyPublishWrite(actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }), gateFor(), deps);
+    expect(location(res)).toBe(`/ops/prospects/${SLUG}?pub=published_outreach&live=gated`);
+    expect(seen).toEqual([SLUG]);
+    expect((await store.state(SLUG)).status).toBe("live");
+    expect(auditRows[0]).toMatchObject({ detail: { outcome: "live", liveCheck: "gated" } });
+  });
+
+  it("issue #41: a 200 adds nothing to the redirect; a refusal never runs the check", async () => {
+    const source = stubSource({ record: clean, served: cleanServed });
+    let calls = 0;
+    const base: PublishWriteDeps = { ...defaultPublishWriteDeps, liveCheck: async () => (calls++, "ok") };
+    const refused = await applyPublishWrite(
+      actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }),
+      gateFor(),
+      { ...base, outreach: (slug, actor) => publishOutreach(slug, actor, { live: false, store, source, subscription: async (s) => emptySubscription(s) }) },
+    );
+    expect(location(refused)).toBe(`/ops/prospects/${SLUG}?pub=refused_launch_hold`);
+    expect(calls).toBe(0);
+    const ok = await applyPublishWrite(
+      actReq(writeCookie, { action: "publish", slug: SLUG, typedSlug: SLUG, csrf: csrfFor(writeCookie) }),
+      gateFor(),
+      { ...base, outreach: (slug, actor) => publishOutreach(slug, actor, { live: true, store, source, subscription: async (s) => emptySubscription(s) }) },
+    );
+    expect(location(ok)).toBe(`/ops/prospects/${SLUG}?pub=published_outreach`);
+    expect(calls).toBe(1);
+  });
+
   it("an owner-claimed tenant cannot be outreach-published over a stale owner review: it takes the owner path and is refused", async () => {
     await overwriteSubscription(activePlan(SLUG));
     const owned = { ...clean, proof: ownerSuppliedProof() };
