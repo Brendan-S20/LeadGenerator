@@ -20,11 +20,11 @@ let browser: Browser;
 beforeAll(async () => {
   const explicit = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
   browser = existsSync(explicit) ? await chromium.launch({ executablePath: explicit }) : await chromium.launch();
-}, 60_000);
+}, 120_000);
 
 afterAll(async () => {
   await browser?.close();
-});
+}, 120_000); // closing Chromium is slow on a loaded machine; the default hook timeout is 10s (#559)
 
 async function open(kind: PricingPageKind, extras: PlanExtras, width: number) {
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor: 1 });

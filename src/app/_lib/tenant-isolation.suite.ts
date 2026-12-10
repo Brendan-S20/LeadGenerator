@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { facts } from "@/app/_lib/ops/testing";
 import { loadProspect, readFailure, readStoredSite, saveProspect, writeFailure, writeStoredSite, beginGeneration, isGenerating } from "@/app/_lib/sites/store";
 import { emptySubscription, loadSubscription, overwriteSubscription } from "@/app/_lib/billing/store";
@@ -45,12 +45,16 @@ const generation = {
   qa: { passed: true, metrics: { words: 10, readingGrade: 5, sections: 1 }, findings: [] },
 };
 
+// Real file and image work per test (up to ~0.6s idle); the 5s default fails on a loaded machine (#559).
+const ISOLATION_TIMEOUTS = { testTimeout: 60_000, hookTimeout: 30_000 } as const;
+
 export function defineTenantIsolationSuite(
   label: string,
   roots: () => { prospectsRoot: string; sitesRoot: string; subscriptionsRoot: string },
   /** The `Db` holding the stock tables: the store's in postgres mode (fake or scratch), a fresh fake in files mode, where the library does not exist. */
   stockDb: () => Db,
 ): void {
+  vi.setConfig(ISOLATION_TIMEOUTS);
   describe(`tenant isolation at the store layer (${label}): slug A never reads slug B`, () => {
     async function seedB(): Promise<void> {
       const r = roots();

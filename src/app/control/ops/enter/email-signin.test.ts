@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { inMemoryOpsAccounts, installOpsAccounts, type OpsAccounts, type OpsEmailAccounts } from "@/app/_lib/ops/accounts-db";
 import { checkOperatorSession, hashOperatorSecret, OPS_SESSION_COOKIE } from "@/app/_lib/ops/gate";
@@ -17,6 +17,9 @@ import { EMAIL_FIELD, PASSPHRASE_FIELD, SIGN_IN_FAILED_LINE, SIGN_IN_FAILURE_DEL
  */
 
 const PASSWORD = "heron at the cold lake 41";
+// Every test here does real scrypt (about 0.3s each idle); the 5s default fails on a loaded machine (#559).
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 30_000 });
+
 const EMAIL = "bren@example.com";
 const savedSecret = process.env.OPS_SESSION_SIGNING_SECRET;
 const savedToken = process.env.OPS_TOKEN;
@@ -123,23 +126,28 @@ describe("emailSignIn", () => {
     expect(c.seen).toHaveLength(1);
   });
 
-  it("an unknown email takes about as long as a wrong password (real scrypt)", async () => {
-    const time = async (email: string, password: string) => {
-      const start = performance.now();
+  it("an unknown email costs about as much as a wrong password (real scrypt)", async () => {
+    // CPU time, not wall-clock: the scrypt is synchronous, so the process's own CPU
+    // time is the work done, and a loaded machine (other runs, load average in the
+    // hundreds) stretches the wall-clock of both paths unpredictably but not the CPU
+    // they burn. A real comparison is still run on both paths; nothing is stubbed (#559).
+    const cost = async (email: string, password: string) => {
+      const start = process.cpuUsage();
       await emailSignIn(email, password);
-      return performance.now() - start;
+      const d = process.cpuUsage(start);
+      return d.user + d.system;
     };
-    await time(EMAIL, "warm up the scrypt path once"); // warm
+    await cost(EMAIL, "warm up the scrypt path once"); // warm
     const wrong: number[] = [];
     const unknown: number[] = [];
-    for (let i = 0; i < 4; i += 1) {
-      wrong.push(await time(EMAIL, "not the password, not at all"));
-      unknown.push(await time("ghost@example.com", "not the password, not at all"));
+    for (let i = 0; i < 6; i += 1) {
+      wrong.push(await cost(EMAIL, "not the password, not at all"));
+      unknown.push(await cost("ghost@example.com", "not the password, not at all"));
     }
     const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] as number;
-    // Without the burn an unknown email would answer in well under a tenth of the time.
+    // Without the burn an unknown email would cost well under a tenth of the CPU.
     expect(median(unknown)).toBeGreaterThan(median(wrong) * 0.5);
-  });
+  }, 60_000); // 13 real scrypt runs; ~2s idle
 });
 
 function post(fields: Record<string, string>): NextRequest {
