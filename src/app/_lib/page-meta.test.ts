@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Metadata, ResolvedMetadata, ResolvingMetadata } from "next";
 import {
+  ACCOUNT_DESCRIPTION,
   ACCOUNT_TITLE,
   HOME_DESCRIPTION,
   HOME_TITLE,
@@ -13,7 +14,7 @@ import {
   plansJsonLd,
 } from "./page-meta";
 import { generateMetadata as homeMetadata } from "../control/page";
-import { metadata as accountMetadata } from "../control/account/page";
+import { generateMetadata as accountMetadata } from "../control/account/page";
 import { generateMetadata as privacyMetadata } from "../control/privacy/page";
 import { generateMetadata as termsMetadata } from "../control/terms/page";
 import { generateMetadata as samplesMetadata } from "../control/samples/page";
@@ -69,9 +70,21 @@ describe("public page metadata (issue #60)", () => {
     }
   });
 
-  it("titles /account by page and sets no canonical there", () => {
-    expect(accountMetadata.title).toBe(ACCOUNT_TITLE);
-    expect(accountMetadata.alternates).toBeUndefined();
+  it("issue #556: /account has its own approved description and og:title, noindex, and no canonical or og:url", async () => {
+    expect(ACCOUNT_DESCRIPTION).toBe("Sign in to your CustomerReady account.");
+    const images = [{ url: "https://customerready.app/opengraph-image?x" }];
+    const parent = Promise.resolve({
+      openGraph: { title: { absolute: HOME_TITLE }, description: HOME_DESCRIPTION, images },
+      twitter: { card: "summary_large_image", title: { absolute: HOME_TITLE }, description: HOME_DESCRIPTION, images },
+    } as unknown as ResolvedMetadata) as ResolvingMetadata;
+    const meta = await accountMetadata(undefined, parent);
+    expect(meta.title).toBe(ACCOUNT_TITLE);
+    expect(meta.description).toBe(ACCOUNT_DESCRIPTION);
+    expect(meta.robots).toEqual({ index: false, follow: false });
+    expect(meta.alternates).toBeUndefined();
+    expect(meta.openGraph).toEqual({ title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION, images });
+    expect(meta.twitter).toEqual({ card: "summary_large_image", title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION, images });
+    for (const code of [0x2013, 0x2014]) expect(ACCOUNT_DESCRIPTION).not.toContain(String.fromCharCode(code));
   });
 
   it("sets the home canonical and og:url, keeping the parent's share image, title and description", async () => {
@@ -89,8 +102,7 @@ describe("public page metadata (issue #60)", () => {
     expect(HOME_DESCRIPTION).toContain(`$${tierById("foundation").priceUsd} a month`);
     const og = rootMetadata.openGraph as { description?: string } | undefined;
     const twitter = rootMetadata.twitter as { description?: string } | undefined;
-    // `/` and `/account` set no description of their own, so these three are what both serve.
-    expect(accountMetadata.description).toBeUndefined();
+    // `/` sets no description of its own, so these three are what it serves.
     for (const description of [rootMetadata.description, og?.description, twitter?.description]) {
       expect(description).toBe(HOME_DESCRIPTION);
       expect(description).not.toMatch(/waitlist|is building|coming soon|when we open/i);
