@@ -386,6 +386,10 @@ describe("no page is built from this store", () => {
     // note; the serving verdict (`app/_lib/indexing/approve.ts`) imports
     // nothing from this store.
     "app/_lib/ops/indexing-review.ts",
+    // Issue #64: the GBP drift builder reads the step's gate (`loadFactsGate`) and
+    // only a confirmed, non-draft gate lets its confirmed values through, to
+    // plan a profile sync. Read only; no row is shown and no page is built.
+    "app/_lib/gbp/drift-wiring.ts",
   ]);
   function walk(d: string): string[] {
     return readdirSync(d).flatMap((name) => {
