@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { memoryDriftItemStore, planIdOf, previewDrift, runDriftCheck, type DriftRunDeps } from "./drift";
+import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
+import { planIdOf, previewProfileSync } from "./sync";
 import { connectedManager, REF, SLUG } from "./testing";
 
 const NOW = new Date("2026-12-11T07:47:00Z");
@@ -36,13 +37,14 @@ describe("Command drift check (issue #64, 64-B)", () => {
     expect(item!.planId).toMatch(/^[0-9a-f]{64}$/);
   });
 
-  it("planId is the sha256 of the patch and is stable across key order", async () => {
-    expect(planIdOf({ hours } as never)).toBe(planIdOf({ hours: Object.fromEntries(Object.entries(hours).reverse()) } as never));
-    expect(planIdOf({ hours } as never)).not.toBe(planIdOf({ hours: { ...hours, sat: "9:00-12:00" } } as never));
-    const { connection, gbp, store } = await setup();
-    const p = await previewDrift({ connection, facts: facts(), confirmed }, { enabled: true, store, gbp });
+  it("the item's planId is 64-A's planIdOf, so syncProfile accepts it as the approved plan", async () => {
+    const { connection, gbp, store, items, deps } = await setup();
+    await runDriftCheck(deps);
+    const p = await previewProfileSync({ connection, facts: facts(), confirmed }, { enabled: true, store, gbp });
     if (p.status !== "preview") throw new Error(p.status);
-    expect(p.planId).toBe(planIdOf(p.plan.patch));
+    expect(items.all()[0]!.planId).toBe(p.planId);
+    expect(p.planId).toBe(planIdOf(p.plan));
+    expect(gbp.writes).toEqual([]);
   });
 
   it("a second run with the same drift opens nothing new; a different plan supersedes the open item", async () => {

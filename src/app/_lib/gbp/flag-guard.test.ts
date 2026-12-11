@@ -12,7 +12,7 @@ import { GBP_ENABLED } from "./flag";
 
 const SRC = join(process.cwd(), "src");
 const ENTRY_POINTS =
-  /\b(syncProfile|previewProfileSync|runDriftCheck|previewDrift|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView)\b/;
+  /\b(syncProfile|previewProfileSync|runDriftCheck|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView)\b/;
 /** Files that define the entry points (and their deps types), not call them. */
 const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/drift.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts", "app/_lib/gbp/live-proof.ts"]);
 /**
