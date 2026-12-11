@@ -14,7 +14,7 @@ const SRC = join(process.cwd(), "src");
 const ENTRY_POINTS =
   /\b(syncProfile|previewProfileSync|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView)\b/;
 /** Files that define the entry points (and their deps types), not call them. */
-const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts"]);
+const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts", "app/_lib/gbp/live-proof.ts"]);
 /**
  * The only shapes `enabled` may take inside a definition: an optional field,
  * a fallback to the flag, or disconnect's deps removing it, since an owner
@@ -25,6 +25,9 @@ const ALLOWED_IN_DEFINITION = [
   /enabled\?: boolean;/,
   /\(deps\.enabled \?\? GBP_ENABLED\)/,
   /\(args\.enabled \?\? GBP_ENABLED\)/,
+  /const on = deps\.enabled \?\? GBP_ENABLED;/,
+  /enabled: on,/,
+  /deps: \{ enabled\?: boolean; store\?: GbpStore \| null; now\?: Date \} = \{\}/,
   /Omit<PollDeps, "enabled" \| "businessNameOf">/,
   /deps: \{ enabled\?: boolean; store: GbpStore \| null(; inviteEmail: string \| null|; now\?: Date)? \}/,
 ];

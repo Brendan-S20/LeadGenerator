@@ -8,6 +8,8 @@ import { renderFromInputs } from "@/app/_lib/sites/render";
 import { gateServedBytes } from "@/app/_lib/sites/served-gate";
 import type { ProspectRecord } from "@/app/_lib/sites/store";
 import { fixtureCopyCheck } from "./fixture-copy";
+import { liveProofFor } from "@/app/_lib/gbp/live-proof";
+import type { ProofFeed } from "@/lib/schemas/site";
 
 /**
  * The pages that publish (ADR-0034 decision 2). One function makes them, and
@@ -70,7 +72,11 @@ export function defaultPublishSource(): ServedGateAuditSource {
   return auditSourceFor(selectDataBackend());
 }
 
-export async function readPublishable(slug: string, source: ServedGateAuditSource = defaultPublishSource()): Promise<PublishableRead> {
+export async function readPublishable(
+  slug: string,
+  source: ServedGateAuditSource = defaultPublishSource(),
+  liveProof: (slug: string, tier: StoredSiteInputs["tier"]) => Promise<ProofFeed | undefined> = liveProofFor,
+): Promise<PublishableRead> {
   try {
     const record = await source.prospect(slug);
     if (!record) return { ok: false, reason: "no_record" };
@@ -79,14 +85,17 @@ export async function readPublishable(slug: string, source: ServedGateAuditSourc
     if (!served.inputs) return { ok: false, reason: "no_inputs" };
     if (served.inputs.factsSha256 !== factsDigest(record.facts)) return { ok: false, reason: "facts_changed" };
     const inputs = publishInputsOf(served.inputs);
-    const pages = renderFromInputs(inputs, { facts: record.facts, ...(record.proof ? { proof: record.proof } : {}) });
+    // 64-C: a connected Growth or Command tenant's cached Google reviews, read now and never stored.
+    const live = record.proof && record.proof.reviews.length > 0 ? undefined : await liveProof(slug, inputs.tier);
+    const effective = live ? { ...record, proof: live } : record;
+    const pages = renderFromInputs(inputs, { facts: record.facts, ...(effective.proof ? { proof: effective.proof } : {}) });
     return {
       ok: true,
       site: {
         ref: served.ref,
         channel: served.generation.channel,
         inputs,
-        record,
+        record: effective,
         pages,
         index: inputs.pages.map((p) => ({ path: p.path, title: p.title })),
         sha256: pagesDigest(pages),
