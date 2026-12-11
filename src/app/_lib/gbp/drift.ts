@@ -54,8 +54,12 @@ export interface DriftItemStore {
   /** The open item for a location, if any. */
   openFor(tenantSlug: string, locationId: string): Promise<DriftItem | null>;
   open(item: Omit<DriftItem, "id" | "state">): Promise<DriftItem>;
-  /** Closes an open item whose plan no longer matches. */
-  supersede(id: string, at: Date): Promise<void>;
+  /** One item by id, only while it is open and the tenant's own. */
+  openItem(id: string, tenantSlug: string): Promise<DriftItem | null>;
+  /** Closes an open item of this tenant whose plan no longer matches. Anything else is left as it is. */
+  supersede(id: string, tenantSlug: string, at: Date): Promise<void>;
+  /** The owner's decision on an open item of this tenant. Returns whether a row changed. */
+  decide(id: string, tenantSlug: string, state: "approved" | "dismissed", at: Date): Promise<boolean>;
 }
 
 export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[] } {
@@ -70,9 +74,18 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
       rows.push(saved);
       return saved;
     },
-    async supersede(id) {
-      const i = rows.findIndex((r) => r.id === id);
+    async openItem(id, tenantSlug) {
+      return rows.find((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open") ?? null;
+    },
+    async supersede(id, tenantSlug) {
+      const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");
       if (i >= 0) rows[i] = { ...rows[i]!, state: "superseded" };
+    },
+    async decide(id, tenantSlug, state) {
+      const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");
+      if (i < 0) return false;
+      rows[i] = { ...rows[i]!, state };
+      return true;
     },
   };
 }
@@ -122,7 +135,7 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
       }
       const existing = await deps.items.openFor(connection.tenantSlug, connection.ref.locationId);
       if (r.status === "nothing_to_write") {
-        if (existing) await deps.items.supersede(existing.id, now());
+        if (existing) await deps.items.supersede(existing.id, connection.tenantSlug, now());
         out.unchanged++;
         continue;
       }
@@ -130,7 +143,7 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
         out.unchanged++;
         continue;
       }
-      if (existing) await deps.items.supersede(existing.id, now());
+      if (existing) await deps.items.supersede(existing.id, connection.tenantSlug, now());
       await deps.items.open({
         tenantSlug: connection.tenantSlug,
         locationId: connection.ref.locationId,

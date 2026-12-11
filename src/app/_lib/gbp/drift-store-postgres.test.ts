@@ -90,14 +90,39 @@ describe("postgresDriftItemStore (0075)", () => {
     await expect(harness((req) => tenantLookup(req) ?? json(row({ plan_id: "short" }))).store.openFor(SLUG, "loc-1")).rejects.toMatchObject({ kind: "malformed_response" });
   });
 
+  it("decide sets the state and decided_at on this tenant's open row; false when nothing matched", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json({ id: ITEM_ID }));
+    expect(await h.store.decide(ITEM_ID, SLUG, "approved", NOW)).toBe(true);
+    const patch = h.requests.at(-1)!;
+    expect(patch).toMatchObject({ method: "PATCH", table: "gbp_drift_items", body: { state: "approved", decided_at: NOW.toISOString() } });
+    expect(patch.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(patch.params.get("state")).toBe("eq.open");
+    expect(await harness((req) => tenantLookup(req) ?? json(null)).store.decide(ITEM_ID, SLUG, "dismissed", NOW)).toBe(false);
+    const none = harness((req) => (req.table === "tenants" ? json([]) : json(null, 500)));
+    expect(await none.store.decide(ITEM_ID, "nobody", "dismissed", NOW)).toBe(false);
+    expect(none.requests).toHaveLength(1);
+    const bad = harness(() => json(null, 500));
+    expect(await bad.store.decide("not-a-uuid", SLUG, "dismissed", NOW)).toBe(false);
+  });
+
+  it("openItem reads one open row by id and tenant", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json(row()));
+    expect(await h.store.openItem(ITEM_ID, SLUG)).toMatchObject({ id: ITEM_ID, state: "open" });
+    const read = h.requests.at(-1)!;
+    expect(read.params.get("id")).toBe(`eq.${ITEM_ID}`);
+    expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(read.params.get("state")).toBe("eq.open");
+    expect(await h.store.openItem("nope", SLUG)).toBeNull();
+  });
+
   it("supersede sets superseded and decided_at on an open row only", async () => {
-    const h = harness(() => json({ id: ITEM_ID }));
-    await h.store.supersede(ITEM_ID, NOW);
-    expect(h.requests).toHaveLength(1);
-    expect(h.requests[0]).toMatchObject({ method: "PATCH", table: "gbp_drift_items", body: { state: "superseded", decided_at: NOW.toISOString() } });
-    expect(h.requests[0]!.params.get("id")).toBe(`eq.${ITEM_ID}`);
-    expect(h.requests[0]!.params.get("state")).toBe("eq.open");
+    const h = harness((req) => tenantLookup(req) ?? json({ id: ITEM_ID }));
+    await h.store.supersede(ITEM_ID, SLUG, NOW);
+    const patch = h.requests.at(-1)!;
+    expect(patch).toMatchObject({ method: "PATCH", table: "gbp_drift_items", body: { state: "superseded", decided_at: NOW.toISOString() } });
+    expect(patch.params.get("id")).toBe(`eq.${ITEM_ID}`);
+    expect(patch.params.get("state")).toBe("eq.open");
     // A row already decided matches nothing: no error, nothing changed.
-    await expect(harness(() => json(null)).store.supersede(ITEM_ID, NOW)).resolves.toBeUndefined();
+    await expect(harness((req) => tenantLookup(req) ?? json(null)).store.supersede(ITEM_ID, SLUG, NOW)).resolves.toBeUndefined();
   });
 });
