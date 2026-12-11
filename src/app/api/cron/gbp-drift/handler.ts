@@ -1,5 +1,6 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { runDriftCheck, type DriftRunDeps, type DriftRunResult } from "@/app/_lib/gbp/drift";
+import { buildGbpDriftDeps } from "@/app/_lib/gbp/drift-wiring";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { thrownKind } from "@/app/_lib/ops/write-audit";
@@ -37,8 +38,8 @@ export function defaultGbpDriftRouteDeps(): GbpDriftRouteDeps {
     backend: () => selectDataBackend(),
     flagOn: () => GBP_ENABLED,
     // TODO(64-B follow-up): live wiring (item store over 0075, Command tier, facts and confirmations) lands after Brendan approves 0075.
-    // The deps are assembled by `buildGbpDriftDeps()` in `@/app/_lib/gbp/drift-wiring`; it stays unused here until 0075 is approved.
-    build: () => null,
+    // Only reached with the flag on (`runGbpDrift` checks it first). Null while the item table (0075) or Google credentials are missing.
+    build: buildGbpDriftDeps,
     log: (line) => console.error(line),
   };
 }

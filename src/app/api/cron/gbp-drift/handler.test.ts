@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { DbError } from "@/lib/providers/db/errors";
 import { describe, expect, it } from "vitest";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
-import { handleGbpDriftCron, type GbpDriftRouteDeps } from "./handler";
+import { buildGbpDriftDeps } from "@/app/_lib/gbp/drift-wiring";
+import { memoryDriftItemStore, type DriftRunDeps } from "@/app/_lib/gbp/drift";
+import { connectedManager, SLUG } from "@/app/_lib/gbp/testing";
+import { defaultGbpDriftRouteDeps, handleGbpDriftCron, type GbpDriftRouteDeps } from "./handler";
 
+const NOW = new Date("2026-12-11T07:47:00Z");
 const ENV = { CRON_SECRET: "c".repeat(32) };
 const AUTH = `Bearer ${ENV.CRON_SECRET}`;
 
@@ -44,6 +49,46 @@ describe("GET /api/cron/gbp-drift (issue #64, 64-B)", () => {
     expect(await files.json()).toEqual({ status: "files_backend" });
     const none = await handleGbpDriftCron(AUTH, deps({ flagOn: () => true }));
     expect(await none.json()).toEqual({ status: "no_deps" });
+  });
+
+  it("the default route deps build with buildGbpDriftDeps, behind the flag, and the flag is off", () => {
+    const d = defaultGbpDriftRouteDeps();
+    expect(d.build).toBe(buildGbpDriftDeps);
+    expect(d.flagOn()).toBe(false);
+  });
+
+  it("the default deps with the flag off never call the builder; with it on and nothing wired, no_deps", async () => {
+    const real = defaultGbpDriftRouteDeps();
+    let calls = 0;
+    const counting = { ...real, env: ENV, build: () => (calls++, real.build()) };
+    expect(await (await handleGbpDriftCron(AUTH, counting)).json()).toEqual({ status: "disabled" });
+    expect(calls).toBe(0);
+    // Flag on in a test, files backend in this environment: the builder is not reached; postgres with no store: null.
+    const on = await handleGbpDriftCron(AUTH, { ...counting, flagOn: () => true, backend: () => "postgres" as const });
+    expect(await on.json()).toEqual({ status: "no_deps" });
+    expect(calls).toBe(1);
+  });
+
+  it("a missing gbp_drift_items table (0075 not applied) is one failed 500 run, not a per-tenant count or a quiet success", async () => {
+    const { store, gbp } = await connectedManager({ now: NOW });
+    const missing = new DbError("invalid_request", "gbp.drift.openFor", { code: "PGRST205", status: 404 });
+    const items = { ...memoryDriftItemStore(), openFor: async () => { throw missing; } };
+    const run: DriftRunDeps = {
+      enabled: true,
+      store,
+      gbp,
+      now: () => NOW,
+      items,
+      connections: async () => store.connections(SLUG),
+      tierOf: async () => "command",
+      inputsOf: async () => ({ facts: { phone: "313-555-0142", hours: { mon: "8:00-17:00" }, serviceArea: [], services: [] }, confirmed: new Set(["hours"]) }),
+    };
+    const logs: string[] = [];
+    const res = await handleGbpDriftCron(AUTH, deps({ flagOn: () => true, build: () => run, log: (l) => logs.push(l) }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ status: "failed" });
+    expect(logs).toEqual(["[cron] gbp drift run failed: DbError.invalid_request"]);
+    expect(gbp.writes).toEqual([]);
   });
 
   it("is scheduled in vercel.json", () => {

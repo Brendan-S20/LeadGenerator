@@ -111,6 +111,12 @@ export type DriftRunResult =
   | { status: "disabled" }
   | { status: "ran"; checked: number; opened: number; unchanged: number; skipped: number; failed: number };
 
+/** PostgREST's "table not in the schema cache" (PGRST205) or Postgres's undefined_table (42P01). */
+export function itemTableMissing(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "PGRST205" || code === "42P01";
+}
+
 export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult> {
   if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
   const now = deps.now ?? (() => new Date());
@@ -152,7 +158,10 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
         openedAt: now(),
       });
       out.opened++;
-    } catch {
+    } catch (error) {
+      // 0075 not applied: every tenant would fail the same way. End the run as one
+      // failure for the cron to report, not a count per tenant (and never a quiet success).
+      if (itemTableMissing(error)) throw error;
       out.failed++;
     }
   }
