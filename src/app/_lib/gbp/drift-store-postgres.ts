@@ -1,0 +1,107 @@
+import { z } from "zod";
+import { DbError } from "@/lib/providers/db/errors";
+import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
+import type { DriftItem, DriftItemStore } from "./drift";
+
+/**
+ * The approval-item store over `gbp_drift_items` (migration 0075, issue #64
+ * slice 64-B). 0075 is written and NOT applied; nothing wires this store in
+ * (`appDriftItemStore()` stays null), so no request reaches that table yet.
+ *
+ * Service role only (0075 enables RLS and grants no client role). Rows hold
+ * our confirmed values only (INV-6). The partial unique index
+ * `gbp_drift_items_open_location` allows one open row per tenant and location:
+ * an `open` that loses that race reads the winner back and returns it, so a
+ * concurrent check never creates a second open row.
+ */
+
+export const GBP_DRIFT_ITEMS_TABLE = "gbp_drift_items";
+const COLS = "id, location_id, plan_id, changes, state, opened_at";
+
+const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
+const RawItem = z.object({
+  id: z.string(),
+  location_id: z.string(),
+  plan_id: z.string().regex(/^[0-9a-f]{64}$/),
+  changes: z.array(z.object({ field: z.string(), after: z.unknown() })),
+  state: z.enum(["open", "approved", "dismissed", "superseded"]),
+  opened_at: Timestamp,
+});
+
+function toItem(raw: z.infer<typeof RawItem>, tenantSlug: string): DriftItem {
+  return {
+    id: raw.id,
+    tenantSlug,
+    locationId: raw.location_id,
+    planId: raw.plan_id,
+    changes: raw.changes as unknown as DriftItem["changes"],
+    state: raw.state,
+    openedAt: new Date(new Date(raw.opened_at).toISOString()),
+  };
+}
+
+export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
+  const { client, run, one, tenantIdFor } = h;
+
+  async function openRow(op: string, tenantId: string, tenantSlug: string, locationId: string): Promise<DriftItem | null> {
+    const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).eq("state", "open").maybeSingle());
+    return raw ? toItem(raw, tenantSlug) : null;
+  }
+
+  async function tenantIdOrNull(op: string, slug: string): Promise<string | null> {
+    try {
+      return await tenantIdFor(op, slug);
+    } catch (error) {
+      if (error instanceof DbError && error.kind === "not_found") return null;
+      throw error;
+    }
+  }
+
+  return {
+    openFor: (tenantSlug, locationId) =>
+      run("gbp.drift.openFor", async () => {
+        const op = "gbp.drift.openFor";
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        return tenantId === null ? null : openRow(op, tenantId, tenantSlug, locationId);
+      }),
+
+    open: (item) =>
+      run("gbp.drift.open", async () => {
+        const op = "gbp.drift.open";
+        const tenantId = await tenantIdFor(op, item.tenantSlug);
+        try {
+          const raw = await one(
+            op,
+            RawItem,
+            client
+              .from(GBP_DRIFT_ITEMS_TABLE)
+              .insert({
+                tenant_id: tenantId,
+                location_id: item.locationId,
+                plan_id: item.planId,
+                changes: item.changes.map((c) => ({ field: c.field, after: c.after })),
+                state: "open",
+                opened_at: item.openedAt.toISOString(),
+              })
+              .select(COLS)
+              .single(),
+          );
+          if (!raw) throw new DbError("malformed_response", op, {}, "The insert returned no row.");
+          return toItem(raw, item.tenantSlug);
+        } catch (error) {
+          // Another open item holds the location (the 0075 partial unique index): return it, never a second.
+          if (!(error instanceof DbError && error.kind === "conflict")) throw error;
+          const existing = await openRow(op, tenantId, item.tenantSlug, item.locationId);
+          if (!existing) throw error;
+          return existing;
+        }
+      }),
+
+    supersede: (id, at) =>
+      run("gbp.drift.supersede", async () => {
+        const op = "gbp.drift.supersede";
+        // Only an open item closes; a decided one keeps its state and its decided_at.
+        await one(op, z.object({ id: z.string() }), client.from(GBP_DRIFT_ITEMS_TABLE).update({ state: "superseded", decided_at: at.toISOString() }).eq("id", id).eq("state", "open").select("id").maybeSingle());
+      }),
+  };
+}
