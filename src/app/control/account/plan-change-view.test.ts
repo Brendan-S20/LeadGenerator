@@ -10,6 +10,7 @@ import {
   PLAN_CHANGE_PAYMENT_FAILED_LINE,
   PLAN_CHANGE_RULE_LINE,
   PLAN_CHANGE_UNAVAILABLE_LINE,
+  planChangeAlreadyLine,
 } from "@/app/_lib/billing/plan-change-copy";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { AccountView } from "./view";
@@ -148,5 +149,20 @@ describe("/account/plan: the confirm page", () => {
     const html = render({ from: tierById("foundation"), to: tierById("growth"), preview: null, action: noop });
     expect(html).toContain(PLAN_CHANGE_UNAVAILABLE_LINE);
     expect(html).not.toContain("<form");
+  });
+
+  it("issue #597: the plan already held says so, with no button and no unpaid-bill or cancel line", () => {
+    const html = render({ from: tierById("foundation"), to: null, preview: null, action: noop, current: true });
+    expect(html).toContain("You are already on Foundation. Nothing changed.");
+    expect(html).toContain(planChangeAlreadyLine(tierById("foundation")));
+    expect(html).not.toContain(PLAN_CHANGE_UNAVAILABLE_LINE);
+    expect(html).not.toMatch(/unpaid bill|scheduled cancel/);
+    expect(html).not.toContain("<form");
+    expect(html).toContain('href="/account"');
+  });
+
+  it("issue #597: any other refusal keeps the unavailable line", () => {
+    const html = render({ from: tierById("foundation"), to: null, preview: null, action: noop });
+    expect(html).toContain(PLAN_CHANGE_UNAVAILABLE_LINE);
   });
 });

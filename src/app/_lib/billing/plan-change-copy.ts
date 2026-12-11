@@ -69,6 +69,14 @@ export const PLAN_CHANGE_EXPIRED_LINE =
 export const PLAN_CHANGE_UNAVAILABLE_LINE =
   "We can't change your plan right now. Your plan is unchanged. If you have an unpaid bill or a scheduled cancel, that comes first.";
 
+/**
+ * Issue #597: the confirm page opened for the plan the owner is already on (Back or a
+ * reload after a change went through). Not a refusal, so it does not blame a bill or a cancel.
+ */
+export function planChangeAlreadyLine(current: Tier): string {
+  return `You are already on ${current.name}. Nothing changed.`;
+}
+
 /** /account lines after a change, keyed by `?plan=` or `?error=`. */
 export const PLAN_CHANGE_DONE_LINE = "Your plan change went through. This page shows the new plan once the company that takes card payments confirms it, usually within a few seconds.";
 export const PLAN_CHANGE_FAILED_LINE = "We couldn't change your plan. Your plan is unchanged and nothing was charged.";

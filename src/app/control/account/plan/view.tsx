@@ -7,6 +7,7 @@ import {
   PLAN_CHANGE_RULE_LINE,
   PLAN_CHANGE_TEST_LINE,
   PLAN_CHANGE_UNAVAILABLE_LINE,
+  planChangeAlreadyLine,
   planChangeAmountLine,
   planChangeButtonLabel,
   planChangePriceLine,
@@ -28,6 +29,7 @@ export function PlanChangeView({
   preview,
   action,
   expired = false,
+  current = false,
 }: {
   from: Tier | null;
   to: Tier | null;
@@ -35,6 +37,8 @@ export function PlanChangeView({
   action: FormAction;
   /** The owner pressed the button on a preview over 30 minutes old: this is a fresh one, and the line says so. */
   expired?: boolean;
+  /** Issue #597: the requested tier is the owner's current plan on an active subscription. */
+  current?: boolean;
 }) {
   const ready = from !== null && to !== null && preview !== null && preview.toTier === to.id;
   return (
@@ -76,7 +80,7 @@ export function PlanChangeView({
         </section>
       ) : (
         <section className="np-card plan-change">
-          <p className="np-body">{PLAN_CHANGE_UNAVAILABLE_LINE}</p>
+          <p className="np-body">{current && from !== null ? planChangeAlreadyLine(from) : PLAN_CHANGE_UNAVAILABLE_LINE}</p>
           <a href="/account" className="np-btn np-btn-ghost">
             Back to your account
           </a>
