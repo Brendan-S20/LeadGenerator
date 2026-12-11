@@ -225,7 +225,12 @@ export const SITE_CHROME_CSS = minifyCss(`
 .np-header .np-skip:focus{left:12px}
 #${MAIN_ID}{scroll-margin-top:80px}
 .np-wordmark{display:inline-flex;align-items:center}
-.np-logo{height:26px;width:auto;max-width:52vw;display:block}
+.np-logo{height:26px;width:auto;max-width:52vw;display:block;object-fit:contain;object-position:left center}
+/* ".np img{max-width:100%}" outranks the 52vw cap, so on a phone under 390px
+   the logo's box narrows to the room beside Menu and Sign in while its height
+   stays fixed. contain scales the art inside that box instead of squeezing it
+   (issue #595: 120x22 at 320px, a 37% squeeze). The box, and the header, keep
+   their size. */
 /* Windows high contrast: forced colours repaint the header black but leave
    images alone, and the lockup is dark ink on transparent, so on a dark
    contrast theme "CR" and "CUSTOMER" all but vanish (issue #449). A light

@@ -142,7 +142,18 @@ describe("issue #449: the header logo stays readable under forced colours", () =
     // No padding: under border-box it would shrink the 26px logo.
     expect(rule).not.toContain("padding");
     // The resting logo rule carries no plate.
-    expect(css).toMatch(/\.np-logo\{height:26px;width:auto;max-width:52vw;display:block\}/);
+    expect(css).toMatch(/\.np-logo\{height:26px;width:auto;max-width:52vw;display:block;object-fit:contain;object-position:leftcenter\}/);
+  });
+});
+
+describe("issue #595: the header logo keeps its shape on a narrow phone", () => {
+  it("scales the lockup inside its box instead of squeezing it when the row is short of room", () => {
+    const css = SITE_CHROME_CSS.replace(/\s+/g, "");
+    const rule = css.match(/\.np-logo\{([^}]*)\}/)?.[1] ?? "";
+    expect(rule).toContain("object-fit:contain");
+    expect(rule).toContain("object-position:leftcenter");
+    // The box keeps its height, so the header does not move.
+    expect(rule).toContain("height:26px");
   });
 });
 
