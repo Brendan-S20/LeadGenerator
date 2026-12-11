@@ -15,6 +15,8 @@ import type { DriftItem, DriftItemStore } from "./drift";
  * concurrent check never creates a second open row.
  */
 
+const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+
 export const GBP_DRIFT_ITEMS_TABLE = "gbp_drift_items";
 const COLS = "id, location_id, plan_id, changes, state, opened_at";
 
@@ -57,6 +59,21 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
     }
   }
 
+  /** Moves one open row of this tenant to a closed state with `decided_at`. A decided row, another tenant's row or a missing one changes nothing. */
+  function close(op: string, id: string, tenantSlug: string, state: "approved" | "dismissed" | "superseded", at: Date): Promise<boolean> {
+    return run(op, async () => {
+      if (!isUuid(id)) return false;
+      const tenantId = await tenantIdOrNull(op, tenantSlug);
+      if (tenantId === null) return false;
+      const raw = await one(
+        op,
+        z.object({ id: z.string() }),
+        client.from(GBP_DRIFT_ITEMS_TABLE).update({ state, decided_at: at.toISOString() }).eq("id", id).eq("tenant_id", tenantId).eq("state", "open").select("id").maybeSingle(),
+      );
+      return raw !== null;
+    });
+  }
+
   return {
     openFor: (tenantSlug, locationId) =>
       run("gbp.drift.openFor", async () => {
@@ -97,11 +114,20 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
         }
       }),
 
-    supersede: (id, at) =>
-      run("gbp.drift.supersede", async () => {
-        const op = "gbp.drift.supersede";
-        // Only an open item closes; a decided one keeps its state and its decided_at.
-        await one(op, z.object({ id: z.string() }), client.from(GBP_DRIFT_ITEMS_TABLE).update({ state: "superseded", decided_at: at.toISOString() }).eq("id", id).eq("state", "open").select("id").maybeSingle());
+    openItem: (id, tenantSlug) =>
+      run("gbp.drift.openItem", async () => {
+        const op = "gbp.drift.openItem";
+        if (!isUuid(id)) return null;
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null) return null;
+        const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("id", id).eq("tenant_id", tenantId).eq("state", "open").maybeSingle());
+        return raw ? toItem(raw, tenantSlug) : null;
       }),
+
+    supersede: async (id, tenantSlug, at) => {
+      await close("gbp.drift.supersede", id, tenantSlug, "superseded", at);
+    },
+
+    decide: (id, tenantSlug, state, at) => close("gbp.drift.decide", id, tenantSlug, state, at),
   };
 }

@@ -1,0 +1,77 @@
+import type { TierId } from "@/lib/billing/tier-caps";
+import type { DriftDeps, DriftInputs, DriftItemStore } from "./drift";
+import { GBP_ENABLED } from "./flag";
+import type { GbpConnection } from "./store";
+import { previewProfileSync, syncProfile } from "./sync";
+
+/**
+ * The owner's decision on a drift item (issue #64, slice 64-B). UNWIRED: no
+ * route, no UI and no owner-facing wording call these yet.
+ *
+ * Approve is the only path here that can write to Google, and only through
+ * `syncProfile` with `approvedPlanId` set to the item's own plan id (64-A), so
+ * a profile or fact that moved since the item opened is never written. It
+ * plans again first: a plan that no longer matches closes the item
+ * (`plan_moved`) and writes nothing. The item is marked approved only after
+ * the write succeeded; a write that throws leaves it open. Both acts are
+ * tenant-scoped (a slug that does not own the item changes nothing) and answer
+ * `disabled` before they read anything while `GBP_ENABLED` is false.
+ */
+
+export interface DriftDecideDeps extends DriftDeps {
+  readonly items: DriftItemStore;
+  readonly tierOf: (tenantSlug: string) => Promise<TierId | null>;
+  readonly inputsOf: (tenantSlug: string) => Promise<DriftInputs | null>;
+}
+
+export interface DriftDismissDeps {
+  readonly enabled?: boolean;
+  readonly items: DriftItemStore;
+  readonly now?: () => Date;
+}
+
+export type DriftDecision =
+  | { status: "disabled" }
+  /** No open item of this tenant has that id (wrong tenant, already decided, or unknown). */
+  | { status: "not_open" }
+  /** The connection, tier or confirmed facts needed to plan are not there. Nothing changed. */
+  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" }
+  /** The plan is no longer the one the item named. The item is closed; nothing was written. */
+  | { status: "plan_moved" }
+  | { status: "approved"; actionId: string }
+  | { status: "dismissed" };
+
+export async function approveDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDecideDeps): Promise<DriftDecision> {
+  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  const now = deps.now ?? (() => new Date());
+  const item = await deps.items.openItem(args.itemId, args.tenantSlug);
+  if (!item) return { status: "not_open" };
+  const connection: GbpConnection | undefined = (await deps.store.connections(args.tenantSlug)).find((c) => c.ref.locationId === item.locationId && !c.revokedAt);
+  if (!connection) return { status: "refused", reason: "no_connection" };
+  if ((await deps.tierOf(args.tenantSlug)) !== "command") return { status: "refused", reason: "not_command" };
+  const inputs = await deps.inputsOf(args.tenantSlug);
+  if (!inputs) return { status: "refused", reason: "no_inputs" };
+
+  const planArgs = { connection, ...inputs };
+  const preview = await previewProfileSync(planArgs, deps);
+  if (preview.status === "refused") return { status: "refused", reason: preview.reason === "disabled" ? "no_consent" : preview.reason };
+  if (preview.status === "nothing_to_write" || preview.planId !== item.planId) {
+    await deps.items.supersede(item.id, args.tenantSlug, now());
+    return { status: "plan_moved" };
+  }
+  const written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
+  if (written.status === "refused") return { status: "refused", reason: written.reason === "disabled" ? "no_consent" : written.reason };
+  if (written.status !== "written") {
+    await deps.items.supersede(item.id, args.tenantSlug, now());
+    return { status: "plan_moved" };
+  }
+  await deps.items.decide(item.id, args.tenantSlug, "approved", now());
+  return { status: "approved", actionId: written.actionId };
+}
+
+/** The owner declines. Writes nothing to Google. */
+export async function dismissDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDismissDeps): Promise<DriftDecision> {
+  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  const changed = await deps.items.decide(args.itemId, args.tenantSlug, "dismissed", (deps.now ?? (() => new Date()))());
+  return changed ? { status: "dismissed" } : { status: "not_open" };
+}
