@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
+import { memoryDriftItemStore, runDriftCheck } from "./drift";
+import { buildGbpDriftDeps, driftInputsOf } from "./drift-wiring";
+import { fakeGbpProvider } from "@/lib/providers/gbp";
+import { LOCATION, REF, SLUG } from "./testing";
+import { memoryGbpStore } from "./store";
+
+/** Issue #64 slice 64-B: the drift deps builder, with fakes. Nothing here reaches Google, a database or the cron. */
+
+const FACTS = { tenantId: "11111111-1111-4111-8111-111111111111", legalName: "Woodward Plumbing LLC", displayName: "Woodward Plumbing", phone: "(313) 555-0100", hours: { Mon: "8-5" }, serviceArea: ["Detroit"], services: [{ name: "Drain cleaning" }] };
+const row = (key: string) => ({ key, label: key, lines: [] }) as never;
+const confirmedGate = (keys: string[], extra: object = {}): FactsGate => ({ kind: "confirmed", factsVersion: "v", confirmedAt: "2026-12-01T00:00:00Z", rows: keys.map(row), ...extra }) as FactsGate;
+const read = (gate: FactsGate, facts: unknown = FACTS) => ({ factsGate: async () => gate, loadFacts: async () => facts });
+
+describe("driftInputsOf", () => {
+  it("names only the confirmed profile fields", async () => {
+    const r = await driftInputsOf(SLUG, read(confirmedGate(["phone", "services", "licenses"])));
+    expect([...r!.confirmed].sort()).toEqual(["phone", "services"]);
+    expect(r!.publishedSiteUrl).toBeUndefined();
+  });
+  it("is null for every gate but a live confirmed one, and for a draft's confirmation", async () => {
+    for (const gate of [{ kind: "off" }, { kind: "unavailable", reason: "read_failed" }, { kind: "held", factsVersion: "v", reportedAt: "x" }, { kind: "needs_confirmation", factsVersion: "v", rows: [row("phone")] }, confirmedGate(["phone"], { draft: true })] as FactsGate[]) {
+      expect(await driftInputsOf(SLUG, read(gate))).toBeNull();
+    }
+  });
+  it("is null when no profile field is confirmed or the record does not parse", async () => {
+    expect(await driftInputsOf(SLUG, read(confirmedGate(["licenses"])))).toBeNull();
+    expect(await driftInputsOf(SLUG, read(confirmedGate(["phone"]), null))).toBeNull();
+  });
+});
+
+describe("buildGbpDriftDeps", () => {
+  const base = () => ({ store: memoryGbpStore(), items: memoryDriftItemStore(), gbp: () => fakeGbpProvider({}), tierOf: async () => "command" as const, ...read(confirmedGate(["phone"])) });
+
+  it("is null when the store, the item store or the Google adapters are missing", () => {
+    expect(buildGbpDriftDeps({ ...base(), store: null })).toBeNull();
+    expect(buildGbpDriftDeps({ ...base(), items: null })).toBeNull();
+    expect(buildGbpDriftDeps({ ...base(), gbp: () => { throw new Error("no credentials"); } })).toBeNull();
+  });
+
+  it("is null in files mode with no overrides (nothing is wired in this environment)", () => {
+    expect(buildGbpDriftDeps()).toBeNull();
+  });
+
+  it("lists only live connections of tenants with an accepted invitation, and reads the tier", async () => {
+    const o = base();
+    const invite = await o.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:x", invitedAt: new Date() });
+    await o.store.updateInvite(invite.id, { state: "accepted", ref: REF, acceptedAt: new Date() });
+    const live = await o.store.saveConnection({ tenantSlug: SLUG, ref: REF, inviteId: invite.id, grantedAt: new Date() });
+    const deps = buildGbpDriftDeps(o)!;
+    expect((await deps.connections()).map((c) => c.id)).toEqual([live.id]);
+    expect(await deps.tierOf(SLUG)).toBe("command");
+    await o.store.revokeConnection(live.id, new Date());
+    expect(await deps.connections()).toEqual([]);
+  });
+
+  it("runs Command only: a Growth tenant is skipped, and no Google write or log row happens", async () => {
+    const o = base();
+    const invite = await o.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:x", invitedAt: new Date() });
+    await o.store.updateInvite(invite.id, { state: "accepted", ref: REF, acceptedAt: new Date() });
+    await o.store.saveConnection({ tenantSlug: SLUG, ref: REF, inviteId: invite.id, grantedAt: new Date() });
+    await o.store.grant({ tenantSlug: SLUG, class: "profile_info", grantedBy: "owner:x", grantedAt: new Date(), method: "portal_toggle", evidence: "words" });
+    const gbp = fakeGbpProvider({ locations: [LOCATION] });
+    const growth = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp, tierOf: async () => "growth" })!, enabled: true });
+    expect(growth).toMatchObject({ status: "ran", skipped: 1, checked: 0 });
+    const command = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp })!, enabled: true });
+    expect(command).toMatchObject({ status: "ran", checked: 1 });
+    expect(gbp.writes).toEqual([]);
+    expect(await o.store.actions(SLUG)).toEqual([]);
+  });
+});
