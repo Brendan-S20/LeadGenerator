@@ -277,7 +277,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     const [revoked] = await store.connections(SLUG);
     expect(revoked).toMatchObject({ snapshotFetchedAt: null, mapsUri: null });
     const sync = await syncProfile(
-      { connection: revoked!, facts: { phone: "313-555-0199", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]) },
+      { connection: revoked!, facts: { phone: "313-555-0199", hours: {}, serviceArea: [], services: [] }, confirmed: new Set(["phone"]), approvedPlanId: "any" },
       { enabled: true, store, gbp },
     );
     expect(sync).toEqual({ status: "refused", reason: "revoked" });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ConsentRecordError } from "@/lib/consent";
 import { memoryGbpStore, type GbpStore } from "./store";
-import { purgeExpired, syncProfile, syncReviews } from "./sync";
+import { planIdOf, previewProfileSync, purgeExpired, syncProfile, syncReviews, type ProfileSyncArgs, type SyncDeps } from "./sync";
 import { REF, SLUG, connectedManager } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
@@ -15,11 +15,62 @@ async function connected(store: GbpStore = memoryGbpStore()) {
   return { store, connection, gbp };
 }
 
+/** The owner reads the preview and approves exactly that plan (slice 64-A). */
+async function previewThenApprove(args: ProfileSyncArgs, deps: SyncDeps) {
+  const p = await previewProfileSync(args, deps);
+  return syncProfile({ ...args, approvedPlanId: p.status === "preview" ? p.planId : "none" }, deps);
+}
+
+describe("profile sync: the owner approves before anything is written (issue #64, slice 64-A)", () => {
+  it("the preview reads Google and writes nothing, logs nothing", async () => {
+    const { store, connection, gbp } = await connected();
+    const p = await previewProfileSync({ connection, facts: facts(), confirmed: new Set(["phone", "hours"]) }, { enabled: true, store, gbp, now: () => NOW });
+    expect(p.status).toBe("preview");
+    expect(p.status === "preview" && p.plan.changes.map((c) => c.field)).toEqual(["hours"]);
+    expect(p.status === "preview" && p.planId).toMatch(/^[0-9a-f]{64}$/);
+    expect(gbp.writes).toHaveLength(0);
+    expect(await store.actions(SLUG)).toHaveLength(0);
+  });
+
+  it("no approval, no write: an id the owner never saw writes nothing", async () => {
+    const { store, connection, gbp } = await connected();
+    const r = await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]), approvedPlanId: "0".repeat(64) }, { enabled: true, store, gbp });
+    expect(r.status).toBe("plan_changed");
+    expect(gbp.writes).toHaveLength(0);
+    expect(await store.actions(SLUG)).toHaveLength(0);
+  });
+
+  it("a fact that moves after the preview is not written on the old approval", async () => {
+    const { store, connection, gbp } = await connected();
+    const deps = { enabled: true, store, gbp };
+    const p = await previewProfileSync({ connection, facts: facts(), confirmed: new Set(["hours"]) }, deps);
+    expect(p.status).toBe("preview");
+    const moved = await syncProfile({ connection, facts: facts({ hours: { ...hours, sat: "9:00-12:00" } }), confirmed: new Set(["hours"]), approvedPlanId: p.status === "preview" ? p.planId : "" }, deps);
+    expect(moved.status).toBe("plan_changed");
+    expect(moved.status === "plan_changed" && moved.planId).not.toBe(p.status === "preview" && p.planId);
+    expect(gbp.writes).toHaveLength(0);
+  });
+
+  it("the plan id is the patch only, in a fixed key order", () => {
+    const a = planIdOf({ patch: { phone: "313-555-0142", websiteUri: "https://x.example/" }, changes: [], skipped: [] });
+    const b = planIdOf({ patch: { websiteUri: "https://x.example/", phone: "313-555-0142" }, changes: [], skipped: [{ field: "services", reason: "needs_google_ids" }] });
+    expect(a).toBe(b);
+  });
+
+  it("the preview refuses with the flag off, before any read of Google", async () => {
+    const { store, connection, gbp } = await connected();
+    let reads = 0;
+    const counting = { ...gbp, getLocation: (...a: Parameters<typeof gbp.getLocation>) => (reads++, gbp.getLocation(...a)) };
+    expect(await previewProfileSync({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { store, gbp: counting })).toEqual({ status: "refused", reason: "disabled" });
+    expect(reads).toBe(0);
+  });
+});
+
 describe("profile sync (issue #64), mocked Business Profile", () => {
   it("a confirmed hours change reaches the profile on the profile_info grant and logs our value only", async () => {
     const { store, connection, gbp } = await connected();
     const grant = await store.activeGrant(SLUG, "profile_info");
-    const result = await syncProfile({ connection, facts: facts(), confirmed: new Set(["phone", "hours"]) }, { enabled: true, store, gbp, now: () => NOW });
+    const result = await previewThenApprove({ connection, facts: facts(), confirmed: new Set(["phone", "hours"]) }, { enabled: true, store, gbp, now: () => NOW });
     expect(result.status).toBe("written");
     expect(gbp.writes).toEqual([{ kind: "updateInfo", ref: REF, patch: { hours }, consentGrantId: grant!.id }]);
     expect(gbp.location(REF)?.hours?.fri).toBe("8:00-18:00");
@@ -33,33 +84,33 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
 
   it("never reverts Google: a pending update or a change on Google since our write is left for a person", async () => {
     const { store, connection, gbp } = await connected();
-    await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp, now: () => NOW });
+    await previewThenApprove({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp, now: () => NOW });
     // Google (or the owner) then changes Friday on Google.
     await gbp.updateInfo({ ref: REF, patch: { hours: { ...hours, fri: "8:00-16:00" } }, consentGrantId: "6f1c2a4e-1d2b-4c3d-9e8f-0a1b2c3d4e5f" });
     const before = gbp.writes.length;
-    const again = await syncProfile({ connection, facts: facts({ hours: { ...hours, sat: "9:00-12:00" } }), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    const again = await previewThenApprove({ connection, facts: facts({ hours: { ...hours, sat: "9:00-12:00" } }), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
     expect(again.status).toBe("nothing_to_write");
     expect(again.status === "nothing_to_write" && again.plan.skipped).toContainEqual({ field: "hours", reason: "changed_on_google" });
     expect(gbp.writes.length).toBe(before);
 
     const fresh = await connected();
     fresh.gbp.suggest(REF, ["regularHours"]);
-    const pending = await syncProfile({ connection: fresh.connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store: fresh.store, gbp: fresh.gbp });
+    const pending = await previewThenApprove({ connection: fresh.connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store: fresh.store, gbp: fresh.gbp });
     expect(pending.status === "nothing_to_write" && pending.plan.skipped).toContainEqual({ field: "hours", reason: "google_update_pending" });
     expect(fresh.gbp.writes).toHaveLength(0);
   });
 
   it("a second run with the same confirmed facts writes nothing: a sync is not a reconciliation", async () => {
     const { store, connection, gbp } = await connected();
-    await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
-    const second = await syncProfile({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    await previewThenApprove({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
+    const second = await previewThenApprove({ connection, facts: facts(), confirmed: new Set(["hours"]) }, { enabled: true, store, gbp });
     expect(second.status).toBe("nothing_to_write");
     expect(gbp.writes).toHaveLength(1);
   });
 
   it("writes nothing the owner has not confirmed", async () => {
     const { store, connection, gbp } = await connected();
-    const unconfirmed = await syncProfile({ connection, facts: facts({ phone: "313-555-0199" }), confirmed: new Set() }, { enabled: true, store, gbp });
+    const unconfirmed = await previewThenApprove({ connection, facts: facts({ phone: "313-555-0199" }), confirmed: new Set() }, { enabled: true, store, gbp });
     expect(unconfirmed.status).toBe("nothing_to_write");
     expect(gbp.writes).toHaveLength(0);
     expect(await store.actions(SLUG)).toHaveLength(0);
@@ -68,16 +119,16 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
   it("refuses with the flag off, and with no profile_info grant", async () => {
     const { store, connection, gbp } = await connected();
     const args = { connection, facts: facts({ phone: "313-555-0199" }), confirmed: new Set(["phone"]) };
-    expect(await syncProfile(args, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });
+    expect(await previewThenApprove(args, { store, gbp })).toEqual({ status: "refused", reason: "disabled" });
     await store.revokeGrants(SLUG, ["profile_info"], NOW);
-    expect(await syncProfile(args, { enabled: true, store, gbp })).toEqual({ status: "refused", reason: "no_consent" });
+    expect(await previewThenApprove(args, { enabled: true, store, gbp })).toEqual({ status: "refused", reason: "no_consent" });
     expect(gbp.writes).toHaveLength(0);
   });
 
   it("logs nothing when Google refuses the write", async () => {
     const { store, connection, gbp } = await connected();
     gbp.failNext("unauthorized");
-    await expect(syncProfile({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp })).rejects.toThrow(/unauthorized/);
+    await expect(previewThenApprove({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp })).rejects.toThrow(/unauthorized/);
     expect(await store.actions(SLUG)).toHaveLength(0);
   });
 
@@ -86,7 +137,7 @@ describe("profile sync (issue #64), mocked Business Profile", () => {
     const store = memoryGbpStore({ failLogAction: () => fail });
     const { connection, gbp } = await connected(store);
     fail = true;
-    const err = await syncProfile({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp }).catch((e: unknown) => e);
+    const err = await previewThenApprove({ connection, facts: facts({ phone: "313-555-0199", hours: {} }), confirmed: new Set(["phone"]) }, { enabled: true, store, gbp }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConsentRecordError);
     expect(gbp.writes).toHaveLength(1);
     // The phone itself must not leak. The message carries a random grant UUID,

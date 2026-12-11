@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
-import type { ActionClass, GbpProvider } from "@/lib/providers/types";
+import type { GbpProvider } from "@/lib/providers/types";
 import { withConsent, type ConsentStore } from "@/lib/consent";
 import { SITE_REVIEWS_CLASS } from "./consent";
 import { GBP_ENABLED } from "./flag";
@@ -9,8 +10,10 @@ import { PROFILE_SYNC_ACTION, lastWrittenValues, type GbpConnection, type GbpSto
 /**
  * Profile and review sync for one connection (issue #64).
  *
- * Profile. Run when a fact is confirmed or changed, never as a nightly
- * reconciliation of the whole profile (compliance finding 1, item d). It reads
+ * Profile. Two steps (slice 64-A): `previewProfileSync` shows the owner the
+ * plan, and `syncProfile` writes it only once the owner approved that exact
+ * plan by its id. Never a nightly reconciliation of the whole profile
+ * (compliance finding 1, item d). It reads
  * Google's pending updates and our last written values, plans, and writes
  * through `withConsent` on the `profile_info` grant, which logs one
  * `action_log` row for the sync with our values only (INV-1, INV-6). The row's
@@ -33,6 +36,8 @@ export interface SyncDeps {
 export type ProfileSyncResult =
   | { status: "written"; changes: readonly ProfileChange[]; actionId: string; plan: ProfileSyncPlan }
   | { status: "nothing_to_write"; plan: ProfileSyncPlan }
+  /** The plan is no longer the one the owner approved. Nothing was written; show the owner this one. */
+  | { status: "plan_changed"; plan: ProfileSyncPlan; planId: string }
   | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
 
 /** The store as `withConsent` reads it. Tenant ids here are slugs, as everywhere in the store. */
@@ -60,42 +65,97 @@ export function consentStoreOf(store: GbpStore, now: () => Date): ConsentStore &
   };
 }
 
-export async function syncProfile(
-  args: {
-    connection: GbpConnection;
-    facts: Pick<BusinessFacts, "phone" | "hours" | "serviceArea" | "services">;
-    confirmed: ReadonlySet<string>;
-    publishedSiteUrl?: string;
-  },
-  deps: SyncDeps,
-): Promise<ProfileSyncResult> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "refused", reason: "disabled" };
-  const { connection } = args;
-  if (connection.revokedAt) return { status: "refused", reason: "revoked" };
-  const cls: ActionClass = "profile_info";
-  if (!(await deps.store.activeGrant(connection.tenantSlug, cls))) return { status: "refused", reason: "no_consent" };
+/** What the owner approves on /account: the profile, the facts and the published link for one connection. */
+export interface ProfileSyncArgs {
+  readonly connection: GbpConnection;
+  readonly facts: Pick<BusinessFacts, "phone" | "hours" | "serviceArea" | "services">;
+  readonly confirmed: ReadonlySet<string>;
+  readonly publishedSiteUrl?: string;
+}
 
+export type ProfileSyncPreview =
+  | { status: "preview"; plan: ProfileSyncPlan; planId: string }
+  | { status: "nothing_to_write"; plan: ProfileSyncPlan }
+  | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
+
+/**
+ * The id of one exact plan: a sha256 over the patch it would write, in a fixed
+ * key order. The owner approves this id, not "whatever is current", so a fact
+ * or a profile that moves between the preview and the approval can never send
+ * Google something the owner did not see (issue #64, slice 64-A; Terms §3).
+ * It carries our values only, like the plan itself (INV-6).
+ */
+export function planIdOf(plan: ProfileSyncPlan): string {
+  const canonical = (v: unknown): unknown =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]))
+      : v;
+  return createHash("sha256").update(JSON.stringify(canonical(plan.patch))).digest("hex");
+}
+
+async function planFor(args: ProfileSyncArgs, deps: SyncDeps): Promise<{ refused: "disabled" | "revoked" | "no_consent" } | { plan: ProfileSyncPlan }> {
+  if (!(deps.enabled ?? GBP_ENABLED)) return { refused: "disabled" };
+  const { connection } = args;
+  if (connection.revokedAt) return { refused: "revoked" };
+  if (!(await deps.store.activeGrant(connection.tenantSlug, "profile_info"))) return { refused: "no_consent" };
   const [location, suggested, lastWritten] = await Promise.all([
     deps.gbp.getLocation(connection.ref),
     deps.gbp.listSuggestedEdits(connection.ref),
     lastWrittenValues(deps.store, connection.tenantSlug, connection.ref.locationId),
   ]);
-  const plan = planProfileSync({
-    facts: args.facts,
-    confirmed: args.confirmed,
-    location,
-    publishedSiteUrl: args.publishedSiteUrl,
-    pendingOnGoogle: pendingFieldsFrom(suggested),
-    lastWritten,
-  });
-  if (plan.changes.length === 0) return { status: "nothing_to_write", plan };
+  return {
+    plan: planProfileSync({
+      facts: args.facts,
+      confirmed: args.confirmed,
+      location,
+      publishedSiteUrl: args.publishedSiteUrl,
+      pendingOnGoogle: pendingFieldsFrom(suggested),
+      lastWritten,
+    }),
+  };
+}
 
+/**
+ * Slice 64-A, step one: what a sync would write, for the owner to read. Reads
+ * Google and our action log; writes nothing anywhere and logs nothing.
+ */
+export async function previewProfileSync(args: ProfileSyncArgs, deps: SyncDeps): Promise<ProfileSyncPreview> {
+  const r = await planFor(args, deps);
+  if ("refused" in r) return { status: "refused", reason: r.refused };
+  if (r.plan.changes.length === 0) return { status: "nothing_to_write", plan: r.plan };
+  return { status: "preview", plan: r.plan, planId: planIdOf(r.plan) };
+}
+
+/**
+ * Slice 64-A, step two: the owner approved `approvedPlanId`. Plan again from
+ * fresh reads and write only when the plan is still that exact one; anything
+ * else comes back `plan_changed` with the new plan for the owner to see, and
+ * nothing is written. This is the only path that writes a profile: there is
+ * no write on a fact change and no nightly reconciliation (compliance
+ * finding 1, item d).
+ *
+ * The write goes through `withConsent` on the `profile_info` grant, which logs
+ * one `action_log` row with our values only (INV-1, INV-6). Its `notified_at`
+ * stays null until the owner notice goes, and the 36-hour alert watches it
+ * (INV-2). If the write lands and the row does not, `withConsent` throws
+ * `ConsentRecordError` for the job runner to raise as an ops alert; it is
+ * never retried.
+ */
+export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: string }, deps: SyncDeps): Promise<ProfileSyncResult> {
+  const r = await planFor(args, deps);
+  if ("refused" in r) return { status: "refused", reason: r.refused };
+  const { plan } = r;
+  if (plan.changes.length === 0) return { status: "nothing_to_write", plan };
+  const planId = planIdOf(plan);
+  if (planId !== args.approvedPlanId) return { status: "plan_changed", plan, planId };
+
+  const { connection } = args;
   const consent = consentStoreOf(deps.store, deps.now ?? (() => new Date()));
   await withConsent(
     consent,
     {
       tenantId: connection.tenantSlug,
-      class: cls,
+      class: "profile_info",
       action: PROFILE_SYNC_ACTION,
       target: `locations/${connection.ref.locationId}`,
       payload: () => ({ changes: plan.changes.map((c) => ({ field: c.field, after: c.after })) }),
