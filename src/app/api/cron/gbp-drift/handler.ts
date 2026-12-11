@@ -37,6 +37,7 @@ export function defaultGbpDriftRouteDeps(): GbpDriftRouteDeps {
     backend: () => selectDataBackend(),
     flagOn: () => GBP_ENABLED,
     // TODO(64-B follow-up): live wiring (item store over 0075, Command tier, facts and confirmations) lands after Brendan approves 0075.
+    // The deps are assembled by `buildGbpDriftDeps()` in `@/app/_lib/gbp/drift-wiring`; it stays unused here until 0075 is approved.
     build: () => null,
     log: (line) => console.error(line),
   };
