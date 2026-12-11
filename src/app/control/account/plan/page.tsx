@@ -48,5 +48,7 @@ export default async function PlanChangePage({ searchParams }: { searchParams: P
     }
   }
   const from = subscription.tier ? tierById(subscription.tier) : null;
-  return <PlanChangeView from={from} to={target ?? null} preview={preview} action={changePlanAction} expired={q.expired === "1"} />;
+  // Issue #597: asking for the plan already held is not a refusal; say so instead of the unpaid-bill line.
+  const current = subscription.state === "active" && subscription.tier !== null && q.tier === subscription.tier;
+  return <PlanChangeView from={from} to={target ?? null} preview={preview} action={changePlanAction} expired={q.expired === "1"} current={current} />;
 }
