@@ -1,4 +1,6 @@
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 import type { TierId } from "@/lib/providers/billing";
+import { wallClockToInstant } from "@/lib/social/zoned-time";
 
 export type ChangeRequestPeriod = "quarter" | "month";
 
@@ -44,8 +46,21 @@ export function addBusinessDays(start: Date, days: number): Date {
   return due;
 }
 
-export function businessDayDueDate(requestedAt: Date, tier: TierId): Date {
-  return addBusinessDays(requestedAt, CHANGE_REQUEST_ALLOWANCE[tier].turnaroundBusinessDays);
+/**
+ * N weekdays after the request's date on the owner's calendar, at the same
+ * local time (issue #620). US clocks change on Sundays, never on a due day.
+ */
+export function businessDayDueDate(requestedAt: Date, tier: TierId, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const local = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
+      .formatToParts(requestedAt)
+      .map((p) => [p.type, Number(p.value)]),
+  );
+  const noon = new Date(Date.UTC(local.year!, local.month! - 1, local.day!, 12));
+  const dueDay = addBusinessDays(noon, CHANGE_REQUEST_ALLOWANCE[tier].turnaroundBusinessDays).toISOString().slice(0, 10);
+  const clock = `${String(local.hour).padStart(2, "0")}:${String(local.minute).padStart(2, "0")}`;
+  const due = wallClockToInstant(`${dueDay}T${clock}`, timeZone)!;
+  return new Date(due.getTime() + (requestedAt.getTime() % 60_000));
 }
 
 /**

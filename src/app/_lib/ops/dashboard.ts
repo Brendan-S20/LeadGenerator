@@ -14,6 +14,7 @@ import { rebuiltNoticesOwed } from "./rebuilt-notice-resend";
 import { loadUnnotifiedForOps, perSlugUnnotifiedReader, postgresUnnotifiedReader, UNNOTIFIED_ALERT_HOURS, type UnnotifiedReader } from "./unnotified";
 import { unnotifiedAlertReadiness } from "./unnotified-alert";
 import { listOpenChangeRequests, type OpsChangeRequestRow } from "./change-requests";
+import { etDay } from "./et-time";
 import { takedownsOverdueGroup } from "./takedowns";
 import type { TakedownRequestRow } from "@/lib/providers/db";
 import { loadProspect, readServedSite, type ServedSite } from "@/app/_lib/sites/store";
@@ -604,7 +605,7 @@ export async function changeRequestsDueGroup(
       .map((row) => ({
         slug: row.request.slug,
         primary: row.request.slug,
-        secondary: `${row.urgency === "late" ? "Late" : "Due within 1 business day"}: ${row.request.summary} (${row.tier}, due ${row.dueAt.slice(0, 10)})`,
+        secondary: `${row.urgency === "late" ? "Late" : "Due within 1 business day"}: ${row.request.summary} (${row.tier}, due ${etDay(Date.parse(row.dueAt))})`,
         at: row.dueAt,
         href: "/ops/work",
         cli: "make the change, then Mark done in /ops/change-requests",

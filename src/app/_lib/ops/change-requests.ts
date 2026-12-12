@@ -4,6 +4,7 @@ import { changeRequestStore } from "@/app/_lib/change-requests/store";
 import { businessDayDueDate, changeRequestUrgency, type ChangeRequestUrgency } from "@/app/_lib/change-requests/allowance";
 import type { TierId } from "@/lib/providers/billing";
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { ownerTimeZoneOf } from "@/app/_lib/accounts/tenant-state";
 import { opsSessionCookieValue } from "./write-session";
 import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { recordOpsAudit, withAuditFlag } from "./write-audit";
@@ -34,22 +35,25 @@ export interface OpsChangeRequestDeps {
   readonly edits?: Pick<FactEditsTable, "listBySlug">;
   /** The tenant's current tier, or null without one. Defaults to the subscription store. */
   readonly tierFor?: (slug: string) => Promise<TierId | null>;
+  /** The owner's time zone, whose calendar the due date counts on (issue #620). */
+  readonly timeZoneFor?: (slug: string) => Promise<string>;
 }
 
 /**
  * Every open request with its due date and urgency, soonest due first (issue
- * #63). The due date counts business days from the received instant at the
+ * #63). The due date counts business days on the owner's calendar at the
  * tenant's current tier; a tenant with no tier is held to Foundation's five.
  */
 export async function listOpenChangeRequests(deps: OpsChangeRequestDeps = {}): Promise<OpsChangeRequestRow[]> {
   const now = deps.now ?? new Date();
   const tierFor = deps.tierFor ?? (async (slug: string) => (await loadSubscription(slug)).tier ?? null);
+  const timeZoneFor = deps.timeZoneFor ?? ownerTimeZoneOf;
   const rows = await (deps.store ?? changeRequestStore()).listForOpsOpen();
   const edits = editsByRequest(deps.edits ?? factEditStore());
   const out = await Promise.all(
     rows.map(async (request): Promise<OpsChangeRequestRow> => {
       const tier = (await tierFor(request.slug)) ?? "foundation";
-      const due = businessDayDueDate(new Date(request.requestedAt), tier);
+      const due = businessDayDueDate(new Date(request.requestedAt), tier, await timeZoneFor(request.slug));
       return { request, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, now), edits: await edits(request.slug, request.id) };
     }),
   );
