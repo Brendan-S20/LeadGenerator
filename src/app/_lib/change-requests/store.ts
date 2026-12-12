@@ -1,4 +1,5 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { ownerTimeZoneOf } from "@/app/_lib/accounts/tenant-state";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { TierId } from "@/lib/providers/billing";
 import type { ChangeRequestRow, ChangeRequestsTable } from "@/lib/providers/db";
@@ -50,10 +51,11 @@ export async function ownerChangeRequestView(
   const range = periodRange(tier, now);
   const store = opts.store ?? changeRequestStore();
   const [used, rows] = await Promise.all([store.countForTenant(slug, range), store.listForTenant(slug)]);
+  const timeZone = await ownerTimeZoneOf(slug);
   const withDue = rows.map(
     (row): OwnerChangeRequestRow => ({
       ...row,
-      dueAt: row.status === "done" ? null : businessDayDueDate(new Date(row.requestedAt), tier).toISOString(),
+      dueAt: row.status === "done" ? null : businessDayDueDate(new Date(row.requestedAt), tier, timeZone).toISOString(),
     }),
   );
   return { tier, allowance: CHANGE_REQUEST_ALLOWANCE[tier], used, periodLabel: range.label, rows: withDue };
