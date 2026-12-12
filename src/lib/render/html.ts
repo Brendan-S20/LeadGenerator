@@ -1551,12 +1551,30 @@ const SIDE_HEAD = new Set<string>([
   "cta",
 ]);
 
+/**
+ * Issue #626: a band heading drawn as the page's h1 looks like any other band
+ * heading. Sent only to pages without a hero, so every other page is unchanged.
+ */
+function bandH1Css(t: Theme): string {
+  const numbered =
+    t.shape.rule === "index"
+      ? `
+.band h1.h2::before{counter-increment:band;content:counter(band,decimal-leading-zero);display:block;font-family:${t.font.body};font-size:12px;font-weight:700;letter-spacing:.16em;color:var(--accent);margin-bottom:11px}
+.band.final h1.h2::before,.band.invert h1.h2::before{color:var(--accent-ink)}
+.band.invert h1.h2::before{color:var(--surface)}`
+      : "";
+  return `
+h1.h2{font-size:var(--f-h2);line-height:${TYPE.h2.lh};letter-spacing:${TYPE.h2.ls}}
+.band.invert h1.h2{color:var(--surface)}${numbered}`;
+}
+
 function band(
   ctx: Ctx,
   section: Section,
   index: number,
   inverted: boolean,
   phase: 0 | 1,
+  pageHeading = false,
 ): string {
   const { t, facts } = ctx;
   /* The closing band is accent, never a tinted band, so it never takes `alt`.
@@ -1630,7 +1648,7 @@ function band(
     <div class="wrap">
       <div class="band-head">
       ${rule}${eyebrow(t, head.eyebrow)}${mark}
-      <h2>${esc(head.heading)}</h2>
+      ${pageHeading ? `<h1 class="h2">${esc(head.heading)}</h1>` : `<h2>${esc(head.heading)}</h2>`}
       ${body}
       ${method}
       ${takeaways}
@@ -3187,6 +3205,9 @@ export function renderSite(input: RenderInput): string {
 
   const isInvert = toneFor(page.sections, present.rhythm);
   let bandIndex = 0;
+  /* Issue #626: only the hero draws an h1, so on a page without one (About)
+     the first band's heading is the page's h1. */
+  const hasHero = page.sections.some((s) => s.kind === "hero");
   /* Issue #487: a town page's photo slot, from the facts this build renders,
      placed after the job it shows. Filled (or removed) per request. */
   const townPhoto = townPhotoIdFor(facts, page.path);
@@ -3196,7 +3217,7 @@ export function renderSite(input: RenderInput): string {
     if (section.kind === "hero") return { hero: true, html: hero(ctx, section) };
     /* A folded trust bar was drawn inside the hero; it is not a band here. */
     if (section.kind === "trust_bar") return { hero: false, html: section === foldedTrust ? "" : trustBar(section, templateCells) };
-    let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase);
+    let html = band(ctx, section, bandIndex, isInvert(section.kind), present.rhythm.phase, !hasHero && bandIndex === 0);
     bandIndex += 1;
     if (section.kind === "about" && townPhotoSlot) {
       html += townPhotoSlot;
@@ -3245,7 +3266,7 @@ ${shareTags(page, siteUrl, input.previewBanner ? null : shareCard(facts, plan.pa
 ${input.previewBanner ? '<meta name="robots" content="noindex, nofollow">' : ""}
 ${fontLink}
 <style>${stripCssComments(`${fontFaceCss(t)}
-${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : JUMP_CLEARANCE_CSS}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}`)}</style>
+${fallbackFaceCss(t)}${stylesheet(present)}${ctx.leadDrawn ? leadFormCss(t) : JUMP_CLEARANCE_CSS}${stockBand ? atmosphereCss(t) : ""}${ctx.photos?.drew ? ownerPhotoCss() : ""}${templateRow ? templateCellCss() : ""}${ctx.termsDrawn ? offerTermsCss(t) : ""}${directionCss(present)}${hasHero ? "" : bandH1Css(t)}`)}</style>
 <script type="application/ld+json">${jsonForScript(homeBusinessJsonLd(facts, siteUrl, plan.pack))}</script>${page.path === "/" ? "" : `\n<script type="application/ld+json">${jsonForScript(breadcrumbJsonLd(page, siteUrl, facts.displayName, crumbLabel))}</script>`}
 </head>
 <body data-theme="${t.id}" data-pack="${industry.id}" data-header="${t.layout.header}" data-accent="${present.ids.accent}" data-motif="${present.ids.motif}" data-rhythm="${present.ids.rhythm}">
