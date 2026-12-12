@@ -43,7 +43,7 @@ import {
   type FeatureConditions,
 } from "@/app/_lib/billing/copy";
 import { PricingCompare } from "./_components/pricing-compare";
-import { TierLadder } from "./_components/tier-ladder";
+import { TIER_NOT_FOR_SALE, TierLadder } from "./_components/tier-ladder";
 import { AccountStatusLine, stateLine } from "./account/status";
 import * as COPY from "./_components/landing-copy";
 import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
@@ -451,18 +451,19 @@ describe("item 7: the tier ladder", () => {
     expect(html.match(/<li class="tier tier-(open|soon)" data-tier="/g)).toHaveLength(3);
   });
 
-  it("issue #129: Growth and Command are open like Foundation, with no Coming soon on the plan or its items", async () => {
+  it("issue #625: Growth and Command show their prices but are not for sale, with no link, form or Coming soon on the card", async () => {
     const html = await landing();
-    const foundation = html.slice(html.indexOf(`data-tier="foundation"`), html.indexOf("</li>", html.indexOf(`data-tier="foundation"`)));
-    const anchor = foundation.match(/<a [^>]*>[^<]*<\/a>/)?.[0];
     for (const id of ["growth", "command"]) {
       const start = html.indexOf(`data-tier="${id}"`);
       const card = html.slice(start, html.indexOf("</ul></div></li>", start));
-      expect(html).toContain(`<li class="tier tier-open" data-tier="${id}"`);
+      expect(html).toContain(`<li class="tier tier-soon" data-tier="${id}"`);
+      expect(card).toContain(`$${tierById(id as "growth" | "command").priceUsd}`);
+      expect(card).toContain(`<span class="status-pill soon-pill">${TIER_NOT_FOR_SALE}</span>`);
+      expect(card).not.toContain("For sale now");
       expect(card).not.toContain("Coming soon");
       expect(card).not.toContain("Planned");
       expect(card).not.toContain("<form");
-      if (anchor) expect(card).toContain(anchor);
+      expect(card).not.toMatch(/<a [^>]*class="np-btn/);
     }
   });
 
@@ -862,7 +863,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     expect(TIER_LINEUPS.growth.promise).toBe("More pages and more changes each month.");
     expect(TIER_LINEUPS.command.promise).toBe("Our largest plan.");
     for (const id of ["growth", "command"] as const) {
-      expect(tierById(id).available, id).toBe(true);
+      // Issue #625: off sale until their features are live; the lineup rules below still hold for when each reopens.
+      expect(tierById(id).available, id).toBe(false);
       const promise = tierLineup(id, ALL_CONDITIONS_MET).promise;
       expect(promise, id).not.toMatch(/jobs|customers|calls?\b|caught|counted|leads?\b|rank/i);
       for (const item of TIER_LINEUPS[id].features) {
@@ -887,7 +889,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
     }
     // Issue #139: the preview row is included on all three plans, and the answer is present tense.
     const previewRow = compareRow(compareHtml(ALL_CONDITIONS_MET), PREVIEW_ITEM);
-    expect(previewRow.split(FOUNDATION_INCLUDED_CELL)).toHaveLength(TIERS.length + 1);
+    // Issue #625: an off-sale column drops the pc-open class, so count the check marks.
+    expect(previewRow.split('<span class="pc-check" role="img" aria-label="Included"></span>')).toHaveLength(TIERS.length + 1);
     expect(previewRow).not.toContain("Coming soon");
     const answer = PRICING_PAGE.faq.find((f) => f.q === "Do I see the site before I pay?")?.a;
     expect(answer).toBe("Yes. We build your site first. You look at it and check its facts before you choose a plan.");
@@ -1434,6 +1437,8 @@ const LABELS = new Set<string>([
   "CustomerReady",
   "CustomerReady, home",
   "Planned",
+  // Issue #625: Growth and Command are off sale until their features are live; their pill, column status and disabled button read the issue #72 label.
+  TIER_NOT_FOR_SALE,
   // Issue #26: the hero and Foundation card buttons, both landing on the waitlist form.
   HERO_BUTTON,
   WAITLIST_BUTTON_LABEL,
@@ -2057,7 +2062,9 @@ describe("kk3: the page, section by section", () => {
   it("issue #267: Organization, WebSite and one Product per plan as JSON-LD, prices from the tiers, and nothing else scripted", async () => {
     const html = await homeMarkup();
     const blocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1] ?? "") as Record<string, unknown>);
-    expect(blocks.map((b) => b["@type"])).toEqual(["Organization", "WebSite", "Service", "Service", "Service"]);
+    // Issue #625: one Service per tier for sale; Growth and Command carry no offer while off sale.
+    expect(blocks.map((b) => b["@type"])).toEqual(["Organization", "WebSite", ...TIERS.filter((t) => t.available).map(() => "Service")]);
+    expect(blocks.slice(2)).toHaveLength(1);
     const prices = blocks.slice(2).map((b) => (b.offers as { price: string }).price);
     expect(prices).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
     expect(html.replace(LD_JSON_BLOCK, "")).not.toMatch(/<script/);

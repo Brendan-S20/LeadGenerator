@@ -42,12 +42,13 @@ function preview(over: Partial<PlanChangePreview> = {}): PlanChangePreview {
 }
 
 describe("the ladder's buttons follow the sale gate", () => {
-  it("available_only (live, or a test key without the flag): every available tier has a form, and no plan reads Coming soon (issue #129)", () => {
+  it("available_only (live, or a test key without the flag): only an available tier has a form; issue #625: Growth and Command show a disabled not-for-sale button", () => {
     const html = renderToStaticMarkup(createElement(TierLadder, { onAction: noop, sale: "available_only" }));
     expect(html.match(/name="tier"/g)).toHaveLength(TIERS.filter((t) => t.available).length);
     for (const tier of TIERS.filter((t) => t.available)) expect(html).toContain(`value="${tier.id}"`);
-    expect(html).not.toContain(`class="status-pill soon-pill"`);
-    expect(html).not.toMatch(/class="[^"]*tier-unavailable/);
+    for (const tier of TIERS.filter((t) => !t.available)) expect(html).not.toContain(`value="${tier.id}"`);
+    expect(html.match(/class="[^"]*tier-unavailable/g) ?? []).toHaveLength(TIERS.filter((t) => !t.available).length);
+    expect(html).not.toMatch(/coming soon/i);
   });
 
   it("every_tier on /account: all three can be chosen, and an available tier never says Test mode", () => {

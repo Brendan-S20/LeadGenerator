@@ -117,8 +117,8 @@ describe("the store add-on in the billing config", () => {
     // The ladder itself is untouched.
     expect(TIERS.map((t) => [t.id, t.priceUsd, t.available])).toEqual([
       ["foundation", 149, true],
-      ["growth", 299, true],
-      ["command", 549, true],
+      ["growth", 299, false],
+      ["command", 549, false],
     ]);
   });
 

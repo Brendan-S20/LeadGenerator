@@ -74,10 +74,10 @@ const esc = (text: string) => text.replace(/&/g, "&amp;").replace(/'/g, "&#x27;"
 const tierButtons = (html: string) => (html.match(/name="tier"/g) ?? []).length;
 
 describe("the account page with the step off", () => {
-  it("renders exactly as before: no step, a button for each available plan (issue #129: all three)", () => {
+  it("renders exactly as before: no step, a button for each available plan (issue #625: Foundation alone)", () => {
     const before = render(undefined);
     expect(render({ kind: "off" })).toBe(before);
-    expect(tierButtons(before)).toBe(3);
+    expect(tierButtons(before)).toBe(1);
     expect(before).not.toContain(FACTS_STEP_HEADING);
     expect(before).not.toContain(esc(FACTS_PLANS_WAIT_LINE));
   });
@@ -126,7 +126,7 @@ describe("the account page with the step on", () => {
   it("confirmed: the confirmed line and the available plan buttons", () => {
     const html = render({ kind: "confirmed", factsVersion: VERSION, confirmedAt: "2026-09-29T12:00:00.000Z", rows });
     expect(html).toMatch(/You confirmed these facts on [A-Z][a-z]+day, September 29\./);
-    expect(tierButtons(html)).toBe(3);
+    expect(tierButtons(html)).toBe(1);
     expect(html).not.toContain(esc(FACTS_PLANS_WAIT_LINE));
     expect(html).not.toContain('name="attest"');
   });

@@ -27,6 +27,7 @@ const SLUG = "acme-hvac";
 const SESSION = "cs_test_route1session";
 const SUB = "sub_1TESTroute";
 const ENV_KEYS = [
+  "BILLING_TEST_TIERS_OPEN",
   "NORTHLIGHT_SUBSCRIPTIONS_DIR",
   "STRIPE_WEBHOOK_SECRET",
   "STRIPE_SECRET_KEY",
@@ -336,6 +337,8 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
 
   it("a signed customer.subscription.updated moves an active plan to the tier of its price, and a replay changes nothing (issue #81)", async () => {
     process.env.STRIPE_PRICE_GROWTH = GROWTH_PRICE;
+    // Issue #625: Growth is off sale, so the move runs as test mode sells every tier.
+    process.env.BILLING_TEST_TIERS_OPEN = "true";
     expect(await deliver(checkoutCompleted())).toBe(200);
     expect((await loadSubscription(SLUG)).tier).toBe("foundation");
     expect(await deliver(subscriptionUpdated())).toBe(200);
@@ -419,6 +422,7 @@ describe("POST /api/billing/stripe: the state machine moves", () => {
 
   it("ADR-0067 with #298: on an embedded plan, a failed payment and a plan change at once both land, and a cancel records its steps", async () => {
     process.env.STRIPE_PRICE_GROWTH = GROWTH_PRICE;
+    process.env.BILLING_TEST_TIERS_OPEN = "true";
     expect(await deliver(embeddedCompleted())).toBe(200);
     expect(await Promise.all([deliver(paymentFailed()), deliver(subscriptionUpdated())])).toEqual([200, 200]);
     const both = await loadSubscription(SLUG);
@@ -676,10 +680,11 @@ describe("POST /api/billing/stripe: the live checkout receipt", () => {
 
 /** Product review on PR #28, item 8: the webhook side refuses what checkout never sells. */
 describe("POST /api/billing/stripe: the webhook side tier and price check", () => {
-  it("a completed checkout for Growth passes the tier check now that it is available (issue #129): 200, nothing logged tier_not_for_sale, the plan is Growth", async () => {
+  it("issue #625: a completed checkout for Growth is refused while it is off sale: 200, logged tier_not_for_sale, the record still claimed", async () => {
+    const before = await loadSubscription(SLUG);
     expect(await deliver(checkoutCompleted("evt_test_checkout_growth", SESSION, SUB, "growth"))).toBe(200);
-    expect(logged().filter((l) => l.reason === "tier_not_for_sale")).toEqual([]);
-    expect((await loadSubscription(SLUG))?.tier).toBe("growth");
+    expect(logged()).toContainEqual(expect.objectContaining({ webhook: "ignored", reason: "tier_not_for_sale" }));
+    expect(await loadSubscription(SLUG)).toEqual(before);
   });
 
   it("a completed checkout whose line price is not STRIPE_PRICE_FOUNDATION is refused: 200, logged price_mismatch, the record still claimed", async () => {

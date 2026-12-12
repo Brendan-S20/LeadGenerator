@@ -6,7 +6,8 @@ import { accountPlanTargets, planChangeTargets } from "./plan-change";
  * embedded gate open no old plan targets are passed, whatever the record says;
  * closed, an active plan gets exactly `planChangeTargets`.
  */
-const active = { state: "active", tier: "foundation", activeSessionId: "cs_test_1" } as const;
+// Issue #625: a Growth plan, since only Foundation is for sale and a Foundation plan has nowhere to move.
+const active = { state: "active", tier: "growth", activeSessionId: "cs_test_1" } as const;
 
 describe("accountPlanTargets", () => {
   it("gate closed, active plan: the same targets as before, and there are some", () => {

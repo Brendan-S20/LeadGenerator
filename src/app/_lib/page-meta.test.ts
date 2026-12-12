@@ -116,7 +116,8 @@ describe("public page metadata (issue #60)", () => {
     expect(site).toMatchObject({ "@type": "WebSite", url: "https://customerready.app" });
     const plans = plansJsonLd();
     expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(TIERS.filter((t) => t.available).map((t) => t.priceUsd.toFixed(2)));
-    expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation", "CustomerReady Growth", "CustomerReady Command"]);
+    // Issue #625: Growth and Command carry no offer while off sale.
+    expect(plans.map((p) => p.name)).toEqual(["CustomerReady Foundation"]);
     // #274: each plan is complete and links to its own plan card; Organization has a logo.
     expect(org).toMatchObject({ logo: "https://customerready.app/brand/customerready-logo.png" });
     for (const p of plans) {
@@ -125,11 +126,9 @@ describe("public page metadata (issue #60)", () => {
     }
     expect(plans.map((p) => (p.offers as { url: string }).url)).toEqual([
       "https://customerready.app/#plan-foundation",
-      "https://customerready.app/#plan-growth",
-      "https://customerready.app/#plan-command",
     ]);
     // #402: plans are subscription services, so no merchant-listing or rating fields are invented.
-    expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(["149.00", "299.00", "549.00"]);
+    expect(plans.map((p) => (p.offers as { price: string }).price)).toEqual(["149.00"]);
     for (const p of plans) {
       expect(p["@type"]).toBe("Service");
       expect(p.brand).toEqual({ "@type": "Brand", name: "CustomerReady" });

@@ -277,13 +277,15 @@ describe("chooseTierAction", () => {
     });
   });
 
-  it("issue #129: a test key without BILLING_TEST_TIERS_OPEN opens a Growth test session, since Growth is available", async () => {
+  it("issue #625: a test key without BILLING_TEST_TIERS_OPEN refuses Growth and Command before any session opens: they are off sale", async () => {
     state.stripe = true;
-    state.env = { ...state.env, STRIPE_PRICE_GROWTH: "price_1TESTgrowth299" };
-    const form = new FormData();
-    form.set("tier", "growth");
-    expect(await redirectOf(() => chooseTierAction(form))).toBe(`/checkout/${STRIPE_SESSION}`);
-    expect(new URLSearchParams(state.calls[1]!.body ?? "").get("line_items[0][price]")).toBe("price_1TESTgrowth299");
+    state.env = { ...state.env, STRIPE_PRICE_GROWTH: "price_1TESTgrowth299", STRIPE_PRICE_COMMAND: "price_1TESTcommand549" };
+    for (const tier of ["growth", "command"]) {
+      const form = new FormData();
+      form.set("tier", tier);
+      expect(await redirectOf(() => chooseTierAction(form))).toBe("/account?error=cannot_choose_tier");
+    }
+    expect(state.calls.filter((c) => c.method === "POST")).toEqual([]);
   });
 
   it("a tier off the ladder stays refused before any provider", async () => {

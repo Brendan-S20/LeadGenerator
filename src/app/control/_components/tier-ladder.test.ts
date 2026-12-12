@@ -142,30 +142,38 @@ describe("issue #131: pill and anchor button pair on every billingLive x startFo
   });
 });
 
-/** Issue #72: Growth and Command are for sale, so no card, button or column header calls a plan Coming soon. */
+/** Issue #72: no card, button or column header calls a plan Coming soon. Issue #625: Growth and Command read the not-for-sale label instead. */
 describe("issue #72: no plan reads Coming soon", () => {
-  it("every tier is available, so the not-for-sale fallback renders nowhere", () => {
+  it("issue #625: Growth and Command are off sale, and the not-for-sale label never promises a date", () => {
     expect(TIERS.map((t) => [t.id, t.available])).toEqual([
       ["foundation", true],
-      ["growth", true],
-      ["command", true],
+      ["growth", false],
+      ["command", false],
     ]);
     expect(TIER_NOT_FOR_SALE).toBe("Not for sale");
     expect(TIER_NOT_FOR_SALE).not.toMatch(/coming|soon|planned/i);
   });
 
-  it("the ladder and the compare table carry no Coming soon pill, disabled button or column status", () => {
+  it("issue #625: the ladder and the compare table mark only Growth and Command not for sale, never Coming soon, with no way to buy them", () => {
     const html = [
       renderToStaticMarkup(createElement(TierLadder, {})),
       renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", compact: true })),
       renderToStaticMarkup(createElement(TierLadder, { onAction: () => {} })),
       renderToStaticMarkup(createElement(PricingCompare, {})),
     ].join("");
-    expect(html).not.toContain('class="status-pill soon-pill"');
-    expect(html).not.toMatch(/class="[^"]*tier-unavailable/);
-    expect(html).not.toMatch(/<span class="pc-status">/);
-    expect(html).not.toContain(TIER_NOT_FOR_SALE);
-    for (const tier of TIERS) expect(html).toContain(`data-tier="${tier.id}"`);
+    expect(html).not.toMatch(/coming soon/i);
+    expect(html).not.toMatch(/name="tier" value="(growth|command)"/);
+    expect(html).toContain(`<span class="pc-status">${TIER_NOT_FOR_SALE}</span>`);
+    for (const tier of TIERS) {
+      expect(html).toContain(`data-tier="${tier.id}"`);
+      const card = html.slice(html.indexOf(`data-tier="${tier.id}"`), html.indexOf("</li>", html.indexOf(`data-tier="${tier.id}"`)));
+      if (tier.available) expect(card).not.toContain(TIER_NOT_FOR_SALE);
+      else {
+        expect(card).toContain(`<span class="status-pill soon-pill">${TIER_NOT_FOR_SALE}</span>`);
+        expect(card).toMatch(/class="[^"]*tier-unavailable" disabled/);
+        expect(card).not.toMatch(/<a |<form/);
+      }
+    }
   });
 });
 
