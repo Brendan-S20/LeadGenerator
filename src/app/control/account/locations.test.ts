@@ -40,5 +40,8 @@ describe("LocationsSection", () => {
     const out = html({ kind: "single", line: "More than one location is a Command feature." });
     expect(out).toContain("More than one location is a Command feature.");
     expect(out).not.toContain("<form");
+    // #612: the section's aria-labelledby must name a heading that exists.
+    expect(out).toContain('aria-labelledby="locations-title"');
+    expect(out).toContain('<h2 class="np-h2" id="locations-title">Your locations</h2>');
   });
 });

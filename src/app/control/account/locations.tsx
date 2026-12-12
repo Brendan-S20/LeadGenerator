@@ -59,7 +59,7 @@ export function LocationsSection({
   const head = (
     <>
       <p className="np-eyebrow">Locations</p>
-      <h2 className="np-h2">Your locations</h2>
+      <h2 className="np-h2" id="locations-title">Your locations</h2>
     </>
   );
   if (view.kind === "single") {
