@@ -53,8 +53,9 @@ export async function listOpenChangeRequests(deps: OpsChangeRequestDeps = {}): P
   const out = await Promise.all(
     rows.map(async (request): Promise<OpsChangeRequestRow> => {
       const tier = (await tierFor(request.slug)) ?? "foundation";
-      const due = businessDayDueDate(new Date(request.requestedAt), tier, await timeZoneFor(request.slug));
-      return { request, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, now), edits: await edits(request.slug, request.id) };
+      const timeZone = await timeZoneFor(request.slug);
+      const due = businessDayDueDate(new Date(request.requestedAt), tier, timeZone);
+      return { request, tier, dueAt: due.toISOString(), urgency: changeRequestUrgency(due, now, timeZone), edits: await edits(request.slug, request.id) };
     }),
   );
   return out.sort((a, b) => a.dueAt.localeCompare(b.dueAt) || a.request.requestedAt.localeCompare(b.request.requestedAt));
