@@ -25,7 +25,7 @@ const PAYSEC = () => mount("pi_test_a_secret_b");
 // A server reply the test sends itself, so "not yet" can be checked without racing the page's 20 ms poll.
 const held = <T>(reply: T) => ({ ...reply, __held: true });
 const askedAndWaiting = (page: Page) => page.waitForFunction(() => window.__held.length === 1);
-const answer = (page: Page) => page.evaluate(() => window.__held.splice(0).forEach((send) => send()));
+const answer = (page: Page, instead?: unknown) => page.evaluate((r) => window.__held.splice(0).forEach((send) => send(r)), instead);
 const PREVIEW_UP = ok({ from: "foundation", to: "growth", direction: "upgrade", chargeNowCents: 7500, creditCents: 0, currency: "usd", prorationDate: "2026-12-01T00:00:00.000Z" });
 const PREVIEW_DOWN = ok({ from: "growth", to: "foundation", direction: "downgrade", chargeNowCents: 0, creditCents: 4000, currency: "usd", prorationDate: "2026-12-01T00:00:00.000Z" });
 
@@ -86,6 +86,40 @@ describe("billing page", { timeout: 20_000 }, () => {
     await btn(o.page, "Pay $149.00").click();
     await o.page.getByText(BILLING.payConfirming).waitFor();
     expect(await text(o.page)).not.toContain(BILLING.payConfirmed);
+  });
+
+  it("past due, not recorded within the wait: Pay now never comes back and the page keeps checking", async () => {
+    const v = view({ state: "past_due", amountDueCents: 14900 });
+    // A 40 ms wait is 9 reads, so the 10th is past it.
+    const scenario = billingScenario(v, { startPastDuePayment: [PAYSEC()], readView: [...Array(9).fill(ok(v)), held(ok(v))] });
+    const o = await open(browser, { ...scenario, props: { ...scenario.props, pollMs: 5, pollMaxMs: 40 } }, { width: 390 });
+    await btn(o.page, "Pay now").click();
+    await o.page.waitForFunction(READY);
+    await btn(o.page, "Pay $149.00").click();
+    await askedAndWaiting(o.page);
+    await answer(o.page);
+    // Either the page asks again, or it has put Pay now back.
+    await o.page.waitForFunction(() => window.__held.length === 1 || [...document.querySelectorAll("button")].some((b) => b.textContent === "Pay now"));
+    expect(await btn(o.page, "Pay now").count()).toBe(0);
+    await askedAndWaiting(o.page);
+    const t = await text(o.page);
+    expect(t).toContain(BILLING.payConfirming);
+    expect(t).not.toContain("Payment due");
+    await shot(o.page, "billing-past-due-waiting-390");
+    await answer(o.page, ok(view()));
+    await o.page.getByText(BILLING.payConfirmed).waitFor();
+    expect(await text(o.page)).not.toContain(BILLING.payConfirming);
+  });
+
+  it("past due, bank still answering: nothing can pull the pay form away and offer Pay now again", async () => {
+    const v = view({ state: "past_due", amountDueCents: 14900 });
+    const o = await open(browser, billingScenario(v, { startPastDuePayment: [PAYSEC()] }), { stripe: { steps: [{ delay: 60_000 }] } });
+    await btn(o.page, "Pay now").click();
+    await o.page.waitForFunction(READY);
+    await btn(o.page, "Pay $149.00").click();
+    await o.page.getByText(BILLING.cardWorking).waitFor();
+    expect(await btn(o.page, "Update card").isDisabled()).toBe(true);
+    expect(await btn(o.page, "Pay now").count()).toBe(0);
   });
 
   it("change plan: the charge is shown before anything changes, then confirm waits for the server", async () => {

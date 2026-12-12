@@ -17,7 +17,7 @@ declare global {
     __scenario: Scenario;
     __calls: Array<[string, unknown[]]>;
     /** Replies the scenario marked __held, waiting for the test to send them. */
-    __held: Array<() => void>;
+    __held: Array<(instead?: unknown) => void>;
   }
 }
 
@@ -31,7 +31,7 @@ function queue(name: string) {
     const q = sc.actions[name] ?? [];
     const step = (q.length > 1 ? q.shift() : q[0]) ?? { __throw: true };
     if (step.__pending) return new Promise(() => undefined);
-    if (step.__held) return new Promise((resolve) => window.__held.push(() => resolve(step)));
+    if (step.__held) return new Promise((resolve) => window.__held.push((instead) => resolve(instead ?? step)));
     return new Promise((resolve, reject) =>
       setTimeout(() => (step.__throw ? reject(new Error("network")) : resolve(step)), step.__delay ?? 5),
     );
@@ -54,6 +54,6 @@ createRoot(host).render(
       pollMaxMs={400}
     />
   ) : (
-    <BillingPanel {...(sc.props as unknown as Parameters<typeof BillingPanel>[0])} actions={actions} pollMs={20} pollMaxMs={400} />
+    <BillingPanel pollMs={20} pollMaxMs={400} {...(sc.props as unknown as Parameters<typeof BillingPanel>[0])} actions={actions} />
   ),
 );
