@@ -100,3 +100,20 @@ describe("GET /account/verify, postgres: an account whose id is not derived from
     expect(res.setsSession).toBe(false);
   });
 });
+
+describe("GET /account/verify, postgres: a store failure before the session is made (issue #610)", () => {
+  it("the subscription read failing redirects with a reason, not a 500", async () => {
+    vi.spyOn(db.subscriptions, "getVersioned").mockRejectedValueOnce(new Error("store down"));
+    const res = await visit(await mintMagicLinkToken(EMAIL, SLUG, { env: process.env }));
+    expect(res.status).toBe(303);
+    expect(outcome(res)).toEqual({ location: "http://localhost:3000/account?error=sign_in_failed", setsSession: false });
+  });
+
+  it("recording the link's use failing redirects with a reason, not a 500, and signs nobody in", async () => {
+    vi.spyOn(db.magicLinkUses, "consume").mockRejectedValueOnce(new Error("store down"));
+    const res = await visit(await mintMagicLinkToken(EMAIL, SLUG, { env: process.env }));
+    expect(res.status).toBe(303);
+    expect(outcome(res)).toEqual({ location: "http://localhost:3000/account?error=sign_in_failed", setsSession: false });
+    expect(db.counts().sessions).toBe(0);
+  });
+});
