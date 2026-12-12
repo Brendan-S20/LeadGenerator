@@ -34,6 +34,11 @@ describe("/start brings its notice into view after a refused post", () => {
     expect(render({ status: "idle" })).not.toMatch(/id="st-(?:summary|notice)"/);
   });
 
+  it("refills a typed field when unavailable carries values (issue #616)", () => {
+    const html = render({ status: "unavailable", values: { businessName: "Lakeshore Roofing" } });
+    expect(html).toContain('value="Lakeshore Roofing"');
+  });
+
   it("the notice stops below the sticky header when it scrolls into view", () => {
     expect(START_CSS).toMatch(/\.st-summary\{scroll-margin-top:\d+px/);
   });

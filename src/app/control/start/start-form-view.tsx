@@ -234,7 +234,8 @@ function ConsentLinks({ links }: { links: StartFormViewProps["links"] }) {
 
 export function StartFormView({ state, action, links, initial = {} }: StartFormViewProps) {
   const errors: IntakeErrors = state.status === "invalid" ? state.errors : {};
-  const values: IntakeValues = state.status === "invalid" || state.status === "limited" ? state.values : initial;
+  const values: IntakeValues =
+    state.status === "invalid" || state.status === "limited" ? state.values : state.status === "unavailable" ? (state.values ?? initial) : initial;
   const common = { values, errors };
 
   return (
