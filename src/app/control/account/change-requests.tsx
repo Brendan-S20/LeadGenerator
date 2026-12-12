@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import type { ChangeRequestRow } from "@/lib/providers/db";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { CHANGE_REQUEST_PAUSED_MESSAGE, type OwnerChangeRequestView } from "@/app/_lib/change-requests/store";
 
 const STATUS_LABEL: Readonly<Record<ChangeRequestRow["status"], string>> = {
@@ -29,7 +30,6 @@ export function periodWords(label: string): string {
   return quarter ? `Q${quarter[2]} ${quarter[1]}` : label;
 }
 
-const FMT = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 type Action = (formData: FormData) => Promise<void>;
 
@@ -38,14 +38,18 @@ export function ChangeRequestsSection({
   submitAction,
   message,
   paused = false,
+  timeZone = ownerTimeZone(null),
 }: {
   view: OwnerChangeRequestView | null;
   submitAction: Action;
   message?: string;
   /** Issue #255: the plan is paused, so its site is offline: no form, no turnaround promise, no due dates. */
   paused?: boolean;
+  /** The business's own zone (`ownerTimeZone`) for the requested and due dates. Eastern when absent. */
+  timeZone?: string;
 }): ReactElement | null {
   if (view === null) return null;
+  const fmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone });
   const left = Math.max(0, view.allowance.limit - view.used);
   return (
     <section className="change-requests np-card" aria-labelledby="change-requests-h">
@@ -106,9 +110,9 @@ export function ChangeRequestsSection({
                 <div>
                   <p className="change-summary">{row.summary}</p>
                   <p className="np-small">
-                    {row.pagePath}, {FMT.format(new Date(row.requestedAt))}
+                    {row.pagePath}, {fmt.format(new Date(row.requestedAt))}
                   </p>
-                  {row.dueAt && !paused ? <p className="np-small change-due">Due {FMT.format(new Date(row.dueAt))}</p> : null}
+                  {row.dueAt && !paused ? <p className="np-small change-due">Due {fmt.format(new Date(row.dueAt))}</p> : null}
                   {row.detail ? <p className="np-small change-detail-text">{row.detail}</p> : null}
                 </div>
                 <span className={`change-status change-status-${row.status}`}>{STATUS_LABEL[row.status]}</span>

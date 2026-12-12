@@ -452,6 +452,7 @@ export default async function AccountPage({
               submitAction={submitChangeRequestAction}
               message={changeRequestMessage(q.change)}
               paused={model.displayState === "paused"}
+              timeZone={timeZone}
             />
             {changeView === null ? <p className="np-body">{REQUESTS_NO_PLAN}</p> : null}
             <CallTrackingSection

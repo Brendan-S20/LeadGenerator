@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PackId } from "@/lib/industry/packs";
+import { ownerTimeZone } from "@/lib/geo/us-states";
 import { tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
@@ -249,7 +250,7 @@ export function AccountView({
 
       {query.canceled && subscription.canceledAt ? (
         <p className="confirm" role="status">
-          {cancelConfirmation(new Date(subscription.canceledAt).toLocaleDateString())}
+          {cancelConfirmation(new Date(subscription.canceledAt).toLocaleDateString("en-US", { timeZone: timeZone ?? ownerTimeZone(null) }))}
         </p>
       ) : null}
       {query.plan === "changed" && embeddedBilling !== true ? (
