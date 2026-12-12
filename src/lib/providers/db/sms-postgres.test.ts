@@ -51,7 +51,7 @@ const rawMessage = (patch: Record<string, unknown> = {}) => ({
   at: PG_AT,
   ...patch,
 });
-const rawConsent = (patch: Record<string, unknown> = {}) => ({ id: "c-1", phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", at: PG_AT, ...patch });
+const rawConsent = (patch: Record<string, unknown> = {}) => ({ id: "c-1", phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", prompt_version: "a".repeat(64), at: PG_AT, ...patch });
 const MESSAGE: NewMessage = { direction: "outbound", kind: "text_back", counterpart: CALLER, businessNumber: BUSINESS, body: "Sorry we missed you.", segments: 1, providerSid: MESSAGE_SID, at: new Date(AT) };
 
 interface Req {
@@ -141,13 +141,13 @@ describe("postgresSmsStore (0050)", () => {
     });
     await h.store.createAccount(SLUG, { subaccountSid: ACCOUNT_SID, at: new Date(AT) });
     await h.store.setRegistration(SLUG, { status: "rejected", reason: "Brand name mismatch", fault: "customer", at: new Date(AT) });
-    await h.store.appendConsent(SLUG, { phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", at: new Date(AT) });
+    await h.store.appendConsent(SLUG, { phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", promptVersion: "a".repeat(64), at: new Date(AT) });
     const [create, patch, consent] = data(h.requests);
     expect(create!.body).toEqual({ tenant_id: TENANT_ID, subaccount_sid: ACCOUNT_SID, registration_status: "subaccount_created", created_at: AT, updated_at: AT });
     expect(patch!.method).toBe("PATCH");
     expect(patch!.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
     expect(patch!.body).toEqual({ registration_status: "rejected", rejection_reason: "Brand name mismatch", rejection_fault: "customer", updated_at: AT });
-    expect(consent!.body).toEqual({ tenant_id: TENANT_ID, phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", at: AT });
+    expect(consent!.body).toEqual({ tenant_id: TENANT_ID, phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", prompt_version: "a".repeat(64), at: AT });
   });
 
   it("consent is only ever inserted: no update or delete request reaches the consent table", async () => {
@@ -271,7 +271,15 @@ describe("postgresSmsStore (0050)", () => {
     await expect(h.store.createAccount(SLUG, { subaccountSid: "AC123", at })).rejects.toMatchObject({ kind: "invalid_request" });
     await expect(h.store.setRegistration(SLUG, { status: "rejected", at })).rejects.toMatchObject({ kind: "invalid_request" });
     await expect(h.store.logStep(SLUG, { step: "number_released", target: BUSINESS, at })).rejects.toMatchObject({ kind: "invalid_request" });
-    await expect(h.store.appendConsent(SLUG, { phone: "555", event: "opt_in", source: "call_keypress", evidence: "x", at })).rejects.toMatchObject({ kind: "invalid_request" });
+    await expect(h.store.appendConsent(SLUG, { phone: "555", event: "opt_in", source: "call_keypress", evidence: "x", promptVersion: "a".repeat(64), at })).rejects.toMatchObject({ kind: "invalid_request" });
+    // The version rule is the application's: a keypress opt in needs a sha256 hex, other sources carry none.
+    for (const input of [
+      { event: "opt_in", source: "call_keypress", promptVersion: null },
+      { event: "opt_in", source: "call_keypress", promptVersion: "ABC" },
+      { event: "opt_out", source: "keyword_stop", promptVersion: "a".repeat(64) },
+    ] as const) {
+      await expect(h.store.appendConsent(SLUG, { phone: CALLER, evidence: "x", at, ...input })).rejects.toMatchObject({ kind: "invalid_request" });
+    }
     await expect(h.store.recordMessage(SLUG, { ...MESSAGE, direction: "inbound" })).rejects.toMatchObject({ kind: "invalid_request" });
     await expect(h.store.recordLedger(SLUG, { kind: "overage", periodKey: "2026-11-01", lineItem: "Twilio texts", units: 1, unitCents: 1, billable: true, at })).rejects.toMatchObject({
       kind: "invalid_request",

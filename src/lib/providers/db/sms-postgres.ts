@@ -109,8 +109,8 @@ const STEP_COLS = "id, step, target, at";
 const RawStep = z.object({ id: z.string(), step: z.enum(SMS_ACCOUNT_STEPS), target: z.string(), at: Timestamp });
 const toStep = (r: z.infer<typeof RawStep>, slug: string): SmsAccountEventRow => ({ id: r.id, slug, step: r.step, target: r.target, at: iso(r.at) });
 
-const CONSENT_COLS = "id, phone, event, source, evidence, at";
-const RawConsent = z.object({ id: z.string(), phone: z.string(), event: z.enum(CONSENT_EVENTS), source: z.enum(CONSENT_SOURCES), evidence: z.string(), at: Timestamp });
+const CONSENT_COLS = "id, phone, event, source, evidence, prompt_version, at";
+const RawConsent = z.object({ id: z.string(), phone: z.string(), event: z.enum(CONSENT_EVENTS), source: z.enum(CONSENT_SOURCES), evidence: z.string(), prompt_version: z.string().nullable(), at: Timestamp });
 const toConsent = (r: z.infer<typeof RawConsent>, slug: string): ConsentEventRow => ({
   id: r.id,
   slug,
@@ -118,6 +118,7 @@ const toConsent = (r: z.infer<typeof RawConsent>, slug: string): ConsentEventRow
   event: r.event,
   source: r.source,
   evidence: r.evidence,
+  promptVersion: r.prompt_version,
   at: iso(r.at),
 });
 
@@ -312,7 +313,7 @@ export function postgresSmsStore(h: PgHelpers): SmsStore {
         const op = "sms.appendConsent";
         const c = checkConsent(op, input);
         const tenantId = await tenantIdFor(op, slug);
-        const raw = await mustInsert(op, RawConsent, client.from(SMS_CONSENT_TABLE).insert({ tenant_id: tenantId, ...c }).select(CONSENT_COLS).single());
+        const raw = await mustInsert(op, RawConsent, client.from(SMS_CONSENT_TABLE).insert({ tenant_id: tenantId, phone: c.phone, event: c.event, source: c.source, evidence: c.evidence, prompt_version: c.promptVersion, at: c.at }).select(CONSENT_COLS).single());
         return toConsent(raw, slug);
       }),
 

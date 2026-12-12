@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { handleTwilioWebhook } from "@/app/_lib/call-tracking/webhook";
 import { callSid } from "@/app/_lib/call-tracking/testing";
 import { optedIn, smsWorld as alertWorld } from "@/app/_lib/growth-sms/testing";
 import { twilioSignature } from "@/lib/providers/telephony";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
-import { SMS_HELP_EMAIL } from "./copy";
+import { consentPromptVersion, missedCallConsentText, SMS_HELP_EMAIL } from "./copy";
 import { KEYWORDS } from "./keywords";
 import { smsWebhookDeps } from "./route-handler";
 import { BUSINESS, CUSTOMER, ENV, MAIN_SID, MAIN_TOKEN, messageSid, ORIGIN, OTHER, signedSms, smsWorld, SUB_SID, SUB_TOKEN } from "./testing";
@@ -217,6 +218,10 @@ describe("missed-call text-back", () => {
     expect(w.messaging.sent[0]).toMatchObject({ account: SUB_SID, from: BUSINESS, to: CUSTOMER });
     expect(w.messaging.sent[0]!.body).toContain("Reply STOP to opt out");
     expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_in", source: "call_keypress" });
+    // The stored version is the sha256 of the exact words stored as evidence.
+    const stored = (await w.sms.latestConsent("kent-plumbing", CUSTOMER))!;
+    expect(stored.promptVersion).toBe(createHash("sha256").update(stored.evidence, "utf8").digest("hex"));
+    expect(stored.promptVersion).toBe(consentPromptVersion(missedCallConsentText(w.tenant.businessName)));
     const sent = (await w.sms.messages("kent-plumbing")).filter((m) => m.kind === "text_back");
     expect(sent).toHaveLength(1);
     // Sent at the keypress instant: well inside a minute of the missed call.

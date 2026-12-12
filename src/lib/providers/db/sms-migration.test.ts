@@ -123,3 +123,31 @@ describe("0054_sms_consent_search_path.sql", () => {
     expect(CODE).not.toMatch(/search_path/);
   });
 });
+
+describe("0076_sms_consent_prompt_version.sql", () => {
+  const SQL76 = readFileSync(join(DIR, "0076_sms_consent_prompt_version.sql"), "utf8");
+  const CODE76 = SQL76.split("\n")
+    .map((line) => line.replace(/--.*$/, ""))
+    .join("\n");
+
+  it("is the only 0076, is marked NOT APPLIED, says how to undo it, and has no BEGIN, COMMIT or CONCURRENTLY", () => {
+    expect(readdirSync(DIR).filter((f) => f.startsWith("0076_"))).toEqual(["0076_sms_consent_prompt_version.sql"]);
+    expect(SQL76).toMatch(/NOT APPLIED/);
+    expect(SQL76).toContain("alter table sms_consent_events drop column prompt_version;");
+    expect(CODE76).not.toMatch(/\bbegin\s*;|\bcommit\s*;|concurrently/i);
+  });
+
+  it("adds one nullable sha256-hex column, with a precondition on 0050 and on the column being absent", () => {
+    expect(CODE76).toMatch(/add column prompt_version text\s+constraint sms_consent_events_prompt_version_shape check \(prompt_version is null or prompt_version ~ '\^\[0-9a-f\]\{64\}\$'\)/);
+    expect(CODE76).not.toMatch(/not null/i);
+    expect(CODE76).toMatch(/to_regclass\('public\.sms_consent_events'\) is null/);
+    expect(CODE76).toMatch(/column_name = 'prompt_version'/);
+    expect(CODE76.match(/alter table/gi)).toHaveLength(1);
+    expect(CODE76).not.toMatch(/\bdrop\b|\btrigger\b|\bgrant\b|\brevoke\b|create table/i);
+  });
+
+  it("0050 itself is unchanged: no prompt_version, trigger and grants intact", () => {
+    expect(CODE).not.toMatch(/prompt_version/);
+    expect(CODE).toMatch(/grant select, insert on table sms_consent_events to service_role;/);
+  });
+});
