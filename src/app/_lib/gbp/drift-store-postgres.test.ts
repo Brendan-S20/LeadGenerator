@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDbClient } from "@/lib/providers/db/client";
 import { DbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf, postgresDb } from "@/lib/providers/db/postgres";
+import { itemTableMissing } from "./drift";
 import { postgresDriftItemStore } from "./drift-store-postgres";
 import { SLUG } from "./testing";
 
@@ -46,6 +47,14 @@ const row = (patch: Record<string, unknown> = {}) => ({ id: ITEM_ID, location_id
 const input = { tenantSlug: SLUG, locationId: "loc-1", planId: PLAN, changes: CHANGES, openedAt: NOW };
 
 describe("postgresDriftItemStore (0075)", () => {
+  it("a missing table (0075 not applied) reads as a DbError whose code the drift run treats as fatal", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json({ code: "PGRST205", message: "Could not find the table 'public.gbp_drift_items' in the schema cache" }, 404));
+    const error = await h.store.openFor(SLUG, "loc-1").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(DbError);
+    expect(itemTableMissing(error)).toBe(true);
+    expect(itemTableMissing(new DbError("conflict", "x", { code: "23505" }))).toBe(false);
+  });
+
   it("open inserts one open row by tenant id and maps it back with the slug", async () => {
     const h = harness((req) => tenantLookup(req) ?? json(row()));
     const saved = await h.store.open(input);
