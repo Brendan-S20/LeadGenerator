@@ -116,6 +116,19 @@ describe("publishSite: preview -> publishing -> live", () => {
     expect(await lastEvent(store)).toMatchObject({ action: "publish", result: "live", actor: "owner:acct_alpha", siteRef: "v1" });
   });
 
+  it("reports texting readiness once, after the site is live, and a failing report changes nothing (#12)", async () => {
+    const { store, deps } = setup();
+    await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });
+    const seen: string[] = [];
+    const texting = async (slug: string) => {
+      seen.push(`${slug}:${(await store.state(slug)).status}`);
+      throw new Error("texting store down");
+    };
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ texting }))).toEqual({ ok: true, publishedAt: AT.toISOString(), ref: "v1" });
+    expect(await publishSite(SLUG, "owner:acct_alpha", deps({ texting }))).toMatchObject({ ok: false, reason: "already_live" });
+    expect(seen).toEqual([`${SLUG}:live`]);
+  });
+
   it("the launch hold refuses before anything is read, and writes only the refusal row", async () => {
     const { store, deps } = setup();
     await confirmReview(SLUG, OWNER, { store, source: deps().source!, now: () => AT });

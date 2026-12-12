@@ -30,6 +30,7 @@ import { opsReplyView } from "@/app/_lib/review-replies/ops";
 import { ReviewRepliesBlock } from "./review-replies-block";
 import { opsSmsViewIfLive } from "@/app/_lib/sms/ops";
 import { smsStore, SMS_LIVE_NOW } from "@/app/_lib/sms/wiring";
+import { loadSubscription } from "@/app/_lib/billing/store";
 import { OpsSmsSection } from "./sms-section";
 import { loadSiteStatuses } from "@/app/_lib/ops/site-status";
 import { loadFactsKind, pagesReviewOf, prospectStatusOf } from "@/app/_lib/ops/prospect-status";
@@ -157,7 +158,7 @@ export default async function OpsProspectDetailPage({
   const smsView = await opsSmsViewIfLive(detail.slug, SMS_LIVE_NOW, smsStore, {
     calls: callTrackingStore,
     mainAccountSid: process.env.TWILIO_ACCOUNT_SID,
-  });
+  }, () => loadSubscription(detail.slug));
   // Issue #69: read only; reads nothing while REVIEW_REPLIES_LIVE is false.
   const replyView = await opsReplyView(detail.slug);
   // Issue #168: the status model from the same reads the list makes, plus the

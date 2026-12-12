@@ -1,6 +1,8 @@
 import type { CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import type { ConsentEventRow, SmsAccountEventRow, SmsAccountRow, SmsStore, UsageAlertRow, UsageLedgerRow } from "@/lib/providers/db/sms";
 import { threadsOf, type SmsThread } from "./owner";
+import { senderReadiness, type SenderReadiness } from "./readiness";
+import type { SmsTenant } from "./send";
 
 /**
  * Issue #12: a tenant's texting in /ops tenant detail, read only: the
@@ -64,12 +66,15 @@ export type OpsSmsView =
       readonly spikeFlag: boolean;
       /** One row per live tracking number; empty when the numbers cannot be read or none is given. */
       readonly inbound: readonly InboundReadiness[];
+      /** The 12-A check; absent when no plan or call store is given. */
+      readonly sender?: SenderReadiness;
     };
 
 export async function opsSmsView(
   slug: string,
   store: SmsStore,
   numbers?: { readonly calls: CallTrackingStore; readonly mainAccountSid: string | null | undefined },
+  subscription?: SmsTenant["subscription"],
 ): Promise<OpsSmsView> {
   try {
     const [account, steps, messages, consent, alerts, ledger] = await Promise.all([
@@ -85,7 +90,10 @@ export async function opsSmsView(
     const latest = new Map<string, ConsentEventRow>();
     for (const e of consent) if (!latest.has(e.phone) || e.at >= latest.get(e.phone)!.at) latest.set(e.phone, e);
     for (const [p, e] of latest) if (e.event === "opt_out") optedOut.add(p);
+    // This view is only built with texting on (`opsSmsViewIfLive`).
+    const sender = numbers && subscription ? await senderReadiness({ slug, subscription }, { sms: store, calls: numbers.calls, live: true }) : undefined;
     return {
+      ...(sender ? { sender } : {}),
       kind: "ready",
       account,
       steps,
@@ -110,9 +118,11 @@ export async function opsSmsViewIfLive(
   live: boolean,
   store: () => SmsStore,
   numbers?: { readonly calls: () => CallTrackingStore; readonly mainAccountSid: string | null | undefined },
+  subscription?: () => Promise<SmsTenant["subscription"]>,
 ): Promise<OpsSmsView | null> {
   if (!live) return null;
-  return opsSmsView(slug, store(), numbers ? { calls: numbers.calls(), mainAccountSid: numbers.mainAccountSid } : undefined);
+  const plan = await subscription?.().catch(() => undefined);
+  return opsSmsView(slug, store(), numbers ? { calls: numbers.calls(), mainAccountSid: numbers.mainAccountSid } : undefined, plan);
 }
 
 /** Issue #12: the /ops "Usage spikes" list covers the last 30 days and at most 100 rows. */

@@ -38,6 +38,12 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <dt>Registration</dt>
               <dd>{view.account?.registrationStatus ?? "not_started"}</dd>
             </div>
+            {view.sender ? (
+              <div>
+                <dt>Text-back sender</dt>
+                <dd>{view.sender.ready ? "Ready" : `Not ready, missing: ${view.sender.missing}`}</dd>
+              </div>
+            ) : null}
             <div>
               <dt>Subaccount</dt>
               <dd className="ops-mono">{view.account?.subaccountSid ?? "none"}</dd>
