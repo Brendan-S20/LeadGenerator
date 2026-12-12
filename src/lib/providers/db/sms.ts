@@ -150,6 +150,12 @@ export interface ConsentEventRow {
    * (`missedCallConsentText`); for STOP or START, the person's own text.
    */
   readonly evidence: string;
+  /**
+   * sha256 hex of the exact consent words the caller heard: set on a
+   * `call_keypress` opt in written from 0076 on, null on every other event
+   * and on older rows.
+   */
+  readonly promptVersion: string | null;
   readonly at: string;
 }
 
@@ -211,7 +217,7 @@ export interface SmsStore {
   /** Appends one consent event. There is no delete or update. */
   appendConsent(
     slug: string,
-    input: { readonly phone: string; readonly event: ConsentEvent; readonly source: ConsentSource; readonly evidence: string; readonly at: Date },
+    input: { readonly phone: string; readonly event: ConsentEvent; readonly source: ConsentSource; readonly evidence: string; readonly promptVersion?: string | null; readonly at: Date },
   ): Promise<ConsentEventRow>;
   /** The latest consent event for a tenant and phone, or null when none. */
   latestConsent(slug: string, phone: string): Promise<ConsentEventRow | null>;
@@ -314,13 +320,22 @@ export function checkStep(op: string, input: StepInput) {
   return { step, target, at: instant(op, input.at) };
 }
 
+export const PROMPT_VERSION_SHAPE = /^[0-9a-f]{64}$/;
+
 export function checkConsent(op: string, input: ConsentInput) {
   if (typeof input.phone !== "string" || !E164_SHAPE.test(input.phone)) throw bad(op, "phone is not a US number.");
+  // The migration keeps the column nullable (old rows have none); the rule lives here.
+  const version = input.promptVersion ?? null;
+  const keypressOptIn = input.source === "call_keypress" && input.event === "opt_in";
+  if (version !== null && (typeof version !== "string" || !PROMPT_VERSION_SHAPE.test(version))) throw bad(op, "promptVersion is not a sha256 hex.");
+  if (keypressOptIn && version === null) throw bad(op, "a keypress opt in needs the promptVersion of the words heard.");
+  if (!keypressOptIn && version !== null) throw bad(op, "only a keypress opt in carries a promptVersion.");
   return {
     phone: input.phone,
     event: member(op, CONSENT_EVENTS, input.event, "event"),
     source: member(op, CONSENT_SOURCES, input.source, "source"),
     evidence: evidenceOf(op, input.evidence),
+    promptVersion: version,
     at: instant(op, input.at),
   };
 }

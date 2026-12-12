@@ -7,6 +7,20 @@ const A = `AC${"a".repeat(31)}1`;
 const B = `AC${"a".repeat(31)}2`;
 const P1 = "+16165550177";
 
+describe("texting store: consent prompt version", () => {
+  const V = "c".repeat(64);
+  it("a keypress opt in stores its version; other sources store null; the rule is the store's", async () => {
+    const s = memorySms();
+    const kp = { phone: P1, event: "opt_in", source: "call_keypress", evidence: "words", at: AT } as const;
+    expect(await s.appendConsent("alpha", { ...kp, promptVersion: V })).toMatchObject({ promptVersion: V });
+    expect(await s.appendConsent("alpha", { phone: P1, event: "opt_out", source: "keyword_stop", evidence: "STOP", at: AT })).toMatchObject({ promptVersion: null });
+    await expect(s.appendConsent("alpha", kp)).rejects.toMatchObject({ kind: "invalid_request" });
+    await expect(s.appendConsent("alpha", { ...kp, promptVersion: "not-hex" })).rejects.toMatchObject({ kind: "invalid_request" });
+    await expect(s.appendConsent("alpha", { phone: P1, event: "opt_out", source: "keyword_stop", evidence: "STOP", promptVersion: V, at: AT })).rejects.toMatchObject({ kind: "invalid_request" });
+    expect(await s.consentEvents("alpha")).toHaveLength(2);
+  });
+});
+
 describe("texting store: tenant isolation", () => {
   it("every read is keyed by slug: one tenant never sees another's account, texts, consent, alerts or ledger", async () => {
     const s = memorySms();

@@ -63,7 +63,7 @@ describe.skipIf(!config)("scratch Postgres: the texting store (0050)", () => {
   it("consent is append only and the latest event decides", async () => {
     const s = stack();
     const store = await tenant(s, "beta-roofing");
-    await store.appendConsent("beta-roofing", { phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", at: AT });
+    await store.appendConsent("beta-roofing", { phone: CALLER, event: "opt_in", source: "call_keypress", evidence: "Press 1 to get a text.", promptVersion: "b".repeat(64), at: AT });
     await store.appendConsent("beta-roofing", { phone: CALLER, event: "opt_out", source: "keyword_stop", evidence: "STOP", at: LATER });
     expect(await store.latestConsent("beta-roofing", CALLER)).toMatchObject({ event: "opt_out" });
     expect(await store.consentEvents("beta-roofing")).toHaveLength(2);

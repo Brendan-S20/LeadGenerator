@@ -49,7 +49,7 @@ describe("text-back line types", () => {
     const deps = { ...w.deps, lineType: fakeLineTypes({ [CUSTOMER]: type }) };
     expect(await textBackOffer(await missedRow(w, 2), w.number, deps)).toBeNull();
     await sendText(w.tenant, { to: CUSTOMER, body: "Sorry we missed you.", kind: "text_back" }, deps);
-    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", evidence: "x", at: w.deps.now!() });
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", evidence: "x", promptVersion: "d".repeat(64), at: w.deps.now!() });
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Sorry we missed you.", kind: "text_back" }, deps)).toEqual({ ok: false, reason: "line_type" });
     expect(w.messaging.sent).toHaveLength(0);
   });
@@ -66,7 +66,7 @@ describe("text-back line types", () => {
     const w = await smsWorld();
     const deps = { ...w.deps, lineType: { lookup: async () => { throw new Error("lookup down"); } } as LineTypeLookup };
     expect(await textBackOffer(await missedRow(w, 3), w.number, deps)).toBeNull();
-    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", evidence: "x", at: w.deps.now!() });
+    await w.sms.appendConsent("kent-plumbing", { phone: CUSTOMER, event: "opt_in", source: "call_keypress", evidence: "x", promptVersion: "d".repeat(64), at: w.deps.now!() });
     expect(await sendText(w.tenant, { to: CUSTOMER, body: "Sorry.", kind: "text_back" }, deps)).toEqual({ ok: false, reason: "line_type" });
     expect(w.messaging.sent).toHaveLength(0);
   });

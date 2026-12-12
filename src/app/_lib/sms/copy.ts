@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import { SMS_LINES } from "@/app/_lib/legal/tenant";
 
@@ -31,6 +32,11 @@ export const TEXT_BACK_DISCLOSURE = `${SMS_LINES.TEXT_BACK_FREQUENCY} ${SMS_LINE
  */
 export function missedCallConsentText(businessName: string): string {
   return `Sorry we missed your call. Press 1 to get one text from ${businessName} at the number you called from. ${TEXT_BACK_DISCLOSURE}`;
+}
+
+/** sha256 hex of the exact consent words: the version a keypress opt in records (0076). */
+export function consentPromptVersion(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
 }
 
 /** Kept for callers of the first draft: the spoken prompt is the consent text. */
