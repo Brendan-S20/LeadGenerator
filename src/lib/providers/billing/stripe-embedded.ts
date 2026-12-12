@@ -176,10 +176,10 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
   const post = async <T>(path: string, params: URLSearchParams, parse: z.ZodType<T>, idem?: string) => send(await key(), "POST", path, params, parse, idem);
   const digest = (...parts: string[]) => createHash("sha256").update(parts.join("\n"), "utf8").digest("hex");
 
-  /** The owner's session, re-read: a test session of this slug with a test subscription. */
-  async function ownerOf(sessionId: string, slug: string, expand = ""): Promise<OwnerSub> {
+  /** The owner's session, re-read: a test session of this slug with a test subscription. Each `expand` path is its own `expand[]` entry. */
+  async function ownerOf(sessionId: string, slug: string, expand: readonly string[] = []): Promise<OwnerSub> {
     if (!/^cs_test_[A-Za-z0-9_]+$/.test(sessionId)) throw new EmbeddedRefusal("not_ours");
-    const session = await get(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, SessionBody, new URLSearchParams([["expand[]", `subscription${expand}`]]));
+    const session = await get(`/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, SessionBody, new URLSearchParams(["subscription", ...expand].map((path) => ["expand[]", path])));
     if (session.livemode || session.id !== sessionId || session.client_reference_id !== slug || !session.subscription) throw new EmbeddedRefusal("not_ours");
     const sub = typeof session.subscription === "string" ? await get(`/v1/subscriptions/${session.subscription}`, SubBody) : session.subscription;
     if (sub.livemode || (sub.metadata?.slug !== undefined && sub.metadata.slug !== slug)) throw new EmbeddedRefusal("not_ours");
@@ -259,7 +259,7 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
     },
 
     async read(sessionId: string, slug: string) {
-      const { sub, customer } = await ownerOf(sessionId, slug, ",subscription.default_payment_method");
+      const { sub, customer } = await ownerOf(sessionId, slug, ["subscription.default_payment_method"]);
       let pm = typeof sub.default_payment_method === "object" && sub.default_payment_method ? sub.default_payment_method : null;
       if (!pm) {
         const c = await get(`/v1/customers/${customer}`, CustomerBody, new URLSearchParams([["expand[]", "invoice_settings.default_payment_method"]]));
@@ -376,7 +376,7 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
      * or null when no change for this tier is waiting.
      */
     async pendingPlanStep(sessionId: string, slug: string, tier: TierId): Promise<{ secret: string } | "declined" | null> {
-      const { sub } = await ownerOf(sessionId, slug, ",subscription.latest_invoice.confirmation_secret");
+      const { sub } = await ownerOf(sessionId, slug, ["subscription.latest_invoice.confirmation_secret"]);
       const wanted = env()[STRIPE_PRICE_ENV[tier]]?.trim() ?? "";
       const waiting = (sub.pending_update?.subscription_items ?? []).some((i) => i.price && idOf(i.price) === wanted);
       if (!waiting) return null;

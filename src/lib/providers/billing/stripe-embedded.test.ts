@@ -26,6 +26,9 @@ function world(over: { sub?: Record<string, unknown>; session?: Record<string, u
     const url = new URL(String(input));
     const r: Req = { method: (init?.method ?? "GET").toUpperCase(), path: url.pathname, query: url.searchParams, headers: new Headers(init?.headers), body: typeof init?.body === "string" ? init.body : "" };
     calls.push(r);
+    // Stripe reads one path per `expand[]` entry: a comma-joined value is a 400, here as there.
+    const sent = r.method === "GET" ? r.query : new URLSearchParams(r.body);
+    if ([...sent].some(([k, v]) => k.startsWith("expand[") && v.includes(","))) return json({ error: { type: "invalid_request_error", message: "This property cannot be expanded." } }, 400);
     const hit = over.routes?.[`${r.method} ${r.path}`];
     if (hit) return hit(r);
     if (r.path === "/v1/account") return json({ id: over.account ?? STRIPE_SANDBOX_ACCOUNT_ID });
@@ -138,6 +141,26 @@ describe("ownership", () => {
     const w = world();
     await expect(w.stripe.owns("cs_live_x", SLUG)).rejects.toMatchObject({ code: "not_ours" });
     expect(w.calls).toHaveLength(0);
+  });
+});
+
+describe("expand entries", () => {
+  const expands = (calls: Req[]) => calls.find((c) => c.path === `/v1/checkout/sessions/${CS}`)!.query.getAll("expand[]");
+  it("read() sends the subscription and its card as separate entries and succeeds", async () => {
+    const card = { id: "pm_card1", card: { brand: "visa", last4: "4242", exp_month: 12, exp_year: 2030 } };
+    const w = world({ sub: { default_payment_method: card } });
+    await expect(w.stripe.read(CS, SLUG)).resolves.toMatchObject({ status: "active", card: { last4: "4242" } });
+    expect(expands(w.calls)).toEqual(["subscription", "subscription.default_payment_method"]);
+  });
+  it("pendingPlanStep sends the subscription and its invoice secret as separate entries", async () => {
+    const w = world();
+    await expect(w.stripe.pendingPlanStep(CS, SLUG, "foundation")).resolves.toBeNull();
+    expect(expands(w.calls)).toEqual(["subscription", "subscription.latest_invoice.confirmation_secret"]);
+  });
+  it("an ownership check expands the subscription only", async () => {
+    const w = world();
+    await w.stripe.owns(CS, SLUG);
+    expect(expands(w.calls)).toEqual(["subscription"]);
   });
 });
 
