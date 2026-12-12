@@ -4,7 +4,7 @@ import type { EmbeddedBillingActions } from "@/app/_lib/billing/embedded/contrac
 import { BillingPanel } from "../billing-panel";
 import { PayFlow } from "../pay-flow";
 
-type Step = { __throw?: boolean; __pending?: boolean; __delay?: number; [k: string]: unknown };
+type Step = { __throw?: boolean; __pending?: boolean; __held?: boolean; __delay?: number; [k: string]: unknown };
 interface Scenario {
   kind: "pay" | "billing";
   props: Record<string, unknown>;
@@ -16,11 +16,14 @@ declare global {
   interface Window {
     __scenario: Scenario;
     __calls: Array<[string, unknown[]]>;
+    /** Replies the scenario marked __held, waiting for the test to send them. */
+    __held: Array<() => void>;
   }
 }
 
 const sc = window.__scenario;
 window.__calls = [];
+window.__held = [];
 
 function queue(name: string) {
   return (...args: unknown[]) => {
@@ -28,6 +31,7 @@ function queue(name: string) {
     const q = sc.actions[name] ?? [];
     const step = (q.length > 1 ? q.shift() : q[0]) ?? { __throw: true };
     if (step.__pending) return new Promise(() => undefined);
+    if (step.__held) return new Promise((resolve) => window.__held.push(() => resolve(step)));
     return new Promise((resolve, reject) =>
       setTimeout(() => (step.__throw ? reject(new Error("network")) : resolve(step)), step.__delay ?? 5),
     );

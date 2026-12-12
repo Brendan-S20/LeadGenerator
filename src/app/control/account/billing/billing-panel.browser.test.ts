@@ -22,6 +22,10 @@ const btn = (page: Page, name: string | RegExp) => page.getByRole("button", { na
 const READY = () => !(document.querySelector(".card-box ~ div button, form button[type=submit]") as HTMLButtonElement | null)?.disabled;
 const SETUP = () => mount("seti_test_a_secret_b");
 const PAYSEC = () => mount("pi_test_a_secret_b");
+// A server reply the test sends itself, so "not yet" can be checked without racing the page's 20 ms poll.
+const held = <T>(reply: T) => ({ ...reply, __held: true });
+const askedAndWaiting = (page: Page) => page.waitForFunction(() => window.__held.length === 1);
+const answer = (page: Page) => page.evaluate(() => window.__held.splice(0).forEach((send) => send()));
 const PREVIEW_UP = ok({ from: "foundation", to: "growth", direction: "upgrade", chargeNowCents: 7500, creditCents: 0, currency: "usd", prorationDate: "2026-12-01T00:00:00.000Z" });
 const PREVIEW_DOWN = ok({ from: "growth", to: "foundation", direction: "downgrade", chargeNowCents: 0, creditCents: 4000, currency: "usd", prorationDate: "2026-12-01T00:00:00.000Z" });
 
@@ -60,14 +64,16 @@ describe("billing page", { timeout: 20_000 }, () => {
 
   it("past due: notice with the amount, Pay now opens the card form, success waits for the server's word", async () => {
     const v = view({ state: "past_due", amountDueCents: 14900 });
-    const o = await open(browser, billingScenario(v, { startPastDuePayment: [PAYSEC()], readView: [ok(v), ok(v), ok(view())] }), { width: 390 });
+    const o = await open(browser, billingScenario(v, { startPastDuePayment: [PAYSEC()], readView: [ok(v), ok(v), held(ok(view()))] }), { width: 390 });
     await o.page.getByText(/Your last payment did not go through. \$149.00 is due/).waitFor();
     await shot(o.page, "billing-past-due-390");
     await btn(o.page, "Pay now").click();
     await o.page.getByText(/Card form placeholder/).waitFor();
     await o.page.waitForFunction(READY);
     await btn(o.page, "Pay $149.00").click();
+    await askedAndWaiting(o.page);
     expect(await text(o.page)).not.toContain(BILLING.payConfirmed);
+    await answer(o.page);
     await o.page.getByText(BILLING.payConfirmed).waitFor();
     expect(await calls(o.page)).toContain("startPastDuePayment");
   });
@@ -150,7 +156,7 @@ describe("billing page", { timeout: 20_000 }, () => {
   });
 
   it("change confirm double click: one changePlan call", async () => {
-    const o = await open(browser, billingScenario(view(), { previewPlan: [PREVIEW_UP], changePlan: [{ ...ok({ kind: "done" }), __delay: 200 }], readView: [ok(view())] }));
+    const o = await open(browser, billingScenario(view(), { previewPlan: [PREVIEW_UP], changePlan: [{ ...ok({ kind: "done" }), __delay: 200 }], readView: [{ __pending: true }] }));
     await btn(o.page, /Switch to Growth/).click();
     await btn(o.page, "Change to Growth").dblclick();
     await o.page.getByText(BILLING.changeConfirming).waitFor();
@@ -237,10 +243,12 @@ describe("billing page", { timeout: 20_000 }, () => {
   });
 
   it("confirming: the page checks on its own and shows the plan once the server records it", async () => {
-    const o = await open(browser, billingScenario(view({ state: "confirming", tier: null }), { readView: [...Array(8).fill(ok(view({ state: "confirming", tier: null }))), ok(view())] }), { width: 390 });
+    const o = await open(browser, billingScenario(view({ state: "confirming", tier: null }), { readView: [...Array(8).fill(ok(view({ state: "confirming", tier: null }))), held(ok(view()))] }), { width: 390 });
     await o.page.getByText(BILLING.confirming).waitFor();
     expect(await text(o.page)).not.toContain("Foundation, $149");
     await shot(o.page, "billing-confirming-390");
+    await askedAndWaiting(o.page);
+    await answer(o.page);
     await o.page.getByText("Foundation, $149 a month").waitFor();
   });
 
