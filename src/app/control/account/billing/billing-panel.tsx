@@ -38,6 +38,9 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [slow, setSlow] = useState(false);
+  // A past-due payment: being confirmed in the browser, then sent and not yet recorded by the server.
+  const [paying, setPaying] = useState(false);
+  const [paymentSent, setPaymentSent] = useState(false);
   const lock = useRef(false);
   const poll = { intervalMs: pollMs, maxMs: pollMaxMs };
   const plan = view.tier ? plans[view.tier] : undefined;
@@ -57,6 +60,38 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.state]);
+
+  // Sent and not yet recorded: Pay now stays away, and the page keeps asking, less and less often, until it is.
+  useEffect(() => {
+    if (!paymentSent) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let wait = pollMs ?? 2000;
+    const longest = pollMaxMs ?? 60_000;
+    const check = async () => {
+      try {
+        const r = await actions.readView();
+        if (!live) return;
+        if (r.ok && r.value.state !== "past_due") {
+          setPaymentSent(false);
+          setView(r.value);
+          if (r.value.state === "active") setFlash(BILLING.payConfirmed);
+          return;
+        }
+      } catch {
+        // Offline for a moment: try again.
+      }
+      if (!live) return;
+      timer = setTimeout(() => void check(), wait);
+      wait = Math.min(wait * 2, longest);
+    };
+    void check();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paymentSent]);
 
   const run = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -113,6 +148,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
 
       <div aria-live="polite" className="bill-live">
         {flash ? <p className="confirm">{flash}</p> : null}
+        {paymentSent ? <p className="confirm">{BILLING.payConfirming}</p> : null}
         {view.state === "confirming" ? <p className="confirm">{slow ? BILLING.stillConfirming : BILLING.confirming}</p> : null}
       </div>
       {error ? (
@@ -121,7 +157,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
         </p>
       ) : null}
 
-      {view.state === "past_due" ? (
+      {view.state === "past_due" && !paymentSent ? (
         <section className="np-card bill-due" aria-labelledby="due-h">
           <h2 id="due-h" className="np-h2">
             Payment due
@@ -137,14 +173,11 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
               loader={loader}
               start={actions.startPastDuePayment}
               onCancel={() => setMode("none")}
+              onSubmitting={setPaying}
               onConfirmed={async () => {
-                const next = await waitForView(actions.readView, (v) => v.state === "active", poll);
-                if (next) settledTo(next, BILLING.payConfirmed);
-                else {
-                  setMode("none");
-                  setFlash(BILLING.payConfirming);
-                  setView((v) => ({ ...v, state: "confirming" }));
-                }
+                setMode("none");
+                setFlash(null);
+                setPaymentSent(true);
               }}
             />
           ) : (
@@ -231,7 +264,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
               }}
             />
           ) : (
-            <button type="button" className="np-btn np-btn-ghost" onClick={() => setMode("card")}>
+            <button type="button" className="np-btn np-btn-ghost" disabled={paying} onClick={() => setMode("card")}>
               {BILLING.updateCard}
             </button>
           )}

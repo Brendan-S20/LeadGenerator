@@ -17,6 +17,8 @@ export interface CardFormProps {
   readonly cancelLabel: string;
   readonly lines: { readonly working: string; readonly declined: string; readonly authFailed: string; readonly failed: string; readonly blocked: string; readonly offline: string; readonly loading: string; readonly retry: string };
   readonly loader?: () => Promise<StripeFactory>;
+  /** Told when a confirm starts and ends, so the page can hold back anything that would pull the form away. */
+  readonly onSubmitting?: (submitting: boolean) => void;
 }
 
 /** One card form: start, mount, confirm, with every failure sorted into plain words and the button locked while it runs. */
@@ -57,6 +59,7 @@ export function CardForm(p: CardFormProps) {
     if (busy.current || !handle.current) return;
     busy.current = true;
     setSubmitting(true);
+    p.onSubmitting?.(true);
     setNotice(null);
     try {
       const outcome = await handle.current.confirm();
@@ -69,6 +72,7 @@ export function CardForm(p: CardFormProps) {
     } finally {
       busy.current = false;
       setSubmitting(false);
+      p.onSubmitting?.(false);
     }
   };
 
