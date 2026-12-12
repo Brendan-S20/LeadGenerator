@@ -1,6 +1,6 @@
 import type { Browser, Page } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { BILLING } from "./copy";
+import { BILLING, PAY } from "./copy";
 import { billingScenario, mount, no, ok, view } from "./test-support/fixtures";
 import { launch, offList, open, overflowX, shot } from "./test-support/harness";
 
@@ -113,6 +113,60 @@ describe("billing page", { timeout: 20_000 }, () => {
     await answer(o.page, ok(view()));
     await o.page.getByText(BILLING.payConfirmed).waitFor();
     expect(await text(o.page)).not.toContain(BILLING.payConfirming);
+  });
+
+  const due = (paymentPending: boolean) => view({ state: "past_due", amountDueCents: 14900, paymentPending });
+
+  it("past due, reloaded while the payment is pending: the waiting line, no Pay now, until the server records it (#643)", async () => {
+    const o = await open(browser, billingScenario(due(true), { readView: [held(ok(view()))] }));
+    await o.page.getByText(BILLING.payConfirming).waitFor();
+    expect(await btn(o.page, "Pay now").count()).toBe(0);
+    expect(await text(o.page)).not.toContain("Payment due");
+    await askedAndWaiting(o.page);
+    await answer(o.page);
+    await o.page.getByText(BILLING.payConfirmed).waitFor();
+    expect(await calls(o.page)).not.toContain("startPastDuePayment");
+  });
+
+  it("past due, the pending payment is rejected: Pay now comes back (#643)", async () => {
+    const o = await open(browser, billingScenario(due(true), { readView: [held(ok(due(false)))] }));
+    await askedAndWaiting(o.page);
+    expect(await btn(o.page, "Pay now").count()).toBe(0);
+    await answer(o.page);
+    await btn(o.page, "Pay now").waitFor();
+    const t = await text(o.page);
+    expect(t).not.toContain(BILLING.payConfirming);
+    expect(t).not.toContain(BILLING.payConfirmed);
+  });
+
+  it("past due, another window already sent the payment: no form and no error, just the waiting line (#643)", async () => {
+    const v = due(false);
+    const o = await open(browser, billingScenario(v, { startPastDuePayment: [no("payment_pending")], readView: [held(ok(due(true)))] }));
+    await btn(o.page, "Pay now").click();
+    await o.page.getByText(BILLING.payConfirming).waitFor();
+    expect(await btn(o.page, "Pay now").count()).toBe(0);
+    expect(await o.page.getByRole("alert").count()).toBe(0);
+  });
+
+  const SECOND = { type: "invalid_request_error", code: "payment_intent_unexpected_state" };
+  it.each(["processing", "succeeded"])("past due, a second attempt refused while the first is %s: never says nothing was charged (#643)", async (status) => {
+    const v = due(false);
+    const o = await open(browser, billingScenario(v, { startPastDuePayment: [PAYSEC()], readView: [held(ok(due(true)))] }), { stripe: { steps: [{ error: { ...SECOND, payment_intent: { status } } }] } });
+    await btn(o.page, "Pay now").click();
+    await o.page.waitForFunction(READY);
+    await btn(o.page, "Pay $149.00").click();
+    await o.page.getByText(BILLING.payConfirming).waitFor();
+    expect(await text(o.page)).not.toMatch(/nothing was (charged|changed)/i);
+  });
+
+  it("past due, a confirm with an unknown outcome: says to check before trying again (#643)", async () => {
+    const v = due(false);
+    const o = await open(browser, billingScenario(v, { startPastDuePayment: [PAYSEC()] }), { stripe: { steps: [{ error: { type: "api_connection_error" } }] } });
+    await btn(o.page, "Pay now").click();
+    await o.page.waitForFunction(READY);
+    await btn(o.page, "Pay $149.00").click();
+    await o.page.getByText(PAY.unknownFailure).waitFor();
+    expect(await text(o.page)).not.toMatch(/nothing was (charged|changed)/i);
   });
 
   it("past due, bank still answering: nothing can pull the pay form away and offer Pay now again", async () => {

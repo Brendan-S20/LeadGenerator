@@ -33,6 +33,12 @@ const API = "https://api.stripe.com";
 export const CANCEL_STAMP_KEY = "cr_cancel";
 export const CANCEL_STAMP_OWNER = "owner";
 const SETUP_WINDOW_S = 10 * 60;
+/**
+ * PaymentIntent states in which the money is moving or has moved: no second secret is handed out (#643).
+ * `requires_action` is not one: nothing is charged until the owner finishes the bank check, and a renewal
+ * that needs that check sits in it before the owner has pressed anything.
+ */
+const PAYMENT_IN_FLIGHT: ReadonlySet<string> = new Set(["processing", "succeeded", "requires_capture"]);
 
 export interface EmbeddedStripeOptions {
   readonly env?: BillingEnv;
@@ -105,7 +111,7 @@ export type OwnerSub = { readonly sessionId: string; readonly sub: EmbeddedSub; 
 
 /** A refusal the service maps to a contract refusal. */
 export class EmbeddedRefusal extends Error {
-  constructor(readonly code: "not_ours" | "ended" | "not_past_due" | "no_open_invoice" | "setup_mismatch" | "declined" | "unavailable") {
+  constructor(readonly code: "not_ours" | "ended" | "not_past_due" | "no_open_invoice" | "payment_pending" | "setup_mismatch" | "declined" | "unavailable") {
     super(`embedded billing refused: ${code}`);
     this.name = "EmbeddedRefusal";
   }
@@ -198,6 +204,40 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
     return list.data[0] ?? null;
   }
 
+  /** One invoice with its own payment secret, refused unless it is this subscription's and customer's. */
+  async function ownInvoice(invoiceId: string, sub: EmbeddedSub, customer: string) {
+    const invoice = await get(`/v1/invoices/${invoiceId}`, InvoiceBody, new URLSearchParams([["expand[]", "confirmation_secret"]]));
+    const forSub = invoice.parent?.subscription_details?.subscription;
+    if (invoice.livemode || !invoice.customer || idOf(invoice.customer) !== customer || (forSub && idOf(forSub) !== sub.id)) throw new EmbeddedRefusal("not_ours");
+    return invoice;
+  }
+
+  /** Whether the payment behind this secret is already on its way, by Stripe's own PaymentIntent status. */
+  async function paymentInFlight(secret: string): Promise<boolean> {
+    const pi = /^(pi_[A-Za-z0-9]+)_secret_/.exec(secret)?.[1];
+    if (!pi) return false;
+    const intent = await get(`/v1/payment_intents/${pi}`, PaymentIntentBody);
+    if (intent.livemode) throw new EmbeddedRefusal("not_ours");
+    return PAYMENT_IN_FLIGHT.has(intent.status);
+  }
+
+  /**
+   * For a plan our record still calls past due: whether Stripe already has the payment (#643). True when the
+   * subscription is current again, the open invoice's payment is in flight, or the latest invoice is paid and
+   * the subscription has not caught up.
+   */
+  async function paymentPending(sub: EmbeddedSub, customer: string, open: { readonly id: string } | null): Promise<boolean> {
+    if (sub.status === "active") return true;
+    if (sub.status !== "past_due") return false;
+    const latest = sub.latest_invoice ? idOf(sub.latest_invoice) : null;
+    const id = open?.id ?? latest;
+    if (!id) return false;
+    const invoice = await ownInvoice(id, sub, customer);
+    if (invoice.status === "paid") return true;
+    const secret = invoice.confirmation_secret?.client_secret;
+    return invoice.status === "open" && secret ? paymentInFlight(secret) : false;
+  }
+
   return {
     /** Opens an elements-mode subscription session for one tier. Same line, metadata and key shape as the hosted create, plus `ui_mode`. */
     async openSession(args: { slug: string; tier: TierId; email: string; dedupeScope: string; termsAccepted: boolean }): Promise<{ sessionId: string; clientSecret: string }> {
@@ -277,6 +317,7 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
         card: pm?.card ? { brand: pm.card.brand, last4: pm.card.last4, expMonth: pm.card.exp_month, expYear: pm.card.exp_year } : null,
         amountDueCents: invoice ? invoice.amount_due : null,
         currency: invoice ? invoice.currency : "usd",
+        paymentPending: await paymentPending(sub, customer, invoice),
       };
     },
 
@@ -357,17 +398,24 @@ export function embeddedStripe(options: EmbeddedStripeOptions = {}) {
       return { settled: invoice === null };
     },
 
-    /** The one open invoice's own payment secret, for the owner's browser to confirm. Never a server-side pay or finalize (ADR-0025). */
+    /**
+     * The one open invoice's own payment secret, for the owner's browser to confirm. Never a server-side pay or
+     * finalize (ADR-0025). Refused as `payment_pending` once Stripe already has the payment (#643).
+     */
     async pastDueSecret(sessionId: string, slug: string): Promise<string> {
       const { sub, customer } = await ownerOf(sessionId, slug);
+      if (sub.status === "active") throw new EmbeddedRefusal("payment_pending");
       if (sub.status !== "past_due") throw new EmbeddedRefusal("not_past_due");
       const open = await openInvoice(sub);
-      if (!open || open.amount_due <= 0) throw new EmbeddedRefusal("no_open_invoice");
-      const invoice = await get(`/v1/invoices/${open.id}`, InvoiceBody, new URLSearchParams([["expand[]", "confirmation_secret"]]));
-      const forSub = invoice.parent?.subscription_details?.subscription;
-      if (invoice.livemode || invoice.status !== "open" || !invoice.customer || idOf(invoice.customer) !== customer || (forSub && idOf(forSub) !== sub.id)) throw new EmbeddedRefusal("not_ours");
-      if (!invoice.confirmation_secret?.client_secret) throw new EmbeddedRefusal("unavailable");
-      return invoice.confirmation_secret.client_secret;
+      if (!open) throw new EmbeddedRefusal((await paymentPending(sub, customer, null)) ? "payment_pending" : "no_open_invoice");
+      if (open.amount_due <= 0) throw new EmbeddedRefusal("no_open_invoice");
+      const invoice = await ownInvoice(open.id, sub, customer);
+      if (invoice.status === "paid") throw new EmbeddedRefusal("payment_pending");
+      if (invoice.status !== "open") throw new EmbeddedRefusal("not_ours");
+      const secret = invoice.confirmation_secret?.client_secret;
+      if (!secret) throw new EmbeddedRefusal("unavailable");
+      if (await paymentInFlight(secret)) throw new EmbeddedRefusal("payment_pending");
+      return secret;
     },
 
     /**

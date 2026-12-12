@@ -239,3 +239,22 @@ describe("recent checkouts are read only after the sandbox account is confirmed"
     expect(verified.length).toBe(reads.length);
   });
 });
+
+describe("past due with the payment already sent (#643)", () => {
+  const read = (paymentPending: boolean) => vi.fn(async () => ({ status: "past_due", cancelAt: null, undoable: false, nextChargeAt: null, card: null, amountDueCents: 14900, currency: "usd", paymentPending }));
+  it.each([true, false])("the past-due view says whether a payment is pending: %s", async (pending) => {
+    const m = make({ record: { state: "past_due" }, stripe: { read: read(pending) } });
+    expect(await m.svc.readView()).toMatchObject({ ok: true, value: { state: "past_due", paymentPending: pending } });
+  });
+  it("an active plan's view carries no such field", async () => {
+    const r = await make().svc.readView();
+    expect(r.ok && "paymentPending" in r.value).toBe(false);
+  });
+  it("Pay now is answered payment_pending, with no secret", async () => {
+    const pastDueSecret = vi.fn(async () => {
+      throw new StripeRefusal("payment_pending");
+    });
+    const m = make({ record: { state: "past_due" }, stripe: { pastDueSecret } });
+    expect(await m.svc.startPastDuePayment()).toEqual({ ok: false, reason: "payment_pending" });
+  });
+});

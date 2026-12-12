@@ -32,6 +32,7 @@ function world(over: { sub?: Record<string, unknown>; session?: Record<string, u
     const hit = over.routes?.[`${r.method} ${r.path}`];
     if (hit) return hit(r);
     if (r.path === "/v1/account") return json({ id: over.account ?? STRIPE_SANDBOX_ACCOUNT_ID });
+    if (r.path === `/v1/customers/${CUS}`) return json({ id: CUS });
     if (r.path === `/v1/checkout/sessions/${CS}`) return json({ id: CS, livemode: false, status: "complete", ui_mode: "elements", client_reference_id: SLUG, subscription: sub, ...over.session });
     if (r.method === "POST" && r.path === `/v1/subscriptions/${SUB}`) return json({ ...sub, ...(r.body.includes("cancel_at_period_end=false") ? { cancel_at_period_end: false } : {}), ...(r.body.includes("default_payment_method=") ? { default_payment_method: "pm_new1" } : {}) });
     return json({ error: { code: "resource_missing" } }, 404);
@@ -251,21 +252,42 @@ describe("repeat use inside one window", () => {
 });
 
 describe("past due and 3DS", () => {
+  const intent = (status: string) => () => json({ id: "pi_1", livemode: false, status });
   const inv = { data: [{ id: "in_1", amount_due: 14900, currency: "usd" }] };
   const full = { id: "in_1", livemode: false, status: "open", amount_due: 14900, customer: CUS, confirmation_secret: { client_secret: "pi_1_secret_a" }, parent: { subscription_details: { subscription: SUB } } };
   it("hands back the open invoice's own payment secret, and pays nothing server side", async () => {
-    const w = world({ sub: { status: "past_due" }, routes: { "GET /v1/invoices": () => json(inv), "GET /v1/invoices/in_1": () => json(full) } });
+    const w = world({ sub: { status: "past_due" }, routes: { "GET /v1/invoices": () => json(inv), "GET /v1/invoices/in_1": () => json(full), "GET /v1/payment_intents/pi_1": intent("requires_payment_method") } });
     expect(await w.stripe.pastDueSecret(CS, SLUG)).toBe("pi_1_secret_a");
     expect(w.calls.some((c) => c.method === "POST")).toBe(false);
   });
   it("refuses an invoice of another customer, and an active subscription", async () => {
     const other = world({ sub: { status: "past_due" }, routes: { "GET /v1/invoices": () => json(inv), "GET /v1/invoices/in_1": () => json({ ...full, customer: "cus_other" }) } });
     await expect(other.stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "not_ours" });
-    await expect(world().stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "not_past_due" });
+    await expect(world({ sub: { status: "canceled" } }).stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "not_past_due" });
   });
   it("two open invoices is refused, not guessed", async () => {
     const w = world({ sub: { status: "past_due" }, routes: { "GET /v1/invoices": () => json({ data: [...inv.data, { ...inv.data[0], id: "in_2" }] }) } });
     await expect(w.stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "unavailable" });
+  });
+  const due = (status: string) =>
+    world({ sub: { status: "past_due" }, routes: { "GET /v1/invoices": () => json(inv), "GET /v1/invoices/in_1": () => json(full), "GET /v1/payment_intents/pi_1": intent(status) } });
+  it.each(["processing", "succeeded", "requires_capture"])("a payment that is %s gets no secret and reads as pending", async (status) => {
+    await expect(due(status).stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "payment_pending" });
+    expect((await due(status).stripe.read(CS, SLUG)).paymentPending).toBe(true);
+  });
+  // A failed or rejected payment, and a bank check nobody has finished, charge nothing: the owner can still pay.
+  it.each(["requires_payment_method", "requires_confirmation", "requires_action", "canceled"])("a payment that is %s can be paid again", async (status) => {
+    expect(await due(status).stripe.pastDueSecret(CS, SLUG)).toBe("pi_1_secret_a");
+    expect((await due(status).stripe.read(CS, SLUG)).paymentPending).toBe(false);
+  });
+  it("a subscription Stripe already calls active gets no secret while our record catches up", async () => {
+    await expect(world().stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "payment_pending" });
+    expect((await world().stripe.read(CS, SLUG)).paymentPending).toBe(true);
+  });
+  it("a paid latest invoice with the subscription not yet caught up is pending too", async () => {
+    const w = () => world({ sub: { status: "past_due", latest_invoice: "in_1" }, routes: { "GET /v1/invoices": () => json({ data: [] }), "GET /v1/invoices/in_1": () => json({ ...full, status: "paid" }) } });
+    await expect(w().stripe.pastDueSecret(CS, SLUG)).rejects.toMatchObject({ code: "payment_pending" });
+    expect((await w().stripe.read(CS, SLUG)).paymentPending).toBe(true);
   });
   const waiting = (status: string) =>
     world({

@@ -15,10 +15,12 @@ export interface CardFormProps {
   readonly onConfirmed: (outcome: ConfirmOutcome) => Promise<void>;
   readonly onCancel: () => void;
   readonly cancelLabel: string;
-  readonly lines: { readonly working: string; readonly declined: string; readonly authFailed: string; readonly failed: string; readonly blocked: string; readonly offline: string; readonly loading: string; readonly retry: string };
+  readonly lines: { readonly working: string; readonly declined: string; readonly authFailed: string; readonly failed: string; readonly confirmFailed?: string; readonly blocked: string; readonly offline: string; readonly loading: string; readonly retry: string };
   readonly loader?: () => Promise<StripeFactory>;
   /** Told when a confirm starts and ends, so the page can hold back anything that would pull the form away. */
   readonly onSubmitting?: (submitting: boolean) => void;
+  /** Told when the server says the payment is already sent, so the page shows it waiting and no form. */
+  readonly onPaymentPending?: () => void;
 }
 
 /** One card form: start, mount, confirm, with every failure sorted into plain words and the button locked while it runs. */
@@ -43,6 +45,7 @@ export function CardForm(p: CardFormProps) {
     try {
       const r = await start.current();
       if (r.ok) setMount(r.value);
+      else if (r.reason === "payment_pending" && p.onPaymentPending) p.onPaymentPending();
       else setRefusal(r.reason);
     } catch {
       setStartFailed(true);
@@ -66,9 +69,9 @@ export function CardForm(p: CardFormProps) {
       if (outcome.kind === "success") await p.onConfirmed(outcome);
       else if (outcome.kind === "declined") setNotice(p.lines.declined);
       else if (outcome.kind === "auth_failed") setNotice(p.lines.authFailed);
-      else if (outcome.kind === "failed") setNotice(p.lines.failed);
+      else if (outcome.kind === "failed") setNotice(p.lines.confirmFailed ?? p.lines.failed);
     } catch {
-      setNotice(p.lines.failed);
+      setNotice(p.lines.confirmFailed ?? p.lines.failed);
     } finally {
       busy.current = false;
       setSubmitting(false);

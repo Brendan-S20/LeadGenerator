@@ -18,6 +18,8 @@ export type EmbeddedRefusal =
   | "pending_charges"
   | "preview_expired"
   | "card_declined"
+  /** Past due, but the payment is already sent: nothing to pay while it is confirmed. */
+  | "payment_pending"
   | "unavailable";
 
 export type EmbeddedResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly reason: EmbeddedRefusal };
@@ -34,6 +36,8 @@ export interface EmbeddedBillingView {
   readonly nextChargeAt: string | null;
   readonly card: { readonly brand: string; readonly last4: string; readonly expMonth: number; readonly expYear: number } | null;
   readonly amountDueCents: number | null;
+  /** Past due only: true while a sent payment is being confirmed, so no payment is offered. */
+  readonly paymentPending?: boolean;
   readonly currency: string;
   readonly planTargets: readonly TierId[];
 }

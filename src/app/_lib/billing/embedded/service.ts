@@ -65,6 +65,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
   function refusalOf(err: unknown): EmbeddedRefusal {
     if (err instanceof StripeRefusal) {
       if (err.code === "not_ours" || err.code === "ended" || err.code === "setup_mismatch" || err.code === "not_past_due" || err.code === "no_open_invoice") return "not_allowed";
+      if (err.code === "payment_pending") return "payment_pending";
       return "unavailable";
     }
     if (isBillingError(err) && (err as { stripeCode?: string }).stripeCode === "card_declined") return "card_declined";
@@ -105,6 +106,7 @@ export function createEmbeddedService(deps: EmbeddedDeps): EmbeddedBillingAction
           amountDueCents: d.amountDueCents,
           currency: d.currency,
           planTargets: r.state === "active" ? planChangeTargets(r).map((t) => t.id) : [],
+          ...(r.state === "past_due" ? { paymentPending: d.paymentPending } : {}),
         };
         return ok(view);
       }),

@@ -133,6 +133,8 @@ export function refusalLine(reason: EmbeddedRefusal): string {
       return BILLING.previewExpired;
     case "card_declined":
       return PAY.declined;
+    case "payment_pending":
+      return BILLING.payConfirming;
     case "unavailable":
       return BILLING.tryLater;
   }
