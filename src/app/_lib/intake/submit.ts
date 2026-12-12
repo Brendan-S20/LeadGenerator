@@ -22,7 +22,7 @@ export type IntakeState =
   | { status: "idle" }
   | { status: "invalid"; errors: IntakeErrors; values: IntakeValues }
   | { status: "limited"; values: IntakeValues }
-  | { status: "unavailable" }
+  | { status: "unavailable"; values?: IntakeValues }
   | { status: "sent" };
 
 export function intakeThrottleRules(client: string, email: string): readonly ThrottleRule[] {
@@ -52,11 +52,21 @@ export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<In
   if (parsed.kind === "honeypot") return { status: "sent" };
   if (parsed.kind === "invalid") return { status: "invalid", errors: parsed.errors, values: parsed.values };
 
-  const verdict = await deps.throttle(intakeThrottleRules(deps.client, parsed.data.email));
+  // Issue #616: a store that throws keeps what the visitor typed.
+  let verdict: ThrottleVerdict;
+  try {
+    verdict = await deps.throttle(intakeThrottleRules(deps.client, parsed.data.email));
+  } catch {
+    return { status: "unavailable", values: intakeValues(form) };
+  }
   if (!verdict.ok) return { status: "limited", values: intakeValues(form) };
 
   const record: TradeIntakeRecord = { ...parsed.data, submittedAt: (deps.now ?? new Date()).toISOString(), ...(deps.isTest ? { isTest: true } : {}) };
-  await deps.store.insert(record);
+  try {
+    await deps.store.insert(record);
+  } catch {
+    return { status: "unavailable", values: intakeValues(form) };
+  }
   if (deps.notify) {
     try {
       await deps.notify(record);

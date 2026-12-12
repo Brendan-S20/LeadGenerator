@@ -193,6 +193,38 @@ describe("submitIntake: the internal-traffic mark (0069)", () => {
 });
 
 describe("submitIntake", () => {
+  // Issue #616: a store error answers a form state, with what was typed.
+  it("answers unavailable with the typed values when the throttle throws, and stores nothing", async () => {
+    let inserted = 0;
+    const result = await submitIntake(roofingForm(), {
+      store: { insert: async () => ({ id: String(++inserted) }) },
+      throttle: async () => {
+        throw new Error("db down");
+      },
+      client: "c",
+    });
+    expect(result.status).toBe("unavailable");
+    if (result.status === "unavailable") expect(result.values?.businessName).toBe("Lakeshore Roofing");
+    expect(inserted).toBe(0);
+  });
+
+  it("answers unavailable with the typed values when the insert throws, and tells no one", async () => {
+    let notified = 0;
+    const result = await submitIntake(roofingForm(), {
+      store: {
+        insert: async () => {
+          throw new Error("db down");
+        },
+      },
+      throttle: allow,
+      client: "c",
+      notify: async () => ++notified,
+    });
+    expect(result.status).toBe("unavailable");
+    if (result.status === "unavailable") expect(result.values?.businessName).toBe("Lakeshore Roofing");
+    expect(notified).toBe(0);
+  });
+
   it("answers a filled honeypot as sent and stores nothing", async () => {
     const result = await submitIntake(roofingForm({ [INTAKE_HONEYPOT]: "x" }), { store, throttle: allow, client: "c" });
     expect(result).toEqual({ status: "sent" });
