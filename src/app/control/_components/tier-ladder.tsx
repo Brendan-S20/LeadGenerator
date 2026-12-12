@@ -70,9 +70,9 @@ import { planExtrasOf, SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE, type PlanExtras
  */
 /**
  * Issue #72: what a card or table column says for a tier this deployment does
- * not sell. Growth and Command are for sale, so it renders only if a tier's
- * `available` flag is turned off; it states the fact and never promises a
- * date, so it cannot read as "Coming soon" beside a buyable plan.
+ * not sell. Issue #625: Growth and Command carry it until their features are
+ * live and verified; it states the fact and never promises a date, so it
+ * cannot read as "Coming soon" beside a buyable plan.
  */
 export const TIER_NOT_FOR_SALE = "Not for sale";
 

@@ -205,14 +205,14 @@ describe("receiveWebhook: the mapping", () => {
     }
   });
 
-  it("the webhook side tier check passes Growth and Command now that they are available (issue #129): with no price set for them, no read, delivered", async () => {
+  it("issue #625: the webhook side tier check refuses Growth and Command while they are off sale: ignored as tier_not_for_sale, no read, nothing delivered", async () => {
     const { billing, requests, delivered } = stripe();
     for (const tier of ["growth", "command"]) {
       const outcome = await billing.receiveWebhook(signed(stripeEvent("checkout.session.completed", completedSession({ metadata: { slug: SLUG, tier } }))));
-      expect(outcome.outcome, tier).toBe("delivered");
+      expect(outcome, tier).toMatchObject({ outcome: "ignored", reason: "tier_not_for_sale" });
     }
     expect(requests).toEqual([]);
-    expect(delivered.map((event) => (event as { tier?: string }).tier)).toEqual(["growth", "command"]);
+    expect(delivered).toEqual([]);
   });
 
   it("a session whose line price is not STRIPE_PRICE_FOUNDATION is ignored: another price, two lines, or none", async () => {

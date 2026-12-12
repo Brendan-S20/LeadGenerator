@@ -30,10 +30,10 @@ describe("tier availability follows the card (issue #62)", () => {
     });
   }
 
-  it("Growth and Command are available (issue #129): their cards list only items included today", () => {
+  it("issue #625: Growth and Command are off sale until their features are live and verified", () => {
     expect(TIERS.filter((t) => t.id !== "foundation").map((t) => [t.id, t.available])).toEqual([
-      ["growth", true],
-      ["command", true],
+      ["growth", false],
+      ["command", false],
     ]);
   });
 

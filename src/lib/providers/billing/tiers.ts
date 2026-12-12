@@ -48,7 +48,8 @@ export const TIERS: readonly Tier[] = Object.freeze([
     id: "growth",
     name: "Growth",
     priceUsd: 299,
-    available: true,
+    // Issue #625 (Brendan, Dec 12 2026): off sale until its features are finished, Sentry-passed and verified live.
+    available: false,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: true,
@@ -57,7 +58,8 @@ export const TIERS: readonly Tier[] = Object.freeze([
     id: "command",
     name: "Command",
     priceUsd: 549,
-    available: true,
+    // Issue #625: as Growth.
+    available: false,
     cadence: "month_to_month",
     setupFeeUsd: 0,
     highlighted: false,
