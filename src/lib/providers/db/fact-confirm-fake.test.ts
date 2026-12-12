@@ -114,7 +114,12 @@ describe("the provider's fact confirmation surface is the app's", () => {
     await store.corrections.resolve(A, reported.id, { resolvedBy: "Brendan North", resolvedAt: "2026-09-29T16:00:00.000Z", resolution: "no_change_needed" });
     expect(openCorrections(await store.corrections.listBySlug(A))).toEqual([]);
     // What the fake holds carries a digest per fact, never the value.
-    expect(JSON.stringify(await db.factAttestations.listBySlug(A))).not.toContain("555");
+    // The number is searched for whole: a bare "555" turns up by chance in random ids and timestamps (issue #629).
+    const rows = await db.factAttestations.listBySlug(A);
+    expect(rows.find((r) => r.field === "phone")?.confirmedValueSha256).toMatch(/^[0-9a-f]{64}$/);
+    const held = JSON.stringify(rows);
+    expect(held).not.toContain("(555) 010-0100");
+    expect(held).not.toContain("5550100100");
   });
 });
 
