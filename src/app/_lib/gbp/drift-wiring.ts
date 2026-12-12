@@ -64,6 +64,11 @@ export async function driftInputsOf(
   return { facts: { phone, hours, serviceArea, services }, confirmed };
 }
 
+/** `driftInputsOf` over the live facts and the live facts gate. Also the /account profile panel's reader (slice 64-A). */
+export function appDriftInputsOf(slug: string): Promise<DriftInputs | null> {
+  return driftInputsOf(slug, { loadFacts: async (s) => (await loadProspect(s))?.facts ?? null, factsGate: (s) => loadFactsGate(s, {}) });
+}
+
 export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRunDeps | null {
   try {
     const store = "store" in overrides ? overrides.store : appGbpStore();
