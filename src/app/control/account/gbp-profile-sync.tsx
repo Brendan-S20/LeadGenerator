@@ -56,6 +56,7 @@ export function GbpProfileSyncSection({ view, approveAction }: { view: OwnerProf
           </dl>
           <form action={approveAction}>
             <input type="hidden" name="planId" value={view.planId} />
+            <input type="hidden" name="connectionId" value={view.connectionId} />
             <button type="submit" className="np-btn np-btn-primary">
               {PROFILE_SYNC_BUTTON}
             </button>

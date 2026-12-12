@@ -2,11 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { DriftInputs } from "./drift";
 import { approveOwnerProfileSync, ownerProfileSyncView, type ProfilePanelDeps } from "./profile-panel";
 import { memoryGbpStore } from "./store";
-import { SLUG, connectedManager } from "./testing";
+import { REF, SLUG, connectedManager } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
-const inputs = (h = hours): DriftInputs => ({ facts: { phone: "313-555-0142", hours: h, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) });
+const inputs = (h: Record<string, string> = hours, confirmed: string[] = ["phone", "hours"], services: { name: string }[] = []): DriftInputs => ({
+  facts: { phone: "313-555-0142", hours: h, serviceArea: [], services } as unknown as DriftInputs["facts"],
+  confirmed: new Set(confirmed),
+});
+const idsOf = (v: Awaited<ReturnType<typeof ownerProfileSyncView>>) => (v.kind === "preview" ? [v.planId, v.connectionId] as const : ["", ""] as const);
 
 async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInputs | null = () => inputs()) {
   const { store, gbp } = await connectedManager({ store: memoryGbpStore(), now: NOW });
@@ -38,7 +42,7 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
       },
     };
     expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
-    expect(await approveOwnerProfileSync(SLUG, "a".repeat(64), deps)).toBe("unavailable");
+    expect(await approveOwnerProfileSync(SLUG, "a".repeat(64), "conn", deps)).toBe("unavailable");
     expect(read).toBe(0);
   });
 
@@ -55,7 +59,7 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
   it("approving the exact plan shown writes once; afterwards the profile matches", async () => {
     const { deps, gbp } = await setup();
     const v = await ownerProfileSyncView(SLUG, deps);
-    expect(await approveOwnerProfileSync(SLUG, v.kind === "preview" ? v.planId : "", deps)).toBe("written");
+    expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("written");
     expect(gbp.writes).toHaveLength(1);
     expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "matches" });
   });
@@ -65,7 +69,7 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
     const { deps, gbp } = await setup({}, () => inputs(h));
     const v = await ownerProfileSyncView(SLUG, deps);
     h = { ...hours, sat: "9:00-12:00" };
-    expect(await approveOwnerProfileSync(SLUG, v.kind === "preview" ? v.planId : "", deps)).toBe("plan_changed");
+    expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("plan_changed");
     expect(gbp.writes).toHaveLength(0);
     const after = await ownerProfileSyncView(SLUG, deps, true);
     expect(after.kind === "preview" && after.moved).toBe(true);
@@ -74,16 +78,17 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
 
   it("refuses a malformed or unseen plan id without writing", async () => {
     const { deps, gbp, built } = await setup();
-    expect(await approveOwnerProfileSync(SLUG, "not-a-plan", deps)).toBe("unavailable");
-    expect(built()).toBe(0);
-    expect(await approveOwnerProfileSync(SLUG, "0".repeat(64), deps)).toBe("plan_changed");
+    const [, connectionId] = idsOf(await ownerProfileSyncView(SLUG, deps));
+    expect(await approveOwnerProfileSync(SLUG, "not-a-plan", connectionId, deps)).toBe("unavailable");
+    expect(built()).toBe(1);
+    expect(await approveOwnerProfileSync(SLUG, "0".repeat(64), connectionId, deps)).toBe("plan_changed");
     expect(gbp.writes).toHaveLength(0);
   });
 
   it("another tenant cannot approve: no connection of its own, nothing read from Google", async () => {
     const { deps, gbp, built } = await setup();
     const v = await ownerProfileSyncView(SLUG, deps);
-    expect(await approveOwnerProfileSync("someone-else", v.kind === "preview" ? v.planId : "", deps)).toBe("unavailable");
+    expect(await approveOwnerProfileSync("someone-else", ...idsOf(v), deps)).toBe("unavailable");
     expect(built()).toBe(1);
     expect(gbp.writes).toHaveLength(0);
   });
@@ -91,5 +96,43 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
   it("stays hidden with no confirmed facts or no store", async () => {
     expect(await ownerProfileSyncView(SLUG, (await setup({}, () => null)).deps)).toEqual({ kind: "hidden" });
     expect(await ownerProfileSyncView(SLUG, (await setup({ store: null })).deps)).toEqual({ kind: "hidden" });
+  });
+
+  it("an approval for another connection than the live one writes nothing", async () => {
+    const { deps, gbp } = await setup();
+    const [planId] = idsOf(await ownerProfileSyncView(SLUG, deps));
+    expect(await approveOwnerProfileSync(SLUG, planId, "some-other-connection", deps)).toBe("plan_changed");
+    expect(gbp.writes).toHaveLength(0);
+  });
+
+  describe("line 5 only when the profile really matches (Sentry, PR #631)", () => {
+    it("phone and hours compared and equal: matches", async () => {
+      const { deps } = await setup({}, () => inputs({ ...hours, fri: "8:00-17:00" }));
+      expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "matches" });
+    });
+
+    it("A: hours changed on Google after our write: hidden, not matches", async () => {
+      const { deps, gbp } = await setup();
+      const v = await ownerProfileSyncView(SLUG, deps);
+      expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("written");
+      await gbp.updateInfo({ ref: REF, patch: { hours: { ...hours, mon: "9:00-12:00" } }, consentGrantId: "6f1c2a4e-1d2b-4c3d-9e8f-0a1b2c3d4e5f" });
+      expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    });
+
+    it("B: a pending Google update on hours: hidden", async () => {
+      const { deps, gbp } = await setup();
+      gbp.suggest(REF, ["regularHours"]);
+      expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    });
+
+    it("C: confirmed split hours that cannot be written: hidden", async () => {
+      const { deps } = await setup({}, () => inputs({ ...hours, mon: "8:00-12:00, 13:00-17:00" }, ["hours"]));
+      expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    });
+
+    it("D: only services confirmed, nothing compared: hidden", async () => {
+      const { deps } = await setup({}, () => inputs(hours, ["services"], [{ name: "Drain cleaning" }]));
+      expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    });
   });
 });

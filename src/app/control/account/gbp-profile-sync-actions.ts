@@ -15,7 +15,8 @@ export async function gbpProfileApproveAction(formData: FormData): Promise<void>
   const session = await currentSession();
   if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
   const planId = String(formData.get("planId") ?? "");
-  const outcome = await approveOwnerProfileSync(session.slug, planId, appProfilePanelDeps()).catch(() => "unavailable" as const);
+  const connectionId = String(formData.get("connectionId") ?? "");
+  const outcome = await approveOwnerProfileSync(session.slug, planId, connectionId, appProfilePanelDeps()).catch(() => "unavailable" as const);
   // Only "plan_changed" has an approved line; every other outcome re-renders the panel as it now is.
   redirect((outcome === "plan_changed" ? "/account?gbp_sync=moved#gbp-sync" : "/account#gbp-sync") as Parameters<typeof redirect>[0]);
 }

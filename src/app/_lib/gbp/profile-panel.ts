@@ -1,4 +1,4 @@
-import type { ProfileChange } from "@/lib/providers/gbp";
+import type { ProfileChange, ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { DriftInputs } from "./drift";
 import { GBP_ENABLED } from "./flag";
@@ -33,7 +33,27 @@ export const PLAN_ID = /^[0-9a-f]{64}$/;
 export type OwnerProfileSyncView =
   | { readonly kind: "hidden" }
   | { readonly kind: "matches" }
-  | { readonly kind: "preview"; readonly planId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean };
+  | { readonly kind: "preview"; readonly planId: string; readonly connectionId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean };
+
+/**
+ * Line 5 claims the profile matches. True only when phone or hours was
+ * actually compared and found equal, and nothing confirmed was left
+ * uncompared: a skip for a Google-side change, a pending Google update, a
+ * value we cannot write, or confirmed services or service area (never
+ * compared in this slice) means we cannot say it matches, so the panel hides.
+ * The website is out of this slice, so its `not_published` skip is ignored.
+ */
+export function profileMatches(skipped: ProfileSyncPlan["skipped"], confirmed: ReadonlySet<string>): boolean {
+  if (confirmed.has("services") || confirmed.has("serviceArea")) return false;
+  let compared = false;
+  for (const { field, reason } of skipped) {
+    if (field === "websiteUri" && reason === "not_published") continue;
+    if (field === "services" || field === "serviceArea") continue;
+    if (reason === "unchanged") compared = true;
+    else if (reason !== "not_confirmed" && reason !== "no_value") return false;
+  }
+  return compared;
+}
 
 export interface ProfilePanelDeps {
   readonly enabled?: boolean;
@@ -71,23 +91,26 @@ export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps,
     store: a.store,
     gbp: deps.gbp(),
   });
-  if (p.status === "nothing_to_write") return { kind: "matches" };
+  if (p.status === "nothing_to_write") return profileMatches(p.plan.skipped, a.confirmed) ? { kind: "matches" } : { kind: "hidden" };
   if (p.status !== "preview") return { kind: "hidden" };
-  return { kind: "preview", planId: p.planId, changes: p.plan.changes, moved };
+  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes, moved };
 }
 
 export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable";
 
 /**
  * The owner's approve click. The connection and the facts are the signed-in
- * tenant's, read here on the server; only the plan id comes from the form,
- * and `syncProfile` writes only when a fresh plan still has that exact id.
+ * tenant's, read here on the server; the form carries only the plan id and
+ * the connection id it was shown for. A different live connection is a moved
+ * plan, and `syncProfile` writes only when a fresh plan still has that exact id.
  */
-export async function approveOwnerProfileSync(slug: string, planId: string, deps: ProfilePanelDeps): Promise<ApproveOutcome> {
+export async function approveOwnerProfileSync(slug: string, planId: string, connectionId: string, deps: ProfilePanelDeps): Promise<ApproveOutcome> {
   const on = deps.enabled ?? GBP_ENABLED;
   if (!on || !PLAN_ID.test(planId)) return "unavailable";
   const a = await argsFor(slug, deps, on);
   if (!a) return "unavailable";
+  // The plan id covers the patch only; the approval also names the profile the owner saw. Another one is a moved plan.
+  if (a.connection.id !== connectionId) return "plan_changed";
   const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, approvedPlanId: planId }, {
     enabled: on,
     store: a.store,

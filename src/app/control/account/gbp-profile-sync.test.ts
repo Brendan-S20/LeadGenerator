@@ -12,6 +12,7 @@ const text = (html: string) => html.replace(/<(style|script)\b[\s\S]*?<\/\1>/g, 
 const preview = (moved = false): OwnerProfileSyncView => ({
   kind: "preview",
   planId: PLAN,
+  connectionId: "conn-1",
   moved,
   changes: [
     { field: "phone", label: "Phone number", after: "(313) 555-0142" },
@@ -48,10 +49,11 @@ describe("the /account profile panel section", () => {
     expect(html).not.toContain("<form");
   });
 
-  it("the action sends only the plan id; the tenant comes from the session", () => {
+  it("the action sends only the plan id and connection id; the tenant comes from the session", () => {
     const src = readFileSync(new URL("./gbp-profile-sync-actions.ts", import.meta.url), "utf8");
     expect(src).toContain("currentSession()");
     expect(src).toContain('formData.get("planId")');
-    expect(src.match(/formData\.get\(/g)).toHaveLength(1);
+    expect(src).toContain('formData.get("connectionId")');
+    expect(src.match(/formData\.get\(/g)).toHaveLength(2);
   });
 });
