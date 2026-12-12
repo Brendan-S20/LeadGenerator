@@ -12,8 +12,12 @@ beforeAll(async () => {
 afterEach(async () => {
   await Promise.all(browser.contexts().map((c) => c.close()));
 }, 30_000);
+// Closing Chromium has taken over 20 s on a loaded machine, and the 30 s hook limit failed a file whose
+// tests had all passed. Every assertion is done by now: wait 10 s, then let the process exit take it down.
 afterAll(async () => {
-  await browser?.close();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([browser?.close(), new Promise((resolve) => (timer = setTimeout(resolve, 10_000)))]);
+  clearTimeout(timer);
 }, 30_000);
 
 const calls = (page: Page) => page.evaluate(() => window.__calls.map((c) => c[0]));
@@ -192,7 +196,11 @@ describe("billing page", { timeout: 20_000 }, () => {
   it("change confirm double click: one changePlan call", async () => {
     const o = await open(browser, billingScenario(view(), { previewPlan: [PREVIEW_UP], changePlan: [{ ...ok({ kind: "done" }), __delay: 200 }], readView: [{ __pending: true }] }));
     await btn(o.page, /Switch to Growth/).click();
-    await btn(o.page, "Change to Growth").dblclick();
+    // Both clicks in one task, before the button can redraw as disabled: only the guard is left to stop the second.
+    await btn(o.page, "Change to Growth").evaluate((el: HTMLButtonElement) => {
+      el.click();
+      el.click();
+    });
     await o.page.getByText(BILLING.changeConfirming).waitFor();
     expect((await calls(o.page)).filter((c) => c === "changePlan").length).toBe(1);
   });
