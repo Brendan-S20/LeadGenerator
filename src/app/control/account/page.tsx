@@ -108,6 +108,10 @@ import { ownerManagerView, ownerSecondManagerView, type OwnerManagerView } from 
 import { appGbpStore, appManagerInviteEmail } from "@/app/_lib/gbp/wiring";
 import { GbpManagerSection, gbpMessage } from "./gbp-manager";
 import { gbpDisconnectAction, gbpInviteSentAction } from "./gbp-manager-actions";
+import { ownerProfileSyncView } from "@/app/_lib/gbp/profile-panel";
+import { appProfilePanelDeps } from "@/app/_lib/gbp/profile-panel-wiring";
+import { GbpProfileSyncSection } from "./gbp-profile-sync";
+import { gbpProfileApproveAction } from "./gbp-profile-sync-actions";
 import { refreshOnReturn } from "@/app/_lib/shop/connect";
 import { ownerConnectView, type OwnerConnectView } from "@/app/_lib/shop/views";
 import { appConnectProvider, appConnectStore } from "@/app/_lib/shop/wiring";
@@ -157,7 +161,7 @@ export async function generateMetadata(_: unknown, parent: ResolvingMetadata): P
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -314,6 +318,8 @@ export default async function AccountPage({
   // Issue #474: location 2's own invitation. Offered only once location 2 is saved (so never while LOCATIONS_LIVE is false).
   const offerSecond = locationsView?.kind === "command" && locationsView.locations.some((l) => l.position === 2);
   const gbpSecondView = await ownerSecondManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail() }, offerSecond).catch(() => null);
+  // Issue #64, slice 64-A: the proposed profile changes, location 1. Hidden while GBP_ENABLED is false; reads nothing then.
+  const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved").catch(() => null);
   // Issue #174: Stripe Connect, hidden while SHOP_ENABLED is off; reads nothing then.
   // Back from Stripe, read the account once so the status is current before the webhook lands.
   if (q.shop === "returned") await refreshOnReturn(session.slug, { store: appConnectStore(), provider: appConnectProvider() }).catch(() => "skipped");
@@ -518,6 +524,7 @@ export default async function AccountPage({
             />
             <GbpManagerSection view={gbpView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={q.gbp_location === "2" ? undefined : gbpMessage(q.gbp)} />
             <GbpManagerSection location={2} view={gbpSecondView} sentAction={gbpInviteSentAction} removeAction={gbpDisconnectAction} message={q.gbp_location === "2" ? gbpMessage(q.gbp) : undefined} />
+            <GbpProfileSyncSection view={gbpSyncView} approveAction={gbpProfileApproveAction} />
             <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
             {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
             <ShopCatalogLink enabled={shopEnabled()} />

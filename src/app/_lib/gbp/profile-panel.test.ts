@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import type { DriftInputs } from "./drift";
+import { approveOwnerProfileSync, ownerProfileSyncView, type ProfilePanelDeps } from "./profile-panel";
+import { memoryGbpStore } from "./store";
+import { SLUG, connectedManager } from "./testing";
+
+const NOW = new Date("2026-11-09T15:00:00Z");
+const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
+const inputs = (h = hours): DriftInputs => ({ facts: { phone: "313-555-0142", hours: h, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) });
+
+async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInputs | null = () => inputs()) {
+  const { store, gbp } = await connectedManager({ store: memoryGbpStore(), now: NOW });
+  let built = 0;
+  const deps: ProfilePanelDeps = {
+    enabled: true,
+    store,
+    gbp: () => {
+      built++;
+      return gbp;
+    },
+    inputsOf: async () => facts(),
+    ...over,
+  };
+  return { store, gbp, deps, built: () => built };
+}
+
+describe("the /account profile panel (issue #64, slice 64-A)", () => {
+  it("is hidden with GBP_ENABLED off and reads nothing: no store, no facts, no Google", async () => {
+    let read = 0;
+    const deps: ProfilePanelDeps = {
+      store: memoryGbpStore(),
+      gbp: () => {
+        throw new Error("Google built while off");
+      },
+      inputsOf: async () => {
+        read++;
+        return inputs();
+      },
+    };
+    expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    expect(await approveOwnerProfileSync(SLUG, "a".repeat(64), deps)).toBe("unavailable");
+    expect(read).toBe(0);
+  });
+
+  it("shows the plan with its id and writes nothing", async () => {
+    const { deps, gbp, store } = await setup();
+    const v = await ownerProfileSyncView(SLUG, deps);
+    expect(v.kind).toBe("preview");
+    expect(v.kind === "preview" && v.changes.map((c) => c.label)).toEqual(["Hours"]);
+    expect(v.kind === "preview" && v.planId).toMatch(/^[0-9a-f]{64}$/);
+    expect(gbp.writes).toHaveLength(0);
+    expect(await store.actions(SLUG)).toHaveLength(0);
+  });
+
+  it("approving the exact plan shown writes once; afterwards the profile matches", async () => {
+    const { deps, gbp } = await setup();
+    const v = await ownerProfileSyncView(SLUG, deps);
+    expect(await approveOwnerProfileSync(SLUG, v.kind === "preview" ? v.planId : "", deps)).toBe("written");
+    expect(gbp.writes).toHaveLength(1);
+    expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "matches" });
+  });
+
+  it("a plan that moved after the owner looked writes nothing and shows the new one", async () => {
+    let h = hours;
+    const { deps, gbp } = await setup({}, () => inputs(h));
+    const v = await ownerProfileSyncView(SLUG, deps);
+    h = { ...hours, sat: "9:00-12:00" };
+    expect(await approveOwnerProfileSync(SLUG, v.kind === "preview" ? v.planId : "", deps)).toBe("plan_changed");
+    expect(gbp.writes).toHaveLength(0);
+    const after = await ownerProfileSyncView(SLUG, deps, true);
+    expect(after.kind === "preview" && after.moved).toBe(true);
+    expect(after.kind === "preview" && after.planId).not.toBe(v.kind === "preview" && v.planId);
+  });
+
+  it("refuses a malformed or unseen plan id without writing", async () => {
+    const { deps, gbp, built } = await setup();
+    expect(await approveOwnerProfileSync(SLUG, "not-a-plan", deps)).toBe("unavailable");
+    expect(built()).toBe(0);
+    expect(await approveOwnerProfileSync(SLUG, "0".repeat(64), deps)).toBe("plan_changed");
+    expect(gbp.writes).toHaveLength(0);
+  });
+
+  it("another tenant cannot approve: no connection of its own, nothing read from Google", async () => {
+    const { deps, gbp, built } = await setup();
+    const v = await ownerProfileSyncView(SLUG, deps);
+    expect(await approveOwnerProfileSync("someone-else", v.kind === "preview" ? v.planId : "", deps)).toBe("unavailable");
+    expect(built()).toBe(1);
+    expect(gbp.writes).toHaveLength(0);
+  });
+
+  it("stays hidden with no confirmed facts or no store", async () => {
+    expect(await ownerProfileSyncView(SLUG, (await setup({}, () => null)).deps)).toEqual({ kind: "hidden" });
+    expect(await ownerProfileSyncView(SLUG, (await setup({ store: null })).deps)).toEqual({ kind: "hidden" });
+  });
+});
