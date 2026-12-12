@@ -119,7 +119,7 @@ describe("the provider's fact confirmation surface is the app's", () => {
     expect(rows.find((r) => r.field === "phone")?.confirmedValueSha256).toMatch(/^[0-9a-f]{64}$/);
     const held = JSON.stringify(rows);
     expect(held).not.toContain("(555) 010-0100");
-    expect(held).not.toContain("5550100100");
+    expect(held).not.toMatch(/555\D{0,3}010\D{0,3}0100/);
   });
 });
 
