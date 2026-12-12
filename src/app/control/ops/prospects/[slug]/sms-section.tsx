@@ -112,7 +112,7 @@ export function OpsSmsSection({ view, timeZone, live }: { view: OpsSmsView; time
               <ul>
                 {view.consent.map((c) => (
                   <li key={c.id} className="ops-mono">
-                    {displayTime(c.at, timeZone)} {displayPhone(c.phone)} {c.event} ({c.source})
+                    {displayTime(c.at, timeZone)} {displayPhone(c.phone)} {c.event} ({c.promptVersion ? `${c.source}, ${c.promptVersion.slice(0, 12)}` : c.source})
                   </li>
                 ))}
               </ul>

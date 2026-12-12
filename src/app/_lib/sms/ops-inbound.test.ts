@@ -73,4 +73,26 @@ describe("opsSmsView inbound", () => {
     expect(html).toContain("Ready: signed with the tenant&#x27;s subaccount token");
     expect(html).not.toContain("auth-token");
   });
+
+  it("shows the first 12 hex of the prompt version on a keypress consent, and nothing extra on one without", () => {
+    const version = "3f9a0c1b2d4e" + "a".repeat(52);
+    const row = (id: string, event: string, source: string, promptVersion: string | null) =>
+      ({ id, slug: "kent-plumbing", phone: "+16165550100", event, source, evidence: "x", promptVersion, at: "2026-12-01T15:00:00.000Z" }) as never;
+    const view = {
+      kind: "ready",
+      account: null,
+      steps: [],
+      threads: [],
+      alerts: [],
+      ledger: [],
+      spikeFlag: false,
+      inbound: [],
+      consent: [row("c1", "opt_in", "call_keypress", version), row("c2", "opt_out", "keyword_stop", null)],
+    } as never;
+    const html = renderToStaticMarkup(OpsSmsSection({ view, timeZone: "America/Detroit", live: false }));
+    expect(html).toContain("opt_in (call_keypress, 3f9a0c1b2d4e)");
+    expect(html).not.toContain("3f9a0c1b2d4ea");
+    expect(html).toContain("opt_out (keyword_stop)");
+    expect(html).not.toContain("keyword_stop,");
+  });
 });
