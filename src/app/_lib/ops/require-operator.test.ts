@@ -64,6 +64,19 @@ function session(now: Date = new Date()): string {
   return s.value;
 }
 
+/**
+ * One session with the first character of its signature changed, so the bytes
+ * always differ. Both come from the same mint: comparing two mints could hand
+ * back the valid cookie untouched (issue #624).
+ */
+function tamperedSession(): string {
+  const valid = session();
+  const at = valid.indexOf(".") + 1;
+  const tampered = `${valid.slice(0, at)}${valid[at] === "A" ? "B" : "A"}${valid.slice(at + 1)}`;
+  expect(tampered).not.toBe(valid);
+  return tampered;
+}
+
 beforeEach(() => {
   shared.cookie = undefined;
   shared.accountCookie = undefined;
@@ -97,8 +110,7 @@ describe("requireOperator", () => {
   });
 
   it("404s a tampered signature", async () => {
-    const v = session();
-    shared.cookie = `${v.slice(0, -1)}${v.endsWith("A") ? "B" : "A"}`;
+    shared.cookie = tamperedSession();
     await expect(requireOperator()).rejects.toThrow("NEXT_NOT_FOUND");
     expect(shared.notFoundCalls).toBe(1);
   });
@@ -159,7 +171,7 @@ describe("requireOperator, the signed-out page GET (#195)", () => {
 
   it.each([
     ["no cookie", () => undefined],
-    ["a tampered signature", () => `${session().slice(0, -1)}${session().endsWith("A") ? "B" : "A"}`],
+    ["a tampered signature", tamperedSession],
     ["an expired session", () => session(new Date(Date.now() - 13 * 60 * 60 * 1000))],
     ["the retired raw-token shape", () => TOKEN],
     ["an empty value", () => ""],
