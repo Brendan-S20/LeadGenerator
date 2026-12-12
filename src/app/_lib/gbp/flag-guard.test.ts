@@ -12,9 +12,9 @@ import { GBP_ENABLED } from "./flag";
 
 const SRC = join(process.cwd(), "src");
 const ENTRY_POINTS =
-  /\b(syncProfile|previewProfileSync|runDriftCheck|approveDriftItem|dismissDriftItem|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView|ownerProfileSyncView|approveOwnerProfileSync)\b/;
+  /\b(syncProfile|previewProfileSync|runDriftCheck|approveDriftItem|dismissDriftItem|syncReviews|liveProofFeed|recordInviteSent|pollManagerInvitations|disconnectManager|retryManagerRemovals|managerAccessOf|ownerManagerView|opsManagerView|ownerProfileSyncView|approveOwnerProfileSync|runGrowthReviewSync)\b/;
 /** Files that define the entry points (and their deps types), not call them. */
-const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/drift.ts", "app/_lib/gbp/drift-decide.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts", "app/_lib/gbp/live-proof.ts", "app/_lib/gbp/profile-panel.ts"]);
+const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/drift.ts", "app/_lib/gbp/drift-decide.ts", "app/_lib/gbp/feed.ts", "app/_lib/gbp/manager.ts", "app/_lib/gbp/views.ts", "app/_lib/gbp/live-proof.ts", "app/_lib/gbp/profile-panel.ts", "app/_lib/gbp/review-refresh.ts"]);
 /**
  * The only shapes `enabled` may take inside a definition: an optional field,
  * a fallback to the flag, or disconnect's deps removing it, since an owner
