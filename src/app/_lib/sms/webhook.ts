@@ -20,7 +20,7 @@ import { numberServesAccount } from "@/app/_lib/call-tracking/number-owner";
 import { consentPromptVersion, helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
 import { lineTypeOf } from "./line-type";
-import { REPLY_WINDOW_MS, sendingLine, sendText, TEXT_BACK_WINDOW_MS, type SmsDeps, type SmsTenant } from "./send";
+import { REPLY_WINDOW_MS, sendingLine, sendText, TEXT_BACK_WINDOW_MS, textBackReadiness, type SmsDeps, type SmsTenant } from "./send";
 import { checkUsage } from "./usage";
 
 /**
@@ -241,6 +241,7 @@ export async function textBackOffer(call: CallRow, number: TrackingNumberRow, de
     if (call.status !== "missed" || !isE164(call.caller) || !deps.origin) return null;
     const tenant = await deps.tenant(number.slug);
     if (!tenant) return null;
+    if (!(await textBackReadiness(tenant, deps)).ok) return null;
     const line = await sendingLine(tenant, deps);
     if (!line.ok || line.account.textBackTemplate === null) return null;
     const consent = await deps.sms.latestConsent(tenant.slug, call.caller);
@@ -287,6 +288,7 @@ export async function handleTextBackKeypress(req: Req, deps: SmsWebhookDeps): Pr
     if (!number || !isE164(caller) || field("Digits") !== "1") return xml(sayHangupTwiml("Goodbye."));
     const tenant = await deps.tenant(number.slug);
     if (!tenant) return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
+    if (!(await textBackReadiness(tenant, deps)).ok) return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
     const line = await sendingLine(tenant, deps);
     if (!line.ok || line.account.textBackTemplate === null) return xml(sayHangupTwiml(KEYPRESS_NOT_SENT));
     const prior = await deps.sms.latestConsent(tenant.slug, caller);

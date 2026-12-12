@@ -5,13 +5,16 @@ import { isE164, SMS_BODY_MAX, type E164, type MessagingProvider } from "@/lib/p
 import { smsAllows } from "./gate";
 import type { SmsNotifier } from "./notify";
 import { lineTypeOf, type LineTypeLookup } from "./line-type";
+import { senderReadiness, type ReadinessGap } from "./readiness";
 import { recipientInQuietHours } from "./recipient-zone";
 import { checkUsage, type UsageCheckResult } from "./usage";
 
 /**
  * Issue #12: the one path a text leaves by. Every outbound text the app
  * sends (a missed-call text-back, an owner's reply) goes through `sendText`,
- * and `sendText` checks, in this order, before the provider is called:
+ * and `sendText` checks, in this order, before the provider is called (a
+ * text-back first passes `textBackReadiness`, the 12-A sender check, which
+ * also requires the owner's approved wording):
  *
  *   1. the flags and the plan (SMS_TEXT_BACK_LIVE, CALL_TRACKING_LIVE, Command)
  *   2. registration: the tenant's campaign is `approved`
@@ -77,7 +80,7 @@ export type SendRefusal =
 
 export type SendOutcome =
   | { readonly ok: true; readonly message: SmsMessageRow; readonly usage: Promise<UsageCheckResult> }
-  | { readonly ok: false; readonly reason: SendRefusal };
+  | { readonly ok: false; readonly reason: SendRefusal; readonly missing?: ReadinessGap };
 
 export const TEXT_BACK_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** A text within this long of the person's own text or keypress is a reply, not a new conversation. */
@@ -95,6 +98,31 @@ export async function sendingLine(
   const number = await deps.calls.activeNumber(tenant.slug, "site");
   if (!number || number.providerAccount !== account.subaccountSid) return { ok: false, reason: "no_number" };
   return { ok: true, account, number };
+}
+
+const GAP_REFUSAL: Readonly<Record<ReadinessGap, SendRefusal>> = {
+  plan: "disabled",
+  account: "not_registered",
+  subaccount: "not_registered",
+  registration: "not_registered",
+  template: "not_registered",
+  number: "no_number",
+  unknown: "failed",
+};
+
+/**
+ * Issue #12 (12-A): a text-back is offered and sent only when the client's
+ * sender is ready (`senderReadiness`, which fails closed). A refusal names the
+ * missing piece and logs it, with the tenant and nothing about the caller.
+ */
+export async function textBackReadiness(
+  tenant: Pick<SmsTenant, "slug" | "subscription">,
+  deps: Pick<SmsDeps, "sms" | "calls" | "live" | "allows">,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: SendRefusal; readonly missing: ReadinessGap }> {
+  const state = await senderReadiness(tenant, deps);
+  if (state.ready) return { ok: true };
+  console.warn(JSON.stringify({ event: "sms.text_back.not_ready", tenantSlug: tenant.slug, missing: state.missing }));
+  return { ok: false, reason: GAP_REFUSAL[state.missing], missing: state.missing };
 }
 
 /**
@@ -124,6 +152,10 @@ export function sendText(tenant: SmsTenant, req: { readonly to: string; readonly
 
 async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
   const now = (deps.now ?? (() => new Date()))();
+  if (req.kind === "text_back") {
+    const ready = await textBackReadiness(tenant, deps);
+    if (!ready.ok) return ready;
+  }
   let line: Awaited<ReturnType<typeof sendingLine>>;
   try {
     line = await sendingLine(tenant, deps);
