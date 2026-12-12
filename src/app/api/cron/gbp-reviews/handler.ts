@@ -7,8 +7,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * sync (`@/app/_lib/gbp/review-refresh.ts`). Same posture as the other Business
  * Profile crons: the bearer secret first (CRON_SECRET unset refuses everything
  * with the shared 404), `off` while `GBP_ENABLED` is false, and a body of
- * status words and counts. A thrown run, a missing store or a failed sync
- * answers 500, so `withCronAlert` reaches ops.
+ * status words and counts. A thrown run, a missing store, a failed sync or one
+ * left over when the time budget ran out answers 500, so `withCronAlert` reaches ops.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;
@@ -35,6 +35,6 @@ export async function handleGbpReviewsCron(authorization: string | null, deps: G
   } catch {
     return Response.json({ status: "failed" }, { status: 500, headers: NO_STORE });
   }
-  const failed = outcome.status === "no_store" || (outcome.status === "ran" && outcome.failed > 0);
+  const failed = outcome.status === "no_store" || (outcome.status === "ran" && (outcome.failed > 0 || outcome.deferred > 0));
   return Response.json(outcome, { status: failed ? 500 : 200, headers: NO_STORE });
 }

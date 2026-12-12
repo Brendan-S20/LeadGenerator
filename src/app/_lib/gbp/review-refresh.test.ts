@@ -3,8 +3,9 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { connected, NOW, SLUG } from "@/app/_lib/review-replies/testing";
 import { handleGbpReviewsCron } from "@/app/api/cron/gbp-reviews/handler";
+import { maxDuration } from "@/app/api/cron/gbp-reviews/route";
 import { liveProofFor } from "./live-proof";
-import { defaultGrowthReviewSyncDeps, runGrowthReviewSync, type GrowthReviewSyncDeps } from "./review-refresh";
+import { defaultGrowthReviewSyncDeps, REVIEW_SYNC_BUDGET_MS, runGrowthReviewSync, type GrowthReviewSyncDeps } from "./review-refresh";
 
 async function fakes(over: Partial<GrowthReviewSyncDeps> = {}) {
   const { gbpStore, connection, gbp } = await connected();
@@ -22,14 +23,14 @@ async function fakes(over: Partial<GrowthReviewSyncDeps> = {}) {
   return { deps, gbpStore, connection, gbp, store, google };
 }
 
-const nothing = { status: "ran", connections: 0, synced: 0, refused: 0, failed: 0 };
+const nothing = { status: "ran", connections: 0, synced: 0, refused: 0, failed: 0, deferred: 0 };
 
 describe("runGrowthReviewSync (#64, 64-C)", () => {
   it("fills the cache a connected Growth site reads, and writes nothing to Google", async () => {
     const { deps, gbpStore, connection, gbp } = await fakes();
     await gbpStore.replaceReviews(connection.id, []);
     const writes = gbp.writes.length;
-    expect(await runGrowthReviewSync(deps)).toEqual({ status: "ran", connections: 1, synced: 1, refused: 0, failed: 0 });
+    expect(await runGrowthReviewSync(deps)).toEqual({ status: "ran", connections: 1, synced: 1, refused: 0, failed: 0, deferred: 0 });
     expect((await liveProofFor(SLUG, "growth", { enabled: true, store: gbpStore, now: NOW }))?.reviews.length).toBeGreaterThan(0);
     expect(gbp.writes.length).toBe(writes);
   });
@@ -77,7 +78,27 @@ describe("runGrowthReviewSync (#64, 64-C)", () => {
     const env = { CRON_SECRET: "s".repeat(32) };
     const res = await handleGbpReviewsCron(`Bearer ${env.CRON_SECRET}`, { env, run });
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ status: "ran", connections: 1, synced: 0, refused: 0, failed: 1 });
+    expect(await res.json()).toEqual({ status: "ran", connections: 1, synced: 0, refused: 0, failed: 1, deferred: 0 });
+  });
+
+  it("starts no sync once the budget is spent, longest-unsynced first, and the route answers 500", async () => {
+    const { deps, gbpStore, connection, gbp } = await fakes();
+    const stale = { ...connection, id: "stale", ref: { ...connection.ref, locationId: "2" }, snapshotFetchedAt: new Date(NOW.getTime() - 86_400_000) };
+    const never = { ...connection, id: "never", ref: { ...connection.ref, locationId: "3" }, snapshotFetchedAt: null };
+    vi.spyOn(gbpStore, "connections").mockResolvedValue([{ ...connection, snapshotFetchedAt: NOW }, stale, never]);
+    const read: string[] = [];
+    let ms = 0;
+    vi.spyOn(gbp, "listReviews").mockImplementation(async (ref) => {
+      read.push(ref.locationId);
+      ms += REVIEW_SYNC_BUDGET_MS / 2;
+      throw new Error("slow, then down");
+    });
+    const env = { CRON_SECRET: "s".repeat(32) };
+    const res = await handleGbpReviewsCron(`Bearer ${env.CRON_SECRET}`, { env, run: () => runGrowthReviewSync({ ...deps, clock: () => ms }) });
+    expect(read).toEqual(["3", "2"]);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ ...nothing, connections: 3, failed: 2, deferred: 1 });
+    expect(maxDuration * 1000).toBeGreaterThan(REVIEW_SYNC_BUDGET_MS);
   });
 
   it("the route refuses without the secret and never runs", async () => {

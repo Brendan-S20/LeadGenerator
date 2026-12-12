@@ -29,9 +29,14 @@ export const LOCATION_READ_MASK = "name,title,phoneNumbers,websiteUri,regularHou
 /** The most reviews one sync reads, newest first. Selection is by date only, never by rating (FTC 16 CFR 465). */
 export const REVIEW_PAGE_SIZE = 50;
 
+/** How long one read may take, body included, before it counts as unavailable. Writes carry no deadline. */
+export const READ_TIMEOUT_MS = 15_000;
+
 export interface HttpGbpOptions {
   readonly accessToken: () => Promise<string>;
   readonly fetchImpl?: typeof fetch;
+  /** Tests only. Falls back to `READ_TIMEOUT_MS`. */
+  readonly readTimeoutMs?: number;
 }
 
 const ID = /^\d{1,32}$/;
@@ -110,10 +115,14 @@ export function gbpJsonCaller(options: HttpGbpOptions) {
   const doFetch = options.fetchImpl ?? fetch;
   return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
     const token = await options.accessToken();
+    const method = init.method ?? "GET";
+    // Reads only: a write cut off part way may still have landed at Google.
+    const signal = method === "GET" ? AbortSignal.timeout(options.readTimeoutMs ?? READ_TIMEOUT_MS) : undefined;
     let response: Response;
     try {
       response = await doFetch(url, {
-        method: init.method ?? "GET",
+        method,
+        ...(signal ? { signal } : {}),
         headers: { authorization: `Bearer ${token}`, ...(init.body === undefined ? {} : { "content-type": "application/json" }) },
         ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       });
@@ -121,7 +130,12 @@ export function gbpJsonCaller(options: HttpGbpOptions) {
       throw new GbpError("unavailable", "the Business Profile API did not answer");
     }
     if (!response.ok) throw new GbpError(kindForStatus(response.status), `the Business Profile API answered ${response.status}`, response.status);
-    const raw = await response.json().catch(() => undefined);
+    // A read whose body never arrives or is not JSON is a failure, not an empty answer:
+    // every review field has a default, so `{}` would replace the cache with nothing.
+    const raw = await response.json().catch(() => {
+      if (method === "GET") throw new GbpError("bad_response", "the Business Profile API answer could not be read");
+      return undefined;
+    });
     const parsed = schema.safeParse(raw ?? {});
     if (!parsed.success) throw new GbpError("bad_response", "the Business Profile API answered with an unexpected shape");
     return parsed.data as z.output<S>;
