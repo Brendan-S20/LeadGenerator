@@ -35,7 +35,12 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   const verdict = await verifyMagicLinkToken(token);
   if (!verdict.ok) return redirectWithError(req, verdict.reason);
 
-  const subscription = await loadSubscription(verdict.slug);
+  let subscription: Awaited<ReturnType<typeof loadSubscription>>;
+  try {
+    subscription = await loadSubscription(verdict.slug);
+  } catch {
+    return redirectWithError(req, "sign_in_failed");
+  }
   // A subscription whose owner email no longer matches the token's is either
   // a stale link from before an email correction, or an attempt to replay a
   // link against an account that no longer owns this claim. Either way, the
@@ -54,7 +59,14 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     return redirectWithError(req, "sign_in_failed");
   }
 
-  const use = await consumeMagicLink(token, verdict.expiresAt);
+  let use: Awaited<ReturnType<typeof consumeMagicLink>>;
+  try {
+    use = await consumeMagicLink(token, verdict.expiresAt);
+  } catch {
+    // The store failed before it answered: nobody is signed in, and the copy
+    // sends the owner for a fresh link.
+    return redirectWithError(req, "sign_in_failed");
+  }
   if (!use.ok) return redirectWithError(req, use.reason);
 
   let session: Awaited<ReturnType<typeof createSession>>;
