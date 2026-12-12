@@ -16,6 +16,7 @@ import { DbError } from "@/lib/providers/db/errors";
 import type { IndexRevokeOutcome } from "@/app/_lib/indexing/approve";
 import type { IndexingTable } from "@/lib/providers/db/indexing";
 import { takedownStore } from "@/app/_lib/takedown/store";
+import { reportGoLiveTexting } from "@/app/_lib/sms/go-live";
 
 /**
  * Publishing a customer site, and taking it down again (ADR-0034).
@@ -44,7 +45,8 @@ import { takedownStore } from "@/app/_lib/takedown/store";
  *      ops.
  *
  * Then `publishing`, then `live` with `published_at`, then a `publish` row
- * naming the version. Every refusal after the sample check writes one
+ * naming the version. Last, `reportGoLiveTexting` (issue #12) logs what the
+ * client's text-back sender still lacks; it refuses nothing. Every refusal after the sample check writes one
  * `refused` row with its code, best effort: a ledger that cannot be written
  * never turns a refusal into a publish, or a publish into an error.
  *
@@ -122,6 +124,8 @@ export interface PublishDeps {
   readonly indexing?: IndexingTable;
   /** Issue #251: open take-down requests for the slug. Omitted, `takedownStore().openCountForTenant`. */
   readonly openTakedowns?: (slug: string) => Promise<number>;
+  /** Issue #12: omitted, `reportGoLiveTexting`. Runs after the site is live and never changes the outcome. */
+  readonly texting?: (slug: string, subscription: SubscriptionRecord) => Promise<unknown>;
   readonly now?: () => Date;
 }
 
@@ -235,6 +239,8 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     await store.setState(slug, { status: "live", publishedAt });
     await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
     await purgeTenantCache(slug);
+    // Issue #12: report what text-back still lacks. The site is already live.
+    await (deps.texting ?? reportGoLiveTexting)(slug, sub).catch(() => undefined);
     return { ok: true, publishedAt, ref: site.ref };
   } catch (err) {
     // Issue #57: a publish that threw (never a refusal) reaches ops, at most once an hour.
