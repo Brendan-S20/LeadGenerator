@@ -51,6 +51,7 @@ export interface StripeError {
   readonly code?: string;
   readonly decline_code?: string;
   readonly message?: string;
+  readonly payment_intent?: { readonly status?: string };
 }
 interface ElementLike {
   mount(target: HTMLElement): void;
@@ -136,11 +137,14 @@ export type ConfirmOutcome =
   | { readonly kind: "invalid" }
   | { readonly kind: "failed" };
 
-const AUTH_CODES = new Set(["payment_intent_authentication_failure", "setup_intent_authentication_failure", "payment_intent_unexpected_state"]);
+const AUTH_CODES = new Set(["payment_intent_authentication_failure", "setup_intent_authentication_failure"]);
+/** A refused second confirm on a payment already in one of these has been sent: it is never "nothing was charged". */
+const SENT_STATUSES = new Set(["processing", "succeeded", "requires_capture"]);
 
 /** Sorts a processor error into our states. The processor's own message is never shown. */
 export function classifyError(error: StripeError | undefined): ConfirmOutcome {
   if (!error) return { kind: "failed" };
+  if (error.code === "payment_intent_unexpected_state") return SENT_STATUSES.has(error.payment_intent?.status ?? "") ? { kind: "success" } : { kind: "failed" };
   if (error.code && AUTH_CODES.has(error.code)) return { kind: "auth_failed" };
   if (error.type === "validation_error") return { kind: "invalid" };
   if (error.type === "card_error" || error.decline_code) return { kind: "declined" };

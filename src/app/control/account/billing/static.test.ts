@@ -51,6 +51,12 @@ describe("card script settings", () => {
     expect(classifyError({ type: "validation_error" }).kind).toBe("invalid");
     expect(classifyError({ type: "api_error" }).kind).toBe("failed");
   });
+  it("a refused second confirm is never read as nothing charged (#643)", () => {
+    const again = (status?: string) => classifyError({ type: "invalid_request_error", code: "payment_intent_unexpected_state", ...(status ? { payment_intent: { status } } : {}) }).kind;
+    for (const status of ["processing", "succeeded", "requires_capture"]) expect(again(status)).toBe("success");
+    expect(again("canceled")).toBe("failed");
+    expect(again()).toBe("failed");
+  });
 });
 
 const actions = (read: unknown) => new Proxy({}, { get: () => async () => read }) as unknown as EmbeddedBillingActions;

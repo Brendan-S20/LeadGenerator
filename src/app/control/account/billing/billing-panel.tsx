@@ -2,7 +2,7 @@
 // A client component because change, cancel, undo and the card forms act in the browser and wait on the server's own record.
 import { useEffect, useRef, useState } from "react";
 import type { EmbeddedBillingActions, EmbeddedBillingView } from "@/app/_lib/billing/embedded/contract";
-import { brandName, BILLING, cardExpiry, longDate, money, refusalLine, TEST_BANNER, type PlanFacts } from "./copy";
+import { brandName, BILLING, cardExpiry, longDate, money, PAY, refusalLine, TEST_BANNER, type PlanFacts } from "./copy";
 import { CardForm } from "./card-form";
 import { ChangePlan } from "./change-plan";
 import { waitForView } from "./settle";
@@ -29,7 +29,7 @@ const CARD_LINES = {
   loading: "Getting the card form ready.",
   retry: BILLING.retry,
 };
-const PAY_LINES = { ...CARD_LINES, failed: BILLING.tryLater };
+const PAY_LINES = { ...CARD_LINES, failed: BILLING.tryLater, confirmFailed: PAY.unknownFailure };
 
 export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxMs }: BillingPanelProps) {
   const [view, setView] = useState(initial);
@@ -41,6 +41,8 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
   // A past-due payment: being confirmed in the browser, then sent and not yet recorded by the server.
   const [paying, setPaying] = useState(false);
   const [paymentSent, setPaymentSent] = useState(false);
+  // The server's own word for the same thing, which is what survives a reload.
+  const awaiting = paymentSent || (view.state === "past_due" && view.paymentPending === true);
   const lock = useRef(false);
   const poll = { intervalMs: pollMs, maxMs: pollMaxMs };
   const plan = view.tier ? plans[view.tier] : undefined;
@@ -61,9 +63,10 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view.state]);
 
-  // Sent and not yet recorded: Pay now stays away, and the page keeps asking, less and less often, until it is.
+  // Sent and not yet recorded: Pay now stays away, and the page keeps asking, less and less often, until it is,
+  // or until the server says the payment did not go through.
   useEffect(() => {
-    if (!paymentSent) return;
+    if (!awaiting) return;
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let wait = pollMs ?? 2000;
@@ -72,7 +75,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
       try {
         const r = await actions.readView();
         if (!live) return;
-        if (r.ok && r.value.state !== "past_due") {
+        if (r.ok && (r.value.state !== "past_due" || r.value.paymentPending === false)) {
           setPaymentSent(false);
           setView(r.value);
           if (r.value.state === "active") setFlash(BILLING.payConfirmed);
@@ -91,7 +94,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [paymentSent]);
+  }, [awaiting]);
 
   const run = async (fn: () => Promise<void>) => {
     if (lock.current) return;
@@ -148,7 +151,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
 
       <div aria-live="polite" className="bill-live">
         {flash ? <p className="confirm">{flash}</p> : null}
-        {paymentSent ? <p className="confirm">{BILLING.payConfirming}</p> : null}
+        {awaiting ? <p className="confirm">{BILLING.payConfirming}</p> : null}
         {view.state === "confirming" ? <p className="confirm">{slow ? BILLING.stillConfirming : BILLING.confirming}</p> : null}
       </div>
       {error ? (
@@ -157,7 +160,7 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
         </p>
       ) : null}
 
-      {view.state === "past_due" && !paymentSent ? (
+      {view.state === "past_due" && !awaiting ? (
         <section className="np-card bill-due" aria-labelledby="due-h">
           <h2 id="due-h" className="np-h2">
             Payment due
@@ -174,6 +177,11 @@ export function BillingPanel({ initial, plans, actions, loader, pollMs, pollMaxM
               start={actions.startPastDuePayment}
               onCancel={() => setMode("none")}
               onSubmitting={setPaying}
+              onPaymentPending={() => {
+                setMode("none");
+                setFlash(null);
+                setPaymentSent(true);
+              }}
               onConfirmed={async () => {
                 setMode("none");
                 setFlash(null);
