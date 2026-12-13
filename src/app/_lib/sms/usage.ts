@@ -216,6 +216,9 @@ export interface OverageLine {
   readonly amountCents: number;
 }
 
+/** What extra locations (#71) add to the plan's pool for one period. */
+export type ExtraAllowance = Pick<Allowance, "texts" | "callMinutes" | "numbers">;
+
 /**
  * What a closed period bills over its allowance, at the approved rates. One
  * line per resource with anything to bill. Picture messages are priced but
@@ -224,8 +227,10 @@ export interface OverageLine {
 export function overageLines(
   tier: TierId | null,
   usage: { readonly texts: number; readonly pictureMessages?: number; readonly callMinutes: number; readonly recordingMinutes: number; readonly numbers: number },
+  extra: ExtraAllowance = { texts: 0, callMinutes: 0, numbers: 0 },
 ): OverageLine[] {
-  const a = ALLOWANCES[tier ?? "foundation"];
+  const plan = ALLOWANCES[tier ?? "foundation"];
+  const a: Allowance = { texts: plan.texts + extra.texts, callMinutes: plan.callMinutes + extra.callMinutes, numbers: plan.numbers + extra.numbers };
   const line = (lineItem: string, units: number, unitCents: number): OverageLine[] => (units > 0 ? [{ lineItem, units, unitCents, amountCents: units * unitCents }] : []);
   return [
     ...line(LINE_ITEMS.texts, Math.max(0, usage.texts - a.texts), OVERAGE_CENTS.texts),
@@ -242,11 +247,11 @@ export function overageLines(
  */
 export async function recordPeriodOverage(
   slug: string,
-  args: { readonly tier: TierId | null; readonly period: BillingPeriod; readonly usage: Parameters<typeof overageLines>[1]; readonly at: Date },
+  args: { readonly tier: TierId | null; readonly period: BillingPeriod; readonly usage: Parameters<typeof overageLines>[1]; readonly extra?: ExtraAllowance; readonly at: Date },
   store: SmsStore,
 ): Promise<UsageLedgerRow[]> {
   const out: UsageLedgerRow[] = [];
-  for (const l of overageLines(args.tier, args.usage)) {
+  for (const l of overageLines(args.tier, args.usage, args.extra)) {
     const kind = l.lineItem === LINE_ITEMS.extraNumber ? "extra_number" : "overage";
     out.push(await store.recordLedger(slug, { kind, periodKey: args.period.key, lineItem: l.lineItem, units: l.units, unitCents: l.unitCents, billable: true, at: args.at }));
   }
