@@ -2288,11 +2288,15 @@ ${brandCss}
    row instead. At normal spacing the two still share the first row. */
 @media (max-width:759px){
   body:not([data-header="stacked"]) .hbar{display:flex;flex-wrap:wrap}
-  body:not([data-header="stacked"]) .brand{flex:1 1 0;min-width:min-content;max-width:100%}
+  body:not([data-header="stacked"]) .brand{flex:1 1 auto;width:min-content;min-width:0;max-width:100%}
   body:not([data-header="stacked"]) .hcall{margin-left:auto}
   body:not([data-header="stacked"]) nav{order:1;flex:0 0 100%}
-  .bname{overflow-wrap:break-word;-webkit-line-clamp:4}
-  .bsub{white-space:normal;overflow-wrap:break-word}
+  .bname{overflow-wrap:break-word;-webkit-line-clamp:4;max-width:100%}
+  .bsub{white-space:normal;overflow-wrap:break-word;max-width:100%}
+  /* Issue #714: a one-word 34-letter name must wrap rather than widen the page. */
+  body{overflow-wrap:break-word}
+  .wrap>*,.band-body>*,.fgrid>*,.tb-item,.nl-lead fieldset>*{min-width:0}
+  .hm-name{max-width:100%}
 }
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
@@ -2514,6 +2518,7 @@ ${t.layout.heroInverted ? ".hero .grain{color:var(--accent-ink)}" : ""}
 .tb-item span{font-size:11px;letter-spacing:.09em;text-transform:uppercase}
 .tb-item:nth-child(even){border-left:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);padding-left:16px}
 .tb-item:nth-child(n+3){border-top:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent)}
+@media (max-width:359px){.tb-item{padding-right:0}}
 
 /* bands */
 .band{position:relative;padding:var(--band-y) 0;border-bottom:1px solid var(--line)}
