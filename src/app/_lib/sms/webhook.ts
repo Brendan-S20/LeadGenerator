@@ -11,7 +11,7 @@ import {
   type SubaccountTokenLookup,
   type E164,
 } from "@/lib/providers/telephony";
-import { SMS_MEDIA_MAX, type SmsMessageRow } from "@/lib/providers/db/sms";
+import { SMS_MEDIA_MAX, type NewMessage, type SmsMessageRow } from "@/lib/providers/db/sms";
 import { alertOnInboundText } from "@/app/_lib/growth-sms/alerts";
 import { applyOwnerKeyword } from "@/app/_lib/growth-sms/owner";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
@@ -208,13 +208,9 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     // state, and before any other write can fail (compliance review, fix B).
     if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
     if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", evidence: body.trim() || "START", at: now });
-    const tenant = await deps.tenant(number.slug);
-    if (!tenant) return xml(emptyTwiml());
-    const line = await sendingLine(tenant, deps);
-    if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
     const countPictures = deps.countPictures ?? SMS_PICTURE_COUNTING_LIVE;
-    const received = await deps.sms.recordMessage(tenant.slug, {
+    const inbound: NewMessage = {
       direction: "inbound",
       kind: "inbound",
       counterpart: from,
@@ -224,7 +220,17 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
       ...(countPictures ? { mediaCount: mediaCountOf(field("NumMedia")) } : {}),
       providerSid,
       at: now,
-    });
+    };
+
+    // A START is kept now, before the line can turn the delivery away: its row
+    // is how a later redelivery is told apart from a new START (#711). The
+    // write below reads this row back.
+    if (keyword === "start" && providerSid !== null) await deps.sms.recordMessage(number.slug, inbound).catch(() => undefined);
+    const tenant = await deps.tenant(number.slug);
+    if (!tenant) return xml(emptyTwiml());
+    const line = await sendingLine(tenant, deps);
+    if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
+    const received = await deps.sms.recordMessage(tenant.slug, inbound);
 
     let reply: string | null = null;
     if (keyword === "stop") {
