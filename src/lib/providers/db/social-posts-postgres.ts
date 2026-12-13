@@ -22,10 +22,10 @@ import {
  * tenant-scoped query is filtered by the tenant id resolved from the slug
  * (ADR-0017). An id that belongs to another tenant reads as not found.
  *
- * NOT WIRED. 0065 is unapplied, and `src/app/_lib/social/posts-wiring.ts`
- * still returns null in postgres mode. Today the only caller is
- * `social-posts.pg.test.ts`, which runs `defineSocialIsolationSuite` over
- * this adapter on scratch Postgres.
+ * Wired into the publishing job only (issue #676,
+ * `src/app/_lib/social/posts-wiring.ts`); every other caller there still gets
+ * null in postgres mode. `social-posts.pg.test.ts` runs
+ * `defineSocialIsolationSuite` over this adapter on scratch Postgres.
  *
  * ONE STEP EACH (issue #216). PostgREST runs one statement per request, so
  * the two paths that need a transaction call 0065's SECURITY DEFINER

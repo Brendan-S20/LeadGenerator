@@ -8,16 +8,18 @@ import { canonicalOrigin } from "@/app/_lib/shop/storefront";
 import { loadProspect, loadProspectVertical, readServedSite } from "@/app/_lib/sites/store";
 import { memoryBlogStore, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { memorySocialPostsStore, type SocialPostsStore } from "@/lib/providers/db/social-posts";
+import { postgresSocialPostsStore } from "@/lib/providers/db/social-posts-postgres";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import type { PostDeps } from "./posts";
 import type { PublisherDeps } from "./publisher";
-import { appMetaProvider, appSocialStore, appSocialTokenKey } from "./wiring";
+import { socialPostingLive } from "./flag";
+import { appMetaProvider, appSocialStore } from "./wiring";
 
 /**
  * Production wiring for social posts and the blog (issue #180). Both stores
- * are null in postgres mode until migration 0065 is approved and applied and
- * the postgres adapters land (the 0046 and 0058 precedent); files mode gets
- * one in-memory store per process for local runs. The `posts` grant lives in
+ * are null in postgres mode outside the publishing job, which alone uses the
+ * posts adapter over migration 0065 (issue #676); files mode gets one
+ * in-memory store per process for local runs. The `posts` grant lives in
  * the Business Profile store's consent grants, which is null until 0046 and
  * 0051 are applied, so every post refuses until then besides the flag.
  *
@@ -77,6 +79,22 @@ export function appPostDeps(): PostDeps {
   };
 }
 
+/** The job's posts store. In postgres mode it is built only while posting is on, so a run with posting off reads nothing. */
+function jobPostsStore(): SocialPostsStore | null {
+  const shared = appSocialPostsStore();
+  if (shared || postsOverride !== undefined || !socialPostingLive()) return shared;
+  try {
+    return postgresSocialPostsStore();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The publishing job's deps: Google only (issue #676). No social store and no
+ * sealing key, so a Facebook or Instagram job fails as `not_connected` with
+ * no call to Meta.
+ */
 export function appPublisherDeps(): PublisherDeps {
   const base = appPostDeps();
   let google: PublisherDeps["google"] = null;
@@ -87,7 +105,7 @@ export function appPublisherDeps(): PublisherDeps {
       google = null;
     }
   }
-  return { posts: base.posts, social: base.social, gbp: base.gbp, meta: appMetaProvider(), google, key: appSocialTokenKey(), record: base.record, origin: base.origin, ...(base.enabled !== undefined ? { enabled: base.enabled } : {}), ...(base.now ? { now: base.now } : {}) };
+  return { posts: jobPostsStore(), social: null, gbp: base.gbp, meta: appMetaProvider(), google, key: null, record: base.record, origin: base.origin, ...(base.enabled !== undefined ? { enabled: base.enabled } : {}), ...(base.now ? { now: base.now } : {}) };
 }
 
 /** Test hooks. `undefined` restores the real value; null stands for "not wired". */
