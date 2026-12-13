@@ -24,6 +24,9 @@ import { DomainProviderError, type DnsRecord, type DomainProvider, type DomainSt
  * A cert counts as issued only when a current one names the apex and one
  * names www (exactly, or as *.{domain}), and only when it states its expiry.
  *
+ * An attach that fails part way takes off the names it had just added, so a
+ * domain is not left on the project with no row to remove it by.
+ *
  * 8 s deadline per request. POST and DELETE are not retried.
  */
 
@@ -218,16 +221,30 @@ export function vercelDomainProvider(deps: VercelDeps = {}): DomainProvider {
     async attach(domain) {
       const op = "domains.attach";
       const { project, query } = config(op);
-      const apex = await call(op, "POST", `/v10/projects/${project}/domains${query}`, { name: domain });
-      if (apex.status >= 300 && apex.status !== 409) throw failure(op, apex.status, apex.json);
-      if (apex.status === 409) {
-        // 409 is also what Vercel answers when this project already has it.
-        const existing = await call(op, "GET", `/v9/projects/${project}/domains/${encodeURIComponent(domain)}${query}`);
-        if (existing.status >= 300) throw failure(op, 409, apex.json);
+      // What this call put on the project, so a later failure can take it off
+      // again. A name that was already there (409) is never in the list.
+      const added: string[] = [];
+      try {
+        const apex = await call(op, "POST", `/v10/projects/${project}/domains${query}`, { name: domain });
+        if (apex.status >= 300 && apex.status !== 409) throw failure(op, apex.status, apex.json);
+        if (apex.status === 409) {
+          // 409 is also what Vercel answers when this project already has it.
+          const existing = await call(op, "GET", `/v9/projects/${project}/domains/${encodeURIComponent(domain)}${query}`);
+          if (existing.status >= 300) throw failure(op, 409, apex.json);
+        } else {
+          added.push(domain);
+        }
+        const www = await call(op, "POST", `/v10/projects/${project}/domains${query}`, { name: `www.${domain}`, redirect: domain, redirectStatusCode: 308 });
+        if (www.status >= 300 && www.status !== 409) throw failure(op, www.status, www.json);
+        if (www.status !== 409) added.push(`www.${domain}`);
+        return await state(op, domain, false);
+      } catch (error) {
+        // Best effort, www first. The first failure is the one reported.
+        for (const name of added.reverse()) {
+          await call(op, "DELETE", `/v9/projects/${project}/domains/${encodeURIComponent(name)}${query}`).catch(() => undefined);
+        }
+        throw error;
       }
-      const www = await call(op, "POST", `/v10/projects/${project}/domains${query}`, { name: `www.${domain}`, redirect: domain, redirectStatusCode: 308 });
-      if (www.status >= 300 && www.status !== 409) throw failure(op, www.status, www.json);
-      return state(op, domain, false);
     },
     check(domain) {
       return state("domains.check", domain, true);
