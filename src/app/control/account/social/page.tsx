@@ -10,6 +10,7 @@ import { appSocialDeps, appSocialStore } from "@/app/_lib/social/wiring";
 import { ACCOUNT_CSS } from "../view";
 import { chooseSocialPageAction, connectSocialAction, disconnectSocialAction } from "./actions";
 import { SocialAccountsView, socialMessage } from "./view";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /** robots.txt already keeps /account out of search; a page-specific title, as /account has. */
 export const metadata: Metadata = { title: SOCIAL_TITLE };
@@ -22,9 +23,10 @@ export const metadata: Metadata = { title: SOCIAL_TITLE };
  * "reconnect needed" here; a failed check changes nothing.
  */
 export default async function SocialAccountsPage({ searchParams }: { searchParams: Promise<{ social?: string }> }) {
-  if (!socialPostingLive()) notFound();
+  if (!socialAnyOn()) notFound();
   const q = await searchParams;
   const session = await currentSession();
+  if (!(session ? socialOn(session.slug) : socialPostingLive())) notFound();
   if (!session) {
     return (
       <main className="account np-container-narrow">

@@ -37,6 +37,19 @@ describe("the scheduled publishing job's wiring", () => {
     expect(urls.some((u) => u.includes("/social_posts"))).toBe(true);
   });
 
+  it("with only the test site switched on, runs instead of answering not_configured", async () => {
+    vi.stubGlobal("fetch", async () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubEnv("DATA_BACKEND", "postgres");
+    vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_testonly0000000000000000");
+    vi.stubEnv("SOCIAL_POSTING_LIVE", "");
+    vi.stubEnv("SOCIAL_TEST_SITES", "brendan-test-roofing");
+    vi.stubEnv("CRON_SECRET", "s".repeat(32));
+    const res = await handleSocialPostsCron(`Bearer ${"s".repeat(32)}`, defaultSocialCronDeps());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "ran", published: 0, retrying: 0, failed: 0, skipped: 0 });
+  });
+
   it("never reaches Facebook or Instagram, even for a connected tenant with approved posts", async () => {
     const h = await postsHarness();
     await onProductCreated(SLUG, PRODUCT, h.deps);

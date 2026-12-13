@@ -1,8 +1,8 @@
 import type { TierId } from "@/lib/billing/tier-caps";
 import type { DriftDeps, DriftInputs, DriftItemStore } from "./drift";
-import { GBP_ENABLED } from "./flag";
 import type { GbpConnection } from "./store";
 import { previewProfileSync, syncProfile } from "./sync";
+import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The owner's decision on a drift item (issue #64, slice 64-B). UNWIRED: no
@@ -42,7 +42,7 @@ export type DriftDecision =
   | { status: "dismissed" };
 
 export async function approveDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDecideDeps): Promise<DriftDecision> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { status: "disabled" };
   const now = deps.now ?? (() => new Date());
   const item = await deps.items.openItem(args.itemId, args.tenantSlug);
   if (!item) return { status: "not_open" };
@@ -71,7 +71,7 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
 
 /** The owner declines. Writes nothing to Google. */
 export async function dismissDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDismissDeps): Promise<DriftDecision> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { status: "disabled" };
   const changed = await deps.items.decide(args.itemId, args.tenantSlug, "dismissed", (deps.now ?? (() => new Date()))());
   return changed ? { status: "dismissed" } : { status: "not_open" };
 }

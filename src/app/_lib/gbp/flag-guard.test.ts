@@ -23,9 +23,13 @@ const DEFINITIONS = new Set(["app/_lib/gbp/sync.ts", "app/_lib/gbp/drift.ts", "a
 const ALLOWED_IN_DEFINITION = [
   /readonly enabled\?: boolean;/,
   /enabled\?: boolean;/,
-  /\(deps\.enabled \?\? GBP_ENABLED\)/,
-  /\(args\.enabled \?\? GBP_ENABLED\)/,
-  /const on = deps\.enabled \?\? GBP_ENABLED;/,
+  /\(deps\.enabled \?\? gbpOn\((slug|tenantSlug|args\.tenantSlug|args\.connection\.tenantSlug|connection\.tenantSlug|i\.tenantSlug)\)\)/,
+  /\(deps\.enabled \?\? gbpAnyOn\(\)\)/,
+  /\(args\.enabled \?\? gbpOn\(args\.connection\?\.tenantSlug \?\? ""\)\)/,
+  /const on = deps\.enabled \?\? (gbpOn\(slug\)|gbpAnyOn\(\));/,
+  /\(slug\) => deps\.enabled \?\? gbpOn\(slug\)\)\.catch/,
+  /\(i\) => deps\.enabled \?\? gbpOn\(i\.tenantSlug\)\)/,
+  /const allowed = \(slug: string\) => deps\.enabled \?\? gbpOn\(slug\);/,
   /enabled: on,/,
   /deps: \{ enabled\?: boolean; store\?: GbpStore \| null; now\?: Date \} = \{\}/,
   /Omit<PollDeps, "enabled" \| "businessNameOf">/,
@@ -105,7 +109,7 @@ describe("GBP_ENABLED cannot be bypassed outside tests (keeper item 5)", () => {
     }
     expect(text).toMatch(/\(built \?\?= \(make \?\? liveManagerAdapters\)\(\)\)/);
     const body = text.slice(text.indexOf("export async function pollManagerInvitations"));
-    const flag = body.indexOf("(deps.enabled ?? GBP_ENABLED)");
+    const flag = body.indexOf("(deps.enabled ?? gbpAnyOn())");
     expect(flag).toBeGreaterThan(-1);
     expect(flag).toBeLessThan(body.indexOf("lazyAdapters(deps.adapters)"));
   });

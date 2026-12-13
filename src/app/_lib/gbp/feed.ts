@@ -1,8 +1,8 @@
 import { ProofFeed } from "@/lib/schemas/site";
 import type { TierId } from "@/lib/providers/billing";
-import { GBP_ENABLED } from "./flag";
 import { REVIEW_CACHE_DAYS } from "./sync";
 import type { CachedReview, GbpConnection } from "./store";
+import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The live proof feed a tenant site renders (issue #64): the cached Google
@@ -37,7 +37,7 @@ export function liveProofFeed(args: {
   now?: Date;
   enabled?: boolean;
 }): ProofFeed | undefined {
-  if (!(args.enabled ?? GBP_ENABLED)) return undefined;
+  if (!(args.enabled ?? gbpOn(args.connection?.tenantSlug ?? ""))) return undefined;
   if (args.tier === "foundation") return undefined;
   const { connection } = args;
   if (!connection || connection.revokedAt || !connection.snapshotFetchedAt || !connection.mapsUri) return undefined;

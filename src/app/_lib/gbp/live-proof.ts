@@ -1,9 +1,9 @@
 import type { ProofFeed } from "@/lib/schemas/site";
 import type { TierId } from "@/lib/providers/billing";
-import { GBP_ENABLED } from "./flag";
 import { liveProofFeed } from "./feed";
 import type { GbpStore } from "./store";
 import { appGbpStore } from "./wiring";
+import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Issue #64, slice 64-C: the live proof feed for one tenant, read at serve
@@ -19,7 +19,7 @@ export async function liveProofFor(
   tier: TierId | undefined,
   deps: { enabled?: boolean; store?: GbpStore | null; now?: Date } = {},
 ): Promise<ProofFeed | undefined> {
-  const on = deps.enabled ?? GBP_ENABLED;
+  const on = deps.enabled ?? gbpOn(slug);
   if (!on) return undefined;
   if (tier === undefined || tier === "foundation") return undefined;
   try {

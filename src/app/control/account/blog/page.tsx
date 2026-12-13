@@ -5,21 +5,21 @@ import { pickablePhotos } from "@/app/_lib/shop/catalog";
 import { appCatalogPhotos } from "@/app/_lib/shop/catalog-wiring";
 import { dayIn } from "@/app/_lib/site-offers/store";
 import { loadProspect } from "@/app/_lib/sites/store";
-import { socialPostingLive } from "@/app/_lib/social/flag";
 import { BLOG_TITLE } from "@/app/_lib/social/post-copy";
 import { appBlogStore } from "@/app/_lib/social/posts-wiring";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { removeBlogAction, saveBlogAction } from "./actions";
 import { BlogEditorPage, blogMessage, type BlogEditorView } from "./view";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: BLOG_TITLE, robots: { index: false, follow: false } };
 
 /** /account/blog (issue #180). 404 while SOCIAL_POSTING_LIVE is off, before any read, and for a visitor who is not signed in. */
 export default async function AccountBlogPage({ searchParams }: { searchParams: Promise<{ blog?: string; edit?: string }> }) {
-  if (!socialPostingLive()) notFound();
+  if (!socialAnyOn()) notFound();
   const session = await currentSession();
-  if (!session) notFound();
+  if (!session || !socialOn(session.slug)) notFound();
   const q = await searchParams;
   const store = appBlogStore();
   let view: BlogEditorView = { kind: "unavailable" };

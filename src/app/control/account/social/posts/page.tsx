@@ -15,6 +15,7 @@ import { ownerTimeZone } from "@/lib/geo/us-states";
 import { ACCOUNT_CSS } from "../../view";
 import { allowPostingAction, modeAction, postAction, stopPostingAction } from "./actions";
 import { ComposerPage, composerMessage } from "./view";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: COMPOSER_TITLE, robots: { index: false, follow: false } };
@@ -27,9 +28,10 @@ export const metadata: Metadata = { title: COMPOSER_TITLE, robots: { index: fals
  * owner arrives.
  */
 export default async function SocialPostsPage({ searchParams }: { searchParams: Promise<{ posts?: string; why?: string }> }) {
-  if (!socialPostingLive()) notFound();
+  if (!socialAnyOn()) notFound();
   const q = await searchParams;
   const session = await currentSession();
+  if (!(session ? socialOn(session.slug) : socialPostingLive())) notFound();
   if (!session) {
     return (
       <main className="account np-container-narrow">

@@ -4,8 +4,8 @@ import type { SiteOfferRow } from "@/lib/providers/db";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import { blogPostPath } from "@/app/_lib/blog/blog";
 import { createDrafts, type DraftOutcome, type PostDeps } from "./posts";
-import { socialPostingLive } from "./flag";
 import { appPostDeps } from "./posts-wiring";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The four triggers of issue #180, each one call from the place the owner's
@@ -21,14 +21,14 @@ import { appPostDeps } from "./posts-wiring";
  */
 
 /** The given deps, or the app's, built only once the flag is on, so a save with posting off reads nothing more. */
-function depsOr(deps: PostDeps | undefined): PostDeps | null {
+function depsOr(deps: PostDeps | undefined, slug: string): PostDeps | null {
   if (deps) return deps;
-  return socialPostingLive() ? appPostDeps() : null;
+  return socialOn(slug) ? appPostDeps() : null;
 }
 
 async function safely(deps: PostDeps | undefined, run: (deps: PostDeps) => Promise<DraftOutcome>, what: string, slug: string): Promise<DraftOutcome | null> {
   try {
-    const d = depsOr(deps);
+    const d = depsOr(deps, slug);
     return d ? await run(d) : { kind: "disabled" };
   } catch {
     console.error(JSON.stringify({ event: "social.trigger.failed", trigger: what, tenantSlug: slug }));
@@ -102,9 +102,9 @@ export const serviceKey = (name: string) => name.toLowerCase().replace(/\s+/g, "
  */
 export async function syncServiceDrafts(slug: string, facts: Pick<BusinessFacts, "services">, servicesPage: boolean, deps?: PostDeps): Promise<number> {
   try {
-    const d = depsOr(deps);
+    const d = depsOr(deps, slug);
     const store = d?.posts;
-    if (!d || !(d.enabled ?? socialPostingLive()) || !store) return 0;
+    if (!d || !(d.enabled ?? socialOn(slug)) || !store) return 0;
     const current = facts.services.map((s) => ({ key: serviceKey(s.name), service: s })).filter((s) => s.key.length > 0);
     const known = await store.knownServices(slug);
     if (known === null) {

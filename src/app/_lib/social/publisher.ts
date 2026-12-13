@@ -8,7 +8,7 @@ import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-conn
 import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
 import { postsConsentLive, unapproved, type PostDeps } from "./posts";
-import { socialPostingLive } from "./flag";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The publishing job (issue #180) on the Postgres job queue (ADR-0006): the
@@ -362,9 +362,10 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
  * (`sendMayHaveGone`) and never posts twice. One out of tries, or on Google,
  * which cannot be asked, fails as `uncertain`, with no retry button.
  */
-export async function recoverStuckPosts(posts: SocialPostsStore, now: Date, alert: (line: Record<string, string>) => void): Promise<number> {
+export async function recoverStuckPosts(posts: SocialPostsStore, now: Date, alert: (line: Record<string, string>) => void, allowed: (slug: string) => boolean = () => true): Promise<number> {
   let n = 0;
   for (const post of await posts.stuckPublishing(new Date(now.getTime() - STUCK_AFTER_MS))) {
+    if (!allowed(post.tenantSlug)) continue;
     const job = (await posts.jobs(post.tenantSlug)).find((j) => j.postId === post.id);
     const triesLeft = job !== undefined && job.attempts < job.maxAttempts;
     if (triesLeft && post.channel !== "google") {
@@ -381,13 +382,19 @@ export async function recoverStuckPosts(posts: SocialPostsStore, now: Date, aler
 }
 
 export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishRunOutcome> {
-  if (!(deps.enabled ?? socialPostingLive())) return { status: "disabled" };
+  if (!(deps.enabled ?? socialAnyOn())) return { status: "disabled" };
+  const allowed = (slug: string) => deps.enabled ?? socialOn(slug);
   if (!deps.posts || !deps.gbp) return { status: "not_configured" };
   const now = (deps.now ?? (() => new Date()))();
   const counts = { published: 0, retrying: 0, failed: 0, skipped: 0 };
   const ready = { ...deps, posts: deps.posts, gbp: deps.gbp };
-  await recoverStuckPosts(deps.posts, now, deps.alert ?? ((l) => console.error(JSON.stringify(l))));
+  await recoverStuckPosts(deps.posts, now, deps.alert ?? ((l) => console.error(JSON.stringify(l))), allowed);
   for (const job of await deps.posts.claimDue(now, deps.batch ?? 25)) {
+    // The claim cannot filter by tenant. A job for a site that is not on is never sent; its lease lapses.
+    if (!allowed(job.tenantSlug)) {
+      counts.skipped += 1;
+      continue;
+    }
     try {
       counts[await runOne(job, ready, now)] += 1;
     } catch {

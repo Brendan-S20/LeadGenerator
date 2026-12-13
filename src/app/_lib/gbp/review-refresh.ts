@@ -2,10 +2,10 @@ import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/st
 import { isHealthPack } from "@/app/_lib/review-replies/drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 import type { GbpProvider } from "@/lib/providers/types";
-import { GBP_ENABLED } from "./flag";
 import type { GbpConnection, GbpStore } from "./store";
 import { syncReviews } from "./sync";
 import { appGbpStore, liveManagerAdapters } from "./wiring";
+import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Issue #64, slice 64-C: the daily review sync for Growth. The site reads its
@@ -70,7 +70,7 @@ export function defaultGrowthReviewSyncDeps(): GrowthReviewSyncDeps {
 }
 
 export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<GrowthReviewSyncOutcome> {
-  const on = deps.enabled ?? GBP_ENABLED;
+  const on = deps.enabled ?? gbpAnyOn();
   if (!on) return { status: "off" };
   const store = deps.store();
   if (!store) return { status: "no_store" };
@@ -85,6 +85,7 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
   const due: GbpConnection[] = [];
   const slugs = new Set((await store.invites()).filter((i) => i.state === "accepted").map((i) => i.tenantSlug));
   for (const slug of slugs) {
+    if (!(deps.enabled ?? gbpOn(slug))) continue;
     try {
       const { state, tier } = await deps.subscription(slug);
       if (tier !== "growth" || (state !== "active" && state !== "past_due")) continue;

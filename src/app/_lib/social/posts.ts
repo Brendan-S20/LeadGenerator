@@ -19,8 +19,8 @@ import {
   type SocialPost,
 } from "@/lib/social/post-state";
 import type { PostingMode, PostingModeChange, PostingModeState } from "@/lib/social/posting-mode";
-import { socialPostingLive } from "./flag";
 import { POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_STATUS } from "./post-copy";
+import { gbpOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Issue #180: social drafts, the owner's composer actions, and each
@@ -59,12 +59,12 @@ export interface PostDeps {
 }
 
 const nowOf = (deps: PostDeps) => (deps.now ?? (() => new Date()))();
-const live = (deps: PostDeps) => deps.enabled ?? socialPostingLive();
+const live = (deps: PostDeps, slug: string) => deps.enabled ?? socialOn(slug);
 
 /** The channels a draft is made for: Facebook and Instagram from the connected Page, Google from a live location. */
 export async function connectedChannels(slug: string, deps: PostDeps): Promise<SocialChannel[]> {
   const out: SocialChannel[] = [];
-  if (deps.googleEnabled && deps.gbp && (await deps.gbp.connections(slug)).some((c) => !c.revokedAt)) out.push("google");
+  if ((deps.googleEnabled || gbpOn(slug)) && deps.gbp && (await deps.gbp.connections(slug)).some((c) => !c.revokedAt)) out.push("google");
   const row = deps.social ? await deps.social.forTenant(slug) : null;
   if (row && socialStatusOf(row) === "connected") {
     out.push("facebook");
@@ -99,7 +99,7 @@ export function sourceVersionOf(subject: DraftSubject): string {
 }
 
 export async function createDrafts(slug: string, request: DraftRequest, deps: PostDeps): Promise<DraftOutcome> {
-  if (!live(deps)) return { kind: "disabled" };
+  if (!live(deps, slug)) return { kind: "disabled" };
   if (!deps.posts) return { kind: "unavailable" };
   const channels = await connectedChannels(slug, deps);
   if (channels.length === 0) return { kind: "no_channels" };
@@ -156,7 +156,7 @@ export type OwnerPostResult = { readonly ok: true; readonly code: string } | { r
 const refusal = (code: string, violations?: readonly PostViolation[]): OwnerPostResult => ({ ok: false, code, ...(violations ? { violations } : {}) });
 
 async function ownerPost(slug: string, postId: string, deps: PostDeps): Promise<SocialPost | OwnerPostResult> {
-  if (!live(deps)) return refusal("unavailable");
+  if (!live(deps, slug)) return refusal("unavailable");
   if (!deps.posts) return refusal("unavailable");
   if (!/^[0-9a-f-]{36}$/i.test(postId)) return refusal("not_found");
   return (await deps.posts.get(slug, postId)) ?? refusal("not_found");
@@ -234,7 +234,7 @@ export async function ownerRetryPost(slug: string, args: { postId: string; userI
  * disconnect, a wording change), posting starts again on approve-first (#673).
  */
 export async function ownerAllowPosting(slug: string, args: { userId: string; agreed: boolean }, deps: PostDeps): Promise<OwnerPostResult> {
-  if (!live(deps) || !deps.gbp || !deps.posts) return refusal("unavailable");
+  if (!live(deps, slug) || !deps.gbp || !deps.posts) return refusal("unavailable");
   // A grant's evidence must be words the compliance officer approved (M3 on PR #189).
   if (POSTS_CONSENT_STATUS !== ("approved" as string) && !deps.allowDraftCopy) return refusal("copy_not_approved");
   if (!args.agreed) return refusal("consent_box");
@@ -280,7 +280,7 @@ export async function setPostingMode(slug: string, args: { mode: PostingMode; by
   if (args.mode === "auto") {
     // Only the business's own owner may turn auto-post on; an operator may only turn it off (M1 on PR #189).
     if (args.by.kind !== "owner") return { ok: false, code: "owner_only" };
-    if (!live(deps)) return { ok: false, code: "unavailable" };
+    if (!live(deps, slug)) return { ok: false, code: "unavailable" };
     if (!(await postsConsentLive(slug, deps))) return { ok: false, code: "consent_needed" };
   }
   const now = nowOf(deps);
@@ -343,7 +343,7 @@ export type ComposerView =
     };
 
 export async function composerView(slug: string, deps: PostDeps): Promise<ComposerView> {
-  if (!live(deps)) return { kind: "hidden" };
+  if (!live(deps, slug)) return { kind: "hidden" };
   if (!deps.posts) return { kind: "unavailable" };
   const [channels, consent, mode, rows, record] = await Promise.all([connectedChannels(slug, deps), postsConsentLive(slug, deps), deps.posts.postingMode(slug), deps.posts.list(slug), deps.record(slug)]);
   const ctx = { facts: record?.facts ?? null, ...(record?.packId ? { packId: record.packId } : {}), now: nowOf(deps) };

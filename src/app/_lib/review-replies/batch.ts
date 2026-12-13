@@ -1,4 +1,3 @@
-import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
 import type { GbpProvider } from "@/lib/providers/types";
@@ -6,6 +5,7 @@ import { syncReviewsThenDraft, type DraftArgs } from "./after-sync";
 import type { ReviewRepliesStore } from "./store";
 import { defaultDraftTenantDeps, listDraftTenants } from "./tenants";
 import { replyWiring } from "./wiring";
+import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Issue #69: the batch that runs `syncReviewsThenDraft` (#363) for every
@@ -63,7 +63,7 @@ export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
 }
 
 export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<ReviewDraftBatchOutcome> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "off" };
+  if (!(deps.enabled ?? gbpAnyOn())) return { status: "off" };
   const store = deps.store();
   if (!store) return { status: "no_store" };
   const replies = deps.replies();
@@ -74,6 +74,7 @@ export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<R
   let refused = 0;
   let failed = 0;
   for (const tenant of await deps.tenants()) {
+    if (!(deps.enabled ?? gbpOn(tenant.tenantSlug))) continue;
     for (const connection of await store.connections(tenant.tenantSlug)) {
       if (connection.revokedAt) continue;
       connections++;

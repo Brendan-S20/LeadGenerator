@@ -7,7 +7,8 @@ import { appPublisherDeps } from "@/app/_lib/social/posts-wiring";
  * `GET /api/cron/social-posts` (issue #180): one run of the social
  * publishing job, posting the approved posts that are due. The bearer secret
  * first; CRON_SECRET unset refuses everything with the shared 404. With
- * SOCIAL_POSTING_LIVE off it answers `disabled` and reads nothing. The body
+ * SOCIAL_POSTING_LIVE off and no test site switched on (issue #675) it
+ * answers `disabled` and reads nothing. The body
  * is a status word and counts, never a slug or a post's text.
  *
  * Posts to Google only: the job's wiring holds no Facebook or Instagram

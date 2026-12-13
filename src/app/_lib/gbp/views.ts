@@ -1,8 +1,8 @@
 import { PROFILE_FIELD_LABEL, type ProfileField } from "@/lib/providers/gbp";
-import { GBP_ENABLED } from "./flag";
 import { removalDueBy } from "./manager";
 import type { OwnerManagerStatus } from "./manager-copy";
 import { PROFILE_SYNC_ACTION, type ActionLogRow, type GbpStore, ManagerDeclineReason, ManagerFailure, ManagerInvite, ManagerInviteState } from "./store";
+import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * What /account and /ops show for the Business Profile manager model. Both
@@ -34,7 +34,7 @@ export async function ownerManagerView(
   deps: { enabled?: boolean; store: GbpStore | null; inviteEmail: string | null },
   locationPosition = 1,
 ): Promise<OwnerManagerView> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { kind: "hidden" };
+  if (!(deps.enabled ?? gbpOn(tenantSlug))) return { kind: "hidden" };
   if (!deps.store || !deps.inviteEmail) return { kind: "unavailable" };
   const invite = await deps.store.latestInvite(tenantSlug, locationPosition);
   const status = ownerStatusOf(invite);
@@ -111,8 +111,8 @@ function writeLabel(row: ActionLogRow): string {
   return names.length > 0 ? names.join(", ") : "Profile update";
 }
 
-async function recentWriteRows(store: GbpStore, now: Date): Promise<OpsWriteRow[]> {
-  return (await store.recentWrites(OPS_WRITES_LIMIT)).map((r) => ({
+async function recentWriteRows(store: GbpStore, now: Date, shown: (slug: string) => boolean): Promise<OpsWriteRow[]> {
+  return (await store.recentWrites(OPS_WRITES_LIMIT)).filter((r) => shown(r.tenantSlug)).map((r) => ({
     tenantSlug: r.tenantSlug,
     performedAt: r.performedAt,
     what: writeLabel(r),
@@ -127,11 +127,11 @@ export type OpsManagerView =
   | { readonly kind: "rows"; readonly rows: readonly OpsManagerRow[]; readonly counts: Readonly<Record<ManagerInviteState, number>>; readonly failing: number; readonly overdue: number; readonly writes: readonly OpsWriteRow[] | null };
 
 export async function opsManagerView(deps: { enabled?: boolean; store: GbpStore | null; now?: Date }): Promise<OpsManagerView> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { kind: "off" };
+  if (!(deps.enabled ?? gbpAnyOn())) return { kind: "off" };
   if (!deps.store) return { kind: "unavailable" };
   const now = deps.now ?? new Date();
   const counts: Record<ManagerInviteState, number> = { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 };
-  const rows = (await deps.store.invites()).map((i): OpsManagerRow => {
+  const rows = (await deps.store.invites()).filter((i) => deps.enabled ?? gbpOn(i.tenantSlug)).map((i): OpsManagerRow => {
     counts[i.state]++;
     const due = i.removeRequestedAt && !i.removedAt ? removalDueBy(i.removeRequestedAt) : null;
     return {
@@ -155,6 +155,6 @@ export async function opsManagerView(deps: { enabled?: boolean; store: GbpStore 
   const rank = (r: OpsManagerRow) => (r.removalOverdue ? 0 : r.failure ? 1 : 2);
   const sorted = rows.map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map((x) => x.r);
   // A failed log read must not hide the invitations: null draws its own line.
-  const writes = await recentWriteRows(deps.store, now).catch(() => null);
+  const writes = await recentWriteRows(deps.store, now, (slug) => deps.enabled ?? gbpOn(slug)).catch(() => null);
   return { kind: "rows", writes, rows: sorted, counts, failing: rows.filter((r) => r.failure).length, overdue: rows.filter((r) => r.removalOverdue).length };
 }

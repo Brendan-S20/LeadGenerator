@@ -1,9 +1,9 @@
 import type { ProfileChange, ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { DriftInputs } from "./drift";
-import { GBP_ENABLED } from "./flag";
 import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncResult } from "./sync";
+import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The /account profile panel (issue #64, slice 64-A), on the merged engine
@@ -83,7 +83,7 @@ async function argsFor(slug: string, deps: ProfilePanelDeps, on: boolean) {
 
 /** What /account shows. `moved` is true when the owner just approved a plan that is no longer current. */
 export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps, moved = false): Promise<OwnerProfileSyncView> {
-  const on = deps.enabled ?? GBP_ENABLED;
+  const on = deps.enabled ?? gbpOn(slug);
   const a = await argsFor(slug, deps, on);
   if (!a) return { kind: "hidden" };
   const p = await previewProfileSync({ connection: a.connection, facts: a.facts, confirmed: a.confirmed }, {
@@ -105,7 +105,7 @@ export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable";
  * plan, and `syncProfile` writes only when a fresh plan still has that exact id.
  */
 export async function approveOwnerProfileSync(slug: string, planId: string, connectionId: string, deps: ProfilePanelDeps): Promise<ApproveOutcome> {
-  const on = deps.enabled ?? GBP_ENABLED;
+  const on = deps.enabled ?? gbpOn(slug);
   if (!on || !PLAN_ID.test(planId)) return "unavailable";
   const a = await argsFor(slug, deps, on);
   if (!a) return "unavailable";

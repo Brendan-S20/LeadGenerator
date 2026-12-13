@@ -1,5 +1,5 @@
 import { socialStatusOf, type SocialStatus, type SocialStore } from "@/lib/providers/db/social-connections";
-import { socialPostingLive } from "./flag";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * What /account/social shows (issue #179). Reads the store only and never
@@ -27,7 +27,7 @@ export type OwnerSocialView =
     };
 
 export async function ownerSocialView(tenantSlug: string, deps: { readonly store: SocialStore | null; readonly enabled?: boolean; readonly now?: () => Date }): Promise<OwnerSocialView> {
-  if (!(deps.enabled ?? socialPostingLive())) return { kind: "hidden" };
+  if (!(deps.enabled ?? socialOn(tenantSlug))) return { kind: "hidden" };
   if (!deps.store) return { kind: "unavailable" };
   const now = deps.now?.() ?? new Date();
   const row = await deps.store.forTenant(tenantSlug);
