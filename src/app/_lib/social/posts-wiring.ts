@@ -12,8 +12,8 @@ import { postgresSocialPostsStore } from "@/lib/providers/db/social-posts-postgr
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import type { PostDeps } from "./posts";
 import type { PublisherDeps } from "./publisher";
-import { socialPostingLive } from "./flag";
 import { appMetaProvider, appSocialStore } from "./wiring";
+import { gbpAnyOn, socialAnyOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Production wiring for social posts and the blog (issue #180). Both stores
@@ -24,7 +24,7 @@ import { appMetaProvider, appSocialStore } from "./wiring";
  * 0051 are applied, so every post refuses until then besides the flag.
  *
  * The Google poster is the manager account's adapter, built only while
- * GBP_ENABLED is on, which it is not.
+ * GBP_ENABLED is on, which it is not, or a test site is switched on (#675).
  */
 
 const POSTS_KEY = Symbol.for("customerready.social.posts");
@@ -82,7 +82,7 @@ export function appPostDeps(): PostDeps {
 /** The job's posts store. In postgres mode it is built only while posting is on, so a run with posting off reads nothing. */
 function jobPostsStore(): SocialPostsStore | null {
   const shared = appSocialPostsStore();
-  if (shared || postsOverride !== undefined || !socialPostingLive()) return shared;
+  if (shared || postsOverride !== undefined || !socialAnyOn()) return shared;
   try {
     return postgresSocialPostsStore();
   } catch {
@@ -98,7 +98,7 @@ function jobPostsStore(): SocialPostsStore | null {
 export function appPublisherDeps(): PublisherDeps {
   const base = appPostDeps();
   let google: PublisherDeps["google"] = null;
-  if (GBP_ENABLED) {
+  if (gbpAnyOn()) {
     try {
       google = liveManagerAdapters().gbp;
     } catch {

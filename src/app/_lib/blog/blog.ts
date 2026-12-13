@@ -2,8 +2,8 @@ import { standaloneCopyFindings } from "@/lib/pipeline/qa";
 import type { PackId } from "@/lib/industry/packs";
 import { BLOG_BODY_MAX, BLOG_TITLE_MAX, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { isCalendarDate } from "@/lib/providers/db/site-offers";
-import { socialPostingLive } from "@/app/_lib/social/flag";
 import { reviewIncentive } from "@/lib/social/post-rules";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The owner's blog (issue #180). Behind SOCIAL_POSTING_LIVE with the rest of
@@ -26,7 +26,7 @@ export interface BlogDeps {
   packId?: PackId;
 }
 
-export const blogLive = (deps: Pick<BlogDeps, "enabled">) => deps.enabled ?? socialPostingLive();
+export const blogLive = (deps: Pick<BlogDeps, "enabled">, slug: string) => deps.enabled ?? socialOn(slug);
 
 export interface BlogForm {
   readonly id: string | null;
@@ -44,7 +44,7 @@ export function normalizeBody(body: string): string {
 }
 
 export async function saveBlogPost(slug: string, form: BlogForm, by: string, deps: BlogDeps): Promise<BlogSaveResult> {
-  if (!blogLive(deps) || !deps.store) return { ok: false, reason: "unavailable" };
+  if (!blogLive(deps, slug) || !deps.store) return { ok: false, reason: "unavailable" };
   const title = form.title.replace(/\s+/g, " ").trim();
   const body = normalizeBody(form.body);
   if (title.length < 1 || title.length > BLOG_TITLE_MAX) return { ok: false, reason: "title" };

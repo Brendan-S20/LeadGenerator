@@ -1,9 +1,9 @@
 import { GbpError, type GbpManagerProvider } from "@/lib/providers/gbp";
 import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
-import { GBP_ENABLED } from "./flag";
 import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
 import { liveManagerAdapters } from "./wiring";
+import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The Business Profile manager model (compliance finding 4 on PR #147).
@@ -113,7 +113,7 @@ export async function recordInviteSent(
   args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; locationPosition?: number; allowDraftCopy?: boolean },
   deps: BaseDeps,
 ): Promise<InviteSentResult> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { ok: false, reason: "disabled" };
+  if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
   const now = deps.now?.() ?? new Date();
   const locationPosition = args.locationPosition ?? 1;
@@ -197,7 +197,8 @@ export async function verifyManagerAccess(ref: GbpLocationRef, adapters: Manager
  * never stored (INV-6); only Google's invitation id is.
  */
 export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  if (!(deps.enabled ?? gbpAnyOn())) return { status: "disabled" };
+  const allowed = (slug: string) => deps.enabled ?? gbpOn(slug);
   const adapters = lazyAdapters(deps.adapters);
   const now = () => deps.now?.() ?? new Date();
   const out = { status: "polled" as const, accepted: 0, declined: 0, unmatched: 0, failed: 0 };
@@ -212,7 +213,7 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
   const listed = new Set(invitations.map((i) => i.name));
 
   // An accept that landed earlier but whose check did not finish.
-  for (const i of open.filter((o) => o.state === "pending" && o.googleInvitation && !listed.has(o.googleInvitation))) {
+  for (const i of open.filter((o) => allowed(o.tenantSlug) && o.state === "pending" && o.googleInvitation && !listed.has(o.googleInvitation))) {
     const name = names.get(i.id);
     if (!name) continue;
     tally(out, await completeAcceptance(i, name, adapters, deps, now));
@@ -231,6 +232,9 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
       }
       target = candidates[0]!;
     }
+
+    // Another tenant's invitation still counts when names collide above, but is never acted on.
+    if (!allowed(target.tenantSlug)) continue;
 
     if (inv.role !== "MANAGER") {
       // INV-5: never Owner. Decline at Google so the stray invitation does not
@@ -495,7 +499,7 @@ export function removalDueBy(requestedAt: Date): Date {
  * while the flag is off.
  */
 export async function managerAccessOf(tenantSlug: string, deps: { enabled?: boolean; store: GbpStore | null }): Promise<boolean> {
-  if (!(deps.enabled ?? GBP_ENABLED) || !deps.store) return false;
+  if (!(deps.enabled ?? gbpOn(tenantSlug)) || !deps.store) return false;
   const accepted = latestPerLocation(await deps.store.tenantInvites(tenantSlug)).filter((i) => i.state === "accepted" && !i.removeRequestedAt);
   if (accepted.length === 0) return false;
   return (await deps.store.connections(tenantSlug)).some((c) => !c.revokedAt && accepted.some((i) => i.id === c.inviteId));

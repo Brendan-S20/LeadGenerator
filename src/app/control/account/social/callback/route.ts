@@ -5,6 +5,7 @@ import { finishSocialConnect } from "@/app/_lib/social/connect";
 import { socialPostingLive } from "@/app/_lib/social/flag";
 import { SOCIAL_STATE_COOKIE, SOCIAL_STATE_PATH } from "@/app/_lib/social/state";
 import { appSocialDeps } from "@/app/_lib/social/wiring";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Where Facebook sends the owner back (issue #179): GET
@@ -22,13 +23,14 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
-  if (!socialPostingLive()) return new NextResponse(null, { status: 404 });
+  if (!socialAnyOn()) return new NextResponse(null, { status: 404 });
   const back = (reason: string) => {
     const res = NextResponse.redirect(new URL(`/account/social?social=${reason}`, req.url), 303);
     res.cookies.set({ name: SOCIAL_STATE_COOKIE, value: "", httpOnly: true, sameSite: "lax", path: SOCIAL_STATE_PATH, maxAge: 0 });
     return res;
   };
   const session = await currentSession();
+  if (!(session ? socialOn(session.slug) : socialPostingLive())) return new NextResponse(null, { status: 404 });
   if (!session) return NextResponse.redirect(new URL("/account?error=signed_out", req.url), 303);
 
   const q = req.nextUrl.searchParams;

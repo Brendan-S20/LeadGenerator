@@ -1,10 +1,10 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { runDriftCheck, type DriftRunDeps, type DriftRunResult } from "@/app/_lib/gbp/drift";
 import { buildGbpDriftDeps } from "@/app/_lib/gbp/drift-wiring";
-import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { thrownKind } from "@/app/_lib/ops/write-audit";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { gbpAnyOn } from "@/app/_lib/test-site/switch";
 
 /**
  * `GET /api/cron/gbp-drift`, daily (`vercel.json`): the Command drift check
@@ -36,7 +36,7 @@ export function defaultGbpDriftRouteDeps(): GbpDriftRouteDeps {
   return {
     env: process.env,
     backend: () => selectDataBackend(),
-    flagOn: () => GBP_ENABLED,
+    flagOn: () => gbpAnyOn(),
     // TODO(64-B follow-up): live wiring (item store over 0075, Command tier, facts and confirmations) lands after Brendan approves 0075.
     // Only reached with the flag on (`runGbpDrift` checks it first). Null while the item table (0075) or Google credentials are missing.
     build: buildGbpDriftDeps,

@@ -4,8 +4,8 @@ import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import { ConsentError, withConsent, type ConsentStore } from "@/lib/consent";
 import { SITE_REVIEWS_CLASS } from "./consent";
-import { GBP_ENABLED } from "./flag";
 import { PROFILE_SYNC_ACTION, lastWrittenValues, type GbpConnection, type GbpStore } from "./store";
+import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Profile and review sync for one connection (issue #64).
@@ -94,7 +94,7 @@ export function planIdOf(plan: ProfileSyncPlan): string {
 }
 
 async function planFor(args: ProfileSyncArgs, deps: SyncDeps): Promise<{ refused: "disabled" | "revoked" | "no_consent" } | { plan: ProfileSyncPlan }> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { refused: "disabled" };
+  if (!(deps.enabled ?? gbpOn(args.connection.tenantSlug))) return { refused: "disabled" };
   const { connection } = args;
   if (connection.revokedAt) return { refused: "revoked" };
   if (!(await deps.store.activeGrant(connection.tenantSlug, "profile_info"))) return { refused: "no_consent" };
@@ -181,7 +181,7 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
 export type ReviewSyncResult = { status: "synced"; count: number } | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
 
 export async function syncReviews(connection: GbpConnection, deps: SyncDeps): Promise<ReviewSyncResult> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "refused", reason: "disabled" };
+  if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) return { status: "refused", reason: "disabled" };
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
   if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
   const now = deps.now?.() ?? new Date();

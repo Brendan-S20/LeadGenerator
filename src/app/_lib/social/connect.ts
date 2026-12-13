@@ -1,6 +1,6 @@
 import { isMetaError, META_REQUESTED_PERMISSIONS, openPageToken, sealPageToken, type MetaPageChoice, type MetaProvider } from "@/lib/providers/meta";
 import type { NewSocialChoice, ReconnectReason, SocialConnection, SocialStore } from "@/lib/providers/db/social-connections";
-import { socialPostingLive } from "./flag";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Connecting a Facebook Page and its Instagram professional account
@@ -68,7 +68,7 @@ export type StartResult = { readonly ok: true; readonly url: string } | { readon
 
 /** The login dialog URL for this owner, or a refusal. No call to Meta. */
 export function startSocialConnect(args: { tenantSlug: string; origin: string; state: string }, deps: SocialDeps): StartResult {
-  if (!(deps.enabled ?? socialPostingLive())) return { ok: false, reason: "disabled" };
+  if (!(deps.enabled ?? socialOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (!deps.store || !deps.key) return { ok: false, reason: "unavailable" };
   const url = deps.meta.loginUrl({ redirectUri: callbackUrl(args.origin), state: args.state });
   if (!url) return { ok: false, reason: "not_configured" };
@@ -87,7 +87,7 @@ export async function finishSocialConnect(args: { tenantSlug: string; code: stri
     safeLog(deps, { event: "social.connect.refused", tenantSlug: args.tenantSlug, reason });
     return { ok: false, reason };
   };
-  if (!(deps.enabled ?? socialPostingLive())) return refuse("disabled");
+  if (!(deps.enabled ?? socialOn(args.tenantSlug))) return refuse("disabled");
   if (!deps.store || !deps.key) return refuse("unavailable");
   const now = deps.now?.() ?? new Date();
 
@@ -138,7 +138,7 @@ export type ChooseResult = { readonly ok: true; readonly connection: SocialConne
 
 /** The owner picked one of the offered Pages. No call to Meta: the sealed token came with the offer. */
 export async function chooseSocialPage(args: { tenantSlug: string; choiceId: string }, deps: SocialDeps): Promise<ChooseResult> {
-  if (!(deps.enabled ?? socialPostingLive())) return { ok: false, reason: "disabled" };
+  if (!(deps.enabled ?? socialOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (!deps.store || !deps.key) return { ok: false, reason: "unavailable" };
   const now = deps.now?.() ?? new Date();
   const taken = await deps.store.takeChoice(args.tenantSlug, args.choiceId, now);
@@ -171,7 +171,7 @@ export type CheckOutcome = "skipped" | "ok" | "reconnect_needed";
  * tried again next time. The token is opened in memory for the one call.
  */
 export async function refreshSocialStatus(tenantSlug: string, deps: SocialDeps, options: { force?: boolean } = {}): Promise<CheckOutcome> {
-  if (!(deps.enabled ?? socialPostingLive())) return "skipped";
+  if (!(deps.enabled ?? socialOn(tenantSlug))) return "skipped";
   if (!deps.store || !deps.key) return "skipped";
   const now = deps.now?.() ?? new Date();
   const row = await deps.store.forTenant(tenantSlug);

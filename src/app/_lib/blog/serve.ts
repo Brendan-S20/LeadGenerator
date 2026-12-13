@@ -4,8 +4,9 @@ import { appBlogStore } from "@/app/_lib/social/posts-wiring";
 import { canonicalOrigin } from "@/app/_lib/shop/storefront";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import type { BlogPost, BlogStore } from "@/lib/providers/db/blog-posts";
-import { BLOG_PATH, blogLive, blogPostPath, blogRouteOf, visibleBlogPosts } from "./blog";
+import { BLOG_PATH, blogPostPath, blogRouteOf, visibleBlogPosts } from "./blog";
 import { blogDocument, blogListPage, blogPostPage, withBlogNavLink } from "./pages";
+import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Issue #180: the blog's serve step, between the tenant route and the pure
@@ -17,13 +18,16 @@ import { blogDocument, blogListPage, blogPostPage, withBlogNavLink } from "./pag
 
 export interface BlogServeDeps {
   readonly enabled: boolean;
+  /** Which sites `enabled` covers; absent, every site. */
+  onFor?(slug: string): boolean;
   readonly store: BlogStore | null;
   business(slug: string): Promise<{ name: string; today: string } | null>;
 }
 
 export function defaultBlogServeDeps(): BlogServeDeps {
   return {
-    enabled: blogLive({}),
+    enabled: socialAnyOn(),
+    onFor: (slug) => socialOn(slug),
     store: appBlogStore(),
     business: async (slug) => {
       const prospect = await loadProspect(slug);
@@ -40,7 +44,7 @@ export function setBlogServeDepsForTests(deps: BlogServeDeps | undefined): void 
 const depsOf = () => override ?? defaultBlogServeDeps();
 
 async function showing(slug: string, deps: BlogServeDeps): Promise<{ posts: BlogPost[]; name: string } | null> {
-  if (!deps.enabled || !deps.store) return null;
+  if (!deps.enabled || deps.onFor?.(slug) === false || !deps.store) return null;
   const business = await deps.business(slug);
   if (!business) return null;
   const posts = visibleBlogPosts(await deps.store.list(slug), business.today);

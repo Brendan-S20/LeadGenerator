@@ -3,9 +3,9 @@ import type { ProfileChange } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { TierId } from "@/lib/billing/tier-caps";
-import { GBP_ENABLED } from "./flag";
 import type { GbpConnection } from "./store";
 import { previewProfileSync, type ProfileSyncPreview, type SyncDeps } from "./sync";
+import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
  * Command drift check (issue #64, slice 64-B). READ-ONLY.
@@ -118,10 +118,11 @@ export function itemTableMissing(error: unknown): boolean {
 }
 
 export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult> {
-  if (!(deps.enabled ?? GBP_ENABLED)) return { status: "disabled" };
+  if (!(deps.enabled ?? gbpAnyOn())) return { status: "disabled" };
   const now = deps.now ?? (() => new Date());
   const out = { checked: 0, opened: 0, unchanged: 0, skipped: 0, failed: 0 };
   for (const connection of await deps.connections()) {
+    if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) continue;
     // One tenant failing never stops the rest.
     try {
       if (connection.revokedAt || (await deps.tierOf(connection.tenantSlug)) !== "command") {

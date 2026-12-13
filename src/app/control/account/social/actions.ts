@@ -6,9 +6,9 @@ import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { originFromHeaders } from "@/app/_lib/origin";
 import { chooseSocialPage, disconnectSocial, startSocialConnect } from "@/app/_lib/social/connect";
-import { socialPostingLive } from "@/app/_lib/social/flag";
 import { SOCIAL_STATE_COOKIE, SOCIAL_STATE_MAX_AGE_SECONDS, SOCIAL_STATE_PATH } from "@/app/_lib/social/state";
 import { appSocialDeps, appSocialStore } from "@/app/_lib/social/wiring";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The owner's own /account/social (issue #179). "use server": form posts.
@@ -28,7 +28,7 @@ function to(path: string): Parameters<typeof redirect>[0] {
 export async function connectSocialAction(): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(to("/account?error=signed_out"));
-  if (!socialPostingLive()) redirect(to("/account"));
+  if (!socialOn(session.slug)) redirect(to("/account"));
   const h = await headers();
   const origin = originFromHeaders(h);
   const state = randomBytes(24).toString("base64url");
@@ -51,7 +51,7 @@ export async function connectSocialAction(): Promise<void> {
 export async function chooseSocialPageAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(to("/account?error=signed_out"));
-  if (!socialPostingLive()) redirect(to("/account"));
+  if (!socialOn(session.slug)) redirect(to("/account"));
   const choiceId = String(formData.get("choice") ?? "");
   let outcome: string;
   try {
@@ -73,5 +73,5 @@ export async function disconnectSocialAction(): Promise<void> {
   } catch {
     outcome = "failed";
   }
-  redirect(to(socialPostingLive() ? `/account/social?social=${outcome}` : "/account"));
+  redirect(to(socialOn(session.slug) ? `/account/social?social=${outcome}` : "/account"));
 }

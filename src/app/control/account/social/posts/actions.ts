@@ -3,13 +3,13 @@
 import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { loadProspect } from "@/app/_lib/sites/store";
-import { socialPostingLive } from "@/app/_lib/social/flag";
 import { RETRYABLE_FAILURES } from "@/app/_lib/social/post-copy";
 import { ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode, type OwnerPostResult } from "@/app/_lib/social/posts";
 import { appPostDeps } from "@/app/_lib/social/posts-wiring";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { isPostingMode } from "@/lib/social/posting-mode";
 import { wallClockToInstant } from "@/lib/social/zoned-time";
+import { socialOn } from "@/app/_lib/test-site/switch";
 
 /**
  * The owner's post composer (issue #180). "use server": form posts. The
@@ -39,7 +39,7 @@ function back(result: OwnerPostResult, postId?: string): string {
 export async function postAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(to("/account?error=signed_out"));
-  if (!socialPostingLive()) redirect(to("/account"));
+  if (!socialOn(session.slug)) redirect(to("/account"));
   const op = field(formData, "op");
   const postId = field(formData, "id");
   const deps = appPostDeps();
@@ -84,13 +84,13 @@ export async function modeAction(formData: FormData): Promise<void> {
   } catch {
     code = "failed";
   }
-  redirect(to(socialPostingLive() ? `${BASE}?posts=${code}#mode` : "/account"));
+  redirect(to(socialOn(session.slug) ? `${BASE}?posts=${code}#mode` : "/account"));
 }
 
 export async function allowPostingAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect(to("/account?error=signed_out"));
-  if (!socialPostingLive()) redirect(to("/account"));
+  if (!socialOn(session.slug)) redirect(to("/account"));
   let result: OwnerPostResult;
   try {
     result = await ownerAllowPosting(session.slug, { userId: session.accountId, agreed: formData.get("agree") === "yes" }, appPostDeps());
@@ -109,5 +109,5 @@ export async function stopPostingAction(): Promise<void> {
   } catch {
     result = { ok: false, code: "failed" };
   }
-  redirect(to(socialPostingLive() ? `${BASE}?posts=${result.code}#consent` : "/account"));
+  redirect(to(socialOn(session.slug) ? `${BASE}?posts=${result.code}#consent` : "/account"));
 }
