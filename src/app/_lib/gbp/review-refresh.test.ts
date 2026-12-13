@@ -101,6 +101,56 @@ describe("runGrowthReviewSync (#64, 64-C)", () => {
     expect(maxDuration * 1000).toBeGreaterThan(REVIEW_SYNC_BUDGET_MS);
   });
 
+  // #658: every profile named "bad-*" times out after 15 seconds, every time.
+  async function timingOut(healthy: { id: string; syncedDaysAgo: number }[]) {
+    const f = await fakes();
+    const day = 86_400_000;
+    // Dated from the run being made, so each healthy profile stays as far behind on every day.
+    const rows = (at: number) => {
+      const row = (id: string, syncedDaysAgo: number | null) => ({
+        ...f.connection,
+        id,
+        ref: { ...f.connection.ref, locationId: id },
+        grantedAt: new Date(at - 10 * day),
+        snapshotFetchedAt: syncedDaysAgo === null ? null : new Date(at - syncedDaysAgo * day),
+      });
+      return [...Array.from({ length: 20 }, (_, i) => row(`bad-${String(i).padStart(2, "0")}`, null)), ...healthy.map((h) => row(h.id, h.syncedDaysAgo))];
+    };
+    const connections = vi.spyOn(f.gbpStore, "connections");
+    let ms = 0;
+    let read: string[] = [];
+    vi.spyOn(f.gbp, "listReviews").mockImplementation(async (ref) => {
+      read.push(ref.locationId);
+      ms += ref.locationId.startsWith("bad-") ? 15_000 : 1_000;
+      throw new Error("any answer: the test only asks who was read");
+    });
+    const run = async (daysLater: number) => {
+      read = [];
+      const at = NOW.getTime() + daysLater * day;
+      connections.mockResolvedValue(rows(at));
+      const outcome = await runGrowthReviewSync({ ...f.deps, clock: () => ms, now: () => new Date(at) });
+      return { outcome, read };
+    };
+    return { run };
+  }
+
+  it("lets the others sync when many profiles always time out", async () => {
+    const { run } = await timingOut([{ id: "ok-1", syncedDaysAgo: 1 }, { id: "ok-2", syncedDaysAgo: 1 }, { id: "ok-3", syncedDaysAgo: 0 }]);
+    const { outcome, read } = await run(0);
+    expect(read).toEqual(expect.arrayContaining(["ok-1", "ok-2", "ok-3"]));
+    // The offenders still get the time nobody else needs, and each is counted once.
+    expect(read.filter((id) => id.startsWith("bad-")).length).toBeGreaterThan(4);
+    expect(outcome).toMatchObject({ connections: 23 });
+  });
+
+  it("reaches a healthy profile that fell behind the offenders within a full rotation", async () => {
+    const { run } = await timingOut([{ id: "ok-late", syncedDaysAgo: 5 }, ...Array.from({ length: 200 }, (_, i) => ({ id: `ok-${i}`, syncedDaysAgo: 0 }))]);
+    let reached = false;
+    // The 200 take all the time after the overdue slice, so only the rotation can get to "ok-late". 21 are overdue.
+    for (let d = 0; d < 21 && !reached; d++) reached = (await run(d)).read.includes("ok-late");
+    expect(reached).toBe(true);
+  });
+
   it("the route refuses without the secret and never runs", async () => {
     const run = vi.fn(async () => ({ status: "off" }) as const);
     expect((await handleGbpReviewsCron(null, { env: {}, run })).status).toBe(404);
