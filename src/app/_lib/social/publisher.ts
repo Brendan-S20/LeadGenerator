@@ -45,6 +45,8 @@ export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now
   /** The Page token sealing key, or null while unset. */
   readonly key: Buffer | null;
   readonly batch?: number;
+  /** Milliseconds, for the run's time budget. `now` is the run's one timestamp; this one moves. */
+  readonly clock?: () => number;
   readonly alert?: (line: Record<string, string>) => void;
   /** One line per Google location: what happened there. Identifiers and status words only. */
   readonly log?: (line: Record<string, string>) => void;
@@ -58,6 +60,12 @@ export type PublishRunOutcome =
 export function retryDelayMs(attempt: number): number {
   return 2 * 60_000 * 4 ** Math.max(0, attempt - 1);
 }
+
+/**
+ * No job is leased after this much of a run, so the one in hand can finish
+ * inside the route's `maxDuration` (300 seconds).
+ */
+export const PUBLISH_RUN_BUDGET_MS = 240_000;
 
 /** The photo's public address on the business's own site, which Meta and Google fetch. */
 export function photoUrlOf(origin: string, mediaId: string): string {
@@ -385,12 +393,18 @@ export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishR
   if (!(deps.enabled ?? socialAnyOn())) return { status: "disabled" };
   const allowed = (slug: string) => deps.enabled ?? socialOn(slug);
   if (!deps.posts || !deps.gbp) return { status: "not_configured" };
+  const clock = deps.clock ?? Date.now;
+  const startedAt = clock();
   const now = (deps.now ?? (() => new Date()))();
   const counts = { published: 0, retrying: 0, failed: 0, skipped: 0 };
   const ready = { ...deps, posts: deps.posts, gbp: deps.gbp };
   await recoverStuckPosts(deps.posts, now, deps.alert ?? ((l) => console.error(JSON.stringify(l))), allowed);
-  for (const job of await deps.posts.claimDue(now, deps.batch ?? 25)) {
-    // The claim cannot filter by tenant. A job for a site that is not on is never sent; its lease lapses.
+  // One lease at a time. A leased job is running and no later claim takes it back, so a run that leased a
+  // batch and was then cut off would strand every job it had not reached.
+  for (let leased = 0; leased < (deps.batch ?? 25) && clock() - startedAt < PUBLISH_RUN_BUDGET_MS; leased += 1) {
+    const [job] = await deps.posts.claimDue(now, 1);
+    if (!job) break;
+    // The claim cannot filter by tenant. A job for a site that is not on is never sent; it stays leased.
     if (!allowed(job.tenantSlug)) {
       counts.skipped += 1;
       continue;
@@ -398,7 +412,7 @@ export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishR
     try {
       counts[await runOne(job, ready, now)] += 1;
     } catch {
-      // A store error leaves the job for its lease to lapse; the run goes on.
+      // A store error leaves the job leased; the run goes on.
       counts.failed += 1;
     }
   }
