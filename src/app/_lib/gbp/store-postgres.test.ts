@@ -331,6 +331,7 @@ describe("postgresGbpStore: consent and the action log (INV-1)", () => {
     expect({ method, table }).toEqual({ method: "GET", table: "action_log" });
     expect(params.get("action")).toContain("gbp.update");
     expect(params.get("action")).toContain("social.google.post");
+    expect(params.get("action")).toContain("replyToReview");
     expect(params.get("order")).toContain("performed_at.desc");
     expect(params.get("limit")).toBe("50");
   });

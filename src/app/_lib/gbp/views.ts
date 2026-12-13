@@ -92,7 +92,7 @@ export interface OpsManagerRow {
 export interface OpsWriteRow {
   readonly tenantSlug: string;
   readonly performedAt: Date;
-  /** Which fields changed, or that a post went up. Names only, no values. */
+  /** Which fields changed, or that a post or a review reply went up. Names only, no values. */
   readonly what: string;
   /** When the owner notice went (INV-2), or null. */
   readonly notifiedAt: Date | null;
@@ -104,6 +104,7 @@ export const OPS_WRITES_LIMIT = 50;
 const NOTICE_LATE_MS = 36 * 3_600_000;
 
 function writeLabel(row: ActionLogRow): string {
+  if (row.action === "replyToReview") return "Review reply";
   if (row.action !== PROFILE_SYNC_ACTION) return "Google post";
   const changes = (row.payload as { changes?: Array<{ field: ProfileField }> } | null)?.changes;
   const names = Array.isArray(changes) ? changes.map((c) => PROFILE_FIELD_LABEL[c.field] ?? c.field) : [];

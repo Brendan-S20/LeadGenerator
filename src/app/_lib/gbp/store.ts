@@ -84,8 +84,8 @@ export interface ActionLogRow {
 /** The one action a profile sync logs. Its payload is `{ changes: [{ field, after }] }`: our values only, never Google's (INV-6). */
 export const PROFILE_SYNC_ACTION = "gbp.update";
 
-/** Every action that writes to an owner's profile: the profile sync, and a Google post (`social/publisher.ts`). */
-export const PROFILE_WRITE_ACTIONS: readonly string[] = [PROFILE_SYNC_ACTION, "social.google.post"];
+/** Every action that writes to an owner's profile: the profile sync, a Google post (`social/publisher.ts`) and a review reply (`lib/reviews/publish.ts`). */
+export const PROFILE_WRITE_ACTIONS: readonly string[] = [PROFILE_SYNC_ACTION, "social.google.post", "replyToReview"];
 
 export interface CachedReview extends GbpReview {
   readonly connectionId: string;
