@@ -109,6 +109,9 @@ function harness(initial: Array<Record<string, unknown>> = []) {
       events.push({ ...(req.body as Record<string, unknown>) });
       return json([{ id: (req.body as { id: string }).id }], 201);
     }
+    if (req.table === "location_events" && req.method === "GET") {
+      return json(events.filter((e) => `eq.${e.tenant_id}` === p.get("tenant_id") && `eq.${e.kind}` === p.get("kind")));
+    }
     return json({ message: `unscripted ${req.method} ${req.table}` }, 500);
   }) as typeof fetch;
   const client = createDbClient({ env: ENV, fetchImpl, logger: () => undefined, sleep: async () => undefined, maxAttempts: 1 });
@@ -235,5 +238,26 @@ describe("no provider client", () => {
   it("no Twilio, Google, email or outbound module was loaded", () => {
     expect(loaded).toEqual({ telephony: false, gbp: false, twilio: false, email: false, outbound: false });
     expect(dbTraffic([])).toEqual([]);
+  });
+});
+
+describe("history (#12): when each location was on the site", () => {
+  const owner = (h: ReturnType<typeof harness>) => ({ enabled: true, store: h.store, now: NOW });
+  const stamp = (h: ReturnType<typeof harness>, i: number, at: string) => Object.assign(h.events[i]!, { created_at: at });
+
+  it("starts at the first confirmation, not the latest edit", async () => {
+    const h = harness();
+    await saveSecondLocation(SLUG, COMMAND, facts, SECOND, owner(h));
+    await saveSecondLocation(SLUG, COMMAND, facts, { ...SECOND, phone: "517-555-0300" }, owner(h));
+    stamp(h, 0, "2026-11-02T00:00:00+00:00");
+    stamp(h, 1, "2026-11-20T00:00:00+00:00");
+    expect(await h.store.history(SLUG)).toEqual([{ position: 2, from: new Date("2026-11-02T00:00:00Z"), to: null }]);
+  });
+
+  it("fails rather than guess a start when a confirmed location has no event", async () => {
+    const h = harness();
+    await saveSecondLocation(SLUG, COMMAND, facts, SECOND, owner(h));
+    h.events.length = 0;
+    await expect(h.store.history(SLUG)).rejects.toThrow(/no confirmation event/);
   });
 });

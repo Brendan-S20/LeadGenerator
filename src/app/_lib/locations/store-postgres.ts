@@ -26,6 +26,7 @@ import type { LocationsStore } from "./store";
 
 const OP_LIST = "locations.list";
 const OP_PUT = "locations.put";
+const OP_HISTORY = "locations.history";
 
 const COLS =
   "id, tenant_id, position, slug, display_name, service_area_only, street, city, region, postal_code, phone, hours, service_area, services, licenses, gbp_location_id, status, confirmed_by, confirmed_at, removed_by, removed_at";
@@ -55,6 +56,8 @@ const Raw = z.object({
 });
 
 const IdRow = z.object({ id: z.string() });
+const SpanRow = z.object({ id: z.string(), position: z.number(), confirmed_at: z.string().nullable(), removed_at: z.string().nullable() });
+const ConfirmedEvent = z.object({ location_id: z.string(), created_at: z.string() });
 
 const iso = (s: string) => new Date(s).toISOString();
 
@@ -129,6 +132,28 @@ export function postgresLocationsStore(h: PgHelpers, newId: () => string = rando
           client.from(BUSINESS_LOCATIONS_TABLE).select(COLS).eq("tenant_id", tenantId).order("position", { ascending: true }).order("id", { ascending: true }),
         );
         return raws.map(toLocation);
+      }),
+
+    history: (slug) =>
+      run(OP_HISTORY, async () => {
+        const tenantId = await tenantIdFor(OP_HISTORY, slug);
+        const locations = await rows(OP_HISTORY, SpanRow, client.from(BUSINESS_LOCATIONS_TABLE).select("id, position, confirmed_at, removed_at").eq("tenant_id", tenantId));
+        // Oldest first, so a row cap could only cut later events: a location with none fails below.
+        const events = await rows(
+          OP_HISTORY,
+          ConfirmedEvent,
+          client.from(LOCATION_EVENTS_TABLE).select("location_id, created_at").eq("tenant_id", tenantId).eq("kind", "confirmed").order("created_at", { ascending: true }),
+        );
+        const first = new Map<string, string>();
+        for (const e of events) if (!first.has(e.location_id)) first.set(e.location_id, e.created_at);
+        // Location 1 is left out: it is always live and its row may be a backfill.
+        return locations.flatMap((l) => {
+          if (l.position === 1 || l.confirmed_at === null) return [];
+          const from = first.get(l.id);
+          // The row's own confirmed_at is the latest edit, so it cannot stand in for the start.
+          if (from === undefined) throw new DbError("malformed_response", OP_HISTORY, {}, "A confirmed location has no confirmation event.");
+          return [{ position: l.position, from: new Date(from), to: l.removed_at === null ? null : new Date(l.removed_at) }];
+        });
       }),
 
     put: (slug, row) =>
