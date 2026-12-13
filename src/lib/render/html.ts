@@ -2282,6 +2282,18 @@ ${brandCss}
 @media (max-width:359px){
   .bname{-webkit-line-clamp:4}
 }
+/* Issue #704: with wider text spacing (WCAG 1.4.12) the call button took its
+   full width and left the name column narrower than one word. On a phone the
+   brand never shrinks below its longest word: the call button drops to its own
+   row instead. At normal spacing the two still share the first row. */
+@media (max-width:759px){
+  body:not([data-header="stacked"]) .hbar{display:flex;flex-wrap:wrap}
+  body:not([data-header="stacked"]) .brand{flex:1 1 0;min-width:min-content;max-width:100%}
+  body:not([data-header="stacked"]) .hcall{margin-left:auto}
+  body:not([data-header="stacked"]) nav{order:1;flex:0 0 100%}
+  .bname{overflow-wrap:break-word;-webkit-line-clamp:4}
+  .bsub{white-space:normal;overflow-wrap:break-word}
+}
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
    the widest item's max-content width, so the scrolling nav stopped being
