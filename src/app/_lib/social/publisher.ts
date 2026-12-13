@@ -17,7 +17,9 @@ import { socialPostingLive } from "./flag";
  *
  *   1. `claimPost` refuses anything not approved, changed since approval, or
  *      no longer passing every check. No outside call.
- *   2. The channel must still be connected.
+ *   2. The channel must still be connected. A Google post goes to every
+ *      connected location, each under its own step 3; the `action_log` rows
+ *      are the record of which locations have it, so a retry skips them.
  *   3. `withConsent` refuses without a live `posts` grant (INV-1) and writes
  *      the `action_log` row that drives the 48-hour notice (INV-2).
  *   4. Only then is the post marked posted, with the channel's id and link.
@@ -44,6 +46,8 @@ export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now
   readonly key: Buffer | null;
   readonly batch?: number;
   readonly alert?: (line: Record<string, string>) => void;
+  /** One line per Google location: what happened there. Identifiers and status words only. */
+  readonly log?: (line: Record<string, string>) => void;
 }
 
 export type PublishRunOutcome =
@@ -107,20 +111,11 @@ async function postToChannel(post: SocialPost, grantId: string, deps: PublisherD
 async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null, mode: "find"): Promise<Lookup>;
 async function postToChannel(post: SocialPost, grantId: string, deps: PublisherDeps, origin: string | null, mode: "send" | "find" = "send"): Promise<Lookup> {
   const photoUrl = post.photoMediaId && origin ? photoUrlOf(origin, post.photoMediaId) : undefined;
+  // Google is sent by `postToGoogleLocations`. Its API answers no lookup we can match on, so an
+  // uncertain Google send is never retried on its own.
   if (post.channel === "google") {
-    // The Business Profile API answers no lookup we can match on; an uncertain Google send is never retried on its own.
     if (mode === "find") return "unsupported";
-    if (!deps.google || !deps.gbp) throw new ChannelError("not_connected", false);
-    const connection = (await deps.gbp.connections(post.tenantSlug)).find((c) => !c.revokedAt);
-    if (!connection) throw new ChannelError("not_connected", false);
-    const out = await deps.google.createPost({
-      ref: connection.ref,
-      body: post.text,
-      consentGrantId: grantId,
-      ...(photoUrl ? { photoUrl } : {}),
-      ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
-    });
-    return { id: out.name, url: null };
+    throw new ChannelError("not_connected", false);
   }
   if (!deps.social || !deps.key) throw new ChannelError("not_connected", false);
   const row = await deps.social.forTenant(post.tenantSlug);
@@ -144,6 +139,88 @@ async function postToChannel(post: SocialPost, grantId: string, deps: PublisherD
     if (isMetaError(error) && error.kind === "unauthorized") await deps.social.markReconnectNeeded(row.id, (deps.now ?? (() => new Date()))(), "token_invalid");
     throw error;
   }
+}
+
+const GOOGLE_POST_ACTION = "social.google.post";
+
+/** An unanswered send outranks the rest, so the post is never resent blind; then a throttle, which is retried. */
+function worstOf(failures: readonly ChannelError[]): ChannelError {
+  return failures.find((f) => f.failure === "unavailable") ?? failures.find((f) => f.failure === "rate_limited") ?? failures[0]!;
+}
+
+/** The locations that already have this exact post, from the `action_log`: location id to Google's post name. */
+async function locationsAlreadyPosted(post: SocialPost, gbp: GbpStore): Promise<Map<string, { externalId: string; actionLogId: string }>> {
+  const done = new Map<string, { externalId: string; actionLogId: string }>();
+  for (const row of await gbp.actions(post.tenantSlug)) {
+    if (row.action !== GOOGLE_POST_ACTION || row.target !== post.id) continue;
+    const p = row.payload as { publishKey?: string; locationId?: string; externalId?: string } | null;
+    if (p?.publishKey === post.publishKey && p.locationId && p.externalId) done.set(p.locationId, { externalId: p.externalId, actionLogId: row.id });
+  }
+  return done;
+}
+
+/**
+ * Posts to every connected Google location, one consent check and one
+ * `action_log` row each. One location's refusal never stops the rest; a lost
+ * grant, a switch to approve-first or a row that did not save stops the run.
+ * The post counts as published only when every connected location has it.
+ */
+async function postToGoogleLocations(
+  post: SocialPost,
+  deps: PublisherDeps & { gbp: GbpStore },
+  origin: string | null,
+  now: Date,
+  hooks: { readonly beforeSend: (grantId: string) => Promise<void>; readonly onSent: (out: MetaPublished) => void },
+): Promise<{ published: MetaPublished; actionLogId: string }> {
+  const google = deps.google;
+  if (!google) throw new ChannelError("not_connected", false);
+  const live = async () => (await deps.gbp.connections(post.tenantSlug)).filter((c) => !c.revokedAt);
+  const photoUrl = post.photoMediaId && origin ? photoUrlOf(origin, post.photoMediaId) : undefined;
+  const done = await locationsAlreadyPosted(post, deps.gbp);
+  const line = (locationId: string, result: string) => (deps.log ?? ((l) => console.warn(JSON.stringify(l))))({ event: "social.google.location", tenantSlug: post.tenantSlug, postId: post.id, locationId, result });
+  const posted: { externalId: string; actionLogId: string }[] = [];
+  const failures: ChannelError[] = [];
+  for (const { id, ref } of await live()) {
+    const earlier = done.get(ref.locationId);
+    if (earlier) {
+      posted.push(earlier);
+      line(ref.locationId, "already_published");
+      continue;
+    }
+    const consent = consentStoreOf(deps.gbp, () => now);
+    try {
+      const out = await withConsent(
+        consent,
+        { tenantId: post.tenantSlug, class: "posts", action: GOOGLE_POST_ACTION, target: post.id, payload: (o: { name: string } | null) => ({ channel: post.channel, source: post.source, externalId: o?.name, locationId: ref.locationId, publishKey: post.publishKey }) },
+        async (grant) => {
+          await hooks.beforeSend(grant.id);
+          // Read again right before the send: this location may have been disconnected while others posted.
+          if (!(await live()).some((c) => c.id === id)) throw new ChannelError("not_connected", false);
+          const sent = await google.createPost({
+            ref,
+            body: post.text,
+            consentGrantId: grant.id,
+            ...(photoUrl ? { photoUrl } : {}),
+            ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
+          });
+          hooks.onSent({ id: sent.name, url: null });
+          return sent;
+        },
+      );
+      posted.push({ externalId: out!.name, actionLogId: consent.lastId()! });
+      line(ref.locationId, "published");
+    } catch (error) {
+      if (error instanceof ModeSwitchedError || error instanceof ConsentError || error instanceof ConsentRecordError) throw error;
+      const failure = channelErrorOf(error);
+      line(ref.locationId, failure.failure);
+      // A location the owner disconnected is no longer one to post to.
+      if (failure.failure !== "not_connected") failures.push(failure);
+    }
+  }
+  if (failures.length > 0) throw worstOf(failures);
+  const first = posted[0];
+  if (!first) throw new ChannelError("not_connected", false);
+  return { published: { id: first.externalId, url: null }, actionLogId: first.actionLogId };
 }
 
 async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: SocialPostsStore; gbp: GbpStore }, now: Date): Promise<"published" | "retrying" | "failed" | "skipped"> {
@@ -192,7 +269,25 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
   const consent = consentStoreOf(deps.gbp, () => now);
   let grantId = "";
   let sent: MetaPublished | null = null;
-  try {
+  // N2: the mode, read fresh after the post is saved as publishing. A switch the claim did not see stops
+  // the send here; one that commits after this read finds the post publishing, a send in flight.
+  const checkMode = async () => {
+    if (claimed.approvalKind !== "auto") return;
+    const mode = await deps.posts.postingMode(claimed.tenantSlug);
+    if (mode.mode !== "auto" || mode.changeId !== claimed.approvedBy) throw new ModeSwitchedError();
+  };
+  const sendOne = async (): Promise<{ published: MetaPublished; actionLogId: string | null }> => {
+    if (claimed.channel === "google") {
+      // Google cannot be asked whether an unanswered send went out.
+      if (lookFirst) throw new ChannelError("uncertain", false);
+      return postToGoogleLocations(claimed, deps, origin, now, {
+        beforeSend: async (id) => {
+          grantId = id;
+          await checkMode();
+        },
+        onSent: (out) => (sent = out),
+      });
+    }
     const published = await withConsent(
       consent,
       { tenantId: post.tenantSlug, class: "posts", action: `social.${post.channel}.post`, target: post.id, payload: (out: MetaPublished) => ({ channel: post.channel, source: post.source, externalId: out.id }) },
@@ -206,16 +301,14 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
           claimed = { ...claimed, sendStartedAt: now };
           await deps.posts.save(claimed);
         }
-        // N2: the mode again, read fresh after the post is saved as publishing. A switch the claim did not see
-        // stops the send here; one that commits after this read finds the post publishing, a send in flight.
-        if (claimed.approvalKind === "auto") {
-          const mode = await deps.posts.postingMode(claimed.tenantSlug);
-          if (mode.mode !== "auto" || mode.changeId !== claimed.approvedBy) throw new ModeSwitchedError();
-        }
+        await checkMode();
         return postToChannel(claimed, grantId, deps, origin).then((out) => (sent = out));
       },
     );
-    const actionLogId = consent.lastId();
+    return { published, actionLogId: consent.lastId() };
+  };
+  try {
+    const { published, actionLogId } = await sendOne();
     if (!actionLogId) throw new ConsentRecordError(post.tenantSlug, "posts", `social.${post.channel}.post`, grantId);
     await deps.posts.save(markPostPublished(claimed, { externalId: published.id, externalUrl: published.url, actionLogId }, now));
     await deps.posts.finishJob(job.id, { status: "done" });
