@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GbpError } from "@/lib/providers/gbp";
+import { GbpError, fakeGbpManagerProvider } from "@/lib/providers/gbp";
 import { GBP_CONSENT_WORDING } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import {
@@ -168,6 +168,44 @@ describe("accepting through the Account Management API, as our manager account",
     expect(await pollManagerInvitations(deps)).toMatchObject({ failed: 1 });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "pending", lastFailure: "accept_failed" });
     expect(await pollManagerInvitations(deps)).toMatchObject({ accepted: 1 });
+  });
+
+  it("one invitation's unexpected error does not stop the next one, and the pass still fails", async () => {
+    const store = memoryGbpStore();
+    const other = "other-roofing";
+    await recordInviteSent(sentArgs, { enabled: true, store, now });
+    await recordInviteSent({ ...sentArgs, tenantSlug: other }, { enabled: true, store, now });
+    const manager = fakeGbpManagerProvider({
+      managerAccountId: MANAGER_ACCOUNT,
+      locations: [
+        { locationId: REF.locationId, title: BUSINESS_NAME, owners: ["accounts/555000111"] },
+        { locationId: "222", title: "Other Roofing", owners: ["accounts/555000111"] },
+      ],
+      invitations: [
+        { name: INVITATION, role: "OWNER", locationId: REF.locationId },
+        { name: `${INVITATION}2`, role: "OWNER", locationId: "222" },
+      ],
+    });
+    const broken = { ...store, updateInvite: async (id: string, p: Parameters<typeof store.updateInvite>[1]) => {
+      if ((await store.latestInvite(SLUG))!.id === id) throw new Error("write failed");
+      return store.updateInvite(id, p);
+    } };
+    const { gbp } = managerGoogle();
+    const poll = pollManagerInvitations({ enabled: true, store: broken, adapters: () => ({ manager, gbp }), businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, [other]: "Other Roofing" }), now });
+    await expect(poll).rejects.toThrow("write failed");
+    expect(await store.latestInvite(other)).toMatchObject({ state: "declined", declineReason: "not_manager_role" });
+  });
+
+  it("an unreadable business name stops matching by title, since that tenant may share it", async () => {
+    const { store } = await invited();
+    await recordInviteSent({ ...sentArgs, tenantSlug: "woodward-plumbing-2" }, { enabled: true, store, now });
+    const google = managerGoogle();
+    const businessNameOf = async (slug: string) => {
+      if (slug !== SLUG) throw new Error("read failed");
+      return BUSINESS_NAME;
+    };
+    await expect(pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf, now })).rejects.toThrow("read failed");
+    expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations"]);
   });
 
   it("logs identifiers only", async () => {
