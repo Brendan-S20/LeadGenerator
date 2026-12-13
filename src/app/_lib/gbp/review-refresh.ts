@@ -23,10 +23,24 @@ import { appGbpStore, liveManagerAdapters } from "./wiring";
  * Time budget: no sync starts after `REVIEW_SYNC_BUDGET_MS`, so the run ends
  * and reports inside the route's `maxDuration`. The longest-unsynced go first,
  * so a connection left over (`deferred`) is near the front of the next run.
+ *
+ * Back-off (#658): a profile that times out every time is never synced, so it
+ * would sort first on every run. A connection with no sync for
+ * `REVIEW_OVERDUE_MS` is overdue: the overdue ones share
+ * `REVIEW_OVERDUE_BUDGET_MS` at the start of the run, then wait until every
+ * other connection has had its turn. Their order moves on by one each day, so
+ * a healthy one caught behind them gets to the front. All of this is read from
+ * the connection itself; nothing new is stored.
  */
 
 /** Leaves a minute of the route's 300 seconds for the last sync and the answer. */
 export const REVIEW_SYNC_BUDGET_MS = 240_000;
+
+/** Two daily runs without a sync. A connection never synced counts from when it was granted. */
+export const REVIEW_OVERDUE_MS = 48 * 3_600_000;
+
+/** The most that overdue connections may take before the others have run. */
+export const REVIEW_OVERDUE_BUDGET_MS = 60_000;
 
 export interface GrowthReviewSyncDeps {
   /** Tests only. Falls back to `GBP_ENABLED`. */
@@ -83,14 +97,28 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
       failed++;
     }
   }
+  const now = (deps.now?.() ?? new Date()).getTime();
+  const overdue = (c: GbpConnection) => now - (c.snapshotFetchedAt ?? c.grantedAt).getTime() > REVIEW_OVERDUE_MS;
   // Never synced (or purged) first, then oldest cache first.
   const age = (c: GbpConnection) => c.snapshotFetchedAt?.getTime() ?? 0;
-  for (const connection of due.sort((a, b) => age(a) - age(b))) {
+  const onTime = due.filter((c) => !overdue(c)).sort((a, b) => age(a) - age(b));
+  const late = due.filter(overdue).sort((a, b) => a.id.localeCompare(b.id));
+  const first = late.length ? Math.floor(now / 86_400_000) % late.length : 0;
+  const queue = [...late.slice(first), ...late.slice(0, first), ...onTime].map((connection) => ({ connection, late: overdue(connection) }));
+  let lateSpent = 0;
+  // `queue` grows while it is walked: a postponed connection goes to the back once.
+  for (const item of queue) {
+    const { connection } = item;
+    if (item.late && lateSpent >= REVIEW_OVERDUE_BUDGET_MS) {
+      queue.push({ connection, late: false });
+      continue;
+    }
     connections++;
     if (clock() - started >= REVIEW_SYNC_BUDGET_MS) {
       deferred++;
       continue;
     }
+    const began = clock();
     try {
       gbp ??= deps.gbp();
       const result = await syncReviews(connection, { enabled: on, store, gbp, now: deps.now });
@@ -99,6 +127,7 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
     } catch {
       failed++;
     }
+    if (item.late) lateSpent += clock() - began;
   }
   return { status: "ran", connections, synced, refused, failed, deferred };
 }
