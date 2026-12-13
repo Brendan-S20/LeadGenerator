@@ -131,3 +131,14 @@ describe("OpsSmsSection in /ops", () => {
     expect(renderToStaticMarkup(h(OpsSpikesSection, { view: { kind: "ready", spikes: [] }, timeZone: TZ }))).toContain("No spikes");
   });
 });
+
+describe("usage notice on /account (issue #62, Dec 13 decision)", () => {
+  it("makes no invoice claim", async () => {
+    const { usageNotice } = await import("@/app/_lib/sms/copy");
+    for (const r of ["texts", "call_minutes"] as const) {
+      const line = usageNotice(r, 800, 1000);
+      expect(line).not.toMatch(/invoice|billed/i);
+      expect(line).toContain("Nothing stops working.");
+    }
+  });
+});
