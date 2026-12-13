@@ -116,6 +116,26 @@ describe("an owner's STOP texted to CustomerReady's alert number (simulated, sig
   });
 });
 
+describe("a START delivered again (#68)", () => {
+  it("does not turn alerts back on after a later STOP, and is not answered; a new START does", async () => {
+    const w = await setup({ approved: true });
+    const text = (body: string, sid: number) => signedSms("sms", { MessageSid: messageSid(sid), From: OWNER_MOBILE, To: ALERT_NUMBER, Body: body, NumSegments: "1" }, { account: MAIN_SID, token: MAIN_TOKEN });
+    await handleInboundSms(text("STOP", 1), w.deps);
+    await handleInboundSms(text("START", 2), w.deps);
+    expect(await enabled(w, "alpha")).toBe(true);
+    await handleInboundSms(text("STOP", 3), w.deps);
+    expect(await enabled(w, "alpha")).toBe(false);
+
+    const again = await handleInboundSms(text("START", 2), w.deps);
+    expect(again.body).not.toContain("<Message>");
+    expect(await enabled(w, "alpha")).toBe(false);
+    expect(await enabled(w, "beta")).toBe(false);
+
+    expect((await handleInboundSms(text("START", 4), w.deps)).body).toContain(OWNER_START_REPLY.slice(0, 30));
+    expect(await enabled(w, "alpha")).toBe(true);
+  });
+});
+
 describe("what is not an owner keyword is left alone", () => {
   it("a forged signature is 403 and changes nothing", async () => {
     const w = await setup();

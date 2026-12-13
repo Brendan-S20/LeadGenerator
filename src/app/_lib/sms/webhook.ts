@@ -167,13 +167,13 @@ async function startOvertakenByStop(slug: string, phone: E164, providerSid: stri
  * recorded and nothing is answered, as for a customer. Null when the
  * delivery is not an owner keyword, so the caller answers as before.
  */
-async function ownerKeywordAnswer(to: string | null, from: string | null, accountSid: string | null, body: string, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer | null> {
+async function ownerKeywordAnswer(to: string | null, from: string | null, accountSid: string | null, body: string, messageSid: string | null, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer | null> {
   const owners = deps.ownerAlerts;
   const keyword = keywordOf(body);
   if (!owners || keyword === null || !isE164(to) || !isE164(from)) return null;
   if (!accountSid || accountSid !== deps.env.TWILIO_ACCOUNT_SID) return null;
   if ((await deps.calls.numberByE164(to)) !== null) return null;
-  const applied = await applyOwnerKeyword(from, keyword, owners);
+  const applied = await applyOwnerKeyword(from, keyword, owners, messageSid);
   if (!applied) return null;
   const approved = await owners.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false);
   return xml(approved ? messageTwiml(applied.reply) : emptyTwiml());
@@ -190,7 +190,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
   if (!v.ok) return v.answer;
   const { field } = v;
   try {
-    const owner = await ownerKeywordAnswer(field("To"), field("From"), field("AccountSid"), (field("Body") ?? "").slice(0, 1600), deps);
+    const owner = await ownerKeywordAnswer(field("To"), field("From"), field("AccountSid"), (field("Body") ?? "").slice(0, 1600), field("MessageSid"), deps);
     if (owner) return owner;
     // Customers' texts to tracking numbers are texting's (#12), and only while SMS_TEXT_BACK_LIVE is on.
     if (!deps.live) return xml(emptyTwiml());
