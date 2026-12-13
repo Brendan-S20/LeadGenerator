@@ -26,6 +26,9 @@ export const GOOGLE_AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const GOOGLE_REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
+/** How long one token or revoke call may take, body included, before it counts as unavailable (#656). */
+export const TOKEN_TIMEOUT_MS = 15_000;
+
 export interface GbpOAuthConfig {
   readonly clientId: string;
   readonly clientSecret: string;
@@ -86,15 +89,26 @@ export interface GbpTokens {
   readonly scope: string;
 }
 
-async function postForm(fetchImpl: typeof fetch, url: string, body: Record<string, string>): Promise<unknown> {
+interface CallOptions {
+  readonly fetchImpl?: typeof fetch;
+  /** Tests only. Falls back to `TOKEN_TIMEOUT_MS`. */
+  readonly timeoutMs?: number;
+}
+
+async function postForm(url: string, body: Record<string, string>, opts: CallOptions): Promise<unknown> {
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? TOKEN_TIMEOUT_MS);
+  const late = () => new GbpError("unavailable", "Google's token endpoint did not answer in time");
   let response: Response;
   try {
     response = await fetchImpl(url, {
       method: "POST",
+      signal,
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams(body).toString(),
     });
   } catch {
+    if (signal.aborted) throw late();
     throw new GbpError("unavailable", "Google's token endpoint did not answer");
   }
   if (!response.ok) {
@@ -102,7 +116,10 @@ async function postForm(fetchImpl: typeof fetch, url: string, body: Record<strin
     const status = response.status === 400 ? 401 : response.status;
     throw new GbpError(kindForStatus(status), `Google's token endpoint answered ${response.status}`, response.status);
   }
-  return response.json().catch(() => null);
+  return response.json().catch(() => {
+    if (signal.aborted) throw late();
+    return null;
+  });
 }
 
 function readTokens(raw: unknown, now: Date): GbpTokens {
@@ -125,16 +142,16 @@ function readTokens(raw: unknown, now: Date): GbpTokens {
 export async function exchangeCode(
   config: GbpOAuthConfig,
   code: string,
-  opts: { fetchImpl?: typeof fetch; now?: Date } = {},
+  opts: CallOptions & { now?: Date } = {},
 ): Promise<GbpTokens & { refreshToken: string }> {
   if (!code || code.length > 2048) throw new GbpError("invalid_request", "code is missing or too long");
-  const raw = await postForm(opts.fetchImpl ?? fetch, GOOGLE_TOKEN_URL, {
+  const raw = await postForm(GOOGLE_TOKEN_URL, {
     code,
     client_id: config.clientId,
     client_secret: config.clientSecret,
     redirect_uri: config.redirectUri,
     grant_type: "authorization_code",
-  });
+  }, opts);
   const tokens = readTokens(raw, opts.now ?? new Date());
   if (!tokens.scope.split(/\s+/).includes(GBP_SCOPE)) {
     throw new GbpError("unauthorized", "the owner did not grant the business.manage scope");
@@ -146,15 +163,15 @@ export async function exchangeCode(
 export async function refreshAccessToken(
   config: Pick<GbpOAuthConfig, "clientId" | "clientSecret">,
   refreshToken: string,
-  opts: { fetchImpl?: typeof fetch; now?: Date } = {},
+  opts: CallOptions & { now?: Date } = {},
 ): Promise<GbpTokens> {
   if (!refreshToken) throw new GbpError("invalid_request", "refresh token is missing");
-  const raw = await postForm(opts.fetchImpl ?? fetch, GOOGLE_TOKEN_URL, {
+  const raw = await postForm(GOOGLE_TOKEN_URL, {
     refresh_token: refreshToken,
     client_id: config.clientId,
     client_secret: config.clientSecret,
     grant_type: "refresh_token",
-  });
+  }, opts);
   return readTokens(raw, opts.now ?? new Date());
 }
 
@@ -162,16 +179,19 @@ export async function refreshAccessToken(
  * Revokes the grant at Google. Google answers 400 for a token it already
  * considers revoked; that is success for a disconnect, so it resolves.
  */
-export async function revokeToken(token: string, opts: { fetchImpl?: typeof fetch } = {}): Promise<{ alreadyRevoked: boolean }> {
+export async function revokeToken(token: string, opts: CallOptions = {}): Promise<{ alreadyRevoked: boolean }> {
   if (!token) throw new GbpError("invalid_request", "token is missing");
+  const signal = AbortSignal.timeout(opts.timeoutMs ?? TOKEN_TIMEOUT_MS);
   let response: Response;
   try {
     response = await (opts.fetchImpl ?? fetch)(GOOGLE_REVOKE_URL, {
       method: "POST",
+      signal,
       headers: { "content-type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({ token }).toString(),
     });
   } catch {
+    if (signal.aborted) throw new GbpError("unavailable", "Google's revoke endpoint did not answer in time");
     throw new GbpError("unavailable", "Google's revoke endpoint did not answer");
   }
   if (response.ok) return { alreadyRevoked: false };
