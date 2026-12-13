@@ -114,6 +114,17 @@ describe("postgresDriftItemStore (0075)", () => {
     expect(await bad.store.decide("not-a-uuid", SLUG, "dismissed", NOW)).toBe(false);
   });
 
+  it("latestFor reads the newest row of this tenant and location, whatever its state", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json(row({ state: "dismissed" })));
+    expect(await h.store.latestFor(SLUG, "loc-1")).toMatchObject({ id: ITEM_ID, state: "dismissed" });
+    const read = h.requests.at(-1)!;
+    expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(read.params.get("location_id")).toBe("eq.loc-1");
+    expect(read.params.get("state")).toBeNull();
+    expect(read.params.get("order")).toBe("opened_at.desc");
+    expect(read.params.get("limit")).toBe("1");
+  });
+
   it("openItem reads one open row by id and tenant", async () => {
     const h = harness((req) => tenantLookup(req) ?? json(row()));
     expect(await h.store.openItem(ITEM_ID, SLUG)).toMatchObject({ id: ITEM_ID, state: "open" });
