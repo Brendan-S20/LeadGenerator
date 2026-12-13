@@ -56,4 +56,22 @@ describe("Business Profile OAuth (issue #64), mocked Google", () => {
     const down = mockFetch([() => ({ status: 503 })]);
     await expect(revokeToken("1//r", down)).rejects.toSatisfy((e) => isGbpError(e) && e.kind === "unavailable");
   });
+
+  // #656: a Google that never answers, or answers headers and then stalls.
+  const aborted = (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  const silent = ((_: unknown, init: RequestInit) => aborted(init.signal!)) as typeof fetch;
+  const stalledBody = (async (_: unknown, init: RequestInit) => ({ ok: true, status: 200, json: () => aborted(init.signal!) })) as unknown as typeof fetch;
+  const timedOut = (e: unknown) => isGbpError(e) && e.kind === "unavailable" && /did not answer in time/.test(e.message);
+
+  it.each([
+    ["no answer", silent],
+    ["a stalled body", stalledBody],
+  ])("gives up on a token call with %s", { timeout: 2000 }, async (_, fetchImpl) => {
+    await expect(refreshAccessToken(config, "1//r", { fetchImpl, timeoutMs: 20 })).rejects.toSatisfy(timedOut);
+    await expect(exchangeCode(config, "c", { fetchImpl, timeoutMs: 20 })).rejects.toSatisfy(timedOut);
+  });
+
+  it("gives up on a revoke call with no answer", { timeout: 2000 }, async () => {
+    await expect(revokeToken("1//r", { fetchImpl: silent, timeoutMs: 20 })).rejects.toSatisfy(timedOut);
+  });
 });
