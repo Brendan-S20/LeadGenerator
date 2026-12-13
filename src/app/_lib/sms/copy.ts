@@ -128,5 +128,5 @@ export const OWNER_MESSAGES: Readonly<Record<string, string>> = {
 
 export function usageNotice(resource: "texts" | "call_minutes", used: number, included: number): string {
   const what = resource === "texts" ? "texts" : "call minutes";
-  return `You have used ${used.toLocaleString("en-US")} of your ${included.toLocaleString("en-US")} included ${what} this billing period. Over that, each is billed on your next invoice. Nothing stops working.`;
+  return `You have used ${used.toLocaleString("en-US")} of your ${included.toLocaleString("en-US")} included ${what} this billing period. Nothing stops working.`;
 }
