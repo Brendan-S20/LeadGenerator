@@ -150,6 +150,11 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
   if (planId !== args.approvedPlanId) return { status: "plan_changed", plan, planId };
 
   const { connection } = args;
+  // The reads above take time, and `args.connection` was read before them. A
+  // disconnect of this location can land meanwhile, and with a second location
+  // still connected the grant stays live, so the connection is read again.
+  const live = await deps.store.liveConnectionForLocation(connection.ref.locationId);
+  if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
   const consent = consentStoreOf(deps.store, deps.now ?? (() => new Date()));
   await withConsent(
     consent,

@@ -3,6 +3,7 @@ import { hashReplyText } from "@/lib/reviews/reply-state";
 import { draftNewReplies } from "./drafts";
 import { approveReply, editReply, ownerReplyView, postApprovedReplies, skipReply, turnOffReplies, turnOnReplies } from "./owner";
 import { REPLY_CONSENT_WORDING } from "./copy";
+import { isClaimed } from "./store";
 import { ACCOUNT_URL, COMMAND, connected, NOW, OWNER, REF, SLUG } from "./testing";
 
 /**
@@ -167,6 +168,23 @@ describe("posting, with both flags forced on in the test", () => {
     expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
     expect(gbp.writes).toEqual([]);
     expect((await replies.get(SLUG, R1))!.status).toBe("approved");
+  });
+
+  it("a disconnect that lands while the reply is claimed posts nothing and releases the claim", async () => {
+    const { gbpStore, replies, gbp, connection } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...ON, gbpStore, replies });
+    const swap = replies.swap.bind(replies);
+    vi.spyOn(replies, "swap").mockImplementation(async (from, to) => {
+      const landed = await swap(from, to);
+      await gbpStore.revokeConnection(connection.id, NOW);
+      return landed;
+    });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(await gbpStore.activeGrant(SLUG, "reviews")).not.toBeNull();
+    expect(gbp.writes).toEqual([]);
+    const row = (await replies.get(SLUG, R1))!;
+    expect([row.status, isClaimed(row)]).toEqual(["approved", false]);
   });
 
   it("a failed Google write leaves the reply approved for the retry", async () => {

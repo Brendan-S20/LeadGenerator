@@ -361,6 +361,12 @@ async function postOne(
   };
   let published: ReviewReplyRow;
   try {
+    // A disconnect can land while the row is being claimed, and it leaves the
+    // `reviews` grant in place, so the connection is read again before the post.
+    if ((await gbpStore.liveConnectionForLocation(connection.ref.locationId))?.id !== connection.id) {
+      if (!(await settle(releasedOf(row)))) alertOf(deps)({ event: "review_reply.claim_not_released", ...ids });
+      return "failed";
+    }
     const reply = await publishApprovedReply({
       reply: replyOf(claim, review),
       ref: connection.ref,
