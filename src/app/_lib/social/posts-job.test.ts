@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { defaultSocialCronDeps, handleSocialPostsCron } from "@/app/api/cron/social-posts/handler";
-import { ownerApprovePost } from "./posts";
+import { ownerApprovePost, ownerRetryPost, setPostingMode } from "./posts";
+import { RETRYABLE_FAILURES } from "./post-copy";
 import { appPublisherDeps, setPostDepsForTests, setPostsConsentStoreForTests, setSocialPostsStoreForTests } from "./posts-wiring";
 import { OWNER, PRODUCT, SLUG, postsHarness } from "./posts-testing";
 import { runSocialPublishing } from "./publisher";
@@ -69,3 +70,39 @@ describe("the scheduled publishing job's wiring", () => {
     expect((await h.gbp.actions(SLUG)).filter((a) => a.class === "posts")).toEqual([]);
   });
 });
+
+describe("queueing while Meta is not wired", () => {
+  /** The app's own deps leave `metaWired` unset. */
+  async function unwired() {
+    const h = await postsHarness();
+    const { metaWired: _wired, ...deps } = h.deps as typeof h.deps & { metaWired?: boolean };
+    return { h, deps, enqueue: vi.spyOn(h.posts, "enqueue") };
+  }
+
+  it("refuses to approve, schedule or retry a Facebook or Instagram post, and leaves it as it was", async () => {
+    const { h, deps, enqueue } = await unwired();
+    await onProductCreated(SLUG, PRODUCT, deps);
+    const meta = (await h.posts.list(SLUG)).filter((p) => p.channel !== "google");
+    expect(meta.map((p) => p.channel).sort()).toEqual(["facebook", "instagram"]);
+    for (const p of meta) {
+      for (const scheduledFor of [null, new Date(h.now().getTime() + 3600_000)]) {
+        expect(await ownerApprovePost(SLUG, { postId: p.id, userId: OWNER, scheduledFor }, deps)).toEqual({ ok: false, code: "unavailable" });
+      }
+      expect((await h.posts.get(SLUG, p.id))?.status).toBe("drafted");
+      await h.posts.save({ ...p, status: "failed", failure: "not_connected" });
+      expect(await ownerRetryPost(SLUG, { postId: p.id, userId: OWNER }, deps, RETRYABLE_FAILURES)).toEqual({ ok: false, code: "unavailable" });
+      expect((await h.posts.get(SLUG, p.id))?.status).toBe("failed");
+    }
+    expect(enqueue).not.toHaveBeenCalled();
+  });
+
+  it("auto-post queues the Google post only, and a Google approval still works", async () => {
+    const { h, deps, enqueue } = await unwired();
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, deps);
+    expect(await onProductCreated(SLUG, PRODUCT, deps)).toEqual({ kind: "drafted", created: 3, autoApproved: 1 });
+    const rows = await h.posts.list(SLUG);
+    expect(rows.filter((p) => p.status === "approved").map((p) => p.channel)).toEqual(["google"]);
+    expect(enqueue.mock.calls.map((c) => c[1])).toEqual(rows.filter((p) => p.channel === "google").map((p) => p.id));
+  });
+});
+
