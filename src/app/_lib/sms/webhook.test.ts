@@ -100,6 +100,30 @@ describe("inbound texts and keywords", () => {
     }
   });
 
+  it("counts our reply once when its first write fails and Twilio redelivers twice", async () => {
+    const w = await smsWorld();
+    let fail = true;
+    const sms: typeof w.sms = {
+      ...w.sms,
+      recordMessage: async (slug, input) => {
+        if (fail && input.kind === "keyword_reply") {
+          fail = false;
+          throw new Error("write failed");
+        }
+        return w.sms.recordMessage(slug, input);
+      },
+    };
+    const deps = { ...w.deps, sms };
+    const start = w.deps.now!().getTime();
+    for (const delay of [0, 15_000, 30_000]) {
+      w.setNow(new Date(start + delay));
+      await handleInboundSms(inbound("STOP"), deps);
+    }
+    const replies = w.sms.messageRows.filter((m) => m.kind === "keyword_reply");
+    expect(replies).toHaveLength(1);
+    expect(Date.parse(replies[0]!.at)).toBe(start);
+  });
+
   it("the same keyword sent as a new text gets its reply recorded again", async () => {
     const w = await smsWorld();
     await handleInboundSms(inbound("HELP", 1), w.deps);
