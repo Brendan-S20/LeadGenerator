@@ -223,7 +223,8 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
         body: reply,
         segments: smsSegments(reply),
         providerSid: null,
-        at: now,
+        // The text's own time, not this delivery's: replyRecorded looks for it.
+        at: new Date(received.at),
       });
     }
     // Usage after the fact, never awaited by the answer.
