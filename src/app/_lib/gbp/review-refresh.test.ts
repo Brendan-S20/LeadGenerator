@@ -151,6 +151,17 @@ describe("runGrowthReviewSync (#64, 64-C)", () => {
     expect(reached).toBe(true);
   });
 
+  it("answers 500 when the only fault is work left over", async () => {
+    const { deps, google } = await fakes();
+    // The budget is spent by the time the first sync would start: nothing fails, one is left.
+    let reads = 0;
+    const env = { CRON_SECRET: "s".repeat(32) };
+    const res = await handleGbpReviewsCron(`Bearer ${env.CRON_SECRET}`, { env, run: () => runGrowthReviewSync({ ...deps, clock: () => (reads++ === 0 ? 0 : REVIEW_SYNC_BUDGET_MS) }) });
+    expect(await res.json()).toEqual({ ...nothing, connections: 1, deferred: 1 });
+    expect(res.status).toBe(500);
+    expect(google).not.toHaveBeenCalled();
+  });
+
   it("the route refuses without the secret and never runs", async () => {
     const run = vi.fn(async () => ({ status: "off" }) as const);
     expect((await handleGbpReviewsCron(null, { env: {}, run })).status).toBe(404);
