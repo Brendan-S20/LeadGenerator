@@ -130,11 +130,18 @@ export function ownerKeyword(body: string): OwnerKeyword | null {
  * `sms_keyword` grant. HELP gives the support email and no phone number.
  *
  * STOP works whatever the flag says. START needs the flag on.
+ *
+ * A START grant's evidence carries the message SID, so the same START
+ * delivered again changes nothing and answers null, for every business on the
+ * mobile: one that was already on the first time got no grant of its own, so
+ * any one grant with the SID counts. A first delivery that changed nothing
+ * (alerts already on) leaves no grant, so it cannot be told apart.
  */
 export async function applyOwnerKeyword(
   from: string,
   keyword: OwnerKeyword,
   deps: GrowthSmsDeps,
+  messageSid: string | null = null,
 ): Promise<{ readonly reply: string; readonly changed: readonly string[] } | null> {
   const mobile = toE164(from);
   if (!mobile) return null;
@@ -152,11 +159,16 @@ export async function applyOwnerKeyword(
   }
   if (!deps.live) return null;
   const changed: string[] = [];
+  const evidence = messageSid && /^(SM|MM)[0-9a-f]{32}$/.test(messageSid) ? `${START_EVIDENCE} MessageSid ${messageSid}` : START_EVIDENCE;
+  if (evidence !== START_EVIDENCE) {
+    for (const row of rows) if ((await deps.store.grants(row.slug)).some((g) => g.evidence === evidence)) return null;
+  }
   for (const row of rows) {
     if (row.enabled) continue;
     const tenant = await deps.tenant(row.slug);
     if (!tenant || !growthSmsAllows(tenant.plan, deps.live)) continue;
-    await deps.store.optIn(row.slug, { mobile, by, method: SMS_KEYWORD_METHOD, evidence: START_EVIDENCE, version: versionOf(START_EVIDENCE), ip: null, at });
+    // The version is of the words alone; the SID after them only names the delivery.
+    await deps.store.optIn(row.slug, { mobile, by, method: SMS_KEYWORD_METHOD, evidence, version: versionOf(START_EVIDENCE), ip: null, at });
     changed.push(row.slug);
   }
   return { reply: OWNER_START_REPLY, changed };

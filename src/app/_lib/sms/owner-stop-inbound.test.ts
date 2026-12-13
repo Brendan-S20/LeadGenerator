@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
 import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY } from "@/app/_lib/growth-sms/copy";
+import { optOutOwnerAlerts } from "@/app/_lib/growth-sms/owner";
 import { OWNER_MOBILE, optedIn, smsWorld as alertWorld } from "@/app/_lib/growth-sms/testing";
 import { POST as smsPost } from "@/app/api/telephony/twilio/sms/route";
 import { SMS_TEXT_BACK_LIVE } from "./flag";
@@ -113,6 +114,40 @@ describe("an owner's STOP texted to CustomerReady's alert number (simulated, sig
 
     expect((await handleInboundSms(toAlertNumber("START"), w.deps)).body).toContain(OWNER_START_REPLY.slice(0, 30));
     expect(await enabled(w, "alpha")).toBe(true);
+  });
+});
+
+describe("a START delivered again (#68)", () => {
+  it("does not turn alerts back on after a later STOP, and is not answered; a new START does", async () => {
+    const w = await setup({ approved: true });
+    const text = (body: string, sid: number) => signedSms("sms", { MessageSid: messageSid(sid), From: OWNER_MOBILE, To: ALERT_NUMBER, Body: body, NumSegments: "1" }, { account: MAIN_SID, token: MAIN_TOKEN });
+    await handleInboundSms(text("STOP", 1), w.deps);
+    await handleInboundSms(text("START", 2), w.deps);
+    expect(await enabled(w, "alpha")).toBe(true);
+    await handleInboundSms(text("STOP", 3), w.deps);
+    expect(await enabled(w, "alpha")).toBe(false);
+
+    const again = await handleInboundSms(text("START", 2), w.deps);
+    expect(again.body).not.toContain("<Message>");
+    expect(await enabled(w, "alpha")).toBe(false);
+    expect(await enabled(w, "beta")).toBe(false);
+
+    expect((await handleInboundSms(text("START", 4), w.deps)).body).toContain(OWNER_START_REPLY.slice(0, 30));
+    expect(await enabled(w, "alpha")).toBe(true);
+  });
+
+  it("on two businesses, one already on at the first START, turns neither back on after a STOP", async () => {
+    const w = await setup({ approved: true });
+    const text = (body: string, sid: number) => signedSms("sms", { MessageSid: messageSid(sid), From: OWNER_MOBILE, To: ALERT_NUMBER, Body: body, NumSegments: "1" }, { account: MAIN_SID, token: MAIN_TOKEN });
+    await optOutOwnerAlerts("beta", { by: "owner@beta.test" }, w.owners);
+    await handleInboundSms(text("START", 2), w.deps);
+    expect([await enabled(w, "alpha"), await enabled(w, "beta")]).toEqual([true, true]);
+    await handleInboundSms(text("STOP", 3), w.deps);
+    expect([await enabled(w, "alpha"), await enabled(w, "beta")]).toEqual([false, false]);
+
+    const again = await handleInboundSms(text("START", 2), w.deps);
+    expect(again.body).not.toContain("<Message>");
+    expect([await enabled(w, "alpha"), await enabled(w, "beta")]).toEqual([false, false]);
   });
 });
 
