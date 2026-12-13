@@ -123,6 +123,18 @@ async function openConversation(slug: string, row: SmsMessageRow, deps: SmsWebho
 }
 
 /**
+ * Whether this delivery's keyword reply is already on record, so Twilio's
+ * retry is not counted twice against the client's texts. The reply is written
+ * with the text's own time, and a retried text reads back its first row.
+ * A read that fails records the reply, and never changes the answer.
+ * Two retries running at the same moment are not covered.
+ */
+async function replyRecorded(slug: string, inbound: SmsMessageRow, deps: SmsWebhookDeps): Promise<boolean> {
+  const rows = await deps.sms.messages(slug).catch(() => []);
+  return rows.some((m) => m.kind === "keyword_reply" && m.counterpart === inbound.counterpart && Date.parse(m.at) === Date.parse(inbound.at));
+}
+
+/**
  * Issue #68: a keyword an owner texted to CustomerReady's own alert number.
  * Only for a delivery signed by the main account (never a client
  * subaccount) to a number that is no tracking number at all, from a mobile
@@ -202,7 +214,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     // Before the campaign is approved a reply could not be delivered: the
     // consent change is recorded, and nothing is answered.
     if (reply !== null && !line.ok) reply = null;
-    if (reply !== null) {
+    if (reply !== null && !(await replyRecorded(tenant.slug, received, deps))) {
       await deps.sms.recordMessage(tenant.slug, {
         direction: "outbound",
         kind: "keyword_reply",
