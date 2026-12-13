@@ -6,6 +6,7 @@ import { withCronAlert } from "@/app/_lib/ops/error-alert";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest): Promise<Response> {
   return withCronAlert("/api/cron/gbp-reviews", () => handleGbpReviewsCron(req.headers.get("authorization"), defaultGbpReviewsRouteDeps()));
