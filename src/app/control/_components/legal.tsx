@@ -355,6 +355,7 @@ export const LEGAL_CSS = `
 .legal h2{margin:36px 0 12px}
 .legal h3{margin:24px 0 8px}
 .legal p,.legal ul{margin:0 0 14px}
+.legal p,.legal li{overflow-wrap:anywhere}
 .legal ul{padding-left:22px}
 .legal li{margin:0 0 6px}
 .legal hr{border:0;border-top:1px solid var(--np-line);margin:28px 0}

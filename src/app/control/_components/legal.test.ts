@@ -10,7 +10,7 @@ import { LEAD_THROTTLE_CODE_RETENTION_DAYS } from "@/app/_lib/leads/throttle-swe
 import { LEAD_FIELD_SPECS, type LeadFieldKey } from "@/lib/schemas/lead";
 import { OPERATOR_ADDRESS_LINE_1, OPERATOR_ADDRESS_LINE_2, OPERATOR_EMAIL, OPERATOR_NAME, OPERATOR_PHONE, STEP_AFTER, STEP_BUILD, STEP_LOOK } from "./landing-copy";
 import { FEATURE_CONDITIONS, LADDER_LINE, LADDER_LINE_AFTER, LADDER_LINE_OUTREACH, LADDER_LINE_PREVIEW, pricingFaq } from "@/app/_lib/billing/copy";
-import { INBOX_TOKEN, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
+import { INBOX_TOKEN, LEGAL_CSS, LegalDocument, legalConditions, legalProblems, parseLegal, resolveBlocks, resolveLegal } from "./legal";
 import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
 import TermsPage from "../terms/page";
@@ -462,5 +462,11 @@ describe("LF8: /privacy covers quote requesters exactly while forms can take req
     if (!LEAD_CAPTURE_LIVE) return;
     expect(LEAD_NOTICE_EFFECTIVE_DATE).not.toBeNull();
     expect(DRAFTS.privacy).not.toContain("**Effective date: November 18, 2026**");
+  });
+});
+
+describe("long addresses wrap with large text on a phone", () => {
+  it("paragraphs and list items may break inside an email address", () => {
+    expect(LEGAL_CSS).toContain(".legal p,.legal li{overflow-wrap:anywhere}");
   });
 });
