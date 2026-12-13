@@ -4,6 +4,7 @@ import { RETRYABLE_FAILURES, POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_WORDING } fro
 import { recoverStuckPosts, runSocialPublishing, STUCK_AFTER_MS } from "./publisher";
 import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
 import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
+import { GbpError } from "@/lib/providers/gbp";
 import { socialStatusOf } from "@/lib/providers/db/social-connections";
 import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 
@@ -433,6 +434,77 @@ describe("compliance N1 on PR #189: the job checks the wording version", () => {
   });
 });
 
+
+describe("a Google post with two connected locations (#655)", () => {
+  async function twoLocations() {
+    const h = await postsHarness({ facebook: false });
+    const first = (await h.gbp.connections(SLUG))[0]!;
+    const second = await h.gbp.saveConnection({ tenantSlug: SLUG, ref: { ...first.ref, locationId: "2" }, inviteId: "second", grantedAt: h.now() });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const post = (await h.posts.list(SLUG)).find((p) => p.channel === "google")!;
+    await ownerApprovePost(SLUG, { postId: post.id, userId: OWNER, scheduledFor: null }, h.deps);
+    const sent: string[] = [];
+    const lines: Record<string, string>[] = [];
+    /** Google, answering each call with the next queued failure, or a post. */
+    const failures: (GbpError | null)[] = [];
+    const google = {
+      async createPost({ ref }: { ref: { locationId: string } }) {
+        const failure = failures.shift();
+        if (failure) throw failure;
+        sent.push(ref.locationId);
+        return { name: `locations/${ref.locationId}/localPosts/${sent.length}` };
+      },
+    };
+    const run = () => runSocialPublishing({ ...h.publisher, google, log: (l) => lines.push(l), alert: () => {} });
+    const results = () => lines.map((l) => [l.locationId, l.result]);
+    const logged = async () => (await h.gbp.actions(SLUG)).filter((a) => a.action === "social.google.post").map((a) => (a.payload as { locationId: string }).locationId);
+    return { h, post, first, second, sent, lines, failures, google, run, results, logged };
+  }
+
+  it("posts to every connected location, with an action_log row and a result for each", async () => {
+    const t = await twoLocations();
+    expect(await t.run()).toMatchObject({ published: 1, failed: 0 });
+    expect(t.sent).toEqual([t.first.ref.locationId, "2"]);
+    expect(await t.logged()).toEqual([t.first.ref.locationId, "2"]);
+    expect(t.results()).toEqual([[t.first.ref.locationId, "published"], ["2", "published"]]);
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "published" });
+  });
+
+  it("a throttle at one location is retried there only", async () => {
+    const t = await twoLocations();
+    t.failures.push(null, new GbpError("rate_limited", "slow down"));
+    expect(await t.run()).toMatchObject({ retrying: 1 });
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "approved", failure: "rate_limited" });
+    t.h.advance(3 * 60_000);
+    expect(await t.run()).toMatchObject({ published: 1 });
+    expect(t.sent).toEqual([t.first.ref.locationId, "2"]);
+    expect(t.results().slice(2)).toEqual([[t.first.ref.locationId, "already_published"], ["2", "published"]]);
+  });
+
+  it("an unanswered send at one location still posts to the other, and is never resent", async () => {
+    const t = await twoLocations();
+    t.failures.push(new GbpError("unavailable", "no answer"));
+    expect(await t.run()).toMatchObject({ retrying: 1 });
+    expect(t.sent).toEqual(["2"]);
+    t.h.advance(3 * 60_000);
+    expect(await t.run()).toMatchObject({ failed: 1 });
+    expect(t.sent).toEqual(["2"]);
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "failed", failure: "uncertain" });
+  });
+
+  it("a location disconnected while another posts gets nothing", async () => {
+    const t = await twoLocations();
+    const createPost = t.google.createPost;
+    t.google.createPost = async (input) => {
+      const out = await createPost(input);
+      await t.h.gbp.revokeConnection(t.second.id, t.h.now());
+      return out;
+    };
+    expect(await t.run()).toMatchObject({ published: 1 });
+    expect(t.sent).toEqual([t.first.ref.locationId]);
+    expect(t.results()[1]).toEqual(["2", "not_connected"]);
+  });
+});
 
 describe("ADR-0062 N2: the claim's mode refuses early; a fresh read right before the send decides", () => {
   /** The store, counting postingMode reads, with the claimed jobs optionally rewritten. */
