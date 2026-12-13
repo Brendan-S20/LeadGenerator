@@ -218,12 +218,14 @@ export const SITE_CHROME_CSS = minifyCss(`
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.np-header{background:var(--np-surface)}}
 /* Off screen until a keyboard user tabs to it, then shown over the header
    (issue #422). Scoped under .np-header so ".np a{color:inherit}" does not
-   paint its text the colour of its own background. The jump lands with the
-   page's top clear of the sticky header, as the landing's sections do. */
+   paint its text the colour of its own background. */
 .np-header .np-skip{position:absolute;left:-9999px;top:8px;z-index:6;padding:12px 16px;border-radius:var(--np-radius-s);
   background:var(--np-ink);color:var(--np-surface);font-weight:700;text-decoration:none}
 .np-header .np-skip:focus{left:12px}
-#${MAIN_ID}{scroll-margin-top:80px}
+/* Scroll padding, not scroll margin: the browser then also treats a focused
+   field or link that sits under the header as out of view and brings it
+   clear (Shift+Tab up a long form, #N). It covers in-page jumps too. */
+:root{scroll-padding-top:80px}
 .np-wordmark{display:inline-flex;align-items:center}
 .np-logo{height:26px;width:auto;max-width:52vw;display:block;object-fit:contain;object-position:left center}
 /* ".np img{max-width:100%}" outranks the 52vw cap, so on a phone under 390px
