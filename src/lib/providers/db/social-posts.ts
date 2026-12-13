@@ -84,6 +84,14 @@ export interface SocialPostsStore {
   /** Puts a leased job back for a later try. */
   retryJob(jobId: string, runAfter: Date, error: string): Promise<void>;
   jobs(tenantSlug: string): Promise<SocialPostJob[]>;
+  /** Every tenant's jobs still `running` that were leased before `before`: a run that was cut off, or passed them over. */
+  staleJobs(before: Date): Promise<SocialPostJob[]>;
+  /**
+   * Takes such a lease back, to `pending` or to `dead`. Only a job still
+   * running and still leased before `before` moves, so two runs cannot both
+   * release it, nor release one leased since. Answers whether it moved.
+   */
+  releaseJob(jobId: string, before: Date, status: "pending" | "dead"): Promise<boolean>;
 }
 
 export const SOCIAL_POST_MAX_ATTEMPTS = 5;
@@ -94,6 +102,8 @@ export function memorySocialPostsStore(): SocialPostsStore {
   const changes: PostingModeChange[] = [];
   const jobs = new Map<string, SocialPostJob>();
   const known = new Map<string, string[]>();
+  const leasedAt = new Map<string, Date>();
+  const staleAt = (j: SocialPostJob, before: Date) => j.status === "running" && (leasedAt.get(j.id)?.getTime() ?? Infinity) < before.getTime();
   const keyOf = (p: Pick<SocialPost, "tenantSlug" | "channel" | "source" | "sourceId" | "sourceVersion">) => [p.tenantSlug, p.channel, p.source, p.sourceId, p.sourceVersion].join("\u0000");
   const copy = (p: SocialPost): SocialPost => ({ ...p });
 
@@ -156,6 +166,7 @@ export function memorySocialPostsStore(): SocialPostsStore {
       return due.map((j) => {
         const leased = { ...j, status: "running" as const, attempts: j.attempts + 1 };
         jobs.set(j.id, leased);
+        leasedAt.set(j.id, now);
         // N2: the mode is read in the same step as the lease, not later by the publisher.
         return { ...leased, postingMode: { ...(modes.get(j.tenantSlug) ?? DEFAULT_POSTING_MODE_STATE) } };
       });
@@ -170,6 +181,15 @@ export function memorySocialPostsStore(): SocialPostsStore {
     },
     async jobs(slug) {
       return [...jobs.values()].filter((j) => j.tenantSlug === slug).map((j) => ({ ...j }));
+    },
+    async staleJobs(before) {
+      return [...jobs.values()].filter((j) => staleAt(j, before)).map((j) => ({ ...j }));
+    },
+    async releaseJob(id, before, status) {
+      const j = jobs.get(id);
+      if (!j || !staleAt(j, before)) return false;
+      jobs.set(id, { ...j, status, lastError: "stale" });
+      return true;
     },
   };
 }

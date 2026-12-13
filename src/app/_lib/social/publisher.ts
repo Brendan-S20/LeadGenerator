@@ -389,6 +389,34 @@ export async function recoverStuckPosts(posts: SocialPostsStore, now: Date, aler
   return n;
 }
 
+/**
+ * Jobs still `running` long after their lease: the run was cut off, a store
+ * write failed, or the site was not on. No claim takes a running job, so it
+ * is handed back here. Handing back cannot post twice: the next run reads the
+ * post again, finishes the job if the post is no longer due, and asks the
+ * channel first where a send may have gone out. A post still `publishing` is
+ * `recoverStuckPosts`'s. One out of tries is closed and its post shows failed.
+ * A site that is not on keeps its lease until it is.
+ */
+export async function recoverStaleJobs(posts: SocialPostsStore, now: Date, alert: (line: Record<string, string>) => void, allowed: (slug: string) => boolean = () => true): Promise<number> {
+  let n = 0;
+  const before = new Date(now.getTime() - STUCK_AFTER_MS);
+  for (const job of await posts.staleJobs(before)) {
+    if (!allowed(job.tenantSlug)) continue;
+    const post = await posts.get(job.tenantSlug, job.postId);
+    if (post?.status === "publishing") continue;
+    const spent = post?.status === "approved" && job.attempts >= job.maxAttempts;
+    if (!(await posts.releaseJob(job.id, before, spent ? "dead" : "pending"))) continue;
+    n += 1;
+    if (!spent) continue;
+    // Google cannot be asked whether an unanswered send went out, so it gets no retry button.
+    const failure: PostFailure = post.channel === "google" && sendMayHaveGone(post) ? "uncertain" : "unavailable";
+    await posts.save({ ...post, status: "failed", failure, failedAt: now, updatedAt: now });
+    if (failure === "uncertain") alert({ event: "social.post.uncertain", tenantSlug: post.tenantSlug, postId: post.id, channel: post.channel });
+  }
+  return n;
+}
+
 export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishRunOutcome> {
   if (!(deps.enabled ?? socialAnyOn())) return { status: "disabled" };
   const allowed = (slug: string) => deps.enabled ?? socialOn(slug);
@@ -398,13 +426,15 @@ export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishR
   const now = (deps.now ?? (() => new Date()))();
   const counts = { published: 0, retrying: 0, failed: 0, skipped: 0 };
   const ready = { ...deps, posts: deps.posts, gbp: deps.gbp };
-  await recoverStuckPosts(deps.posts, now, deps.alert ?? ((l) => console.error(JSON.stringify(l))), allowed);
+  const alert = deps.alert ?? ((l: Record<string, string>) => console.error(JSON.stringify(l)));
+  await recoverStuckPosts(deps.posts, now, alert, allowed);
+  await recoverStaleJobs(deps.posts, now, alert, allowed);
   // One lease at a time. A leased job is running and no later claim takes it back, so a run that leased a
   // batch and was then cut off would strand every job it had not reached.
   for (let leased = 0; leased < (deps.batch ?? 25) && clock() - startedAt < PUBLISH_RUN_BUDGET_MS; leased += 1) {
     const [job] = await deps.posts.claimDue(now, 1);
     if (!job) break;
-    // The claim cannot filter by tenant. A job for a site that is not on is never sent; it stays leased.
+    // The claim cannot filter by tenant. A job for a site that is not on is never sent; it stays leased until the site is on (`recoverStaleJobs`).
     if (!allowed(job.tenantSlug)) {
       counts.skipped += 1;
       continue;
@@ -412,7 +442,7 @@ export async function runSocialPublishing(deps: PublisherDeps): Promise<PublishR
     try {
       counts[await runOne(job, ready, now)] += 1;
     } catch {
-      // A store error leaves the job leased; the run goes on.
+      // A store error leaves the job leased, for `recoverStaleJobs`; the run goes on.
       counts.failed += 1;
     }
   }
