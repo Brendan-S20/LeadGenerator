@@ -366,6 +366,8 @@ export type ManagerDisconnectResult =
  * behind the flag: an owner can always take access back. Our side goes first
  * (the connections revoked, cached Content dropped, and the grants revoked
  * once no location is left), so a Google outage never leaves us able to act.
+ * The reply grant (`reviews`, turned on separately) goes once no location stays
+ * connected, even with an invitation still open, so a reconnect never revives it.
  * Then, for an accepted relationship, our manager account is removed from the
  * location; for an invitation matched but not accepted, it is declined; for
  * one we never saw at Google, nothing is called. A failed removal stays
@@ -384,9 +386,10 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const live = locationPosition === undefined ? connected : connected.filter((c) => ids.has(c.inviteId));
   if (open.length === 0 && live.length === 0) return { ok: false, reason: "not_connected" };
 
-  const staying =
-    latest.some((i) => !named(i) && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) || connected.some((c) => !live.includes(c));
+  const stillConnected = connected.some((c) => !live.includes(c));
+  const staying = latest.some((i) => !named(i) && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) || stillConnected;
   if (!staying) await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now());
+  if (!stillConnected) await deps.store.revokeGrants(tenantSlug, ["reviews"], now());
   for (const c of live) await deps.store.revokeConnection(c.id, now());
   if (open.length === 0) return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
 
