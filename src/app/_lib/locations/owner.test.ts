@@ -53,6 +53,10 @@ function spyStore(): LocationsStore & { calls: number } {
       s.calls += 1;
       return inner.put(slug, row);
     },
+    async history(slug: string) {
+      s.calls += 1;
+      return inner.history(slug);
+    },
   };
   return s;
 }

@@ -73,6 +73,7 @@ function spy(): { deps: LocationServeDeps; reads: string[]; store: LocationsStor
       return await store.list(s);
     },
     put: (s, r) => store.put(s, r),
+    history: (s) => store.history(s),
   };
   return {
     reads,
@@ -196,7 +197,7 @@ describe("Foundation and Growth cannot get a second location", () => {
 describe("a store whose read fails (flag on, tests only)", () => {
   it("answers not_found, never an error page", async () => {
     const { deps } = spy();
-    const refusing: LocationServeDeps = { ...deps, store: () => ({ list: async () => Promise.reject(new Error("read failed")), put: async () => undefined }) };
+    const refusing: LocationServeDeps = { ...deps, store: () => ({ list: async () => Promise.reject(new Error("read failed")), put: async () => undefined, history: async () => [] }) };
     expect(await serveLocationPage(SLUG, "/locations/jackson", HOME, refusing)).toEqual({ kind: "not_found" });
   });
 });

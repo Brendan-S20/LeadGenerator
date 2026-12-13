@@ -186,6 +186,48 @@ export interface Allowance {
   readonly texts: number;
 }
 
+/** When one saved location was on the site: from its first confirmation until its removal. */
+export interface LocationSpan {
+  readonly position: number;
+  readonly from: Date;
+  readonly to: Date | null;
+}
+
+/**
+ * When the tenant had a 4th, and a 5th, location. Extra is a matter of how
+ * many are live, not which: with the 2nd removed, the 4th is included. One
+ * interval each time a slot fills. Location 1 is always live (it may have no
+ * row), so position 1 is not read. A removal and an add at the same instant
+ * cancel out. A proposal until approved (#62).
+ */
+export function extraLocationIntervals(spans: readonly LocationSpan[]): ExtraLocationInterval[] {
+  const changes = new Map<number, number>();
+  const change = (at: Date, by: number) => changes.set(at.getTime(), (changes.get(at.getTime()) ?? 0) + by);
+  for (const s of spans) {
+    if (s.position === 1 || (s.to !== null && s.to <= s.from)) continue;
+    change(s.from, 1);
+    if (s.to !== null) change(s.to, -1);
+  }
+  const out: ExtraLocationInterval[] = [];
+  const open: Array<Date | undefined> = Array.from({ length: MAX_LOCATIONS.command - INCLUDED_LOCATIONS.command });
+  let live = 1;
+  for (const [time, by] of [...changes].sort((a, b) => a[0] - b[0])) {
+    live += by;
+    const at = new Date(time);
+    for (let slot = 0; slot < open.length; slot += 1) {
+      const filled = live > INCLUDED_LOCATIONS.command + slot;
+      const from = open[slot];
+      if (filled && !from) open[slot] = at;
+      else if (!filled && from) {
+        out.push({ from, to: at });
+        open[slot] = undefined;
+      }
+    }
+  }
+  for (const from of open) if (from) out.push({ from, to: null });
+  return out;
+}
+
 /**
  * The extra allowance the 4th and 5th locations add to one billing period.
  *

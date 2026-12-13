@@ -47,6 +47,7 @@ beforeEach(async () => {
       touched += 1;
       await backing.put(s, r);
     },
+    history: (s) => backing.history(s),
   });
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   expect((await GET(get("/"), params("/"))).status).toBe(200);

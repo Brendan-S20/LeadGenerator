@@ -1,7 +1,7 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { DbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
-import type { BusinessLocation } from "@/lib/locations";
+import { extraLocationIntervals, type BusinessLocation, type ExtraLocationInterval, type LocationSpan } from "@/lib/locations";
 import { postgresLocationsStore } from "./store-postgres";
 
 /**
@@ -23,10 +23,34 @@ export interface LocationsStore {
   list(slug: string): Promise<BusinessLocation[]>;
   /** Insert or replace the row at `row.position` for the tenant. */
   put(slug: string, row: BusinessLocation): Promise<void>;
+  /**
+   * When each location was on the site, removed ones too, from its first
+   * confirmation (a later edit does not move it). Never confirmed: left out.
+   */
+  history(slug: string): Promise<LocationSpan[]>;
 }
+
+/**
+ * What the period close needs from #71 (`PeriodCloseDeps.extraLocations`).
+ * Nothing calls this yet. It reads confirmations, not charges: no code adds
+ * the Stripe "Extra location" quantity (#62).
+ */
+export const extraLocationsFrom =
+  (store: Pick<LocationsStore, "history">) =>
+  async (slug: string): Promise<ExtraLocationInterval[]> =>
+    extraLocationIntervals(await store.history(slug));
 
 export function memoryLocationsStore(): LocationsStore {
   const rows = new Map<string, BusinessLocation[]>();
+  // Kept apart from `rows`: a new location replaces a removed one at its position there.
+  const spans = new Map<string, LocationSpan[]>();
+  const record = (slug: string, row: BusinessLocation) => {
+    const all = spans.get(slug) ?? [];
+    const i = all.findIndex((s) => s.position === row.position && s.to === null);
+    if (row.status === "confirmed" && i < 0 && row.confirmedAt) all.push({ position: row.position, from: new Date(row.confirmedAt), to: null });
+    if (row.status === "removed" && i >= 0 && row.removedAt) all[i] = { ...all[i]!, to: new Date(row.removedAt) };
+    spans.set(slug, all);
+  };
   return {
     async list(slug) {
       return (rows.get(slug) ?? []).map((r) => ({ ...r }));
@@ -34,6 +58,10 @@ export function memoryLocationsStore(): LocationsStore {
     async put(slug, row) {
       const kept = (rows.get(slug) ?? []).filter((r) => r.position !== row.position);
       rows.set(slug, [...kept, { ...row }].sort((a, b) => a.position - b.position));
+      record(slug, row);
+    },
+    async history(slug) {
+      return (spans.get(slug) ?? []).map((s) => ({ ...s }));
     },
   };
 }
@@ -48,7 +76,7 @@ function databaseStore(): LocationsStore {
     store = postgresLocationsStore(helpers);
     return store;
   };
-  return { list: (slug) => resolve().list(slug), put: (slug, row) => resolve().put(slug, row) };
+  return { list: (slug) => resolve().list(slug), put: (slug, row) => resolve().put(slug, row), history: (slug) => resolve().history(slug) };
 }
 
 let shared: LocationsStore | null = null;
