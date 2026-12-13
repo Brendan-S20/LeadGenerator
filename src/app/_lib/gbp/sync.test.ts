@@ -70,6 +70,26 @@ describe("profile sync: the owner approves before anything is written (issue #64
     expect(await store.actions(SLUG)).toHaveLength(0);
   });
 
+  it("a disconnect that lands during the last grant read writes nothing (another location keeps the grant)", async () => {
+    const { store, connection, gbp } = await connected();
+    const args = { connection, facts: facts(), confirmed: new Set(["hours"]) };
+    const p = await previewProfileSync(args, { enabled: true, store, gbp });
+    let reads = 0;
+    const racing: GbpStore = {
+      ...store,
+      async activeGrant(slug, cls) {
+        const grant = await store.activeGrant(slug, cls);
+        // The first read is the plan's; the second is the one the write relies on.
+        if (++reads === 2) await store.revokeConnection(connection.id, NOW);
+        return grant;
+      },
+    };
+    const r = await syncProfile({ ...args, approvedPlanId: p.status === "preview" ? p.planId : "" }, { enabled: true, store: racing, gbp });
+    expect(r).toEqual({ status: "refused", reason: "revoked" });
+    expect(gbp.writes).toHaveLength(0);
+    expect(await store.actions(SLUG)).toHaveLength(0);
+  });
+
   it("the plan id is the patch only, in a fixed key order", () => {
     const a = planIdOf({ patch: { phone: "313-555-0142", websiteUri: "https://x.example/" }, changes: [], skipped: [] });
     const b = planIdOf({ patch: { websiteUri: "https://x.example/", phone: "313-555-0142" }, changes: [], skipped: [{ field: "services", reason: "needs_google_ids" }] });

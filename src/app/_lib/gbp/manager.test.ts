@@ -284,6 +284,35 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     expect(await managerAccessOf(SLUG, { store, enabled: true })).toBe(false);
   });
 
+  const repliesOn = (store: Awaited<ReturnType<typeof connectedManager>>["store"]) =>
+    store.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: "owner:acct_owner", grantedAt: NOW, method: "portal_toggle", evidence: "test" });
+
+  it("takes the reply permission with the last connection, so reconnecting does not bring it back", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    await repliesOn(store);
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now });
+    expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
+  });
+
+  it("takes it when no location stays connected, even with another invitation still open", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    await repliesOn(store);
+    expect((await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now })).ok).toBe(true);
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now }, 1);
+    expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
+    expect(await store.activeGrant(SLUG, "profile_info")).not.toBeNull();
+  });
+
+  it("keeps it while another location stays connected", async () => {
+    const { store, connection, google } = await connectedManager({ now: NOW });
+    await repliesOn(store);
+    await store.saveConnection({ tenantSlug: SLUG, ref: { ...connection.ref, locationId: "2" }, inviteId: "other", grantedAt: NOW });
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now }, 1);
+    expect(await store.activeGrant(SLUG, "reviews")).not.toBeNull();
+  });
+
   it("works with the flag off for an accepted relationship (an owner can always take access back)", async () => {
     const { store, google } = await connectedManager({ now: NOW });
     expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toMatchObject({ ok: true, state: "removed" });

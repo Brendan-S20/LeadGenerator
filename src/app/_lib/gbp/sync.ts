@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
-import { withConsent, type ConsentStore } from "@/lib/consent";
+import { ConsentError, withConsent, type ConsentStore } from "@/lib/consent";
 import { SITE_REVIEWS_CLASS } from "./consent";
 import { GBP_ENABLED } from "./flag";
 import { PROFILE_SYNC_ACTION, lastWrittenValues, type GbpConnection, type GbpStore } from "./store";
@@ -150,23 +150,31 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
   if (planId !== args.approvedPlanId) return { status: "plan_changed", plan, planId };
 
   const { connection } = args;
-  // The reads above take time, and `args.connection` was read before them. A
-  // disconnect of this location can land meanwhile, and with a second location
-  // still connected the grant stays live, so the connection is read again.
-  const live = await deps.store.liveConnectionForLocation(connection.ref.locationId);
-  if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
+  const isLive = async () => (await deps.store.liveConnectionForLocation(connection.ref.locationId))?.id === connection.id;
+  const disconnected = new Error("disconnected before the write");
   const consent = consentStoreOf(deps.store, deps.now ?? (() => new Date()));
-  await withConsent(
-    consent,
-    {
-      tenantId: connection.tenantSlug,
-      class: "profile_info",
-      action: PROFILE_SYNC_ACTION,
-      target: `locations/${connection.ref.locationId}`,
-      payload: () => ({ changes: plan.changes.map((c) => ({ field: c.field, after: c.after })) }),
-    },
-    (grant) => deps.gbp.updateInfo({ ref: connection.ref, patch: plan.patch, consentGrantId: grant.id }),
-  );
+  try {
+    await withConsent(
+      consent,
+      {
+        tenantId: connection.tenantSlug,
+        class: "profile_info",
+        action: PROFILE_SYNC_ACTION,
+        target: `locations/${connection.ref.locationId}`,
+        payload: () => ({ changes: plan.changes.map((c) => ({ field: c.field, after: c.after })) }),
+      },
+      async (grant) => {
+        // Read here, after the grant, with nothing awaited between this and the
+        // write: a second location keeps the grant live, so it cannot stand in.
+        if (!(await isLive())) throw disconnected;
+        return deps.gbp.updateInfo({ ref: connection.ref, patch: plan.patch, consentGrantId: grant.id });
+      },
+    );
+  } catch (error) {
+    // A disconnect of the last location takes the grant too, so `withConsent` refuses first.
+    if (error === disconnected || (error instanceof ConsentError && !(await isLive()))) return { status: "refused", reason: "revoked" };
+    throw error;
+  }
   return { status: "written", changes: plan.changes, actionId: consent.lastId()!, plan };
 }
 

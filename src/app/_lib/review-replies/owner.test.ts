@@ -187,6 +187,23 @@ describe("posting, with both flags forced on in the test", () => {
     expect([row.status, isClaimed(row)]).toEqual(["approved", false]);
   });
 
+  it("a disconnect that lands during the last grant read posts nothing (another location keeps the grant)", async () => {
+    const { gbpStore, replies, gbp, connection } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...ON, gbpStore, replies });
+    const activeGrant = gbpStore.activeGrant.bind(gbpStore);
+    vi.spyOn(gbpStore, "activeGrant").mockImplementation(async (slug, cls) => {
+      const grant = await activeGrant(slug, cls);
+      const row = await replies.get(SLUG, R1);
+      if (row && isClaimed(row)) await gbpStore.revokeConnection(connection.id, NOW);
+      return grant;
+    });
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...PUB, gbpStore, replies, gbp })).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(gbp.writes).toEqual([]);
+    const row = (await replies.get(SLUG, R1))!;
+    expect([row.status, isClaimed(row)]).toEqual(["approved", false]);
+  });
+
   it("a failed Google write leaves the reply approved for the retry", async () => {
     const { gbpStore, replies, gbp } = await drafted();
     const text = (await replies.get(SLUG, R1))!.text;
