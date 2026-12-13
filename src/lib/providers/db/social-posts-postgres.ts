@@ -469,5 +469,31 @@ export function postgresSocialPostsStore(options: PostgresSocialPostsOptions = {
       const { data } = await exec(op, client.from("jobs").select(JOB_COLS).eq("tenant_id", tenant).eq("type", SOCIAL_POST_JOB_TYPE).order("id").limit(5_000));
       return parse(op, z.array(JobRaw), data ?? []).map((r) => toJob(slug, r));
     },
+
+    async staleJobs(before) {
+      // Every tenant's, as stuckPublishing: each row carries its own tenant's slug.
+      const op = "socialPosts.staleJobs";
+      const { data } = await exec(
+        op,
+        client.from("jobs").select(`${JOB_COLS}, tenants!inner(slug)`).eq("type", SOCIAL_POST_JOB_TYPE).eq("status", "running").lt("locked_at", iso(before)).order("id").limit(1_000),
+      );
+      return parse(op, z.array(JobRaw.extend({ tenants: TenantSlug })), data ?? []).map((r) => toJob(r.tenants.slug, r));
+    },
+
+    async releaseJob(id, before, status) {
+      const op = "socialPosts.releaseJob";
+      const { data } = await exec(
+        op,
+        client
+          .from("jobs")
+          .update({ status, last_error: "stale", locked_by: null, locked_at: null })
+          .eq("id", id)
+          .eq("type", SOCIAL_POST_JOB_TYPE)
+          .eq("status", "running")
+          .lt("locked_at", iso(before))
+          .select("id"),
+      );
+      return parse(op, z.array(z.object({ id: JobId })), data ?? []).length > 0;
+    },
   };
 }
