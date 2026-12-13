@@ -50,6 +50,7 @@
 
 import type { BillingProvider, CheckoutSessionResult, CheckoutSessionStatus } from "../types";
 import { BillingError } from "./errors";
+import type { ExtraLocationBilling } from "./extra-location";
 import type { BillingEvent, BillingEventHandler, InvoicePaidEvent } from "./events";
 import {
   assertCancelTiming,
@@ -83,6 +84,10 @@ interface StoredSubscription {
   draftInvoices: number;
   /** The customer's invoice items on no invoice yet. A cancel at period end refuses while any exist (L6). */
   pendingItems: number;
+  /** The "Extra location" line's quantity (issue #62). */
+  extraLocations: number;
+  /** Test-only: the next increase's charge fails. */
+  failNextCharge: boolean;
 }
 
 interface StoredSession {
@@ -106,6 +111,12 @@ export interface FakeBillingOptions {
 
 export interface FakeBillingProvider extends BillingProvider {
   readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange;
+  /** The "Extra location" quantity (issue #62). The fake only: no Stripe call exists yet. */
+  readonly extraLocations: ExtraLocationBilling;
+  /** Test-only: the quantity now on the subscription. */
+  extraLocationQuantity(sessionId: string): number;
+  /** Test-only: the next charge for an added location fails. */
+  failNextExtraLocationCharge(sessionId: string): void;
   /** The session's status now: `open` until `completeCheckout` (or `expireCheckout`). Unknown id `unknown_session`. */
   checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
   /** Test-only: an open session expires unpaid, as a Stripe session does after its expiry time. */
@@ -232,7 +243,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
   /** The session's live subscription, with a pause whose resume date has passed read as resumed, as Stripe does. */
   function requireSubscription(
     sessionId: string,
-    op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription" | "inspectSubscription",
+    op: "cancelSubscription" | "pauseSubscription" | "resumeSubscription" | "inspectSubscription" | "setExtraLocationQuantity",
   ): { session: StoredSession; sub: StoredSubscription } {
     const session = requireSession(assertSessionId(sessionId));
     const sub = session.subscription;
@@ -440,7 +451,47 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     },
   };
 
+  const extraLocations: ExtraLocationBilling = {
+    async setExtraLocationQuantity({ sessionId: id, quantity, at }) {
+      if (!Number.isInteger(quantity) || quantity < 0) throw new BillingError("invalid_request", "The quantity must be a whole number, zero or more.", { sessionId: id });
+      if (!(at instanceof Date) || !(at.getTime() <= now().getTime())) throw new BillingError("invalid_request", "The change cannot count from a moment still ahead.", { sessionId: id });
+      const { session, sub } = requireSubscription(id, "setExtraLocationQuantity");
+      const sessionId = session.sessionId;
+      if (sub.state === "canceled") {
+        throw new BillingError("invalid_request", "The subscription is canceled, so its quantity cannot change.", { sessionId, code: "subscription_canceled" });
+      }
+      if (quantity === sub.extraLocations) return;
+      if (quantity > sub.extraLocations) {
+        // As a plan change: nothing is added to a subscription that cannot be charged now.
+        if (session.tier !== "command" || sub.state !== "active" || sub.paused !== null || sub.openInvoices > 0) {
+          throw new BillingError("invalid_request", "The subscription cannot add a location right now.", { sessionId, code: "plan_not_changeable" });
+        }
+        if (sub.failNextCharge) {
+          sub.failNextCharge = false;
+          log({ event: "billing.error", op: "setExtraLocationQuantity", attempt: 1, ms: 0, sessionId, errorKind: "invalid_request", mode: "test" });
+          throw new BillingError("invalid_request", "The charge for the extra location did not go through.", { sessionId, code: "payment_failed" });
+        }
+      }
+      sub.extraLocations = quantity;
+      log({ event: "billing.ok", op: "setExtraLocationQuantity", attempt: 1, ms: 0, sessionId, mode: "test" });
+    },
+  };
+
+  function subscriptionOf(sessionId: string): StoredSubscription {
+    return requireSubscription(sessionId, "inspectSubscription").sub;
+  }
+
   return {
+    extraLocations,
+
+    extraLocationQuantity(sessionId: string): number {
+      return subscriptionOf(sessionId).extraLocations;
+    },
+
+    failNextExtraLocationCharge(sessionId: string): void {
+      subscriptionOf(sessionId).failNextCharge = true;
+    },
+
     async createCheckoutSession({ tenantSlug, tier }): Promise<CheckoutSessionResult> {
       const started = Date.now();
       const trimmedSlug = tenantSlug.trim();
@@ -530,7 +581,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       }
       session.status = "complete";
       session.completedAt = now();
-      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, retryAt: null, draftInvoices: 0, pendingItems: 0 };
+      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, retryAt: null, draftInvoices: 0, pendingItems: 0, extraLocations: 0, failNextCharge: false };
       await deliver({
         type: "checkout.completed",
         sessionId: session.sessionId,
