@@ -99,3 +99,26 @@ describe("issue #474: location 2's view", () => {
     expect(await opsManagerView({ enabled: true, store, now: NOW })).toMatchObject({ rows: [{ tenantSlug: SLUG, locationPosition: 2 }] });
   });
 });
+
+describe("the /ops list of recent profile writes (#64)", () => {
+  it("lists syncs and Google posts newest first, names fields only, and marks a missing notice late after 36 hours", async () => {
+    const store = memoryGbpStore();
+    const base = { tenantSlug: SLUG, consentGrantId: "grant-1", class: "profile_info" as const, target: "locations/1" };
+    await store.logAction({ ...base, action: "gbp.update", payload: { changes: [{ field: "phone", after: "(313) 555-0142" }, { field: "hours", after: "x" }] }, performedAt: new Date("2026-11-01T00:00:00Z") });
+    await store.logAction({ ...base, class: "posts", action: "social.google.post", payload: {}, performedAt: new Date("2026-11-02T00:00:00Z") });
+    await store.logAction({ ...base, class: "posts", action: "social.facebook.post", payload: {}, performedAt: new Date("2026-11-02T01:00:00Z") });
+    const view = await opsManagerView({ enabled: true, store, now: new Date("2026-11-03T00:00:00Z") });
+    expect(view).toMatchObject({
+      writes: [
+        { what: "Google post", noticeLate: false },
+        { what: "Phone number, Hours", noticeLate: true },
+      ],
+    });
+    expect(JSON.stringify(view)).not.toContain("555-0142");
+  });
+
+  it("keeps the invitations when the log read fails", async () => {
+    const store = { ...memoryGbpStore(), recentWrites: async () => Promise.reject(new Error("down")) };
+    expect(await opsManagerView({ enabled: true, store })).toMatchObject({ kind: "rows", writes: null });
+  });
+});

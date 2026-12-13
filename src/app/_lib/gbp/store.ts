@@ -84,6 +84,9 @@ export interface ActionLogRow {
 /** The one action a profile sync logs. Its payload is `{ changes: [{ field, after }] }`: our values only, never Google's (INV-6). */
 export const PROFILE_SYNC_ACTION = "gbp.update";
 
+/** Every action that writes to an owner's profile: the profile sync, and a Google post (`social/publisher.ts`). */
+export const PROFILE_WRITE_ACTIONS: readonly string[] = [PROFILE_SYNC_ACTION, "social.google.post"];
+
 export interface CachedReview extends GbpReview {
   readonly connectionId: string;
   readonly fetchedAt: Date;
@@ -180,6 +183,8 @@ export interface GbpStore {
   revokeGrants(tenantSlug: string, classes: readonly GbpGrantClass[], at: Date): Promise<void>;
   logAction(row: Omit<ActionLogRow, "id" | "notifiedAt">): Promise<ActionLogRow>;
   actions(tenantSlug: string): Promise<ActionLogRow[]>;
+  /** The newest `limit` profile writes (`PROFILE_WRITE_ACTIONS`) across every tenant, newest first, for /ops. */
+  recentWrites(limit: number): Promise<ActionLogRow[]>;
   /** Replaces the cached reviews for one live connection. A revoked connection is left empty. */
   replaceReviews(connectionId: string, rows: readonly CachedReview[]): Promise<void>;
   reviews(connectionId: string): Promise<CachedReview[]>;
@@ -346,6 +351,12 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     },
     async actions(tenantSlug) {
       return log.filter((r) => r.tenantSlug === tenantSlug);
+    },
+    async recentWrites(limit) {
+      return log
+        .filter((r) => PROFILE_WRITE_ACTIONS.includes(r.action))
+        .sort((a, b) => b.performedAt.getTime() - a.performedAt.getTime())
+        .slice(0, limit);
     },
     async replaceReviews(id, rows) {
       // Same rule as markSynced: no cache for a revoked or unknown connection.

@@ -322,6 +322,18 @@ describe("postgresGbpStore: consent and the action log (INV-1)", () => {
     expect(await actions.store.actions(SLUG)).toEqual([]);
     expect(actions.requests[1]!.params.get("order")).toContain("performed_at.asc");
   });
+
+  it("recentWrites reads the newest profile writes across tenants, with each slug", async () => {
+    const h = harness(() => json([{ id: "f".repeat(8) + "-ffff-4fff-8fff-ffffffffffff", consent_grant_id: GRANT_ID, class: "posts", action: "social.google.post", target: "p1", payload: null, performed_at: "2026-11-12T03:00:00+00:00", notified_at: null, tenants: { slug: SLUG } }]));
+    expect(await h.store.recentWrites(50)).toMatchObject([{ tenantSlug: SLUG, action: "social.google.post", performedAt: NOW }]);
+    expect(h.requests).toHaveLength(1);
+    const { params, method, table } = h.requests[0]!;
+    expect({ method, table }).toEqual({ method: "GET", table: "action_log" });
+    expect(params.get("action")).toContain("gbp.update");
+    expect(params.get("action")).toContain("social.google.post");
+    expect(params.get("order")).toContain("performed_at.desc");
+    expect(params.get("limit")).toBe("50");
+  });
 });
 
 describe("everything refuses while GBP_ENABLED is false", () => {

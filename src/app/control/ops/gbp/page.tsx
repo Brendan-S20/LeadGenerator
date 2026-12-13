@@ -4,7 +4,8 @@ import { opsManagerView } from "@/app/_lib/gbp/views";
 import { GbpManagerOps } from "./view";
 
 /**
- * Business Profile manager invitations and acceptance, read only. Dark behind
+ * Business Profile manager invitations, acceptance and recent profile writes,
+ * read only. Dark behind
  * GBP_ENABLED: not in the nav, and with the flag off it reads nothing.
  */
 export default async function OpsGbpPage() {
