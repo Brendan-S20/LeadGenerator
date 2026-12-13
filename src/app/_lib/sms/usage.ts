@@ -241,11 +241,12 @@ export type ExtraAllowance = Pick<Allowance, "texts" | "callMinutes" | "numbers"
  * always zero in this build: nothing sends or stores one.
  */
 export function overageLines(
-  tier: TierId | null,
+  /** The plan, or the pool already worked out for a period that changed plans (`plan-periods.ts`). */
+  tier: TierId | Allowance | null,
   usage: { readonly texts: number; readonly pictureMessages?: number; readonly callMinutes: number; readonly recordingMinutes: number; readonly numbers: number },
   extra: ExtraAllowance = { texts: 0, callMinutes: 0, numbers: 0 },
 ): OverageLine[] {
-  const plan = ALLOWANCES[tier ?? "foundation"];
+  const plan = typeof tier === "object" && tier !== null ? tier : ALLOWANCES[tier ?? "foundation"];
   const a: Allowance = { texts: plan.texts + extra.texts, callMinutes: plan.callMinutes + extra.callMinutes, numbers: plan.numbers + extra.numbers };
   const line = (lineItem: string, units: number, unitCents: number): OverageLine[] => (units > 0 ? [{ lineItem, units, unitCents, amountCents: units * unitCents }] : []);
   return [
@@ -263,7 +264,7 @@ export function overageLines(
  */
 export async function recordPeriodOverage(
   slug: string,
-  args: { readonly tier: TierId | null; readonly period: BillingPeriod; readonly usage: Parameters<typeof overageLines>[1]; readonly extra?: ExtraAllowance; readonly at: Date },
+  args: { readonly tier: TierId | Allowance | null; readonly period: BillingPeriod; readonly usage: Parameters<typeof overageLines>[1]; readonly extra?: ExtraAllowance; readonly at: Date },
   store: SmsStore,
 ): Promise<UsageLedgerRow[]> {
   const out: UsageLedgerRow[] = [];
