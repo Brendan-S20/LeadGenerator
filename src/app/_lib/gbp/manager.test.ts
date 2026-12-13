@@ -333,6 +333,17 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     expect(await store.activeGrant(SLUG, "posts")).not.toBeNull();
   });
 
+  it("cancelling an invitation that was never accepted keeps the shared posting permission (#674)", async () => {
+    const store = memoryGbpStore();
+    const google = managerGoogle();
+    await postsOn(store);
+    await repliesOn(store);
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toMatchObject({ ok: true, state: "removed" });
+    expect(await store.activeGrant(SLUG, "posts")).not.toBeNull();
+    for (const cls of ["reviews", "profile_info", "site_reviews"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
+  });
+
   it("two locations disconnected at the same moment still take both permissions and the connect grants", async () => {
     const { store, connection, google } = await connectedManager({ now: NOW });
     await repliesOn(store);

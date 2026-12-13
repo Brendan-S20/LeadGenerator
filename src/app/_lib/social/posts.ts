@@ -228,7 +228,11 @@ export async function ownerRetryPost(slug: string, args: { postId: string; userI
 
 // ------------------------------------------------------ consent and mode
 
-/** INV-1: the owner turns posting on. One unticked box; the stored evidence is always `POSTS_CONSENT_WORDING`. */
+/**
+ * INV-1: the owner turns posting on. One unticked box; the stored evidence is
+ * always `POSTS_CONSENT_WORDING`. However the earlier grant went (a Google
+ * disconnect, a wording change), posting starts again on approve-first (#673).
+ */
 export async function ownerAllowPosting(slug: string, args: { userId: string; agreed: boolean }, deps: PostDeps): Promise<OwnerPostResult> {
   if (!live(deps) || !deps.gbp || !deps.posts) return refusal("unavailable");
   // A grant's evidence must be words the compliance officer approved (M3 on PR #189).
@@ -237,6 +241,8 @@ export async function ownerAllowPosting(slug: string, args: { userId: string; ag
   if (!(await postsConsentLive(slug, deps))) {
     // A grant on older words is revoked first, so only the current version stands.
     await deps.gbp.revokeGrants(slug, ["posts"], nowOf(deps));
+    // Before the grant, so auto-post is never live on it, even if this write fails.
+    await backToApproveFirst(slug, args.userId, deps.posts, nowOf(deps));
     await deps.gbp.grant({ tenantSlug: slug, class: "posts", grantedBy: args.userId, grantedAt: nowOf(deps), method: "portal_toggle", evidence: POSTS_CONSENT_EVIDENCE });
   }
   return { ok: true, code: "consent_on" };
@@ -251,11 +257,15 @@ export async function ownerStopPosting(slug: string, args: { userId: string }, d
   if (!deps.gbp) return refusal("unavailable");
   const now = nowOf(deps);
   await deps.gbp.revokeGrants(slug, ["posts"], now);
-  if (deps.posts && (await deps.posts.postingMode(slug)).mode === "auto") {
-    await deps.posts.setPostingMode(slug, "approve", { id: args.userId, kind: "owner" }, now);
-    await returnAutoApprovals(slug, deps.posts, now);
-  }
+  if (deps.posts) await backToApproveFirst(slug, args.userId, deps.posts, now);
   return { ok: true, code: "consent_off" };
+}
+
+/** A business on auto-post goes back to approve-first, with its audit row and its unsent auto approvals returned. */
+async function backToApproveFirst(slug: string, userId: string, posts: SocialPostsStore, now: Date): Promise<void> {
+  if ((await posts.postingMode(slug)).mode !== "auto") return;
+  await posts.setPostingMode(slug, "approve", { id: userId, kind: "owner" }, now);
+  await returnAutoApprovals(slug, posts, now);
 }
 
 export type ModeResult = { readonly ok: true; readonly change: PostingModeChange | null } | { readonly ok: false; readonly code: "unavailable" | "consent_needed" | "owner_only" };

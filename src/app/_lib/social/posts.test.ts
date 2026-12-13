@@ -5,6 +5,8 @@ import { recoverStuckPosts, runSocialPublishing, STUCK_AFTER_MS } from "./publis
 import { onBlogPostCreated, onOfferSaved, onProductCreated, syncBlogDrafts, syncServiceDrafts } from "./triggers";
 import { FACTS, KEY, OWNER, PHOTO, PRODUCT, SLUG, postsHarness } from "./posts-testing";
 import { GbpError } from "@/lib/providers/gbp";
+import { disconnectManager } from "@/app/_lib/gbp/manager";
+import { managerGoogle } from "@/app/_lib/gbp/testing";
 import { socialStatusOf } from "@/lib/providers/db/social-connections";
 import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 
@@ -635,5 +637,27 @@ describe("ADR-0062 N2: the claim's mode refuses early; a fresh read right before
     // The owner-approved post went out, once.
     expect(h.meta.posts).toHaveLength(1);
     expect(await h.posts.get(SLUG, owned!.id)).toMatchObject({ status: "published", approvalKind: "owner" });
+  });
+});
+
+describe("allowing posting again after a Google disconnect (#673)", () => {
+  it("starts on approve-first, with unsent auto approvals back as drafts", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    expect((await h.posts.list(SLUG))[0]).toMatchObject({ status: "approved", approvalKind: "auto" });
+    await disconnectManager(SLUG, { store: h.gbp, adapters: managerGoogle().adapters, now: h.now });
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps)).toMatchObject({ ok: true });
+    expect(await h.posts.postingMode(SLUG)).toMatchObject({ mode: "approve" });
+    expect((await h.posts.list(SLUG))[0]).toMatchObject({ status: "drafted", approvalKind: null });
+    expect(await runSocialPublishing(h.publisher)).toMatchObject({ published: 0 });
+    expect(h.meta.posts).toEqual([]);
+  });
+
+  it("allowing posting that is already allowed leaves auto-post on", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps);
+    expect(await h.posts.postingMode(SLUG)).toMatchObject({ mode: "auto" });
   });
 });
