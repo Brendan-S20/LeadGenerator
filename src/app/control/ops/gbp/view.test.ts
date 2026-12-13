@@ -16,6 +16,7 @@ describe("/ops Business Profile managers", () => {
   it("shows counts, failures and an overdue removal", () => {
     const html = render({
       kind: "rows",
+      writes: [],
       counts: { invited: 1, pending: 0, accepted: 1, declined: 0, removed: 0 },
       failing: 1,
       overdue: 1,
@@ -50,6 +51,7 @@ describe("/ops Business Profile managers", () => {
     // this pins the structure that layout depends on.
     const html = render({
       kind: "rows",
+      writes: [],
       counts: { invited: 0, pending: 0, accepted: 1, declined: 0, removed: 0 },
       failing: 1,
       overdue: 0,
@@ -78,10 +80,22 @@ describe("/ops Business Profile managers", () => {
   });
 
   it("renders the empty state as one note, not a table with a colspan row", () => {
-    const html = render({ kind: "rows", counts: { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 }, failing: 0, overdue: 0, rows: [] });
+    const html = render({ kind: "rows", counts: { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 }, failing: 0, overdue: 0, rows: [], writes: [] });
     expect(html).toContain('<p class="ops-empty">No invitations yet.</p>');
     expect(html).not.toContain("<table");
     expect(html).not.toContain("colSpan");
     expect(html).not.toContain("colspan");
+  });
+
+  it("lists recent writes, marks a late notice, and says when there are none or they cannot be read", () => {
+    const base = { kind: "rows" as const, rows: [], counts: { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 }, failing: 0, overdue: 0 };
+    const at = new Date("2026-11-09T15:00:00Z");
+    const html = render({ ...base, writes: [{ tenantSlug: "woodward-plumbing", performedAt: at, what: "Hours", notifiedAt: null, noticeLate: true }] });
+    expect(html).toContain('<table class="ops-table">');
+    expect(html).toContain("<td>Hours</td>");
+    expect(html).toContain("Late, not sent");
+    expect(html).toContain("Nov 9, 2026, 10:00");
+    expect(render({ ...base, writes: [] })).toContain('<p class="ops-empty">No profile writes yet.</p>');
+    expect(render({ ...base, writes: null })).toContain("Recent writes could not be read.");
   });
 });

@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { OPS_CSS } from "@/app/control/ops/_components/ops-surface";
 import { GbpManagerOps } from "@/app/control/ops/gbp/view";
-import type { OpsManagerRow, OpsManagerView } from "@/app/_lib/gbp/views";
+import type { OpsManagerRow, OpsManagerView, OpsWriteRow } from "@/app/_lib/gbp/views";
 
 const OUT = "out/screenshots/ops-gbp";
 const SHOTS = process.env.SHOTS_DIR ?? ".helm/screenshots/ops-gbp";
@@ -62,10 +62,16 @@ const ROWS: OpsManagerRow[] = [
   row({ tenantSlug: "foxtrot-hvac", state: "invited", acceptedAt: null, locationId: null }),
 ];
 
+const WRITES: OpsWriteRow[] = [
+  { tenantSlug: "grand-river-roofing-and-gutter", performedAt: at("2026-11-09T18:30:00Z"), what: "Phone number, Hours, Website", notifiedAt: null, noticeLate: false },
+  { tenantSlug: "delta-electric", performedAt: at("2026-11-07T14:05:00Z"), what: "Google post", notifiedAt: null, noticeLate: true },
+  { tenantSlug: "woodward-plumbing", performedAt: at("2026-11-05T16:00:00Z"), what: "Hours", notifiedAt: at("2026-11-05T17:00:00Z"), noticeLate: false },
+];
+
 const counts = { invited: 1, pending: 0, accepted: 3, declined: 1, removed: 0 };
 const VIEWS: { name: string; view: OpsManagerView }[] = [
-  { name: "ops-rows", view: { kind: "rows", rows: ROWS, counts, failing: 2, overdue: 1 } },
-  { name: "ops-empty", view: { kind: "rows", rows: [], counts: { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 }, failing: 0, overdue: 0 } },
+  { name: "ops-rows", view: { kind: "rows", rows: ROWS, writes: WRITES, counts, failing: 2, overdue: 1 } },
+  { name: "ops-empty", view: { kind: "rows", rows: [], writes: [], counts: { invited: 0, pending: 0, accepted: 0, declined: 0, removed: 0 }, failing: 0, overdue: 0 } },
   { name: "ops-off", view: { kind: "off" } },
 ];
 

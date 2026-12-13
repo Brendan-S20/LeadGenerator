@@ -6,6 +6,7 @@ import {
   MANAGER_DECLINE_REASONS,
   MANAGER_FAILURES,
   MANAGER_INVITE_STATES,
+  PROFILE_WRITE_ACTIONS,
   type ActionLogRow,
   type CachedReview,
   type ConsentGrant,
@@ -210,6 +211,8 @@ const RawAction = z.object({
   performed_at: Timestamp,
   notified_at: Timestamp.nullable(),
 });
+
+const RawActionWithSlug = RawAction.extend({ tenants: Slugged });
 
 function toAction(raw: z.infer<typeof RawAction>, tenantSlug: string): ActionLogRow {
   return {
@@ -516,6 +519,22 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         if (tenantId === null) return [];
         const raws = await rows(op, RawAction, client.from(ACTION_LOG_TABLE).select(ACTION_COLS).eq("tenant_id", tenantId).order("performed_at", { ascending: true }).order("id", { ascending: true }));
         return raws.map((r) => toAction(r, tenantSlug));
+      }),
+
+    recentWrites: (limit) =>
+      run("gbp.recentWrites", async () => {
+        const raws = await rows(
+          "gbp.recentWrites",
+          RawActionWithSlug,
+          client
+            .from(ACTION_LOG_TABLE)
+            .select(`${ACTION_COLS}, tenants!inner(slug)`)
+            .in("action", [...PROFILE_WRITE_ACTIONS])
+            .order("performed_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(limit),
+        );
+        return raws.map((r) => toAction(r, slugOf(r.tenants)));
       }),
 
     replaceReviews: (connectionId, reviews) =>
