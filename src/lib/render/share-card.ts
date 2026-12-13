@@ -49,7 +49,7 @@ export function shareCardTrade(facts: BusinessFacts, pack: PackId): string | nul
  * nothing outside it is ever handed over. © and ® are left out for that
  * reason: the renderer treats them as emoji.
  */
-const DRAWABLE = /^[ -~¡-¨ª-­¯-ÿ–—‘’“”•…]$/;
+const DRAWABLE = /^[ -~¡-¨ª-­¯-ÿ\u2013\u2014‘’“”•…]$/;
 const NAME_MAX = 90;
 
 /** The name as the card draws it, or null when a letter or digit of it cannot be drawn: no card beats a misspelt one. */
