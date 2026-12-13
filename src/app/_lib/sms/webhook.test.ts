@@ -88,6 +88,26 @@ describe("inbound texts and keywords", () => {
     expect(w.sms.messageRows.filter((m) => m.direction === "inbound")).toHaveLength(1);
   });
 
+  it("a retried STOP, START or HELP counts our reply once, and still answers", async () => {
+    for (const word of ["STOP", "START", "HELP"]) {
+      const w = await smsWorld();
+      const first = await handleInboundSms(inbound(word), w.deps);
+      w.setNow(new Date(w.deps.now!().getTime() + 15_000));
+      const again = await handleInboundSms(inbound(word), w.deps);
+      expect(again).toEqual(first);
+      expect(again.body).toContain("<Message>");
+      expect(w.sms.messageRows.filter((m) => m.kind === "keyword_reply")).toHaveLength(1);
+    }
+  });
+
+  it("the same keyword sent as a new text gets its reply recorded again", async () => {
+    const w = await smsWorld();
+    await handleInboundSms(inbound("HELP", 1), w.deps);
+    w.setNow(new Date(w.deps.now!().getTime() + 15_000));
+    await handleInboundSms(inbound("HELP", 2), w.deps);
+    expect(w.sms.messageRows.filter((m) => m.kind === "keyword_reply")).toHaveLength(2);
+  });
+
   it("STOP records an opt-out and answers once; START opts back in", async () => {
     const w = await smsWorld();
     const stop = await handleInboundSms(inbound(" stop ", 1), w.deps);
