@@ -382,7 +382,7 @@ describe.skipIf(!config)("scratch Postgres: tenant isolation for 0065", () => {
       ...social,
       claimDue: async (now: Date, limit: number) => {
         const jobs = await social.claimDue(now, limit);
-        claimedMode = jobs[0]?.postingMode.mode ?? null;
+        claimedMode ??= jobs[0]?.postingMode.mode ?? null;
         return jobs;
       },
     };
