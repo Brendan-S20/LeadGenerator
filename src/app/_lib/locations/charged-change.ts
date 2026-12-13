@@ -1,4 +1,5 @@
-import { extraLocationIntervals, type BusinessLocation, type ExtraLocationInterval, type LocationSpan } from "@/lib/locations";
+import { isDeepStrictEqual } from "node:util";
+import { BusinessLocation, extraLocationIntervals, type LocationSpan } from "@/lib/locations";
 import { isBillingError } from "@/lib/providers/billing";
 import type { ExtraLocationBilling } from "@/lib/providers/billing/extra-location";
 import type { LocationsStore } from "./store";
@@ -16,9 +17,23 @@ import type { LocationsStore } from "./store";
  * them.
  */
 
-/** The quantity at `at`: how many extra intervals hold it, the start included and the end not. */
-export const extraQuantityAt = (intervals: readonly ExtraLocationInterval[], at: Date): number =>
-  intervals.filter((i) => i.from <= at && (i.to === null || i.to > at)).length;
+/**
+ * The quantity the saved rows call for now: the intervals still open. Not "at"
+ * a moment, so a change stamped in the same second, or by a clock a little
+ * ahead, is still counted.
+ */
+export const extraQuantity = (spans: readonly LocationSpan[]): number => extraLocationIntervals(spans).filter((i) => i.to === null).length;
+
+/** Whether the store now holds exactly `row` (its id and tenant id are the store's own). */
+function isSaved(rows: readonly BusinessLocation[], row: BusinessLocation): boolean {
+  // Times by instant: the database writes them in its own format.
+  const instant = (t: string | undefined) => (t === undefined ? undefined : Date.parse(t));
+  const bare = (l: BusinessLocation) => {
+    const p = BusinessLocation.parse(l);
+    return { ...p, id: "", tenantId: "", confirmedAt: instant(p.confirmedAt), removedAt: instant(p.removedAt) };
+  };
+  return rows.some((l) => isDeepStrictEqual(bare(l), bare(row)));
+}
 
 /** The spans once `row` is saved, as the store's `history` will then read them. */
 export function spansAfter(spans: readonly LocationSpan[], row: Pick<BusinessLocation, "position" | "status">, at: Date): LocationSpan[] {
@@ -32,8 +47,10 @@ export type ChargedChangeResult =
   | { readonly ok: true; readonly quantity: number }
   /**
    * `charge_failed`: nothing was saved and the quantity is unchanged.
-   * `save_failed`: nothing was saved and the quantity was put back.
-   * `reconcile`: the quantity at the provider may not match the saved rows.
+   * `save_failed`: the store was read back, the row is not there, and the
+   * quantity was put back.
+   * `reconcile`: what was saved, or the quantity at the provider, is not
+   * known to agree. Someone has to look.
    */
   | { readonly ok: false; readonly reason: "charge_failed" | "save_failed" | "reconcile" };
 
@@ -46,7 +63,7 @@ export async function saveLocationCharged(
     readonly by: string;
     readonly now: Date;
   },
-  deps: { readonly store: Pick<LocationsStore, "history" | "put">; readonly billing: ExtraLocationBilling },
+  deps: { readonly store: Pick<LocationsStore, "history" | "list" | "commit">; readonly billing: ExtraLocationBilling },
 ): Promise<ChargedChangeResult> {
   const at = new Date(Math.floor(args.now.getTime() / 1000) * 1000);
   const row: BusinessLocation =
@@ -56,8 +73,8 @@ export async function saveLocationCharged(
         ? { ...args.row, confirmedAt: at.toISOString(), confirmedBy: args.by }
         : args.row;
   const spans = await deps.store.history(slug);
-  const before = extraQuantityAt(extraLocationIntervals(spans), at);
-  const after = extraQuantityAt(extraLocationIntervals(spansAfter(spans, row, at)), at);
+  const before = extraQuantity(spans);
+  const after = extraQuantity(spansAfter(spans, row, at));
   const set = (quantity: number) => deps.billing.setExtraLocationQuantity({ sessionId: args.sessionId, quantity, at });
   const restore = async (reason: "charge_failed" | "save_failed"): Promise<ChargedChangeResult> => {
     try {
@@ -68,9 +85,11 @@ export async function saveLocationCharged(
     }
   };
 
+  let billed = false;
   if (after !== before) {
     try {
       await set(after);
+      billed = true;
     } catch (err) {
       const code = isBillingError(err) ? err.code : null;
       // A cancelled subscription bills nothing, so it never blocks a removal.
@@ -82,9 +101,16 @@ export async function saveLocationCharged(
     }
   }
   try {
-    await deps.store.put(slug, row);
+    await deps.store.commit(slug, row, at);
   } catch {
-    return after === before ? { ok: false, reason: "save_failed" } : restore("save_failed");
+    // A failed call may still have saved: read before saying it did not.
+    let saved: boolean;
+    try {
+      saved = isSaved(await deps.store.list(slug), row);
+    } catch {
+      return { ok: false, reason: "reconcile" };
+    }
+    if (!saved) return billed ? restore("save_failed") : { ok: false, reason: "save_failed" };
   }
   return { ok: true, quantity: after };
 }

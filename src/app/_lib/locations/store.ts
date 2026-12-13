@@ -24,6 +24,11 @@ export interface LocationsStore {
   /** Insert or replace the row at `row.position` for the tenant. */
   put(slug: string, row: BusinessLocation): Promise<void>;
   /**
+   * `put` for a billed change (#62): the row and its audit event are saved
+   * together or not at all, the event stamped `at`. Needs 0078 in postgres.
+   */
+  commit(slug: string, row: BusinessLocation, at: Date): Promise<void>;
+  /**
    * When each location was on the site, removed ones too, from its first
    * confirmation (a later edit does not move it). Never confirmed: left out.
    */
@@ -51,15 +56,18 @@ export function memoryLocationsStore(): LocationsStore {
     if (row.status === "removed" && i >= 0 && row.removedAt) all[i] = { ...all[i]!, to: new Date(row.removedAt) };
     spans.set(slug, all);
   };
+  const put = async (slug: string, row: BusinessLocation) => {
+    const kept = (rows.get(slug) ?? []).filter((r) => r.position !== row.position);
+    rows.set(slug, [...kept, { ...row }].sort((a, b) => a.position - b.position));
+    record(slug, row);
+  };
   return {
     async list(slug) {
       return (rows.get(slug) ?? []).map((r) => ({ ...r }));
     },
-    async put(slug, row) {
-      const kept = (rows.get(slug) ?? []).filter((r) => r.position !== row.position);
-      rows.set(slug, [...kept, { ...row }].sort((a, b) => a.position - b.position));
-      record(slug, row);
-    },
+    put,
+    // The spans here read the row's own times, which a billed change sets to `at`.
+    commit: (slug, row) => put(slug, row),
     async history(slug) {
       return (spans.get(slug) ?? []).map((s) => ({ ...s }));
     },
@@ -76,7 +84,7 @@ function databaseStore(): LocationsStore {
     store = postgresLocationsStore(helpers);
     return store;
   };
-  return { list: (slug) => resolve().list(slug), put: (slug, row) => resolve().put(slug, row), history: (slug) => resolve().history(slug) };
+  return { list: (slug) => resolve().list(slug), put: (slug, row) => resolve().put(slug, row), commit: (slug, row, at) => resolve().commit(slug, row, at), history: (slug) => resolve().history(slug) };
 }
 
 let shared: LocationsStore | null = null;

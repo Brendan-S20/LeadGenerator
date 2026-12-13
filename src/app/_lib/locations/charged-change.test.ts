@@ -22,7 +22,7 @@ async function world(saved: readonly number[] = [2, 3]) {
   await billing.completeCheckout(sessionId);
   const store = memoryLocationsStore();
   for (const p of saved) await store.put(SLUG, row(p));
-  const save = (r: BusinessLocation, over: { billing?: ExtraLocationBilling; store?: Pick<LocationsStore, "history" | "put">; now?: Date } = {}) =>
+  const save = (r: BusinessLocation, over: { billing?: ExtraLocationBilling; store?: Pick<LocationsStore, "history" | "list" | "commit">; now?: Date } = {}) =>
     saveLocationCharged(SLUG, { row: r, sessionId, by: "owner", now: over.now ?? NOW }, { store: over.store ?? store, billing: over.billing ?? billing.extraLocations });
   const quantity = () => billing.extraLocationQuantity(sessionId);
   const intervals = async () => extraLocationIntervals(await store.history(SLUG));
@@ -51,6 +51,17 @@ describe("saveLocationCharged", () => {
       [0, later.toISOString()],
     ]);
     expect(w.quantity()).toBe(0);
+  });
+
+  it.each([
+    ["the same second", "2026-11-16T09:30:00.900Z"],
+    ["a clock behind the first", "2026-11-16T09:29:58.000Z"],
+  ])("bills 2 extras for two adds in %s", async (_, second) => {
+    const w = await world();
+    expect(await w.save(row(4), { now: new Date("2026-11-16T09:30:00.100Z") })).toEqual({ ok: true, quantity: 1 });
+    expect(await w.save(row(5), { now: new Date(second) })).toEqual({ ok: true, quantity: 2 });
+    expect(w.quantity()).toBe(2);
+    expect(await w.intervals()).toHaveLength(2);
   });
 
   it("makes no billing call for an included location or an edit", async () => {
@@ -111,7 +122,8 @@ describe("saveLocationCharged", () => {
     const w = await world();
     const store = {
       history: w.store.history,
-      put: async () => {
+      list: w.store.list,
+      commit: async () => {
         throw new Error("down");
       },
     };

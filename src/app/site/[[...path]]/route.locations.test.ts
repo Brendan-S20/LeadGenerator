@@ -43,6 +43,10 @@ beforeEach(async () => {
       touched += 1;
       return await backing.list(s);
     },
+    commit: async (s, r, at) => {
+      touched += 1;
+      await backing.commit(s, r, at);
+    },
     put: async (s, r) => {
       touched += 1;
       await backing.put(s, r);

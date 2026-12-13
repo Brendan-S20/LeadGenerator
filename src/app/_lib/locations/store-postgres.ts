@@ -26,6 +26,7 @@ import type { LocationsStore } from "./store";
 
 const OP_LIST = "locations.list";
 const OP_PUT = "locations.put";
+const OP_COMMIT = "locations.commit";
 const OP_HISTORY = "locations.history";
 
 const COLS =
@@ -121,7 +122,7 @@ function columnsOf(row: BusinessLocation) {
 }
 
 export function postgresLocationsStore(h: PgHelpers, newId: () => string = randomUUID): LocationsStore {
-  const { client, run, rows, one, tenantIdFor } = h;
+  const { client, run, exec, rows, one, tenantIdFor } = h;
   return {
     list: (slug) =>
       run(OP_LIST, async () => {
@@ -155,6 +156,26 @@ export function postgresLocationsStore(h: PgHelpers, newId: () => string = rando
           return [{ position: l.position, from: new Date(from), to: l.removed_at === null ? null : new Date(l.removed_at) }];
         });
       }),
+
+    commit: (slug, row, at) => {
+      // Chosen once, so a retried call is a no-op in the function (0078).
+      const locationId = newId();
+      const eventId = newId();
+      return run(OP_COMMIT, async () => {
+        const tenantId = await tenantIdFor(OP_COMMIT, slug);
+        await exec(
+          OP_COMMIT,
+          client.rpc("save_business_location", {
+            p_tenant_id: tenantId,
+            p_location_id: locationId,
+            p_event_id: eventId,
+            p_row: columnsOf(row),
+            p_nap_sha256: napSha256(row),
+            p_at: at.toISOString(),
+          }),
+        );
+      });
+    },
 
     put: (slug, row) =>
       run(OP_PUT, async () => {

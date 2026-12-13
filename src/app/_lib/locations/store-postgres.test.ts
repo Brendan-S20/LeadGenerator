@@ -20,7 +20,9 @@ vi.mock("twilio", () => ((loaded.twilio = true), {}));
 
 import { createDbClient } from "@/lib/providers/db/client";
 import { pgHelpersOf, postgresDb } from "@/lib/providers/db/postgres";
+import { BusinessLocation, extraLocationIntervals } from "@/lib/locations";
 import { BusinessFacts } from "@/lib/schemas/site";
+import { saveLocationCharged } from "./charged-change";
 import { LOCATIONS_LIVE } from "./flag";
 import { saveMainProfileId, saveSecondLocation } from "./owner";
 import { serveLocationPage, type LocationServeDeps } from "./serve";
@@ -73,6 +75,9 @@ function harness(initial: Array<Record<string, unknown>> = []) {
   const locations = initial.map((r) => ({ ...r }));
   const events: Array<Record<string, unknown>> = [];
   let ids = 0;
+  let committed = false;
+  // How the next 0078 call fails: before it writes, or after, with the answer lost.
+  const fail: { commit: "refused" | "answer_lost" | null; reads: boolean } = { commit: null, reads: false };
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     const headers = new Headers(init?.headers);
@@ -85,6 +90,21 @@ function harness(initial: Array<Record<string, unknown>> = []) {
     };
     requests.push(req);
     const p = req.params;
+    if (req.table === "rpc/save_business_location") {
+      // 0078 as the store sees it: the row and its event, or neither.
+      const mode = fail.commit;
+      committed = mode !== null;
+      fail.commit = null;
+      if (mode === "refused") return json({ message: "down" }, 500);
+      const a = req.body as { p_tenant_id: string; p_location_id: string; p_event_id: string; p_row: Record<string, unknown>; p_at: string };
+      const found = locations.find((r) => r.position === a.p_row.position && r.status !== "removed");
+      const id = found?.id ?? a.p_location_id;
+      if (found) Object.assign(found, a.p_row);
+      else locations.push({ id, tenant_id: a.p_tenant_id, ...a.p_row });
+      events.push({ id: a.p_event_id, tenant_id: a.p_tenant_id, location_id: id, kind: a.p_row.status, created_at: a.p_at });
+      return mode === "answer_lost" ? json({ message: "gateway" }, 500) : json(null);
+    }
+    if (fail.reads && committed && req.table === "business_locations") return json({ message: "down" }, 500);
     if (req.table === "tenants" && req.method === "GET") return json([{ id: TENANT_ID }]);
     if (req.table === "business_locations" && req.method === "GET") {
       let out = locations.filter((r) => `eq.${r.tenant_id}` === p.get("tenant_id"));
@@ -118,7 +138,7 @@ function harness(initial: Array<Record<string, unknown>> = []) {
   const helpers = pgHelpersOf(postgresDb({ client, logger: () => undefined }));
   if (!helpers) throw new Error("the adapter registers its helpers");
   const store = postgresLocationsStore(helpers, () => [LOC_1, LOC_2, "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"][ids++] ?? `ffffffff-ffff-4fff-8fff-${String(ids).padStart(12, "0")}`);
-  return { store, requests, locations, events };
+  return { store, requests, locations, events, fail };
 }
 
 const dbTraffic = (requests: Req[]) => requests.filter((r) => r.table === "business_locations" || r.table === "location_events" || r.table === "tenants");
@@ -259,5 +279,67 @@ describe("history (#12): when each location was on the site", () => {
     await saveSecondLocation(SLUG, COMMAND, facts, SECOND, owner(h));
     h.events.length = 0;
     await expect(h.store.history(SLUG)).rejects.toThrow(/no confirmation event/);
+  });
+});
+
+describe("a billed change (#62): the quantity and the saved rows agree", () => {
+  const BILLED = new Date("2026-12-02T10:00:00.000Z");
+  const loc = (position: number, status: "confirmed" | "removed" = "confirmed") =>
+    BusinessLocation.parse({ id: `new:${position}`, tenantId: TENANT_ID, position, slug: `town-${position}`, displayName: "Ridgeline Plumbing", serviceAreaOnly: true, city: "Ada", region: "MI", phone: "(517) 555-0100", status, confirmedBy: "owner-1", confirmedAt: "2026-10-01T00:00:00.000Z" });
+
+  async function world(saved: readonly number[] = [2, 3]) {
+    const h = harness();
+    for (const p of saved) await h.store.commit(SLUG, loc(p), new Date("2026-10-01T00:00:00Z"));
+    let quantity = Math.max(0, saved.length - 2);
+    const billing = { setExtraLocationQuantity: async (a: { quantity: number }) => void (quantity = a.quantity) };
+    const save = (position: number, status: "confirmed" | "removed" = "confirmed", now = new Date(BILLED.getTime() + 400)) =>
+      saveLocationCharged(SLUG, { row: loc(position, status), sessionId: "cs_test_x", by: "owner-1", now }, { store: h.store, billing });
+    const open = async () => extraLocationIntervals(await h.store.history(SLUG)).filter((i) => i.to === null).length;
+    return { h, save, open, quantity: () => quantity };
+  }
+
+  it("starts the interval at the billed moment, not the database's clock", async () => {
+    const w = await world();
+    expect(await w.save(4)).toEqual({ ok: true, quantity: 1 });
+    expect(extraLocationIntervals(await w.h.store.history(SLUG))).toEqual([{ from: BILLED, to: null }]);
+    const call = w.h.requests.filter((r) => r.table === "rpc/save_business_location").at(-1);
+    expect(call?.body).toMatchObject({ p_tenant_id: TENANT_ID, p_at: BILLED.toISOString(), p_row: { position: 4, confirmed_at: BILLED.toISOString() } });
+  });
+
+  it("bills 2 extras for two adds in the same second", async () => {
+    const w = await world();
+    await w.save(4);
+    expect(await w.save(5, "confirmed", new Date(BILLED.getTime() + 700))).toEqual({ ok: true, quantity: 2 });
+    expect([w.quantity(), await w.open()]).toEqual([2, 2]);
+  });
+
+  it.each([
+    ["add", [2, 3], 4, "confirmed", 0],
+    ["removal", [2, 3, 4], 4, "removed", 1],
+  ] as const)("a refused %s saves nothing and leaves the quantity as it was", async (_, saved, position, status, quantity) => {
+    const w = await world(saved);
+    const before = JSON.stringify([w.h.locations, w.h.events]);
+    w.h.fail.commit = "refused";
+    expect(await w.save(position, status)).toEqual({ ok: false, reason: "save_failed" });
+    expect(JSON.stringify([w.h.locations, w.h.events])).toBe(before);
+    expect([w.quantity(), await w.open()]).toEqual([quantity, quantity]);
+  });
+
+  it.each([
+    ["add", [2, 3], 4, "confirmed", 1],
+    ["removal", [2, 3, 4], 4, "removed", 0],
+  ] as const)("an %s that saved but lost its answer is reported saved and stays billed to match", async (_, saved, position, status, quantity) => {
+    const w = await world(saved);
+    w.h.fail.commit = "answer_lost";
+    expect(await w.save(position, status)).toEqual({ ok: true, quantity });
+    expect([w.quantity(), await w.open()]).toEqual([quantity, quantity]);
+  });
+
+  it("says to reconcile when it cannot read back what was saved", async () => {
+    const w = await world();
+    w.h.fail.commit = "answer_lost";
+    w.h.fail.reads = true;
+    expect(await w.save(4)).toEqual({ ok: false, reason: "reconcile" });
+    expect(w.quantity()).toBe(1);
   });
 });
