@@ -3,7 +3,7 @@ import { memoryCallTracking } from "@/lib/providers/db/call-tracking";
 import { memorySms } from "@/lib/providers/db/sms";
 import { fakeSmsAccounts } from "@/lib/providers/telephony";
 import { ensureSmsAccount } from "./account";
-import { runSmsTeardowns, smsTeardownDue, type TeardownRunDeps } from "./teardown-due";
+import { runSmsTeardowns, SMS_TEARDOWN_GRACE_DAYS, smsTeardownDue, type TeardownRunDeps } from "./teardown-due";
 
 const NOW = new Date("2026-12-13T12:00:00Z");
 const ago = (days: number) => new Date(NOW.getTime() - days * 86_400_000).toISOString();
@@ -76,5 +76,13 @@ describe("runSmsTeardowns (#12)", () => {
     const w = await world(["gone"]);
     expect(await runSmsTeardowns(["gone"], { ...w.deps, live: false })).toEqual({ closed: [], held: [], failed: [] });
     expect((await w.sms.account("gone"))?.closedAt).toBeNull();
+  });
+});
+
+describe("the decided grace period (Brendan, Dec 13 2026)", () => {
+  it("is 30 days: open through day 29, due from day 30", () => {
+    expect(SMS_TEARDOWN_GRACE_DAYS).toBe(30);
+    expect(smsTeardownDue(canceled(29.99), NOW, SMS_TEARDOWN_GRACE_DAYS)).toEqual({ due: false, reason: "in_grace" });
+    expect(smsTeardownDue(canceled(30), NOW, SMS_TEARDOWN_GRACE_DAYS)).toEqual({ due: true });
   });
 });

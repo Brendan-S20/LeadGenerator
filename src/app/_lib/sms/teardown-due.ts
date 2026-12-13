@@ -7,10 +7,15 @@ import { teardownSmsAccount, type AccountDeps } from "./account";
  * the run that closes them with `teardownSmsAccount`. Nothing calls this yet:
  * no cron, route or webhook, and the Twilio adapter refuses every call.
  *
- * The length of the grace period is not decided anywhere, so it has no
- * default: the caller passes it, and a value that is not a whole number of
- * days, one or more, closes nothing. The tenants to look at are passed in too.
+ * The grace period is 30 days (Brendan, Dec 13 2026, 11:30 AM Eastern, via
+ * SIC): a canceled client's texting account stays open 30 days, then closes.
+ * The caller passes `SMS_TEARDOWN_GRACE_DAYS`; a value that is not a whole
+ * number of days, one or more, closes nothing. The tenants to look at are
+ * passed in too.
  */
+
+/** Days a canceled client's texting account stays open before it closes. */
+export const SMS_TEARDOWN_GRACE_DAYS = 30;
 
 export type TeardownNotDue = "not_canceled" | "no_cancel_date" | "in_grace" | "bad_grace";
 
