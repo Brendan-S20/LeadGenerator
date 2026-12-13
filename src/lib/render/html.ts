@@ -2809,7 +2809,9 @@ ${
 .btn.solid:active{box-shadow:${depth.pressed}}
 .btn.ghost{border:0;padding-left:2px;padding-right:2px;color:var(--accent);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:6px}
 .hero .btn.ghost,.band.final .btn.ghost{border:0}
-.band.final .btn.ghost{color:var(--accent-ink);text-decoration-color:var(--accent-ink)}`,
+.band.final .btn.ghost{color:var(--accent-ink);text-decoration-color:var(--accent-ink)}
+/* This theme's second action is a text link by design, so it stays one. */
+@media (forced-colors:active){.btn.ghost:not(:focus-visible){outline:0}}`,
     lift: `/* Raised and rounded. The one theme with real shadow, and the pill is its
    silhouette. */
 .btn{border-radius:999px;box-shadow:${depth.raised}}
@@ -2989,6 +2991,11 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
    this changes nothing. */
 .k-services .items.cards>li:last-child:nth-child(odd){grid-column:1/-1}
 .btn:hover,.hcall:hover{filter:brightness(1.06)}
+/* Issue #712: Windows high contrast (forced colours) drops the fill that draws a
+   button, leaving bare text. An inset outline in the text's own colour draws
+   the edge again without changing any size. A focused control keeps its own
+   focus ring. */
+@media (forced-colors:active){.btn:not(:focus-visible),.hcall:not(:focus-visible),.nl-send:not(:focus-visible){outline:2px solid;outline-offset:-2px}}
 ${kkCss}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 `;
