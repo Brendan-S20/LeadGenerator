@@ -2518,6 +2518,7 @@ ${t.layout.heroInverted ? ".hero .grain{color:var(--accent-ink)}" : ""}
 .tb-item span{font-size:11px;letter-spacing:.09em;text-transform:uppercase}
 .tb-item:nth-child(even){border-left:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent);padding-left:16px}
 .tb-item:nth-child(n+3){border-top:1px solid color-mix(in srgb, var(--accent-ink) 32%, transparent)}
+@media (max-width:359px){.tb-item{padding-right:0}}
 
 /* bands */
 .band{position:relative;padding:var(--band-y) 0;border-bottom:1px solid var(--line)}

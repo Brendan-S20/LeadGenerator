@@ -59,4 +59,35 @@ describe("a one-word 34-letter name (#714)", () => {
       expect(wide).toEqual([]);
     }, 120_000);
   }
+
+  it("keeps the trust bar's numbers on one line on the narrowest phones", async () => {
+    const dir = join(process.cwd(), "src", "lib", "pipeline", "__fixtures__", "vandenberg-roofing");
+    setProviders({ models: fakeModelProvider(dir), places: null as never, gbp: null as never, domains: null as never, email: null as never, outbound: null as never });
+    const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+    const site = await generateSite(facts, { surface: "preview" });
+    const broken: string[] = [];
+    let seen = 0;
+    for (const width of [320, 328, 336]) {
+      const context = await browser.newContext({ viewport: { width, height: 800 } });
+      const page = await context.newPage();
+      for (const theme of THEME_IDS) {
+        await page.setContent(renderSite({ facts, plan: { ...site.plan, theme }, pages: site.pages, activePath: "/", siteUrl: "https://x.customerready.app", previewBanner: true }));
+        const values = await page.evaluate(() =>
+          [...document.querySelectorAll(".tb-item strong")].map((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const lines = new Set([...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top)));
+            return { text: el.textContent!, lines: lines.size };
+          }),
+        );
+        for (const v of values) {
+          if (/^#\d+$/.test(v.text)) seen++;
+          if (/^#\d+$/.test(v.text) && v.lines > 1) broken.push(`${theme} ${width}: ${v.text}`);
+        }
+      }
+      await context.close();
+    }
+    expect(seen).toBeGreaterThan(0);
+    expect(broken).toEqual([]);
+  }, 120_000);
 });
