@@ -59,7 +59,8 @@ describe("the legal pages are published from final files", () => {
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
     // Terms moved alone on 2026-11-18: section 11 gained "As it is", "The most we owe you" and "Your calls, texts and requests" (docs/03 ruling 2026-11-18).
-    expect(terms).toContain(`Effective date: December 9, 2026`);
+    // Terms moved alone on 2026-12-13: section 1 says only Foundation is for sale (#693, approved by Brendan via SIC).
+    expect(terms).toContain(`Effective date: December 13, 2026`);
     expect(terms).toContain("the most we owe you, for everything together, is what you paid us in the 12 months before it happened.");
     expect(terms).toContain("This does not cover anything we did wrong ourselves.");
     for (const html of [privacy, terms]) expect(html).not.toContain("&lt;!--");
@@ -259,7 +260,7 @@ describe("kk10: page contact and the CustomerReady inbox", () => {
   it("terms section 1 sells all three plans at their prices and no longer lists the photo link", () => {
     const section1 = DRAFTS.terms.slice(DRAFTS.terms.indexOf("## 1."), DRAFTS.terms.indexOf("## 2."));
     expect(section1).toContain(
-      "Foundation, Growth and Command are all for sale today. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.",
+      "Foundation is for sale today. Growth and Command are not for sale yet. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.",
     );
     expect(section1).toContain("When you pay for Foundation, you get:");
     expect(section1).toContain("When you pay for Growth, you get everything in Foundation, plus more pages and more changes each month.");
