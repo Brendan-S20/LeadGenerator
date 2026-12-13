@@ -28,6 +28,8 @@ import { isValidInstant } from "./rules";
 export const SMS_ACCOUNTS_TABLE = "sms_accounts";
 export const SMS_ACCOUNT_EVENTS_TABLE = "sms_account_events";
 export const SMS_MESSAGES_TABLE = "sms_messages";
+/** The most media files one message carries (Twilio's limit; 0079's check). */
+export const SMS_MEDIA_MAX = 10;
 export const SMS_CONSENT_TABLE = "sms_consent_events";
 export const USAGE_ALERTS_TABLE = "usage_alerts";
 export const USAGE_LEDGER_TABLE = "usage_ledger";
@@ -135,6 +137,8 @@ export interface SmsMessageRow {
   readonly businessNumber: string;
   readonly body: string;
   readonly segments: number;
+  /** Media files on the message (0079). Absent or 0 is a plain text. */
+  readonly mediaCount?: number;
   readonly providerSid: string | null;
   readonly at: string;
 }
@@ -195,6 +199,8 @@ export interface NewMessage {
   readonly businessNumber: string;
   readonly body: string;
   readonly segments: number;
+  /** Media files on the message. Default 0. */
+  readonly mediaCount?: number;
   readonly providerSid: string | null;
   readonly at: Date;
 }
@@ -349,9 +355,11 @@ export function checkMessage(op: string, input: NewMessage) {
   }
   if (typeof input.body !== "string" || input.body.length > SMS_BODY_MAX) throw bad(op, "body is too long.");
   const segments = count(op, input.segments, "segments");
+  const mediaCount = count(op, input.mediaCount ?? 0, "mediaCount");
+  if (mediaCount > SMS_MEDIA_MAX) throw bad(op, "mediaCount is too large.");
   if (input.providerSid !== null && (typeof input.providerSid !== "string" || !MESSAGE_SID_SHAPE.test(input.providerSid))) throw bad(op, "providerSid is not a message SID.");
   const at = instant(op, input.at);
-  return { direction, kind, counterpart: input.counterpart, businessNumber: input.businessNumber, body: input.body, segments, providerSid: input.providerSid, at };
+  return { direction, kind, counterpart: input.counterpart, businessNumber: input.businessNumber, body: input.body, segments, mediaCount, providerSid: input.providerSid, at };
 }
 
 export function checkAlert(op: string, input: AlertInput) {

@@ -24,3 +24,12 @@
  * `as boolean` keeps both branches type-checked while the value is false.
  */
 export const SMS_TEXT_BACK_LIVE = false as boolean;
+
+/**
+ * Issue #62: counting picture messages for usage billing, a code flag, false.
+ * While false, `sms_messages.media_count` is neither written nor read, and
+ * every text counts by its parts, as before. Apply migration 0079 before
+ * flipping it: without the column every texting read and write would fail.
+ * Flipping it bills nothing by itself (nothing calls the period close).
+ */
+export const SMS_PICTURE_COUNTING_LIVE = false as boolean;
