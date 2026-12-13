@@ -12,9 +12,8 @@ import { DEFAULT_POSTING_MODE_STATE, type PostingMode, type PostingModeActorKind
  * rows; /account reads them through the server. Two implementations: the
  * in-memory one below, and the postgres adapter in social-posts-postgres.ts
  * (#213), which passes defineSocialIsolationSuite on scratch Postgres
- * (social-posts.pg.test.ts). The adapter is not wired: 0065 is unapplied and
- * src/app/_lib/social/posts-wiring.ts returns null in postgres mode until it
- * is approved and applied (the 0046 and 0058 precedent). In postgres,
+ * (social-posts.pg.test.ts), wired in
+ * src/app/_lib/social/posts-wiring.ts. In postgres,
  * setPostingMode and claimDue are 0065's functions (issue #216):
  * social_set_posting_mode and social_claim_due_posts.
  *

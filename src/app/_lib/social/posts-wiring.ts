@@ -7,21 +7,23 @@ import { usableProductPhoto } from "@/app/_lib/shop/catalog";
 import { canonicalOrigin } from "@/app/_lib/shop/storefront";
 import { loadProspect, loadProspectVertical, readServedSite } from "@/app/_lib/sites/store";
 import { memoryBlogStore, type BlogStore } from "@/lib/providers/db/blog-posts";
+import { postgresBlogStore } from "@/lib/providers/db/blog-posts-postgres";
 import { memorySocialPostsStore, type SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { postgresSocialPostsStore } from "@/lib/providers/db/social-posts-postgres";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import type { PostDeps } from "./posts";
 import type { PublisherDeps } from "./publisher";
 import { appMetaProvider, appSocialStore } from "./wiring";
-import { gbpAnyOn, socialAnyOn } from "@/app/_lib/test-site/switch";
+import { gbpAnyOn } from "@/app/_lib/test-site/switch";
 
 /**
- * Production wiring for social posts and the blog (issue #180). Both stores
- * are null in postgres mode outside the publishing job, which alone uses the
- * posts adapter over migration 0065 (issue #676); files mode gets one
- * in-memory store per process for local runs. The `posts` grant lives in
- * the Business Profile store's consent grants, which is null until 0046 and
- * 0051 are applied, so every post refuses until then besides the flag.
+ * Production wiring for social posts and the blog (issue #180). In postgres
+ * mode both stores are the adapters over migration 0065; building one reads
+ * nothing, and every screen and job asks the switch before it reads. Files
+ * mode gets one in-memory store per process for local runs. The `posts`
+ * grant lives in the Business Profile store's consent grants (0046, 0051).
+ * A store that cannot be built (no database settings) is null, so the screen
+ * shows its unavailable line.
  *
  * The Google poster is the manager account's adapter, built only while
  * GBP_ENABLED is on, which it is not, or a test site is switched on (#675).
@@ -36,9 +38,17 @@ let blogOverride: BlogStore | null | undefined;
 let gbpOverride: GbpStore | null | undefined;
 let depsOverride: Partial<PostDeps> | undefined;
 
+function built<T>(make: () => T): T | null {
+  try {
+    return make();
+  } catch {
+    return null;
+  }
+}
+
 export function appSocialPostsStore(): SocialPostsStore | null {
   if (postsOverride !== undefined) return postsOverride;
-  if (selectDataBackend() === "postgres") return null;
+  if (selectDataBackend() === "postgres") return built(postgresSocialPostsStore);
   const holder = globalThis as Holder;
   holder[POSTS_KEY] ??= memorySocialPostsStore();
   return holder[POSTS_KEY];
@@ -46,7 +56,7 @@ export function appSocialPostsStore(): SocialPostsStore | null {
 
 export function appBlogStore(): BlogStore | null {
   if (blogOverride !== undefined) return blogOverride;
-  if (selectDataBackend() === "postgres") return null;
+  if (selectDataBackend() === "postgres") return built(postgresBlogStore);
   const holder = globalThis as Holder;
   holder[BLOG_KEY] ??= memoryBlogStore();
   return holder[BLOG_KEY];
@@ -79,17 +89,6 @@ export function appPostDeps(): PostDeps {
   };
 }
 
-/** The job's posts store. In postgres mode it is built only while posting is on, so a run with posting off reads nothing. */
-function jobPostsStore(): SocialPostsStore | null {
-  const shared = appSocialPostsStore();
-  if (shared || postsOverride !== undefined || !socialAnyOn()) return shared;
-  try {
-    return postgresSocialPostsStore();
-  } catch {
-    return null;
-  }
-}
-
 /**
  * The publishing job's deps: Google only (issue #676). No social store and no
  * sealing key, so a Facebook or Instagram job fails as `not_connected` with
@@ -105,7 +104,7 @@ export function appPublisherDeps(): PublisherDeps {
       google = null;
     }
   }
-  return { posts: jobPostsStore(), social: null, gbp: base.gbp, meta: appMetaProvider(), google, key: null, record: base.record, origin: base.origin, ...(base.enabled !== undefined ? { enabled: base.enabled } : {}), ...(base.now ? { now: base.now } : {}) };
+  return { posts: appSocialPostsStore(), social: null, gbp: base.gbp, meta: appMetaProvider(), google, key: null, record: base.record, origin: base.origin, ...(base.enabled !== undefined ? { enabled: base.enabled } : {}), ...(base.now ? { now: base.now } : {}) };
 }
 
 /** Test hooks. `undefined` restores the real value; null stands for "not wired". */

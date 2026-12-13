@@ -11,10 +11,8 @@ import { DbError, fromPostgrest } from "./errors";
  * filtered by the tenant id resolved from the slug (ADR-0017). Another
  * tenant's id reads as not found, cannot be edited, and is not removed.
  *
- * NOT WIRED. 0065 is unapplied, and `src/app/_lib/social/posts-wiring.ts`
- * still returns null in postgres mode. Today the only caller is
- * `social-posts.pg.test.ts`, which runs `defineSocialIsolationSuite` over
- * this adapter on scratch Postgres.
+ * Wired in `src/app/_lib/social/posts-wiring.ts`. `social-posts.pg.test.ts`
+ * runs `defineSocialIsolationSuite` over this adapter on scratch Postgres.
  *
  * The slug is picked as the memory store picks it (the title's slug, then
  * `-2`, `-3` and so on within the tenant). 0065's blog_posts_slug_once
