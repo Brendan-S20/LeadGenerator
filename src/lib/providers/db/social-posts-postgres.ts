@@ -22,9 +22,8 @@ import {
  * tenant-scoped query is filtered by the tenant id resolved from the slug
  * (ADR-0017). An id that belongs to another tenant reads as not found.
  *
- * Wired into the publishing job only (issue #676,
- * `src/app/_lib/social/posts-wiring.ts`); every other caller there still gets
- * null in postgres mode. `social-posts.pg.test.ts` runs
+ * Wired in `src/app/_lib/social/posts-wiring.ts` for the owner's screens and
+ * the publishing job. `social-posts.pg.test.ts` runs
  * `defineSocialIsolationSuite` over this adapter on scratch Postgres.
  *
  * ONE STEP EACH (issue #216). PostgREST runs one statement per request, so
