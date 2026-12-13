@@ -47,6 +47,8 @@ export interface PostDeps {
   /** True once GBP_ENABLED is on. Google drafts are made only then. */
   readonly googleEnabled: boolean;
   readonly enabled?: boolean;
+  /** Whether the publishing job can post to Meta. Unset in the app: `META_POSTING_WIRED`. */
+  readonly metaWired?: boolean;
   readonly now?: () => Date;
   /** The confirmed record and pack, for the content checks. Null when the tenant has none. */
   record(slug: string): Promise<{ facts: BusinessFacts; packId?: PackId } | null>;
@@ -60,6 +62,12 @@ export interface PostDeps {
 
 const nowOf = (deps: PostDeps) => (deps.now ?? (() => new Date()))();
 const live = (deps: PostDeps, slug: string) => deps.enabled ?? socialOn(slug);
+
+/** The publishing job posts to Google only (#676). Turn on when it can post to Facebook and Instagram. */
+export const META_POSTING_WIRED = false;
+
+/** False for a Facebook or Instagram post while nothing could send it: it is not approved or queued. */
+const canQueue = (channel: SocialChannel, deps: PostDeps) => channel === "google" || (deps.metaWired ?? META_POSTING_WIRED);
 
 /** The channels a draft is made for: Facebook and Instagram from the connected Page, Google from a live location. */
 export async function connectedChannels(slug: string, deps: PostDeps): Promise<SocialChannel[]> {
@@ -137,7 +145,7 @@ export async function createDrafts(slug: string, request: DraftRequest, deps: Po
 /** With auto-post on and posting allowed, approves and queues a draft that passes every check. */
 async function tryAutoApprove(post: SocialPost, mode: PostingModeState, record: Awaited<ReturnType<PostDeps["record"]>>, deps: PostDeps, now: Date): Promise<boolean> {
   // No confirmed record means the INV-9 check cannot run, so the post waits for the owner (F5 on PR #189).
-  if (mode.mode !== "auto" || !deps.posts || !record || !(await postsConsentLive(post.tenantSlug, deps))) return false;
+  if (mode.mode !== "auto" || !canQueue(post.channel, deps) || !deps.posts || !record || !(await postsConsentLive(post.tenantSlug, deps))) return false;
   try {
     const approved = autoApprovePost(post, mode, { facts: record.facts, ...(record.packId ? { packId: record.packId } : {}), now });
     await deps.posts.save(approved);
@@ -188,6 +196,7 @@ export async function ownerEditPost(slug: string, args: { postId: string; userId
 export async function ownerApprovePost(slug: string, args: { postId: string; userId: string; scheduledFor: Date | null }, deps: PostDeps): Promise<OwnerPostResult> {
   const post = await ownerPost(slug, args.postId, deps);
   if (!isPost(post)) return post;
+  if (!canQueue(post.channel, deps)) return refusal("unavailable");
   if (post.photoMediaId && !(await deps.photoUsable(slug, post.photoMediaId))) return refusal("photo");
   const now = nowOf(deps);
   const record = await deps.record(slug);
@@ -215,6 +224,7 @@ export async function ownerSkipPost(slug: string, args: { postId: string; userId
 export async function ownerRetryPost(slug: string, args: { postId: string; userId: string }, deps: PostDeps, retryable: readonly string[]): Promise<OwnerPostResult> {
   const post = await ownerPost(slug, args.postId, deps);
   if (!isPost(post)) return post;
+  if (!canQueue(post.channel, deps)) return refusal("unavailable");
   if (post.status !== "failed" || !post.failure || !retryable.includes(post.failure)) return refusal("invalid");
   const now = nowOf(deps);
   try {

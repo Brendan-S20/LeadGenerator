@@ -51,6 +51,7 @@ export async function postsHarness(opts: { instagram?: boolean; google?: boolean
     gbp,
     googleEnabled: opts.google !== false,
     enabled: true,
+    metaWired: true,
     now: clock,
     record: async () => ({ facts: FACTS }),
     origin: async () => ORIGIN,
