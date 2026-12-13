@@ -1,6 +1,6 @@
 # Terms
 
-**Effective date: December 9, 2026**
+**Effective date: December 13, 2026**
 
 These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
 
@@ -8,7 +8,7 @@ CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Ave
 
 ## 1. What you get today
 
-Foundation, Growth and Command are all for sale today. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.
+Foundation is for sale today. Growth and Command are not for sale yet. Foundation is $149 a month, Growth is $299 a month, and Command is $549 a month.
 
 When you pay for Foundation, you get:
 
