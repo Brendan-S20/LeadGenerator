@@ -1,6 +1,6 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { TierId } from "@/lib/providers/billing";
-import type { CallRow } from "@/lib/providers/db/call-tracking";
+import type { CallRow, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import type { SmsMessageRow, SmsStore, UsageAlertRow, UsageLedgerRow, UsageResource } from "@/lib/providers/db/sms";
 import { ALLOWANCES, LINE_ITEMS, OVERAGE_CENTS, OWNER_ALERT_SHARE, REGISTRATION_CENTS, type Allowance } from "./billing-names";
 import type { SmsNotifier } from "./notify";
@@ -119,6 +119,22 @@ export function periodUsage(period: BillingPeriod, messages: readonly SmsMessage
       period.endAt,
     ),
   };
+}
+
+/**
+ * The most tracking numbers the tenant held at the same moment inside the
+ * period, released ones included. A number swapped for another counts once:
+ * a release and a purchase at the same instant do not overlap. A proposal
+ * until Brendan approves the rule (#62).
+ */
+export function peakNumbers(period: BillingPeriod, numbers: ReadonlyArray<Pick<TrackingNumberRow, "provisionedAt" | "releasedAt">>): number {
+  const start = period.startAt.getTime();
+  const end = period.endAt.getTime();
+  const held = numbers
+    .map((n) => ({ from: Math.max(Date.parse(n.provisionedAt), start), to: n.releasedAt === null ? end : Math.min(Date.parse(n.releasedAt), end) }))
+    .filter((h) => h.to > h.from);
+  // The count only rises when a number starts, so those are the moments to check.
+  return held.reduce((peak, at) => Math.max(peak, held.filter((h) => h.from <= at.from && h.to > at.from).length), 0);
 }
 
 export interface SpikeVerdict {

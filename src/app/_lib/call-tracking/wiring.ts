@@ -23,6 +23,7 @@ function refusingStore(): CallTrackingStore {
   return {
     activeNumber: refuse,
     activeNumbers: refuse,
+    allNumbers: refuse,
     numberByE164: refuse,
     saveNumber: refuse,
     setCallerIdMode: refuse,
