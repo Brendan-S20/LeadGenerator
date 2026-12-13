@@ -100,6 +100,34 @@ describe("inbound texts and keywords", () => {
     }
   });
 
+  it("a START delivered again after a later STOP does not opt them back in, and is not answered", async () => {
+    const w = await smsWorld();
+    const start = w.deps.now!().getTime();
+    await handleInboundSms(inbound("START", 1), w.deps);
+    w.setNow(new Date(start + 60_000));
+    await handleInboundSms(inbound("STOP", 2), w.deps);
+    const consent = w.sms.consentRows.length;
+    const messages = w.sms.messageRows.length;
+    w.setNow(new Date(start + 120_000));
+    const again = await handleInboundSms(inbound("START", 1), w.deps);
+    expect(again.status).toBe(200);
+    expect(again.body).not.toContain("<Message>");
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_out" });
+    expect(w.sms.consentRows).toHaveLength(consent);
+    expect(w.sms.messageRows).toHaveLength(messages);
+    // A START they send now is a new message, and opts them back in.
+    await handleInboundSms(inbound("START", 3), w.deps);
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_in" });
+  });
+
+  it("records a START as usual when the messages cannot be read", async () => {
+    const w = await smsWorld();
+    await handleInboundSms(inbound("STOP", 1), w.deps);
+    const sms: typeof w.sms = { ...w.sms, messages: async () => { throw new Error("read failed"); } };
+    await handleInboundSms(inbound("START", 2), { ...w.deps, sms });
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_in" });
+  });
+
   it("counts our reply once when its first write fails and Twilio redelivers twice", async () => {
     const w = await smsWorld();
     let fail = true;

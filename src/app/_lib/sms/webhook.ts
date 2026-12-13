@@ -135,6 +135,25 @@ async function replyRecorded(slug: string, inbound: SmsMessageRow, deps: SmsWebh
 }
 
 /**
+ * Whether this START is Twilio delivering an earlier one again after the
+ * person has since texted STOP. Consent is stamped with the delivery's time,
+ * so recording it again would undo that STOP. The first delivery's message
+ * row says when the START really came; with no row (it died before writing
+ * one) or a read that fails, the START is recorded as usual.
+ */
+async function startOvertakenByStop(slug: string, phone: E164, providerSid: string | null, deps: SmsWebhookDeps): Promise<boolean> {
+  if (providerSid === null) return false;
+  try {
+    const first = (await deps.sms.messages(slug)).find((m) => m.providerSid === providerSid && m.counterpart === phone);
+    if (!first) return false;
+    const latest = await deps.sms.latestConsent(slug, phone);
+    return latest?.event === "opt_out" && Date.parse(latest.at) > Date.parse(first.at);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Issue #68: a keyword an owner texted to CustomerReady's own alert number.
  * Only for a delivery signed by the main account (never a client
  * subaccount) to a number that is no tracking number at all, from a mobile
@@ -172,6 +191,10 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     const now = (deps.now ?? (() => new Date()))();
     const body = (field("Body") ?? "").slice(0, 1600);
     const keyword = keywordOf(body);
+    const sid = field("MessageSid");
+    const providerSid = sid && /^(SM|MM)[0-9a-f]{32}$/.test(sid) ? sid : null;
+    // A START they have since taken back with STOP changes nothing and is not answered.
+    if (keyword === "start" && (await startOvertakenByStop(number.slug, from, providerSid, deps))) return xml(emptyTwiml());
     // STOP and START are recorded first, whatever the tenant's plan or line
     // state, and before any other write can fail (compliance review, fix B).
     if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
@@ -181,8 +204,6 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     const line = await sendingLine(tenant, deps);
     if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
-    const sid = field("MessageSid");
-    const providerSid = sid && /^(SM|MM)[0-9a-f]{32}$/.test(sid) ? sid : null;
     const received = await deps.sms.recordMessage(tenant.slug, {
       direction: "inbound",
       kind: "inbound",
