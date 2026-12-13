@@ -1548,6 +1548,10 @@ export const LANDING_CSS = minifyCss(`
   background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat,
   linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat}
 .faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat;border-color:var(--np-accent)}
+@media (forced-colors:active){
+.faq-item summary::after{forced-color-adjust:none;border-color:CanvasText;background:linear-gradient(CanvasText,CanvasText) center/12px 2px no-repeat,linear-gradient(CanvasText,CanvasText) center/2px 12px no-repeat}
+.faq-item[open] summary::after{border-color:CanvasText;background:linear-gradient(CanvasText,CanvasText) center/12px 2px no-repeat}
+}
 .faq-q{font-size:var(--np-h3);font-weight:700;line-height:1.3}
 .faq-a{padding:0 52px 24px 4px;max-width:70ch;color:var(--np-ink-muted)}
 .faq-a p{margin:0 0 12px}

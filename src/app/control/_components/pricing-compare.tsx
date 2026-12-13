@@ -150,6 +150,10 @@ const CSS = `
 .pc-faq-item summary::-webkit-details-marker{display:none}
 .pc-faq-item summary::after{content:"";flex:0 0 auto;width:28px;height:28px;border-radius:50%;border:1.5px solid var(--np-line);background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat,linear-gradient(var(--np-accent),var(--np-accent)) center/2px 12px no-repeat}
 .pc-faq-item[open] summary::after{background:linear-gradient(var(--np-accent),var(--np-accent)) center/12px 2px no-repeat}
+@media (forced-colors:active){
+.pc-faq-item summary::after{forced-color-adjust:none;border-color:CanvasText;background:linear-gradient(CanvasText,CanvasText) center/12px 2px no-repeat,linear-gradient(CanvasText,CanvasText) center/2px 12px no-repeat}
+.pc-faq-item[open] summary::after{border-color:CanvasText;background:linear-gradient(CanvasText,CanvasText) center/12px 2px no-repeat}
+}
 .pc-faq-q{font-size:17px;font-weight:700;line-height:1.35;color:var(--np-ink)}
 .pc-faq-a{margin:0;padding:0 44px 18px 4px;font-size:15px;line-height:1.55;color:var(--np-ink-muted)}
 @media (min-width:700px){
