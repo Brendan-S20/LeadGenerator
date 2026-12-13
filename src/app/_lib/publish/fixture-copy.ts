@@ -58,7 +58,7 @@ function clean(text: string): string {
     .replace(/[     ]/g, " ")
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, "-");
+    .replace(/[\u2013\u2014]/g, "-");
 }
 
 /** One sentence, as compared: plain spaces and quotes, lower case, names masked, no end punctuation. */
