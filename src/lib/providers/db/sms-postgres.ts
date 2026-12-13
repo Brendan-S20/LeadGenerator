@@ -38,6 +38,7 @@ import {
   type UsageAlertRow,
   type UsageLedgerRow,
 } from "./sms";
+import { SMS_PICTURE_COUNTING_LIVE } from "@/app/_lib/sms/flag";
 
 /**
  * The missed-call text-back store over 0050's tables (issue #12, ADR-0050),
@@ -131,6 +132,7 @@ const RawMessage = z.object({
   business_number: z.string(),
   body: z.string(),
   segments: z.number().int(),
+  media_count: z.number().int().optional(),
   provider_sid: z.string().nullable(),
   at: Timestamp,
 });
@@ -144,6 +146,7 @@ const toMessage = (r: z.infer<typeof RawMessage>, slug: string): SmsMessageRow =
   businessNumber: r.business_number,
   body: r.body,
   segments: r.segments,
+  ...(r.media_count === undefined ? {} : { mediaCount: r.media_count }),
   providerSid: r.provider_sid,
   at: iso(r.at),
 });
@@ -187,8 +190,11 @@ const toLedger = (r: z.infer<typeof RawLedger>, slug: string): UsageLedgerRow =>
   at: iso(r.at),
 });
 
-export function postgresSmsStore(h: PgHelpers): SmsStore {
+export function postgresSmsStore(h: PgHelpers, options: { readonly countPictures?: boolean } = {}): SmsStore {
   const { client, run, rows, one, pageAll, tenantIdFor } = h;
+  // 0079 is not applied: the column is named only while the switch is on.
+  const countPictures = options.countPictures ?? SMS_PICTURE_COUNTING_LIVE;
+  const messageCols = countPictures ? `${MESSAGE_COLS}, media_count` : MESSAGE_COLS;
 
   async function tenantIdOrNull(op: string, slug: string): Promise<string | null> {
     try {
@@ -370,16 +376,17 @@ export function postgresSmsStore(h: PgHelpers): SmsStore {
           business_number: m.businessNumber,
           body: m.body,
           segments: m.segments,
+          ...(countPictures ? { media_count: m.mediaCount } : {}),
           provider_sid: m.providerSid,
           at: m.at,
         };
         if (m.providerSid === null) {
-          return toMessage(await mustInsert(op, RawMessage, client.from(SMS_MESSAGES_TABLE).insert(row).select(MESSAGE_COLS).single()), slug);
+          return toMessage(await mustInsert(op, RawMessage, client.from(SMS_MESSAGES_TABLE).insert(row).select(messageCols).single()), slug);
         }
         // ON CONFLICT (provider_sid) DO NOTHING: only an inserted row comes back.
-        const inserted = await insertOnce(op, RawMessage, SMS_MESSAGES_TABLE, row, "provider_sid", MESSAGE_COLS);
+        const inserted = await insertOnce(op, RawMessage, SMS_MESSAGES_TABLE, row, "provider_sid", messageCols);
         if (inserted) return toMessage(inserted, slug);
-        const existing = await one(op, RawMessageWithTenant, client.from(SMS_MESSAGES_TABLE).select(`tenant_id, ${MESSAGE_COLS}`).eq("provider_sid", m.providerSid).maybeSingle());
+        const existing = await one(op, RawMessageWithTenant, client.from(SMS_MESSAGES_TABLE).select(`tenant_id, ${messageCols}`).eq("provider_sid", m.providerSid).maybeSingle());
         if (!existing) throw new DbError("malformed_response", op, {}, "The insert neither inserted nor found a row.");
         if (existing.tenant_id !== tenantId) throw new DbError("conflict", op, {}, "That message SID is recorded for another tenant.");
         return toMessage(existing, slug);
@@ -399,7 +406,7 @@ export function postgresSmsStore(h: PgHelpers): SmsStore {
             RawMessage,
             client
               .from(SMS_MESSAGES_TABLE)
-              .select(MESSAGE_COLS)
+              .select(messageCols)
               .eq("tenant_id", tenantId)
               .order("at", { ascending: false })
               .order("id", { ascending: false })

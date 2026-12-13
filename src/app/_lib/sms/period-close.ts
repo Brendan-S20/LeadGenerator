@@ -42,6 +42,8 @@ export interface PeriodCloseDeps {
    */
   readonly extraLocations: (slug: string) => Promise<readonly ExtraLocationInterval[]>;
   readonly now?: () => Date;
+  /** Default SMS_PICTURE_COUNTING_LIVE. */
+  readonly countPictures?: boolean;
 }
 
 /** The period before the one `now` is in, or null when the subscription had not started. */
@@ -83,7 +85,7 @@ async function closeOne(slug: string, period: BillingPeriod, startedAt: Date, un
     const held = intervals.map((i) => (i.to && i.to >= until && until < period.endAt ? { from: i.from, to: null } : i));
     const extra = extraAllowanceForPeriod(held, { start: period.startAt, end: period.endAt });
     const plan = proratedAllowance(segments, period);
-    const usage = periodUsage({ ...period, endAt: until }, messages, calls);
+    const usage = periodUsage({ ...period, endAt: until }, messages, calls, deps.countPictures);
     const locations = held.filter((i) => i.from < until && (i.to === null || i.to > period.startAt)).length;
     const lines = await recordPeriodOverage(
       slug,

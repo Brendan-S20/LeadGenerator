@@ -3,6 +3,7 @@ import type { TierId } from "@/lib/providers/billing";
 import type { CallRow, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import type { SmsMessageRow, SmsStore, UsageAlertRow, UsageLedgerRow, UsageResource } from "@/lib/providers/db/sms";
 import { ALLOWANCES, LINE_ITEMS, OVERAGE_CENTS, OWNER_ALERT_SHARE, REGISTRATION_CENTS, type Allowance } from "./billing-names";
+import { SMS_PICTURE_COUNTING_LIVE } from "./flag";
 import type { SmsNotifier } from "./notify";
 import { daysBefore, localDay } from "./time";
 
@@ -84,8 +85,17 @@ interface Unit {
   readonly n: number;
 }
 
-function unitsOf(resource: UsageResource, messages: readonly SmsMessageRow[], calls: readonly CallRow[]): Unit[] {
-  return resource === "texts" ? messages.map((m) => ({ at: m.at, n: m.segments })) : calls.map((c) => ({ at: c.startedAt, n: callMinutes(c) }));
+/**
+ * Issue #62: a message carrying media, either direction, is one picture
+ * message however many files it has. It bills as that, each, with no
+ * allowance, and its parts are not also counted as texts.
+ */
+function isPicture(m: SmsMessageRow, countPictures: boolean): boolean {
+  return countPictures && (m.mediaCount ?? 0) > 0;
+}
+
+function unitsOf(resource: UsageResource, messages: readonly SmsMessageRow[], calls: readonly CallRow[], countPictures: boolean): Unit[] {
+  return resource === "texts" ? messages.filter((m) => !isPicture(m, countPictures)).map((m) => ({ at: m.at, n: m.segments })) : calls.map((c) => ({ at: c.startedAt, n: callMinutes(c) }));
 }
 
 function sumIn(units: readonly Unit[], from: Date, to: Date): number {
@@ -104,15 +114,22 @@ export function included(tier: TierId | null, resource: UsageResource): number {
 export interface PeriodUsage {
   readonly period: BillingPeriod;
   readonly texts: number;
+  /** Always 0 while SMS_PICTURE_COUNTING_LIVE is false. */
+  readonly pictureMessages: number;
   readonly callMinutes: number;
   readonly recordingMinutes: number;
 }
 
-export function periodUsage(period: BillingPeriod, messages: readonly SmsMessageRow[], calls: readonly CallRow[]): PeriodUsage {
+export function periodUsage(period: BillingPeriod, messages: readonly SmsMessageRow[], calls: readonly CallRow[], countPictures: boolean = SMS_PICTURE_COUNTING_LIVE): PeriodUsage {
   return {
     period,
-    texts: sumIn(unitsOf("texts", messages, []), period.startAt, period.endAt),
-    callMinutes: sumIn(unitsOf("call_minutes", [], calls), period.startAt, period.endAt),
+    texts: sumIn(unitsOf("texts", messages, [], countPictures), period.startAt, period.endAt),
+    pictureMessages: sumIn(
+      messages.filter((m) => isPicture(m, countPictures)).map((m) => ({ at: m.at, n: 1 })),
+      period.startAt,
+      period.endAt,
+    ),
+    callMinutes: sumIn(unitsOf("call_minutes", [], calls, countPictures), period.startAt, period.endAt),
     recordingMinutes: sumIn(
       calls.filter((c) => c.recorded).map((c) => ({ at: c.startedAt, n: callMinutes(c) })),
       period.startAt,
@@ -186,6 +203,8 @@ export interface UsageCheckDeps {
   readonly subscription: Pick<SubscriptionRecord, "tier" | "billingAnchorDay" | "startedAt">;
   readonly timeZone: string;
   readonly now: Date;
+  /** Default SMS_PICTURE_COUNTING_LIVE. */
+  readonly countPictures?: boolean;
 }
 
 export interface UsageCheckResult {
@@ -202,7 +221,7 @@ export async function checkUsage(slug: string, resource: UsageResource, deps: Us
   const none: UsageCheckResult = { ownerAlert: null, spikeAlert: null };
   try {
     const [messages, calls] = await Promise.all([resource === "texts" ? deps.store.messages(slug) : Promise.resolve([]), resource === "call_minutes" ? deps.calls(slug) : Promise.resolve([])]);
-    const units = unitsOf(resource, messages, calls);
+    const units = unitsOf(resource, messages, calls, deps.countPictures ?? SMS_PICTURE_COUNTING_LIVE);
     const period = billingPeriod(deps.subscription, deps.now);
     const used = sumIn(units, period.startAt, period.endAt);
     const allowance = included(deps.subscription.tier, resource);
@@ -237,8 +256,8 @@ export type ExtraAllowance = Pick<Allowance, "texts" | "callMinutes" | "numbers"
 
 /**
  * What a closed period bills over its allowance, at the approved rates. One
- * line per resource with anything to bill. Picture messages are priced but
- * always zero in this build: nothing sends or stores one.
+ * line per resource with anything to bill. Picture messages have no
+ * allowance: every one counted bills.
  */
 export function overageLines(
   /** The plan, or the pool already worked out for a period that changed plans (`plan-periods.ts`). */

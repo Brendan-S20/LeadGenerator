@@ -91,4 +91,14 @@ describe.skipIf(!config)("scratch Postgres: the texting store (0050)", () => {
     expect(l1.amountCents).toBe(50);
     expect(await b.ledger("delta-electric")).toEqual([]);
   });
+
+  it("keeps a message's media count with the switch on, and never names the column with it off (0079)", async () => {
+    const off = await tenant(stack(), "echo-glass");
+    const on = postgresSmsStore(pgHelpersOf(stack().db)!, { countPictures: true });
+    const written = await on.recordMessage("echo-glass", message({ providerSid: sid("MM", "e"), mediaCount: 3 }));
+    expect(written.mediaCount).toBe(3);
+    expect((await on.messages("echo-glass"))[0]?.mediaCount).toBe(3);
+    expect((await off.messages("echo-glass"))[0]?.mediaCount).toBeUndefined();
+    await expect(on.recordMessage("echo-glass", message({ providerSid: sid("MM", "f"), mediaCount: 11 }))).rejects.toMatchObject({ kind: "invalid_request" });
+  });
 });

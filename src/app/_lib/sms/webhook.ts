@@ -11,12 +11,13 @@ import {
   type SubaccountTokenLookup,
   type E164,
 } from "@/lib/providers/telephony";
-import type { SmsMessageRow } from "@/lib/providers/db/sms";
+import { SMS_MEDIA_MAX, type SmsMessageRow } from "@/lib/providers/db/sms";
 import { alertOnInboundText } from "@/app/_lib/growth-sms/alerts";
 import { applyOwnerKeyword } from "@/app/_lib/growth-sms/owner";
 import type { GrowthSmsDeps } from "@/app/_lib/growth-sms/deps";
 import { WEBHOOK_PATH } from "@/app/_lib/call-tracking/wiring";
 import { numberServesAccount } from "@/app/_lib/call-tracking/number-owner";
+import { SMS_PICTURE_COUNTING_LIVE } from "./flag";
 import { consentPromptVersion, helpReply, KEYPRESS_NOT_SENT, KEYPRESS_OPTED_OUT, KEYPRESS_SENDING, missedCallConsentText, startReply, stopReply, textBackBody } from "./copy";
 import { keywordOf } from "./keywords";
 import { lineTypeOf } from "./line-type";
@@ -62,6 +63,8 @@ export interface SmsWebhookDeps extends SmsDeps {
   readonly tenant: (slug: string) => Promise<SmsTenant | null>;
   /** Issue #68. Absent, or with `live` false, no owner alert is considered. */
   readonly ownerAlerts?: GrowthSmsDeps;
+  /** Default SMS_PICTURE_COUNTING_LIVE. */
+  readonly countPictures?: boolean;
 }
 
 export interface SmsWebhookAnswer {
@@ -176,6 +179,12 @@ async function ownerKeywordAnswer(to: string | null, from: string | null, accoun
   return xml(approved ? messageTwiml(applied.reply) : emptyTwiml());
 }
 
+/** Twilio's NumMedia. Anything but a whole number in range is no media: a text is never refused over it. */
+function mediaCountOf(value: string | null): number {
+  const n = value !== null && /^\d{1,2}$/.test(value) ? Number(value) : 0;
+  return n <= SMS_MEDIA_MAX ? n : 0;
+}
+
 export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
   const v = await verified("sms", req, deps);
   if (!v.ok) return v.answer;
@@ -204,6 +213,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     const line = await sendingLine(tenant, deps);
     if (!line.ok && line.reason !== "not_registered") return xml(emptyTwiml());
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
+    const countPictures = deps.countPictures ?? SMS_PICTURE_COUNTING_LIVE;
     const received = await deps.sms.recordMessage(tenant.slug, {
       direction: "inbound",
       kind: "inbound",
@@ -211,6 +221,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
       businessNumber: number.e164,
       body,
       segments: Number.isInteger(segments) && segments > 0 ? segments : Math.max(1, smsSegments(body)),
+      ...(countPictures ? { mediaCount: mediaCountOf(field("NumMedia")) } : {}),
       providerSid,
       at: now,
     });
@@ -256,6 +267,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
       subscription: tenant.subscription,
       timeZone: tenant.timeZone,
       now,
+      countPictures,
     });
     return xml(reply === null ? emptyTwiml() : messageTwiml(reply));
   } catch {
