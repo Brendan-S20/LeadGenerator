@@ -124,6 +124,15 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
         return raw ? toItem(raw, tenantSlug) : null;
       }),
 
+    latestFor: (tenantSlug, locationId) =>
+      run("gbp.drift.latestFor", async () => {
+        const op = "gbp.drift.latestFor";
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null) return null;
+        const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).order("opened_at", { ascending: false }).limit(1).maybeSingle());
+        return raw ? toItem(raw, tenantSlug) : null;
+      }),
+
     supersede: async (id, tenantSlug, at) => {
       await close("gbp.drift.supersede", id, tenantSlug, "superseded", at);
     },

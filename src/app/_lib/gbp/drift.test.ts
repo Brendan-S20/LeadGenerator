@@ -57,6 +57,17 @@ describe("Command drift check (issue #64, 64-B)", () => {
     expect(items.all().map((i) => i.state)).toEqual(["superseded", "open"]);
   });
 
+  it("does not reopen a change the owner dismissed; a different change opens", async () => {
+    const { items, deps } = await setup();
+    await runDriftCheck(deps);
+    await items.decide(items.all()[0]!.id, SLUG, "dismissed", NOW);
+    expect(await runDriftCheck(deps)).toMatchObject({ opened: 0, unchanged: 1 });
+    expect(items.all().map((i) => i.state)).toEqual(["dismissed"]);
+    const changed = { ...deps, inputsOf: async () => ({ facts: facts({ hours: { ...hours, sat: "9:00-12:00" } }), confirmed }) };
+    expect(await runDriftCheck(changed)).toMatchObject({ opened: 1 });
+    expect(items.all().map((i) => i.state)).toEqual(["dismissed", "open"]);
+  });
+
   it("closes the open item when the drift is gone", async () => {
     const { items, deps } = await setup();
     await runDriftCheck(deps);

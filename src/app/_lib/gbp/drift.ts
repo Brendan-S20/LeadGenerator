@@ -20,6 +20,8 @@ import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
  * The item carries `planId`, a sha256 of the plan's patch, so an approval
  * names one exact plan: it is 64-A's `planIdOf`, from `previewProfileSync`,
  * so `syncProfile` accepts an approved item's id as `approvedPlanId`.
+ * A plan the owner dismissed is not opened again while it is the location's
+ * newest item; a different plan is.
  * An item holds our values only, never Google's (INV-6).
  *
  * Nothing runs while `GBP_ENABLED` is false: it answers `disabled` before it
@@ -56,6 +58,8 @@ export interface DriftItemStore {
   open(item: Omit<DriftItem, "id" | "state">): Promise<DriftItem>;
   /** One item by id, only while it is open and the tenant's own. */
   openItem(id: string, tenantSlug: string): Promise<DriftItem | null>;
+  /** The most recently opened item for a location, in any state. */
+  latestFor(tenantSlug: string, locationId: string): Promise<DriftItem | null>;
   /** Closes an open item of this tenant whose plan no longer matches. Anything else is left as it is. */
   supersede(id: string, tenantSlug: string, at: Date): Promise<void>;
   /** The owner's decision on an open item of this tenant. Returns whether a row changed. */
@@ -76,6 +80,9 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
     },
     async openItem(id, tenantSlug) {
       return rows.find((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open") ?? null;
+    },
+    async latestFor(tenantSlug, locationId) {
+      return rows.filter((r) => r.tenantSlug === tenantSlug && r.locationId === locationId).at(-1) ?? null;
     },
     async supersede(id, tenantSlug) {
       const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");
@@ -149,6 +156,13 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
       if (existing?.planId === r.planId) {
         out.unchanged++;
         continue;
+      }
+      if (!existing) {
+        const last = await deps.items.latestFor(connection.tenantSlug, connection.ref.locationId);
+        if (last?.state === "dismissed" && last.planId === r.planId) {
+          out.unchanged++;
+          continue;
+        }
       }
       if (existing) await deps.items.supersede(existing.id, connection.tenantSlug, now());
       await deps.items.open({
