@@ -1,10 +1,10 @@
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import { extraAllowanceForPeriod, type ExtraLocationInterval } from "@/lib/locations";
+import { EXTRA_LOCATION_ALLOWANCE, extraAllowanceForPeriod, type ExtraLocationInterval } from "@/lib/locations";
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import { CALL_READ_MAX } from "@/lib/providers/db/call-tracking";
 import { SMS_READ_MAX, type SmsStore, type UsageLedgerRow } from "@/lib/providers/db/sms";
 import { smsAllows } from "./gate";
-import { billingPeriod, periodUsage, recordPeriodOverage, type BillingPeriod } from "./usage";
+import { billingPeriod, peakNumbers, periodUsage, recordPeriodOverage, type BillingPeriod } from "./usage";
 
 /**
  * Issue #12: record what the last closed billing period went over its
@@ -14,10 +14,14 @@ import { billingPeriod, periodUsage, recordPeriodOverage, type BillingPeriod } f
  * A ledger line is written once and never corrected, so anything that cannot
  * be counted in full records nothing.
  *
+ * Tracking numbers are the most held at once during the period
+ * (`peakNumbers`). Every extra location on the plan at any time in the period
+ * includes its number for that period, so removing one never bills the
+ * number it had. Both are proposals until approved (#62).
+ *
  * Before this is wired (#62): the tier is the one on the subscription now,
- * with no history of a plan change inside the period; a number released
- * before the close is not counted; a cancelled tenant's last period is not
- * closed.
+ * with no history of a plan change inside the period; a cancelled tenant's
+ * last period is not closed.
  */
 
 export type PeriodCloseOutcome =
@@ -26,7 +30,7 @@ export type PeriodCloseOutcome =
 
 export interface PeriodCloseDeps {
   readonly sms: SmsStore;
-  readonly calls: Pick<CallTrackingStore, "calls" | "activeNumbers">;
+  readonly calls: Pick<CallTrackingStore, "calls" | "allNumbers">;
   readonly live: boolean;
   /**
    * When each extra location was on the Command subscription (#71). Required,
@@ -63,7 +67,7 @@ export async function closePeriodOverage(
     const [messages, calls, numbers, intervals] = await Promise.all([
       deps.sms.messages(slug),
       deps.calls.calls(slug),
-      deps.calls.activeNumbers(slug),
+      deps.calls.allNumbers(slug),
       subscription.tier === "command" ? deps.extraLocations(slug) : Promise.resolve([]),
     ]);
     if (cutShort(messages.at(-1)?.at, messages.length, SMS_READ_MAX, period) || cutShort(calls.at(-1)?.startedAt, calls.length, CALL_READ_MAX, period)) {
@@ -71,14 +75,14 @@ export async function closePeriodOverage(
     }
     const extra = extraAllowanceForPeriod(intervals, { start: period.startAt, end: period.endAt });
     const usage = periodUsage(period, messages, calls);
-    const end = period.endAt.toISOString();
+    const locations = intervals.filter((i) => i.from < period.endAt && (i.to === null || i.to > period.startAt)).length;
     const lines = await recordPeriodOverage(
       slug,
       {
         tier: subscription.tier,
         period,
-        usage: { ...usage, numbers: numbers.filter((n) => n.provisionedAt < end).length },
-        extra: { texts: extra.texts, callMinutes: extra.callMinutes, numbers: extra.trackingNumbers },
+        usage: { ...usage, numbers: peakNumbers(period, numbers) },
+        extra: { texts: extra.texts, callMinutes: extra.callMinutes, numbers: locations * EXTRA_LOCATION_ALLOWANCE.trackingNumbers },
         at: now,
       },
       deps.sms,

@@ -136,6 +136,8 @@ export interface CallTrackingStore {
   activeNumber(slug: string, source: CallSource): Promise<TrackingNumberRow | null>;
   /** Every live number of the tenant. */
   activeNumbers(slug: string): Promise<TrackingNumberRow[]>;
+  /** Every number the tenant has held, released ones too: what a closed billing period is counted from (#12). */
+  allNumbers(slug: string): Promise<TrackingNumberRow[]>;
   /** The live number a call was placed to, whichever tenant holds it. Webhooks only. */
   numberByE164(e164: string): Promise<TrackingNumberRow | null>;
   /** One live number per tenant and source, and one live row per number: a second is a conflict. */
@@ -247,6 +249,9 @@ export function memoryCallTracking(): CallTrackingStore & {
     },
     async activeNumbers(slug) {
       return numbers.filter((n) => n.slug === slug && n.releasedAt === null);
+    },
+    async allNumbers(slug) {
+      return numbers.filter((n) => n.slug === slug);
     },
     async numberByE164(e164) {
       return numbers.find((n) => n.e164 === e164 && n.releasedAt === null) ?? null;

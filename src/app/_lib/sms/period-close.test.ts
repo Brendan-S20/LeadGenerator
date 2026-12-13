@@ -3,6 +3,7 @@ import { callSid } from "@/app/_lib/call-tracking/testing";
 import { SMS_READ_MAX, type SmsMessageRow } from "@/lib/providers/db/sms";
 import { closedPeriod, closePeriodOverage, type PeriodCloseDeps } from "./period-close";
 import { CUSTOMER, messageSid, smsWorld } from "./testing";
+import { peakNumbers } from "./usage";
 
 const SLUG = "kent-plumbing";
 const SUB = { state: "active" as const, tier: "command" as const, billingAnchorDay: 1, startedAt: "2026-10-01T12:00:00Z" };
@@ -24,7 +25,7 @@ async function world(over: Partial<PeriodCloseDeps> = {}) {
   return { w, text, call, deps };
 }
 
-const summary = async (deps: PeriodCloseDeps, sub = SUB) => {
+const summary = async (deps: PeriodCloseDeps, sub: Parameters<typeof closePeriodOverage>[1] = SUB) => {
   const out = await closePeriodOverage(SLUG, sub, deps);
   return out.kind === "recorded" ? out.lines.map((l) => [l.periodKey, l.lineItem, l.units, l.amountCents]) : out.reason;
 };
@@ -88,5 +89,45 @@ describe("closePeriodOverage", () => {
     const deps = { ...x.deps, sms: { ...x.w.sms, messages: refuse } };
     expect(await summary({ ...deps, live: false })).toBe("plan");
     expect(await closePeriodOverage(SLUG, { ...SUB, tier: "foundation" }, deps)).toEqual({ kind: "skipped", reason: "plan" });
+  });
+});
+
+describe("tracking numbers over the period (#12)", () => {
+  const GROWTH = { ...SUB, tier: "growth" as const };
+  const held = (provisionedAt: string, releasedAt: string | null = null) => ({ provisionedAt, releasedAt });
+  const November = closedPeriod(SUB, NOW)!;
+
+  /** The world's site number (from Nov 1) plus a GBP one bought at `from`. */
+  async function second(from: string, to: string | null) {
+    const x = await world();
+    const n = await x.w.calls.saveNumber(SLUG, { source: "gbp", e164: "+16165550177", providerSid: `PN${"2".repeat(32)}`, providerAccount: x.w.number.providerAccount, forwardTo: x.w.number.forwardTo, at: new Date(from) });
+    if (to) await x.w.calls.releaseNumber(SLUG, n.id, new Date(to));
+    return x;
+  }
+
+  it("bills a number released before the close", async () => {
+    const x = await second("2026-11-05T00:00:00Z", "2026-11-20T00:00:00Z");
+    expect(await summary(x.deps, GROWTH)).toEqual([["2026-11-01", "Extra phone number", 1, 300]]);
+  });
+
+  it("leaves out a number released before the period or bought after it", async () => {
+    const before = await second("2026-10-05T00:00:00Z", "2026-11-01T00:00:00Z");
+    expect(await summary(before.deps, GROWTH)).toEqual([]);
+    const after = await second("2026-12-01T00:00:00Z", null);
+    expect(await summary(after.deps, GROWTH)).toEqual([]);
+  });
+
+  it("counts numbers held at the same time, so a swap is one", () => {
+    const swap = [held("2026-10-01T00:00:00Z", "2026-11-10T00:00:00Z"), held("2026-11-10T00:00:00Z")];
+    expect(peakNumbers(November, swap)).toBe(1);
+    expect(peakNumbers(November, [...swap, held("2026-11-09T00:00:00Z", "2026-11-11T00:00:00Z")])).toBe(2);
+    expect(peakNumbers(November, [held("2026-11-10T00:00:00Z", "2026-11-10T00:00:00Z")])).toBe(0);
+  });
+
+  it("includes a removed extra location's number for the period it was on", async () => {
+    const x = await world({ extraLocations: async () => [{ from: new Date("2026-10-01T00:00:00Z"), to: new Date("2026-11-15T00:00:00Z") }] });
+    const four = [held("2026-10-01T00:00:00Z"), held("2026-10-01T00:00:00Z"), held("2026-10-01T00:00:00Z"), held("2026-10-01T00:00:00Z", "2026-11-15T00:00:00Z")];
+    const calls = { calls: x.w.calls.calls, allNumbers: async () => four.map((n) => ({ ...x.w.number, ...n })) };
+    expect(await summary({ ...x.deps, calls })).toEqual([]);
   });
 });
