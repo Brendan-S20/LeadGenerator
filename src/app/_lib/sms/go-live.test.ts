@@ -43,6 +43,36 @@ describe("reportGoLiveTexting (#12)", () => {
   });
 });
 
+describe("reportGoLiveTexting time budget (#12)", () => {
+  const sub = { state: "active", tier: "command" } as const;
+  const hung = () => ({ account: () => new Promise<never>(() => {}) });
+  const calls = () => ({ activeNumber: async () => null });
+
+  it("gives up on a read that never answers, and reports unknown", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await reportGoLiveTexting("kent-plumbing", sub, { live: true, sms: hung, calls, budgetMs: 20 })).toBe("unknown");
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses a two second budget when none is given, and leaves no timer behind", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      let done: unknown = "pending";
+      void reportGoLiveTexting("kent-plumbing", sub, { live: true, sms: hung, calls }).then((r) => (done = r));
+      await vi.advanceTimersByTimeAsync(1_999);
+      expect(done).toBe("pending");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(done).toBe("unknown");
+      const w = await smsWorld();
+      await reportGoLiveTexting(w.tenant.slug, w.tenant.subscription, depsOf(w));
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("/ops texting view (#12)", () => {
   it("shows the missing piece for the tenant's plan", async () => {
     const w = await smsWorld({ template: null });

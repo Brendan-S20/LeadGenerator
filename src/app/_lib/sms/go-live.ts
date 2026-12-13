@@ -14,11 +14,18 @@ import { SMS_LIVE_NOW, smsStore } from "./wiring";
  *
  * With the SMS flags off, or on a plan without texting, no store is read and
  * nothing is logged. The log line names the tenant and the missing piece.
+ *
+ * The publish waits on this, so the store reads get a time budget: past it the
+ * gap is reported `unknown` and the publish goes on. The slow read is left to
+ * finish on its own and its answer is dropped.
  */
+export const GO_LIVE_TEXTING_BUDGET_MS = 2_000;
+
 export interface GoLiveTextingDeps {
   readonly live?: boolean;
   readonly sms?: () => Pick<SmsStore, "account">;
   readonly calls?: () => Pick<CallTrackingStore, "activeNumber">;
+  readonly budgetMs?: number;
 }
 
 export async function reportGoLiveTexting(
@@ -29,15 +36,22 @@ export async function reportGoLiveTexting(
   const live = deps.live ?? SMS_LIVE_NOW;
   if (!smsAllows(subscription, live)) return null;
   let missing: ReadinessGap;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const state = await senderReadiness(
+    const read = senderReadiness(
       { slug, subscription: subscription as SubscriptionRecord },
       { sms: (deps.sms ?? smsStore)(), calls: (deps.calls ?? callTrackingStore)(), live },
     );
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("texting readiness timed out")), deps.budgetMs ?? GO_LIVE_TEXTING_BUDGET_MS);
+    });
+    const state = await Promise.race([read, late]);
     if (state.ready) return null;
     missing = state.missing;
   } catch {
     missing = "unknown";
+  } finally {
+    clearTimeout(timer);
   }
   console.warn(JSON.stringify({ event: "sms.go_live.not_ready", tenantSlug: slug, missing }));
   return missing;
