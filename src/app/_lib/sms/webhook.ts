@@ -261,9 +261,12 @@ export async function textBackOffer(call: CallRow, number: TrackingNumberRow, de
  * The #11 dial callback's hook: a finished call counts toward call minutes
  * (checked after the fact, never awaited), and a missed one may be offered a
  * text. Returns the offer's TwiML, or null for #11's own hangup.
+ *
+ * The minutes check does not wait for texting: the callback only arrives
+ * while CALL_TRACKING_LIVE is on, and calls can be forwarded (#68's Growth
+ * number, Command's) with SMS_TEXT_BACK_LIVE off. Only the offer needs it.
  */
 export async function onDialEnded(call: CallRow, number: TrackingNumberRow, deps: SmsWebhookDeps): Promise<string | null> {
-  if (!deps.live) return null;
   const tenant = await deps.tenant(number.slug).catch(() => null);
   if (tenant) {
     void checkUsage(tenant.slug, "call_minutes", {
@@ -275,7 +278,7 @@ export async function onDialEnded(call: CallRow, number: TrackingNumberRow, deps
       now: (deps.now ?? (() => new Date()))(),
     });
   }
-  return textBackOffer(call, number, deps);
+  return deps.live ? textBackOffer(call, number, deps) : null;
 }
 
 export async function handleTextBackKeypress(req: Req, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer> {
