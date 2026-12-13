@@ -79,4 +79,56 @@ describe("teardown after cancel", () => {
     expect((await w.sms.account("kent-plumbing"))?.closedAt).toBeNull();
     expect((await teardownSmsAccount("kent-plumbing", null, w.deps)).kind).toBe("closed");
   });
+
+  describe("a retry does not repeat what the provider already accepted (#682)", () => {
+    const SID = `PN${"1".repeat(32)}`;
+    const once = () => {
+      let failed = false;
+      return () => {
+        if (!failed) {
+          failed = true;
+          throw new Error("store down");
+        }
+      };
+    };
+
+    async function withNumber() {
+      const w = world();
+      const made = await ensureSmsAccount("kent-plumbing", w.deps);
+      if (made.kind !== "created") throw new Error("setup");
+      const sub = made.account.subaccountSid!;
+      await w.calls.saveNumber("kent-plumbing", { source: "site", e164: "+16165550100", providerSid: SID, providerAccount: sub, forwardTo: "+16165550134", at: AT });
+      return { ...w, sub, all: ["create:cr-kent-plumbing", `release:${sub}:${SID}`, `deactivate:${sub}:CM0123`, `close:${sub}`] };
+    }
+
+    it("our number write fails after the release", async () => {
+      const w = await withNumber();
+      const trip = once();
+      const calls = { ...w.calls, releaseNumber: async (...a: Parameters<typeof w.calls.releaseNumber>) => (trip(), w.calls.releaseNumber(...a)) };
+      expect((await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, calls })).kind).toBe("refused");
+      expect((await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, calls })).kind).toBe("closed");
+      expect(w.accounts.calls).toEqual(w.all);
+      expect(await w.calls.activeNumber("kent-plumbing", "site")).toBeNull();
+    });
+
+    it("closing the subaccount fails after the campaign stopped", async () => {
+      const w = await withNumber();
+      const trip = once();
+      const accounts = { ...w.accounts, closeSubaccount: async (a: { accountSid: string }) => (trip(), w.accounts.closeSubaccount(a)) };
+      expect((await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, accounts })).kind).toBe("refused");
+      expect((await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, accounts })).kind).toBe("closed");
+      expect(w.accounts.calls).toEqual(w.all);
+    });
+
+    it("marking the account closed fails after the subaccount closed", async () => {
+      const w = await withNumber();
+      const trip = once();
+      const sms = { ...w.sms, closeAccount: async (...a: Parameters<typeof w.sms.closeAccount>) => (trip(), w.sms.closeAccount(...a)) };
+      expect((await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, sms })).kind).toBe("refused");
+      expect(await teardownSmsAccount("kent-plumbing", "CM0123", { ...w.deps, sms })).toEqual({ kind: "closed", steps: ["subaccount_closed"] });
+      expect(w.accounts.calls).toEqual(w.all);
+      expect((await w.sms.account("kent-plumbing"))?.closedAt).toBe(AT.toISOString());
+      expect((await w.sms.steps("kent-plumbing")).filter((s) => s.step === "subaccount_closed")).toHaveLength(1);
+    });
+  });
 });

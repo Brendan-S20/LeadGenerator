@@ -12,7 +12,8 @@ import type { SmsAccountProvider } from "@/lib/providers/telephony";
  * number, stops the campaign and closes the account while keeping consent
  * events and messages.
  *
- * Each step is recorded in `sms_account_events`. Issue #12 asks for the
+ * Each step is recorded in `sms_account_events` as soon as the provider
+ * accepts it, and a retry skips what is recorded (#682). Issue #12 asks for the
  * teardown steps in `action_log`, which needs a consent grant
  * (consent_grant_id is NOT NULL): the owner's texting registration consent,
  * collected with the registration details, which this build does not
@@ -69,21 +70,28 @@ export async function teardownSmsAccount(slug: string, campaignSid: string | nul
     const account = await deps.sms.account(slug);
     if (!account || account.subaccountSid === null || account.closedAt !== null) return { kind: "nothing" };
     const sub = account.subaccountSid;
+    // Recorded steps are what the provider already accepted. A retry finishes our side without asking again.
+    const done = new Set((await deps.sms.steps(slug)).map((s) => `${s.step}:${s.target}`));
+    const closed = done.has(`subaccount_closed:${sub}`);
     for (const n of await deps.calls.activeNumbers(slug)) {
       if (n.providerAccount !== sub) continue;
-      await deps.accounts.releaseNumber({ account: sub, numberSid: n.providerSid });
+      if (!closed && !done.has(`number_released:${n.providerSid}`)) {
+        await deps.accounts.releaseNumber({ account: sub, numberSid: n.providerSid });
+        await deps.sms.logStep(slug, { step: "number_released", target: n.providerSid, at: now });
+      }
       await deps.calls.releaseNumber(slug, n.id, now);
-      await deps.sms.logStep(slug, { step: "number_released", target: n.providerSid, at: now });
       steps.push("number_released");
     }
-    if (campaignSid !== null) {
+    if (campaignSid !== null && !closed && !done.has(`campaign_deactivated:${campaignSid}`)) {
       await deps.accounts.deactivateCampaign({ account: sub, campaignSid });
       await deps.sms.logStep(slug, { step: "campaign_deactivated", target: campaignSid, at: now });
       steps.push("campaign_deactivated");
     }
-    await deps.accounts.closeSubaccount({ accountSid: sub });
+    if (!closed) {
+      await deps.accounts.closeSubaccount({ accountSid: sub });
+      await deps.sms.logStep(slug, { step: "subaccount_closed", target: sub, at: now });
+    }
     await deps.sms.closeAccount(slug, now);
-    await deps.sms.logStep(slug, { step: "subaccount_closed", target: sub, at: now });
     steps.push("subaccount_closed");
     return { kind: "closed", steps };
   } catch {
