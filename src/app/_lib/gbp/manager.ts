@@ -195,6 +195,11 @@ export async function verifyManagerAccess(ref: GbpLocationRef, adapters: Manager
  * tenant's confirmed business name, where exactly one open tenant and exactly
  * one invitation share that name. Anything else is left for ops. The title is
  * never stored (INV-6); only Google's invitation id is.
+ *
+ * One record's unexpected error never stops the rest: the pass finishes, then
+ * throws the first one, so the cron still reports it. If any name could not
+ * be read, no new invitation is matched by title in that pass, since the
+ * unread tenant may share it.
  */
 export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult> {
   if (!(deps.enabled ?? gbpAnyOn())) return { status: "disabled" };
@@ -205,9 +210,16 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
 
   const open = (await deps.store.invites()).filter((i) => i.state === "invited" || i.state === "pending");
   const names = new Map<string, string>();
+  const errors: unknown[] = [];
+  let namesComplete = true;
   for (const i of open) {
-    const name = await deps.businessNameOf(i.tenantSlug, i.locationPosition);
-    if (name) names.set(i.id, normalizeBusinessName(name));
+    try {
+      const name = await deps.businessNameOf(i.tenantSlug, i.locationPosition);
+      if (name) names.set(i.id, normalizeBusinessName(name));
+    } catch (e) {
+      errors.push(e);
+      namesComplete = false;
+    }
   }
   const invitations = await adapters().manager.listPendingInvitations();
   const listed = new Set(invitations.map((i) => i.name));
@@ -216,55 +228,64 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
   for (const i of open.filter((o) => allowed(o.tenantSlug) && o.state === "pending" && o.googleInvitation && !listed.has(o.googleInvitation))) {
     const name = names.get(i.id);
     if (!name) continue;
-    tally(out, await completeAcceptance(i, name, adapters, deps, now));
+    try {
+      tally(out, await completeAcceptance(i, name, adapters, deps, now));
+    } catch (e) {
+      errors.push(e);
+    }
   }
 
   for (const inv of invitations) {
-    let target = open.find((o) => o.googleInvitation === inv.name);
-    if (!target) {
-      const title = inv.target === "location" && inv.locationTitle ? normalizeBusinessName(inv.locationTitle) : null;
-      const sameTitle = title ? invitations.filter((x) => x.locationTitle && normalizeBusinessName(x.locationTitle) === title) : [];
-      const candidates = title ? open.filter((o) => o.state === "invited" && !o.googleInvitation && names.get(o.id) === title) : [];
-      if (sameTitle.length !== 1 || candidates.length !== 1) {
-        out.unmatched++;
-        safeLog(deps, { event: "gbp.manager.unmatched", invitation: inv.name });
+    try {
+      let target = open.find((o) => o.googleInvitation === inv.name);
+      if (!target) {
+        const title = namesComplete && inv.target === "location" && inv.locationTitle ? normalizeBusinessName(inv.locationTitle) : null;
+        const sameTitle = title ? invitations.filter((x) => x.locationTitle && normalizeBusinessName(x.locationTitle) === title) : [];
+        const candidates = title ? open.filter((o) => o.state === "invited" && !o.googleInvitation && names.get(o.id) === title) : [];
+        if (sameTitle.length !== 1 || candidates.length !== 1) {
+          out.unmatched++;
+          safeLog(deps, { event: "gbp.manager.unmatched", invitation: inv.name });
+          continue;
+        }
+        target = candidates[0]!;
+      }
+
+      // Another tenant's invitation still counts when names collide above, but is never acted on.
+      if (!allowed(target.tenantSlug)) continue;
+
+      if (inv.role !== "MANAGER") {
+        // INV-5: never Owner. Decline at Google so the stray invitation does not
+        // sit there, and tell the owner to send one for Manager.
+        try {
+          await adapters().manager.declineInvitation(inv.name);
+        } catch (e) {
+          if (!(e instanceof GbpError)) throw e;
+          await patch(deps, target, { lastFailure: "decline_failed", lastFailureAt: now(), lastFailureKind: e.kind }, now);
+          out.failed++;
+          continue;
+        }
+        await patch(deps, target, { state: "declined", googleInvitation: inv.name, declinedAt: now(), declineReason: "not_manager_role", lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
+        safeLog(deps, { event: "gbp.manager.declined", tenantSlug: target.tenantSlug, invitation: inv.name, reason: "not_manager_role" });
+        out.declined++;
         continue;
       }
-      target = candidates[0]!;
-    }
 
-    // Another tenant's invitation still counts when names collide above, but is never acted on.
-    if (!allowed(target.tenantSlug)) continue;
-
-    if (inv.role !== "MANAGER") {
-      // INV-5: never Owner. Decline at Google so the stray invitation does not
-      // sit there, and tell the owner to send one for Manager.
+      target = await patch(deps, target, { state: "pending", googleInvitation: inv.name }, now);
       try {
-        await adapters().manager.declineInvitation(inv.name);
+        await adapters().manager.acceptInvitation(inv.name);
       } catch (e) {
         if (!(e instanceof GbpError)) throw e;
-        await patch(deps, target, { lastFailure: "decline_failed", lastFailureAt: now(), lastFailureKind: e.kind }, now);
+        await patch(deps, target, { lastFailure: "accept_failed", lastFailureAt: now(), lastFailureKind: e.kind }, now);
+        safeLog(deps, { event: "gbp.manager.accept_failed", tenantSlug: target.tenantSlug, invitation: inv.name, reason: e.kind });
         out.failed++;
         continue;
       }
-      await patch(deps, target, { state: "declined", googleInvitation: inv.name, declinedAt: now(), declineReason: "not_manager_role", lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
-      safeLog(deps, { event: "gbp.manager.declined", tenantSlug: target.tenantSlug, invitation: inv.name, reason: "not_manager_role" });
-      out.declined++;
-      continue;
-    }
-
-    target = await patch(deps, target, { state: "pending", googleInvitation: inv.name }, now);
-    try {
-      await adapters().manager.acceptInvitation(inv.name);
+      tally(out, await completeAcceptance(target, names.get(target.id)!, adapters, deps, now));
     } catch (e) {
-      if (!(e instanceof GbpError)) throw e;
-      await patch(deps, target, { lastFailure: "accept_failed", lastFailureAt: now(), lastFailureKind: e.kind }, now);
-      safeLog(deps, { event: "gbp.manager.accept_failed", tenantSlug: target.tenantSlug, invitation: inv.name, reason: e.kind });
-      out.failed++;
-      continue;
+      errors.push(e);
     }
-    tally(out, await completeAcceptance(target, names.get(target.id)!, adapters, deps, now));
   }
+  if (errors.length > 0) throw errors[0];
   return out;
 }
 
