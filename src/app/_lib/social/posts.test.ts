@@ -469,6 +469,22 @@ describe("ADR-0062 N2: the claim's mode refuses early; a fresh read right before
     expect(h.meta.posts).toHaveLength(1);
   });
 
+  it("a Google location disconnected after the claim gets no post: the connection is read right before the send", async () => {
+    const h = await postsHarness({ facebook: false });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const post = (await h.posts.list(SLUG)).find((p) => p.channel === "google")!;
+    await ownerApprovePost(SLUG, { postId: post.id, userId: OWNER, scheduledFor: null }, h.deps);
+    const connection = (await h.gbp.connections(SLUG))[0]!;
+    // The connection alone goes, with the grant still on, so only the connection read can stop the send.
+    const origin = async (slug: string) => {
+      await h.gbp.revokeConnection(connection.id, h.now());
+      return h.publisher.origin(slug);
+    };
+    expect(await runSocialPublishing({ ...h.publisher, origin })).toMatchObject({ published: 0, failed: 1 });
+    expect(await h.posts.get(SLUG, post.id)).toMatchObject({ status: "failed", failure: "not_connected" });
+    expect(h.google.writes.filter((w) => w.kind === "createPost")).toEqual([]);
+  });
+
   it("a switch to approve-first seen by the claim refuses the auto approval early, even though the post still reads approved", async () => {
     const h = await postsHarness({ google: false, instagram: false });
     await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);

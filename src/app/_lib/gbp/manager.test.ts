@@ -313,6 +313,40 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     expect(await store.activeGrant(SLUG, "reviews")).not.toBeNull();
   });
 
+  const postsOn = (store: Awaited<ReturnType<typeof connectedManager>>["store"]) =>
+    store.grant({ tenantSlug: SLUG, class: "posts", grantedBy: "owner:acct_owner", grantedAt: NOW, method: "portal_toggle", evidence: "test" });
+
+  it("takes the posting permission with the last connection, so reconnecting does not bring it back", async () => {
+    const { store, google } = await connectedManager({ now: NOW });
+    await postsOn(store);
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now });
+    expect(await store.activeGrant(SLUG, "posts")).toBeNull();
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect(await store.activeGrant(SLUG, "posts")).toBeNull();
+  });
+
+  it("keeps the posting permission while another location stays connected", async () => {
+    const { store, connection, google } = await connectedManager({ now: NOW });
+    await postsOn(store);
+    await store.saveConnection({ tenantSlug: SLUG, ref: { ...connection.ref, locationId: "2" }, inviteId: "other", grantedAt: NOW });
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now }, 1);
+    expect(await store.activeGrant(SLUG, "posts")).not.toBeNull();
+  });
+
+  it("two locations disconnected at the same moment still take both permissions and the connect grants", async () => {
+    const { store, connection, google } = await connectedManager({ now: NOW });
+    await repliesOn(store);
+    await postsOn(store);
+    const second = await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now });
+    if (!second.ok) throw new Error("invite refused");
+    await store.saveConnection({ tenantSlug: SLUG, ref: { ...connection.ref, locationId: "2" }, inviteId: second.invite.id, grantedAt: NOW });
+    const deps = { store, adapters: google.adapters, now };
+    const both = await Promise.all([disconnectManager(SLUG, deps, 1), disconnectManager(SLUG, deps, 2)]);
+    expect(both.map((r) => r.ok)).toEqual([true, true]);
+    expect((await store.connections(SLUG)).filter((c) => !c.revokedAt)).toEqual([]);
+    for (const cls of ["reviews", "posts", "profile_info"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
+  });
+
   it("works with the flag off for an accepted relationship (an owner can always take access back)", async () => {
     const { store, google } = await connectedManager({ now: NOW });
     expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toMatchObject({ ok: true, state: "removed" });

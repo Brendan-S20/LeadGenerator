@@ -360,14 +360,29 @@ export type ManagerDisconnectResult =
   | { ok: true; state: ManagerInviteState; googleAnswered: boolean }
   | { ok: false; reason: "not_connected" };
 
+/** Grants that go with the last connected location. `posts` also covers Facebook and Instagram (post-copy.ts). */
+const LAST_CONNECTION_GRANTS = ["reviews", "posts"] as const;
+
+/**
+ * Two locations disconnected at the same moment each read the other as still
+ * connected, so neither revokes above. Each has written its own removal by
+ * now, so whichever reads last finds none left.
+ */
+async function revokeIfNoneLeft(tenantSlug: string, deps: DisconnectDeps, now: () => Date): Promise<void> {
+  if ((await deps.store.connections(tenantSlug)).some((c) => !c.revokedAt)) return;
+  const invited = latestPerLocation(await deps.store.tenantInvites(tenantSlug)).some((i) => OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt);
+  await deps.store.revokeGrants(tenantSlug, invited ? LAST_CONNECTION_GRANTS : [...GBP_CONNECT_CLASSES, ...LAST_CONNECTION_GRANTS], now());
+}
+
 /**
  * Takes CustomerReady off the owner's profile (INV-5): one location's when
  * `locationPosition` is named, every location's otherwise (cancellation). Not
  * behind the flag: an owner can always take access back. Our side goes first
  * (the connections revoked, cached Content dropped, and the grants revoked
  * once no location is left), so a Google outage never leaves us able to act.
- * The reply grant (`reviews`, turned on separately) goes once no location stays
- * connected, even with an invitation still open, so a reconnect never revives it.
+ * The reply and posting grants (`reviews`, `posts`, each turned on separately) go
+ * once no location stays connected, even with an invitation still open, so a
+ * reconnect never revives them.
  * Then, for an accepted relationship, our manager account is removed from the
  * location; for an invitation matched but not accepted, it is declined; for
  * one we never saw at Google, nothing is called. A failed removal stays
@@ -389,9 +404,12 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const stillConnected = connected.some((c) => !live.includes(c));
   const staying = latest.some((i) => !named(i) && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) || stillConnected;
   if (!staying) await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now());
-  if (!stillConnected) await deps.store.revokeGrants(tenantSlug, ["reviews"], now());
+  if (!stillConnected) await deps.store.revokeGrants(tenantSlug, LAST_CONNECTION_GRANTS, now());
   for (const c of live) await deps.store.revokeConnection(c.id, now());
-  if (open.length === 0) return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
+  if (open.length === 0) {
+    await revokeIfNoneLeft(tenantSlug, deps, now);
+    return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
+  }
 
   // Every removal is on record before the first call to Google, so the retry finds them all.
   const requested: ManagerInvite[] = [];
@@ -419,6 +437,7 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
     }
     await patch(deps, invite, { state: "removed", removeRequestedAt: now(), removedAt: now() }, now);
   }
+  await revokeIfNoneLeft(tenantSlug, deps, now);
   return { ok: true, state, googleAnswered };
 }
 
