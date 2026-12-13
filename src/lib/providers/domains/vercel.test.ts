@@ -214,6 +214,38 @@ describe("vercelDomainProvider", () => {
     await expect(vercelDomainProvider({ env, fetch: f as unknown as typeof fetch }).attach("example.com")).rejects.toMatchObject({ kind: "taken" });
   });
 
+  // An attach that fails part way: what it added comes off, what was already there stays.
+  const deletes = (f: ReturnType<typeof routes>) => f.mock.calls.filter(([, i]) => i.method === "DELETE").map(([u]) => new URL(String(u)).pathname);
+  const posted = (apex: number, www: number) => {
+    const answers = [apex, www];
+    const base = routes({ "GET /v9/projects/prj_1/domains/example.com": { status: 200, body: { name: "example.com", verified: false } } });
+    return vi.fn(async (url: string, init: RequestInit) => {
+      if (init.method !== "POST") return base(url, init);
+      const status = answers.shift()!;
+      return new Response(JSON.stringify(status < 300 ? { name: "x", verified: false } : { error: { code: status === 409 ? "domain_already_in_use" : "internal_error" } }), { status });
+    }) as unknown as ReturnType<typeof routes>;
+  };
+  const attach = (f: unknown) => vercelDomainProvider({ env, fetch: f as typeof fetch }).attach("example.com");
+
+  it("takes the apex off again when www cannot be added", async () => {
+    const f = posted(200, 500);
+    await expect(attach(f)).rejects.toMatchObject({ kind: "unavailable" });
+    expect(deletes(f)).toEqual(["/v9/projects/prj_1/domains/example.com"]);
+  });
+
+  it("takes both off when the read after adding them fails", async () => {
+    // GET for the project domain answers, the DNS config does not.
+    const f = posted(200, 200);
+    await expect(attach(f)).rejects.toMatchObject({ kind: "unavailable" });
+    expect(deletes(f)).toEqual(["/v9/projects/prj_1/domains/www.example.com", "/v9/projects/prj_1/domains/example.com"]);
+  });
+
+  it("leaves a name that was already on the project", async () => {
+    const f = posted(409, 500);
+    await expect(attach(f)).rejects.toMatchObject({ kind: "unavailable" });
+    expect(deletes(f)).toEqual([]);
+  });
+
   it("a malformed answer is unavailable, never a pass", async () => {
     const f = routes({
       "POST /v9/projects/prj_1/domains/example.com/verify": { status: 200, body: { nope: true } },
