@@ -1,6 +1,7 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
+import { REVIEW_BATCH_BUDGET_MS, rotatedByDay } from "./batch-budget";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { postApprovedReplies } from "./owner";
 
@@ -20,6 +21,10 @@ import { postApprovedReplies } from "./owner";
  * No email: the posted-reply notice is not sent here. The outcome is counts
  * only, never a tenant, a review, a reply, a Google id or an address, and the
  * poster's alerts are logged by `idFreeAlert` (event and tenant only).
+ *
+ * Time budget (`./batch-budget.ts`): after it no tenant is started and no
+ * reply is claimed. `deferred` counts the tenants left unfinished; their
+ * replies stay approved, and the start moves on one tenant each day.
  */
 
 type Sub = Parameters<typeof postApprovedReplies>[1];
@@ -32,18 +37,21 @@ export interface ReviewPostBatchDeps {
   readonly tenants: () => Promise<readonly string[]>;
   readonly subscription: (slug: string) => Promise<Sub>;
   /** Production: `postApprovedReplies` with no overrides (flags, wiring, manager-account poster). */
-  readonly post: (slug: string, subscription: Sub) => Promise<PostOutcome>;
+  readonly post: (slug: string, subscription: Sub, outOfTime: () => boolean) => Promise<PostOutcome>;
+  readonly now?: () => Date;
+  /** Tests only. Elapsed time for the budget, in milliseconds. */
+  readonly clock?: () => number;
 }
 
 export type ReviewPostBatchOutcome =
   | { readonly status: "off" }
-  | { readonly status: "ran"; readonly tenants: number; readonly posted: number; readonly refused: number; readonly failed: number };
+  | { readonly status: "ran"; readonly tenants: number; readonly posted: number; readonly refused: number; readonly failed: number; readonly deferred: number };
 
 export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
   return {
     tenants: () => loadReplyDraftTenantSlugs(),
     subscription: (slug) => loadSubscription(slug),
-    post: (slug, subscription) => postApprovedReplies(slug, subscription, { alert: idFreeAlert }),
+    post: (slug, subscription, outOfTime) => postApprovedReplies(slug, subscription, { alert: idFreeAlert, outOfTime }),
   };
 }
 
@@ -58,22 +66,31 @@ export function idFreeAlert(line: Record<string, string>): void {
 
 export async function runReviewPostBatch(deps: ReviewPostBatchDeps): Promise<ReviewPostBatchOutcome> {
   if (!(deps.enabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE))) return { status: "off" };
+  const clock = deps.clock ?? Date.now;
+  const started = clock();
+  const outOfTime = () => clock() - started >= REVIEW_BATCH_BUDGET_MS;
   let tenants = 0;
   let posted = 0;
   let refused = 0;
   let failed = 0;
-  for (const slug of await deps.tenants()) {
+  let deferred = 0;
+  for (const slug of rotatedByDay(await deps.tenants(), (s) => s, deps.now?.() ?? new Date())) {
     tenants++;
+    if (outOfTime()) {
+      deferred++;
+      continue;
+    }
     try {
-      const run = await deps.post(slug, await deps.subscription(slug));
+      const run = await deps.post(slug, await deps.subscription(slug), outOfTime);
       if (run.status === "refused") refused++;
       else {
         posted += run.posted;
         failed += run.failed;
+        if (run.cutShort) deferred++;
       }
     } catch {
       failed++;
     }
   }
-  return { status: "ran", tenants, posted, refused, failed };
+  return { status: "ran", tenants, posted, refused, failed, deferred };
 }

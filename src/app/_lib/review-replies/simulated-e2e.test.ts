@@ -218,13 +218,13 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
   };
 
   // 3. Reviews sync, but nothing is drafted until the owner turns drafted replies on (INV-1).
-  expect(await draftCron()).toMatchObject({ connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0 });
+  expect(await draftCron()).toMatchObject({ connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0, deferred: 0 });
   expect(await gbpStore.reviews(connections[0]!.id)).toHaveLength(4);
   expect(await repliesHtml(owner)).toContain("Turn on drafted replies");
   expect(await submit(turnOnRepliesAction, { consent: "yes" })).toBe("/account?replies=consent_on#replies");
 
   // 4. The next run drafts one reply for each of the three reviews with no reply on Google.
-  expect(await draftCron()).toMatchObject({ connections: 1, synced: 1, drafted: 3, refused: 0, failed: 0 });
+  expect(await draftCron()).toMatchObject({ connections: 1, synced: 1, drafted: 3, refused: 0, failed: 0, deferred: 0 });
   const forms = pendingForms(await repliesHtml(owner));
   expect(forms.map((f) => f.reviewId).sort()).toEqual(["r2", "r3", "r4"]);
   expect(google.gbp.writes).toEqual([]);
@@ -278,7 +278,7 @@ function journey(stores: () => Promise<Stores>) {
     await expectOnePost(run, s);
 
     // Neither daily job posts it again or drafts over it.
-    expect(await run.postCron()).toEqual({ code: 200, body: { status: "ran", tenants: 1, posted: 0, refused: 0, failed: 0 } });
+    expect(await run.postCron()).toEqual({ code: 200, body: { status: "ran", tenants: 1, posted: 0, refused: 0, failed: 0, deferred: 0 } });
     expect(await run.draftCron()).toMatchObject({ drafted: 0, failed: 0 });
     expect(run.google.gbp.writes).toHaveLength(1);
   });
@@ -292,7 +292,7 @@ function journey(stores: () => Promise<Stores>) {
     expect(run.google.gbp.writes).toEqual([]);
     expect(await s.replies.get(SLUG, "r2")).toMatchObject({ status: "approved", approvedBy: OWNER, publishedAt: null, actionLogId: null });
 
-    expect(await run.postCron()).toEqual({ code: 200, body: { status: "ran", tenants: 1, posted: 1, refused: 0, failed: 0 } });
+    expect(await run.postCron()).toEqual({ code: 200, body: { status: "ran", tenants: 1, posted: 1, refused: 0, failed: 0, deferred: 0 } });
     await expectOnePost(run, s);
   });
 

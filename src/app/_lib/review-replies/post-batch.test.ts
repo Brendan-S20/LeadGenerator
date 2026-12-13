@@ -123,7 +123,7 @@ describe("review post batch, both flags forced on inside this test only", () => 
     });
 
     // r5's retirement counts as failed, as owner.test.ts C4 pins it, so ops hears of it once.
-    expect(outcome).toEqual({ status: "ran", tenants: 1, posted: 1, refused: 0, failed: 1 });
+    expect(outcome).toEqual({ status: "ran", tenants: 1, posted: 1, refused: 0, failed: 1, deferred: 0 });
     expect(offered).toEqual([{ reviewId: R1, body: ownerText }]);
     expect(gbp.writes).toEqual([expect.objectContaining({ kind: "replyToReview", reviewId: R1, body: ownerText })]);
     expect((await replies.get(SLUG, R1))!.status).toBe("published");
@@ -142,7 +142,7 @@ describe("review post batch, both flags forced on inside this test only", () => 
       subscription: async () => ({ state: "active", tier: "growth" }),
       post: (slug, sub) => postApprovedReplies(slug, sub, { ...ON, publishEnabled: true, gbpStore, replies, gbp }),
     });
-    expect(outcome).toEqual({ status: "ran", tenants: 1, posted: 0, refused: 1, failed: 0 });
+    expect(outcome).toEqual({ status: "ran", tenants: 1, posted: 0, refused: 1, failed: 0, deferred: 0 });
     expect(gbp.writes).toEqual([]);
     expect((await replies.get(SLUG, R1))!.status).toBe("approved");
   });
@@ -153,7 +153,7 @@ describe("review post batch, both flags forced on inside this test only", () => 
       return { status: "ran" as const, posted: 2, failed: 0 };
     });
     const outcome = await runReviewPostBatch({ enabled: true, tenants: async () => ["a", "b"], subscription: async () => COMMAND, post });
-    expect(outcome).toEqual({ status: "ran", tenants: 2, posted: 2, refused: 0, failed: 1 });
+    expect(outcome).toEqual({ status: "ran", tenants: 2, posted: 2, refused: 0, failed: 1, deferred: 0 });
   });
 });
 
@@ -171,7 +171,7 @@ describe("review post batch logging", () => {
   it("the production deps pass only the id-free alert to the poster, no test switch", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./post-batch.ts", import.meta.url), "utf8");
-    expect(src).toContain("postApprovedReplies(slug, subscription, { alert: idFreeAlert })");
+    expect(src).toContain("postApprovedReplies(slug, subscription, { alert: idFreeAlert, outOfTime })");
     expect(src).not.toMatch(/\b(publishEnabled|allowDraftCopy|gbp)\s*:/);
   });
 });

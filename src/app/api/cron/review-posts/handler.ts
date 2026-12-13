@@ -9,7 +9,8 @@ import { defaultReviewPostBatchDeps, runReviewPostBatch, type ReviewPostBatchOut
  * `review-drafts`: the bearer secret first, CRON_SECRET unset refuses
  * everything with the shared 404, and the body is a status word and counts.
  * With `GBP_ENABLED` or `REVIEW_REPLIES_LIVE` false (in code) the run answers
- * `off` before it lists anything. A failed post or a thrown run answers 500.
+ * `off` before it lists anything. A failed post, a thrown run or a tenant left
+ * over when the time budget ran out answers 500.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;
@@ -36,7 +37,7 @@ export async function handleReviewPostsCron(authorization: string | null, deps: 
   } catch {
     return Response.json({ status: "failed" }, { status: 500, headers: NO_STORE });
   }
-  const body = outcome.status === "off" ? { status: "off" } : { status: "ran", tenants: outcome.tenants, posted: outcome.posted, refused: outcome.refused, failed: outcome.failed };
-  const failed = outcome.status === "ran" && outcome.failed > 0;
+  const body = outcome.status === "off" ? { status: "off" } : { status: "ran", tenants: outcome.tenants, posted: outcome.posted, refused: outcome.refused, failed: outcome.failed, deferred: outcome.deferred };
+  const failed = outcome.status === "ran" && (outcome.failed > 0 || outcome.deferred > 0);
   return Response.json(body, { status: failed ? 500 : 200, headers: NO_STORE });
 }

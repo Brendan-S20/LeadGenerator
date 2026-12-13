@@ -6,6 +6,8 @@ import { withCronAlert } from "@/app/_lib/ops/error-alert";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** The batch stops starting work a minute before this (`batch-budget.ts`). */
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest): Promise<Response> {
   // Issue #57: anything but a 200 (its 404 refusal aside) reaches ops, at most once an hour.

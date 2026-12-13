@@ -27,8 +27,8 @@ describe("review drafts handler", () => {
   });
 
   it("answers counts only; a failed connection or a thrown run is a 500", async () => {
-    expect((await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 2, posted: 3, refused: 0, failed: 0 }) })).status).toBe(200);
-    expect((await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 1, posted: 0, refused: 0, failed: 1 }) })).status).toBe(500);
+    expect((await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 2, posted: 3, refused: 0, failed: 0, deferred: 0 }) })).status).toBe(200);
+    expect((await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 1, posted: 0, refused: 0, failed: 1, deferred: 0 }) })).status).toBe(500);
     const thrown = await handleReviewPostsCron(AUTH, { env: ENV, run: async () => { throw new Error("x"); } });
     expect(thrown.status).toBe(500);
     expect(await thrown.json()).toEqual({ status: "failed" });
@@ -45,9 +45,9 @@ describe("review drafts handler", () => {
   });
 
   it("the body never carries a slug, a review, a Google id or an address", async () => {
-    const res = await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 1, posted: 2, refused: 0, failed: 0 }) });
+    const res = await handleReviewPostsCron(AUTH, { env: ENV, run: run({ status: "ran", tenants: 1, posted: 2, refused: 0, failed: 0, deferred: 0 }) });
     const text = await res.text();
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["failed", "posted", "refused", "status", "tenants"]);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["deferred", "failed", "posted", "refused", "status", "tenants"]);
     expect(text).not.toMatch(/@|locations\/|accounts\/|[0-9a-f]{8}-|woodward/i);
   });
 });
