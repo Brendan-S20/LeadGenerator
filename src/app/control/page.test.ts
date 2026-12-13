@@ -3261,3 +3261,11 @@ describe("mm1 ruling: landing v6", () => {
     expect(row.replace(/<[^>]+>/g, " ")).not.toMatch(/\d/);
   });
 });
+
+describe("home with large text on a phone (#689)", () => {
+  it("lets the how-it-works paragraphs break a long address instead of scrolling sideways", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/control/_components/landing.tsx"), "utf8");
+    expect(css).toMatch(/\n\.how-body\{[^}]*overflow-wrap:break-word/);
+  });
+});
+

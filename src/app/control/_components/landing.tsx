@@ -1491,7 +1491,7 @@ export const LANDING_CSS = minifyCss(`
 .lp .how-step .np-step-num{width:44px;height:44px;margin-bottom:8px;border:2px solid var(--np-accent);background:var(--np-surface);
   color:var(--np-accent);font-size:18px;box-shadow:0 0 0 6px var(--np-surface)}
 .how-step .np-h3{max-width:20ch}
-.how-body{margin:0;color:var(--np-ink-muted);max-width:34ch}
+.how-body{margin:0;color:var(--np-ink-muted);max-width:34ch;overflow-wrap:break-word}
 
 .chk-proof{padding:28px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);background:var(--np-surface-alt)}
 .chk-rows{list-style:none;margin:0;padding:0}
