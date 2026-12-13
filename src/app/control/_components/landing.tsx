@@ -1603,6 +1603,11 @@ export const LANDING_CSS = minifyCss(`
    CSS and the stroke glyphs only: no text, no image, no svg text. */
 .lp-draw i,.lp-draw b,.lp-draw span{display:block}
 .lp-draw .ico{display:block}
+/* Windows high contrast: forced colours repaint every fill, and these
+   drawings are mostly fills, so the phone and others went blank (#700). They
+   hold no text, so they keep their own colours. The bare icon drawings (.tile,
+   .d-own) have no backdrop of their own and stay with the system colours. */
+@media (forced-colors:active){.lp-draw:not(.tile):not(.d-own){forced-color-adjust:none}}
 
 /* Band 5: columns, each a drawing, a label, its rows; the figures beside them. */
 .ph-cols{display:grid;gap:var(--np-head-gap) 48px;align-items:start}

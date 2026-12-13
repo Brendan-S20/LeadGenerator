@@ -3269,3 +3269,10 @@ describe("home with large text on a phone (#689)", () => {
   });
 });
 
+
+describe("home drawings in Windows high contrast (#700)", () => {
+  it("keeps the filled drawings' own colours so the phone does not go blank", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/control/_components/landing.tsx"), "utf8");
+    expect(css).toContain("@media (forced-colors:active){.lp-draw:not(.tile):not(.d-own){forced-color-adjust:none}}");
+  });
+});
