@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { handleTwilioWebhook, type WebhookDeps } from "@/app/_lib/call-tracking/webhook";
 import { callSid } from "@/app/_lib/call-tracking/testing";
@@ -67,10 +67,12 @@ async function missedCallWorld(tier: Tier, state: State = "active", flags: { tex
     sms: { ...alerts.deps, live: flags.alerts },
   };
   const dial = () => handleTwilioWebhook("dial", signedSms("dial", { CallSid: sid, To: BUSINESS, From: CUSTOMER, DialCallStatus: "no-answer", DialCallDuration: "0" }), deps);
+  const answered = (callId: string, seconds: number) =>
+    handleTwilioWebhook("dial", signedSms("dial", { CallSid: callId, To: BUSINESS, From: CUSTOMER, DialCallStatus: "completed", DialCallDuration: String(seconds) }), deps);
   const press1 = () => handleTextBackKeypress(signedSms("textback", { Digits: "1", From: CUSTOMER, To: BUSINESS }), smsDeps);
   const ownerAlerts = async () => (await alerts.store.alerts(tenant.slug)).filter((r) => r.trigger === "missed_call");
   const ownerTexts = () => alerts.sender.sent.filter((m) => m.channel.kind === "platform" && !m.body.includes("You're signed up") && /Missed call/.test(m.body));
-  return { w, alerts, dial, press1, ownerAlerts, ownerTexts };
+  return { w, alerts, dial, answered, press1, ownerAlerts, ownerTexts };
 }
 
 describe("Growth's missed-call press-1 offer (text-back flags passed as live)", () => {
@@ -191,5 +193,35 @@ describe("Growth's text-back is one text, and the two flags are independent (#68
     await s.press1();
     expect(s.w.messaging.sent).toHaveLength(1);
     expect(s.ownerTexts()).toHaveLength(0);
+  });
+});
+
+describe("call minutes are watched whether or not texting is on (#68)", () => {
+  /** A forwarded, answered call of `seconds`, ended through the real call webhook. */
+  async function answeredCall(seconds: number) {
+    const s = await missedCallWorld("growth", "active", { textBack: false, alerts: true, calls: true });
+    const sid = callSid(41);
+    const out = await s.answered(sid, seconds);
+    return { s, out };
+  }
+
+  it("a 90 minute day alerts support to a spike, offers no text and sends none", async () => {
+    const { s, out } = await answeredCall(90 * 60);
+    expect(out.body).not.toContain("<Gather");
+    await vi.waitFor(async () => expect(await s.w.sms.alerts("kent-plumbing")).toMatchObject([{ resource: "call_minutes", kind: "spike", count: 90 }]));
+    expect(s.w.messaging.sent).toHaveLength(0);
+  });
+
+  it("80% of Growth's 500 minutes records the owner's usage notice", async () => {
+    const { s } = await answeredCall(400 * 60);
+    await vi.waitFor(async () =>
+      expect(await s.w.sms.alerts("kent-plumbing")).toContainEqual(expect.objectContaining({ resource: "call_minutes", kind: "owner_80", count: 400, baseline: 500 })),
+    );
+  });
+
+  it("a missed call with texting off is offered nothing", async () => {
+    const s = await missedCallWorld("growth", "active", { textBack: false, alerts: true, calls: true });
+    expect((await s.dial()).body).not.toContain("<Gather");
+    expect(s.w.messaging.sent).toHaveLength(0);
   });
 });

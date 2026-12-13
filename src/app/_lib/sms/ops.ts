@@ -133,8 +133,9 @@ export type OpsSpikesView = { readonly kind: "error" } | { readonly kind: "ready
 
 /**
  * Every tenant's spike alerts, read only (the cross-tenant list the per-tenant
- * flag above feeds). Like the per-tenant read: with texting off, null, and the
- * store is not touched. No send path, no change.
+ * flag above feeds). `live` is CALL_TRACKING_LIVE: call minutes are checked for
+ * spikes whether or not texting is on, and a text spike needs both flags. With
+ * it off, null, and the store is not touched. No send path, no change.
  */
 export async function opsSpikesIfLive(live: boolean, store: () => SmsStore, now: Date = new Date()): Promise<OpsSpikesView | null> {
   if (!live) return null;
