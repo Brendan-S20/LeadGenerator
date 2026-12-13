@@ -23,6 +23,7 @@ export interface BillingLogRecord {
     | "pauseSubscription"
     | "resumeSubscription"
     | "inspectSubscription"
+    | "setExtraLocationQuantity"
     | "readPortalConfiguration"
     | "createPortalSession"
     | "readCheckoutStatus"

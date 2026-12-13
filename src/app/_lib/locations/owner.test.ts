@@ -53,6 +53,10 @@ function spyStore(): LocationsStore & { calls: number } {
       s.calls += 1;
       return inner.put(slug, row);
     },
+    async commit(slug: string, row: Parameters<LocationsStore["put"]>[1], at: Date) {
+      s.calls += 1;
+      return inner.commit(slug, row, at);
+    },
     async history(slug: string) {
       s.calls += 1;
       return inner.history(slug);
