@@ -106,6 +106,16 @@ describe("one approval posts at most once", () => {
     expect(runs.map((r) => (r.status === "ran" ? [r.posted, r.failed] : null)).sort()).toEqual([[0, 0], [1, 0]]);
   });
 
+  it("out of time: nothing is claimed or posted, the reply stays approved for the next run", async () => {
+    const s = await setup();
+    await s.approve();
+    const before = await s.row();
+    expect(await postApprovedReplies(SLUG, COMMAND, { ...s.pub, outOfTime: () => true })).toEqual({ status: "ran", posted: 0, failed: 0, cutShort: true });
+    expect(s.replyToReview).not.toHaveBeenCalled();
+    expect(await s.row()).toEqual(before);
+    expect(await postApprovedReplies(SLUG, COMMAND, s.pub)).toEqual({ status: "ran", posted: 1, failed: 0 });
+  });
+
   it("while the post is in flight, retry, edit, approve and skip leave it alone", async () => {
     const s = await setup();
     await s.approve();

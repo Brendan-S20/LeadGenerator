@@ -5,6 +5,7 @@ import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
 import { SMS_TEXT_BACK_LIVE } from "@/app/_lib/sms/flag";
 import { REVIEW_REPLIES_LIVE } from "./flag";
+import { REVIEW_BATCH_BUDGET_MS } from "./batch-budget";
 import { defaultReviewDraftBatchDeps, runReviewDraftBatch, type BatchTenant, type ReviewDraftBatchDeps } from "./batch";
 import { ACCOUNT_URL, connected, NOW, SLUG } from "./testing";
 
@@ -55,7 +56,7 @@ describe("runReviewDraftBatch", () => {
 
   it("GBP on in a test, drafting off: syncs each connection, drafts nothing", async () => {
     const { deps, replies } = await fakes({ enabled: true });
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0, deferred: 0 });
     expect(await replies.list(SLUG)).toEqual([]);
   });
 
@@ -64,23 +65,33 @@ describe("runReviewDraftBatch", () => {
     const writesBefore = gbp.writes.length;
     const out = await runReviewDraftBatch(deps);
     const open = (await gbpStore.reviews(connection.id)).filter((r) => !r.ownerReply?.trim());
-    expect(out).toEqual({ status: "ran", connections: 1, synced: 1, drafted: open.length, refused: 0, failed: 0 });
+    expect(out).toEqual({ status: "ran", connections: 1, synced: 1, drafted: open.length, refused: 0, failed: 0, deferred: 0 });
     expect(open.length).toBeGreaterThan(0);
     const stored = await replies.list(SLUG);
     expect(stored.every((r) => r.source === "template" && r.publishedAt === null)).toBe(true);
     expect(gbp.writes.length).toBe(writesBefore);
   });
 
+  it("starts no connection after the time budget and counts it as deferred", async () => {
+    let calls = 0;
+    // The first reading starts the run; every later one is past the budget.
+    const clock = () => (calls++ === 0 ? 0 : REVIEW_BATCH_BUDGET_MS);
+    const { deps, replies, google } = await fakes({ enabled: true, draftsEnabled: true, clock });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 1 });
+    expect(google).not.toHaveBeenCalled();
+    expect(await replies.list(SLUG)).toEqual([]);
+  });
+
   it("skips revoked connections and builds no Google adapter for them", async () => {
     const { deps, gbpStore, connection, google } = await fakes({ enabled: true, draftsEnabled: true });
     await gbpStore.revokeConnection(connection.id, NOW);
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 0, synced: 0, drafted: 0, refused: 0, failed: 0 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 0, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 0 });
     expect(google).not.toHaveBeenCalled();
   });
 
   it("a thrown connection counts as failed and the batch carries on", async () => {
     const { deps } = await fakes({ enabled: true, gbp: () => { throw new Error("no manager credential"); } });
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1, deferred: 0 });
   });
 
   it("the batch source has no email sender, model drafter or SMS path", () => {

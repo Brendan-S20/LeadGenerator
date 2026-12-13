@@ -51,6 +51,8 @@ export interface OwnerReplyDeps {
   readonly packOf?: (slug: string) => Promise<string | null>;
   /** Where an unrecorded or unsettled post is reported for the operator. Defaults to console.error of a JSON line. */
   readonly alert?: (line: Record<string, string>) => void;
+  /** The daily job's time budget: once true, no further reply is claimed and the outcome says `cutShort`. */
+  readonly outOfTime?: () => boolean;
 }
 
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
@@ -406,7 +408,7 @@ export async function postApprovedReplies(
   slug: string,
   subscription: Sub,
   deps: OwnerReplyDeps,
-): Promise<{ readonly status: "refused" } | { readonly status: "ran"; readonly posted: number; readonly failed: number }> {
+): Promise<{ readonly status: "refused" } | { readonly status: "ran"; readonly posted: number; readonly failed: number; readonly cutShort?: true }> {
   if (!enabledOf(deps) || !publishOf(deps)) return { status: "refused" };
   // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
   if (!replyPlanAllows(subscription) || (await healthOf(slug, deps))) return { status: "refused" };
@@ -428,6 +430,8 @@ export async function postApprovedReplies(
       }
       continue;
     }
+    // Checked before the claim: a claimed reply a cut-off run never settles is never posted.
+    if (deps.outOfTime?.()) return { status: "ran", posted, failed, cutShort: true };
     const outcome = await postOne(row, review, gbpStore, replies, poster, deps);
     if (outcome === "posted") posted += 1;
     else if (outcome !== "stale") failed += 1;

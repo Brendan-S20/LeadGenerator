@@ -10,7 +10,8 @@ import { defaultReviewDraftBatchDeps, runReviewDraftBatch, type ReviewDraftBatch
  * Same posture as `leads-notify`: the bearer secret first, CRON_SECRET unset
  * refuses everything with the shared 404, and the body is a status word and
  * counts. With `GBP_ENABLED` false (in code) the run answers `off` before it
- * lists anything. A thrown run or a failed connection answers 500.
+ * lists anything. A thrown run, a failed connection or one left over
+ * when the time budget ran out answers 500.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;
@@ -37,6 +38,6 @@ export async function handleReviewDraftsCron(authorization: string | null, deps:
   } catch {
     return Response.json({ status: "failed" }, { status: 500, headers: NO_STORE });
   }
-  const failed = outcome.status === "ran" && outcome.failed > 0;
+  const failed = outcome.status === "ran" && (outcome.failed > 0 || outcome.deferred > 0);
   return Response.json(outcome, { status: failed ? 500 : 200, headers: NO_STORE });
 }
