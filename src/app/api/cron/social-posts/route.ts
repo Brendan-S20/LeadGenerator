@@ -6,6 +6,8 @@ import { withCronAlert } from "@/app/_lib/ops/error-alert";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+/** The job stops leasing at `PUBLISH_RUN_BUDGET_MS`, which fits inside this. */
+export const maxDuration = 300;
 
 export async function GET(req: NextRequest): Promise<Response> {
   return withCronAlert("/api/cron/social-posts", () => handleSocialPostsCron(req.headers.get("authorization"), defaultSocialCronDeps()));
