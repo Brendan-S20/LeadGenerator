@@ -51,8 +51,8 @@ describe("the store's history, into the period close", () => {
     await w.sms.recordMessage("kent-plumbing", { direction: "inbound", kind: "inbound", counterpart: CUSTOMER, businessNumber: w.number.e164, body: "x", segments: 1151, providerSid: messageSid(1), at: at("11-20") });
     const out = await closePeriodOverage(
       "kent-plumbing",
-      { state: "active", tier: "command", billingAnchorDay: 1, startedAt: "2026-10-01T00:00:00Z" },
-      { sms: w.sms, calls: w.calls, live: true, extraLocations: extraLocationsFrom(store), now: () => at("12-03") },
+      { state: "active", billingAnchorDay: 1, startedAt: "2026-10-01T00:00:00Z" },
+      { sms: w.sms, calls: w.calls, live: true, planChanges: async () => [{ at: "2026-10-01T00:00:00Z", tier: "command" }], extraLocations: extraLocationsFrom(store), now: () => at("12-03") },
     );
     // Half of November: 1,000 + 150 included.
     expect(out.kind === "recorded" && out.lines.map((l) => [l.lineItem, l.units])).toEqual([["Text messaging", 1]]);
