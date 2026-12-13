@@ -120,6 +120,25 @@ describe("inbound texts and keywords", () => {
     expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_in" });
   });
 
+  it.each([
+    ["the plan no longer texts", (w: Awaited<ReturnType<typeof smsWorld>>) => ({ ...w.deps, allows: () => false })],
+    ["the client has no number", (w: Awaited<ReturnType<typeof smsWorld>>) => ({ ...w.deps, calls: { ...w.deps.calls, activeNumber: async () => null } })],
+    ["the tenant cannot be read", (w: Awaited<ReturnType<typeof smsWorld>>) => ({ ...w.deps, tenant: async () => null })],
+  ])("when %s, a START delivered again after a later STOP does not opt them back in (#711)", async (_why, depsOf) => {
+    const w = await smsWorld();
+    const deps = depsOf(w);
+    const start = w.deps.now!().getTime();
+    await handleInboundSms(inbound("START", 1), deps);
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_in" });
+    w.setNow(new Date(start + 60_000));
+    await handleInboundSms(inbound("STOP", 2), deps);
+    w.setNow(new Date(start + 120_000));
+    const again = await handleInboundSms(inbound("START", 1), deps);
+    expect(again.body).not.toContain("<Message>");
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_out" });
+    expect(w.messaging.sent).toHaveLength(0);
+  });
+
   it("records a START as usual when the messages cannot be read", async () => {
     const w = await smsWorld();
     await handleInboundSms(inbound("STOP", 1), w.deps);
