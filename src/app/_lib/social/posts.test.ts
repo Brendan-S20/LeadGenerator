@@ -492,6 +492,35 @@ describe("a Google post with two connected locations (#655)", () => {
     expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "failed", failure: "uncertain" });
   });
 
+  it("an edited and re-approved post skips the location that already has it (#671)", async () => {
+    const t = await twoLocations();
+    t.failures.push(null, new GbpError("invalid_request", "refused"));
+    expect(await t.run()).toMatchObject({ failed: 1 });
+    await ownerEditPost(SLUG, { postId: t.post.id, userId: OWNER, text: `${t.post.text} Ask us today.`, photoMediaId: t.post.photoMediaId }, t.h.deps);
+    expect(await ownerApprovePost(SLUG, { postId: t.post.id, userId: OWNER, scheduledFor: null }, t.h.deps)).toMatchObject({ ok: true });
+    expect(await t.run()).toMatchObject({ published: 1 });
+    expect(t.sent).toEqual([t.first.ref.locationId, "2"]);
+  });
+
+  it("Retry after a refused sign-in reaches the remaining location (#672)", async () => {
+    const t = await twoLocations();
+    t.failures.push(null, new GbpError("unauthorized", "sign in again"));
+    expect(await t.run()).toMatchObject({ failed: 1 });
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ failure: "reconnect_needed" });
+    expect(await ownerRetryPost(SLUG, { postId: t.post.id, userId: OWNER }, t.h.deps, RETRYABLE_FAILURES)).toMatchObject({ ok: true });
+    expect(await t.run()).toMatchObject({ published: 1 });
+    expect(t.sent).toEqual([t.first.ref.locationId, "2"]);
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "published" });
+  });
+
+  it("an unreadable answer beside a refused sign-in is never resent blind", async () => {
+    const t = await twoLocations();
+    t.failures.push(new GbpError("unauthorized", "sign in again"), new GbpError("bad_response", "unreadable"));
+    expect(await t.run()).toMatchObject({ failed: 1 });
+    expect(await t.h.posts.get(SLUG, t.post.id)).toMatchObject({ status: "failed", failure: "rejected" });
+    expect((await t.h.posts.get(SLUG, t.post.id))!.sendStartedAt).not.toBeNull();
+  });
+
   it("a location disconnected while another posts gets nothing", async () => {
     const t = await twoLocations();
     const createPost = t.google.createPost;

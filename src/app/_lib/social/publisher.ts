@@ -143,18 +143,27 @@ async function postToChannel(post: SocialPost, grantId: string, deps: PublisherD
 
 const GOOGLE_POST_ACTION = "social.google.post";
 
-/** An unanswered send outranks the rest, so the post is never resent blind; then a throttle, which is retried. */
+/**
+ * An unanswered send outranks the rest, so the post is never resent blind;
+ * then a throttle, which is retried; then an unreadable answer, which may
+ * have posted and so must outrank a plain refusal of the sign-in.
+ */
 function worstOf(failures: readonly ChannelError[]): ChannelError {
-  return failures.find((f) => f.failure === "unavailable") ?? failures.find((f) => f.failure === "rate_limited") ?? failures[0]!;
+  const first = (kind: PostFailure) => failures.find((f) => f.failure === kind);
+  return first("unavailable") ?? first("rate_limited") ?? first("rejected") ?? failures[0]!;
 }
 
-/** The locations that already have this exact post, from the `action_log`: location id to Google's post name. */
+/**
+ * The locations that already have this post, from the `action_log`: location
+ * id to Google's post name. Any approved wording counts: a location that
+ * took the post before an edit does not get a second one (#671).
+ */
 async function locationsAlreadyPosted(post: SocialPost, gbp: GbpStore): Promise<Map<string, { externalId: string; actionLogId: string }>> {
   const done = new Map<string, { externalId: string; actionLogId: string }>();
   for (const row of await gbp.actions(post.tenantSlug)) {
     if (row.action !== GOOGLE_POST_ACTION || row.target !== post.id) continue;
-    const p = row.payload as { publishKey?: string; locationId?: string; externalId?: string } | null;
-    if (p?.publishKey === post.publishKey && p.locationId && p.externalId) done.set(p.locationId, { externalId: p.externalId, actionLogId: row.id });
+    const p = row.payload as { locationId?: string; externalId?: string } | null;
+    if (p?.locationId && p.externalId) done.set(p.locationId, { externalId: p.externalId, actionLogId: row.id });
   }
   return done;
 }
@@ -330,8 +339,10 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
       return "failed";
     }
     const failure = channelErrorOf(error);
-    // A throttle is an answer: the channel took nothing, so the retry may send without asking first.
-    if (failure.failure === "rate_limited") claimed = { ...claimed, sendStartedAt: null };
+    // A throttle is an answer: the channel took nothing, so the retry may send without asking first. So is
+    // Google refusing the sign-in (#672). Meta's is not cleared: its lookup can be refused after an
+    // earlier send that went out.
+    if (failure.failure === "rate_limited" || (claimed.channel === "google" && failure.failure === "reconnect_needed")) claimed = { ...claimed, sendStartedAt: null };
     if (failure.retryable && job.attempts < job.maxAttempts) {
       const at = new Date(now.getTime() + retryDelayMs(job.attempts));
       await deps.posts.save(markPostFailed(claimed, failure.failure, now, at));
