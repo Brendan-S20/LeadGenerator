@@ -10,6 +10,10 @@ import { appPublisherDeps } from "@/app/_lib/social/posts-wiring";
  * SOCIAL_POSTING_LIVE off it answers `disabled` and reads nothing. The body
  * is a status word and counts, never a slug or a post's text.
  *
+ * Posts to Google only: the job's wiring holds no Facebook or Instagram
+ * connection (issue #676). The change notice the `action_log` rows drive is
+ * still a draft, and nothing sends it.
+ *
  * Not in vercel.json yet: the schedule (every 15 minutes) is added in the
  * commit that turns SOCIAL_POSTING_LIVE on.
  */
