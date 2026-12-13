@@ -32,6 +32,9 @@ import { growthSmsAllows } from "./gate";
  * business's local day; and the CustomerReady campaign is approved. Every
  * outcome but `off` and `duplicate` is a row in `owner_alert_log`.
  *
+ * An error before the send settles the claim as `failed`, so an alert that
+ * never went out holds back no later one.
+ *
  * Owner alerts never count toward the plan's included texts.
  */
 
@@ -79,15 +82,25 @@ export async function alertOwner(
   const claim = await deps.store.claimAlert(slug, { trigger: input.trigger, triggerRef: input.ref, caller, localDay, at });
   if (claim.duplicate) return { kind: "duplicate" };
   const self = claim.row;
+  // A claim left `pending` counts as a sent alert, so settle it if anything here fails. The write may
+  // fail for the same reason the step did; then the first error is still the one thrown.
+  const settledOnError = async <T>(step: Promise<T>): Promise<T> => {
+    try {
+      return await step;
+    } catch (e) {
+      await deps.store.finishAlert(slug, self.id, { status: "failed", consentGrantId: null }).catch(() => undefined);
+      throw e;
+    }
+  };
   const skip = async (skipReason: AlertSkipReason): Promise<AlertOutcome> => ({
     kind: "settled",
     row: await deps.store.finishAlert(slug, self.id, { status: "skipped", skipReason }),
   });
 
-  const setting = await deps.store.settings(slug);
+  const setting = await settledOnError(deps.store.settings(slug));
   if (!setting || !setting.enabled || setting.consentGrantId === null) return skip("not_opted_in");
 
-  const others = (await deps.store.alerts(slug)).filter((r) => r.id !== self.id && counts(r));
+  const others = (await settledOnError(deps.store.alerts(slug))).filter((r) => r.id !== self.id && counts(r));
   // The 24 hour rule is for calls (#68: "a call from a number that already triggered an alert"). A text is not
   // held back by it: a caller who missed, pressed 1 and then writes what they need is a new request the owner
   // must see. Texts stay bounded by "no open conversation" (#12's inbox) and the daily cap.
@@ -120,12 +133,15 @@ async function sendToOwner(slug: string, rowId: string, setting: OwnerAlertSetti
   if (!(await deps.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false)) || grant === null || !isE164(setting.mobile)) {
     return deps.store.finishAlert(slug, rowId, { status: "skipped", skipReason: grant === null ? "not_opted_in" : "campaign_not_approved" });
   }
+  let sent;
   try {
-    const sent = await deps.seam.sender.send({ channel: { kind: "platform" }, to: setting.mobile, body });
-    return await deps.store.finishAlert(slug, rowId, { status: "sent", consentGrantId: grant, providerMessageSid: sent.messageSid });
+    sent = await deps.seam.sender.send({ channel: { kind: "platform" }, to: setting.mobile, body });
   } catch {
     return deps.store.finishAlert(slug, rowId, { status: "failed", consentGrantId: grant });
   }
+  // Outside the try: a text that went out is never recorded as failed. If this write fails the row
+  // stays `pending`, which still counts toward the cap and the 24 hour rule.
+  return deps.store.finishAlert(slug, rowId, { status: "sent", consentGrantId: grant, providerMessageSid: sent.messageSid });
 }
 
 /** The text sent once on opt in. Not a request alert: it does not count toward the cap. */
