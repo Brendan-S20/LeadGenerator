@@ -56,7 +56,7 @@ select.np-input.st-select{-webkit-appearance:none;appearance:none;padding-right:
 /* The honeypot: off screen, never display:none (some fillers skip hidden fields). */
 .st-hp{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
 
-.st-summary{scroll-margin-top:88px;margin:0 0 20px;padding:16px 20px;border:2px solid var(--np-danger);border-radius:var(--np-radius-m);background:var(--np-surface)}
+.st-summary{scroll-margin-top:8px;margin:0 0 20px;padding:16px 20px;border:2px solid var(--np-danger);border-radius:var(--np-radius-m);background:var(--np-surface)}
 .st-summary-head{margin:0 0 8px;font-weight:800;color:var(--np-danger)}
 .st-summary ul{margin:0;padding-left:20px}
 .st-summary li{padding:4px 0}

@@ -1379,7 +1379,6 @@ export const LANDING_FONT_CSS = minifyCss(
 export const LANDING_CSS = minifyCss(`
 .lp{--lp-font:${DISPLAY_STACK}}
 .lp .np-section{padding:var(--np-band) 0}
-.lp section[id]{scroll-margin-top:80px}
 .lp .tone-alt{background:var(--np-surface-alt)}
 
 /* Archivo: display, title, figure. */
