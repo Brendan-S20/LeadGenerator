@@ -9,13 +9,13 @@ import { readySamples, SAMPLE_SHOT_AT } from "@/app/control/samples/_lib/build";
 const NOT_STACKED = String.raw`body:not\(\[data-header="stacked"\]\) `;
 const RULES = [
   String.raw`\.hbar\{display:flex;flex-wrap:wrap\}`,
-  String.raw`\.brand\{flex:1 1 0;min-width:min-content;max-width:100%\}`,
+  String.raw`\.brand\{flex:1 1 auto;width:min-content;min-width:0;max-width:100%\}`,
   String.raw`\.hcall\{margin-left:auto\}`,
   String.raw`nav\{order:1;flex:0 0 100%\}`,
 ].map((r) => NOT_STACKED + r);
 const PHONE_HEADER = new RegExp(
   String.raw`@media \(max-width:759px\)\{\s*` +
-    [...RULES, String.raw`\.bname\{overflow-wrap:break-word;-webkit-line-clamp:4\}`, String.raw`\.bsub\{white-space:normal;overflow-wrap:break-word\}`].join(String.raw`\s*`) +
+    [...RULES, String.raw`\.bname\{overflow-wrap:break-word;-webkit-line-clamp:4;max-width:100%\}`, String.raw`\.bsub\{white-space:normal;overflow-wrap:break-word;max-width:100%\}[^@]*?`].join(String.raw`\s*`) +
     String.raw`\s*\}`,
 );
 
