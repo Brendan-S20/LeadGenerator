@@ -11,7 +11,8 @@ import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
 import { twilioLineType, twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
 import { SMS_LINE_LOOKUP_LIVE, SMS_TEXT_BACK_LIVE } from "./flag";
 import { unwiredLineTypeLookup, type LineTypeLookup } from "./line-type";
-import { recordingNotifier, type SmsNotifier } from "./notify";
+import type { SmsNotifier } from "./notify";
+import { ownerNotifier } from "./owner-notices";
 import type { SmsDeps, SmsTenant } from "./send";
 
 /**
@@ -30,7 +31,7 @@ export const SMS_LIVE_NOW = SMS_TEXT_BACK_LIVE && CALL_TRACKING_LIVE;
 let shared: SmsStore | null = null;
 let override: SmsStore | null = null;
 let messagingOverride: MessagingProvider | null = null;
-const notifier: SmsNotifier = recordingNotifier();
+const notifier: SmsNotifier = ownerNotifier();
 
 function refusingStore(): SmsStore {
   const refuse = async (): Promise<never> => {
