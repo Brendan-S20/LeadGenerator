@@ -1,7 +1,9 @@
 import { LIVE_LEAD_FORM_CSP, TENANT_SITE_CSP } from "@/app/site/csp";
 import { LEAD_FORM_INERT_OPEN, LEAD_TOKEN_SHAPE, liveLeadFormOpen } from "./contract";
 import { leadFormState, type LeadEligibilityDeps } from "./eligibility";
+import { defaultTextConsentDeps, textConsentWords, withTextConsentBox, type TextConsentDeps } from "./text-consent";
 import { issueLeadToken } from "./token";
+import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 import { withCallEstimateCta, withoutNoticeLink } from "@/lib/render/lead-form";
 
 /**
@@ -32,7 +34,7 @@ export interface ServedLeadPage {
  * page has a form; then live, `form-action 'self'`, and `private, no-cache`
  * (decision 3: form pages are never cached past the token's life).
  */
-export async function serveWithLeadForm(html: string, slug: string, deps: LeadEligibilityDeps, now: Date = new Date()): Promise<ServedLeadPage> {
+export async function serveWithLeadForm(html: string, slug: string, deps: LeadEligibilityDeps, now: Date = new Date(), consent: TextConsentDeps = defaultTextConsentDeps()): Promise<ServedLeadPage> {
   const hasForm = html.includes(LEAD_FORM_INERT_OPEN);
   // Issue #282: a page can carry the estimate button without the form (the home page), so the button is checked too.
   if (!hasForm && !html.includes(ESTIMATE_CTA_MARK)) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
@@ -44,5 +46,8 @@ export async function serveWithLeadForm(html: string, slug: string, deps: LeadEl
   if (!hasForm) return { html, csp: TENANT_SITE_CSP, cacheControl: "no-store, private" };
   const out = liveLeadPage(html, issueLeadToken(slug, state.secret, now));
   if (!out.live) return inert;
-  return { html: out.html, csp: LIVE_LEAD_FORM_CSP, cacheControl: "private, no-cache" };
+  // Issue #68: the separate text-consent box, off. The business name is read only when it could show.
+  const business = consent.formLive && consent.wordingApproved ? await visitorBusiness(slug).catch(() => null) : null;
+  const words = business ? await textConsentWords(slug, business.name, consent) : null;
+  return { html: words ? withTextConsentBox(out.html, words) : out.html, csp: LIVE_LEAD_FORM_CSP, cacheControl: "private, no-cache" };
 }

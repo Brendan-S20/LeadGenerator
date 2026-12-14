@@ -13,6 +13,7 @@ import { parseLead } from "./fields";
 import { after } from "next/server";
 import type { LeadStore } from "./store";
 import { defaultDeliveryDeps, deliverLead } from "./delivery";
+import { defaultTextConsentDeps, LEAD_TEXT_CONSENT_FIELD, LEAD_TEXT_CONSENT_VALUE, recordFormTextConsent, textConsentWords, type TextConsentDeps } from "./text-consent";
 import { checkLeadToken } from "./token";
 import { inSiteChrome, publishedHome } from "./result-chrome";
 import { visitorBusiness } from "@/app/_lib/sites/published-facts";
@@ -84,6 +85,8 @@ export interface LeadPostDeps {
   deliver(slug: string, id: string): Promise<unknown>;
   /** Issue #68. Read after the response. Absent, or with `live` false, no owner alert is considered. */
   ownerAlerts?(): GrowthSmsDeps;
+  /** Issue #68. Absent, or with its flags off, a ticked box is ignored. */
+  textConsent?(): TextConsentDeps;
 }
 
 type LeadFormStateLive = Extract<LeadFormState, { live: true }>;
@@ -115,6 +118,7 @@ export function defaultLeadPostDeps(req: Request): LeadPostDeps {
     schedule: (task) => after(task),
     deliver: (slug, id) => deliverLead(slug, id, defaultDeliveryDeps()),
     ownerAlerts: growthSmsDeps,
+    textConsent: defaultTextConsentDeps,
   };
 }
 
@@ -224,6 +228,19 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
       deps.log(`[leads] lead_received attempt threw: ${error instanceof Error ? error.name : "unknown"}`);
     }
   });
+  // Issue #68: only a stored request's ticked box is recorded, after the response.
+  const { textConsent } = deps;
+  if (textConsent && form.get(LEAD_TEXT_CONSENT_FIELD) === LEAD_TEXT_CONSENT_VALUE) {
+    deps.schedule(async () => {
+      try {
+        const consent = textConsent();
+        const words = await textConsentWords(slug, business.name, consent);
+        if (words !== null) await recordFormTextConsent(slug, { phone: parsed.lead.phone, words, at: now }, consent);
+      } catch (error) {
+        deps.log(`[leads] text consent not recorded: ${error instanceof Error ? error.name : "unknown"}`);
+      }
+    });
+  }
   const { ownerAlerts } = deps;
   if (ownerAlerts) {
     deps.schedule(async () => {
