@@ -1,6 +1,7 @@
 import type { CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import type { SmsAccountRow, SmsStore } from "@/lib/providers/db/sms";
 import type { SmsAccountProvider } from "@/lib/providers/telephony";
+import { provision, ProvisionBusy, provisionKey } from "./provision";
 
 /**
  * Issue #12: the client's Twilio subaccount, created when the site is
@@ -31,7 +32,7 @@ export interface AccountDeps {
 export type EnsureOutcome =
   | { readonly kind: "created"; readonly account: SmsAccountRow }
   | { readonly kind: "exists"; readonly account: SmsAccountRow }
-  | { readonly kind: "refused"; readonly reason: "disabled" | "closed" | "failed" };
+  | { readonly kind: "refused"; readonly reason: "disabled" | "closed" | "busy" | "failed" };
 
 /** On publish. Idempotent: a tenant that has an account keeps it, and no second subaccount is made. */
 export async function ensureSmsAccount(slug: string, deps: AccountDeps): Promise<EnsureOutcome> {
@@ -40,13 +41,28 @@ export async function ensureSmsAccount(slug: string, deps: AccountDeps): Promise
   try {
     const existing = await deps.sms.account(slug);
     if (existing) return existing.closedAt === null ? { kind: "exists", account: existing } : { kind: "refused", reason: "closed" };
-    // The friendly name is the tenant's slug, never a person's name or number.
-    const { accountSid } = await deps.accounts.createSubaccount({ friendlyName: `cr-${slug}`.slice(0, 64) });
-    const account = await deps.sms.createAccount(slug, { subaccountSid: accountSid, at: now });
-    await deps.sms.logStep(slug, { step: "subaccount_created", target: accountSid, at: now });
-    return { kind: "created", account };
-  } catch {
-    return { kind: "refused", reason: "failed" };
+    // The friendly name is the tenant's slug, never a person's name or number. It is also the idempotency key.
+    const friendlyName = provisionKey(slug);
+    const { target } = await provision({
+      sms: deps.sms,
+      slug,
+      now,
+      requested: "subaccount_requested",
+      done: "subaccount_created",
+      find: () => deps.accounts.findSubaccount({ friendlyName }),
+      create: () => deps.accounts.createSubaccount({ friendlyName }),
+      id: (made) => made.accountSid,
+    });
+    try {
+      return { kind: "created", account: await deps.sms.createAccount(slug, { subaccountSid: target, at: now }) };
+    } catch (error) {
+      // Another run saved the same subaccount first.
+      const saved = await deps.sms.account(slug);
+      if (saved && saved.closedAt === null) return { kind: "exists", account: saved };
+      throw error;
+    }
+  } catch (error) {
+    return { kind: "refused", reason: error instanceof ProvisionBusy ? "busy" : "failed" };
   }
 }
 

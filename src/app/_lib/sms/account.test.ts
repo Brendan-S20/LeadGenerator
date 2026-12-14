@@ -3,6 +3,7 @@ import { memoryCallTracking } from "@/lib/providers/db/call-tracking";
 import { memorySms } from "@/lib/providers/db/sms";
 import { fakeSmsAccounts, twilioSmsAccounts, TelephonyError } from "@/lib/providers/telephony";
 import { ensureSmsAccount, teardownSmsAccount } from "./account";
+import { CLAIM_LEASE_MS } from "./provision";
 import { CUSTOMER } from "./testing";
 
 const AT = new Date("2026-11-10T15:00:00Z");
@@ -24,7 +25,7 @@ describe("one subaccount per client", () => {
     expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing"]);
     expect(w.sms.accounts).toHaveLength(1);
     expect(w.sms.accounts[0]).toMatchObject({ slug: "kent-plumbing", registrationStatus: "subaccount_created" });
-    expect((await w.sms.steps("kent-plumbing")).map((s) => s.step)).toEqual(["subaccount_created"]);
+    expect((await w.sms.steps("kent-plumbing")).map((s) => s.step)).toEqual(["subaccount_requested", "subaccount_created"]);
   });
 
   it("refuses while the flag is off and calls nothing", async () => {
@@ -61,7 +62,7 @@ describe("teardown after cancel", () => {
     expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing", `release:${sub}:${number.providerSid}`, `deactivate:${sub}:CM0123`, `close:${sub}`]);
     expect(await w.calls.activeNumber("kent-plumbing", "site")).toBeNull();
     expect((await w.sms.account("kent-plumbing"))).toMatchObject({ registrationStatus: "closed", closedAt: AT.toISOString() });
-    expect((await w.sms.steps("kent-plumbing")).map((s) => s.step)).toEqual(["subaccount_created", "number_released", "campaign_deactivated", "subaccount_closed"]);
+    expect((await w.sms.steps("kent-plumbing")).map((s) => s.step)).toEqual(["subaccount_requested", "subaccount_created", "number_released", "campaign_deactivated", "subaccount_closed"]);
     // Kept: the opt-out still answers, and the thread is still there.
     expect((await w.sms.latestConsent("kent-plumbing", CUSTOMER))?.event).toBe("opt_out");
     expect(await w.sms.messages("kent-plumbing")).toHaveLength(1);
@@ -130,5 +131,59 @@ describe("teardown after cancel", () => {
       expect((await w.sms.account("kent-plumbing"))?.closedAt).toBe(AT.toISOString());
       expect((await w.sms.steps("kent-plumbing")).filter((s) => s.step === "subaccount_closed")).toHaveLength(1);
     });
+  });
+});
+
+describe("publish makes one subaccount even when something goes wrong", () => {
+  const SLUG = "kent-plumbing";
+
+  it("a failed save of the account adopts the subaccount on the rerun", async () => {
+    const w = world();
+    let fail = true;
+    const sms = { ...w.sms, createAccount: async (...args: Parameters<typeof w.sms.createAccount>) => {
+      if (fail) {
+        fail = false;
+        throw new Error("store down");
+      }
+      return w.sms.createAccount(...args);
+    } };
+    expect((await ensureSmsAccount(SLUG, { ...w.deps, sms })).kind).toBe("refused");
+    expect((await ensureSmsAccount(SLUG, { ...w.deps, sms })).kind).toBe("created");
+    expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing"]);
+  });
+
+  it("a failed record of the create adopts it by name on the rerun", async () => {
+    const w = world();
+    let fail = true;
+    const sms = { ...w.sms, logStep: async (...args: Parameters<typeof w.sms.logStep>) => {
+      if (fail && args[1].step === "subaccount_created") {
+        fail = false;
+        throw new Error("store down");
+      }
+      return w.sms.logStep(...args);
+    } };
+    expect((await ensureSmsAccount(SLUG, { ...w.deps, sms })).kind).toBe("refused");
+    expect((await ensureSmsAccount(SLUG, { ...w.deps, sms })).kind).toBe("created");
+    expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing"]);
+    expect(w.sms.accounts).toHaveLength(1);
+  });
+
+  it("two publishes at once create one", async () => {
+    const w = world();
+    const out = await Promise.all([ensureSmsAccount(SLUG, w.deps), ensureSmsAccount(SLUG, w.deps)]);
+    expect(out.map((o) => o.kind).sort()).toEqual(["created", "refused"]);
+    expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing"]);
+    expect((await ensureSmsAccount(SLUG, w.deps)).kind).toBe("exists");
+  });
+
+  it("an unknown outcome holds the claim for the lease; a refusal frees it at once", async () => {
+    const w = world();
+    const failing = (kind: "upstream" | "refused") => ({ ...w.accounts, createSubaccount: async () => { throw new TelephonyError(kind, "telephony.createSubaccount"); } });
+    await ensureSmsAccount(SLUG, { ...w.deps, accounts: failing("upstream") });
+    expect(await ensureSmsAccount(SLUG, w.deps)).toEqual({ kind: "refused", reason: "busy" });
+    const later = () => new Date(AT.getTime() + CLAIM_LEASE_MS);
+    await ensureSmsAccount(SLUG, { ...w.deps, now: later, accounts: failing("refused") });
+    expect((await ensureSmsAccount(SLUG, { ...w.deps, now: later })).kind).toBe("created");
+    expect(w.accounts.calls).toEqual(["create:cr-kent-plumbing"]);
   });
 });

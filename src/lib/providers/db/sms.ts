@@ -66,6 +66,14 @@ export const SMS_ACCOUNT_STEPS = [
   "number_released",
   "campaign_deactivated",
   "subaccount_closed",
+  // 0082: the claim written before each create at the provider, and a claim freed by a refusal.
+  "subaccount_requested",
+  "profile_requested",
+  "brand_requested",
+  "messaging_service_requested",
+  "campaign_requested",
+  "number_requested",
+  "request_refused",
 ] as const;
 export type SmsAccountStep = (typeof SMS_ACCOUNT_STEPS)[number];
 
@@ -230,6 +238,7 @@ export interface SmsStore {
   ): Promise<SmsAccountRow>;
   setTextBackTemplate(slug: string, input: { readonly template: string | null; readonly at: Date }): Promise<SmsAccountRow>;
   closeAccount(slug: string, at: Date): Promise<SmsAccountRow>;
+  /** A repeated `*_requested` step and target for one tenant is a conflict: one run holds each claim (0082). */
   logStep(slug: string, input: { readonly step: SmsAccountStep; readonly target: string; readonly at: Date }): Promise<SmsAccountEventRow>;
   steps(slug: string): Promise<SmsAccountEventRow[]>;
 
@@ -485,7 +494,11 @@ export function memorySms(): SmsStore & {
       return next;
     },
     async logStep(slug, input) {
-      const row: SmsAccountEventRow = { id: randomUUID(), slug, ...checkStep("sms.logStep", input) };
+      const op = "sms.logStep";
+      const row: SmsAccountEventRow = { id: randomUUID(), slug, ...checkStep(op, input) };
+      if (row.step.endsWith("_requested") && accountEvents.some((e) => e.slug === slug && e.step === row.step && e.target === row.target)) {
+        throw new DbError("conflict", op, {}, "Another run holds that claim.");
+      }
       accountEvents.push(row);
       return row;
     },
