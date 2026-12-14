@@ -1,10 +1,12 @@
-# The gate on GitHub's runners instead of the Mac: typecheck, the vitest suite
-# (browser tests included) and the build.
+# The gate on GitHub's runners instead of the Mac: typecheck and the vitest
+# suite, in two halves side by side.
 #
-# NOT covered: the database suites (*.pg.test.ts). They skip here, loudly, to
-# keep a run short. A pull request that touches supabase/, a store under
-# src/lib/providers/db/ or anything a *.pg.test.ts exercises still needs them
-# run on north-worker-1 (docs/11-running-locally.md, "The store swap").
+# NOT covered here, so a green run says nothing about them:
+# - database suites (*.pg.test.ts), which skip loudly. Run them on
+#   north-worker-1 for any change to supabase/, the stores or what they test.
+# - browser tests (every test file that drives Chromium). Run them on
+#   north-worker-1 for any change to a page, component, theme or font.
+# - the build. Vercel builds every pull request's preview.
 #
 # Opt-in, to spend private-repo minutes only on heads worth checking: add the
 # `ci` label to a pull request, or dispatch it by hand with a ref. To run a
@@ -31,11 +33,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # One job on purpose: minutes are billed per job, rounded up.
+  # Two jobs, not more: each one is billed rounded up and repeats the setup.
   checks:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,14 +53,14 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Install Chromium for the browser tests
-        run: npx playwright install --with-deps chromium
       - name: Typecheck
+        if: matrix.shard == 1
         run: npm run typecheck
-      - name: Tests, database suites skipped
+      - name: Tests, database and browser suites left out
         if: ${{ !cancelled() }}
         # The runner has 2 CPUs, where vitest would default to a single worker.
-        run: npm test -- --minWorkers=2 --maxWorkers=2
-      - name: Build
-        if: ${{ !cancelled() }}
-        run: npm run build
+        run: |
+          excludes=()
+          while IFS= read -r file; do excludes+=(--exclude "$file"); done < <(
+            grep -rlE "from .(playwright|@playwright/test).|chromium\.launch" src --include='*.test.ts')
+          npm test -- --minWorkers=2 --maxWorkers=2 --shard=${{ matrix.shard }}/2 "${excludes[@]}"
