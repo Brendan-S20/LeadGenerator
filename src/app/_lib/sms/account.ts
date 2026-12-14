@@ -6,8 +6,8 @@ import type { SmsAccountProvider } from "@/lib/providers/telephony";
  * Issue #12: the client's Twilio subaccount, created when the site is
  * published and closed after cancel. Both run only through the
  * `SmsAccountProvider` adapter, whose Twilio implementation refuses every
- * call in this build; neither function is called from any route, cron or
- * publish path yet. They are here so the model is fixed and tested: one
+ * call in this build. Publish calls `ensureSmsAccount` (`on-publish.ts`) and the
+ * teardown cron calls `teardownSmsAccount`, both off while texting is off. One
  * subaccount per tenant, created once, and a teardown that releases the
  * number, stops the campaign and closes the account while keeping consent
  * events and messages.
