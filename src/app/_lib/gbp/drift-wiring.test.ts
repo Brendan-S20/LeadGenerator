@@ -69,6 +69,8 @@ describe("buildGbpDriftDeps", () => {
       return connections(slug);
     };
     expect((await buildGbpDriftDeps(o)!.connections()).map((c) => c.tenantSlug)).toEqual([SLUG]);
+    // The run result names the tenant it left out.
+    expect(await runDriftCheck({ ...buildGbpDriftDeps(o)!, enabled: true })).toMatchObject({ status: "ran", unread: ["broken-co"] });
     o.store.connections = async () => {
       throw new Error("read failed");
     };

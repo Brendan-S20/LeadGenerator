@@ -91,6 +91,26 @@ describe("GET /api/cron/gbp-drift (issue #64, 64-B)", () => {
     expect(gbp.writes).toEqual([]);
   });
 
+  it("a tenant left out of the run is a 500 whose body counts it and never names it", async () => {
+    const { store, gbp } = await connectedManager({ now: NOW });
+    const run: DriftRunDeps = {
+      enabled: true,
+      store,
+      gbp,
+      now: () => NOW,
+      items: memoryDriftItemStore(),
+      connections: async (unread) => {
+        unread?.(SLUG);
+        return [];
+      },
+      tierOf: async () => "command",
+      inputsOf: async () => null,
+    };
+    const res = await handleGbpDriftCron(AUTH, deps({ flagOn: () => true, build: () => run }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ status: "ran", checked: 0, opened: 0, unchanged: 0, skipped: 0, failed: 0, unread: 1 });
+  });
+
   it("is scheduled in vercel.json", () => {
     const { crons } = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string }[] };
     expect(crons.map((c) => c.path)).toContain("/api/cron/gbp-drift");
