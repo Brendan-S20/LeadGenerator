@@ -2744,7 +2744,7 @@ ul,ol{list-style:none;margin:0;padding:0}
 .prices td{margin-top:6px}
 .p-label{display:block;font-weight:700;color:var(--ink)}
 .p-includes{display:block;font-size:14px;color:var(--ink-muted);margin-top:3px}
-.prices .p-range{white-space:nowrap;font-family:${t.font.heading};font-weight:${priceWeight(t)};color:var(--ink);font-size:var(--f-h3)}
+.prices .p-range{font-family:${t.font.heading};font-weight:${priceWeight(t)};color:var(--ink);font-size:var(--f-h3)}
 .p-range span{color:var(--ink-muted);font-size:14px}
 .drivers h3{margin-bottom:6px}
 
