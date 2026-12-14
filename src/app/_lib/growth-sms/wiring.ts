@@ -5,6 +5,7 @@ import { ownerTimeZone } from "@/lib/geo/us-states";
 import { memoryGrowthSms, type GrowthSmsStore } from "@/lib/providers/db/growth-sms";
 import { postgresGrowthSmsStore } from "@/lib/providers/db/growth-sms-postgres";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
+import { smsStore } from "@/app/_lib/sms/wiring";
 import { LEAD_CAPTURE_LIVE } from "@/app/control/_components/launch-flags";
 import { GROWTH_SMS_ALERTS_LIVE } from "./flag";
 import { twilioGrowthSmsSeam, unwiredGrowthSmsSeam, type GrowthSmsSeam } from "./seam";
@@ -82,5 +83,6 @@ export function growthSmsDeps(): import("./deps").GrowthSmsDeps {
     seam: growthSmsSeam(),
     tenant: loadTenantInfo,
     leadCaptureLive: LEAD_CAPTURE_LIVE,
+    unsavedStops: smsStore(),
   };
 }

@@ -173,7 +173,15 @@ async function ownerKeywordAnswer(to: string | null, from: string | null, accoun
   if (!owners || keyword === null || !isE164(to) || !isE164(from)) return null;
   if (!accountSid || accountSid !== deps.env.TWILIO_ACCOUNT_SID) return null;
   if ((await deps.calls.numberByE164(to)) !== null) return null;
-  const applied = await applyOwnerKeyword(from, keyword, owners, messageSid);
+  let applied;
+  try {
+    applied = await applyOwnerKeyword(from, keyword, owners, messageSid);
+  } catch (e) {
+    // A STOP neither saved nor recorded is not answered 200: the failure then shows at Twilio.
+    if (keyword !== "stop" || !owners.live) throw e;
+    console.error(`[sms] owner STOP lost: ${messageSid ?? "no message sid"}`);
+    return plain(503, "Unavailable");
+  }
   if (!applied) return null;
   const approved = await owners.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false);
   return xml(approved ? messageTwiml(applied.reply) : emptyTwiml());

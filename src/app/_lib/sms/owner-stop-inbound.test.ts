@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
+import { alertOwner } from "@/app/_lib/growth-sms/alerts";
 import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY } from "@/app/_lib/growth-sms/copy";
 import { optOutOwnerAlerts } from "@/app/_lib/growth-sms/owner";
 import { OWNER_MOBILE, optedIn, smsWorld as alertWorld } from "@/app/_lib/growth-sms/testing";
@@ -51,6 +52,45 @@ describe("on main, the route stays dark", () => {
       }),
     );
     expect(res.status).toBe(404);
+  });
+});
+
+describe("a STOP whose opt out cannot be saved (GROWTH_SMS_ALERTS_LIVE on)", () => {
+  const broken = async (alertsLive = true) => {
+    const w = await setup({ alertsLive });
+    const optOut = w.alerts.store.optOut.bind(w.alerts.store);
+    w.alerts.store.optOut = async () => {
+      throw new Error("write failed");
+    };
+    const deps = { ...w.deps, ownerAlerts: { ...w.owners, unsavedStops: w.texting.sms } };
+    const recover = () => {
+      w.alerts.store.optOut = optOut;
+    };
+    return { ...w, deps, recover };
+  };
+
+  it("is recorded, and applied before the next alert instead of sending it", async () => {
+    const w = await broken();
+    expect((await handleInboundSms(toAlertNumber("STOP"), w.deps)).status).toBe(200);
+    expect(w.texting.sms.consentRows.map((r) => r.event)).toEqual(["opt_out", "opt_out"]);
+    w.recover();
+    const out = await alertOwner("alpha", { trigger: "inbound_text", ref: "after-stop", caller: null }, w.deps.ownerAlerts);
+    expect(out).toMatchObject({ kind: "settled", row: { status: "skipped", skipReason: "not_opted_in" } });
+    expect(await enabled(w, "alpha")).toBe(false);
+  });
+
+  it("answers 503, not 200, when it cannot be recorded either", async () => {
+    const w = await broken();
+    w.texting.sms.appendConsent = async () => {
+      throw new Error("write failed");
+    };
+    expect((await handleInboundSms(toAlertNumber("STOP"), w.deps)).status).toBe(503);
+  });
+
+  it("with the flag off, records nothing and answers as before", async () => {
+    const w = await broken(false);
+    expect((await handleInboundSms(toAlertNumber("STOP"), w.deps)).status).toBe(200);
+    expect(w.texting.sms.consentRows).toHaveLength(0);
   });
 });
 
