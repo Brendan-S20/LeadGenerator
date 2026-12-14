@@ -212,6 +212,9 @@ describe("transactional_email", () => {
       // OPS_ALERT_TO only, identifiers and times only, never to a tenant,
       // sample or real.
       "src/app/api/cron/gbp-manager/handler.ts",
+      // Issue #12: the usage spike ops alert goes to OPS_ALERT_TO only, a
+      // tenant slug and numbers, never to a tenant, sample or real.
+      "src/app/_lib/ops/sms-spike-mail.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {
