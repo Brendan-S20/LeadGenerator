@@ -7,6 +7,7 @@ import { sendOptInConfirmation } from "./alerts";
 import { OWNER_HELP_REPLY, OWNER_START_REPLY, OWNER_STOP_REPLY, START_EVIDENCE, ownerOptInEvidence, ownerOptInStatement, versionOf } from "./copy";
 import { nowOf, type GrowthSmsDeps } from "./deps";
 import { growthSmsAllows } from "./gate";
+import { applyUnsavedStop, recordUnsavedStop } from "./unsaved-stop";
 
 /**
  * Issue #68: the owner's half of text alerts. Opt in from /account with a
@@ -43,7 +44,7 @@ export async function ownerAlertsView(
   if (!growthSmsAllows(plan, deps.live)) return { kind: "hidden" };
   try {
     const [setting, platformReady, number] = await Promise.all([
-      deps.store.settings(slug),
+      deps.store.settings(slug).then(async (s) => (s && (await applyUnsavedStop(s, deps).catch(() => false)) ? deps.store.settings(slug) : s)),
       deps.seam.sender.campaignApproved({ kind: "platform" }).catch(() => false),
       plan.tier === "growth" && deps.numbers ? deps.numbers.activeNumber(slug, "site") : Promise.resolve(null),
     ]);
@@ -131,7 +132,9 @@ export function ownerKeyword(body: string): OwnerKeyword | null {
  *
  * STOP works whatever the flag says. START needs the flag on. One business
  * whose STOP cannot be written does not leave the others on: every one is
- * tried, then the first error is thrown and nothing is answered.
+ * tried, then the first error is thrown and nothing is answered. With
+ * GROWTH_SMS_ALERTS_LIVE on, an opt out that cannot be written but can be
+ * recorded (`./unsaved-stop`) counts as taken, and is applied later.
  *
  * A START grant's evidence carries the message SID, so the same START
  * delivered again changes nothing and answers null, for every business on the
@@ -159,7 +162,9 @@ export async function applyOwnerKeyword(
       try {
         if ((await deps.store.optOut(row.slug, { by, via: "sms_stop", at })) !== null) changed.push(row.slug);
       } catch (error) {
-        failure ??= { error };
+        const recorded = await recordUnsavedStop(row.slug, mobile, messageSid, at, deps);
+        console.error(`[growth-sms] owner STOP not saved: ${row.slug} ${messageSid ?? "no message sid"} ${recorded ? "recorded to apply later" : "NOT recorded"}`);
+        if (!recorded) failure ??= { error };
       }
     }
     if (failure) throw failure.error;
@@ -171,7 +176,9 @@ export async function applyOwnerKeyword(
   if (evidence !== START_EVIDENCE) {
     for (const row of rows) if ((await deps.store.grants(row.slug)).some((g) => g.evidence === evidence)) return null;
   }
-  for (const row of rows) {
+  for (let row of rows) {
+    // A STOP that was never saved is applied first, so this START writes a new grant.
+    if (await applyUnsavedStop(row, deps)) row = (await deps.store.settings(row.slug)) ?? row;
     if (row.enabled) continue;
     const tenant = await deps.tenant(row.slug);
     if (!tenant || !growthSmsAllows(tenant.plan, deps.live)) continue;

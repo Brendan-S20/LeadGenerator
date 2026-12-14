@@ -1,4 +1,5 @@
 import type { GrowthSmsStore } from "@/lib/providers/db/growth-sms";
+import type { SmsStore } from "@/lib/providers/db/sms";
 import type { GrowthSmsSeam } from "./seam";
 import type { TenantInfo } from "./wiring";
 
@@ -11,6 +12,8 @@ export interface GrowthSmsDeps {
   readonly tenant: (slug: string) => Promise<TenantInfo | null>;
   /** LEAD_CAPTURE_LIVE, for the form trigger. */
   readonly leadCaptureLive?: boolean;
+  /** Where a STOP that could not be saved is recorded (`./unsaved-stop`). */
+  readonly unsavedStops?: Pick<SmsStore, "appendConsent" | "consentEvents">;
   readonly now?: () => Date;
 }
 
