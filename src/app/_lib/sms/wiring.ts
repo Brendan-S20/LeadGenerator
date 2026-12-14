@@ -8,9 +8,9 @@ import { DbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { memorySms, type SmsStore } from "@/lib/providers/db/sms";
 import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
-import { twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
-import { SMS_TEXT_BACK_LIVE } from "./flag";
-import { unwiredLineTypeLookup } from "./line-type";
+import { twilioLineType, twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
+import { SMS_LINE_LOOKUP_LIVE, SMS_TEXT_BACK_LIVE } from "./flag";
+import { unwiredLineTypeLookup, type LineTypeLookup } from "./line-type";
 import { recordingNotifier, type SmsNotifier } from "./notify";
 import type { SmsDeps, SmsTenant } from "./send";
 
@@ -119,6 +119,13 @@ export async function loadSmsTenant(slug: string): Promise<SmsTenant | null> {
   };
 }
 
+/** One per process, so its day of remembered answers is shared between webhooks. */
+const carrierLineTypes = twilioLineType({ live: SMS_LINE_LOOKUP_LIVE });
+
+export function lineTypeLookup(live: boolean = SMS_LINE_LOOKUP_LIVE): LineTypeLookup {
+  return live ? carrierLineTypes : unwiredLineTypeLookup;
+}
+
 export function smsDeps(): SmsDeps {
-  return { sms: smsStore(), calls: callTrackingStore(), messaging: messaging(), notifier, live: SMS_LIVE_NOW, lineType: unwiredLineTypeLookup };
+  return { sms: smsStore(), calls: callTrackingStore(), messaging: messaging(), notifier, live: SMS_LIVE_NOW, lineType: lineTypeLookup() };
 }

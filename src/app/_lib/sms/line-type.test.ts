@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { callSid } from "@/app/_lib/call-tracking/testing";
+import { SMS_LINE_LOOKUP_LIVE } from "./flag";
 import { fakeLineTypes, lineTypeOf, unwiredLineTypeLookup, type LineTypeLookup } from "./line-type";
-import { smsDeps } from "./wiring";
+import { smsDeps, lineTypeLookup } from "./wiring";
 import { BUSINESS, CUSTOMER, signedSms, smsWorld } from "./testing";
 import { sendText } from "./send";
 import { handleTextBackKeypress, textBackOffer } from "./webhook";
@@ -30,8 +31,10 @@ describe("line-type lookup", () => {
     expect(await lineTypeOf(CUSTOMER as never, odd)).toBe("unknown");
   });
 
-  it("production wiring leaves the lookup unwired", async () => {
+  it("production wiring leaves the lookup unwired while its flag is off", async () => {
+    expect(SMS_LINE_LOOKUP_LIVE).toBe(false);
     expect(smsDeps().lineType).toBe(unwiredLineTypeLookup);
+    expect(lineTypeLookup(true)).not.toBe(unwiredLineTypeLookup);
   });
 });
 
