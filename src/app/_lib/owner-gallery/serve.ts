@@ -175,7 +175,7 @@ export function withOwnerGallery(html: string, pairs: readonly OwnerGalleryRende
 }
 
 /** The bands an added gallery band goes in front of, first found wins; else the end of `<main>`. */
-const ADD_BEFORE = ['<section id="reviews" ', '<section id="faq" ', '<section id="cta" '];
+const ADD_BEFORE = ["reviews", "pricing", "process", "service_area", "faq", "cta"].map((kind) => `<section id="${kind}" `);
 const ACCENT_BAR = '<span class="bar" aria-hidden="true"></span>';
 
 /**

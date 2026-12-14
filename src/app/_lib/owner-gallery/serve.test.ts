@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
+import { BusinessFacts, SitePage, SitePlan, ProofFeed } from "@/lib/schemas/site";
 import { renderSite } from "@/lib/render/html";
 import { THEME_IDS } from "@/lib/design/themes";
 import { ownerRenderOf } from "@/app/_lib/photos/promote";
@@ -243,8 +243,9 @@ describe("the owner gallery on a home page with no gallery band (issue #66)", ()
     SitePage.parse({ ...PAGES[0]!, sections: [{ kind: "hero", heading: "Roofing in Okemos" }, { kind: "reviews", heading: "What neighbors say" }, { kind: "cta", heading: "Get a number" }] }),
     PAGES[1]!,
   ];
-  const bare = (activePath: string, theme: (typeof THEME_IDS)[number] = "ironwood", previewBanner = false) =>
-    renderSite({ facts: NO_GALLERY, plan: { ...BARE_PLAN, theme }, pages: BARE_PAGES, activePath, siteUrl: "https://cr-test-roofing.customerready.app", previewBanner });
+  const PROOF = ProofFeed.parse({ reviews: [{ provenance: "owner_supplied", author: "Dale R.", rating: 5, body: "Good work." }] });
+  const bare = (activePath: string, theme: (typeof THEME_IDS)[number] = "ironwood", previewBanner = false, pages = BARE_PAGES) =>
+    renderSite({ facts: NO_GALLERY, plan: { ...BARE_PLAN, theme }, pages, activePath, siteUrl: "https://cr-test-roofing.customerready.app", previewBanner, proof: PROOF });
 
   async function world(sub: { state: "active" | "past_due" | "canceled"; tier: "foundation" | "growth" | "command" }, pairs = true) {
     const w = galleryWorld();
@@ -263,6 +264,17 @@ describe("the owner gallery on a home page with no gallery band (issue #66)", ()
     }
     return (html: string, path: string) => serveWithOwnerGalleryAt(html, SLUG, path, NOW, deps);
   }
+
+  it("with no reviews band (#763), the added gallery still goes ahead of the bands that follow reviews", async () => {
+    const serve = await world({ state: "active", tier: "growth" });
+    const home = SitePage.parse({
+      ...PAGES[0]!,
+      sections: [{ kind: "hero", heading: "Roofing in Okemos" }, { kind: "process", heading: "How a job goes" }, { kind: "cta", heading: "Get a number" }],
+    });
+    const html = await serve(bare("/", "ironwood", false, [home, PAGES[1]!]), "/");
+    expect(html.indexOf('<section id="gallery" ')).toBeGreaterThan(-1);
+    expect(html.indexOf('<section id="gallery" ')).toBeLessThan(html.indexOf('<section id="process" '));
+  });
 
   it("the stored home page has no gallery band to draw into", () => {
     expect(bare("/")).not.toContain('<section id="gallery" ');

@@ -1188,6 +1188,18 @@ function townLink(town: string, pages: readonly SitePage[], active: string): str
   return `<a href="${esc(path)}"${path === active ? ' aria-current="page"' : ""}>${esc(town)}</a>`;
 }
 
+/**
+ * Issue #763: a published page with no review to show leaves the whole reviews
+ * section out, not a heading over nothing. It draws when the feed has a review,
+ * when a town page has its town's (#487), and in preview or on a sample, which
+ * draw the plate.
+ */
+function withoutEmptyReviews(page: SitePage, input: RenderInput, facts: BusinessFacts): SitePage {
+  if (input.previewBanner === true || facts.sample === true) return page;
+  if ((input.proof?.reviews.length ?? 0) > 0 || townReviewFor(facts, page.path)) return page;
+  return { ...page, sections: page.sections.filter((s) => s.kind !== "reviews") };
+}
+
 function reviewsBlock(ctx: Ctx): string {
   const { proof } = ctx;
   // Issue #487: a town page shows its own town's review, labelled as supplied by the business.
@@ -3165,7 +3177,7 @@ export function renderSite(input: RenderInput): string {
   /* Absent or 1 is the page exactly as stored. ADR-0026 migration. */
   const drawn = input.claimsContract === 2 ? drawTemplates(found, facts) : null;
   const placed = pairPlaceFor(drawn ? drawn.page : found, input.plan.pack, input.ownerPhotos);
-  const page = placed.page;
+  const page = withoutEmptyReviews(placed.page, input, facts);
   const templateCells: ReadonlySet<TrustSignal> = drawn ? drawn.cells : new Set();
   const templateRow = page.sections.some(
     (s) => s.kind === "trust_bar" && s.signals.some((c) => templateCells.has(c) && wrappedLines(c.label, TB_LABEL_CHARS) > 2),
