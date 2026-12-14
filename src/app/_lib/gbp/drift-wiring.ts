@@ -88,7 +88,18 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
         // Tenants that have an accepted invitation, then their live connections.
         const slugs = [...new Set((await store.invites()).filter((i) => i.state === "accepted").map((i) => i.tenantSlug))];
         const out = [];
-        for (const slug of slugs) out.push(...(await store.connections(slug)).filter((c) => !c.revokedAt));
+        const errors: unknown[] = [];
+        for (const slug of slugs) {
+          try {
+            out.push(...(await store.connections(slug)).filter((c) => !c.revokedAt));
+          } catch (e) {
+            // One tenant failing never stops the rest.
+            errors.push(e);
+            console.error(`[gbp] drift: connections not read for ${slug}`);
+          }
+        }
+        // Every read failing is an outage, not an empty run.
+        if (errors.length > 0 && errors.length === slugs.length) throw errors[0];
         return out;
       },
       tierOf: overrides.tierOf ?? (async (slug) => (await planTierFor(slug)) ?? null),

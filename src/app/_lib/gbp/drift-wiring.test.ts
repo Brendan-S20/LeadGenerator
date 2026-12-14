@@ -55,6 +55,26 @@ describe("buildGbpDriftDeps", () => {
     expect(await deps.connections()).toEqual([]);
   });
 
+  it("still lists the other tenants when one tenant's connections cannot be read, and fails when none can", async () => {
+    const o = base();
+    for (const [tenantSlug, locationId] of [["broken-co", "1111111111"], [SLUG, REF.locationId]] as const) {
+      const ref = { ...REF, locationId };
+      const invite = await o.store.saveInvite({ tenantSlug, invitedBy: "owner:x", invitedAt: new Date() });
+      await o.store.updateInvite(invite.id, { state: "accepted", ref, acceptedAt: new Date() });
+      await o.store.saveConnection({ tenantSlug, ref, inviteId: invite.id, grantedAt: new Date() });
+    }
+    const connections = o.store.connections.bind(o.store);
+    o.store.connections = async (slug) => {
+      if (slug === "broken-co") throw new Error("read failed");
+      return connections(slug);
+    };
+    expect((await buildGbpDriftDeps(o)!.connections()).map((c) => c.tenantSlug)).toEqual([SLUG]);
+    o.store.connections = async () => {
+      throw new Error("read failed");
+    };
+    await expect(buildGbpDriftDeps(o)!.connections()).rejects.toThrow("read failed");
+  });
+
   it("runs Command only: a Growth tenant is skipped, and no Google write or log row happens", async () => {
     const o = base();
     const invite = await o.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:x", invitedAt: new Date() });
