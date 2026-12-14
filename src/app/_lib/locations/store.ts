@@ -37,7 +37,7 @@ export interface LocationsStore {
 
 /**
  * What the period close needs from #71 (`PeriodCloseDeps.extraLocations`).
- * Nothing calls this yet. It reads confirmations, not charges: no code adds
+ * The period close cron reads this. It reads confirmations, not charges: no code adds
  * the Stripe "Extra location" quantity (#62).
  */
 export const extraLocationsFrom =

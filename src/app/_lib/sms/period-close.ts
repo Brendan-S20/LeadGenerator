@@ -8,7 +8,7 @@ import { billingPeriod, periodUsage, recordPeriodOverage, type BillingPeriod } f
 
 /**
  * Issue #12: record what a billing period went over its allowance. Ledger
- * rows only: no Stripe or Twilio call. Nothing calls this yet.
+ * rows only: no Stripe or Twilio call. `period-close-due.ts` runs it daily.
  *
  * A ledger line is written once and never corrected, so anything that cannot
  * be counted in full records nothing.
