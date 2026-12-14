@@ -170,6 +170,25 @@ describe("accepting through the Account Management API, as our manager account",
     expect(await pollManagerInvitations(deps)).toMatchObject({ accepted: 1 });
   });
 
+  it("a connection saved without its invitation being marked accepted is finished on the next poll, and a disconnect then removes us", async () => {
+    const { store } = await invited();
+    const google = managerGoogle();
+    const broken = { ...store, updateInvite: async (id: string, p: Parameters<typeof store.updateInvite>[1]) => {
+      if (p.state === "accepted") throw new Error("write failed");
+      return store.updateInvite(id, p);
+    } };
+    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now };
+    await expect(pollManagerInvitations({ ...deps, store: broken })).rejects.toThrow("write failed");
+    expect(await store.connections(SLUG)).toHaveLength(1);
+    // Google lists an accepted invitation no longer.
+    const after = managerGoogle({ invite: false });
+    expect(await pollManagerInvitations({ ...deps, adapters: after.adapters })).toMatchObject({ accepted: 1, failed: 0 });
+    expect(await store.latestInvite(SLUG)).toMatchObject({ state: "accepted", ref: REF, lastFailure: null });
+    expect(await store.connections(SLUG)).toHaveLength(1);
+    await disconnectManager(SLUG, { store, adapters: after.adapters, now });
+    expect(after.manager.calls.map((c) => c.method)).toContain("removeManager");
+  });
+
   it("one invitation's unexpected error does not stop the next one, and the pass still fails", async () => {
     const store = memoryGbpStore();
     const other = "other-roofing";
