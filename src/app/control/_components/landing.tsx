@@ -1591,6 +1591,8 @@ export const LANDING_CSS = minifyCss(`
   grid-auto-columns:minmax(260px,calc((100% - 2 * var(--np-gap)) / 3.25));gap:var(--np-gap);overflow-x:auto;scroll-snap-type:x mandatory;
   scroll-padding-left:var(--np-gutter);overscroll-behavior-x:contain}
 .smp-row>li{scroll-snap-align:start}
+/* Issue #765: on a phone, one whole card and a 12px edge of the next. A card's words start 21px in, so none are cut. */
+@media (max-width:599px){.smp-row{grid-auto-columns:calc(100% + var(--np-gutter) - var(--np-gap) - 12px)}}
 .smp-card{display:flex;flex-direction:column;gap:8px;height:100%;padding:12px 12px 20px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);
   background:var(--np-surface);box-shadow:var(--np-shadow-raise);text-decoration:none;color:var(--np-ink)}
 .smp-thumb{display:block;margin-bottom:8px;border-radius:var(--np-radius-m);overflow:hidden;border:1px solid var(--np-ink-line);background:var(--np-ink-raised);padding-top:14px}
