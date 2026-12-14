@@ -56,7 +56,8 @@ describe("0050_sms_text_back.sql", () => {
     expect(CODE).toContain(`direction in (${list(SMS_DIRECTIONS)})`);
     expect(CODE).toContain(`kind in (${list(SMS_KINDS)})`);
     expect(CODE).toContain(`event in (${list(CONSENT_EVENTS)})`);
-    expect(CODE).toContain(`source in (${list(CONSENT_SOURCES)})`);
+    // 0081 widens the source list 0050 created.
+    expect(readFileSync(join(DIR, "0081_sms_consent_quote_form.sql"), "utf8")).toContain(`check (source in (${list(CONSENT_SOURCES)}));`);
     expect(CODE).toContain(`resource in (${list(USAGE_RESOURCES)})`);
     expect(CODE).toContain(`kind in (${list(USAGE_ALERT_KINDS)})`);
     expect(CODE).toContain(`kind in (${list(LEDGER_KINDS)})`);

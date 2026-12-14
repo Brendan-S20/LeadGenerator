@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { DbError } from "./errors";
 import { isValidInstant } from "./rules";
 
@@ -73,7 +73,7 @@ export const CONSENT_EVENTS = ["opt_in", "opt_out"] as const;
 export type ConsentEvent = (typeof CONSENT_EVENTS)[number];
 
 /** Where a consent event came from. */
-export const CONSENT_SOURCES = ["call_keypress", "keyword_stop", "keyword_start", "inbound_text"] as const;
+export const CONSENT_SOURCES = ["call_keypress", "keyword_stop", "keyword_start", "inbound_text", "quote_form"] as const;
 export type ConsentSource = (typeof CONSENT_SOURCES)[number];
 
 export const USAGE_RESOURCES = ["texts", "call_minutes"] as const;
@@ -330,14 +330,18 @@ export function checkStep(op: string, input: StepInput) {
 
 export const PROMPT_VERSION_SHAPE = /^[0-9a-f]{64}$/;
 
+/** The version a consent event records: sha256 hex of the exact words. */
+export const consentPromptVersion = (words: string): string => createHash("sha256").update(words).digest("hex");
+
 export function checkConsent(op: string, input: ConsentInput) {
   if (typeof input.phone !== "string" || !E164_SHAPE.test(input.phone)) throw bad(op, "phone is not a US number.");
   // The migration keeps the column nullable (old rows have none); the rule lives here.
   const version = input.promptVersion ?? null;
-  const keypressOptIn = input.source === "call_keypress" && input.event === "opt_in";
+  // An opt in we asked for carries the version of the words shown or heard.
+  const prompted = (input.source === "call_keypress" || input.source === "quote_form") && input.event === "opt_in";
   if (version !== null && (typeof version !== "string" || !PROMPT_VERSION_SHAPE.test(version))) throw bad(op, "promptVersion is not a sha256 hex.");
-  if (keypressOptIn && version === null) throw bad(op, "a keypress opt in needs the promptVersion of the words heard.");
-  if (!keypressOptIn && version !== null) throw bad(op, "only a keypress opt in carries a promptVersion.");
+  if (prompted && version === null) throw bad(op, "a keypress or form opt in needs the promptVersion of the words.");
+  if (!prompted && version !== null) throw bad(op, "only a keypress or form opt in carries a promptVersion.");
   return {
     phone: input.phone,
     event: member(op, CONSENT_EVENTS, input.event, "event"),
