@@ -101,7 +101,11 @@ export async function alertOwner(
   const setting = await settledOnError(deps.store.settings(slug));
   if (!setting || !setting.enabled || setting.consentGrantId === null) return skip("not_opted_in");
   // A STOP that could not be saved when it came is applied before anything is sent.
-  if (await settledOnError(applyUnsavedStop(setting, deps))) return skip("not_opted_in");
+  const stopped = await applyUnsavedStop(setting, deps).catch(async (e: unknown) => {
+    await deps.store.finishAlert(slug, self.id, { status: "failed", consentGrantId: null }).catch(() => undefined);
+    throw e;
+  });
+  if (stopped) return skip("not_opted_in");
 
   const others = (await settledOnError(deps.store.alerts(slug))).filter((r) => r.id !== self.id && counts(r));
   // The 24 hour rule is for calls (#68: "a call from a number that already triggered an alert"). A text is not
