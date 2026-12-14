@@ -253,6 +253,15 @@ export function postgresSmsStore(h: PgHelpers, options: { readonly countPictures
         return raw ? toAccount(raw, raw.tenants.slug) : null;
       }),
 
+    openAccountSlugs: () =>
+      run("sms.openAccountSlugs", async () => {
+        const op = "sms.openAccountSlugs";
+        const raws = await pageAll(op, RawAccountWithSlug, (from, to) =>
+          client.from(SMS_ACCOUNTS_TABLE).select(`${ACCOUNT_COLS}, tenants!inner(slug)`).is("closed_at", null).order("tenant_id", { ascending: true }).range(from, to),
+        );
+        return raws.map((r) => r.tenants.slug).sort();
+      }),
+
     createAccount: (slug, input) =>
       run("sms.createAccount", async () => {
         const op = "sms.createAccount";

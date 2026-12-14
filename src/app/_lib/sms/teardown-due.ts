@@ -4,8 +4,9 @@ import { teardownSmsAccount, type AccountDeps } from "./account";
 
 /**
  * Issue #12: which canceled clients' texting accounts are due to close, and
- * the run that closes them with `teardownSmsAccount`. Nothing calls this yet:
- * no cron, route or webhook, and the Twilio adapter refuses every call.
+ * the run that closes them with `teardownSmsAccount`. The daily cron
+ * `/api/cron/sms-teardown` calls it; it does nothing while texting is off,
+ * and the Twilio adapter refuses every call.
  *
  * The grace period is 30 days (Brendan, Dec 13 2026, 11:30 AM Eastern, via
  * SIC): a canceled client's texting account stays open 30 days, then closes.

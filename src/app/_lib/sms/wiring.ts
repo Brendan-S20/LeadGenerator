@@ -39,6 +39,7 @@ function refusingStore(): SmsStore {
   return {
     account: refuse,
     accountBySubaccount: refuse,
+    openAccountSlugs: refuse,
     createAccount: refuse,
     setRegistration: refuse,
     setTextBackTemplate: refuse,
