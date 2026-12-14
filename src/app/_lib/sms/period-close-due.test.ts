@@ -23,6 +23,7 @@ async function world(sub: Partial<SubscriptionRecord> = {}, over: Partial<Period
     await sms.recordLedger("acme", { kind: "registration_one_time", periodKey, lineItem: LINE_ITEMS.registration, units: 1, unitCents: 450, billable: true, at: NOW });
   }
   const sent: { session: string; periods: number }[] = [];
+  const drafts: { session: string; periods: number }[] = [];
   const deps: PeriodCloseRunDeps = {
     sms,
     calls: { calls: async () => [], allNumbers: async () => [] },
@@ -31,15 +32,20 @@ async function world(sub: Partial<SubscriptionRecord> = {}, over: Partial<Period
     extraLocations: async () => [],
     subscription: async () => ({ ...SUB, ...sub }),
     invoicer: {
+      draftFinalInvoice: async (session, lines) => {
+        drafts.push({ session, periods: lines.length });
+        return lines.length;
+      },
       addLines: async (session, lines) => {
         sent.push({ session, periods: lines.length });
         return lines.length;
       },
     },
     now: () => NOW,
+    billFrom: "2026-11-01T00:00:00Z",
     ...over,
   };
-  return { deps, sent };
+  return { deps, sent, drafts };
 }
 
 describe("runPeriodCloses", () => {
@@ -58,12 +64,29 @@ describe("runPeriodCloses", () => {
   });
 
   it.each([
-    ["canceled", { state: "canceled" as const, canceledAt: "2026-12-05T00:00:00Z" }],
-    ["live", { live: true }],
-  ])("holds a %s subscription instead of billing it", async (_name, sub) => {
-    const w = await world(sub);
-    await expect(runPeriodCloses(["acme"], w.deps)).resolves.toMatchObject({ added: 0, held: ["acme"] });
+    ["billing turned on after the closed period began", "2026-11-01T00:00:01Z"],
+    ["billing has no start", null],
+    ["the start is unreadable", "soon"],
+  ])("never back-bills: %s", async (_name, billFrom) => {
+    const w = await world({}, { billFrom });
+    await expect(runPeriodCloses(["acme"], w.deps)).resolves.toEqual({ added: 0, held: [], failed: [] });
+    expect([...w.sent, ...w.drafts]).toEqual([]);
+  });
+
+  it("drafts a final invoice for a canceled plan, never a next-invoice line, and holds it for a person", async () => {
+    const w = await world({ state: "canceled", canceledAt: "2026-12-05T00:00:00Z" });
+    await expect(runPeriodCloses(["acme"], w.deps)).resolves.toMatchObject({ added: 2, held: ["acme"] });
+    expect(w.drafts).toEqual([{ session: "cs_test_1", periods: 2 }]);
     expect(w.sent).toEqual([]);
+  });
+
+  it.each([
+    ["running", {}],
+    ["canceled", { state: "canceled" as const, canceledAt: "2026-12-05T00:00:00Z" }],
+  ])("holds a %s live subscription instead of billing it", async (_name, sub) => {
+    const w = await world({ ...sub, live: true });
+    await expect(runPeriodCloses(["acme"], w.deps)).resolves.toMatchObject({ added: 0, held: ["acme"] });
+    expect([...w.sent, ...w.drafts]).toEqual([]);
   });
 
   it("holds a tenant with no plan history and reports a throw as failed", async () => {

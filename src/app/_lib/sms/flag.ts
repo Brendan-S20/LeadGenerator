@@ -50,3 +50,12 @@ export const SMS_LINE_LOOKUP_LIVE = false as boolean;
  * refuse a plan change or cancel until Stripe has invoiced them.
  */
 export const SMS_USAGE_BILLING_LIVE: boolean = false;
+
+/**
+ * Issue #12: the moment usage billing turned on, as an ISO instant. Set it in
+ * the same commit that turns SMS_USAGE_BILLING_LIVE on. Only ledger lines of
+ * billing periods that start at or after it are ever invoiced, so nothing
+ * recorded while billing was off is billed later, the part period in which it
+ * turns on included. Null or unreadable bills nothing.
+ */
+export const SMS_USAGE_BILLING_FROM: string | null = null;
