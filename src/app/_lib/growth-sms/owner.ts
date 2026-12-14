@@ -129,7 +129,9 @@ export function ownerKeyword(body: string): OwnerKeyword | null {
  * to, and /account shows them off. START turns them back on with a new
  * `sms_keyword` grant. HELP gives the support email and no phone number.
  *
- * STOP works whatever the flag says. START needs the flag on.
+ * STOP works whatever the flag says. START needs the flag on. One business
+ * whose STOP cannot be written does not leave the others on: every one is
+ * tried, then the first error is thrown and nothing is answered.
  *
  * A START grant's evidence carries the message SID, so the same START
  * delivered again changes nothing and answers null, for every business on the
@@ -152,9 +154,15 @@ export async function applyOwnerKeyword(
   if (keyword === "help") return { reply: OWNER_HELP_REPLY, changed: [] };
   if (keyword === "stop") {
     const changed: string[] = [];
+    let failure: { readonly error: unknown } | null = null;
     for (const row of rows) {
-      if ((await deps.store.optOut(row.slug, { by, via: "sms_stop", at })) !== null) changed.push(row.slug);
+      try {
+        if ((await deps.store.optOut(row.slug, { by, via: "sms_stop", at })) !== null) changed.push(row.slug);
+      } catch (error) {
+        failure ??= { error };
+      }
     }
+    if (failure) throw failure.error;
     return { reply: OWNER_STOP_REPLY, changed };
   }
   if (!deps.live) return null;
