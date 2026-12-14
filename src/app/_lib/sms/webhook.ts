@@ -98,13 +98,19 @@ async function verified(
  * The number a delivery is for, only when it lives in the account that
  * signed the delivery and that account is the number's own client's
  * (`numberServesAccount`): a number filed under one client but sitting in
- * another client's subaccount is refused.
+ * another client's subaccount is refused. `onUnread` hears of a read that
+ * failed; a failed owner read refuses the number like a mismatch.
  */
-async function numberFor(to: string | null, accountSid: string | null, deps: SmsWebhookDeps): Promise<TrackingNumberRow | null> {
+async function numberFor(to: string | null, accountSid: string | null, deps: SmsWebhookDeps, onUnread?: () => void): Promise<TrackingNumberRow | null> {
   if (!isE164(to) || !accountSid) return null;
-  const number = await deps.calls.numberByE164(to);
+  const heard = (e: unknown): never => {
+    onUnread?.();
+    throw e;
+  };
+  const number = await deps.calls.numberByE164(to).catch(heard);
   if (!number) return null;
-  return (await numberServesAccount(number, accountSid, deps.env, (sid) => deps.sms.accountBySubaccount(sid))) ? number : null;
+  const ownerOf = (sid: string) => deps.sms.accountBySubaccount(sid).catch(heard);
+  return (await numberServesAccount(number, accountSid, deps.env, ownerOf)) ? number : null;
 }
 
 /**
@@ -167,12 +173,16 @@ async function startOvertakenByStop(slug: string, phone: E164, providerSid: stri
  * recorded and nothing is answered, as for a customer. Null when the
  * delivery is not an owner keyword, so the caller answers as before.
  */
-async function ownerKeywordAnswer(to: string | null, from: string | null, accountSid: string | null, body: string, messageSid: string | null, deps: SmsWebhookDeps): Promise<SmsWebhookAnswer | null> {
+async function ownerKeywordAnswer(to: string | null, from: string | null, accountSid: string | null, body: string, messageSid: string | null, deps: SmsWebhookDeps, onUnread: () => void): Promise<SmsWebhookAnswer | null> {
   const owners = deps.ownerAlerts;
   const keyword = keywordOf(body);
   if (!owners || keyword === null || !isE164(to) || !isE164(from)) return null;
   if (!accountSid || accountSid !== deps.env.TWILIO_ACCOUNT_SID) return null;
-  if ((await deps.calls.numberByE164(to)) !== null) return null;
+  const tracking = await deps.calls.numberByE164(to).catch((e: unknown) => {
+    onUnread();
+    throw e;
+  });
+  if (tracking !== null) return null;
   let applied;
   try {
     applied = await applyOwnerKeyword(from, keyword, owners, messageSid);
@@ -197,12 +207,23 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
   const v = await verified("sms", req, deps);
   if (!v.ok) return v.answer;
   const { field } = v;
+  // A customer's STOP is not answered 200 when the number it was texted to could not be looked up.
+  const customerStop = deps.live && keywordOf((field("Body") ?? "").slice(0, 1600)) === "stop";
+  let unread = false;
+  const onUnread = () => {
+    unread = true;
+  };
+  const stopLost = () => {
+    console.error(`[sms] STOP not handled, number lookup failed: ${field("MessageSid") ?? "no message sid"}`);
+    return plain(503, "Unavailable");
+  };
   try {
-    const owner = await ownerKeywordAnswer(field("To"), field("From"), field("AccountSid"), (field("Body") ?? "").slice(0, 1600), field("MessageSid"), deps);
+    const owner = await ownerKeywordAnswer(field("To"), field("From"), field("AccountSid"), (field("Body") ?? "").slice(0, 1600), field("MessageSid"), deps, onUnread);
     if (owner) return owner;
     // Customers' texts to tracking numbers are texting's (#12), and only while SMS_TEXT_BACK_LIVE is on.
     if (!deps.live) return xml(emptyTwiml());
-    const number = await numberFor(field("To"), field("AccountSid"), deps);
+    const number = await numberFor(field("To"), field("AccountSid"), deps, onUnread);
+    if (customerStop && unread) return stopLost();
     const from = field("From");
     if (!number || !isE164(from)) return xml(emptyTwiml());
     const now = (deps.now ?? (() => new Date()))();
@@ -294,6 +315,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     });
     return xml(reply === null ? emptyTwiml() : messageTwiml(reply));
   } catch {
+    if (customerStop && unread) return stopLost();
     return xml(emptyTwiml());
   }
 }

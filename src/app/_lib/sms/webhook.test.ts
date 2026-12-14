@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { handleTwilioWebhook } from "@/app/_lib/call-tracking/webhook";
 import { callSid } from "@/app/_lib/call-tracking/testing";
 import { optedIn, smsWorld as alertWorld } from "@/app/_lib/growth-sms/testing";
@@ -482,5 +482,40 @@ describe("a customer's STOP whose opt out cannot be saved", () => {
     const w = await failing(2);
     expect((await handleInboundSms(inbound("STOP"), w.deps)).status).toBe(503);
     expect(w.sms.consentRows).toHaveLength(0);
+  });
+});
+
+describe("a customer's STOP whose number cannot be looked up", () => {
+  const down = async (): Promise<never> => {
+    throw new Error("read failed");
+  };
+  const breaks = {
+    "the number": (w: Awaited<ReturnType<typeof smsWorld>>) => {
+      w.deps.calls.numberByE164 = down;
+    },
+    "the number's owner": (w: Awaited<ReturnType<typeof smsWorld>>) => {
+      w.sms.accountBySubaccount = down;
+    },
+  };
+
+  for (const [what, breakIt] of Object.entries(breaks)) {
+    it(`answers 503 and logs it when ${what} cannot be read`, async () => {
+      const w = await smsWorld();
+      breakIt(w);
+      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        expect((await handleInboundSms(inbound("STOP"), w.deps)).status).toBe(503);
+        expect(log).toHaveBeenCalledWith(`[sms] STOP not handled, number lookup failed: ${messageSid(1)}`);
+        expect((await handleInboundSms(inbound("hello", 2), w.deps)).status).toBe(200);
+      } finally {
+        log.mockRestore();
+      }
+    });
+  }
+
+  it("stays 404 while texting is off", async () => {
+    const w = await smsWorld();
+    w.deps.calls.numberByE164 = down;
+    expect((await handleInboundSms(inbound("STOP"), { ...w.deps, live: false })).status).toBe(404);
   });
 });
