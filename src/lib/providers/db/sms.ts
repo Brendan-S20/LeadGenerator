@@ -209,6 +209,8 @@ export interface SmsStore {
   account(slug: string): Promise<SmsAccountRow | null>;
   /** The live account a webhook's AccountSid names, whichever tenant holds it. Webhooks only. */
   accountBySubaccount(subaccountSid: string): Promise<SmsAccountRow | null>;
+  /** The slug of every tenant whose account is not closed, in order. The teardown cron only. */
+  openAccountSlugs(): Promise<string[]>;
   /** Creates the tenant's row with its subaccount. A second call for the same tenant is a conflict. */
   createAccount(slug: string, input: { readonly subaccountSid: string; readonly at: Date }): Promise<SmsAccountRow>;
   setRegistration(
@@ -416,6 +418,9 @@ export function memorySms(): SmsStore & {
     ledgerRows,
     async account(slug) {
       return accounts.find((a) => a.slug === slug) ?? null;
+    },
+    async openAccountSlugs() {
+      return accounts.filter((a) => a.closedAt === null).map((a) => a.slug).sort();
     },
     async accountBySubaccount(sid) {
       return accounts.find((a) => a.subaccountSid === sid && a.closedAt === null) ?? null;
