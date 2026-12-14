@@ -38,7 +38,7 @@ const HAS_CAMPAIGN: ReadonlySet<SmsRegistrationStatus> = new Set(["campaign_pend
 
 export interface TeardownRunDeps extends AccountDeps {
   readonly subscription: (slug: string) => Promise<CancelState>;
-  /** The client's campaign SID, or null when none is known. No store keeps it yet. */
+  /** The client's campaign SID, or null when none is known. Recorded as the `campaign_submitted` step. */
   readonly campaignOf: (slug: string) => Promise<string | null>;
   readonly graceDays: number;
 }

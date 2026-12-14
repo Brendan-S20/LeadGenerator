@@ -1,3 +1,4 @@
+import type { SmsRegistrationProvider, SmsReviewState } from "./types";
 import { smsSegments } from "./segments";
 import {
   TelephonyError,
@@ -92,4 +93,48 @@ export function fakeSmsAccounts(): SmsAccountProvider & { readonly calls: string
       open.delete(accountSid);
     },
   };
+}
+
+/** Registration without a carrier. `brand` and `campaign` set what the reviews answer. */
+export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly calls: string[]; brand: SmsReviewState; campaign: SmsReviewState } {
+  const calls: string[] = [];
+  let n = 0;
+  const sid = (prefix: string) => `${prefix}${(++n).toString(16).padStart(32, "0")}`;
+  const fake = {
+    calls,
+    brand: { status: "approved" } as SmsReviewState,
+    campaign: { status: "pending" } as SmsReviewState,
+    async createProfile() {
+      calls.push("profile");
+      return { profileSid: sid("BU") };
+    },
+    async createBrand() {
+      calls.push("brand");
+      return { brandSid: sid("BN") };
+    },
+    async brandStatus() {
+      calls.push("brandStatus");
+      return fake.brand;
+    },
+    async createMessagingService() {
+      calls.push("service");
+      return { serviceSid: sid("MG") };
+    },
+    async createCampaign() {
+      calls.push("campaign");
+      return { campaignSid: sid("QE") };
+    },
+    async campaignStatus() {
+      calls.push("campaignStatus");
+      return fake.campaign;
+    },
+    async buyNumber({ areaCode }: { readonly areaCode: string }) {
+      calls.push("buy");
+      return { numberSid: sid("PN"), e164: `+1${areaCode}5550142` };
+    },
+    async attachNumber() {
+      calls.push("attach");
+    },
+  };
+  return fake;
 }

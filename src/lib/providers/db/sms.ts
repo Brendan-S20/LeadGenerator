@@ -55,7 +55,18 @@ export const REJECTION_FAULTS = ["ours", "customer"] as const;
 export type RejectionFault = (typeof REJECTION_FAULTS)[number];
 
 /** Teardown and setup steps, in the order they run. */
-export const SMS_ACCOUNT_STEPS = ["subaccount_created", "number_released", "campaign_deactivated", "subaccount_closed"] as const;
+export const SMS_ACCOUNT_STEPS = [
+  "subaccount_created",
+  "profile_created",
+  "brand_submitted",
+  "messaging_service_created",
+  "campaign_submitted",
+  "number_bought",
+  "number_attached",
+  "number_released",
+  "campaign_deactivated",
+  "subaccount_closed",
+] as const;
 export type SmsAccountStep = (typeof SMS_ACCOUNT_STEPS)[number];
 
 export const SMS_DIRECTIONS = ["inbound", "outbound"] as const;

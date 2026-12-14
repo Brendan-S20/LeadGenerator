@@ -102,6 +102,36 @@ export interface SmsAccountProvider {
   closeSubaccount(args: { readonly accountSid: string }): Promise<void>;
 }
 
+/** What the carrier registration asks about the client's business. The tax ID is never stored or logged. */
+export interface SmsRegistrationDetails {
+  readonly legalName: string;
+  readonly taxId: string;
+  readonly street: string;
+  readonly city: string;
+  readonly region: string;
+  readonly postalCode: string;
+  readonly contactName: string;
+  readonly businessEmail: string;
+}
+
+export interface SmsReviewState {
+  readonly status: "pending" | "approved" | "rejected";
+  readonly reason?: string;
+}
+
+/** Issue #12: registers a client's texting inside their subaccount. Never called live in this build. */
+export interface SmsRegistrationProvider {
+  createProfile(args: { readonly account: string; readonly details: SmsRegistrationDetails }): Promise<{ readonly profileSid: string }>;
+  createBrand(args: { readonly account: string; readonly profileSid: string }): Promise<{ readonly brandSid: string }>;
+  brandStatus(args: { readonly account: string; readonly brandSid: string }): Promise<SmsReviewState>;
+  createMessagingService(args: { readonly account: string; readonly friendlyName: string }): Promise<{ readonly serviceSid: string }>;
+  createCampaign(args: { readonly account: string; readonly brandSid: string; readonly serviceSid: string }): Promise<{ readonly campaignSid: string }>;
+  campaignStatus(args: { readonly account: string; readonly campaignSid: string }): Promise<SmsReviewState>;
+  /** Buys one local number in the subaccount. Costs money. */
+  buyNumber(args: { readonly account: string; readonly areaCode: string }): Promise<{ readonly numberSid: string; readonly e164: string }>;
+  attachNumber(args: { readonly account: string; readonly serviceSid: string; readonly numberSid: string }): Promise<void>;
+}
+
 export type TelephonyErrorKind =
   /** The feature's flag (CALL_TRACKING_LIVE, SMS_TEXT_BACK_LIVE) is false: refused before any credential is read or request made. */
   | "disabled"
