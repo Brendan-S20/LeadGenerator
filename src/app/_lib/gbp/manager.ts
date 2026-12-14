@@ -312,6 +312,13 @@ async function completeAcceptance(invite: ManagerInvite, name: string, adapters:
     safeLog(deps, { event: "gbp.manager.accept_failed", tenantSlug: invite.tenantSlug, invitation: invite.googleInvitation ?? undefined, reason: kind });
     return "failed";
   };
+  // The connection was saved but the invitation was not marked accepted: finish that write. Its own
+  // live connection would otherwise read as holding the location, and the invitation would never leave pending.
+  const saved = (await deps.store.connections(invite.tenantSlug)).find((c) => c.inviteId === invite.id && !c.revokedAt);
+  if (saved) {
+    await patch(deps, invite, { state: "accepted", ref: saved.ref, acceptedAt: saved.grantedAt, lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
+    return "accepted";
+  }
   const a = adapters();
   let titled;
   try {
