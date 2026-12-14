@@ -18,6 +18,12 @@ First check that we really are a manager there: sign in to Google as CustomerRea
 account (the address set as `GBP_MANAGER_EMAIL`) and look for `<location name>` among the
 profiles it manages. If it is not there, do not remove anything; go to "If it is not listed".
 
+**Where to find `<location name>`:** it is the business's name, and `/ops/gbp` does not show it.
+The **Tenant** column there is the business's short name in our system, and the **Location** column
+is Google's location number. For the first location, open `/ops/prospects/<tenant>`. If the row says
+"Location 2" or higher, no ops screen shows that location's saved name: ask engineering for its name
+and address.
+
 Be sure it is the right profile. Two locations can share a name, so match the address too. Removing
 the wrong one takes away another client's service.
 
@@ -36,8 +42,12 @@ Signed in as CustomerReady's manager account:
 Source: [Manage your Business Profile owners and managers](https://support.google.com/business/answer/3403100).
 A manager can remove themself; only an owner can remove somebody else.
 
-**Unverified:** Google says new owners and managers wait 7 days before some features, and that a
-new user who leaves in that time is removed. Check the screen says what you expect before confirming.
+Google says new owners and managers wait 7 days before some features, including removing other
+owners or managers, and that if you delete your account in the first 7 days you are removed from the
+profile. That line is about deleting a Google account, not about leaving a profile. Do not delete the
+manager account.
+
+**Unverified:** whether **Stop managing** works in the first 7 days.
 
 ## If we cannot sign in
 
@@ -67,7 +77,13 @@ It may stay open after a correct manual removal:
 In either case, do not edit database rows. Note the date, `<location name>` and what you saw, and
 raise it with engineering. The alert keeps arriving until the record closes.
 
-Until the record closes, the owner cannot send a new invitation for that location.
+Whether the owner can send a new invitation before the record closes depends on the record:
+
+- Pending, or Accepted: no. The open record blocks a new invitation for that location.
+- Declined with "Remove failed": **yes, it does not block one.** The job still retries the old
+  removal every day, so after the owner invites us again and we accept, that retry could remove us
+  from the profile again. Raise it with engineering before the owner sends a new invitation. (Read
+  from the code; not tested.)
 
 ## If it is not listed
 
