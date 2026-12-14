@@ -661,6 +661,21 @@ export interface GbpRemovalPendingAlertData {
   readonly rows: readonly GbpRemovalPendingRow[];
 }
 
+/**
+ * The usage spike kind (issue #12): one tenant's texts or call minutes on one
+ * day far above its own average. Identifiers and numbers only. NOT YET RULED
+ * ON: the compliance officer still has to approve this kind.
+ */
+export interface SmsUsageSpikeAlertData {
+  readonly kind: "sms_usage_spike";
+  readonly slug: string;
+  readonly resource: "texts" | "call_minutes";
+  /** YYYY-MM-DD. */
+  readonly day: string;
+  readonly count: number;
+  readonly average: number;
+}
+
 /** Everything an `ops_alert` may carry: one of its kinds. */
 export type OpsAlertPayload =
   | OpsAlertData
@@ -672,7 +687,8 @@ export type OpsAlertPayload =
   | IntakePurgeAlertData
   | ProductionErrorAlertData
   | TakedownOverdueAlertData
-  | GbpRemovalPendingAlertData;
+  | GbpRemovalPendingAlertData
+  | SmsUsageSpikeAlertData;
 
 /**
  * The ops alert inbox, or null. Read from the environment at the moment of
@@ -781,6 +797,11 @@ export function buildTakedownOverdueAlert(data: TakedownOverdueAlertData, env: R
  * The caller is the cron route's runner in `src/app/api/cron/gbp-manager`.
  */
 export function buildGbpRemovalPendingAlert(data: GbpRemovalPendingAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
+  return opsAlertTo(data, env);
+}
+
+/** The usage spike alert (issue #12), to `OPS_ALERT_TO` only. Null when the variable is unset or malformed. */
+export function buildSmsUsageSpikeAlert(data: SmsUsageSpikeAlertData, env: Readonly<Record<string, string | undefined>> = process.env): EmailMessage | null {
   return opsAlertTo(data, env);
 }
 

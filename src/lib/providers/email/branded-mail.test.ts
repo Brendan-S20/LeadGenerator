@@ -47,6 +47,7 @@ import {
   buildProductionErrorAlert,
   buildTakedownOverdueAlert,
   buildGbpRemovalPendingAlert,
+  buildSmsUsageSpikeAlert,
   OPS_ALERT_TO_ENV,
   type EmailMessage,
   type OpsAlertPayload,
@@ -338,6 +339,10 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       ),
     ],
     [
+      "ops_alert:sms_usage_spike",
+      opsOrThrow(buildSmsUsageSpikeAlert({ kind: "sms_usage_spike", slug: "alpha-roofing", resource: "texts", day: "2026-10-31", count: 90, average: 7 }, OPS_ENV)),
+    ],
+    [
       "ops_alert:gbp_removal_pending",
       opsOrThrow(
         buildGbpRemovalPendingAlert(
@@ -384,6 +389,7 @@ const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   production_error: true,
   takedown_overdue: true,
   gbp_removal_pending: true,
+  sms_usage_spike: true,
 };
 
 describe("issue #126: every template closes on the approved footer, in both parts", () => {

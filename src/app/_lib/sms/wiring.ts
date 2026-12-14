@@ -1,4 +1,5 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { withSpikeMail } from "@/app/_lib/ops/sms-spike-mail";
 import { CALL_TRACKING_LIVE } from "@/app/_lib/call-tracking/flag";
 import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
@@ -31,7 +32,7 @@ export const SMS_LIVE_NOW = SMS_TEXT_BACK_LIVE && CALL_TRACKING_LIVE;
 let shared: SmsStore | null = null;
 let override: SmsStore | null = null;
 let messagingOverride: MessagingProvider | null = null;
-const notifier: SmsNotifier = ownerNotifier();
+const notifier: SmsNotifier = withSpikeMail(ownerNotifier());
 
 function refusingStore(): SmsStore {
   const refuse = async (): Promise<never> => {

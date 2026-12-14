@@ -165,6 +165,13 @@ This alert sends at most once an hour for each kind of failure. The Vercel logs 
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:sms_usage_spike: subject and text unchanged 1`] = `
+{
+  "subject": "CustomerReady ops alert: texts spike for alpha-roofing",
+  "text": "alpha-roofing used 90 texts on 2026-10-31. Its daily average is 7. Check the account for misuse.",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > ops_alert:takedown_overdue: subject and text unchanged 1`] = `
 {
   "subject": "CustomerReady ops alert: 1 take-down request past the 1 business day deadline",

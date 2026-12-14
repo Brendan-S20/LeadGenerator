@@ -76,6 +76,8 @@ export {
   type GbpRemovalPendingRow,
   type GbpRemovalCause,
   buildGbpRemovalPendingAlert,
+  type SmsUsageSpikeAlertData,
+  buildSmsUsageSpikeAlert,
   type LeadReceivedEmailData,
   type CalendarAttachment,
   type QuarterlyCallEmailData,
