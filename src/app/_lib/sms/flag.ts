@@ -33,3 +33,11 @@ export const SMS_TEXT_BACK_LIVE = false as boolean;
  * Flipping it bills nothing by itself (nothing calls the period close).
  */
 export const SMS_PICTURE_COUNTING_LIVE = false as boolean;
+
+/**
+ * Issue #68: asking the carrier what kind of line a caller has (Twilio
+ * Lookup), before a missed-call text-back. Each lookup bills, so it has its
+ * own flag. While false nothing is asked, every line is `unknown` and no
+ * text-back leaves. Flipping it is Brendan's call, after the per-lookup price.
+ */
+export const SMS_LINE_LOOKUP_LIVE = false as boolean;

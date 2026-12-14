@@ -13,9 +13,9 @@ export interface LineTypeLookup {
 }
 
 /**
- * The default: no lookup is wired, so every number is `unknown` and no text-back leaves.
- * TODO(#68): a real carrier lookup (Twilio Lookup line-type) bills per call. It is NOT
- * built here; it needs Brendan's approval of the cost and its own flag before it replaces this.
+ * The default: nothing is asked, so every number is `unknown` and no text-back leaves.
+ * The carrier lookup (`twilioLineType`) bills per call, so it stands in only when
+ * SMS_LINE_LOOKUP_LIVE is true (`lineTypeLookup` in `./wiring.ts`).
  */
 export const unwiredLineTypeLookup: LineTypeLookup = { lookup: async () => "unknown" };
 
