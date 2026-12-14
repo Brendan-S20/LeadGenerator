@@ -1,3 +1,4 @@
+import { PACKS } from "@/lib/industry/packs";
 import { describe, expect, it } from "vitest";
 import { BusinessFacts, SitePage, SitePlan, ProofFeed } from "@/lib/schemas/site";
 import { renderSite } from "@/lib/render/html";
@@ -274,6 +275,33 @@ describe("the owner gallery on a home page with no gallery band (issue #66)", ()
     const html = await serve(bare("/", "ironwood", false, [home, PAGES[1]!]), "/");
     expect(html.indexOf('<section id="gallery" ')).toBeGreaterThan(-1);
     expect(html.indexOf('<section id="gallery" ')).toBeLessThan(html.indexOf('<section id="process" '));
+  });
+
+  /* #763: each pack's whole home order, so a band nobody listed cannot end up ahead of the gallery. */
+  it.each(Object.values(PACKS))("$id: the added gallery sits where reviews start, with a review or without", async (p) => {
+    const serve = await world({ state: "active", tier: "growth" });
+    const home = SitePage.parse({
+      ...PAGES[0]!,
+      sections: p.home.filter((kind) => kind !== "gallery").map((kind) => ({ kind, heading: `Band ${kind}` })),
+    });
+    const stored = (proof?: ProofFeed) =>
+      renderSite({
+        facts: NO_GALLERY,
+        plan: { ...BARE_PLAN, pack: p.id, theme: p.themes[0]! },
+        pages: [home, PAGES[1]!],
+        activePath: "/",
+        siteUrl: "https://cr-test-roofing.customerready.app",
+        previewBanner: false,
+        ...(proof ? { proof } : {}),
+      });
+    const ids = (html: string) => [...html.matchAll(/<section id="([a-z_]+)" /g)].map((m) => m[1]!);
+    const before = ids(stored(PROOF));
+    const at = before.indexOf("reviews");
+    expect(at).toBeGreaterThan(-1);
+    const expected = [...before.slice(0, at), "gallery", ...before.slice(at)];
+
+    expect(ids(await serve(stored(PROOF), "/"))).toEqual(expected);
+    expect(ids(await serve(stored(), "/"))).toEqual(expected.filter((id) => id !== "reviews"));
   });
 
   it("the stored home page has no gallery band to draw into", () => {
