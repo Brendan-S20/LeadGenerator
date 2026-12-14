@@ -422,6 +422,20 @@ and latency; the queen runs it on one prospect and records the numbers.
 
 ---
 
+## 7. Owner text alerts: migrations before the flag (issues #68 and #12)
+
+`GROWTH_SMS_ALERTS_LIVE` is a code constant, `false`. Its full list of conditions is in
+`src/app/_lib/growth-sms/flag.ts`. Two of them are database migrations:
+
+- [ ] `0050_sms_text_back.sql` is confirmed applied (after 0049). Owner alerts depend on its
+  `sms_consent_events` table, which keeps an owner's STOP when it cannot be saved otherwise.
+- [ ] `0052_growth_sms_alerts.sql` is confirmed applied.
+
+**Do not turn `GROWTH_SMS_ALERTS_LIVE` on until 0050 is confirmed applied.** Applying it is
+Brendan's call at go-live.
+
+---
+
 ## Still yours, outside this project's code
 
 - Trademark knockout search on "CustomerReady" (USPTO search, class 42 and 35) before spending on
