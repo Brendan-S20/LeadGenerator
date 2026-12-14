@@ -7,6 +7,7 @@ import {
   type PurchasedNumber,
   type SentSms,
   type SmsAccountProvider,
+  type SmsRegistrationProvider,
   type TelephonyProvider,
 } from "./types";
 
@@ -250,5 +251,22 @@ export function twilioSmsAccounts(): SmsAccountProvider {
     releaseNumber: refuse("telephony.releaseNumber"),
     deactivateCampaign: refuse("telephony.deactivateCampaign"),
     closeSubaccount: refuse("telephony.closeSubaccount"),
+  };
+}
+
+/** Issue #12: refuses every registration call. A real adapter is its own reviewed change. */
+export function twilioSmsRegistration(): SmsRegistrationProvider {
+  const refuse = (op: string) => async (): Promise<never> => {
+    throw new TelephonyError("disabled", op);
+  };
+  return {
+    createProfile: refuse("telephony.createProfile"),
+    createBrand: refuse("telephony.createBrand"),
+    brandStatus: refuse("telephony.brandStatus"),
+    createMessagingService: refuse("telephony.createMessagingService"),
+    createCampaign: refuse("telephony.createCampaign"),
+    campaignStatus: refuse("telephony.campaignStatus"),
+    buyNumber: refuse("telephony.buyNumber"),
+    attachNumber: refuse("telephony.attachNumber"),
   };
 }

@@ -3,6 +3,7 @@ import { callTrackingStore } from "@/app/_lib/call-tracking/wiring";
 import { selectDataBackend } from "@/app/_lib/data-backend";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { campaignSidOf } from "@/app/_lib/sms/register";
 import { runSmsTeardowns, SMS_TEARDOWN_GRACE_DAYS, type TeardownRunDeps } from "@/app/_lib/sms/teardown-due";
 import { SMS_LIVE_NOW, smsStore } from "@/app/_lib/sms/wiring";
 import { twilioSmsAccounts } from "@/lib/providers/telephony";
@@ -36,8 +37,8 @@ export function defaultSmsTeardownRouteDeps(): SmsTeardownRouteDeps {
       accounts: twilioSmsAccounts(),
       live: SMS_LIVE_NOW,
       subscription: (slug) => loadSubscription(slug),
-      // No store keeps the campaign SID yet, so a client with a campaign is held.
-      campaignOf: async () => null,
+      // The campaign SID the registration recorded; unknown still holds the account.
+      campaignOf: (slug) => campaignSidOf(smsStore(), slug),
       graceDays: SMS_TEARDOWN_GRACE_DAYS,
     }),
     log: (line) => console.warn(line),

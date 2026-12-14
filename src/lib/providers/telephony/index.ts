@@ -1,7 +1,7 @@
 export * from "./types";
 export { twilioLineType } from "./line-type";
-export { twilioTelephony, twilioMessaging, twilioSmsAccounts, twilioSubaccountTokens, TWILIO_API_BASE, type TwilioOptions, type SubaccountTokens } from "./twilio";
-export { fakeTelephony, fakeMessaging, fakeSmsAccounts } from "./fake";
+export { twilioTelephony, twilioMessaging, twilioSmsAccounts, twilioSmsRegistration, twilioSubaccountTokens, TWILIO_API_BASE, type TwilioOptions, type SubaccountTokens } from "./twilio";
+export { fakeTelephony, fakeMessaging, fakeSmsAccounts, fakeSmsRegistration } from "./fake";
 export { smsSegments, isGsm7 } from "./segments";
 export {
   forwardTwiml,

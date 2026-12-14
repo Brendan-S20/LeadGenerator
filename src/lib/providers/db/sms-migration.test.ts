@@ -52,7 +52,8 @@ describe("0050_sms_text_back.sql", () => {
   it("its lists are the store's", () => {
     expect(CODE).toContain(`registration_status in (${list(SMS_REGISTRATION_STATUSES)})`);
     expect(CODE).toContain(`rejection_fault in (${list(REJECTION_FAULTS)})`);
-    expect(CODE).toContain(`step in (${list(SMS_ACCOUNT_STEPS)})`);
+    // 0080 widens the step list 0050 created.
+    expect(readFileSync(new URL("../../../../supabase/migrations/0080_sms_registration_steps.sql", import.meta.url), "utf8")).toContain(`check (step in (${list(SMS_ACCOUNT_STEPS)}));`);
     expect(CODE).toContain(`direction in (${list(SMS_DIRECTIONS)})`);
     expect(CODE).toContain(`kind in (${list(SMS_KINDS)})`);
     expect(CODE).toContain(`event in (${list(CONSENT_EVENTS)})`);
