@@ -1,3 +1,4 @@
+import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import type { ProfileChange } from "@/lib/providers/gbp";
 import { EmailError } from "@/lib/providers/email/errors";
 import { supportReplyToOf } from "@/lib/providers/email/support-inbox";
@@ -31,6 +32,7 @@ export async function sendChangeNotice(written: WrittenProfile, deps: ChangeNoti
     return "not_sent" as const;
   };
   try {
+    refuseSampleTenant(written.slug, "transactional_email");
     const sender = deps.sender();
     if (!sender) return miss("no_sender");
     const [to, businessName] = await Promise.all([deps.ownerAddress(written.slug), deps.businessName(written.slug)]);

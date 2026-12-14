@@ -347,7 +347,7 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       "gbp_profile_changed",
       {
         to: "owner@example.com",
-        replyTo: "support@customerready.app",
+        replyTo: "help@customerready.example",
         template: "gbp_profile_changed",
         data: { subject: `We updated ${BIZ} on Google`, text: `Hi,\n\nFixture body.\n\n${EMAIL_FOOTER}\n` },
       },
