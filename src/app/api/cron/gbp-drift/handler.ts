@@ -15,7 +15,7 @@ import { gbpAnyOn } from "@/app/_lib/test-site/switch";
  * unset refuses everything with the shared 404). While `GBP_ENABLED` is false
  * it answers 200 `disabled` before it builds a store or an adapter. Files mode
  * is a 200 that does nothing. A body is status words and counts, never a
- * tenant, id or value.
+ * tenant, id or value: the run result's `unread` list goes out as its length.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;
@@ -61,9 +61,10 @@ export async function handleGbpDriftCron(authorization: string | null, deps: Gbp
   }
   try {
     const outcome = await runGbpDrift(deps);
-    // A run with failed tenants is a 500 so withCronAlert reaches ops.
-    const status = outcome.status === "ran" && outcome.failed > 0 ? 500 : 200;
-    return Response.json(outcome, { status, headers: NO_STORE });
+    if (outcome.status !== "ran") return Response.json(outcome, { status: 200, headers: NO_STORE });
+    // A run with failed or unread tenants is a 500 so withCronAlert reaches ops.
+    const status = outcome.failed > 0 || outcome.unread.length > 0 ? 500 : 200;
+    return Response.json({ ...outcome, unread: outcome.unread.length }, { status, headers: NO_STORE });
   } catch (err) {
     deps.log(`[cron] gbp drift run failed: ${thrownKind(err)}`);
     return Response.json({ status: "failed" }, { status: 500, headers: NO_STORE });

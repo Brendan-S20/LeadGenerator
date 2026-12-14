@@ -107,8 +107,8 @@ export interface DriftInputs {
 
 export interface DriftRunDeps extends DriftDeps {
   readonly items: DriftItemStore;
-  /** Live connections of tenants that hold one. */
-  readonly connections: () => Promise<GbpConnection[]>;
+  /** Live connections of tenants that hold one. `unread` is told each tenant whose connections could not be read. */
+  readonly connections: (unread?: (tenantSlug: string) => void) => Promise<GbpConnection[]>;
   /** The tenant's paid tier, or null when none. */
   readonly tierOf: (tenantSlug: string) => Promise<TierId | null>;
   readonly inputsOf: (tenantSlug: string) => Promise<DriftInputs | null>;
@@ -116,7 +116,16 @@ export interface DriftRunDeps extends DriftDeps {
 
 export type DriftRunResult =
   | { status: "disabled" }
-  | { status: "ran"; checked: number; opened: number; unchanged: number; skipped: number; failed: number };
+  | {
+      status: "ran";
+      checked: number;
+      opened: number;
+      unchanged: number;
+      skipped: number;
+      failed: number;
+      /** Tenants left out of this run because their connections could not be read. */
+      unread: string[];
+    };
 
 /** PostgREST's "table not in the schema cache" (PGRST205) or Postgres's undefined_table (42P01). */
 export function itemTableMissing(error: unknown): boolean {
@@ -128,7 +137,11 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
   if (!(deps.enabled ?? gbpAnyOn())) return { status: "disabled" };
   const now = deps.now ?? (() => new Date());
   const out = { checked: 0, opened: 0, unchanged: 0, skipped: 0, failed: 0 };
-  for (const connection of await deps.connections()) {
+  const unread: string[] = [];
+  const connections = await deps.connections((slug) => {
+    if (deps.enabled ?? gbpOn(slug)) unread.push(slug);
+  });
+  for (const connection of connections) {
     if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) continue;
     // One tenant failing never stops the rest.
     try {
@@ -180,5 +193,5 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
       out.failed++;
     }
   }
-  return { status: "ran", ...out };
+  return { status: "ran", ...out, unread };
 }

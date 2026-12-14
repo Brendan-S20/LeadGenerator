@@ -28,7 +28,7 @@ describe("Command drift check (issue #64, 64-B)", () => {
   it("opens one approval item when the profile differs from confirmed facts, and never writes to Google", async () => {
     const { gbp, items, deps, store } = await setup();
     const r = await runDriftCheck(deps);
-    expect(r).toEqual({ status: "ran", checked: 1, opened: 1, unchanged: 0, skipped: 0, failed: 0 });
+    expect(r).toEqual({ status: "ran", checked: 1, opened: 1, unchanged: 0, skipped: 0, failed: 0, unread: [] });
     expect(gbp.writes).toEqual([]);
     expect(await store.actions(SLUG)).toEqual([]);
     const [item] = items.all();

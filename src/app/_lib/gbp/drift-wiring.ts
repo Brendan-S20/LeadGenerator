@@ -84,7 +84,7 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
       store,
       gbp,
       items,
-      connections: async () => {
+      connections: async (unread) => {
         // Tenants that have an accepted invitation, then their live connections.
         const slugs = [...new Set((await store.invites()).filter((i) => i.state === "accepted").map((i) => i.tenantSlug))];
         const out = [];
@@ -95,6 +95,7 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
           } catch (e) {
             // One tenant failing never stops the rest.
             errors.push(e);
+            unread?.(slug);
             console.error(`[gbp] drift: connections not read for ${slug}`);
           }
         }
