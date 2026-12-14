@@ -229,23 +229,29 @@ describe("the reviews section with no data in the feed", () => {
     expect(html).toContain("What neighbors say");
   });
 
-  it("renders nothing at all when the same page is not a preview", () => {
-    // Instructional copy addressed to the owner has no business on a page a
-    // real customer reads. The band still occupies its slot, just with no
-    // body, which is the same "nothing to show" state a populated band with
-    // no aggregate already renders.
-    const html = renderSite({
-      facts,
-      plan,
-      pages,
-      activePath: "/",
-      siteUrl: "https://example.test",
-      proof: emptyProof,
-      previewBanner: false,
-    });
-    expect(html).not.toContain('class="review-empty"');
-    expect(html).not.toContain("Nothing here yet.");
+  it("issue #763: leaves the whole section out when the same page is not a preview", () => {
+    for (const proof of [emptyProof, undefined]) {
+      const html = renderSite({
+        facts,
+        plan,
+        pages,
+        activePath: "/",
+        siteUrl: "https://example.test",
+        ...(proof ? { proof } : {}),
+        previewBanner: false,
+      });
+      expect(html).not.toContain('<section id="reviews"');
+      expect(html).not.toContain("What neighbors say");
+      expect(html).not.toContain('href="#reviews"');
+      expect(html).not.toContain("Nothing here yet.");
+    }
+  });
+
+  it("issue #763: draws the section on a published page that has a review", () => {
+    const html = render(feed({ reviews: [{ provenance: "owner_supplied", ...body }] }));
+    expect(html).toContain('<section id="reviews"');
     expect(html).toContain("What neighbors say");
+    expect(html).toContain(body.author);
   });
 
   it("draws the plate with no proof feed at all, not only an empty one", () => {

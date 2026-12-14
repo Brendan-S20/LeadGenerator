@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BusinessFacts, SitePage, SitePlan } from "@/lib/schemas/site";
+import { BusinessFacts, SitePage, SitePlan, ProofFeed } from "@/lib/schemas/site";
 import { HOME_PAIR_PLACE_PACKS, PACKS, type PackId } from "@/lib/industry/packs";
 import { gateRenderedSite } from "@/lib/pipeline/qa-rendered";
 import { requiredHomeSections } from "@/lib/pipeline/plan-shape";
@@ -75,6 +75,8 @@ const render = (pack: PackId, activePath: string, ownerPhotos?: OwnerPhotoMap, p
     activePath,
     siteUrl: "https://test-business.customerready.app",
     previewBanner,
+    /* A published page draws its reviews band only with a review to show (#763). */
+    proof: ProofFeed.parse({ reviews: [{ provenance: "owner_supplied", author: "Dale R.", rating: 5, body: "Good work." }] }),
     ...(ownerPhotos ? { ownerPhotos } : {}),
   });
 

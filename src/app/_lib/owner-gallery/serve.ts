@@ -174,8 +174,12 @@ export function withOwnerGallery(html: string, pairs: readonly OwnerGalleryRende
   return `${out.slice(0, at)}<style>${OWNER_GALLERY_CSS}</style>\n${out.slice(at)}`;
 }
 
-/** The bands an added gallery band goes in front of, first found wins; else the end of `<main>`. */
-const ADD_BEFORE = ['<section id="reviews" ', '<section id="faq" ', '<section id="cta" '];
+/**
+ * An added gallery band goes in front of whichever of these comes first on the
+ * page, else at the end of `<main>`: reviews and every band a pack's home order
+ * puts after it, so the gallery keeps its place when reviews is left out (#763).
+ */
+const ADD_BEFORE = ["reviews", "warranty", "pricing", "financing", "process", "service_area", "new_patient", "booking", "fees", "faq", "cta"].map((kind) => `<section id="${kind}" `);
 const ACCENT_BAR = '<span class="bar" aria-hidden="true"></span>';
 
 /**
@@ -192,7 +196,7 @@ function withGalleryBand(html: string): string | null {
   const main = html.indexOf('<main id="main">');
   const mainEnd = html.indexOf("</main>");
   if (main < 0 || mainEnd < 0) return null;
-  const at = ADD_BEFORE.map((m) => html.indexOf(m, main)).find((i) => i >= 0 && i < mainEnd) ?? mainEnd;
+  const at = Math.min(mainEnd, ...ADD_BEFORE.map((m) => html.indexOf(m, main)).filter((i) => i >= 0));
   const prev = html.lastIndexOf("<section ", at - 1);
   const prevClass = prev > main ? (/class="([^"]*)"/.exec(html.slice(prev, html.indexOf(">", prev)))?.[1] ?? "") : "";
   const tone = /\b(alt|invert)\b/.test(prevClass) ? "" : " alt";
