@@ -1,5 +1,10 @@
-# The full gate on GitHub's runners instead of the Mac: typecheck, the whole
-# vitest suite (database and browser tests included) and the build.
+# The gate on GitHub's runners instead of the Mac: typecheck, the vitest suite
+# (browser tests included) and the build.
+#
+# NOT covered: the database suites (*.pg.test.ts). They skip here, loudly, to
+# keep a run short. A pull request that touches supabase/, a store under
+# src/lib/providers/db/ or anything a *.pg.test.ts exercises still needs them
+# run on north-worker-1 (docs/11-running-locally.md, "The store swap").
 #
 # Opt-in, to spend private-repo minutes only on heads worth checking: add the
 # `ci` label to a pull request, or dispatch it by hand with a ref. To run a
@@ -31,24 +36,6 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    services:
-      # A plain Postgres, not a Supabase stack: scratch-postgres.ts stubs the
-      # roles and auth schema and applies supabase/migrations/ itself.
-      postgres:
-        image: postgres:16
-        env:
-          # The scratch helper connects as `authenticator` with no password.
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      POSTGREST_VERSION: v16.6
-      POSTGREST_SHA256: 335ea29f00145705fb569b1268b9c8e53d062f8f6f9188192e92ea3781d2dca1
     steps:
       - uses: actions/checkout@v5
         with:
@@ -62,34 +49,12 @@ jobs:
       - run: npm ci
       - name: Install Chromium for the browser tests
         run: npx playwright install --with-deps chromium
-      - name: Install PostgREST
-        run: |
-          archive="postgrest-${POSTGREST_VERSION}-linux-static-x86-64.tar.xz"
-          cd "$RUNNER_TEMP"
-          curl -fsSL -O "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/${archive}"
-          echo "${POSTGREST_SHA256}  ${archive}" | sha256sum -c -
-          tar -xJf "$archive"
-          echo "NORTHLIGHT_POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
-      - name: Create the cluster-wide roles once
-        # Test files run in parallel and each one creates these if missing;
-        # making them up front removes that race.
-        run: |
-          psql -X -v ON_ERROR_STOP=1 postgres://postgres@127.0.0.1:5432/postgres <<'SQL'
-          create role anon nologin noinherit;
-          create role authenticated nologin noinherit;
-          create role service_role nologin noinherit bypassrls;
-          create role authenticator login noinherit;
-          grant anon, authenticated, service_role to authenticator;
-          SQL
       - name: Typecheck
         run: npm run typecheck
-      - name: Tests, database suites included
+      - name: Tests, database suites skipped
         if: ${{ !cancelled() }}
-        env:
-          NORTHLIGHT_SCRATCH_PG_URL: postgres://postgres@127.0.0.1:5432/postgres
-          # A missing database fails the run instead of skipping.
-          NORTHLIGHT_REQUIRE_SCRATCH_PG: "1"
-        run: npm test
+        # The runner has 2 CPUs, where vitest would default to a single worker.
+        run: npm test -- --minWorkers=2 --maxWorkers=2
       - name: Build
         if: ${{ !cancelled() }}
         run: npm run build

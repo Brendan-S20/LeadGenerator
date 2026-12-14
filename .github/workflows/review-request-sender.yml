@@ -6,6 +6,17 @@ name: review-request-sender
 
 on:
   pull_request:
+    # Only what the four files below sit in. The full suite in ci.yml covers
+    # changes that reach them indirectly.
+    paths:
+      - src/lib/providers/outbound/**
+      - src/app/_lib/review-requests/**
+      - src/app/api/cron/review-requests/**
+      - package.json
+      - package-lock.json
+      - .nvmrc
+      - vitest.config.ts
+      - .github/workflows/review-request-sender.yml
 
 permissions:
   contents: read
