@@ -17,6 +17,7 @@ import {
   type StoreRoot,
   type SubscriptionRecord,
 } from "./store";
+import { planChangeRecorder, type RecordPlanChange } from "./plan-record";
 import { recordTermsAcceptance, TERMS_VERSION } from "./terms-acceptance";
 
 /**
@@ -175,6 +176,8 @@ export interface BillingPublishDeps {
   readonly store?: PublishStore;
   /** Issue #251: how many take-down requests for this slug are still open. Absent, read from `takedownStore()`. */
   readonly openTakedowns?: (slug: string) => Promise<number>;
+  /** Issue #62: the plan record. Absent, `planChangeRecorder()`, which is null while off. */
+  readonly recordPlanChange?: RecordPlanChange | null;
 }
 
 /** Open take-down requests for one slug: a count, read per tenant (never the ops queue), with no requester detail. */
@@ -234,7 +237,7 @@ export async function handleBillingEvent(
   // unpublish, the GBP disconnect, the pause) runs until the save is known to
   // be stored.
   for (let attempt = 1; ; attempt += 1) {
-    const outcome = await evaluateAndSave(event, root);
+    const outcome = await evaluateAndSave(event, root, publish.recordPlanChange === undefined ? planChangeRecorder() : publish.recordPlanChange);
     if (outcome.kind === "noop") {
       // Only a delivery that found the event already stored on its FIRST read
       // finishes steps. One that lost a race to it just now leaves them to the
@@ -275,7 +278,7 @@ type EvaluateOutcome =
   | { kind: "saved"; record: SubscriptionRecord; steps: StepKind | null }
   | { kind: "conflict"; error: SubscriptionConflictError };
 
-async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<EvaluateOutcome> {
+async function evaluateAndSave(event: BillingEvent, root: StoreRoot, recordPlan: RecordPlanChange | null): Promise<EvaluateOutcome> {
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
   const byId = providerEventKey(event);
@@ -351,6 +354,12 @@ async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<Ev
   // The subscription's own mode, from the provider's `livemode` on this
   // event's object (every object of one subscription shares it), never from
   // the environment. The account page keys its mode-worded lines on it.
+  // Issue #62: the running plan's tier from this event's own time, so arrival
+  // order does not matter. Before the save, as the Terms row is: a failed write
+  // saves nothing and Stripe retries, and a retry adds no second row.
+  if (recordPlan && (event.type === "checkout.completed" || event.type === "subscription.updated") && protectsPlan(record)) {
+    await recordPlan(event.tenantSlug, { tier: event.tier, at: event.occurredAt });
+  }
   record.live = eventLive;
   record.processedEventKeys.push(key);
   if (byId !== null) record.processedEventKeys.push(byId);
