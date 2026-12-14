@@ -101,4 +101,17 @@ describe.skipIf(!config)("scratch Postgres: the texting store (0050)", () => {
     expect((await off.messages("echo-glass"))[0]?.mediaCount).toBeUndefined();
     await expect(on.recordMessage("echo-glass", message({ providerSid: sid("MM", "f"), mediaCount: 11 }))).rejects.toMatchObject({ kind: "invalid_request" });
   });
+
+  it("a pending form tick is one per number, never outranks a STOP, and its request is a message kind (0083)", async () => {
+    const store = await tenant(stack(), "foxtrot-paving");
+    const tick = { phone: CALLER, event: "opt_in_pending", source: "quote_form", evidence: "may text", promptVersion: "c".repeat(64), at: LATER } as const;
+    await store.appendConsent("foxtrot-paving", tick);
+    await expect(store.appendConsent("foxtrot-paving", tick)).rejects.toMatchObject({ kind: "conflict" });
+    expect(await store.latestConsent("foxtrot-paving", CALLER)).toMatchObject({ event: "opt_in_pending" });
+    await store.appendConsent("foxtrot-paving", { phone: CALLER, event: "opt_out", source: "keyword_stop", evidence: "STOP", at: AT });
+    expect(await store.latestConsent("foxtrot-paving", CALLER)).toMatchObject({ event: "opt_out" });
+    await expect(stack().sqlAs("service_role", "insert into sms_consent_events (tenant_id, phone, event, source, evidence, at) select id, '+13135550189', 'opt_in', 'quote_form', 'x', now() from tenants where slug = 'foxtrot-paving'")).rejects.toThrow();
+    const asked = await store.recordMessage("foxtrot-paving", message({ kind: "consent_request", providerSid: sid("SM", "d") }));
+    expect(asked.kind).toBe("consent_request");
+  });
 });

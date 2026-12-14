@@ -340,18 +340,13 @@ export function postgresSmsStore(h: PgHelpers, options: { readonly countPictures
         const tenantId = await tenantIdOrNull(op, slug);
         if (tenantId === null) return null;
         // Latest by event time; a tie goes to the later insert, as the memory store's `>=`.
-        const found = await rows(
-          op,
-          RawConsent,
-          client
-            .from(SMS_CONSENT_TABLE)
-            .select(CONSENT_COLS)
-            .eq("tenant_id", tenantId)
-            .eq("phone", phone)
-            .order("at", { ascending: false })
-            .order("created_at", { ascending: false })
-            .limit(1),
-        );
+        const newest = (pending: boolean) => {
+          const q = client.from(SMS_CONSENT_TABLE).select(CONSENT_COLS).eq("tenant_id", tenantId).eq("phone", phone);
+          return rows(op, RawConsent, (pending ? q.eq("event", "opt_in_pending") : q.neq("event", "opt_in_pending")).order("at", { ascending: false }).order("created_at", { ascending: false }).limit(1));
+        };
+        // An opt in or out always outranks a pending form tick.
+        const decided = await newest(false);
+        const found = decided.length > 0 ? decided : await newest(true);
         return found[0] ? toConsent(found[0], slug) : null;
       }),
 

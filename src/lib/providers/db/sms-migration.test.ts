@@ -55,8 +55,10 @@ describe("0050_sms_text_back.sql", () => {
     // 0080 widens the step list 0050 created.
     expect(readFileSync(new URL("../../../../supabase/migrations/0080_sms_registration_steps.sql", import.meta.url), "utf8")).toContain(`check (step in (${list(SMS_ACCOUNT_STEPS)}));`);
     expect(CODE).toContain(`direction in (${list(SMS_DIRECTIONS)})`);
-    expect(CODE).toContain(`kind in (${list(SMS_KINDS)})`);
-    expect(CODE).toContain(`event in (${list(CONSENT_EVENTS)})`);
+    // 0083 widens the message kinds and consent events 0050 created.
+    const pending = readFileSync(join(DIR, "0083_sms_consent_pending.sql"), "utf8");
+    expect(pending).toContain(`check (kind in (${list(SMS_KINDS)}));`);
+    expect(pending).toContain(`check (event in (${list(CONSENT_EVENTS)}));`);
     // 0081 widens the source list 0050 created.
     expect(readFileSync(join(DIR, "0081_sms_consent_quote_form.sql"), "utf8")).toContain(`check (source in (${list(CONSENT_SOURCES)}));`);
     expect(CODE).toContain(`resource in (${list(USAGE_RESOURCES)})`);

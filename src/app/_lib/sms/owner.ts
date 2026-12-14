@@ -57,6 +57,7 @@ export function threadsOf(messages: readonly SmsMessageRow[], optedOut: Readonly
 async function optedOutSet(store: SmsStore, slug: string): Promise<Set<string>> {
   const latest = new Map<string, { at: string; event: string }>();
   for (const e of await store.consentEvents(slug)) {
+    if (e.event === "opt_in_pending") continue; // never undoes a STOP
     const cur = latest.get(e.phone);
     if (!cur || e.at >= cur.at) latest.set(e.phone, { at: e.at, event: e.event });
   }
