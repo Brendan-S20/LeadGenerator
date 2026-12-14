@@ -12,7 +12,9 @@
  * the call webhooks, `alertOnInboundText` from the inbound text webhook for a
  * recorded text from a number with no open conversation, and
  * `alertOnFormRequest` from the quote form's handler once a request is
- * stored; the CustomerReady campaign on the primary brand is approved; migration 0052
+ * stored; the CustomerReady campaign on the primary brand is approved; migration 0050
+ * (`sms_consent_events`, which keeps an owner's STOP when it cannot be saved otherwise) is confirmed applied, which
+ * is Brendan's call at go-live: do not turn this flag on before that; migration 0052
  * is approved and applied and its postgres store is wired; the compliance
  * officer has ruled on the opt-in, the alerts and the keyword replies
  * (`GROWTH_SMS_COPY_STATUS`); and the /account section is screenshot-proven
