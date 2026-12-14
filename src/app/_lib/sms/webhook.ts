@@ -214,7 +214,16 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     if (keyword === "start" && (await startOvertakenByStop(number.slug, from, providerSid, deps))) return xml(emptyTwiml());
     // STOP and START are recorded first, whatever the tenant's plan or line
     // state, and before any other write can fail (compliance review, fix B).
-    if (keyword === "stop") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
+    if (keyword === "stop") {
+      const save = () => deps.sms.appendConsent(number.slug, { phone: from, event: "opt_out", source: "keyword_stop", evidence: body.trim() || "STOP", at: now });
+      try {
+        await save().catch(save);
+      } catch {
+        // Not answered 200: an unsaved STOP then shows as a failed delivery at Twilio.
+        console.error(`[sms] customer STOP not saved: ${number.slug} ${providerSid ?? "no message sid"}`);
+        return plain(503, "Unavailable");
+      }
+    }
     if (keyword === "start") await deps.sms.appendConsent(number.slug, { phone: from, event: "opt_in", source: "keyword_start", evidence: body.trim() || "START", at: now });
     const segments = Number.parseInt(field("NumSegments") ?? "", 10);
     const countPictures = deps.countPictures ?? SMS_PICTURE_COUNTING_LIVE;

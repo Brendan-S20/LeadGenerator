@@ -459,3 +459,28 @@ describe("issue #68: the owner alert from the inbound path", () => {
     expect(smsWebhookDeps().ownerAlerts?.live).toBe(false);
   });
 });
+
+describe("a customer's STOP whose opt out cannot be saved", () => {
+  const failing = async (failures: number) => {
+    const w = await smsWorld();
+    const append = w.sms.appendConsent.bind(w.sms);
+    let left = failures;
+    w.sms.appendConsent = async (slug, input) => {
+      if (left-- > 0) throw new Error("write failed");
+      return append(slug, input);
+    };
+    return w;
+  };
+
+  it("is tried again in the same delivery", async () => {
+    const w = await failing(1);
+    expect((await handleInboundSms(inbound("STOP"), w.deps)).status).toBe(200);
+    expect(await w.sms.latestConsent("kent-plumbing", CUSTOMER)).toMatchObject({ event: "opt_out" });
+  });
+
+  it("answers 503, not 200, when it still cannot be saved", async () => {
+    const w = await failing(2);
+    expect((await handleInboundSms(inbound("STOP"), w.deps)).status).toBe(503);
+    expect(w.sms.consentRows).toHaveLength(0);
+  });
+});
