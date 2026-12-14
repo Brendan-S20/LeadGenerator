@@ -208,7 +208,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
   if (!v.ok) return v.answer;
   const { field } = v;
   // A customer's STOP is not answered 200 when the number it was texted to could not be looked up.
-  const customerStop = deps.live && keywordOf((field("Body") ?? "").slice(0, 1600)) === "stop";
+  const stop = (deps.live || deps.ownerAlerts?.live === true) && keywordOf((field("Body") ?? "").slice(0, 1600)) === "stop";
   let unread = false;
   const onUnread = () => {
     unread = true;
@@ -223,7 +223,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     // Customers' texts to tracking numbers are texting's (#12), and only while SMS_TEXT_BACK_LIVE is on.
     if (!deps.live) return xml(emptyTwiml());
     const number = await numberFor(field("To"), field("AccountSid"), deps, onUnread);
-    if (customerStop && unread) return stopLost();
+    if (stop && unread) return stopLost();
     const from = field("From");
     if (!number || !isE164(from)) return xml(emptyTwiml());
     const now = (deps.now ?? (() => new Date()))();
@@ -315,7 +315,7 @@ export async function handleInboundSms(req: Req, deps: SmsWebhookDeps): Promise<
     });
     return xml(reply === null ? emptyTwiml() : messageTwiml(reply));
   } catch {
-    if (customerStop && unread) return stopLost();
+    if (stop && unread) return stopLost();
     return xml(emptyTwiml());
   }
 }
