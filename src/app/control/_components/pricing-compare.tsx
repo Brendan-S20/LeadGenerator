@@ -163,7 +163,9 @@ const CSS = `
 @media (max-width:640px){
   .pc-heading{font-size:22px;text-align:left}
   .pc-scroll{overflow:visible;overflow:clip}
-  .pc-table{min-width:0;table-layout:fixed;font-size:13px}
+  .pc-table{min-width:0;table-layout:auto;font-size:13px}
+  .pc-table thead th:not(.pc-first){width:20.66%}
+  .pc-table .pc-first{overflow-wrap:anywhere}
   .pc-table th,.pc-table td{padding:10px 6px}
   .pc-table .pc-first{width:38%;padding-left:12px;position:static}
   .pc-table thead th{top:65px;padding:14px 2px;vertical-align:top}
@@ -177,6 +179,7 @@ const CSS = `
 }
 @media (max-width:374px){
   .pc-table .pc-first{width:36%}
+  .pc-table thead th:not(.pc-first){width:21.33%}
   .pc-table td{padding-left:4px;padding-right:4px}
   .pc-value{font-size:11px}
 }
