@@ -25,6 +25,7 @@
  * file holds no sentence of them. The structured fields are the facts the
  * copy module composed from, kept for the outbox record; nothing renders them.
  */
+import type { GbpChangeNoticeEmailData } from "./gbp-change-notice";
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ShopOrderPaidEmailData } from "./shop-order";
 import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
@@ -905,6 +906,10 @@ export type EmailMessage =
   // lead_received follows (`./shop-order.ts`). Gated: every send refuses with
   // notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
   | { readonly to: string; readonly replyTo: string; readonly template: "shop_order_paid"; readonly data: ShopOrderPaidEmailData }
+  // Issue #64: the owner's profile change notice. Reply-To is the support
+  // inbox. Gated: every send refuses while GBP_CHANGE_NOTICE_APPROVED is false
+  // (`./gbp-change-notice.ts`).
+  | { readonly to: string; readonly replyTo: string; readonly template: "gbp_profile_changed"; readonly data: GbpChangeNoticeEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -929,6 +934,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "quarterly_refresh",
   "review_reply_drafts",
   "shop_order_paid",
+  "gbp_profile_changed",
   "ops_alert",
 ]);
 
@@ -948,6 +954,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "review_reply_drafts",
   "lead_received",
   "shop_order_paid",
+  "gbp_profile_changed",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

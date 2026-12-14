@@ -16,6 +16,7 @@
  * kind is added without a fixture here.
  */
 
+import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -343,6 +344,15 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       opsOrThrow(buildSmsUsageSpikeAlert({ kind: "sms_usage_spike", slug: "alpha-roofing", resource: "texts", day: "2026-10-31", count: 90, average: 7 }, OPS_ENV)),
     ],
     [
+      "gbp_profile_changed",
+      {
+        to: "owner@example.com",
+        replyTo: "support@customerready.app",
+        template: "gbp_profile_changed",
+        data: { subject: `We updated ${BIZ} on Google`, text: `Hi,\n\nFixture body.\n\n${EMAIL_FOOTER}\n` },
+      },
+    ],
+    [
       "ops_alert:gbp_removal_pending",
       opsOrThrow(
         buildGbpRemovalPendingAlert(
@@ -377,6 +387,7 @@ const TEMPLATES: Record<Exclude<EmailMessage["template"], "ops_alert">, true> = 
   quarterly_refresh: true,
   review_reply_drafts: true,
   shop_order_paid: true,
+  gbp_profile_changed: true,
 };
 const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   action_log_unnotified: true,

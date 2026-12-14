@@ -12,9 +12,9 @@ import { noticeDate } from "../sites/rebuilt-notice";
  * PR #147, whose words these are). `businessName` comes from
  * `business_facts`, never the location's title.
  *
- * DRAFT copy. It is not yet a member of the transactional template union
- * (INV-8 holds that union closed; adding `gbp_profile_changed` needs the
- * compliance officer's amendment), so nothing sends it. The render is pure and
+ * DRAFT copy. `change-notice-send.ts` hands it to the `gbp_profile_changed`
+ * template, which every adapter refuses while `GBP_CHANGE_NOTICE_APPROVED` is
+ * false (INV-8 amendment and wording approval pending). The render is pure and
  * pinned by golden files in `__fixtures__/`, which hold only made-up values.
  */
 export const CHANGE_NOTICE_COPY_STATUS = "draft_pending_compliance" as const;

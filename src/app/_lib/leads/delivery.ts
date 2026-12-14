@@ -37,7 +37,7 @@ export const LEAD_NOTIFY_MAX_ATTEMPTS = 4;
 export const LEAD_RETRY_EVERY_MINUTES = 15;
 export const LEAD_RETRY_MIN_AGE_MS = 5 * 60 * 1000;
 
-const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app";
+export const CONTROL_DOMAIN = process.env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app";
 
 export interface LeadDeliveryDeps {
   /** With the owner methods too: the email says "See your requests in your account:", so it is sent only where that list exists. */
