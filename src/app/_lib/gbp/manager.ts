@@ -225,7 +225,7 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
   const listed = new Set(invitations.map((i) => i.name));
 
   // An accept that landed earlier but whose check did not finish.
-  for (const i of open.filter((o) => allowed(o.tenantSlug) && o.state === "pending" && o.googleInvitation && !listed.has(o.googleInvitation))) {
+  for (const i of open.filter((o) => allowed(o.tenantSlug) && !o.removeRequestedAt && o.state === "pending" && o.googleInvitation && !listed.has(o.googleInvitation))) {
     const name = names.get(i.id);
     if (!name) continue;
     try {
@@ -251,7 +251,7 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
       }
 
       // Another tenant's invitation still counts when names collide above, but is never acted on.
-      if (!allowed(target.tenantSlug)) continue;
+      if (!allowed(target.tenantSlug) || target.removeRequestedAt) continue;
 
       if (inv.role !== "MANAGER") {
         // INV-5: never Owner. Decline at Google so the stray invitation does not
@@ -419,8 +419,11 @@ async function revokeIfNoneLeft(tenantSlug: string, deps: DisconnectDeps, now: (
  * that was never accepted (#674). Then, for an accepted relationship, our
  * manager account is removed from the location; for an invitation matched but
  * not accepted, it is declined; for one we never saw at Google, nothing is
- * called. A failed removal stays `accepted` with `remove_failed` and the
- * request time, for `retryManagerRemovals` and /ops.
+ * called. A pending invitation with a saved connection was accepted, so we are
+ * removed. A failed removal stays `accepted` with `remove_failed` and the
+ * request time, for `retryManagerRemovals` and /ops. A decline Google refuses
+ * (the accept may already have landed) leaves the invitation `pending` with
+ * the request time: nothing says removed until the retry settles it.
  */
 export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps, locationPosition?: number): Promise<ManagerDisconnectResult> {
   const now = () => deps.now?.() ?? new Date();
@@ -429,7 +432,8 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const latest = latestPerLocation(all);
   const targets = latest.filter(named);
   const open = targets.filter((i) => OPEN_INVITE_STATES.includes(i.state));
-  const connected = (await deps.store.connections(tenantSlug)).filter((c) => !c.revokedAt);
+  const connections = await deps.store.connections(tenantSlug);
+  const connected = connections.filter((c) => !c.revokedAt);
   const ids = new Set(all.filter(named).map((i) => i.id));
   const live = locationPosition === undefined ? connected : connected.filter((c) => ids.has(c.inviteId));
   if (open.length === 0 && live.length === 0) return { ok: false, reason: "not_connected" };
@@ -447,7 +451,14 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
 
   // Every removal is on record before the first call to Google, so the retry finds them all.
   const requested: ManagerInvite[] = [];
-  for (const i of open) requested.push(i.state === "accepted" && i.ref ? await patch(deps, i, { removeRequestedAt: i.removeRequestedAt ?? now() }, now) : i);
+  for (const i of open) {
+    const removeRequestedAt = i.removeRequestedAt ?? now();
+    // A saved connection means the accept landed, though the write marking it did not.
+    const saved = i.state === "pending" ? connections.find((c) => c.inviteId === i.id) : undefined;
+    if (saved) requested.push(await patch(deps, i, { state: "accepted", ref: saved.ref, acceptedAt: saved.grantedAt, removeRequestedAt }, now));
+    else if ((i.state === "accepted" && i.ref) || (i.state === "pending" && i.googleInvitation)) requested.push(await patch(deps, i, { removeRequestedAt }, now));
+    else requested.push(i);
+  }
 
   const adapters = lazyAdapters(deps.adapters);
   let state: ManagerInviteState = "removed";
@@ -465,11 +476,14 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
         await adapters().manager.declineInvitation(invite.googleInvitation);
       } catch (e) {
         if (!(e instanceof GbpError)) throw e;
-        // Not found means Google no longer lists it: nothing left to decline.
-        if (e.kind !== "not_found") googleAnswered = false;
+        // Not listed can mean the accept landed, so it never counts as removed here.
+        await declineUnsettled(invite, e.kind, deps, now);
+        state = "pending";
+        googleAnswered = false;
+        continue;
       }
     }
-    await patch(deps, invite, { state: "removed", removeRequestedAt: now(), removedAt: now() }, now);
+    await patch(deps, invite, { state: "removed", removeRequestedAt: invite.removeRequestedAt ?? now(), removedAt: now() }, now);
   }
   await revokeIfNoneLeft(tenantSlug, deps, now, lastGrants);
   return { ok: true, state, googleAnswered };
@@ -488,13 +502,55 @@ async function removeAtGoogle(invite: ManagerInvite, locationId: string, adapter
   return true;
 }
 
+async function declineUnsettled(invite: ManagerInvite, kind: GbpError["kind"], deps: DisconnectDeps, now: () => Date): Promise<void> {
+  await patch(deps, invite, { lastFailure: "decline_failed", lastFailureAt: now(), lastFailureKind: kind }, now);
+  safeLog(deps, { event: "gbp.manager.unresolved", tenantSlug: invite.tenantSlug, invitation: invite.googleInvitation ?? undefined });
+}
+
+/** How long Google is given to list a location our account has just started managing. */
+const LISTING_DELAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A removal asked for while the invitation was still pending. It is settled by
+ * declining the invitation, or, once Google no longer lists it, by every
+ * location our account manages being accounted for by a live connection or an
+ * accepted invitation: then none of them is this one. Otherwise it stays
+ * outstanding and ops hears of it at 5 business days.
+ */
+async function settlePendingRemoval(invite: ManagerInvite, name: string, adapters: () => ManagerAdapters, deps: DisconnectDeps, now: () => Date): Promise<boolean> {
+  try {
+    const { manager } = adapters();
+    if ((await manager.listPendingInvitations()).some((i) => i.name === name)) {
+      await manager.declineInvitation(name);
+    } else {
+      if (now().getTime() - invite.removeRequestedAt!.getTime() < LISTING_DELAY_MS) return false;
+      const accepted = (await deps.store.invites()).filter((i) => i.state === "accepted");
+      for (const l of await manager.listManagedLocations()) {
+        if (!accepted.some((i) => i.ref?.locationId === l.locationId) && !(await deps.store.liveConnectionForLocation(l.locationId))) return false;
+      }
+    }
+  } catch (e) {
+    if (!(e instanceof GbpError)) throw e;
+    await declineUnsettled(invite, e.kind, deps, now);
+    return false;
+  }
+  await patch(deps, invite, { state: "removed", removedAt: now(), lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
+  return true;
+}
+
 /** Retries every removal Google has not confirmed. Not behind the flag (INV-5). Run daily by `/api/cron/gbp-manager`, which alerts ops at 5 business days. */
 export async function retryManagerRemovals(deps: DisconnectDeps): Promise<{ removed: number; failed: number }> {
   const now = () => deps.now?.() ?? new Date();
   const adapters = lazyAdapters(deps.adapters);
   const out = { removed: 0, failed: 0 };
   for (const i of await deps.store.invites()) {
-    if (!i.removeRequestedAt || i.removedAt || !i.ref) continue;
+    if (!i.removeRequestedAt || i.removedAt) continue;
+    if (i.state === "pending" && i.googleInvitation) {
+      if (await settlePendingRemoval(i, i.googleInvitation, adapters, deps, now)) out.removed++;
+      else out.failed++;
+      continue;
+    }
+    if (!i.ref) continue;
     if (i.state !== "accepted" && !(i.state === "declined" && i.lastFailure === "remove_failed")) continue;
     if (await removeAtGoogle(i, i.ref.locationId, adapters, deps, now)) out.removed++;
     else out.failed++;

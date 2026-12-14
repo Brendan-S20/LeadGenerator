@@ -14,6 +14,7 @@ import {
 } from "./manager";
 import { memoryGbpStore } from "./store";
 import { syncProfile, syncReviews } from "./sync";
+import { ownerStatusOf } from "./views";
 import { BUSINESS_NAME, INVITATION, MANAGER_ACCOUNT, REF, SLUG, connectedManager, managerGoogle, namesOf } from "./testing";
 
 /**
@@ -499,5 +500,53 @@ describe("issue #474: per location", () => {
     const { store, google } = await connectedManager({ now: NOW });
     expect(await disconnectManager(SLUG, { store, now, adapters: google.adapters }, 2)).toEqual({ ok: false, reason: "not_connected" });
     expect(await managerAccessOf(SLUG, { enabled: true, store })).toBe(true);
+  });
+});
+
+describe("disconnect before the next poll, with the accept already at Google", () => {
+  const later = () => new Date(NOW.getTime() + 2 * 24 * 60 * 60 * 1000);
+
+  /** Google took our accept; the poller has not recorded it. */
+  async function acceptedAtGoogle() {
+    const { store, invite } = await invited();
+    const google = managerGoogle();
+    await store.updateInvite(invite.id, { state: "pending", googleInvitation: INVITATION });
+    await google.manager.acceptInvitation(INVITATION);
+    const stillManager = async () => (await google.manager.listManagedLocations()).length === 1;
+    return { store, invite, google, stillManager };
+  }
+
+  it("is not recorded or shown as removed while we are still a Manager", async () => {
+    const w = await acceptedAtGoogle();
+    const result = await disconnectManager(SLUG, { store: w.store, adapters: w.google.adapters, now });
+    expect(result).toEqual({ ok: true, state: "pending", googleAnswered: false });
+    const row = await w.store.latestInvite(SLUG);
+    expect(row).toMatchObject({ state: "pending", removeRequestedAt: NOW, removedAt: null, lastFailure: "decline_failed" });
+    expect(ownerStatusOf(row)).toBe("removing");
+
+    expect(await retryManagerRemovals({ store: w.store, adapters: w.google.adapters, now: later })).toEqual({ removed: 0, failed: 1 });
+    expect(await w.stillManager()).toBe(true);
+    expect((await w.store.latestInvite(SLUG))?.removedAt).toBeNull();
+    // The poller does not connect it again.
+    await pollManagerInvitations({ enabled: true, store: w.store, adapters: w.google.adapters, businessNameOf: namesOf(), now: later });
+    expect((await w.store.connections(SLUG))).toEqual([]);
+  });
+
+  it("removes us first when the connection was already saved", async () => {
+    const w = await acceptedAtGoogle();
+    await w.store.saveConnection({ tenantSlug: SLUG, ref: REF, inviteId: w.invite.id, grantedAt: NOW });
+    const result = await disconnectManager(SLUG, { store: w.store, adapters: w.google.adapters, now });
+    expect(result).toEqual({ ok: true, state: "removed", googleAnswered: true });
+    expect(await w.stillManager()).toBe(false);
+  });
+
+  it("settles as removed a day later when we manage nothing unaccounted for", async () => {
+    const { store, invite } = await invited();
+    await store.updateInvite(invite.id, { state: "pending", googleInvitation: INVITATION });
+    const google = managerGoogle({ invite: false });
+    await disconnectManager(SLUG, { store, adapters: google.adapters, now });
+    expect(await retryManagerRemovals({ store, adapters: google.adapters, now })).toEqual({ removed: 0, failed: 1 });
+    expect(await retryManagerRemovals({ store, adapters: google.adapters, now: later })).toEqual({ removed: 1, failed: 0 });
+    expect(await store.latestInvite(SLUG)).toMatchObject({ state: "removed", removedAt: later(), lastFailure: null });
   });
 });

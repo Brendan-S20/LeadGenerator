@@ -115,9 +115,11 @@ export function businessDaysAfter(from: Date, days: number): Date {
   return d;
 }
 
-/** The same removals `retryManagerRemovals` works on: asked for, not confirmed, with a location to remove from. */
+/** The same removals `retryManagerRemovals` works on: asked for, not confirmed, with a location to remove from or an invitation still pending. */
 function removalOutstanding(i: ManagerInvite): boolean {
-  if (!i.removeRequestedAt || i.removedAt || !i.ref) return false;
+  if (!i.removeRequestedAt || i.removedAt) return false;
+  if (i.state === "pending") return true;
+  if (!i.ref) return false;
   return i.state === "accepted" || (i.state === "declined" && i.lastFailure === "remove_failed");
 }
 

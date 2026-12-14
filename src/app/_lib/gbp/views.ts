@@ -26,6 +26,7 @@ export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus 
   if (!invite) return "not_started";
   if (invite.state === "accepted") return invite.removeRequestedAt ? "removing" : "accepted";
   if (invite.state === "declined" && invite.removeRequestedAt && !invite.removedAt) return "removing";
+  if (invite.state === "pending" && invite.removeRequestedAt && !invite.removedAt) return "removing";
   return invite.state;
 }
 
