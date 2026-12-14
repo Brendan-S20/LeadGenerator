@@ -76,7 +76,8 @@ describe("locations stay dark", () => {
       if (/\bpostgresLocationsStore\b/.test(text) && rel !== "app/_lib/locations/store-postgres.ts") pgUsers.push(rel);
     }
     expect(tableUsers).toEqual(["app/_lib/locations/store-postgres.ts"]);
-    expect(storeUsers.sort()).toEqual(["app/_lib/locations/owner.ts", "app/_lib/locations/serve.ts"]);
+    expect(storeUsers.sort()).toEqual(["app/_lib/locations/owner.ts", "app/_lib/locations/period.ts", "app/_lib/locations/serve.ts"]);
+    expect(readFileSync(join(SRC, "app/_lib/locations/period.ts"), "utf8")).toMatch(/LOCATIONS_LIVE \? extraLocationsFrom\(locationsStore\(\)\)/);
     expect(pgUsers).toEqual(["app/_lib/locations/store.ts"]);
   });
 

@@ -41,3 +41,11 @@ export const SMS_PICTURE_COUNTING_LIVE = false as boolean;
  * text-back leaves. Flipping it is Brendan's call, after the per-lookup price.
  */
 export const SMS_LINE_LOOKUP_LIVE = false as boolean;
+
+/**
+ * Whether closed periods' ledger lines go to Stripe as invoice items. The
+ * adapter is sandbox only (`stripe-usage-items.ts`), so this cannot bill a
+ * live customer. Before it turns on: pending items make the account page
+ * refuse a plan change or cancel until Stripe has invoiced them.
+ */
+export const SMS_USAGE_BILLING_LIVE: boolean = false;
