@@ -1,4 +1,4 @@
--- 0082: the plan each running subscription holds when plan recording starts
+-- 0084: the plan each running subscription holds when plan recording starts
 -- (issue #62).
 --
 -- NOT APPLIED. Brendan applies migrations by hand after approval, after 0077
@@ -15,7 +15,7 @@
 do $$
 begin
   if to_regclass('public.subscription_plan_changes') is null then
-    raise exception '0082: subscription_plan_changes not found, apply 0077 first';
+    raise exception '0084: subscription_plan_changes not found, apply 0077 first';
   end if;
 end $$;
 

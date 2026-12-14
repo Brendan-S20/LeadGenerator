@@ -3,13 +3,13 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 
-// Migration 0082 on a scratch cluster: one row per running plan, once, and
+// Migration 0084 on a scratch cluster: one row per running plan, once, and
 // none for a plan that is not running or already has a record.
 
 const config = requireScratchOrAnnounceSkip("providers/db/plan-changes.pg.test.ts");
-const BACKFILL = readFileSync(join(process.cwd(), "supabase/migrations/0082_plan_changes_backfill.sql"), "utf8");
+const BACKFILL = readFileSync(join(process.cwd(), "supabase/migrations/0084_plan_changes_backfill.sql"), "utf8");
 
-describe.skipIf(!config)("scratch Postgres: the plan record backfill (0082)", () => {
+describe.skipIf(!config)("scratch Postgres: the plan record backfill (0084)", () => {
   const stack = useScratchStack(config);
 
   it("writes the current plan of running subscriptions only, once", async () => {

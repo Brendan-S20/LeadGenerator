@@ -6,7 +6,7 @@ import { pgHelpersOf } from "@/lib/providers/db/postgres";
 /**
  * Issue #62: writes the plan held from a moment, which the period close reads
  * to count overage period by period. A code flag, false. Apply migrations
- * 0077 and 0082 before flipping it: a failed write fails the billing event, so
+ * 0077 and 0084 before flipping it: a failed write fails the billing event, so
  * without the table every checkout and plan change event would be refused.
  */
 export const PLAN_CHANGE_RECORD_LIVE: boolean = false;
