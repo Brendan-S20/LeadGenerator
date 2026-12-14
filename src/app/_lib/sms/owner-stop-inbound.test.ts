@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
 import { alertOwner } from "@/app/_lib/growth-sms/alerts";
@@ -91,6 +91,33 @@ describe("a STOP whose opt out cannot be saved (GROWTH_SMS_ALERTS_LIVE on)", () 
     const w = await broken(false);
     expect((await handleInboundSms(toAlertNumber("STOP"), w.deps)).status).toBe(200);
     expect(w.texting.sms.consentRows).toHaveLength(0);
+  });
+});
+
+describe("an owner STOP whose number lookup fails (#755)", () => {
+  const send = async (flags: { textingLive: boolean; alertsLive: boolean }, body = "STOP") => {
+    const w = await setup(flags);
+    w.deps.calls.numberByE164 = async () => {
+      throw new Error("lookup failed");
+    };
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await handleInboundSms(toAlertNumber(body), w.deps);
+    const logged = error.mock.calls.map((c) => String(c[0]));
+    error.mockRestore();
+    return { status: res.status, logged };
+  };
+
+  it("with only owner alerts on, logs and answers 503", async () => {
+    const out = await send({ textingLive: false, alertsLive: true });
+    expect(out.status).toBe(503);
+    expect(out.logged).toEqual([expect.stringContaining("STOP not handled, number lookup failed")]);
+  });
+
+  it("answers as before with the alerts flag off, and for a message that is not a STOP", async () => {
+    expect(await send({ textingLive: false, alertsLive: false })).toEqual({ status: 404, logged: [] });
+    // Texting on already answered 503 for a STOP before #755.
+    expect((await send({ textingLive: true, alertsLive: false })).status).toBe(503);
+    expect(await send({ textingLive: false, alertsLive: true }, "hello")).toEqual({ status: 200, logged: [] });
   });
 });
 
