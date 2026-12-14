@@ -114,6 +114,46 @@ describe("httpGbpManagerProvider, mocked Google", () => {
     expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(1);
   });
 
+  describe("removal when Google refuses the admin lookup (#753)", () => {
+    const lookup = (status: number, list: Route): Route[] => [
+      (c) => (c.url.endsWith("/locations/9876543210/admins") ? { status, body: {} } : undefined),
+      list,
+    ];
+    const list =
+      (ids: string[], nextPageToken?: string): Route =>
+      (c) =>
+        c.url.includes(`/v1/accounts/${MANAGER}/locations?`)
+          ? { status: 200, body: { locations: ids.map((id) => ({ name: `locations/${id}` })), ...(nextPageToken ? { nextPageToken } : {}) } }
+          : undefined;
+
+    it.each([403, 404])("counts it removed on a %i when the whole list does not hold the location", async (status) => {
+      const { manager, calls } = provider(lookup(status, list(["5555555555"])));
+      expect(await manager.removeManager("9876543210")).toBe("already_removed");
+      expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(0);
+    });
+
+    it("leaves it open while the location is still on the list", async () => {
+      const { manager } = provider(lookup(403, list(["9876543210"])));
+      await expect(manager.removeManager("9876543210")).rejects.toSatisfy(fails("unauthorized"));
+    });
+
+    it("leaves it open when the page limit stops the list short", async () => {
+      const { manager } = provider(lookup(404, list(["5555555555"], "more")));
+      await expect(manager.removeManager("9876543210")).rejects.toSatisfy(fails("not_found"));
+    });
+
+    it("leaves it open, with the lookup's own error, when the list cannot be read", async () => {
+      const { manager } = provider(lookup(404, () => ({ status: 500, body: {} })));
+      await expect(manager.removeManager("9876543210")).rejects.toSatisfy(fails("not_found"));
+    });
+
+    it("does not read the list on an expired token", async () => {
+      const { manager, calls } = provider(lookup(401, list([])));
+      await expect(manager.removeManager("9876543210")).rejects.toSatisfy(fails("unauthorized"));
+      expect(calls.some((c) => c.url.includes(`/accounts/${MANAGER}/locations?`))).toBe(false);
+    });
+  });
+
   it("lists the locations our manager account can reach, by id and title only", async () => {
     const { manager, calls } = provider([
       (c) =>

@@ -54,14 +54,15 @@ What the job does with the record, from the code:
 | Record on `/ops/gbp` | What closes it |
 |---|---|
 | Pending (the accept landed but was never recorded) | A run at least 24 hours after the request, **and** every location our manager account still manages belongs to a live connection or an accepted record. Then it reads Removed. |
-| Accepted, or Declined with "Remove failed" | The job asks Google who manages the location. If Google answers and we are not on the list, it is recorded as removed. |
+| Accepted, or Declined with "Remove failed" | The job asks Google who manages the location. If Google answers and we are not on the list, it is recorded as removed. If Google refuses (403 or 404), the job reads the list of locations our manager account manages, and records it as removed only if it read the whole list and the location is not on it. |
 
 It may stay open after a correct manual removal:
 
 - Pending: our account manages some other location the app cannot account for. That keeps every
   such record open until the other location is sorted out.
-- Accepted or Declined: **Unverified** what Google answers when an account asks about a location it
-  no longer manages. If it refuses, the job records "Remove failed" again every day.
+- Accepted or Declined: the location is still on our list, the whole list could not be read, or
+  Google answered with another error. The job records "Remove failed" and tries again the next day.
+  **Unverified:** what Google really answers about a location we no longer manage.
 
 In either case, do not edit database rows. Note the date, `<location name>` and what you saw, and
 raise it with engineering. The alert keeps arriving until the record closes.

@@ -120,6 +120,22 @@ export function httpGbpManagerProvider(options: HttpGbpManagerOptions): GbpManag
       .map((a) => ({ name: a.name, ...(a.account ? { account: a.account } : {}), role: a.role as GbpAdminRole, pending: a.pendingInvitation ?? false }));
   };
 
+  /** `complete` is false when the page limit stopped the read short, so an absent location proves nothing. */
+  const managedLocations = async (): Promise<{ locations: GbpManagedLocation[]; complete: boolean }> => {
+    const locations: GbpManagedLocation[] = [];
+    let pageToken: string | undefined;
+    for (let page = 0; page < ACCOUNT_LOCATION_PAGES; page++) {
+      const url =
+        `${BUSINESS_INFO_BASE}/accounts/${options.managerAccountId}/locations?readMask=${encodeURIComponent("name,title")}&pageSize=100` +
+        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
+      const body = await call(url, LocationList);
+      for (const l of body.locations) locations.push({ locationId: l.name.slice("locations/".length), title: l.title.trim() });
+      if (!body.nextPageToken) return { locations, complete: true };
+      pageToken = body.nextPageToken;
+    }
+    return { locations, complete: false };
+  };
+
   return {
     managerAccountId: options.managerAccountId,
 
@@ -145,24 +161,24 @@ export function httpGbpManagerProvider(options: HttpGbpManagerOptions): GbpManag
     },
 
     async listManagedLocations() {
-      const out: GbpManagedLocation[] = [];
-      let pageToken: string | undefined;
-      for (let page = 0; page < ACCOUNT_LOCATION_PAGES; page++) {
-        const url =
-          `${BUSINESS_INFO_BASE}/accounts/${options.managerAccountId}/locations?readMask=${encodeURIComponent("name,title")}&pageSize=100` +
-          (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : "");
-        const body = await call(url, LocationList);
-        for (const l of body.locations) out.push({ locationId: l.name.slice("locations/".length), title: l.title.trim() });
-        if (!body.nextPageToken) return out;
-        pageToken = body.nextPageToken;
-      }
-      return out;
+      return (await managedLocations()).locations;
     },
 
     listLocationAdmins: admins,
 
     async removeManager(locationId) {
-      const ours = (await admins(locationId)).find((a) => a.account === `accounts/${options.managerAccountId}`);
+      let listed: GbpLocationAdmin[];
+      try {
+        listed = await admins(locationId);
+      } catch (e) {
+        // Once we are off a location (a removal by hand), Google may refuse to say who manages it (#753).
+        // Our own list settles that, and only when all of it was read.
+        if (!(e instanceof GbpError && (e.status === 403 || e.status === 404))) throw e;
+        const ours = await managedLocations().catch(() => null);
+        if (ours?.complete && !ours.locations.some((l) => l.locationId === locationId)) return "already_removed";
+        throw e;
+      }
+      const ours = listed.find((a) => a.account === `accounts/${options.managerAccountId}`);
       if (!ours) return "already_removed";
       try {
         await call(`${ACCOUNT_MANAGEMENT_BASE}/${ours.name}`, z.unknown(), { method: "DELETE" });
