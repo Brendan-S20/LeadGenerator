@@ -72,6 +72,18 @@ describe("an owner's STOP texted to CustomerReady's alert number (simulated, sig
     expect(w.texting.sms.consentRows).toHaveLength(0);
   });
 
+  it("when one business's opt-out cannot be written, the others are still turned off, and nothing is answered", async () => {
+    const w = await setup({ approved: true });
+    const optOut = w.alerts.store.optOut.bind(w.alerts.store);
+    w.alerts.store.optOut = async (slug, args) => {
+      if (slug === "alpha") throw new Error("write failed");
+      return optOut(slug, args);
+    };
+    const out = await handleInboundSms(toAlertNumber("STOP"), w.deps);
+    expect(out.body).not.toContain("<Message>");
+    expect(await enabled(w, "beta")).toBe(false);
+  });
+
   it("works with texting off and owner alerts on, and with alerts off and texting on", async () => {
     for (const flags of [
       { textingLive: false, alertsLive: true },
