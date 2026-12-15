@@ -22,6 +22,7 @@ import {
 import type { ReviewCustomersTable, ReviewSendOutcome } from "@/lib/providers/db/types";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
 import { reviewLinkFor } from "./link";
+import { profileReviewUriFor } from "./profile-link";
 import { REVIEW_SEND_WINDOW_MS, reviewCustomersStore, reviewPlanAllows } from "./store";
 
 /**
@@ -40,7 +41,10 @@ import { REVIEW_SEND_WINDOW_MS, reviewCustomersStore, reviewPlanAllows } from ".
  *      will not carry unapproved copy, so that item is skipped here, before
  *      any claim, and no customer's one send is used up on a refusal. Items
  *      whose template is approved still go. A run that could send nothing
- *      for this reason reports `not_configured`, why `copy`;
+ *      for this reason reports `not_configured`, why `copy`. A message the
+ *      composer refuses (a name it will not carry) is counted as `refused`,
+ *      never claimed, and is not a send failure: it waits, and stays refused
+ *      each hour until the owner fixes it or its 30 days pass;
  *   3. claims the step, a conditional write of its time. Only the one run
  *      whose write matched sends; a racing run gets false and moves on. A
  *      claimed step is never sent again, whatever happens next: at most once,
@@ -81,7 +85,7 @@ export interface ReviewTenantContext {
 export type ReviewRunOutcome =
   | { readonly status: "disabled" }
   | { readonly status: "not_configured"; readonly why: "sender" | "from_address" | "postal_address" | "origin" | "copy" }
-  | { readonly status: "ran"; readonly sent: number; readonly suppressed: number; readonly failed: number; readonly skipped: number };
+  | { readonly status: "ran"; readonly sent: number; readonly suppressed: number; readonly failed: number; readonly refused: number; readonly skipped: number };
 
 export interface ReviewRunDeps {
   readonly enabled: boolean;
@@ -166,7 +170,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
     return found;
   };
 
-  const counts = { sent: 0, suppressed: 0, failed: 0, skipped: 0 };
+  const counts = { sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0 };
   let unapproved = 0;
   for (const item of due) {
     const ctx = await contextFor(item.slug);
@@ -191,8 +195,8 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
         origin,
       );
     } catch {
-      // Nothing claimed: a name the composer refuses waits, and the run reports it.
-      counts.failed++;
+      // Nothing claimed: a name the composer refuses waits, and the run counts it as refused, not failed.
+      counts.refused++;
       continue;
     }
     if (deps.provider.live && message.copyStatus !== "approved") {
@@ -222,7 +226,7 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
 
 /** One tenant's sending context, from its own records. */
 export async function reviewTenantContext(slug: string): Promise<ReviewTenantContext | null> {
-  const [prospect, subscription, placeId] = await Promise.all([loadProspect(slug), loadSubscription(slug), reviewCustomersStore().placeIdOf(slug)]);
+  const [prospect, subscription, placeId, profileUri] = await Promise.all([loadProspect(slug), loadSubscription(slug), reviewCustomersStore().placeIdOf(slug), profileReviewUriFor(slug)]);
   if (!prospect) return null;
   const replyTo = normalizeEmail(subscription.ownerEmail ?? "");
   return {
@@ -230,7 +234,7 @@ export async function reviewTenantContext(slug: string): Promise<ReviewTenantCon
     businessName: prospect.facts.displayName?.trim() || null,
     businessAddress: businessAddressOf(prospect.facts),
     replyTo: ADDRESS.test(replyTo) ? replyTo : null,
-    reviewUrl: reviewLinkFor(placeId),
+    reviewUrl: reviewLinkFor(placeId, profileUri),
     prospect: { sample: isSampleRecord(prospect.facts) },
   };
 }

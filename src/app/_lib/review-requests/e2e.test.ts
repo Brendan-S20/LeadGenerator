@@ -150,7 +150,7 @@ async function cron(at: Date): Promise<{ status: number; body: unknown }> {
 
 const ran = (counts: { sent?: number; suppressed?: number }) => ({
   status: 200,
-  body: { status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0, ...counts },
+  body: { status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0, ...counts },
 });
 
 async function redirectOf(run: () => Promise<void>): Promise<URL> {
@@ -283,7 +283,7 @@ async function liveSenderScenario(): Promise<void> {
     const provider = reviewOutboundProvider(process.env, { client: smtp.client, logger: silentOutboundLogger });
     return runReviewRequests({ ...deps, enabled: enabled ?? deps.enabled, provider, now: () => at });
   };
-  const counts = (c: { sent?: number; failed?: number }) => ({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0, ...c });
+  const counts = (c: { sent?: number; failed?: number }) => ({ status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0, ...c });
   const first = new Date(Date.now() + 60_000);
 
   // The shipped flag: a fully configured sender sends nothing.

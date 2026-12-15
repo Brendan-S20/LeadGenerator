@@ -13,6 +13,7 @@ import type { ReviewCustomerRow, ReviewCustomerSource, ReviewCustomersTable } fr
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
 import { OWNER_STATEMENT } from "./copy";
 import { reviewLinkFor } from "./link";
+import { profileReviewUriFor } from "./profile-link";
 import { memoryReviewCustomers } from "./memory";
 
 /**
@@ -57,6 +58,8 @@ export interface ReviewStoreDeps {
   readonly table?: ReviewCustomersTable;
   readonly enabled?: boolean;
   readonly now?: Date;
+  /** The profile's own review link, or null. Default: `profileReviewUriFor`. For tests. */
+  readonly profileReviewUri?: (slug: string) => Promise<string | null>;
 }
 
 /**
@@ -168,10 +171,10 @@ export async function ownerReviewView(
   if (!reviewPlanAllows(subscription)) return { kind: "unavailable" };
   const table = deps.table ?? reviewCustomersStore();
   try {
-    const [rows, placeId] = await Promise.all([table.list(slug), table.placeIdOf(slug)]);
+    const [rows, placeId, profileUri] = await Promise.all([table.list(slug), table.placeIdOf(slug), (deps.profileReviewUri ?? profileReviewUriFor)(slug)]);
     return {
       kind: "ready",
-      reviewUrl: reviewLinkFor(placeId),
+      reviewUrl: reviewLinkFor(placeId, profileUri),
       max: REVIEW_CUSTOMERS_MAX,
       customers: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, addedAt: r.addedAt, status: statusOf(r, deps.now),
         removable: r.requestAt === null,
