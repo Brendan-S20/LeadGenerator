@@ -12,10 +12,11 @@ import {
 } from "./types";
 
 /**
- * Twilio's REST API over `fetch`, no SDK (ADR-0005). Two calls:
+ * Twilio's REST API over `fetch`, no SDK (ADR-0005). Three number calls:
  *
- *   GET  /2010-04-01/Accounts/{sid}/AvailablePhoneNumbers/US/Local.json
- *   POST /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json
+ *   GET    /2010-04-01/Accounts/{sid}/AvailablePhoneNumbers/US/Local.json
+ *   POST   /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json
+ *   DELETE /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{numberSid}.json
  *
  * HTTP basic auth with TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN, read from the
  * environment at call time and nowhere else. No credential is in the repo, in
@@ -137,6 +138,14 @@ export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
       }
       const out: PurchasedNumber = { sid: body.sid, e164: body.phone_number, account: body.account_sid };
       return out;
+    },
+
+    async releasePurchased({ sid, account }) {
+      const op = "telephony.releasePurchased";
+      const c = creds(op);
+      if (!NUMBER_SID.test(sid)) throw new TelephonyError("invalid_request", op);
+      const acct = accountOf(op, c, account);
+      await call(op, c, `${TWILIO_API_BASE}/Accounts/${acct}/IncomingPhoneNumbers/${sid}.json`, { method: "DELETE" });
     },
   };
 }

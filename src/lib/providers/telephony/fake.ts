@@ -16,29 +16,43 @@ import {
 /**
  * An in-memory telephony provider for tests and local runs. It buys nothing
  * and calls nobody. `available` maps an area code to the numbers a search
- * returns; every purchase is recorded in `purchases`.
+ * returns; every purchase is recorded in `purchases` while it is still held.
  */
 export function fakeTelephony(seed: { available?: Record<string, readonly E164[]>; account?: string } = {}): TelephonyProvider & {
   readonly purchases: PurchaseRequest[];
   readonly searches: string[];
+  readonly released: string[];
 } {
   const purchases: PurchaseRequest[] = [];
   const searches: string[] = [];
+  const released: string[] = [];
+  const held = new Map<string, PurchaseRequest>();
   const available = seed.available ?? {};
   const account = seed.account ?? `AC${"0".repeat(32)}`;
   let n = 0;
   return {
     purchases,
     searches,
+    released,
     async searchLocalNumbers({ areaCode, limit = 5 }): Promise<AvailableNumber[]> {
       searches.push(areaCode);
       return (available[areaCode] ?? []).slice(0, limit).map((e164) => ({ e164 }));
     },
     async purchaseNumber(req): Promise<PurchasedNumber> {
-      if (purchases.some((p) => p.e164 === req.e164)) throw new TelephonyError("refused", "telephony.purchaseNumber", 21422);
-      purchases.push(req);
+      if ([...held.values()].some((p) => p.e164 === req.e164)) throw new TelephonyError("refused", "telephony.purchaseNumber", 21422);
       n += 1;
-      return { sid: `PN${n.toString(16).padStart(32, "0")}`, e164: req.e164, account: req.account ?? account };
+      const sid = `PN${n.toString(16).padStart(32, "0")}`;
+      purchases.push(req);
+      held.set(sid, req);
+      return { sid, e164: req.e164, account: req.account ?? account };
+    },
+    async releasePurchased({ sid }) {
+      const req = held.get(sid);
+      if (!req) return;
+      held.delete(sid);
+      const i = purchases.lastIndexOf(req);
+      if (i >= 0) purchases.splice(i, 1);
+      released.push(sid);
     },
   };
 }
@@ -171,9 +185,9 @@ export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly call
       return attached.has(`${account}:${serviceSid}:${numberSid}`);
     },
     async attachNumber({ account, serviceSid, numberSid }: Parameters<SmsRegistrationProvider["attachNumber"]>[0]) {
-      const held = `${account}:${serviceSid}:${numberSid}`;
-      if (attached.has(held)) throw new TelephonyError("refused", "telephony.attachNumber");
-      attached.add(held);
+      const key = `${account}:${serviceSid}:${numberSid}`;
+      if (attached.has(key)) throw new TelephonyError("refused", "telephony.attachNumber");
+      attached.add(key);
       calls.push("attach");
     },
   };

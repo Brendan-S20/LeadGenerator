@@ -91,10 +91,15 @@ export type OwnerCallOutcome =
   | "off"
   | "failed";
 
+/** One in-flight buy per tenant, so two clicks cannot both pass the "no number yet" check. */
+const provisioning = new Map<string, Promise<void>>();
+
 /**
  * Buys one local number in the owner's area code and stores it for the site.
  * The owner's own phone (business_facts) is where calls forward. Never buys
  * a second: an existing live site number answers `exists` with no search.
+ * If the number is bought and the save fails, it is given back before the
+ * answer, so a retry does not buy another one we would keep paying for.
  */
 export async function provisionSiteNumber(
   slug: string,
@@ -106,26 +111,55 @@ export async function provisionSiteNumber(
   const forwardTo = toE164(owner.phone ?? null);
   if (!forwardTo) return "no_phone";
   if (!deps.telephony || !deps.origin) return "failed";
+  const previous = provisioning.get(slug) ?? Promise.resolve();
+  let open: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  const turn = previous.then(() => gate);
+  provisioning.set(slug, turn);
+  try {
+    await previous.catch(() => {});
+    return await buySiteNumber(slug, forwardTo, deps);
+  } finally {
+    open();
+    if (provisioning.get(slug) === turn) provisioning.delete(slug);
+  }
+}
+
+async function buySiteNumber(slug: string, forwardTo: string, deps: OwnerDeps): Promise<OwnerCallOutcome> {
+  const telephony = deps.telephony;
+  const origin = deps.origin;
+  if (!telephony || !origin) return "failed";
   try {
     if (await deps.store.activeNumber(slug, "site")) return "exists";
     const areaCode = forwardTo.slice(2, 5);
-    const found = (await deps.telephony.searchLocalNumbers({ areaCode, limit: 5 })).filter((n) => n.e164 !== forwardTo);
+    const found = (await telephony.searchLocalNumbers({ areaCode, limit: 5 })).filter((n) => n.e164 !== forwardTo);
     const pick = found[0];
     if (!pick) return "no_number";
     // Issue #12 passes the client's subaccount SID as `account` here.
-    const bought = await deps.telephony.purchaseNumber({
+    const bought = await telephony.purchaseNumber({
       e164: pick.e164,
-      voiceUrl: `${deps.origin}${WEBHOOK_PATH}/voice`,
+      voiceUrl: `${origin}${WEBHOOK_PATH}/voice`,
       friendlyName: `customerready site ${slug}`.slice(0, 64),
     });
-    await deps.store.saveNumber(slug, {
-      source: "site",
-      e164: bought.e164,
-      providerSid: bought.sid,
-      providerAccount: bought.account,
-      forwardTo,
-      at: (deps.now ?? (() => new Date()))(),
-    });
+    try {
+      await deps.store.saveNumber(slug, {
+        source: "site",
+        e164: bought.e164,
+        providerSid: bought.sid,
+        providerAccount: bought.account,
+        forwardTo,
+        at: (deps.now ?? (() => new Date()))(),
+      });
+    } catch {
+      try {
+        await telephony.releasePurchased({ sid: bought.sid, account: bought.account });
+      } catch {
+        // Still failed. The number may remain at Twilio until someone releases it.
+      }
+      return "failed";
+    }
     return "provisioned";
   } catch {
     return "failed";

@@ -44,8 +44,12 @@ export interface TelephonyProvider {
   searchLocalNumbers(args: { readonly areaCode: string; readonly limit?: number; readonly account?: string }): Promise<AvailableNumber[]>;
   /** Buys one number and points its voice webhook at us. Costs money: called only behind CALL_TRACKING_LIVE. */
   purchaseNumber(args: PurchaseRequest): Promise<PurchasedNumber>;
-  // Release on cancel is issue #12's teardown, on `SmsAccountProvider`
-  // below. It is never called live in this build.
+  /**
+   * Gives a number just bought back to Twilio when the store did not save it.
+   * Called only behind CALL_TRACKING_LIVE. Cancel teardown stays on
+   * `SmsAccountProvider` and is still not called live.
+   */
+  releasePurchased(args: { readonly sid: string; readonly account: string }): Promise<void>;
 }
 
 /**
