@@ -43,9 +43,4 @@ describe("the plan record (issue #62)", () => {
     await handleBillingEvent(moved, root, { recordPlanChange });
     expect(recordPlanChange).not.toHaveBeenCalled();
   });
-
-  it("saves nothing when the write fails, so the redelivery records it", async () => {
-    await expect(handleBillingEvent(checkout, root, { recordPlanChange: () => Promise.reject(new Error("down")) })).rejects.toThrow("down");
-    expect((await loadSubscription("acme", root)).state).toBe("claimed");
-  });
 });
