@@ -60,6 +60,22 @@ describe.skipIf(!config)("scratch Postgres: the texting store (0050)", () => {
     expect(await store.steps("alpha-plumbing")).toHaveLength(1);
   });
 
+  it("one run holds each claim, per tenant; a release row is not limited (0082)", async () => {
+    const s = stack();
+    const a = await tenant(s, "epsilon-claims");
+    const b = await tenant(s, "zeta-claims");
+    const claim = { step: "number_requested", target: "attempt-1", at: AT } as const;
+    const both = await Promise.allSettled([a.logStep("epsilon-claims", claim), a.logStep("epsilon-claims", claim)]);
+    expect(both.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(both.find((r) => r.status === "rejected")).toMatchObject({ reason: { kind: "conflict" } });
+    await b.logStep("zeta-claims", claim);
+    await a.logStep("epsilon-claims", { ...claim, target: "attempt-2" });
+    const freed = { step: "request_refused", target: "number_requested:1", at: AT } as const;
+    await a.logStep("epsilon-claims", freed);
+    await a.logStep("epsilon-claims", freed);
+    expect(await a.steps("epsilon-claims")).toHaveLength(4);
+  });
+
   it("consent is append only and the latest event decides", async () => {
     const s = stack();
     const store = await tenant(s, "beta-roofing");

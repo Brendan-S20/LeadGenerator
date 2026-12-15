@@ -293,6 +293,9 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
 /* The stats strip: the trust bar on ink, marks in surface, labels in inverse. */
 .trustbar{background:var(--ink);color:var(--surface);border-top:1px solid color-mix(in srgb, var(--surface) 22%, transparent)}
 .tb-item strong{color:var(--surface);font-size:26px;letter-spacing:-.01em}
+/* Issue #778: at 26px a license number filled its half cell on a narrow phone,
+   and wrapped once a wider fallback font drew it. */
+@media (max-width:374px){.tb-item strong{font-size:22px}}
 .tb-item span{color:var(--inverse)}
 .tb-item:nth-child(even){border-left-color:color-mix(in srgb, var(--surface) 22%, transparent)}
 .tb-item:nth-child(n+3){border-top-color:color-mix(in srgb, var(--surface) 22%, transparent)}

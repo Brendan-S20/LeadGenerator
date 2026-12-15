@@ -53,3 +53,42 @@ describe("stripeSandboxUsageInvoicer", () => {
     expect([...other.posts(), ...live.posts()]).toHaveLength(0);
   });
 });
+
+describe("draftFinalInvoice (cancelled subscription)", () => {
+  /** `items`: rows already at Stripe, with the invoice each is on. */
+  function canceled(items: { row: string; invoice: string | null }[], drafts: object[] = []) {
+    const calls: { method: string; url: string; body: Record<string, string> }[] = [];
+    const draft = { id: "in_1", livemode: false, status: "draft", auto_advance: false };
+    const fetchImpl = (async (url: string, init: RequestInit) => {
+      calls.push({ method: init.method!, url, body: Object.fromEntries(new URLSearchParams(String(init.body ?? ""))) });
+      if (url.endsWith("/v1/account")) return Response.json({ id: STRIPE_SANDBOX_ACCOUNT_ID });
+      if (url.includes("/v1/checkout/sessions/")) return Response.json({ livemode: false, customer: "cus_1", subscription: "sub_1" });
+      if (init.method === "GET" && url.includes("/v1/invoiceitems")) {
+        return Response.json({ data: items.map((i, n) => ({ id: `ii_${n}`, invoice: i.invoice, metadata: { ledger_row_id: i.row } })), has_more: false });
+      }
+      if (init.method === "GET") return Response.json({ data: drafts, has_more: false });
+      return Response.json(url.includes("/v1/invoiceitems") ? { id: "ii_new", livemode: false } : draft);
+    }) as unknown as typeof fetch;
+    return { calls, fetchImpl, posts: () => calls.filter((c) => c.method === "POST").map((c) => [c.url.replace("https://api.stripe.com", ""), c.body]) };
+  }
+  const run = (s: ReturnType<typeof canceled>) => stripeSandboxUsageInvoicer({ secretKey: "sk_test_abc", fetchImpl: s.fetchImpl }).draftFinalInvoice("cs_test_1", LINES);
+
+  it("makes one draft, moves a still-pending item onto it, adds the rest, and never finalizes", async () => {
+    const s = canceled([{ row: "row-1", invoice: null }]);
+    await expect(run(s)).resolves.toBe(2);
+    expect(s.posts()).toEqual([
+      ["/v1/invoices", { customer: "cus_1", pending_invoice_items_behavior: "exclude", "metadata[final_usage_for]": "sub_1" }],
+      ["/v1/invoices/in_1/add_lines", { "lines[0][invoice_item]": "ii_0" }],
+      ["/v1/invoiceitems", { customer: "cus_1", invoice: "in_1", amount: "50", currency: "usd", description: "Call minutes", "metadata[ledger_row_id]": "row-2" }],
+    ]);
+  });
+
+  it("reuses its own draft and does nothing once every line is on an invoice", async () => {
+    const reuse = canceled([{ row: "row-1", invoice: "in_1" }], [{ id: "in_1", metadata: { final_usage_for: "sub_1" } }]);
+    await expect(run(reuse)).resolves.toBe(1);
+    expect(reuse.posts().map(([path]) => path)).toEqual(["/v1/invoiceitems"]);
+    const done = canceled([{ row: "row-1", invoice: "in_1" }, { row: "row-2", invoice: "in_1" }]);
+    await expect(run(done)).resolves.toBe(0);
+    expect(done.posts()).toEqual([]);
+  });
+});

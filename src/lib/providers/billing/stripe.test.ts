@@ -649,6 +649,19 @@ describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () =>
     expect(now.requests.some((r) => r.path === "/v1/invoiceitems")).toBe(false);
   });
 
+  it("with usage carried, our usage items let the cancel through and any other item still refuses it (#12)", async () => {
+    const usage = { id: "ii_usage", metadata: { ledger_row_id: "row-1" } };
+    const scheduled = () => json(subscription({ cancel_at_period_end: true, cancel_at: PERIOD_END }));
+    const cancel = (items: unknown[]) => {
+      const h = harness(world(scheduled, { items }), { carryPendingUsage: true });
+      return { h, run: () => h.billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" }) };
+    };
+    await expect(cancel([usage]).run()).resolves.toMatchObject({ changed: true });
+    const mixed = cancel([usage, { id: "ii_other" }]);
+    expect((await refusal(mixed.run)).code).toBe("pending_charges");
+    expect(mutations(mixed.h.requests)).toEqual([]);
+  });
+
   it("L6: a failed pending item read refuses; it never reads as none", async () => {
     const { billing, requests } = harness((req, n) => (req.path === "/v1/invoiceitems" ? json({ error: { type: "api_error" } }, 500) : world(() => json(subscription()))(req, n)));
     expect((await refusal(() => billing.subscriptions.cancel({ sessionId: SESSION, timing: "at_period_end" }))).kind).toBe("upstream");

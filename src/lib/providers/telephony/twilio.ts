@@ -247,6 +247,7 @@ export function twilioSmsAccounts(): SmsAccountProvider {
     throw new TelephonyError("disabled", op);
   };
   return {
+    findSubaccount: refuse("telephony.findSubaccount"),
     createSubaccount: refuse("telephony.createSubaccount"),
     releaseNumber: refuse("telephony.releaseNumber"),
     deactivateCampaign: refuse("telephony.deactivateCampaign"),
@@ -260,12 +261,17 @@ export function twilioSmsRegistration(): SmsRegistrationProvider {
     throw new TelephonyError("disabled", op);
   };
   return {
+    findProfile: refuse("telephony.findProfile"),
     createProfile: refuse("telephony.createProfile"),
+    findBrand: refuse("telephony.findBrand"),
     createBrand: refuse("telephony.createBrand"),
     brandStatus: refuse("telephony.brandStatus"),
+    findMessagingService: refuse("telephony.findMessagingService"),
     createMessagingService: refuse("telephony.createMessagingService"),
+    findCampaign: refuse("telephony.findCampaign"),
     createCampaign: refuse("telephony.createCampaign"),
     campaignStatus: refuse("telephony.campaignStatus"),
+    findNumber: refuse("telephony.findNumber"),
     buyNumber: refuse("telephony.buyNumber"),
     attachNumber: refuse("telephony.attachNumber"),
   };

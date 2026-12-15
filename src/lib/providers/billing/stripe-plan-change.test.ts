@@ -300,6 +300,15 @@ describe("plan switching: preview (issue #62)", () => {
     });
   }
 
+  it("with usage carried, a pending usage item is allowed and counted in the amount shown (#12)", async () => {
+    const usageLine = { amount: 450, parent: { type: "invoice_item_details", invoice_item_details: { proration: false } } };
+    const { billing } = stripe(
+      { pending: [{ id: "ii_usage", metadata: { ledger_row_id: "row-1" } }], previewLines: [prorationLine(10_000), cycleLine(29_900), usageLine] },
+      { carryPendingUsage: true },
+    );
+    await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "growth" })).resolves.toMatchObject({ chargeNowCents: 10_450 });
+  });
+
   it("refuses the subscription's own tier (same_tier)", async () => {
     const { billing } = stripe();
     await expect(billing.subscriptions.previewPlanChange({ sessionId: SESSION, tier: "foundation" })).rejects.toSatisfy((err: unknown) => isBillingError(err) && err.code === "same_tier");

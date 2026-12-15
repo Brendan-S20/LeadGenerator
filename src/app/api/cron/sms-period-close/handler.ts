@@ -4,7 +4,7 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { periodExtraLocations } from "@/app/_lib/locations/period";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
-import { SMS_USAGE_BILLING_LIVE } from "@/app/_lib/sms/flag";
+import { SMS_USAGE_BILLING_FROM, SMS_USAGE_BILLING_LIVE } from "@/app/_lib/sms/flag";
 import { runPeriodCloses, type PeriodCloseRunDeps } from "@/app/_lib/sms/period-close-due";
 import { SMS_LIVE_NOW, smsStore } from "@/app/_lib/sms/wiring";
 import { stripeSandboxUsageInvoicer } from "@/lib/providers/billing/stripe-usage-items";
@@ -45,6 +45,7 @@ export function defaultSmsPeriodCloseRouteDeps(): SmsPeriodCloseRouteDeps {
       },
       extraLocations: periodExtraLocations,
       invoicer: SMS_USAGE_BILLING_LIVE ? stripeSandboxUsageInvoicer({ secretKey: process.env.STRIPE_SECRET_KEY }) : null,
+      billFrom: SMS_USAGE_BILLING_FROM,
     }),
     log: (line) => console.warn(line),
   };
