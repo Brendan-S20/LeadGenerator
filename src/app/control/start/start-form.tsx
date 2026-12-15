@@ -35,6 +35,43 @@ export function noticeToFocus(status: IntakeState["status"]): string | null {
   return null;
 }
 
+/**
+ * A link to a place on this page (the skip link, an error summary link) makes a
+ * history entry with no router state, and Next ignores Back onto such an entry:
+ * after sending the form, Back changed the address and left "received" on
+ * screen. This copies the page's router state onto each of those entries.
+ *
+ * Firefox makes the entry for a second tap on the same link without a
+ * `hashchange`, and makes it a moment after the click, so a tap on an in-page
+ * link is re-checked a few times as that entry lands. Enter on a link is a
+ * click too.
+ */
+function keepRouterState(): () => void {
+  let last: unknown = window.history.state;
+  const keep = () => {
+    if (window.history.state === null) window.history.replaceState(last, "", window.location.href);
+    else last = window.history.state;
+  };
+  keep();
+  let timers: ReturnType<typeof setTimeout>[] = [];
+  const stop = () => {
+    for (const t of timers) clearTimeout(t);
+    timers = [];
+  };
+  const afterTap = (e: MouseEvent) => {
+    if (!(e.target instanceof Element) || !e.target.closest('a[href^="#"]')) return;
+    stop();
+    timers = [0, 50, 150, 400].map((ms) => setTimeout(keep, ms));
+  };
+  window.addEventListener("hashchange", keep);
+  document.addEventListener("click", afterTap);
+  return () => {
+    stop();
+    window.removeEventListener("hashchange", keep);
+    document.removeEventListener("click", afterTap);
+  };
+}
+
 export function StartForm({
   action,
   links,
@@ -46,6 +83,7 @@ export function StartForm({
 }) {
   const [state, formAction] = useActionState(action, IDLE);
   const shown = useRef<IntakeState | null>(null);
+  useEffect(keepRouterState, []);
   useEffect(() => {
     if (shown.current === state) return;
     shown.current = state;
