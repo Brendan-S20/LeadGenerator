@@ -4,9 +4,10 @@ import type { SmsNotifier } from "@/app/_lib/sms/notify";
 
 /**
  * Issue #12: mails a usage spike to ops (`OPS_ALERT_TO`, the one address an
- * ops alert may go to). Every other notice passes through. A spike is
- * only measured while texting is on, so this sends nothing today. The stored
- * usage alert shows in /ops either way.
+ * ops alert may go to). Every other notice passes through. A text spike is
+ * measured only while texting is on; a call-minute spike needs only call
+ * tracking on (SIC ruling, Dec 15, 2026, docs/03). Both are off, so this sends
+ * nothing today. The stored usage alert shows in /ops either way.
  */
 export function withSpikeMail(
   inner: SmsNotifier,

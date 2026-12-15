@@ -2932,6 +2932,13 @@ is an internal ops alert, sent only to OPS_ALERT_TO, carrying only tenant slug, 
 average. No phone numbers, message text or tenant mail. Call-minute alerts need only call tracking on,
 not texting. That is fine because the alert is internal.
 
+**Ruling 2026-12-02, `gbp_removal_pending` (issue #64, PR #317).** SIC, Dec 2, 2026, 9:45 AM ET, written
+down here on Dec 15, 2026: the pending manager-removal alert is an internal ops alert, sent only to
+OPS_ALERT_TO, carrying only identifiers and times (tenant slug, cause code, requested-at, due date) and
+a count. No tenant mail. Like the INV-5 removal retry it reports on, it is not gated by `GBP_ENABLED`: a
+removal owed to an owner must not go silent because the flag is off. Sentry's review on PR #317
+(2026-12-02 14:53Z) cites this ruling, and `gbp-manager/handler.test.ts` pins it.
+
 Every other kind keeps O2 as written. Still owed: Brendan confirms this amendment with one line in the
 journal; a deletion request (handled by hand today) covers both request tables by email, so a
 customer's kept request is deleted with their account (Privacy's "Your account" row); the
