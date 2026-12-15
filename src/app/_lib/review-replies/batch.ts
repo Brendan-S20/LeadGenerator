@@ -1,6 +1,8 @@
 import type { GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
 import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
-import type { GbpProvider } from "@/lib/providers/types";
+import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
+import type { GbpProvider, TransactionalEmail } from "@/lib/providers/types";
+import { REVIEW_REPLIES_LIVE } from "./flag";
 import { REVIEW_BATCH_BUDGET_MS, rotatedByDay } from "./batch-budget";
 import { syncReviewsThenDraft, type DraftArgs } from "./after-sync";
 import type { ReviewRepliesStore } from "./store";
@@ -19,10 +21,19 @@ import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
  * `enabled` is for tests only and falls back to the flag; no production file
  * may pass it. The drafting run keeps its own switch (`REVIEW_REPLIES_LIVE`).
  *
- * No digest email: the drafting deps carry no sender, so `draftNewReplies`
- * drafts without emailing. No drafter is passed either, so drafts come from
- * the template drafter, never a model. Drafting writes nothing to Google.
- * The body is counts only, never a tenant, an id or a review.
+ * The digest of new drafts goes through the transactional email provider
+ * (`email`), which is built only when the drafting switch
+ * (`REVIEW_REPLIES_LIVE`) is on, and never otherwise. It still cannot send
+ * today: the digest template refuses with `notice_unapproved` until
+ * `REVIEW_REPLY_DIGEST_APPROVED` is true, and `sendReplyDigest` refuses
+ * first with the feature flag off. A digest that is refused or fails never
+ * loses the drafts (they are stored before it is tried) and never stops the
+ * other tenants; it is counted as `digestsNotSent` and does not make the cron
+ * answer 500. A lost digest is NOT retried: the next run finds no new drafts,
+ * so it sends no digest for these. The owner finds them in /account.
+ * No drafter is passed, so drafts come from the template drafter, never a
+ * model. Drafting writes nothing to Google. The body is counts only, never a
+ * tenant, an id or a review.
  *
  * Time budget (`./batch-budget.ts`): no connection is started after it; the
  * ones left are counted as `deferred`, and the start moves on one each day.
@@ -44,6 +55,13 @@ export interface ReviewDraftBatchDeps {
   readonly tenants: () => Promise<readonly BatchTenant[]>;
   /** Built only after the flag check, and only when a live connection is found. */
   readonly gbp: () => GbpProvider;
+  /**
+   * The transactional email provider for the digest. Called at most once per
+   * run, and only when drafting is switched on (`draftsEnabled`, else
+   * `REVIEW_REPLIES_LIVE`). Null or a throw means no digest: drafts are kept.
+   * Omit to draft without emailing.
+   */
+  readonly email?: () => TransactionalEmail | null;
   readonly now?: () => Date;
   /** Tests only. Elapsed time for the budget, in milliseconds. */
   readonly clock?: () => number;
@@ -52,12 +70,13 @@ export interface ReviewDraftBatchDeps {
 export type ReviewDraftBatchOutcome =
   | { readonly status: "off" }
   | { readonly status: "no_store" }
-  | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly drafted: number; readonly refused: number; readonly failed: number; readonly deferred: number };
+  | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly drafted: number; readonly refused: number; readonly failed: number; readonly deferred: number; readonly digestsSent: number; readonly digestsNotSent: number };
 
 /**
  * Production deps. `tenants` reads the subscription and business-facts
- * stores; the flag refuses before it is called. No poster, no sender, no
- * model drafter.
+ * stores; the flag refuses before it is called. The digest sender is the
+ * transactional provider, built lazily and only while drafting is on. No
+ * poster, no model drafter.
  */
 export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
   return {
@@ -65,6 +84,7 @@ export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
     replies: () => replyWiring().replies,
     tenants: () => listDraftTenants(defaultDraftTenantDeps()),
     gbp: () => liveManagerAdapters().gbp,
+    email: () => transactionalEmailFromEnv(),
   };
 }
 
@@ -82,6 +102,21 @@ export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<R
   let refused = 0;
   let failed = 0;
   let deferred = 0;
+  let digestsSent = 0;
+  let digestsNotSent = 0;
+  const draftsOn = deps.draftsEnabled ?? REVIEW_REPLIES_LIVE;
+  let email: TransactionalEmail | null | undefined;
+  const emailOnce = (): TransactionalEmail | undefined => {
+    if (!draftsOn || !deps.email) return undefined;
+    if (email === undefined) {
+      try {
+        email = deps.email();
+      } catch {
+        email = null;
+      }
+    }
+    return email ?? undefined;
+  };
   const due: { connection: GbpConnection; args: DraftArgs }[] = [];
   for (const tenant of await deps.tenants()) {
     if (!(deps.enabled ?? gbpOn(tenant.tenantSlug))) continue;
@@ -104,14 +139,19 @@ export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<R
       gbp ??= deps.gbp();
       const run = await syncReviewsThenDraft(connection, args, {
         sync: { enabled: deps.enabled, store, gbp, now: deps.now },
-        drafts: { enabled: deps.draftsEnabled, replies, now: deps.now },
+        drafts: { enabled: deps.draftsEnabled, replies, email: emailOnce(), now: deps.now },
       });
       if (run.sync.status === "synced") synced++;
-      if (run.drafts?.status === "drafted") drafted += run.drafts.created.length;
-      else refused++;
+      if (run.drafts?.status === "drafted") {
+        drafted += run.drafts.created.length;
+        if (run.drafts.created.length > 0) {
+          if (run.drafts.digest?.sent) digestsSent++;
+          else digestsNotSent++;
+        }
+      } else refused++;
     } catch {
       failed++;
     }
   }
-  return { status: "ran", connections, synced, drafted, refused, failed, deferred };
+  return { status: "ran", connections, synced, drafted, refused, failed, deferred, digestsSent, digestsNotSent };
 }

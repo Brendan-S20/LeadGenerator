@@ -6,6 +6,9 @@ import { defaultReviewDraftBatchDeps, runReviewDraftBatch, type ReviewDraftBatch
  * Issue #69: `GET /api/cron/review-drafts`, the daily review sync then
  * drafting batch (`@/app/_lib/review-replies/batch.ts`), scheduled once a day
  * in `vercel.json`. Posting to Google is not part of it: no poster is passed.
+ * The digest of new drafts is sent through the transactional provider only
+ * while drafting is on; a digest that is not sent is counted (`digestsNotSent`)
+ * and never makes the run answer 500.
  *
  * Same posture as `leads-notify`: the bearer secret first, CRON_SECRET unset
  * refuses everything with the shared 404, and the body is a status word and
