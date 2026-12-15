@@ -35,6 +35,23 @@ export function noticeToFocus(status: IntakeState["status"]): string | null {
   return null;
 }
 
+/**
+ * A link to a place on this page (the skip link, an error summary link) makes a
+ * history entry with no router state, and Next ignores Back onto such an entry:
+ * after sending the form, Back changed the address and left "received" on
+ * screen. This copies the page's router state onto each of those entries.
+ */
+function keepRouterState(): () => void {
+  let last: unknown = window.history.state;
+  const keep = () => {
+    if (window.history.state === null) window.history.replaceState(last, "", window.location.href);
+    else last = window.history.state;
+  };
+  keep();
+  window.addEventListener("hashchange", keep);
+  return () => window.removeEventListener("hashchange", keep);
+}
+
 export function StartForm({
   action,
   links,
@@ -46,6 +63,7 @@ export function StartForm({
 }) {
   const [state, formAction] = useActionState(action, IDLE);
   const shown = useRef<IntakeState | null>(null);
+  useEffect(keepRouterState, []);
   useEffect(() => {
     if (shown.current === state) return;
     shown.current = state;
