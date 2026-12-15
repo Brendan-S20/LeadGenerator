@@ -9,7 +9,8 @@ import type { E164 } from "@/lib/providers/telephony";
 export type LineType = "mobile" | "landline" | "voip" | "unknown";
 
 export interface LineTypeLookup {
-  lookup(phone: E164): Promise<LineType>;
+  /** `tenant` is the business slug the daily lookup cap counts against. */
+  lookup(phone: E164, tenant: string): Promise<LineType>;
 }
 
 /**
@@ -20,9 +21,9 @@ export interface LineTypeLookup {
 export const unwiredLineTypeLookup: LineTypeLookup = { lookup: async () => "unknown" };
 
 /** The line type of `phone`, never throwing: a failing or odd answer is `unknown`. */
-export async function lineTypeOf(phone: E164, lookup: LineTypeLookup | undefined): Promise<LineType> {
+export async function lineTypeOf(phone: E164, lookup: LineTypeLookup | undefined, tenant: string): Promise<LineType> {
   try {
-    const t = await (lookup ?? unwiredLineTypeLookup).lookup(phone);
+    const t = await (lookup ?? unwiredLineTypeLookup).lookup(phone, tenant);
     return t === "mobile" || t === "landline" || t === "voip" ? t : "unknown";
   } catch {
     return "unknown";
@@ -30,12 +31,15 @@ export async function lineTypeOf(phone: E164, lookup: LineTypeLookup | undefined
 }
 
 /** A fixed lookup for tests: numbers listed get their type, every other number is `unknown`. */
-export function fakeLineTypes(types: Readonly<Record<string, LineType>>): LineTypeLookup & { readonly asked: string[] } {
+export function fakeLineTypes(types: Readonly<Record<string, LineType>>): LineTypeLookup & { readonly asked: string[]; readonly tenants: string[] } {
   const asked: string[] = [];
+  const tenants: string[] = [];
   return {
     asked,
-    async lookup(phone) {
+    tenants,
+    async lookup(phone, tenant) {
       asked.push(phone);
+      tenants.push(tenant);
       return types[phone] ?? "unknown";
     },
   };

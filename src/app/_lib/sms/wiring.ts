@@ -11,6 +11,7 @@ import { memorySms, type SmsStore } from "@/lib/providers/db/sms";
 import { postgresSmsStore } from "@/lib/providers/db/sms-postgres";
 import { twilioLineType, twilioMessaging, twilioSubaccountTokens, type MessagingProvider, type SubaccountTokenLookup } from "@/lib/providers/telephony";
 import { SMS_LINE_LOOKUP_LIVE, SMS_TEXT_BACK_LIVE } from "./flag";
+import { reserveLookup } from "./lookup-cap";
 import { unwiredLineTypeLookup, type LineTypeLookup } from "./line-type";
 import type { SmsNotifier } from "./notify";
 import { ownerNotifier } from "./owner-notices";
@@ -123,7 +124,7 @@ export async function loadSmsTenant(slug: string): Promise<SmsTenant | null> {
 }
 
 /** One per process, so its day of remembered answers is shared between webhooks. */
-const carrierLineTypes = twilioLineType({ live: SMS_LINE_LOOKUP_LIVE });
+const carrierLineTypes = twilioLineType({ live: SMS_LINE_LOOKUP_LIVE, reserve: (slug) => reserveLookup(slug) });
 
 export function lineTypeLookup(live: boolean = SMS_LINE_LOOKUP_LIVE): LineTypeLookup {
   return live ? carrierLineTypes : unwiredLineTypeLookup;

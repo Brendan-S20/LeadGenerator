@@ -40,6 +40,9 @@ export const SMS_PICTURE_COUNTING_LIVE = false as boolean;
  * Lookup), before a missed-call text-back. Each lookup bills, so it has its
  * own flag. While false nothing is asked, every line is `unknown` and no
  * text-back leaves. Flipping it is Brendan's call, after the per-lookup price.
+ * Migration 0085 (the daily lookup cap, `lookup-cap.ts`: 25 a business, 250
+ * overall) must be applied first: on a postgres deployment without it every
+ * reservation fails and every line stays `unknown`.
  */
 export const SMS_LINE_LOOKUP_LIVE = false as boolean;
 
