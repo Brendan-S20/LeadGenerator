@@ -44,8 +44,12 @@ export interface TelephonyProvider {
   searchLocalNumbers(args: { readonly areaCode: string; readonly limit?: number; readonly account?: string }): Promise<AvailableNumber[]>;
   /** Buys one number and points its voice webhook at us. Costs money: called only behind CALL_TRACKING_LIVE. */
   purchaseNumber(args: PurchaseRequest): Promise<PurchasedNumber>;
-  // Release on cancel is issue #12's teardown, on `SmsAccountProvider`
-  // below. It is never called live in this build.
+  /**
+   * Gives a number just bought back to Twilio when the store did not save it.
+   * Called only behind CALL_TRACKING_LIVE. Cancel teardown stays on
+   * `SmsAccountProvider` and is still not called live.
+   */
+  releasePurchased(args: { readonly sid: string; readonly account: string }): Promise<void>;
 }
 
 /**
@@ -92,8 +96,6 @@ export const SMS_BODY_MAX = 1600;
  * (`SMS_REGISTRATION_STATUSES` in the db provider).
  */
 export interface SmsAccountProvider {
-  /** The open subaccount whose friendly name is exactly this, or null. A read. */
-  findSubaccount(args: { readonly friendlyName: string }): Promise<{ readonly accountSid: string } | null>;
   /** Creates the client's subaccount. Never called live in this build. */
   createSubaccount(args: { readonly friendlyName: string }): Promise<{ readonly accountSid: string }>;
   /** Releases a number from an account so its monthly fee stops. */
@@ -121,34 +123,16 @@ export interface SmsReviewState {
   readonly reason?: string;
 }
 
-/** The subaccount a thing sits in and the idempotency key it was made under. */
-export interface SmsKeyed {
-  readonly account: string;
-  readonly key: string;
-}
-
-/**
- * Issue #12: registers a client's texting inside their subaccount. Never called
- * live in this build. Every create carries `key`, and each has a `find` that
- * reads by subaccount and key, so a create whose save failed is adopted and not
- * repeated. An adapter must be able to answer `find` for what it created.
- */
+/** Issue #12: registers a client's texting inside their subaccount. Never called live in this build. */
 export interface SmsRegistrationProvider {
-  findProfile(args: SmsKeyed): Promise<{ readonly profileSid: string } | null>;
-  createProfile(args: SmsKeyed & { readonly details: SmsRegistrationDetails }): Promise<{ readonly profileSid: string }>;
-  findBrand(args: SmsKeyed): Promise<{ readonly brandSid: string } | null>;
-  createBrand(args: SmsKeyed & { readonly profileSid: string }): Promise<{ readonly brandSid: string }>;
+  createProfile(args: { readonly account: string; readonly details: SmsRegistrationDetails }): Promise<{ readonly profileSid: string }>;
+  createBrand(args: { readonly account: string; readonly profileSid: string }): Promise<{ readonly brandSid: string }>;
   brandStatus(args: { readonly account: string; readonly brandSid: string }): Promise<SmsReviewState>;
-  findMessagingService(args: SmsKeyed): Promise<{ readonly serviceSid: string } | null>;
-  createMessagingService(args: SmsKeyed): Promise<{ readonly serviceSid: string }>;
-  findCampaign(args: SmsKeyed): Promise<{ readonly campaignSid: string } | null>;
-  createCampaign(args: SmsKeyed & { readonly brandSid: string; readonly serviceSid: string }): Promise<{ readonly campaignSid: string }>;
+  createMessagingService(args: { readonly account: string; readonly friendlyName: string }): Promise<{ readonly serviceSid: string }>;
+  createCampaign(args: { readonly account: string; readonly brandSid: string; readonly serviceSid: string }): Promise<{ readonly campaignSid: string }>;
   campaignStatus(args: { readonly account: string; readonly campaignSid: string }): Promise<SmsReviewState>;
-  findNumber(args: SmsKeyed): Promise<{ readonly numberSid: string; readonly e164: string } | null>;
-  /** Buys one local number in the subaccount, with `key` as its friendly name. Costs money. */
-  buyNumber(args: SmsKeyed & { readonly areaCode: string }): Promise<{ readonly numberSid: string; readonly e164: string }>;
-  /** Whether this number is already in this Messaging Service. Read before and after an attach. */
-  numberAttached(args: { readonly account: string; readonly serviceSid: string; readonly numberSid: string }): Promise<boolean>;
+  /** Buys one local number in the subaccount. Costs money. */
+  buyNumber(args: { readonly account: string; readonly areaCode: string }): Promise<{ readonly numberSid: string; readonly e164: string }>;
   attachNumber(args: { readonly account: string; readonly serviceSid: string; readonly numberSid: string }): Promise<void>;
 }
 
