@@ -157,7 +157,7 @@ describe("INV-8: no template crosses", () => {
 
   it("the transactional union is exactly the seventeen INV-8 names, sixteen customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
-      // Issue #64: the owner's profile change notice. Pending this office's INV-8 amendment:
+      // Issue #64: the owner's profile change notice. INV-8 amendment 2026-12-15 (docs/03):
       // every send refuses with notice_unapproved while GBP_CHANGE_NOTICE_APPROVED is false.
       "gbp_profile_changed",
       "lead_received",

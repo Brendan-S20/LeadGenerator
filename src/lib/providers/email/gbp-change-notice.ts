@@ -5,8 +5,9 @@ import { isSingleAddress, type EmailMessage } from "./templates";
  * Issue #64: the owner's "we changed your Google profile" email (INV-2, Terms
  * section 3). The words are composed by `app/_lib/gbp/change-notice.ts`.
  *
- * THE GATE. False until the INV-8 amendment adds this template and the words
- * are approved. Until then every send refuses with `notice_unapproved`.
+ * THE GATE. The INV-8 amendment (2026-12-15) and the wording approval (Brendan via SIC,
+ * 2026-12-15 10:11 AM ET) are recorded in docs/03. Still false: the send is one
+ * attempt with no durable retry. Until then every send refuses with `notice_unapproved`.
  */
 export const GBP_CHANGE_NOTICE_APPROVED = false as boolean;
 
