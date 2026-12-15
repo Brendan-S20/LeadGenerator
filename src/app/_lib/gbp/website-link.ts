@@ -15,10 +15,11 @@ import { isPublicTenant } from "@/lib/domains/published";
  *   only while the publish record says live with a published date and the same
  *   servability rule the middleware uses says the host serves with no token.
  * - Never a preview or share-token link. A domain row that is not live yet
- *   (pending, unverified, no certificate, not served) gives no link at all,
- *   not the CustomerReady address, so the link does not flip while the owner
- *   is mid-setup.
- * - Any read error, an unpublished site or an unreadable record gives null.
+ *   (pending, unverified, no certificate, or the resolver says it does not
+ *   serve this tenant) falls through to the published CustomerReady address,
+ *   with the same isPublic check.
+ * - Any read error (a throwing resolver included), an unpublished site or an
+ *   unreadable record gives null.
  *   Null means no website link is planned. Never a guess.
  *
  * Reads only. The plan id hashes the patch, so a link that changes between the
@@ -49,7 +50,7 @@ export async function profileWebsiteLink(slug: string, deps: WebsiteLinkDeps = {
         serving = (await (deps.resolve ?? ((d: string) => resolveCustomDomain(d)))(row.domain)) === slug;
       }
       const live = liveDomainOf({ kind: "connected", row, serving });
-      return live ? `https://${live}/` : null;
+      if (live) return `https://${live}/`;
     }
 
     if (!(await (deps.isPublic ?? ((s: string) => isPublicTenant(s)))(slug))) return null;

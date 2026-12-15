@@ -41,12 +41,16 @@ describe("profileWebsiteLink (issue #64)", () => {
     expect(await profileWebsiteLink(SLUG, deps({ isPublic: async () => false }))).toBeNull();
   });
 
-  it("an unverified, certless or unserved domain gives nothing, not the CustomerReady address", async () => {
+  it("an unverified, certless or unserved domain falls back to the CustomerReady address", async () => {
+    const fallback = "https://woodward-plumbing.customerready.app/";
     for (const r of [row({ status: "pending" }), row({ status: "verifying" }), row({ ssl: "pending" as never }), row({ ssl: null }), row({ ssl: "failed" as never })]) {
-      expect(await profileWebsiteLink(SLUG, deps({ row: r }))).toBeNull();
+      expect(await profileWebsiteLink(SLUG, deps({ row: r }))).toBe(fallback);
+      expect(await profileWebsiteLink(SLUG, deps({ row: r, isPublic: async () => false }))).toBeNull();
     }
-    expect(await profileWebsiteLink(SLUG, deps({ row: row(), resolve: async () => "another-tenant" }))).toBeNull();
-    expect(await profileWebsiteLink(SLUG, deps({ row: row(), resolve: async () => null }))).toBeNull();
+    expect(await profileWebsiteLink(SLUG, deps({ row: row(), resolve: async () => "another-tenant" }))).toBe(fallback);
+    expect(await profileWebsiteLink(SLUG, deps({ row: row(), resolve: async () => null }))).toBe(fallback);
+    expect(await profileWebsiteLink(SLUG, deps({ row: row(), resolve: async () => null, isPublic: async () => false }))).toBeNull();
+    expect(await profileWebsiteLink(SLUG, deps({ row: row({ status: "pending" }), publishState: async () => ({ status: "preview", publishedAt: null }) }))).toBeNull();
   });
 
   it("any read error gives nothing", async () => {
