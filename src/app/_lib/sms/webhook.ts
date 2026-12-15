@@ -341,7 +341,7 @@ export async function textBackOffer(call: CallRow, number: TrackingNumberRow, de
     const recent = (await deps.sms.messages(tenant.slug)).some((m) => m.counterpart === call.caller && m.kind === "text_back" && now - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
     if (recent) return null;
     // A landline, voip or unknown line is never offered a text (#68).
-    if ((await lineTypeOf(call.caller, deps.lineType)) !== "mobile") return null;
+    if ((await lineTypeOf(call.caller, deps.lineType, tenant.slug)) !== "mobile") return null;
     return textBackOfferTwiml({ prompt: missedCallConsentText(tenant.businessName), actionUrl: `${deps.origin}${WEBHOOK_PATH}/textback` });
   } catch {
     return null;

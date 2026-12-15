@@ -189,7 +189,7 @@ async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readon
       return { ok: false, reason: "no_consent" };
     } else if (req.kind === "text_back") {
       if (!keypress) return { ok: false, reason: "no_consent" };
-      if ((await lineTypeOf(to, deps.lineType)) !== "mobile") return { ok: false, reason: "line_type" };
+      if ((await lineTypeOf(to, deps.lineType, tenant.slug)) !== "mobile") return { ok: false, reason: "line_type" };
       const recent = thread.find((m) => m.kind === "text_back" && now.getTime() - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
       if (recent) return { ok: false, reason: "rate_limited" };
     } else if (!lastInbound) {
