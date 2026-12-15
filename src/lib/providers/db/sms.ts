@@ -83,12 +83,18 @@ export type SmsDirection = (typeof SMS_DIRECTIONS)[number];
 /**
  * What a message is. `text_back` the one text after a missed call;
  * `reply` an owner's text from the inbox; `keyword_reply` our answer to STOP,
- * START or HELP; `inbound` a customer's text.
+ * START or HELP; `inbound` a customer's text; `consent_request` the one text
+ * asking a number typed into the quote form to confirm (0083).
  */
-export const SMS_KINDS = ["inbound", "text_back", "reply", "keyword_reply"] as const;
+export const SMS_KINDS = ["inbound", "text_back", "reply", "keyword_reply", "consent_request"] as const;
 export type SmsKind = (typeof SMS_KINDS)[number];
 
-export const CONSENT_EVENTS = ["opt_in", "opt_out"] as const;
+/**
+ * `opt_in_pending` is a ticked quote form box (0083): anyone can type any
+ * number there, so it consents to nothing until that number answers YES. It
+ * never outranks an opt in or an opt out (`latestConsent`).
+ */
+export const CONSENT_EVENTS = ["opt_in", "opt_out", "opt_in_pending"] as const;
 export type ConsentEvent = (typeof CONSENT_EVENTS)[number];
 
 /** Where a consent event came from. */
@@ -247,7 +253,7 @@ export interface SmsStore {
     slug: string,
     input: { readonly phone: string; readonly event: ConsentEvent; readonly source: ConsentSource; readonly evidence: string; readonly promptVersion?: string | null; readonly at: Date },
   ): Promise<ConsentEventRow>;
-  /** The latest consent event for a tenant and phone, or null when none. */
+  /** The latest opt in or opt out for a tenant and phone; a pending one only when there is neither; null when none. */
   latestConsent(slug: string, phone: string): Promise<ConsentEventRow | null>;
   consentEvents(slug: string): Promise<ConsentEventRow[]>;
 
@@ -358,7 +364,8 @@ export function checkConsent(op: string, input: ConsentInput) {
   // The migration keeps the column nullable (old rows have none); the rule lives here.
   const version = input.promptVersion ?? null;
   // An opt in we asked for carries the version of the words shown or heard.
-  const prompted = (input.source === "call_keypress" || input.source === "quote_form") && input.event === "opt_in";
+  if ((input.source === "quote_form") !== (input.event === "opt_in_pending")) throw bad(op, "a quote form tick is pending, and only that is.");
+  const prompted = (input.source === "call_keypress" && input.event === "opt_in") || input.source === "quote_form";
   if (version !== null && (typeof version !== "string" || !PROMPT_VERSION_SHAPE.test(version))) throw bad(op, "promptVersion is not a sha256 hex.");
   if (prompted && version === null) throw bad(op, "a keypress or form opt in needs the promptVersion of the words.");
   if (!prompted && version !== null) throw bad(op, "only a keypress or form opt in carries a promptVersion.");
@@ -506,14 +513,23 @@ export function memorySms(): SmsStore & {
       return accountEvents.filter((e) => e.slug === slug);
     },
     async appendConsent(slug, input) {
-      const row: ConsentEventRow = { id: randomUUID(), slug, ...checkConsent("sms.appendConsent", input) };
+      const op = "sms.appendConsent";
+      const row: ConsentEventRow = { id: randomUUID(), slug, ...checkConsent(op, input) };
+      if (row.event === "opt_in_pending" && consentRows.some((r) => r.slug === slug && r.phone === row.phone && r.event === "opt_in_pending")) {
+        throw new DbError("conflict", op, {}, "That number was already asked to confirm.");
+      }
       consentRows.push(row);
       return row;
     },
     async latestConsent(slug, phone) {
       let latest: ConsentEventRow | null = null;
-      for (const r of consentRows) if (r.slug === slug && r.phone === phone && (latest === null || r.at >= latest.at)) latest = r;
-      return latest;
+      let pending: ConsentEventRow | null = null;
+      for (const r of consentRows) {
+        if (r.slug !== slug || r.phone !== phone) continue;
+        if (r.event === "opt_in_pending") pending = r;
+        else if (latest === null || r.at >= latest.at) latest = r;
+      }
+      return latest ?? pending;
     },
     async consentEvents(slug) {
       return consentRows.filter((r) => r.slug === slug);

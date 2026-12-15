@@ -88,7 +88,7 @@ export async function opsSmsView(
     const live = numbers ? await numbers.calls.activeNumbers(slug).catch(() => []) : [];
     const optedOut = new Set<string>();
     const latest = new Map<string, ConsentEventRow>();
-    for (const e of consent) if (!latest.has(e.phone) || e.at >= latest.get(e.phone)!.at) latest.set(e.phone, e);
+    for (const e of consent) if (e.event !== "opt_in_pending" && (!latest.has(e.phone) || e.at >= latest.get(e.phone)!.at)) latest.set(e.phone, e);
     for (const [p, e] of latest) if (e.event === "opt_out") optedOut.add(p);
     // This view is only built with texting on (`opsSmsViewIfLive`).
     const sender = numbers && subscription ? await senderReadiness({ slug, subscription }, { sms: store, calls: numbers.calls, live: true }) : undefined;

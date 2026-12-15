@@ -2,6 +2,7 @@ import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { CallTrackingStore, TrackingNumberRow } from "@/lib/providers/db/call-tracking";
 import type { SmsAccountRow, SmsMessageRow, SmsStore } from "@/lib/providers/db/sms";
 import { isE164, SMS_BODY_MAX, type E164, type MessagingProvider } from "@/lib/providers/telephony";
+import { consentConfirmText, SMS_CONSENT_CONFIRM, type ConsentConfirm } from "./consent-confirm";
 import { smsAllows } from "./gate";
 import type { SmsNotifier } from "./notify";
 import { lineTypeOf, type LineTypeLookup } from "./line-type";
@@ -22,7 +23,9 @@ import { checkUsage, type UsageCheckResult } from "./usage";
  *   4. suppression: the recipient's latest consent event is not an opt-out
  *      (INV-25 applied to texts; checked here, inside the send, every time)
  *   5. consent: a text-back needs the caller's keypress; a reply needs a
- *      text from that person first (a keypress alone allows no reply)
+ *      text from that person first (a keypress alone allows no reply). A
+ *      number only pending from the quote form gets one `consent_request`,
+ *      with the approved words, and nothing else
  *   6. (text-backs) the caller's line is a mobile: landline, voip, unknown and a
  *      failed lookup get nothing (`line_type`, #68)
  *   7. the 24 hour limit: one text-back per caller per day
@@ -61,10 +64,12 @@ export interface SmsDeps {
   readonly allows?: (subscription: Pick<SubscriptionRecord, "state" | "tier">) => boolean;
   /** #68: line-type lookup for text-backs. Absent, every caller is `unknown` and no text-back sends. */
   readonly lineType?: LineTypeLookup;
+  /** The confirmation request's words. Default `SMS_CONSENT_CONFIRM`, which cannot send. */
+  readonly confirm?: ConsentConfirm;
   readonly now?: () => Date;
 }
 
-export type SendKind = "text_back" | "reply";
+export type SendKind = "text_back" | "reply" | "consent_request";
 
 export type SendRefusal =
   | "disabled"
@@ -147,7 +152,7 @@ async function serialized<T>(key: string, run: () => Promise<T>): Promise<T> {
 }
 
 export function sendText(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
-  return req.kind === "text_back" ? serialized(`${tenant.slug}\u0000${req.to}`, () => sendTextNow(tenant, req, deps)) : sendTextNow(tenant, req, deps);
+  return req.kind !== "reply" ? serialized(`${tenant.slug}\u0000${req.to}`, () => sendTextNow(tenant, req, deps)) : sendTextNow(tenant, req, deps);
 }
 
 async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readonly body: string; readonly kind: SendKind }, deps: SmsDeps): Promise<SendOutcome> {
@@ -176,7 +181,13 @@ async function sendTextNow(tenant: SmsTenant, req: { readonly to: string; readon
     const lastInbound = thread.find((m) => m.direction === "inbound") ?? null;
     const keypress = consent?.event === "opt_in" && consent.source === "call_keypress" ? consent : null;
 
-    if (req.kind === "text_back") {
+    if (req.kind === "consent_request") {
+      if (consent?.event !== "opt_in_pending") return { ok: false, reason: "no_consent" };
+      if (body !== consentConfirmText(tenant.businessName, deps.confirm ?? SMS_CONSENT_CONFIRM)) return { ok: false, reason: "invalid" };
+      if (thread.some((m) => m.kind === "consent_request")) return { ok: false, reason: "rate_limited" };
+    } else if (consent?.event === "opt_in_pending") {
+      return { ok: false, reason: "no_consent" };
+    } else if (req.kind === "text_back") {
       if (!keypress) return { ok: false, reason: "no_consent" };
       if ((await lineTypeOf(to, deps.lineType)) !== "mobile") return { ok: false, reason: "line_type" };
       const recent = thread.find((m) => m.kind === "text_back" && now.getTime() - new Date(m.at).getTime() < TEXT_BACK_WINDOW_MS);
