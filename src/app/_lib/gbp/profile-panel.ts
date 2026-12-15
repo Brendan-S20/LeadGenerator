@@ -17,8 +17,9 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
  *
  * While `GBP_ENABLED` is false the view is hidden and reads nothing, and the
  * approve path refuses before it reads anything (the engine checks again).
- * The website link is left out of this slice, as in 64-B, so no website change
- * is planned until the published-link source is settled.
+ * The website link is planned from `inputs.publishedSiteUrl`, which `driftInputsOf` fills from
+ * `profileWebsiteLink`, the one resolver the drift check shares: the verified custom domain, else the published
+ * CustomerReady address, else no link. Its label is the existing "Website".
  */
 
 export const PROFILE_SYNC_HEADING = "Proposed changes to your Google profile";
@@ -41,7 +42,8 @@ export type OwnerProfileSyncView =
  * uncompared: a skip for a Google-side change, a pending Google update, a
  * value we cannot write, or confirmed services or service area (never
  * compared in this slice) means we cannot say it matches, so the panel hides.
- * The website is out of this slice, so its `not_published` skip is ignored.
+ * A website skipped as `not_published` (no link to send) is ignored: it is not
+ * a fact the owner confirmed.
  */
 export function profileMatches(skipped: ProfileSyncPlan["skipped"], confirmed: ReadonlySet<string>): boolean {
   if (confirmed.has("services") || confirmed.has("serviceArea")) return false;
@@ -78,7 +80,8 @@ async function argsFor(slug: string, deps: ProfilePanelDeps, on: boolean) {
   if (!connection) return null;
   const inputs = await deps.inputsOf(slug);
   if (!inputs) return null;
-  return { connection, facts: inputs.facts, confirmed: inputs.confirmed, store: deps.store };
+  // `inputsOf` reads the link fresh on every view and approve, through the resolver drift shares: a link that moved gives a different plan id.
+  return { connection, facts: inputs.facts, confirmed: inputs.confirmed, publishedSiteUrl: inputs.publishedSiteUrl, store: deps.store };
 }
 
 /** What /account shows. `moved` is true when the owner just approved a plan that is no longer current. */
@@ -86,7 +89,7 @@ export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps,
   const on = deps.enabled ?? gbpOn(slug);
   const a = await argsFor(slug, deps, on);
   if (!a) return { kind: "hidden" };
-  const p = await previewProfileSync({ connection: a.connection, facts: a.facts, confirmed: a.confirmed }, {
+  const p = await previewProfileSync({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl }, {
     enabled: on,
     store: a.store,
     gbp: deps.gbp(),
@@ -111,7 +114,7 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
   if (!a) return "unavailable";
   // The plan id covers the patch only; the approval also names the profile the owner saw. Another one is a moved plan.
   if (a.connection.id !== connectionId) return "plan_changed";
-  const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, approvedPlanId: planId }, {
+  const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, approvedPlanId: planId }, {
     enabled: on,
     store: a.store,
     gbp: deps.gbp(),

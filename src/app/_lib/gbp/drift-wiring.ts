@@ -10,6 +10,7 @@ import type { DriftInputs, DriftItemStore, DriftRunDeps } from "./drift";
 import { postgresDriftItemStore } from "./drift-store-postgres";
 import type { GbpStore } from "./store";
 import { appGbpStore, liveManagerAdapters } from "./wiring";
+import { profileWebsiteLink } from "./website-link";
 
 /**
  * The deps for the Command drift check (issue #64, slice 64-B), assembled and
@@ -23,8 +24,8 @@ import { appGbpStore, liveManagerAdapters } from "./wiring";
  * Only what the owner confirmed reaches the planner (INV-6): `inputsOf` answers
  * null unless the facts gate reads `confirmed` for the facts the live site
  * states (a draft's confirmation does not count), and then names only the
- * profile fields among the confirmed rows. The published-site link is left out
- * for this slice, so no website change is planned.
+ * profile fields among the confirmed rows. The website link comes from
+ * `profileWebsiteLink`, the same resolver the /account panel uses, or is absent.
  */
 
 const PROFILE_FACT_KEYS = ["phone", "hours", "serviceArea", "services"] as const;
@@ -36,6 +37,7 @@ export interface DriftWiringOverrides {
   readonly tierOf?: DriftRunDeps["tierOf"];
   readonly loadFacts?: (slug: string) => Promise<unknown>;
   readonly factsGate?: (slug: string) => Promise<FactsGate>;
+  readonly websiteLink?: (slug: string) => Promise<string | null>;
 }
 
 function appDriftItemStoreOrNull(): DriftItemStore | null {
@@ -51,7 +53,7 @@ function appDriftItemStoreOrNull(): DriftItemStore | null {
 /** The inputs for one tenant, or null when anything is unconfirmed, unread or draft-only. */
 export async function driftInputsOf(
   slug: string,
-  read: { loadFacts: (slug: string) => Promise<unknown>; factsGate: (slug: string) => Promise<FactsGate> },
+  read: { loadFacts: (slug: string) => Promise<unknown>; factsGate: (slug: string) => Promise<FactsGate>; websiteLink?: (slug: string) => Promise<string | null> },
 ): Promise<DriftInputs | null> {
   const gate = await read.factsGate(slug);
   if (gate.kind !== "confirmed" || gate.draft === true) return null;
@@ -61,12 +63,13 @@ export async function driftInputsOf(
   const confirmed = new Set<string>(gate.rows.map((r) => r.key).filter((k) => (PROFILE_FACT_KEYS as readonly string[]).includes(k)));
   if (confirmed.size === 0) return null;
   const { phone, hours, serviceArea, services } = parsed.data;
-  return { facts: { phone, hours, serviceArea, services }, confirmed };
+  const link = read.websiteLink ? await read.websiteLink(slug).catch(() => null) : null;
+  return { facts: { phone, hours, serviceArea, services }, confirmed, ...(link ? { publishedSiteUrl: link } : {}) };
 }
 
 /** `driftInputsOf` over the live facts and the live facts gate. Also the /account profile panel's reader (slice 64-A). */
 export function appDriftInputsOf(slug: string): Promise<DriftInputs | null> {
-  return driftInputsOf(slug, { loadFacts: async (s) => (await loadProspect(s))?.facts ?? null, factsGate: (s) => loadFactsGate(s, {}) });
+  return driftInputsOf(slug, { loadFacts: async (s) => (await loadProspect(s))?.facts ?? null, factsGate: (s) => loadFactsGate(s, {}), websiteLink: (s) => profileWebsiteLink(s) });
 }
 
 export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRunDeps | null {
@@ -79,6 +82,7 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
     const read = {
       loadFacts: overrides.loadFacts ?? (async (slug: string) => (await loadProspect(slug))?.facts ?? null),
       factsGate: overrides.factsGate ?? ((slug: string) => loadFactsGate(slug, gateDeps)),
+      websiteLink: overrides.websiteLink ?? ((slug: string) => profileWebsiteLink(slug)),
     };
     return {
       store,

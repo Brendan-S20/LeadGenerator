@@ -6,9 +6,10 @@ import { REF, SLUG, connectedManager } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
-const inputs = (h: Record<string, string> = hours, confirmed: string[] = ["phone", "hours"], services: { name: string }[] = []): DriftInputs => ({
+const inputs = (h: Record<string, string> = hours, confirmed: string[] = ["phone", "hours"], services: { name: string }[] = [], publishedSiteUrl?: string): DriftInputs => ({
   facts: { phone: "313-555-0142", hours: h, serviceArea: [], services } as unknown as DriftInputs["facts"],
   confirmed: new Set(confirmed),
+  ...(publishedSiteUrl ? { publishedSiteUrl } : {}),
 });
 const idsOf = (v: Awaited<ReturnType<typeof ownerProfileSyncView>>) => (v.kind === "preview" ? [v.planId, v.connectionId] as const : ["", ""] as const);
 
@@ -133,6 +134,53 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
     it("D: only services confirmed, nothing compared: hidden", async () => {
       const { deps } = await setup({}, () => inputs(hours, ["services"], [{ name: "Drain cleaning" }]));
       expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
+    });
+  });
+
+  describe("the website link (#64): the owner approves the exact link", () => {
+    const CR = "https://woodward-plumbing.customerready.app/";
+    const labels = (v: Awaited<ReturnType<typeof ownerProfileSyncView>>) => (v.kind === "preview" ? v.changes.map((c) => c.label) : []);
+
+    it("plans the Website line with the link, and approving writes that link", async () => {
+      const { deps, gbp } = await setup({}, () => inputs(hours, ["phone", "hours"], [], CR));
+      const v = await ownerProfileSyncView(SLUG, deps);
+      expect(labels(v)).toContain("Website");
+      expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("written");
+      expect(JSON.stringify(gbp.writes)).toContain(CR);
+    });
+
+    it("plans no Website line when there is no link (unpublished, unverified or read error)", async () => {
+      const { deps } = await setup();
+      expect(labels(await ownerProfileSyncView(SLUG, deps))).toEqual(["Hours"]);
+    });
+
+    it("the address changing between view and approve sends nothing", async () => {
+      let url: string | undefined = CR;
+      const { deps, gbp } = await setup({}, () => inputs(hours, ["phone", "hours"], [], url));
+      const v = await ownerProfileSyncView(SLUG, deps);
+      url = "https://woodwardplumbing.com/";
+      expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("plan_changed");
+      expect(gbp.writes).toHaveLength(0);
+    });
+
+    it("the link vanishing between view and approve (site unpublished, domain removed) sends nothing", async () => {
+      let url: string | undefined = CR;
+      const { deps, gbp } = await setup({}, () => inputs(hours, ["phone", "hours"], [], url));
+      const v = await ownerProfileSyncView(SLUG, deps);
+      url = undefined;
+      expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("plan_changed");
+      expect(gbp.writes).toHaveLength(0);
+    });
+
+    it("a preview or tokened link is refused by the planner and never written", async () => {
+      for (const bad of ["https://woodward-plumbing.customerready.app/?token=abc", "http://woodward-plumbing.customerready.app/"]) {
+        const { deps, gbp } = await setup({}, () => inputs(hours, ["phone", "hours"], [], bad));
+        const v = await ownerProfileSyncView(SLUG, deps);
+        expect(labels(v)).not.toContain("Website");
+        await approveOwnerProfileSync(SLUG, ...idsOf(v), deps);
+        expect(JSON.stringify(gbp.writes)).not.toContain("token");
+        expect(JSON.stringify(gbp.writes)).not.toContain("http://");
+      }
     });
   });
 });
