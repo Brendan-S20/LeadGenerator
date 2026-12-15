@@ -6,7 +6,8 @@ import { handleInboundSms } from "@/app/_lib/sms/webhook";
 import {
   defaultTextConsentDeps,
   recordFormTextConsent,
-  SMS_FORM_CONSENT_PLACEHOLDER,
+  SMS_FORM_CONSENT_LIVE,
+  SMS_FORM_CONSENT_WORDING_APPROVED,
   textConsentWords,
   withTextConsentBox,
   type TextConsentDeps,
@@ -23,10 +24,18 @@ async function world(over: Partial<TextConsentDeps> = {}) {
 }
 
 describe("quote form text consent (#68)", () => {
-  it("ships off, and placeholder words can never be marked approved", () => {
-    const d = defaultTextConsentDeps();
-    expect(d.formLive).toBe(false);
-    if (SMS_FORM_CONSENT_PLACEHOLDER.startsWith("PLACEHOLDER")) expect(d.wordingApproved).toBe(false);
+  it("ships off: every switch is false", () => {
+    expect([SMS_FORM_CONSENT_LIVE, SMS_FORM_CONSENT_WORDING_APPROVED, SMS_CONSENT_CONFIRM.approved]).toEqual([false, false, false]);
+    expect(defaultTextConsentDeps()).toMatchObject({ formLive: false, wordingApproved: false });
+  });
+
+  it("carries the words Brendan approved on Dec 15, 2026, exactly", async () => {
+    expect(await textConsentWords(SLUG, "Kent Plumbing", (await world()).consent)).toBe(
+      "Text me about this request. I agree that Kent Plumbing may send text messages to the number above about my request. We will first text you to confirm: reply YES. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Agreeing is not required to send this request.",
+    );
+    expect(SMS_CONSENT_CONFIRM.body("Kent Plumbing")).toBe(
+      "Kent Plumbing: Reply YES to get texts about the quote request made with this number. Msg frequency varies. Msg & data rates may apply. Reply STOP to opt out, HELP for help. If this wasn't you, ignore this.",
+    );
   });
 
   it("shows no box while either flag is off, and reads no plan", async () => {
@@ -44,9 +53,9 @@ describe("quote form text consent (#68)", () => {
     expect(out).not.toContain("checked");
   });
 
-  it("cannot send the confirmation: placeholder words are never approved, and are refused if marked so", async () => {
-    if (SMS_CONSENT_CONFIRM.body("Kent").startsWith("PLACEHOLDER")) expect(SMS_CONSENT_CONFIRM.approved).toBe(false);
-    expect(consentConfirmText("Kent", { ...SMS_CONSENT_CONFIRM, approved: true })).toBeNull();
+  it("cannot send the confirmation as built, and a placeholder is refused even if switched on", async () => {
+    expect(consentConfirmText("Kent", SMS_CONSENT_CONFIRM)).toBeNull();
+    expect(consentConfirmText("Kent", { approved: true, body: () => "PLACEHOLDER: words" })).toBeNull();
     const w = await world();
     w.send.confirm = SMS_CONSENT_CONFIRM;
     expect(await w.tick()).toBe("not_sendable");

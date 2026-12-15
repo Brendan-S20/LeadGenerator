@@ -15,15 +15,15 @@ import { toE164 } from "@/lib/providers/telephony";
  * request (`sms/consent-confirm.ts`) and nothing else until it answers YES.
  *
  * Off. It shows, and anything is recorded, only with SMS_FORM_CONSENT_LIVE on,
- * both the box's and the confirmation's words approved, texting itself on, and
- * a Growth or Command plan. The words below are placeholders, the proposed
- * ones are in the PR, and a test fails if the approval flag is set while they
- * are still placeholders. Storing a pending consent needs migrations 0081 and
- * 0083.
+ * both the box's and the confirmation's switches on, texting itself on, and a
+ * Growth or Command plan. Brendan approved the exact words below on Dec 15,
+ * 2026, and a test holds them; that approval turns nothing on. Storing a
+ * pending consent needs migrations 0081 and 0083.
  */
 export const SMS_FORM_CONSENT_LIVE = false as boolean;
 export const SMS_FORM_CONSENT_WORDING_APPROVED = false as boolean;
-export const SMS_FORM_CONSENT_PLACEHOLDER = "PLACEHOLDER: {business} may text me about this request.";
+export const SMS_FORM_CONSENT_WORDS =
+  "Text me about this request. I agree that {business} may send text messages to the number above about my request. We will first text you to confirm: reply YES. Message frequency varies. Message and data rates may apply. Reply STOP to opt out, HELP for help. Agreeing is not required to send this request.";
 
 export const LEAD_TEXT_CONSENT_FIELD = "text_consent";
 export const LEAD_TEXT_CONSENT_VALUE = "yes";
@@ -56,7 +56,7 @@ export async function textConsentWords(slug: string, business: string, deps: Tex
   } catch {
     return null;
   }
-  return SMS_FORM_CONSENT_PLACEHOLDER.replace(/\{business\}/g, () => business);
+  return SMS_FORM_CONSENT_WORDS.replace(/\{business\}/g, () => business);
 }
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
