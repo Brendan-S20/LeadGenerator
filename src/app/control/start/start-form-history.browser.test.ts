@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { chromium, type Browser } from "playwright";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { chromium, firefox, webkit, type Browser } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 /**
  * A hash link on /start must leave a history entry that carries the router's
@@ -12,7 +13,6 @@ const SRC = fileURLToPath(new URL("../../../", import.meta.url)).replace(/\/$/, 
 // Stands in for what Next writes on the entry it renders.
 const ROUTER_STATE = { __NA: true, tree: "start" };
 
-let browser: Browser;
 let js = "";
 beforeAll(async () => {
   const out = await build({
@@ -36,30 +36,64 @@ beforeAll(async () => {
     logLevel: "silent",
   });
   js = out.outputFiles[0]?.text ?? "";
-  browser = await chromium.launch();
 }, 60_000);
-afterAll(async () => {
-  await browser?.close();
-}, 30_000);
 
-it("keeps the router state on the entry a hash link makes", { timeout: 20_000 }, async () => {
-  const page = await browser.newPage();
-  await page.route("**/*", (route) =>
-    route.request().url().split("#")[0] === ORIGIN
-      ? route.fulfill({
-          contentType: "text/html",
-          body: '<!doctype html><a id="skip" href="#main">Skip</a><a id="field" href="#st-phone">Phone</a><main id="main"><div id="root"></div></main>',
-        })
-      : route.abort(),
-  );
-  await page.goto(ORIGIN);
-  await page.evaluate((state) => history.replaceState(state, ""), ROUTER_STATE);
-  await page.addScriptTag({ content: js });
-  await page.locator("form.st-form").waitFor();
-  for (const [link, hash] of [["#skip", "#main"], ["#field", "#st-phone"]] as const) {
-    await page.click(link);
-    await expect.poll(() => page.evaluate(() => [location.hash, history.state])).toEqual([hash, ROUTER_STATE]);
-  }
-  await page.evaluate(() => history.back());
-  await expect.poll(() => page.evaluate(() => [location.hash, history.state])).toEqual(["#main", ROUTER_STATE]);
-});
+const PAGE =
+  '<!doctype html><a id="skip" href="#main">Skip</a><a id="field" href="#st-phone">Phone</a><main id="main"><div id="root"></div></main>';
+const at = (page: import("playwright").Page) => page.evaluate(() => [location.hash, history.state]);
+
+// Every engine that is installed runs; Firefox is the one that needs the click check.
+for (const [name, type] of [["chromium", chromium], ["webkit", webkit], ["firefox", firefox]] as const) {
+  describe.skipIf(!existsSync(type.executablePath()))(name, () => {
+    let browser: Browser;
+    beforeAll(async () => {
+      browser = await type.launch();
+    }, 60_000);
+    afterAll(async () => {
+      await browser?.close();
+    }, 30_000);
+
+    async function open() {
+      const page = await browser.newPage();
+      await page.route("**/*", (route) =>
+        route.request().url().split("#")[0] === ORIGIN ? route.fulfill({ contentType: "text/html", body: PAGE }) : route.abort(),
+      );
+      await page.goto(ORIGIN);
+      await page.evaluate((state) => history.replaceState(state, ""), ROUTER_STATE);
+      await page.addScriptTag({ content: js });
+      await page.locator("form.st-form").waitFor();
+      return page;
+    }
+
+    it("keeps the router state on the entry a hash link makes", { timeout: 20_000 }, async () => {
+      const page = await open();
+      for (const [link, hash] of [["#skip", "#main"], ["#field", "#st-phone"]] as const) {
+        await page.click(link);
+        await expect.poll(() => at(page)).toEqual([hash, ROUTER_STATE]);
+      }
+      await page.evaluate(() => history.back());
+      await expect.poll(() => at(page)).toEqual(["#main", ROUTER_STATE]);
+    });
+
+    it("keeps it when the same link is used twice, by tap or by Enter", { timeout: 20_000 }, async () => {
+      for (const [link, hash] of [["#skip", "#main"], ["#field", "#st-phone"]] as const) {
+        for (const use of ["click", "enter"] as const) {
+          const page = await open();
+          for (let i = 0; i < 2; i += 1) {
+            if (use === "click") await page.click(link);
+            else {
+              await page.focus(link);
+              await page.keyboard.press("Enter");
+            }
+            await expect.poll(() => at(page), { message: `${link} ${use} #${i + 1}` }).toEqual([hash, ROUTER_STATE]);
+          }
+          // Back from a later entry onto the first link's entry still carries the state.
+          await page.click(link === "#skip" ? "#field" : "#skip");
+          await page.evaluate(() => history.back());
+          await expect.poll(() => at(page), { message: `${link} ${use} back` }).toEqual([hash, ROUTER_STATE]);
+          await page.close();
+        }
+      }
+    });
+  });
+}
