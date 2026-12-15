@@ -27,8 +27,8 @@ describe("review drafts handler", () => {
   });
 
   it("answers counts only; a failed connection or a thrown run is a 500", async () => {
-    expect((await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 2, synced: 2, drafted: 3, refused: 0, failed: 0, deferred: 0 }) })).status).toBe(200);
-    expect((await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1, deferred: 0 }) })).status).toBe(500);
+    expect((await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 2, synced: 2, drafted: 3, refused: 0, failed: 0, deferred: 0, digestsSent: 0, digestsNotSent: 0 }) })).status).toBe(200);
+    expect((await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1, deferred: 0, digestsSent: 0, digestsNotSent: 0 }) })).status).toBe(500);
     const thrown = await handleReviewDraftsCron(AUTH, { env: ENV, run: async () => { throw new Error("x"); } });
     expect(thrown.status).toBe(500);
     expect(await thrown.json()).toEqual({ status: "failed" });
@@ -45,9 +45,9 @@ describe("review drafts handler", () => {
   });
 
   it("the body never carries a slug, a review, a Google id or an address", async () => {
-    const res = await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 1, synced: 1, drafted: 2, refused: 0, failed: 0, deferred: 0 }) });
+    const res = await handleReviewDraftsCron(AUTH, { env: ENV, run: run({ status: "ran", connections: 1, synced: 1, drafted: 2, refused: 0, failed: 0, deferred: 0, digestsSent: 0, digestsNotSent: 0 }) });
     const text = await res.text();
-    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["connections", "deferred", "drafted", "failed", "refused", "status", "synced"]);
+    expect(Object.keys(JSON.parse(text)).sort()).toEqual(["connections", "deferred", "digestsNotSent", "digestsSent", "drafted", "failed", "refused", "status", "synced"]);
     expect(text).not.toMatch(/@|locations\/|accounts\/|[0-9a-f]{8}-|woodward/i);
   });
 });

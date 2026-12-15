@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { TransactionalEmail } from "@/lib/providers/types";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { GROWTH_SMS_ALERTS_LIVE } from "@/app/_lib/growth-sms/flag";
 import { SMS_TEXT_BACK_LIVE } from "@/app/_lib/sms/flag";
@@ -56,7 +57,7 @@ describe("runReviewDraftBatch", () => {
 
   it("GBP on in a test, drafting off: syncs each connection, drafts nothing", async () => {
     const { deps, replies } = await fakes({ enabled: true });
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0, deferred: 0 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 1, drafted: 0, refused: 1, failed: 0, deferred: 0, digestsSent: 0, digestsNotSent: 0 });
     expect(await replies.list(SLUG)).toEqual([]);
   });
 
@@ -65,7 +66,7 @@ describe("runReviewDraftBatch", () => {
     const writesBefore = gbp.writes.length;
     const out = await runReviewDraftBatch(deps);
     const open = (await gbpStore.reviews(connection.id)).filter((r) => !r.ownerReply?.trim());
-    expect(out).toEqual({ status: "ran", connections: 1, synced: 1, drafted: open.length, refused: 0, failed: 0, deferred: 0 });
+    expect(out).toEqual({ status: "ran", connections: 1, synced: 1, drafted: open.length, refused: 0, failed: 0, deferred: 0, digestsSent: 0, digestsNotSent: 1 });
     expect(open.length).toBeGreaterThan(0);
     const stored = await replies.list(SLUG);
     expect(stored.every((r) => r.source === "template" && r.publishedAt === null)).toBe(true);
@@ -77,7 +78,7 @@ describe("runReviewDraftBatch", () => {
     // The first reading starts the run; every later one is past the budget.
     const clock = () => (calls++ === 0 ? 0 : REVIEW_BATCH_BUDGET_MS);
     const { deps, replies, google } = await fakes({ enabled: true, draftsEnabled: true, clock });
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 1 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 1, digestsSent: 0, digestsNotSent: 0 });
     expect(google).not.toHaveBeenCalled();
     expect(await replies.list(SLUG)).toEqual([]);
   });
@@ -85,18 +86,60 @@ describe("runReviewDraftBatch", () => {
   it("skips revoked connections and builds no Google adapter for them", async () => {
     const { deps, gbpStore, connection, google } = await fakes({ enabled: true, draftsEnabled: true });
     await gbpStore.revokeConnection(connection.id, NOW);
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 0, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 0 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 0, synced: 0, drafted: 0, refused: 0, failed: 0, deferred: 0, digestsSent: 0, digestsNotSent: 0 });
     expect(google).not.toHaveBeenCalled();
   });
 
   it("a thrown connection counts as failed and the batch carries on", async () => {
     const { deps } = await fakes({ enabled: true, gbp: () => { throw new Error("no manager credential"); } });
-    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1, deferred: 0 });
+    expect(await runReviewDraftBatch(deps)).toEqual({ status: "ran", connections: 1, synced: 0, drafted: 0, refused: 0, failed: 1, deferred: 0, digestsSent: 0, digestsNotSent: 0 });
   });
 
-  it("the batch source has no email sender, model drafter or SMS path", () => {
+  it("the batch source has no model drafter, SMS path or direct digest call, and no posting", () => {
     const text = readFileSync(join(process.cwd(), "src/app/_lib/review-replies/batch.ts"), "utf8");
     const code = text.split("\n").filter((l) => !/^\s*(\*|\/\/|\/\*\*)/.test(l)).join("\n");
-    expect(code).not.toMatch(/\bemail\s*:|drafter\s*:|twilio|sendSms|sendReplyDigest|anthropic|openai/i);
+    expect(code).not.toMatch(/drafter\s*:|twilio|sendSms|sendReplyDigest|anthropic|openai|postApprovedReplies|livePoster/i);
+  });
+});
+
+describe("the digest sender", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const stubProvider = (send = vi.fn(async () => undefined)): { provider: TransactionalEmail; send: typeof send } => ({ provider: { kind: "transactional", send } as unknown as TransactionalEmail, send });
+
+  it("is not built while drafting is off, even with GBP on", async () => {
+    const email = vi.fn(() => stubProvider().provider);
+    const { deps } = await fakes({ enabled: true, email });
+    await runReviewDraftBatch(deps);
+    expect(email).not.toHaveBeenCalled();
+  });
+
+  it("is built once and sends one digest per tenant with new drafts, when drafting is on", async () => {
+    vi.stubEnv("NORTHLIGHT_REPLY_TO", "support@customerready.test");
+    const { provider, send } = stubProvider();
+    const email = vi.fn(() => provider);
+    const { deps } = await fakes({ enabled: true, draftsEnabled: true, email });
+    const out = await runReviewDraftBatch(deps);
+    expect(out).toMatchObject({ status: "ran", failed: 0, digestsSent: 1, digestsNotSent: 0 });
+    expect(email).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refused or failing digest keeps the drafts, is counted, and the run still answers", async () => {
+    vi.stubEnv("NORTHLIGHT_REPLY_TO", "support@customerready.test");
+    const { provider } = stubProvider(vi.fn(async () => { throw new Error("notice_unapproved"); }));
+    const { deps, replies } = await fakes({ enabled: true, draftsEnabled: true, email: () => provider });
+    const out = await runReviewDraftBatch(deps);
+    expect(out).toMatchObject({ status: "ran", failed: 0, digestsSent: 0, digestsNotSent: 1 });
+    expect((await replies.list(SLUG)).length).toBeGreaterThan(0);
+    // Not retried: a second run finds no new drafts, so no digest is attempted.
+    expect(await runReviewDraftBatch(deps)).toMatchObject({ drafted: 0, digestsSent: 0, digestsNotSent: 0 });
+  });
+
+  it("a provider that cannot be built, or that is null, keeps the drafts and counts the digest as not sent", async () => {
+    for (const email of [() => { throw new Error("no smtp"); }, () => null]) {
+      const { deps, replies } = await fakes({ enabled: true, draftsEnabled: true, email });
+      expect(await runReviewDraftBatch(deps)).toMatchObject({ failed: 0, digestsSent: 0, digestsNotSent: 1 });
+      expect((await replies.list(SLUG)).length).toBeGreaterThan(0);
+    }
   });
 });
