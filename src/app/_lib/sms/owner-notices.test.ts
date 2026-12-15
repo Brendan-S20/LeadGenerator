@@ -4,7 +4,15 @@ import { defaultOwnerNoticeDeps, noticeWords, ownerNotifier, type OwnerNoticeDep
 const world = (over: Partial<OwnerNoticeDeps> = {}) => {
   const mailer = vi.fn(async () => undefined);
   const ownerAddress = vi.fn(async (): Promise<string | null> => "owner@example.test");
-  const deps: OwnerNoticeDeps = { approved: true, mailer, ownerAddress, log: () => undefined, ...over };
+  const deps: OwnerNoticeDeps = {
+    approved: true,
+    mailer,
+    ownerAddress,
+    businessName: async () => "Kent Plumbing",
+    accountUrl: () => "https://customerready.app/account",
+    log: () => undefined,
+    ...over,
+  };
   return { mailer, ownerAddress, notifier: ownerNotifier(() => deps) };
 };
 const usage = { slug: "kent-plumbing", resource: "texts" as const, used: 160, included: 200 };
@@ -36,10 +44,26 @@ describe("owner texting notices (#12)", () => {
     await expect(world({ mailer: async () => Promise.reject(new Error("down")) }).notifier.ownerUsage(usage)).resolves.toBeUndefined();
   });
 
-  it("every placeholder says it is one", () => {
-    for (const n of [{ kind: "owner_inbound" as const, slug: "a", at: "" }, { kind: "owner_usage" as const, ...usage }]) {
-      expect(noticeWords(n).subject).toMatch(/^PLACEHOLDER/);
-      expect(noticeWords(n).text).toMatch(/^PLACEHOLDER/);
-    }
+  it("the new-text email is the words Brendan approved on Dec 15, 2026, exactly", async () => {
+    const w = world();
+    await w.notifier.ownerInbound({ slug: "kent-plumbing", at: new Date() });
+    expect(w.mailer).toHaveBeenCalledTimes(1);
+    expect(w.mailer).toHaveBeenCalledWith({
+      to: "owner@example.test",
+      subject: "New text for Kent Plumbing",
+      text: "A customer sent a text to your business number. Read it and reply in your account: https://customerready.app/account",
+    });
+  });
+
+  it("no business name on record: no email", async () => {
+    const w = world({ businessName: async () => null });
+    await w.notifier.ownerInbound({ slug: "kent-plumbing", at: new Date() });
+    expect(w.mailer).not.toHaveBeenCalled();
+  });
+
+  it("the usage words are still a placeholder, and say so", () => {
+    const words = noticeWords({ kind: "owner_usage", ...usage }, { business: "Kent Plumbing", accountUrl: "https://customerready.app/account" });
+    expect(words.subject).toMatch(/^PLACEHOLDER/);
+    expect(words.text).toMatch(/^PLACEHOLDER/);
   });
 });
