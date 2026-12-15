@@ -1,5 +1,17 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`issue #126: every transactional text part is byte-identical to base > gbp_profile_changed: subject and text unchanged 1`] = `
+{
+  "subject": "We updated Alpha Roofing & Sons <Est. 1998> on Google",
+  "text": "Hi,
+
+Fixture body.
+
+CustomerReady, a product of The North.
+",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > lead_received: subject and text unchanged 1`] = `
 {
   "subject": "New quote request from your website",

@@ -1,5 +1,6 @@
 import type { ProfileChange, ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
+import type { WrittenProfile } from "./change-notice-send";
 import type { DriftInputs } from "./drift";
 import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncResult } from "./sync";
@@ -64,6 +65,8 @@ export interface ProfilePanelDeps {
   readonly gbp: () => GbpProvider;
   /** Confirmed facts for the live site, or null (see `driftInputsOf`). */
   readonly inputsOf: (slug: string) => Promise<DriftInputs | null>;
+  /** The owner notice for a write that happened (`sendChangeNotice`, which never throws). */
+  readonly notify: (written: WrittenProfile) => Promise<unknown>;
 }
 
 /** Location 1's live connection for this tenant, or null. Location 2 is not in this slice. */
@@ -119,5 +122,6 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
     store: a.store,
     gbp: deps.gbp(),
   });
+  if (r.status === "written") await deps.notify({ slug, actionId: r.actionId, changes: r.changes });
   return r.status;
 }

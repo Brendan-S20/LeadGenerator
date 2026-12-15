@@ -16,6 +16,7 @@ const idsOf = (v: Awaited<ReturnType<typeof ownerProfileSyncView>>) => (v.kind =
 async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInputs | null = () => inputs()) {
   const { store, gbp } = await connectedManager({ store: memoryGbpStore(), now: NOW });
   let built = 0;
+  const notices: unknown[] = [];
   const deps: ProfilePanelDeps = {
     enabled: true,
     store,
@@ -24,9 +25,10 @@ async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInp
       return gbp;
     },
     inputsOf: async () => facts(),
+    notify: async (w) => void notices.push(w),
     ...over,
   };
-  return { store, gbp, deps, built: () => built };
+  return { store, gbp, deps, built: () => built, notices };
 }
 
 describe("the /account profile panel (issue #64, slice 64-A)", () => {
@@ -40,6 +42,9 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
       inputsOf: async () => {
         read++;
         return inputs();
+      },
+      notify: async () => {
+        throw new Error("notified while off");
       },
     };
     expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "hidden" });
@@ -58,10 +63,11 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
   });
 
   it("approving the exact plan shown writes once; afterwards the profile matches", async () => {
-    const { deps, gbp } = await setup();
+    const { deps, gbp, notices } = await setup();
     const v = await ownerProfileSyncView(SLUG, deps);
     expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("written");
     expect(gbp.writes).toHaveLength(1);
+    expect(notices).toEqual([{ slug: SLUG, actionId: expect.any(String), changes: [expect.objectContaining({ label: "Hours" })] }]);
     expect(await ownerProfileSyncView(SLUG, deps)).toEqual({ kind: "matches" });
   });
 

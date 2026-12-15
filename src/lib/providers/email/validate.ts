@@ -11,6 +11,7 @@
  * a header-injection string). `null` means the message may be delivered.
  */
 
+import { GBP_CHANGE_NOTICE_APPROVED, gbpChangeNoticeProblemOf } from "./gbp-change-notice";
 import { isSiteLinkOnly } from "@/app/_lib/photos/copy";
 import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import type { EmailErrorKind } from "./errors";
@@ -121,6 +122,18 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
       return {
         kind: "notice_unapproved",
         message: "The review_reply_drafts email is not approved to send yet (REVIEW_REPLY_DIGEST_APPROVED is false, issue #69).",
+      };
+    }
+  }
+
+  if (message.template === "gbp_profile_changed") {
+    // Payload first, then the gate.
+    const problem = gbpChangeNoticeProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+    if (!GBP_CHANGE_NOTICE_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The gbp_profile_changed email is not approved to send yet (GBP_CHANGE_NOTICE_APPROVED is false, issue #64).",
       };
     }
   }

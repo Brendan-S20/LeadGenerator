@@ -100,6 +100,8 @@ export {
   type LeadReceivedInput,
 } from "./lead-received";
 
+export { GBP_CHANGE_NOTICE_APPROVED, gbpChangeNoticeProblemOf, type GbpChangeNoticeEmailData } from "./gbp-change-notice";
+
 export {
   SHOP_ORDER_EMAIL_APPROVED,
   SHOP_ORDER_LINES,
