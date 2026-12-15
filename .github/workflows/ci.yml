@@ -1,0 +1,66 @@
+# The gate on GitHub's runners instead of the Mac: typecheck and the vitest
+# suite, in two halves side by side.
+#
+# NOT covered here, so a green run says nothing about them:
+# - database suites (*.pg.test.ts), which skip loudly. Run them on
+#   north-worker-1 for any change to supabase/, the stores or what they test.
+# - browser tests (every test file that drives Chromium). Run them on
+#   north-worker-1 for any change to a page, component, theme or font.
+# - the build. Vercel builds every pull request's preview.
+#
+# Opt-in, to spend private-repo minutes only on heads worth checking: add the
+# `ci` label to a pull request, or dispatch it by hand with a ref. To run a
+# newer head, remove the label and add it again. No secrets.
+name: ci
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check
+        required: true
+        type: string
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+# The label name is in the group so that adding some other label (whose run is
+# skipped below) never cancels a `ci` run in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || inputs.ref }}-${{ github.event.label.name || 'dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  # Two jobs, not more: each one is billed rounded up and repeats the setup.
+  checks:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The exact head, not GitHub's merge commit.
+          ref: ${{ github.event.pull_request.head.sha || inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        if: matrix.shard == 1
+        run: npm run typecheck
+      - name: Tests, database and browser suites left out
+        if: ${{ !cancelled() }}
+        # The runner has 2 CPUs, where vitest would default to a single worker.
+        run: |
+          excludes=()
+          while IFS= read -r file; do excludes+=(--exclude "$file"); done < <(
+            grep -rlE "from .(playwright|@playwright/test).|chromium\.launch" src --include='*.test.ts')
+          npm test -- --minWorkers=2 --maxWorkers=2 --shard=${{ matrix.shard }}/2 "${excludes[@]}"
