@@ -8,7 +8,8 @@ import { SMS_HELP_EMAIL } from "./copy";
  *   ownerUsage    the owner, once per resource per period at 80%
  *   supportSpike  the support inbox (CONTACT_INBOX), the same day, on a spike
  *
- * This build records each notice and sends nothing. The transactional email
+ * The recorder keeps each notice; `../ops/sms-spike-mail.ts` also mails a spike to
+ * ops. The owner notices send nothing. The transactional email
  * templates are a closed union (INV-8, `src/lib/providers/email/templates.ts`)
  * and adding three is a compliance-reviewed change of its own; until it lands
  * the 80% and spike notices are still visible, in /account and /ops, from the

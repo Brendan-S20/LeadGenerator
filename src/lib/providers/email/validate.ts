@@ -283,6 +283,7 @@ function opsAlertProblemOf(message: Extract<EmailMessage, { template: "ops_alert
   if (kind === "production_error") return productionErrorAlertProblemOf(data, invalid);
   if (kind === "takedown_overdue") return takedownOverdueAlertProblemOf(data, invalid);
   if (kind === "gbp_removal_pending") return gbpRemovalPendingAlertProblemOf(data, invalid);
+  if (kind === "sms_usage_spike") return smsUsageSpikeAlertProblemOf(data, invalid);
   if (kind !== "action_log_unnotified" && kind !== "owner_ledger_unfinished") return invalid("needs a known kind");
   if (!sameKeys(data, kind === "action_log_unnotified" ? DATA_KEYS : LEDGER_DATA_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   // The two listing kinds; the lead purge kind returned above.
@@ -463,6 +464,18 @@ function gbpRemovalPendingAlertProblemOf(data: object, invalid: (why: string) =>
     if (!isDate(r.requestedAt) || !isDate(r.dueBy)) return invalid("row times are valid times");
     if ((r.dueBy as Date).getTime() <= (r.requestedAt as Date).getTime()) return invalid("a row is due after it was requested");
   }
+  return null;
+}
+
+/** The usage spike kind (issue #12): exactly a tenant slug, a resource, a day and two numbers. */
+function smsUsageSpikeAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
+  if (!sameKeys(data, ["average", "count", "day", "kind", "resource", "slug"])) return invalid("carries exactly its declared fields and nothing else");
+  const d = data as { slug: unknown; resource: unknown; day: unknown; count: unknown; average: unknown };
+  if (typeof d.slug !== "string" || !SLUG.test(d.slug)) return invalid("needs a tenant slug");
+  if (d.resource !== "texts" && d.resource !== "call_minutes") return invalid("needs texts or call_minutes");
+  if (typeof d.day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(d.day)) return invalid("needs the day as YYYY-MM-DD");
+  if (!isCount(d.count)) return invalid("needs a whole count");
+  if (typeof d.average !== "number" || !Number.isFinite(d.average) || d.average < 0) return invalid("needs an average of zero or more");
   return null;
 }
 

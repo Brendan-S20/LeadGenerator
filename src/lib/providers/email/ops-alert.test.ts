@@ -191,7 +191,7 @@ describe("O3: no customer-facing module can build an ops alert", () => {
   /** Where a caller may live: this provider, the operator console's loaders and pages, the cron routes, and scripts. */
   const ALLOWED = [join(SRC, "lib/providers/email"), join(SRC, "app/_lib/ops"), join(SRC, "app/control/ops"), join(SRC, "app/api/cron")];
   const NAMES =
-    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildOtherRequestReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bbuildTakedownOverdueAlert\b|\bbuildGbpRemovalPendingAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
+    /["'`]ops_alert["'`]|\bbuildOpsAlert\b|\bbuildOwnerLedgerAlert\b|\bbuildLeadPurgeAlert\b|\bbuildDuplicateCheckoutAlert\b|\bbuildIntakeReceivedAlert\b|\bbuildOtherRequestReceivedAlert\b|\bbuildIntakePurgeAlert\b|\bbuildTakedownOverdueAlert\b|\bbuildGbpRemovalPendingAlert\b|\bbuildSmsUsageSpikeAlert\b|\bOPS_ALERT_TO\b|\bopsAlertRecipient\b/;
 
   function sources(d: string): string[] {
     const out: string[] = [];

@@ -49,6 +49,7 @@ import type {
   ProductionErrorAlertData,
   TakedownOverdueAlertData,
   GbpRemovalPendingAlertData,
+  SmsUsageSpikeAlertData,
   EmailMessage,
   IntakePurgeAlertData,
   IntakeReceivedAlertData,
@@ -290,6 +291,7 @@ function renderOpsAlert(data: OpsAlertPayload): { subject: string; text: string 
   if (data.kind === "intake_purge_unfinished") return renderIntakePurgeAlert(data);
   if (data.kind === "takedown_overdue") return renderTakedownOverdueAlert(data);
   if (data.kind === "gbp_removal_pending") return renderGbpRemovalPendingAlert(data);
+  if (data.kind === "sms_usage_spike") return renderSmsUsageSpikeAlert(data);
   return data.kind === "owner_ledger_unfinished" ? renderOwnerLedgerAlert(data) : renderUnnotifiedAlert(data);
 }
 
@@ -335,6 +337,14 @@ function renderGbpRemovalPendingAlert(data: GbpRemovalPendingAlertData): { subje
     "While /ops/gbp is off, the rows in this alert are the list.",
   ];
   return { subject, text: lines.join("\n") };
+}
+
+/** Issue #12. A tenant slug and numbers only. */
+function renderSmsUsageSpikeAlert(data: SmsUsageSpikeAlertData): { subject: string; text: string } {
+  const what = data.resource === "texts" ? "texts" : "call minutes";
+  const subject = `CustomerReady ops alert: ${what} spike for ${data.slug}`;
+  const text = `${data.slug} used ${data.count} ${what} on ${data.day}. Its daily average is ${Math.round(data.average * 10) / 10}. Check the account for misuse.`;
+  return { subject, text };
 }
 
 /** What each production failure is, in words, for the subject and the first line. */
