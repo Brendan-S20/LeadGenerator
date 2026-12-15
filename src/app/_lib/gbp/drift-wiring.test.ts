@@ -19,6 +19,12 @@ describe("driftInputsOf", () => {
     expect([...r!.confirmed].sort()).toEqual(["phone", "services"]);
     expect(r!.publishedSiteUrl).toBeUndefined();
   });
+  it("carries the website link from the shared resolver, and none when it reads null or throws (drift)", async () => {
+    const gate = confirmedGate(["phone"]);
+    expect((await driftInputsOf(SLUG, { ...read(gate), websiteLink: async () => "https://woodward-plumbing.customerready.app/" }))!.publishedSiteUrl).toBe("https://woodward-plumbing.customerready.app/");
+    expect((await driftInputsOf(SLUG, { ...read(gate), websiteLink: async () => null }))!.publishedSiteUrl).toBeUndefined();
+    expect((await driftInputsOf(SLUG, { ...read(gate), websiteLink: async () => { throw new Error("read failed"); } }))!.publishedSiteUrl).toBeUndefined();
+  });
   it("is null for every gate but a live confirmed one, and for a draft's confirmation", async () => {
     for (const gate of [{ kind: "off" }, { kind: "unavailable", reason: "read_failed" }, { kind: "held", factsVersion: "v", reportedAt: "x" }, { kind: "needs_confirmation", factsVersion: "v", rows: [row("phone")] }, confirmedGate(["phone"], { draft: true })] as FactsGate[]) {
       expect(await driftInputsOf(SLUG, read(gate))).toBeNull();
