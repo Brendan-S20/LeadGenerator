@@ -21,6 +21,7 @@ describe("twilioTelephony", () => {
     const t = twilioTelephony({ live: false, env, fetch });
     await expect(t.searchLocalNumbers({ areaCode: "616" })).rejects.toMatchObject({ kind: "disabled" });
     await expect(t.purchaseNumber({ e164: "+16165550100", voiceUrl: "https://c.test/v", friendlyName: "ct" })).rejects.toMatchObject({ kind: "disabled" });
+    await expect(t.releasePurchased({ sid: "PN" + "c".repeat(32), account: SID })).rejects.toMatchObject({ kind: "disabled" });
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -50,6 +51,16 @@ describe("twilioTelephony", () => {
     const form = new URLSearchParams(String(init.body));
     expect(form.get("VoiceUrl")).toBe("https://c.test/api/telephony/twilio/voice");
     expect(form.get("VoiceMethod")).toBe("POST");
+  });
+
+  it("releases a just-bought number with DELETE", async () => {
+    const sid = "PN" + "c".repeat(32);
+    const fetch = vi.fn(async () => new Response(null, { status: 204 }));
+    const t = twilioTelephony({ live: true, env, fetch });
+    await t.releasePurchased({ sid, account: SUB });
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`${TWILIO_API_BASE}/Accounts/${SUB}/IncomingPhoneNumbers/${sid}.json`);
+    expect(init.method).toBe("DELETE");
   });
 
   it("an error names the kind and Twilio's code, never the token, the number or Twilio's message", async () => {

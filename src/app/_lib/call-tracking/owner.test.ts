@@ -56,6 +56,27 @@ describe("provisionSiteNumber", () => {
     expect(await provisionSiteNumber("alpha", COMMAND, owner, { ...w.deps, telephony })).toBe("failed");
     expect(await w.store.activeNumber("alpha", "site")).toBeNull();
   });
+
+  it("a save failure gives the number back, and the next try can buy one", async () => {
+    const w = world();
+    const store = { ...w.store, saveNumber: vi.fn(async () => { throw new Error("save"); }) };
+    expect(await provisionSiteNumber("alpha", COMMAND, owner, { ...w.deps, store })).toBe("failed");
+    expect(w.telephony.released).toHaveLength(1);
+    expect(w.telephony.purchases).toEqual([]);
+    expect(await w.store.activeNumber("alpha", "site")).toBeNull();
+    expect(await provisionSiteNumber("alpha", COMMAND, owner, w.deps)).toBe("provisioned");
+    expect(w.telephony.purchases).toHaveLength(1);
+  });
+
+  it("two overlapping buys keep one number", async () => {
+    const w = world();
+    const [a, b] = await Promise.all([
+      provisionSiteNumber("alpha", COMMAND, owner, w.deps),
+      provisionSiteNumber("alpha", COMMAND, owner, w.deps),
+    ]);
+    expect([a, b].sort()).toEqual(["exists", "provisioned"]);
+    expect(w.telephony.purchases).toHaveLength(1);
+  });
 });
 
 describe("owner settings and recording consent", () => {
