@@ -12,10 +12,11 @@ import {
 } from "./types";
 
 /**
- * Twilio's REST API over `fetch`, no SDK (ADR-0005). Two calls:
+ * Twilio's REST API over `fetch`, no SDK (ADR-0005). Three number calls:
  *
- *   GET  /2010-04-01/Accounts/{sid}/AvailablePhoneNumbers/US/Local.json
- *   POST /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json
+ *   GET    /2010-04-01/Accounts/{sid}/AvailablePhoneNumbers/US/Local.json
+ *   POST   /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers.json
+ *   DELETE /2010-04-01/Accounts/{sid}/IncomingPhoneNumbers/{numberSid}.json
  *
  * HTTP basic auth with TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN, read from the
  * environment at call time and nowhere else. No credential is in the repo, in
@@ -25,7 +26,7 @@ import {
  * Issue #12 also asks for a subaccount's webhook signing token through the
  * same core (`twilioSubaccountTokens`, GET /Accounts/{sub}.json).
  *
- * Issue #12 adds a third, through the same core and the same credentials
+ * Issue #12 adds texts through the same core and the same credentials
  * (`twilioMessaging`), so there is one Twilio client in the codebase:
  *
  *   POST /2010-04-01/Accounts/{sid}/Messages.json
@@ -138,6 +139,14 @@ export function twilioTelephony(options: TwilioOptions): TelephonyProvider {
       const out: PurchasedNumber = { sid: body.sid, e164: body.phone_number, account: body.account_sid };
       return out;
     },
+
+    async releasePurchased({ sid, account }) {
+      const op = "telephony.releasePurchased";
+      const c = creds(op);
+      if (!NUMBER_SID.test(sid)) throw new TelephonyError("invalid_request", op);
+      const acct = accountOf(op, c, account);
+      await call(op, c, `${TWILIO_API_BASE}/Accounts/${acct}/IncomingPhoneNumbers/${sid}.json`, { method: "DELETE" });
+    },
   };
 }
 
@@ -247,7 +256,6 @@ export function twilioSmsAccounts(): SmsAccountProvider {
     throw new TelephonyError("disabled", op);
   };
   return {
-    findSubaccount: refuse("telephony.findSubaccount"),
     createSubaccount: refuse("telephony.createSubaccount"),
     releaseNumber: refuse("telephony.releaseNumber"),
     deactivateCampaign: refuse("telephony.deactivateCampaign"),
@@ -261,19 +269,13 @@ export function twilioSmsRegistration(): SmsRegistrationProvider {
     throw new TelephonyError("disabled", op);
   };
   return {
-    findProfile: refuse("telephony.findProfile"),
     createProfile: refuse("telephony.createProfile"),
-    findBrand: refuse("telephony.findBrand"),
     createBrand: refuse("telephony.createBrand"),
     brandStatus: refuse("telephony.brandStatus"),
-    findMessagingService: refuse("telephony.findMessagingService"),
     createMessagingService: refuse("telephony.createMessagingService"),
-    findCampaign: refuse("telephony.findCampaign"),
     createCampaign: refuse("telephony.createCampaign"),
     campaignStatus: refuse("telephony.campaignStatus"),
-    findNumber: refuse("telephony.findNumber"),
     buyNumber: refuse("telephony.buyNumber"),
-    numberAttached: refuse("telephony.numberAttached"),
     attachNumber: refuse("telephony.attachNumber"),
   };
 }
