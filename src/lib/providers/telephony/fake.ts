@@ -1,4 +1,4 @@
-import type { SmsRegistrationProvider, SmsReviewState } from "./types";
+import type { SmsKeyed, SmsRegistrationProvider, SmsReviewState } from "./types";
 import { smsSegments } from "./segments";
 import {
   TelephonyError,
@@ -85,15 +85,22 @@ export function fakeMessaging(): MessagingProvider & { readonly sent: SendSmsReq
 export function fakeSmsAccounts(): SmsAccountProvider & { readonly calls: string[]; readonly open: Set<string> } {
   const calls: string[] = [];
   const open = new Set<string>();
+  const byName = new Map<string, string>();
   let n = 0;
   return {
     calls,
     open,
+    // A read, so it is not in `calls`, which lists what changed something.
+    async findSubaccount({ friendlyName }) {
+      const accountSid = byName.get(friendlyName);
+      return accountSid !== undefined && open.has(accountSid) ? { accountSid } : null;
+    },
     async createSubaccount({ friendlyName }) {
       n += 1;
       const accountSid = `AC${(0xb00 + n).toString(16).padStart(32, "0")}`;
       calls.push(`create:${friendlyName}`);
       open.add(accountSid);
+      byName.set(friendlyName, accountSid);
       return { accountSid };
     },
     async releaseNumber({ account, numberSid }) {
@@ -109,44 +116,78 @@ export function fakeSmsAccounts(): SmsAccountProvider & { readonly calls: string
   };
 }
 
-/** Registration without a carrier. `brand` and `campaign` set what the reviews answer. */
+/** Registration without a carrier. `brand` and `campaign` set what the reviews answer. `calls` lists creates, reviews and attaches, not reads. A number already in the service is refused. */
 export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly calls: string[]; brand: SmsReviewState; campaign: SmsReviewState } {
   const calls: string[] = [];
+  const held = new Map<string, string>();
   let n = 0;
   const sid = (prefix: string) => `${prefix}${(++n).toString(16).padStart(32, "0")}`;
+  const make = (kind: string, prefix: string, { account, key }: SmsKeyed) => {
+    calls.push(kind);
+    const made = sid(prefix);
+    held.set(`${kind}:${account}:${key}`, made);
+    return made;
+  };
+  const found = (kind: string, { account, key }: SmsKeyed) => held.get(`${kind}:${account}:${key}`) ?? null;
+  const numbers = new Map<string, string>();
+  const attached = new Set<string>();
   const fake = {
     calls,
     brand: { status: "approved" } as SmsReviewState,
     campaign: { status: "pending" } as SmsReviewState,
-    async createProfile() {
-      calls.push("profile");
-      return { profileSid: sid("BU") };
+    async findProfile(k: SmsKeyed) {
+      const profileSid = found("profile", k);
+      return profileSid === null ? null : { profileSid };
     },
-    async createBrand() {
-      calls.push("brand");
-      return { brandSid: sid("BN") };
+    async createProfile(k: SmsKeyed) {
+      return { profileSid: make("profile", "BU", k) };
+    },
+    async findBrand(k: SmsKeyed) {
+      const brandSid = found("brand", k);
+      return brandSid === null ? null : { brandSid };
+    },
+    async createBrand(k: SmsKeyed) {
+      return { brandSid: make("brand", "BN", k) };
     },
     async brandStatus() {
       calls.push("brandStatus");
       return fake.brand;
     },
-    async createMessagingService() {
-      calls.push("service");
-      return { serviceSid: sid("MG") };
+    async findMessagingService(k: SmsKeyed) {
+      const serviceSid = found("service", k);
+      return serviceSid === null ? null : { serviceSid };
     },
-    async createCampaign() {
-      calls.push("campaign");
-      return { campaignSid: sid("QE") };
+    async createMessagingService(k: SmsKeyed) {
+      return { serviceSid: make("service", "MG", k) };
+    },
+    async findCampaign(k: SmsKeyed) {
+      const campaignSid = found("campaign", k);
+      return campaignSid === null ? null : { campaignSid };
+    },
+    async createCampaign(k: SmsKeyed) {
+      return { campaignSid: make("campaign", "QE", k) };
     },
     async campaignStatus() {
       calls.push("campaignStatus");
       return fake.campaign;
     },
-    async buyNumber({ areaCode }: { readonly areaCode: string }) {
-      calls.push("buy");
-      return { numberSid: sid("PN"), e164: `+1${areaCode}5550142` };
+    async findNumber(k: SmsKeyed) {
+      const numberSid = found("buy", k);
+      return numberSid === null ? null : { numberSid, e164: numbers.get(numberSid)! };
     },
-    async attachNumber() {
+    async buyNumber(k: SmsKeyed & { readonly areaCode: string }) {
+      const numberSid = make("buy", "PN", k);
+      const e164 = `+1${k.areaCode}5550142`;
+      numbers.set(numberSid, e164);
+      return { numberSid, e164 };
+    },
+    async numberAttached({ account, serviceSid, numberSid }: Parameters<SmsRegistrationProvider["numberAttached"]>[0]) {
+      return attached.has(`${account}:${serviceSid}:${numberSid}`);
+    },
+    async attachNumber({ account, serviceSid, numberSid }: Parameters<SmsRegistrationProvider["attachNumber"]>[0]) {
+      const key = `${account}:${serviceSid}:${numberSid}`;
+      if (attached.has(key)) throw new TelephonyError("refused", "telephony.attachNumber");
+      attached.add(key);
       calls.push("attach");
     },
   };
