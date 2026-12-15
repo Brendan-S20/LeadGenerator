@@ -8,8 +8,8 @@ import type { SmsNotice } from "./notify";
  * (`src/lib/providers/email/templates.ts`, INV-8) and compliance review of
  * the wording. The recipient stays with the notifier.
  *
- * The owner lines name no price or invoice, and the inbound line carries no
- * message body and no caller number.
+ * The owner line names no price or invoice. The new-text email's approved words
+ * are in `owner-notices.ts`, not here.
  */
 
 export interface SmsNoticeText {
@@ -20,10 +20,8 @@ export interface SmsNoticeText {
 const count = (n: number): string => n.toLocaleString("en-US");
 const unit = (resource: UsageResource): string => (resource === "texts" ? "texts" : "call minutes");
 
-export function smsNoticeText(notice: SmsNotice): SmsNoticeText {
+export function smsNoticeText(notice: Exclude<SmsNotice, { kind: "owner_inbound" }>): SmsNoticeText {
   switch (notice.kind) {
-    case "owner_inbound":
-      return { subject: "You have a new text", text: "A new text came in to your business number. Sign in to your account to read it and reply." };
     case "owner_usage": {
       const line = `You have used ${count(notice.used)} of your ${count(notice.included)} included ${unit(notice.resource)} this billing period.`;
       return { subject: line.slice(0, -1), text: `${line} Nothing stops working.` };
