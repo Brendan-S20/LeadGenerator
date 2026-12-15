@@ -138,13 +138,28 @@ export async function registerSmsSender(req: RegistrationRequest, deps: Registra
     }
     const sid = numberSid;
     if (!(await sms.steps(slug)).some((s) => s.step === "number_attached")) {
-      await provider.attachNumber({ account: sub, serviceSid: service.target, numberSid: sid });
+      await attachOnce(provider, { account: sub, serviceSid: service.target, numberSid: sid });
       await sms.logStep(slug, { step: "number_attached", target: sid, at: now });
     }
     return { kind: "submitted" };
   } catch (error) {
     // No error detail is kept: it could echo the details sent.
     return { kind: "refused", reason: error instanceof ProvisionBusy ? "busy" : "failed" };
+  }
+}
+
+/**
+ * Attaches the number unless the service already holds it, so a rerun after a
+ * failed log does not attach again. No claim: attaching creates and costs
+ * nothing. An attach that throws is read back, because another run may have won
+ * or the request may have landed anyway.
+ */
+async function attachOnce(provider: SmsRegistrationProvider, args: Parameters<SmsRegistrationProvider["attachNumber"]>[0]): Promise<void> {
+  if (await provider.numberAttached(args)) return;
+  try {
+    await provider.attachNumber(args);
+  } catch (error) {
+    if (!(await provider.numberAttached(args))) throw error;
   }
 }
 
