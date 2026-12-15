@@ -1,5 +1,6 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { checkPlanHistory, PLAN_CHECK_LIVE, planCheckFindings, type PlanCheckDeps } from "@/app/_lib/billing/plan-check";
+import { loadPlanCheckSubscriptions } from "@/app/_lib/ops/plan-check-subscriptions";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { readPlanChanges } from "@/lib/providers/db/plan-changes";
@@ -30,7 +31,7 @@ export function defaultPlanCheckRouteDeps(): PlanCheckRouteDeps {
     backend: () => selectDataBackend(),
     run: () => ({
       now: new Date(),
-      subscriptions: async () => (await storeDb().subscriptions.listForOps()).map((r) => ({ slug: r.slug, state: r.state, tier: r.tier, processedEventKeys: r.processedEventKeys, updatedAt: r.updatedAt })),
+      subscriptions: loadPlanCheckSubscriptions,
       planChanges: async (slug) => {
         const helpers = pgHelpersOf(storeDb());
         if (!helpers) throw new Error("The plan history needs the shared adapter.");
