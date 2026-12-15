@@ -98,11 +98,8 @@ export async function checkPlanHistory(deps: PlanCheckDeps): Promise<PlanCheckRe
         noRow.push(sub.slug);
         continue;
       }
-      let newest = 0;
-      times.forEach((t, i) => {
-        if (t > times[newest]) newest = i;
-      });
-      if (rows[newest].tier !== sub.tier) mismatched.push(sub.slug);
+      const newest = rows.reduce((a, b) => (Date.parse(b.at) > Date.parse(a.at) ? b : a));
+      if (newest.tier !== sub.tier) mismatched.push(sub.slug);
     } catch {
       unreadable.push(sub.slug);
     }
