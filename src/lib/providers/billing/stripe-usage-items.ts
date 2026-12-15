@@ -11,6 +11,15 @@
  *                                          currency=usd, description,
  *                                          metadata[ledger_row_id]
  *
+ * A cancelled subscription has no next invoice, so its lines go on one
+ * one-off invoice that is created as a draft and left there (ADR-0025):
+ *
+ *   GET  /v1/invoices?customer&status=draft   the draft already made, if any
+ *   POST /v1/invoices                         customer, pending items excluded,
+ *                                             metadata[final_usage_for]
+ *   POST /v1/invoices/{id}/add_lines          usage items still pending
+ *   POST /v1/invoiceitems                     invoice={id}, for lines not there
+ *
  * Each ledger row becomes one item, once: the items already there are read
  * first, and the POST carries the row id as its idempotency key. The item is
  * pending on the subscription, so it goes on the next subscription invoice.
@@ -30,6 +39,12 @@ export interface UsageLine {
 }
 
 export interface UsageInvoicer {
+  /**
+   * Puts the lines that are on no invoice yet on one draft invoice for a
+   * cancelled subscription, and answers how many it put there. Never
+   * finalizes, so nothing is charged until a person does.
+   */
+  draftFinalInvoice(sessionId: string, lines: readonly UsageLine[]): Promise<number>;
   /** Adds the lines the customer behind this checkout session does not have yet. Answers how many it added; throws on any doubt. */
   addLines(sessionId: string, lines: readonly UsageLine[]): Promise<number>;
 }
@@ -44,8 +59,14 @@ const MAX_PAGES = 20;
 const Account = z.object({ id: z.string() });
 const Ref = z.union([z.string(), z.object({ id: z.string() })]);
 const Session = z.object({ livemode: z.literal(false), customer: Ref, subscription: Ref });
-const Items = z.object({ data: z.array(z.object({ id: z.string(), metadata: z.record(z.string(), z.string()).nullable().optional() })), has_more: z.boolean() });
+const Items = z.object({
+  data: z.array(z.object({ id: z.string(), invoice: z.union([z.string(), z.object({ id: z.string() })]).nullable().optional(), metadata: z.record(z.string(), z.string()).nullable().optional() })),
+  has_more: z.boolean(),
+});
 const Item = z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/), livemode: z.literal(false) });
+
+const Draft = z.object({ id: z.string().regex(/^in_[A-Za-z0-9_]+$/), livemode: z.literal(false), status: z.literal("draft"), auto_advance: z.literal(false) });
+const Drafts = z.object({ data: z.array(z.object({ id: z.string(), metadata: z.record(z.string(), z.string()).nullable().optional() })), has_more: z.boolean() });
 
 const idOf = (ref: z.infer<typeof Ref>) => (typeof ref === "string" ? ref : ref.id);
 
@@ -66,15 +87,16 @@ export function stripeSandboxUsageInvoicer(options: { readonly secretKey: string
     return parsed.data;
   }
 
-  async function billedRows(customer: string): Promise<Set<string>> {
-    const found = new Set<string>();
+  /** The ledger rows the customer already has an item for. `pending` is the item's id while it is on no invoice. */
+  async function billedRows(customer: string): Promise<Map<string, { readonly pending: string | null }>> {
+    const found = new Map<string, { readonly pending: string | null }>();
     let after: string | undefined;
     for (let page = 0; page < MAX_PAGES; page += 1) {
       const params = new URLSearchParams({ customer, limit: "100", ...(after ? { starting_after: after } : {}) });
       const list = await call("GET", "/v1/invoiceitems", Items, params);
       for (const item of list.data) {
         const row = item.metadata?.ledger_row_id;
-        if (row) found.add(row);
+        if (row) found.set(row, { pending: item.invoice ? null : item.id });
       }
       after = list.data.at(-1)?.id;
       if (!list.has_more || !after) return found;
@@ -82,33 +104,71 @@ export function stripeSandboxUsageInvoicer(options: { readonly secretKey: string
     throw new UsageInvoiceError("Too many invoice items to check for repeats. Nothing was added.");
   }
 
+  /** The sandbox checks, then who the session's customer and subscription are. */
+  async function billingTarget(sessionId: string): Promise<{ customer: string; subscription: string }> {
+    if (!/^cs_test_[A-Za-z0-9]+$/.test(sessionId)) throw new UsageInvoiceError("Not a test-mode checkout session. No request was made.");
+    if (!accountChecked) {
+      const account = await call("GET", "/v1/account", Account);
+      if (account.id !== STRIPE_SANDBOX_ACCOUNT_ID) throw new UsageInvoiceError("The Stripe key is not the CustomerReady sandbox's. Nothing was added.");
+      accountChecked = true;
+    }
+    const session = await call("GET", `/v1/checkout/sessions/${sessionId}`, Session);
+    return { customer: idOf(session.customer), subscription: idOf(session.subscription) };
+  }
+
+  async function createItem(customer: string, target: { subscription: string } | { invoice: string }, line: UsageLine, idempotencyKey: string): Promise<void> {
+    const params = new URLSearchParams({
+      customer,
+      ...target,
+      amount: String(line.amountCents),
+      currency: "usd",
+      description: line.lineItem,
+      "metadata[ledger_row_id]": line.id,
+    });
+    await call("POST", "/v1/invoiceitems", Item, params, idempotencyKey);
+  }
+
+  /** The draft this subscription's final usage already sits on, or a new empty one. */
+  async function finalDraft(customer: string, subscription: string, firstRow: string): Promise<string> {
+    const list = await call("GET", "/v1/invoices", Drafts, new URLSearchParams({ customer, status: "draft", limit: "100" }));
+    const made = list.data.find((invoice) => invoice.metadata?.final_usage_for === subscription);
+    if (made) return made.id;
+    if (list.has_more) throw new UsageInvoiceError("Too many draft invoices to look for this one. Nothing was added.");
+    const params = new URLSearchParams({ customer, pending_invoice_items_behavior: "exclude", "metadata[final_usage_for]": subscription });
+    return (await call("POST", "/v1/invoices", Draft, params, `usage-final-${subscription}-${firstRow}`)).id;
+  }
+
   return {
     async addLines(sessionId, lines) {
-      if (!/^cs_test_[A-Za-z0-9]+$/.test(sessionId)) throw new UsageInvoiceError("Not a test-mode checkout session. No request was made.");
       if (lines.length === 0) return 0;
-      if (!accountChecked) {
-        const account = await call("GET", "/v1/account", Account);
-        if (account.id !== STRIPE_SANDBOX_ACCOUNT_ID) throw new UsageInvoiceError("The Stripe key is not the CustomerReady sandbox's. Nothing was added.");
-        accountChecked = true;
-      }
-      const session = await call("GET", `/v1/checkout/sessions/${sessionId}`, Session);
-      const customer = idOf(session.customer);
+      const { customer, subscription } = await billingTarget(sessionId);
       const done = await billedRows(customer);
       let added = 0;
       for (const line of lines) {
         if (done.has(line.id)) continue;
-        const params = new URLSearchParams({
-          customer,
-          subscription: idOf(session.subscription),
-          amount: String(line.amountCents),
-          currency: "usd",
-          description: line.lineItem,
-          "metadata[ledger_row_id]": line.id,
-        });
-        await call("POST", "/v1/invoiceitems", Item, params, `usage-ledger-${line.id}`);
+        await createItem(customer, { subscription }, line, `usage-ledger-${line.id}`);
         added += 1;
       }
       return added;
+    },
+
+    async draftFinalInvoice(sessionId, lines) {
+      if (lines.length === 0) return 0;
+      const { customer, subscription } = await billingTarget(sessionId);
+      const done = await billedRows(customer);
+      // Not on any invoice: never made, or made for a next invoice that will not come.
+      const unbilled = lines.filter((line) => done.get(line.id)?.pending !== null);
+      const first = unbilled[0];
+      if (!first) return 0;
+      const invoice = await finalDraft(customer, subscription, first.id);
+      for (const line of unbilled) {
+        const pending = done.get(line.id)?.pending;
+        if (pending) {
+          const params = new URLSearchParams({ "lines[0][invoice_item]": pending });
+          await call("POST", `/v1/invoices/${invoice}/add_lines`, Draft, params, `usage-final-add-${pending}`);
+        } else await createItem(customer, { invoice }, line, `usage-final-item-${line.id}`);
+      }
+      return unbilled.length;
     },
   };
 }
