@@ -250,7 +250,18 @@ const MAX_BACKOFF_MS = 4_000;
 /** Invoices voided per cancel, at most. A monthly plan with more open invoices than this is a case for a person. */
 const VOID_LIMIT = 100;
 
+/**
+ * Issue #12: whether our own pending usage items (metadata `ledger_row_id`)
+ * let a plan change or a cancel at period end through. A code flag, false.
+ * Carried, they go on the proration invoice or the period's last one. Do not
+ * flip it before the account and notice words say so: "You won't be charged
+ * after that" and the downgrade line are untrue with usage pending.
+ */
+export const PENDING_USAGE_CARRY_LIVE: boolean = false;
+
 export interface StripeBillingOptions {
+  /** Defaults to PENDING_USAGE_CARRY_LIVE. */
+  carryPendingUsage?: boolean;
   /** Overrides STRIPE_SECRET_KEY. Still passes the gate. */
   secretKey?: string;
   webhookSecret?: string;
@@ -627,7 +638,11 @@ const PlanChangePreviewBody = z.object({
       z.object({
         amount: z.number().int(),
         parent: z
-          .object({ type: z.string(), subscription_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional() })
+          .object({
+            type: z.string(),
+            subscription_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional(),
+            invoice_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional(),
+          })
           .nullable()
           .optional(),
       }),
@@ -640,7 +655,7 @@ const PlanChangePreviewBody = z.object({
 const INSPECT_OPEN_LIMIT = 10;
 
 const InvoiceItemList = z.object({
-  data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/) })),
+  data: z.array(z.object({ id: z.string().regex(/^ii_[A-Za-z0-9_]+$/), metadata: z.record(z.string(), z.string()).nullable().optional() })),
   has_more: z.boolean().optional(),
 });
 
@@ -690,6 +705,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   const newIdempotencyKey = options.idempotencyKey ?? (() => globalThis.crypto.randomUUID());
   const now = options.now ?? (() => new Date());
   const env = (): BillingEnv => options.env ?? process.env;
+  const carryUsage = options.carryPendingUsage ?? PENDING_USAGE_CARRY_LIVE;
 
   function backoffFor(attempt: number): number {
     return Math.round(random() * Math.min(BASE_BACKOFF_MS * 2 ** (attempt - 1), MAX_BACKOFF_MS));
@@ -858,7 +874,12 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return customer;
   }
 
-  /** Whether the subscription's customer has invoice items on no invoice yet. A failed read throws; it never reads as none. */
+  /**
+   * Whether the subscription's customer has invoice items on no invoice yet
+   * that block a plan change or cancel. A failed read throws; it never reads
+   * as none. With usage carried, only items that are not our usage block, and
+   * more of them than one page blocks too.
+   */
   async function hasPendingItems(key: string, mode: "test" | "live", sessionId: string, sub: Subscription, op: Op): Promise<boolean> {
     const list = await request(
       key,
@@ -870,13 +891,14 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         params: new URLSearchParams([
           ["customer", customerOf(sub, sessionId)],
           ["pending", "true"],
-          ["limit", "1"],
+          ["limit", carryUsage ? "100" : "1"],
         ]),
         sessionId,
       },
       InvoiceItemList,
     );
-    return list.data.length > 0;
+    if (!carryUsage) return list.data.length > 0;
+    return list.has_more === true || list.data.some((item) => !item.metadata?.ledger_row_id);
   }
 
   /** A scheduled cancel on a subscription that has not ended: the flag, or a `cancel_at` date. */
@@ -1642,7 +1664,9 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     );
     if (preview.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe previewed the plan change in a mode other than the subscription's.", { sessionId });
     if (preview.lines.has_more) throw new BillingError("malformed_response", "Stripe's plan change preview has more lines than it returned. Nothing was changed.", { sessionId });
-    const net = preview.lines.data.filter((line) => line.parent?.subscription_item_details?.proration === true).reduce((sum, line) => sum + line.amount, 0);
+    // Carried usage goes on the proration invoice, so it is part of the amount shown.
+    const carried = (line: (typeof preview.lines.data)[number]) => carryUsage && line.parent?.type === "invoice_item_details" && line.parent.invoice_item_details?.proration !== true;
+    const net = preview.lines.data.filter((line) => line.parent?.subscription_item_details?.proration === true || carried(line)).reduce((sum, line) => sum + line.amount, 0);
     return {
       sessionId,
       fromTier,
