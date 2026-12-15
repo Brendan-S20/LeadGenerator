@@ -663,8 +663,8 @@ export interface GbpRemovalPendingAlertData {
 
 /**
  * The usage spike kind (issue #12): one tenant's texts or call minutes on one
- * day far above its own average. Identifiers and numbers only. NOT YET RULED
- * ON: the compliance officer still has to approve this kind.
+ * day far above its own average. Identifiers and numbers only. Ruled on by
+ * SIC, Dec 15, 2026: docs/03-compliance.md, INV-8.
  */
 export interface SmsUsageSpikeAlertData {
   readonly kind: "sms_usage_spike";

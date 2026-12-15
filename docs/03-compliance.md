@@ -2927,6 +2927,11 @@ the subject and body word for word. An Other business /start request sends this 
 line rules, `OPS_ALERT_TO` only, no reply-to; `link` is exactly `https://<host>/ops/requests`. Owed
 before merge: the compliance officer's review of this amendment.
 
+**Ruling 2026-12-15, `sms_usage_spike` (issue #12, PR #762).** SIC, Dec 15, 2026: the usage-spike alert
+is an internal ops alert, sent only to OPS_ALERT_TO, carrying only tenant slug, resource, day, count and
+average. No phone numbers, message text or tenant mail. Call-minute alerts need only call tracking on,
+not texting. That is fine because the alert is internal.
+
 Every other kind keeps O2 as written. Still owed: Brendan confirms this amendment with one line in the
 journal; a deletion request (handled by hand today) covers both request tables by email, so a
 customer's kept request is deleted with their account (Privacy's "Your account" row); the
