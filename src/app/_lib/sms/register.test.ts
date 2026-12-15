@@ -93,3 +93,50 @@ describe("texting registration (#12)", () => {
     expect(accounts.calls.some((c) => c.startsWith("deactivate:"))).toBe(true);
   });
 });
+
+describe("a number is bought once (#12)", () => {
+  const buys = (calls: readonly string[]) => calls.filter((c) => c === "buy").length;
+  const failOnce = <A extends unknown[], R>(run: (...args: A) => Promise<R>, when: (...args: A) => boolean = () => true) => {
+    let failed = false;
+    return async (...args: A): Promise<R> => {
+      if (!failed && when(...args)) {
+        failed = true;
+        throw new Error("store down");
+      }
+      return run(...args);
+    };
+  };
+
+  it("when saving the bought number fails, the rerun adopts it", async () => {
+    const w = await world();
+    const calls = { ...w.calls, saveNumber: failOnce(w.calls.saveNumber) };
+    expect(await registerSmsSender(request, { ...w.deps, calls })).toEqual({ kind: "refused", reason: "failed" });
+    expect(await registerSmsSender(request, { ...w.deps, calls })).toEqual({ kind: "submitted" });
+    expect(buys(w.provider.calls)).toBe(1);
+    expect(await w.calls.activeNumbers(SLUG)).toHaveLength(1);
+  });
+
+  it("when recording the purchase fails, the rerun finds it by subaccount and key", async () => {
+    const w = await world();
+    const sms = { ...w.sms, logStep: failOnce(w.sms.logStep, (_slug, input) => input.step === "number_bought") };
+    expect((await registerSmsSender(request, { ...w.deps, sms })).kind).toBe("refused");
+    expect(await registerSmsSender(request, { ...w.deps, sms })).toEqual({ kind: "submitted" });
+    expect(buys(w.provider.calls)).toBe(1);
+    expect((await w.calls.activeNumbers(SLUG))[0]?.providerAccount).toBe(SUB);
+  });
+
+  it("nothing is created when the claim cannot be recorded", async () => {
+    const w = await world();
+    const sms = { ...w.sms, logStep: failOnce(w.sms.logStep, (_slug, input) => input.step === "number_requested") };
+    expect((await registerSmsSender(request, { ...w.deps, sms })).kind).toBe("refused");
+    expect(buys(w.provider.calls)).toBe(0);
+  });
+
+  it("two runs at once create one of each", async () => {
+    const w = await world();
+    await Promise.all([registerSmsSender(request, w.deps), registerSmsSender(request, w.deps)]);
+    expect(await registerSmsSender(request, w.deps)).toEqual({ kind: "submitted" });
+    for (const kind of ["profile", "brand", "service", "campaign", "buy"]) expect(w.provider.calls.filter((c) => c === kind)).toEqual([kind]);
+    expect(await w.calls.activeNumbers(SLUG)).toHaveLength(1);
+  });
+});
