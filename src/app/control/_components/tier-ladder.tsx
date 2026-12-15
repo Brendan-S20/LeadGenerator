@@ -293,6 +293,7 @@ const CSS = `
 .tier form .np-btn{flex:1}
 .tier .np-btn{padding-left:8px;padding-right:8px}
 .tier .tier-unavailable{margin:0;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid var(--np-line);border-radius:var(--np-radius-m);background:transparent;font-weight:700;color:var(--np-ink-muted);cursor:not-allowed}
+.tier .np-btn.tier-unavailable:hover{background:transparent}
 .tier-no-action{display:none}
 .tier-action{display:flex;flex-direction:column;gap:8px}
 .tier-action-note{margin:0;font-size:13px;line-height:1.45;text-align:center;color:var(--np-ink-muted)}
