@@ -299,7 +299,7 @@ describe("review requests: the issue #65 acceptance", () => {
   it("a name the composer refuses is counted as refused, never claimed, and does not hide a real failure", async () => {
     await add("alpha-roofing", [["Bad Name", "bad@example.com"], ["Ann Lee", "ann@example.com"]]);
     const refusing = deps({
-      compose: (input, origin) => (input.data.customerName === "Bad Name" ? Promise.reject(new Error("refused name")) : composeOutbound(input, unsubscribeComposeDeps(origin))),
+      compose: (input, origin) => ("customerName" in input.data && input.data.customerName === "Bad Name" ? Promise.reject(new Error("refused name")) : composeOutbound(input, unsubscribeComposeDeps(origin))),
     });
     expect(await runReviewRequests(refusing)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, refused: 1, skipped: 0 });
     const rows = await db.reviewCustomers.list("alpha-roofing");
