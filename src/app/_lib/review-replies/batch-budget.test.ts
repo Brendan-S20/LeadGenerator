@@ -57,7 +57,7 @@ describe("review batch time budget", () => {
   });
 
   it("answers 500 when anything was left over, so ops hears", async () => {
-    const drafts = await handleReviewDraftsCron(AUTH, { env: ENV, run: async () => ({ status: "ran", connections: 2, synced: 1, drafted: 0, refused: 0, failed: 0, deferred: 1 }) });
+    const drafts = await handleReviewDraftsCron(AUTH, { env: ENV, run: async () => ({ status: "ran", connections: 2, synced: 1, drafted: 0, refused: 0, failed: 0, deferred: 1, digestsSent: 0, digestsNotSent: 0 }) });
     const post = await handleReviewPostsCron(AUTH, { env: ENV, run: async () => ({ status: "ran", tenants: 2, posted: 1, refused: 0, failed: 0, deferred: 1 }) });
     expect([drafts.status, post.status]).toEqual([500, 500]);
     expect(await post.json()).toMatchObject({ deferred: 1 });
