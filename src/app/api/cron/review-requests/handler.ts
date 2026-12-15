@@ -9,7 +9,10 @@ import { defaultReviewRunDeps, runReviewRequests, type ReviewRunOutcome } from "
  * shared 404. The body is a status word and counts, never a slug, a name or
  * an address. With REVIEW_REQUESTS_ENABLED false it answers `disabled` and
  * reads nothing. A failed send or a missing sender setting answers 500 so the
- * cron log marks it.
+ * cron log marks it. A message the composer refuses (a name it will not carry)
+ * is counted as `refused` and answers 200: it is not claimed, it cannot be
+ * fixed by a retry, and a 500 every hour for up to 30 days would bury a real
+ * failure. A real send failure in the same run still answers 500.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;

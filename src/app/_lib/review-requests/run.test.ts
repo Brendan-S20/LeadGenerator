@@ -147,7 +147,7 @@ describe("review requests: the issue #65 acceptance", () => {
       duplicates: 0,
     });
 
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 3, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 3, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     const first = mail();
     expect(first.map((m) => [m.to, m.template])).toEqual([
       ["ann@example.com", "review_request"],
@@ -168,13 +168,13 @@ describe("review requests: the issue #65 acceptance", () => {
     expect(body(first[0]!, "Ann Lee")).toBe(body(first[1]!, "Bo Diaz"));
 
     // A second run the same hour, and runs through day 6, send nothing.
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     clock = new Date(T0.getTime() + 6 * DAY);
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     expect(mail()).toHaveLength(3);
 
     clock = new Date(T0.getTime() + 7 * DAY);
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 3, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 3, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     const reminders = mail().slice(3);
     expect(reminders.map((m) => [m.to, m.template])).toEqual([
       ["ann@example.com", "review_reminder"],
@@ -204,11 +204,11 @@ describe("review requests: the issue #65 acceptance", () => {
     // Bravo, a different business, adds Ann a day later: refused at the send call.
     clock = new Date(T0.getTime() + 1 * DAY);
     await add("bravo-plumbing", [["Ann Lee", "Ann@Example.com"], ["Dee Moss", "dee@example.com"]]);
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 1, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 1, failed: 0, refused: 0, skipped: 0 });
 
     // A week after Alpha's request: Bo gets a reminder, Ann does not.
     clock = new Date(T0.getTime() + 7 * DAY);
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 1, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 1, failed: 0, refused: 0, skipped: 0 });
 
     const toAnn = mail().filter((m) => m.to === "ann@example.com");
     expect(toAnn.map((m) => m.template)).toEqual(["review_request"]);
@@ -226,7 +226,7 @@ describe("review requests: the issue #65 acceptance", () => {
 
     await add("bravo-plumbing", [["Ann Lee", "ann@example.com"]]);
     const lapsed = deps({ tenant: async () => ({ ...contexts["bravo-plumbing"]!, available: false, reviewUrl: `https://search.google.com/local/writereview?placeid=${PLACE_B}` }) });
-    expect(await runReviewRequests(lapsed)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 1 });
+    expect(await runReviewRequests(lapsed)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 1 });
     expect(mail()).toEqual([]);
     expect((await db.reviewCustomers.list("bravo-plumbing"))[0]!.requestAt).toBeNull();
   });
@@ -275,7 +275,7 @@ describe("review requests: the issue #65 acceptance", () => {
     expect(await db.reviewCustomers.cancelReminder("alpha-roofing", ann!.id, clock)).toBe(true);
     expect(await db.reviewCustomers.cancelReminder("alpha-roofing", ann!.id, clock)).toBe(false);
     clock = new Date(T0.getTime() + 7 * DAY);
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     expect(mail().filter((m) => m.template === "review_reminder").map((m) => m.to)).toEqual(["bo@example.com"]);
     expect(await db.reviewCustomers.cancelReminder("alpha-roofing", bo!.id, clock)).toBe(false);
   });
@@ -290,10 +290,27 @@ describe("review requests: the issue #65 acceptance", () => {
   it("a failed send is recorded once and not retried", async () => {
     await add("alpha-roofing", [["Ann Lee", "ann@example.com"]]);
     const broken = deps({ provider: { kind: "outbound", live: false, send: async () => Promise.reject(new Error("smtp down")) } });
-    expect(await runReviewRequests(broken)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 1, skipped: 0 });
-    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, skipped: 0 });
+    expect(await runReviewRequests(broken)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 1, refused: 0, skipped: 0 });
+    expect(await runReviewRequests(deps())).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
     expect((await db.reviewCustomers.list("alpha-roofing"))[0]).toMatchObject({ requestOutcome: "failed" });
     expect(mail()).toEqual([]);
+  });
+
+  it("a name the composer refuses is counted as refused, never claimed, and does not hide a real failure", async () => {
+    await add("alpha-roofing", [["Bad Name", "bad@example.com"], ["Ann Lee", "ann@example.com"]]);
+    const refusing = deps({
+      compose: (input, origin) => ("customerName" in input.data && input.data.customerName === "Bad Name" ? Promise.reject(new Error("refused name")) : composeOutbound(input, unsubscribeComposeDeps(origin))),
+    });
+    expect(await runReviewRequests(refusing)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, refused: 1, skipped: 0 });
+    const rows = await db.reviewCustomers.list("alpha-roofing");
+    expect(rows.find((r) => r.name === "Bad Name")).toMatchObject({ requestAt: null, requestOutcome: null });
+    // Unclaimed, so the next hour counts it again; a real send failure beside it is still counted as failed.
+    const both = deps({
+      compose: refusing.compose,
+      provider: { kind: "outbound", live: false, send: async () => Promise.reject(new Error("smtp down")) },
+    });
+    await add("alpha-roofing", [["Cy Moe", "cy@example.com"]]);
+    expect(await runReviewRequests(both)).toEqual({ status: "ran", sent: 0, suppressed: 0, failed: 1, refused: 1, skipped: 0 });
   });
 
   it("an unapproved template holds only its own emails, unclaimed, and the approved one still goes", async () => {
@@ -308,7 +325,7 @@ describe("review requests: the issue #65 acceptance", () => {
     const before = reminder.copyStatus;
     reminder.copyStatus = "approved";
     try {
-      expect(await runReviewRequests(live)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, skipped: 1 });
+      expect(await runReviewRequests(live)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, refused: 0, skipped: 1 });
       expect((await db.reviewCustomers.list("alpha-roofing")).find((c) => c.email === "bo@example.com")!.requestAt).toBeNull();
       // Only the held one is left: the run says why nothing could go.
       expect(await runReviewRequests(live)).toEqual({ status: "not_configured", why: "copy" });
