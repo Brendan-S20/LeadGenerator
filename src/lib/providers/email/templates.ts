@@ -646,8 +646,9 @@ export interface GbpRemovalPendingRow {
  * removals of CustomerReady's manager account from an owner's profile that
  * Google has still not confirmed 5 business days after the request, two
  * business days before INV-5's seven. Sent by the daily `/api/cron/gbp-manager`
- * run after its retry, every day until each removal is confirmed. NOT YET
- * RULED ON: the compliance officer still has to approve this kind.
+ * run after its retry, every day until each removal is confirmed. Ruled (SIC,
+ * Dec 2, 2026; docs/03): an internal ops alert, `OPS_ALERT_TO` only,
+ * identifiers and times only, no tenant mail, not gated by `GBP_ENABLED`.
  */
 export interface GbpRemovalPendingAlertData {
   readonly kind: "gbp_removal_pending";
