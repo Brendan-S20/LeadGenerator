@@ -102,7 +102,7 @@ export function fakeSmsAccounts(): SmsAccountProvider & { readonly calls: string
   };
 }
 
-/** Registration without a carrier. `brand` and `campaign` set what the reviews answer. `calls` lists creates, reviews and attaches, not finds. */
+/** Registration without a carrier. `brand` and `campaign` set what the reviews answer. `calls` lists creates, reviews and attaches, not reads. A number already in the service is refused. */
 export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly calls: string[]; brand: SmsReviewState; campaign: SmsReviewState } {
   const calls: string[] = [];
   const held = new Map<string, string>();
@@ -116,6 +116,7 @@ export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly call
   };
   const found = (kind: string, { account, key }: SmsKeyed) => held.get(`${kind}:${account}:${key}`) ?? null;
   const numbers = new Map<string, string>();
+  const attached = new Set<string>();
   const fake = {
     calls,
     brand: { status: "approved" } as SmsReviewState,
@@ -166,7 +167,13 @@ export function fakeSmsRegistration(): SmsRegistrationProvider & { readonly call
       numbers.set(numberSid, e164);
       return { numberSid, e164 };
     },
-    async attachNumber() {
+    async numberAttached({ account, serviceSid, numberSid }: Parameters<SmsRegistrationProvider["numberAttached"]>[0]) {
+      return attached.has(`${account}:${serviceSid}:${numberSid}`);
+    },
+    async attachNumber({ account, serviceSid, numberSid }: Parameters<SmsRegistrationProvider["attachNumber"]>[0]) {
+      const held = `${account}:${serviceSid}:${numberSid}`;
+      if (attached.has(held)) throw new TelephonyError("refused", "telephony.attachNumber");
+      attached.add(held);
       calls.push("attach");
     },
   };

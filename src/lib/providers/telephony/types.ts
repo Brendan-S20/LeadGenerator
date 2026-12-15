@@ -147,6 +147,8 @@ export interface SmsRegistrationProvider {
   findNumber(args: SmsKeyed): Promise<{ readonly numberSid: string; readonly e164: string } | null>;
   /** Buys one local number in the subaccount, with `key` as its friendly name. Costs money. */
   buyNumber(args: SmsKeyed & { readonly areaCode: string }): Promise<{ readonly numberSid: string; readonly e164: string }>;
+  /** Whether this number is already in this Messaging Service. Read before and after an attach. */
+  numberAttached(args: { readonly account: string; readonly serviceSid: string; readonly numberSid: string }): Promise<boolean>;
   attachNumber(args: { readonly account: string; readonly serviceSid: string; readonly numberSid: string }): Promise<void>;
 }
 

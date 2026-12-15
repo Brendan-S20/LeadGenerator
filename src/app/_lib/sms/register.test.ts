@@ -80,6 +80,8 @@ describe("texting registration (#12)", () => {
     const w = await world();
     const spy = vi.spyOn(globalThis, "fetch");
     expect(await registerSmsSender(request, { ...w.deps, provider: twilioSmsRegistration() })).toEqual({ kind: "refused", reason: "failed" });
+    const calls = Object.values(twilioSmsRegistration()) as ((args: object) => Promise<unknown>)[];
+    for (const call of calls) await expect(call({})).rejects.toMatchObject({ kind: "disabled" });
     expect(spy).not.toHaveBeenCalled();
     spy.mockRestore();
   });
@@ -138,5 +140,81 @@ describe("a number is bought once (#12)", () => {
     expect(await registerSmsSender(request, w.deps)).toEqual({ kind: "submitted" });
     for (const kind of ["profile", "brand", "service", "campaign", "buy"]) expect(w.provider.calls.filter((c) => c === kind)).toEqual([kind]);
     expect(await w.calls.activeNumbers(SLUG)).toHaveLength(1);
+  });
+});
+
+describe("a number is attached once (#12)", () => {
+  const attaches = (calls: readonly string[]) => calls.filter((c) => c === "attach").length;
+  const attachRows = async (sms: ReturnType<typeof memorySms>) => (await sms.steps(SLUG)).filter((s) => s.step === "number_attached");
+
+  /** Everything is recorded up to the bought number; only the attach is left. */
+  async function readyToAttach() {
+    const w = await world();
+    const down = { ...w.provider, attachNumber: async () => Promise.reject(new Error("carrier down")) };
+    expect(await registerSmsSender(request, { ...w.deps, provider: down })).toEqual({ kind: "refused", reason: "failed" });
+    return w;
+  }
+
+  it("when recording the attach fails, the rerun records it without attaching again", async () => {
+    const w = await world();
+    let failed = false;
+    const sms = {
+      ...w.sms,
+      logStep: async (...args: Parameters<typeof w.sms.logStep>) => {
+        if (!failed && args[1].step === "number_attached") {
+          failed = true;
+          throw new Error("store down");
+        }
+        return w.sms.logStep(...args);
+      },
+    };
+    expect(await registerSmsSender(request, { ...w.deps, sms })).toEqual({ kind: "refused", reason: "failed" });
+    expect(await registerSmsSender(request, { ...w.deps, sms })).toEqual({ kind: "submitted" });
+    expect(attaches(w.provider.calls)).toBe(1);
+    expect(await attachRows(w.sms)).toHaveLength(1);
+  });
+
+  it("two runs that both reach the attach both succeed", async () => {
+    const w = await readyToAttach();
+    // Both read "not attached" before either attaches, so one is refused.
+    let reads = 0;
+    let release = () => {};
+    const bothRead = new Promise<void>((resolve) => (release = resolve));
+    const provider = {
+      ...w.provider,
+      numberAttached: async (args: Parameters<typeof w.provider.numberAttached>[0]) => {
+        const answer = await w.provider.numberAttached(args);
+        if (++reads === 2) release();
+        await bothRead;
+        return answer;
+      },
+    };
+    const both = await Promise.all([registerSmsSender(request, { ...w.deps, provider }), registerSmsSender(request, { ...w.deps, provider })]);
+    expect(both).toEqual([{ kind: "submitted" }, { kind: "submitted" }]);
+    expect(reads).toBe(3);
+    expect(attaches(w.provider.calls)).toBe(1);
+    expect((await attachRows(w.sms)).length).toBeGreaterThan(0);
+  });
+
+  it("an attach that fails is reported, and a later rerun succeeds", async () => {
+    const w = await readyToAttach();
+    expect(await attachRows(w.sms)).toHaveLength(0);
+    expect(attaches(w.provider.calls)).toBe(0);
+    expect(await registerSmsSender(request, w.deps)).toEqual({ kind: "submitted" });
+    expect(attaches(w.provider.calls)).toBe(1);
+    expect(await attachRows(w.sms)).toHaveLength(1);
+  });
+
+  it("an attach that errors after landing is recorded", async () => {
+    const w = await world();
+    const provider = {
+      ...w.provider,
+      attachNumber: async (args: Parameters<typeof w.provider.attachNumber>[0]) => {
+        await w.provider.attachNumber(args);
+        throw new Error("timed out");
+      },
+    };
+    expect(await registerSmsSender(request, { ...w.deps, provider })).toEqual({ kind: "submitted" });
+    expect(await attachRows(w.sms)).toHaveLength(1);
   });
 });

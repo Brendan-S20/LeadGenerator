@@ -273,6 +273,7 @@ export function twilioSmsRegistration(): SmsRegistrationProvider {
     campaignStatus: refuse("telephony.campaignStatus"),
     findNumber: refuse("telephony.findNumber"),
     buyNumber: refuse("telephony.buyNumber"),
+    numberAttached: refuse("telephony.numberAttached"),
     attachNumber: refuse("telephony.attachNumber"),
   };
 }
