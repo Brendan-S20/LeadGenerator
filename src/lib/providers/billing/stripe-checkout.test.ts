@@ -356,3 +356,50 @@ describe("recentCheckoutsFor: one tenant's sessions from the last 25 hours", () 
     expect(live.requests).toEqual([]);
   });
 });
+
+describe("hasCompletedCheckout: whether a tenant ever paid (issue #799)", () => {
+  const done = (id: string, overrides: Record<string, unknown> = {}) => ({
+    id,
+    livemode: false,
+    status: "complete",
+    payment_status: "paid",
+    url: null,
+    created: 1_600_000_000,
+    client_reference_id: SLUG,
+    metadata: { slug: SLUG, tier: "foundation" },
+    ...overrides,
+  });
+  const other = { client_reference_id: "someone-else" };
+  const page = (data: unknown[], hasMore = false) => json({ object: "list", data, has_more: hasMore });
+
+  it("one GET with no date limit: an old payment counts, and so does one with no tier or still unpaid", async () => {
+    const { billing, requests } = harness(() => page([done("cs_test_other", other), done("cs_test_old")]));
+    expect(await billing.hasCompletedCheckout(SLUG)).toBe(true);
+    expect(requests.map((r) => `${r.method} ${r.path}`)).toEqual(["GET /v1/checkout/sessions"]);
+    expect([...requests[0]!.query]).toEqual([["status", "complete"], ["limit", "100"]]);
+    for (const odd of [{ metadata: {} }, { payment_status: "unpaid" }]) {
+      expect(await harness(() => page([done("cs_test_odd", odd)])).billing.hasCompletedCheckout(SLUG)).toBe(true);
+    }
+  });
+
+  it("no for another tenant's or an open one", async () => {
+    const { billing } = harness(() => page([done("cs_test_other", other), done("cs_test_open", { status: "open" })]));
+    expect(await billing.hasCompletedCheckout(SLUG)).toBe(false);
+  });
+
+  it("reads the next page, and refuses rather than answer no past five", async () => {
+    const two = harness((_req, n) => (n === 1 ? page([done("cs_test_p1", other)], true) : page([done("cs_test_p2")])));
+    expect(await two.billing.hasCompletedCheckout(SLUG)).toBe(true);
+    expect(two.requests[1]!.query.get("starting_after")).toBe("cs_test_p1");
+    const endless = harness(() => page([done("cs_test_more", other)], true));
+    expect((await refusal(() => endless.billing.hasCompletedCheckout(SLUG))).kind).toBe("invalid_request");
+    expect(endless.requests).toHaveLength(5);
+  });
+
+  it("a Stripe failure or a live key with live billing off is refused, never a no", async () => {
+    await refusal(() => harness(() => json({ error: { type: "api_error" } }, 500)).billing.hasCompletedCheckout(SLUG));
+    const live = harness(() => page([]), { env: { STRIPE_SECRET_KEY: LIVE_KEY } });
+    expect((await refusal(() => live.billing.hasCompletedCheckout(SLUG))).kind).toBe("live_disabled");
+    expect(live.requests).toEqual([]);
+  });
+});

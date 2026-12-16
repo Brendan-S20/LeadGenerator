@@ -15,7 +15,24 @@ const state = vi.hoisted(() => ({
   session: null as null | { slug: string; accountId: string; email: string },
   scheduled: [] as Array<() => Promise<void>>,
   calls: [] as Array<{ email: string; origin: string; client: string }>,
+  /** Issue #799: on, checkout runs on Stripe and its completed-checkout read answers this. */
+  stripe: null as null | { completed: boolean | Error },
 }));
+
+vi.mock("@/lib/providers/billing", async (orig) => {
+  const real = await orig<typeof import("@/lib/providers/billing")>();
+  return {
+    ...real,
+    checkoutUsesStripe: (env: Parameters<typeof real.checkoutUsesStripe>[0]) => (state.stripe ? true : real.checkoutUsesStripe(env)),
+    stripeBillingProvider: (opts: Parameters<typeof real.stripeBillingProvider>[0]) => ({
+      ...real.stripeBillingProvider(opts),
+      hasCompletedCheckout: async () => {
+        if (state.stripe?.completed instanceof Error) throw state.stripe.completed;
+        return state.stripe?.completed ?? false;
+      },
+    }),
+  };
+});
 
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
@@ -111,6 +128,29 @@ beforeEach(() => {
   state.session = null;
   state.scheduled = [];
   state.calls = [];
+  state.stripe = null;
+});
+
+describe("issue #799: the page says nothing was charged only after checking", () => {
+  const LINE = "We couldn't start checkout. Nothing was charged. Try again later.";
+  const q = { error: "checkout_unavailable" };
+
+  it("signed in with no payment at Stripe: the approved line", async () => {
+    state.session = { slug: "acme-roofing", accountId: "acct_a", email: "owner@acme.test" };
+    state.stripe = { completed: false };
+    expect(await page(q)).toContain(LINE);
+  });
+
+  it("a payment found, a failed read, or signed out: the generic line, never that one", async () => {
+    const owner = { slug: "acme-roofing", accountId: "acct_a", email: "owner@acme.test" };
+    for (const [session, completed] of [[owner, true], [owner, new Error("down")], [null, false]] as const) {
+      state.session = session;
+      state.stripe = { completed };
+      const html = await page(q);
+      expect(html).toContain("Something went wrong.");
+      expect(html).not.toContain("Nothing was charged");
+    }
+  });
 });
 
 describe("signed-out /account: the sign-in link form", () => {

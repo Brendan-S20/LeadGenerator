@@ -499,6 +499,8 @@ export function checkoutNotOpenLine(inbox: string | null = contactInbox()): stri
   return inbox ? `Checkout is not open yet. Email ${inbox}.` : "Checkout is not open yet.";
 }
 
+export const CHECKOUT_UNAVAILABLE_LINE = "We couldn't start checkout. Nothing was charged. Try again later.";
+
 const ERROR_LINES: Readonly<Record<string, string>> = {
   signed_out: "Sign in again using your claim link.",
   email_mismatch: "This link no longer matches the account on file.",
@@ -513,6 +515,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   // Choose Foundation while a checkout is open that cannot be reused (ADR-0031).
   checkout_open: "A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.",
   checkout_not_open: checkoutNotOpenLine(),
+  // Issue #799, wording approved by Brendan 2026-12-16: checkout did not start. The page shows it only after `shownError` finds no payment.
+  checkout_unavailable: CHECKOUT_UNAVAILABLE_LINE,
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",
   // Issue #54: checkout refused a tenant with no phone.
