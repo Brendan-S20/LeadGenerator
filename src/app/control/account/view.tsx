@@ -515,7 +515,7 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   // Choose Foundation while a checkout is open that cannot be reused (ADR-0031).
   checkout_open: "A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.",
   checkout_not_open: checkoutNotOpenLine(),
-  // Issue #799, PROPOSED wording (needs Brendan's OK): Stripe or the live gate refused to start checkout. Nothing was created that can charge.
+  // Issue #799, wording approved by Brendan 2026-12-16: checkout did not start. The page shows it only after `shownError` finds no payment.
   checkout_unavailable: CHECKOUT_UNAVAILABLE_LINE,
   cannot_cancel: "That action isn't available for your subscription's current state.",
   nothing_to_cancel: "There's nothing to cancel yet.",

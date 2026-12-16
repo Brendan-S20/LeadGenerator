@@ -43,6 +43,7 @@ import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, 
 import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
 import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
+import { shownError } from "./nothing-charged";
 import { type AccountDisplayState, type AccountStatusView } from "./status";
 import { ACCOUNT_CSS, AccountView, errorMessage } from "./view";
 import { ownerLeadCountVisible, ownerWeeklyCounts } from "@/app/_lib/leads/counts";
@@ -173,7 +174,7 @@ export default async function AccountPage({
         <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not signed in</h1>
         <p className="np-body">{ACCOUNT_SIGNED_OUT_LINE}</p>
-        {errorMessage(q.error)}
+        {errorMessage(await shownError(q.error, null, null))}
         {q.link === "sent" ? (
           <p className="np-body confirm" role="status">
             {accountLinkSentLine()}
@@ -402,7 +403,7 @@ export default async function AccountPage({
       receiptRows={model.receiptRows}
       statusView={shownStatusView}
       cancelScheduledLine={cancelScheduledLine}
-      query={q}
+      query={{ ...q, error: await shownError(q.error, session.slug, subscription) }}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
       updateCardAction={updateCardAction}

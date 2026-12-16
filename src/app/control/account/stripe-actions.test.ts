@@ -249,7 +249,7 @@ describe("chooseTierAction", () => {
       for (const secret of [LIVE_KEY, TEST_KEY, "sk_", PRICE, "price_", "cs_", "http", "owner@alpha.test", "@"]) expect(logged).not.toContain(secret);
     });
 
-    it("the owner sees the proposed line, not the generic one", async () => {
+    it("the code's line is the approved wording, not the generic one", async () => {
       const { renderToStaticMarkup } = await import("react-dom/server");
       const { errorMessage, CHECKOUT_UNAVAILABLE_LINE } = await import("./view");
       const html = renderToStaticMarkup(errorMessage("checkout_unavailable")).replace(/&#x27;/g, "'");
