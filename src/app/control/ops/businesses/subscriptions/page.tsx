@@ -33,7 +33,7 @@ import { LIFECYCLE_CSS, LifecycleAttentionView, LifecycleBannerView, Subscriptio
 export default async function OpsSubscriptionsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ life?: string; code?: string; notice?: string; slug?: string; retry?: string; audit?: string | string[] }>;
+  searchParams: Promise<{ life?: string; code?: string; notice?: string; slug?: string; retry?: string; audit?: string | string[]; at?: string | string[] }>;
 }) {
   await requireOperator();
   const q = await searchParams;

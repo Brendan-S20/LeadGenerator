@@ -38,6 +38,12 @@ export function LifecycleBannerView({ banner, auditNote }: { banner: LifecycleBa
       {banner ? (
         <p className={`ops-life-banner ${banner.tone}`} role={banner.tone === "ok" ? "status" : "alert"}>
           {banner.text}
+          {banner.retry ? (
+            <>
+              {" "}
+              <a href={banner.retry.href}>{banner.retry.label}</a>
+            </>
+          ) : null}
         </p>
       ) : null}
       {auditNote ? (
@@ -323,7 +329,7 @@ export function LifecycleConfirmBody({
                   <label className="ops-choice">
                     <input type="radio" name="reason" value="customer_request" required /> The customer asked
                   </label>
-                  {view.pastDue ? (
+                  {view.pastDue || view.unrecorded ? (
                     <label className="ops-choice">
                       <input type="radio" name="reason" value="payment_failed" /> The payments did not go through (immediately only)
                     </label>
@@ -339,6 +345,20 @@ export function LifecycleConfirmBody({
                   </label>
                 </fieldset>
               </>
+            ) : null}
+            {view.unrecorded ? (
+              <fieldset>
+                <legend>A notice that was never recorded</legend>
+                <p className="ops-note">
+                  This plan is already {action === "pause" ? "paused" : "canceled"} at the provider and no row here records it. Tick this only if the {action} was
+                  made from here and the page then said the customer has not been told. Choose the same options as that {action}. If the owner made the change, or
+                  you are not sure, leave it clear: nothing is sent.
+                </p>
+                <label className="ops-choice">
+                  <input type="checkbox" name="owed" value="1" /> The customer was not told. Retry the take-down and send the notice.
+                </label>
+                {view.unrecorded.at ? <input type="hidden" name="at" value={view.unrecorded.at} /> : null}
+              </fieldset>
             ) : null}
             {typed ? (
               <>

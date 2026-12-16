@@ -114,6 +114,17 @@ import {
  * or a missing, unreadable or already-past date, refuses the notice.
  * `site_line.up` is never sent.
  *
+ * A NOTICE THAT COULD NOT BE RECORDED (issue #809). When a landed pause or
+ * cancel owes its notice and the ops_audit row saying so does not save, nothing
+ * lists it, and a plain repeat reads as nothing owed (L2). The redirect then
+ * carries the act's time (`at`), the banner says the notice is not listed and
+ * links back to the confirm page, and the operator ticks `owed` there to say
+ * the notice is still unsent. Only that tick, with no row for the act in the
+ * ledger and the provider already in that state, makes the repeat finish it:
+ * the take-down runs again, the notice sends or is held, and the act's missing
+ * row is written. The state alone never does, since the plan may have been
+ * changed by the owner or at Stripe.
+ *
  * THE LEDGER. In postgres mode `lifecycleLedger()` installs the ops_audit
  * reader (`postgresLifecycleLedger`) on first use; files mode has no ops_audit
  * (no named operators exist there), so the ledger stays null and every act
@@ -164,6 +175,7 @@ export type NoticeOutcome = "sent" | "send_failed" | "held_invoices_not_voided" 
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const MAX_BODY_BYTES = 4096;
 const MAX_PAUSE_DAYS = 366;
 const TWO_MINUTES_MS = 2 * 60 * 1000;
@@ -608,10 +620,50 @@ interface PreflightOk {
    * the time it came down. The operator's pause then sends the approved notice.
    */
   readonly billingPauseOwed: string | null;
+  /** Issue #809: the act's row and notice were both lost, and the operator says so. A repeat then finishes it. */
+  readonly unrecorded: UnrecordedClaim | null;
   /** What the provider said about the subscription at preflight. Null for a resend, which reads no billing. */
   readonly inspection: SubscriptionInspection | null;
   /** The business's own zone for the notice's dates (ADR-0033). Absent reads Eastern. */
   readonly timeZone?: string;
+}
+
+/** Issue #809: the operator's word that an act's notice was neither sent nor recorded, and when the act landed, if known. */
+interface UnrecordedClaim {
+  readonly at: Date | null;
+}
+
+/** The act's time a failed audit write put in the redirect (`at`), or null when it is not exactly that. */
+export function parseActAt(value: unknown): Date | null {
+  if (typeof value !== "string" || !ISO_INSTANT.test(value)) return null;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+/**
+ * Whether the claim can be true (issue #809): the provider is already in the
+ * act's state and the ledger has no row for that act. The notice states the
+ * act's date, so a pause or a cancel at period end needs `at`; for an immediate
+ * cancel the provider gives it. Null when there is nothing to finish.
+ */
+async function unrecordedNotice(
+  kind: "pause" | "cancel",
+  claim: UnrecordedClaim,
+  inspection: SubscriptionInspection,
+  record: SubscriptionRecord,
+  ledger: LifecycleLedger,
+  slug: string,
+  now: Date,
+): Promise<UnrecordedClaim | null> {
+  const activated = activatedAt(record);
+  const at = claim.at !== null && claim.at.getTime() >= activated && claim.at.getTime() <= now.getTime() ? claim.at : null;
+  const ended = inspection.status === "canceled" || inspection.status === "incomplete_expired";
+  const inPlace = kind === "pause" ? inspection.paused && at !== null : ended || (inspection.cancelScheduled && at !== null);
+  if (!inPlace) return null;
+  const rows = await ledger.list({ actions: NOTICE_ACTIONS, target: slug, since: at ?? new Date(activated) });
+  // With no `at`, an earlier cancel at period end is a different act: only an immediate cancel's row counts.
+  const recorded = rows.some((r) => r.detail?.kind === kind && (at !== null || r.detail?.timing === "immediately"));
+  return recorded ? null : { at };
 }
 
 /** Whether the billing gate lets this deployment move a subscription at all (L3, L10). */
@@ -647,7 +699,7 @@ const sameResume = (a: Date | null, b: Date | null) => (a?.getTime() ?? null) ==
  * `changed: false`, so open and draft invoices do not block it; pending
  * charges refuse a cancel at period end whenever they exist.
  */
-export function inspectionRefusal(fields: Fields, inspection: SubscriptionInspection, held: NoticeRecordFacts | null): LifecycleRefusal | null {
+export function inspectionRefusal(fields: Fields, inspection: SubscriptionInspection, held: NoticeRecordFacts | null, unrecorded = false): LifecycleRefusal | null {
   if (fields.action === "resend") return null;
   const ended = inspection.status === "canceled" || inspection.status === "incomplete_expired";
   if (fields.action === "pause") {
@@ -659,7 +711,7 @@ export function inspectionRefusal(fields: Fields, inspection: SubscriptionInspec
     return null;
   }
   if (fields.timing === "at_period_end" && ended) return "subscription_canceled";
-  if (fields.reason === "payment_failed" && inspection.status !== "past_due" && !(held && held.reason === "payment_failed")) {
+  if (fields.reason === "payment_failed" && inspection.status !== "past_due" && !(held && held.reason === "payment_failed") && !(unrecorded && ended)) {
     return "reason_unavailable";
   }
   if (fields.timing === "at_period_end" && inspection.hasPendingItems) return "pending_charges";
@@ -679,6 +731,7 @@ export async function lifecyclePreflight(
   slug: string,
   deps: CustomerWriteDeps,
   controls: SubscriptionControls | null,
+  claim: UnrecordedClaim | null = null,
 ): Promise<PreflightOk | LifecycleRefusal> {
   const ledger = deps.ledger();
   if (ledger === null) return "ledger_unavailable";
@@ -693,7 +746,7 @@ export async function lifecyclePreflight(
     const businessName = await deps.businessName(slug);
     if (!businessName) return "notice_facts_missing";
     if ((await resendRetryAfter(ledger, slug, now)) !== null) return "rate_limited";
-    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, billingPauseOwed: null, inspection: null };
+    return { record, to: record.ownerEmail, sender, ledger, businessName, tierName: null, replyTo: null, outstanding: null, billingPauseOwed: null, unrecorded: null, inspection: null };
   }
 
   if (record.state === "none" || record.state === "claimed" || !record.activeSessionId) return "no_subscription";
@@ -757,7 +810,8 @@ export async function lifecyclePreflight(
   } catch (err) {
     return billingRefusal(err);
   }
-  const refused = inspectionRefusal(fields, inspection, held);
+  const unrecorded = claim !== null && outstanding === null ? await unrecordedNotice(fields.action, claim, inspection, record, ledger, slug, now) : null;
+  const refused = inspectionRefusal(fields, inspection, held, unrecorded !== null);
   if (refused !== null) return refused;
   // A failed read of the zone falls back to Eastern; it never stops a notice.
   const timeZone = deps.timeZone ? await deps.timeZone(slug).catch(() => undefined) : undefined;
@@ -766,7 +820,7 @@ export async function lifecyclePreflight(
     fields.action === "pause" && outstanding === null
       ? await billingPauseOwedAt(ledger, slug, deps.publish ?? publishStore(), { loadRecord: async () => record, stripePaused: async () => inspection.paused }).catch(() => null)
       : null;
-  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, billingPauseOwed, inspection, ...(timeZone ? { timeZone } : {}) };
+  return { record, to: record.ownerEmail, sender, ledger, businessName, tierName, replyTo, outstanding, billingPauseOwed, unrecorded, inspection, ...(timeZone ? { timeZone } : {}) };
 }
 
 /**
@@ -869,6 +923,12 @@ export interface LifecycleConfirmView {
   /** A notice still owed for this tenant: a repeat must carry its reason and timing. */
   readonly held: { readonly kind: "pause" | "cancel"; readonly reason: string; readonly timing: SubscriptionCancelTiming | null; readonly notice: string } | null;
   /**
+   * Issue #809: the provider is already in this act's state and no row here
+   * records it, so its notice may have been lost. The operator can say so; `at`
+   * is the act's time from the failed write's link, when there is one.
+   */
+  readonly unrecorded: { readonly at: string | null } | null;
+  /**
    * The preflight as it stands for the act's most permissive choices (for a
    * cancel, a held act's own choices when one is owed). A refusal here refuses
    * on submit too; a choice-dependent refusal (`pending_charges` for a cancel
@@ -883,6 +943,7 @@ export async function lifecycleConfirmView(
   action: CustomerWriteAction,
   slug: string,
   deps: CustomerWriteDeps = defaultCustomerWriteDeps(),
+  at: Date | null = null,
 ): Promise<LifecycleConfirmView> {
   const record = await deps.loadRecord(slug);
   const tierName = record.tier && isTierId(record.tier) ? tierById(record.tier).name : null;
@@ -907,16 +968,19 @@ export async function lifecycleConfirmView(
           : { action, reason: "customer_request", timing: "immediately" };
   let preflight: LifecycleRefusal | null;
   let pastDue = false;
+  let unrecorded: LifecycleConfirmView["unrecorded"] = null;
   try {
     const controls = fields.action === "resend" ? null : deps.lifecycle(deps.env);
-    const pre = await lifecyclePreflight(fields, slug, deps, controls);
+    const pre = await lifecyclePreflight(fields, slug, deps, controls, { at });
     preflight = typeof pre === "string" ? pre : null;
     pastDue = typeof pre !== "string" && pre.inspection?.status === "past_due";
+    // A Stripe-side pause's owed notice is already listed and sent by a plain repeat.
+    if (typeof pre !== "string" && pre.unrecorded !== null && pre.billingPauseOwed === null) unrecorded = { at: pre.unrecorded.at?.toISOString() ?? null };
   } catch {
     preflight = "billing_error";
   }
   const wait = preflight === "rate_limited" ? await resendLimitWait(deps, slug) : null;
-  return { state: record.state, tierName, pastDue, held, preflight, ...(wait !== null ? { retryMinutes: retryMinutes(wait) } : {}) };
+  return { state: record.state, tierName, pastDue, held, unrecorded, preflight, ...(wait !== null ? { retryMinutes: retryMinutes(wait) } : {}) };
 }
 
 // ----------------------------------------------------------------- notices
@@ -1038,18 +1102,23 @@ export async function applyCustomerWrite(
   const slug = body.get("slug") ?? "";
   if (!isAction(action) || !SLUG.test(slug)) return customerWriteRefusal();
 
+  // Issue #809: the operator's tick, and the act's time from the banner's link.
+  const at = parseActAt(body.get("at"));
+  const claim: UnrecordedClaim | null = body.get("owed") === "1" ? { at } : null;
+  const keepAt: Record<string, string> = at ? { at: at.toISOString() } : {};
+
   // L1. Pause and cancel need the typed slug, resend a plain confirm. A
   // mismatch bounces to the confirm page before any read or provider call.
   if (action === "resend" ? body.get("confirm") !== "1" : body.get("typedSlug") !== slug) {
-    return seeOther(req, confirmPath(action, slug, action === "resend" ? {} : { refused: "typed_slug" }));
+    return seeOther(req, confirmPath(action, slug, action === "resend" ? {} : { refused: "typed_slug", ...keepAt }));
   }
 
   const now = deps.now();
   const fields = parseLifecycleFields(action, body, now);
-  if (typeof fields === "string") return seeOther(req, confirmPath(action, slug, { refused: fields }));
+  if (typeof fields === "string") return seeOther(req, confirmPath(action, slug, { refused: fields, ...keepAt }));
 
   const controls = fields.action === "resend" ? null : deps.lifecycle(deps.env);
-  const pre = await lifecyclePreflight(fields, slug, deps, controls);
+  const pre = await lifecyclePreflight(fields, slug, deps, controls, claim);
   if (typeof pre === "string") {
     if (pre === "rate_limited") {
       // Issue #103: the banner says when to try again. A failed second read only drops the number.
@@ -1086,6 +1155,9 @@ export async function applyCustomerWrite(
     // ADR-0034: a paused plan's site leaves its public address. Run on every
     // landed pause, a repeat included, so a write that failed once is retried.
     const down = await (deps.unpublish ?? unpublishTenant)(slug, "paused", `ops:${operatorId}`);
+    if (!result.changed && pre.unrecorded?.at && pre.billingPauseOwed === null) {
+      return finishUnrecorded(req, slug, pre, deps, audit, { ...facts, confirmedAt: pre.unrecorded.at.toISOString() }, down);
+    }
     if (!result.changed) return followUp(req, slug, pre, deps, audit, "pause", undefined, { fields, down });
     // Issue #251 (compliance condition 3): the notice says the public site is
     // offline. If the take-down failed that is not true, so the notice is held
@@ -1094,11 +1166,11 @@ export async function applyCustomerWrite(
     // sends the notice once the site is down.
     if (down === "failed") {
       const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, notice: "held_unpublish_failed", unpublish: "failed" });
-      return seeOther(req, withAuditFlag(listPath({ life: "paused", notice: "held_unpublish_failed", slug }), audited));
+      return seeOther(req, actPath("paused", "held_unpublish_failed", slug, audited, facts.confirmedAt));
     }
     const sent = await sendNotice(facts, pre, slug, deps);
     const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.pause, { ...facts, ...sent, ...unpublishDetail(down) });
-    return seeOther(req, withAuditFlag(listPath({ life: "paused", notice: sent.notice, slug }), audited));
+    return seeOther(req, actPath("paused", sent.notice, slug, audited, facts.confirmedAt));
   }
 
   let result;
@@ -1120,7 +1192,7 @@ export async function applyCustomerWrite(
         billing: pre.record.activeSessionId?.startsWith("cs_live_") ? "live" : "test",
         notice: "held_invoices_not_voided",
       });
-      return seeOther(req, withAuditFlag(listPath({ life: "held", slug }), audited));
+      return seeOther(req, withAuditFlag(listPath({ life: "held", slug, ...(audited ? {} : { at: confirmedAt }) }), audited));
     }
     return seeOther(req, refusedPath(slug, billingRefusal(err)));
   }
@@ -1128,7 +1200,6 @@ export async function applyCustomerWrite(
   // A cancel at period end leaves it up until the plan ends; the webhook that
   // records the end unpublishes then (`handleBillingEvent`).
   const down = result.timing === "immediately" ? await (deps.unpublish ?? unpublishTenant)(slug, "canceled", `ops:${operatorId}`) : "not_live";
-  if (!result.changed) return followUp(req, slug, pre, deps, audit, "cancel", result.effectiveAt, undefined, down);
   const facts: NoticeRecordFacts = {
     kind: "cancel",
     reason: fields.reason,
@@ -1138,17 +1209,28 @@ export async function applyCustomerWrite(
     ...(isReadableDate(result.effectiveAt) ? { effectiveAt: result.effectiveAt.toISOString() } : {}),
     billing: result.test ? "test" : "live",
   };
+  if (!result.changed && pre.unrecorded !== null) {
+    // With no time from the link, only an immediate cancel gets here, and the provider's end time is its date.
+    const confirmedAt = pre.unrecorded.at?.toISOString() ?? facts.effectiveAt ?? facts.confirmedAt;
+    return finishUnrecorded(req, slug, pre, deps, audit, { ...facts, confirmedAt }, down);
+  }
+  if (!result.changed) return followUp(req, slug, pre, deps, audit, "cancel", result.effectiveAt, undefined, down);
   // Issue #804: the immediate notice says "Your site is offline now." If the
   // take-down failed the site may still be served, so that is not true: the
   // notice is held (as for a pause) and the operator's repeat retries the
   // take-down and sends it once the site is down.
   if (down === "failed") {
     const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, notice: "held_unpublish_failed", unpublish: "failed" });
-    return seeOther(req, withAuditFlag(listPath({ life: "canceled", notice: "held_unpublish_failed", slug }), audited));
+    return seeOther(req, actPath("canceled", "held_unpublish_failed", slug, audited, facts.confirmedAt));
   }
   const sent = await sendNotice(facts, pre, slug, deps);
   const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, ...sent, ...unpublishDetail(down) });
-  return seeOther(req, withAuditFlag(listPath({ life: "canceled", notice: sent.notice, slug }), audited));
+  return seeOther(req, actPath("canceled", sent.notice, slug, audited, facts.confirmedAt));
+}
+
+/** A landed act's redirect. An unsent notice whose row did not save carries the act's time, so it can be retried (issue #809). */
+function actPath(life: "paused" | "canceled", notice: NoticeOutcome, slug: string, audited: boolean, confirmedAt: string): string {
+  return withAuditFlag(listPath({ life, notice, slug, ...(audited || notice === "sent" ? {} : { at: confirmedAt }) }), audited);
 }
 
 function isReadableDate(value: Date | undefined): value is Date {
@@ -1165,7 +1247,8 @@ function unpublishDetail(outcome: UnpublishOutcome): { unpublish?: UnpublishOutc
  * or failed for this tenant and act, the repeat is what finishes it (L5, L6):
  * compose from the stored facts (and, for a held cancel, the provider's clean
  * answer), send, and record the send as its own row. With nothing owed, it
- * writes nothing and sends nothing (L2).
+ * writes nothing and sends nothing (L2). An act whose row was lost is finished
+ * by `finishUnrecorded` (issue #809).
  */
 async function followUp(
   req: NextRequest,
@@ -1207,6 +1290,32 @@ async function followUp(
   const sent = await sendNotice(facts, pre, slug, deps);
   const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.notice, { ...facts, followUp: true, ...(stripePause ? { source: "stripe_pause" } : {}), ...sent });
   return seeOther(req, withAuditFlag(listPath({ life: "notice_sent", notice: sent.notice, slug }), audited));
+}
+
+/**
+ * Issue #809: finish an act whose row never saved, on the operator's word. The
+ * take-down has just been retried. This writes the act's own missing row
+ * (`subscription.pause` or `subscription.cancel`, marked `recovered`), so the
+ * notice is listed from now on if it still cannot send. If that row is lost
+ * too, the redirect says so again and keeps the act's time.
+ */
+async function finishUnrecorded(
+  req: NextRequest,
+  slug: string,
+  pre: PreflightOk,
+  deps: CustomerWriteDeps,
+  audit: (action: string, detail: Record<string, unknown>) => Promise<boolean>,
+  facts: NoticeRecordFacts,
+  down: UnpublishOutcome,
+): Promise<Response> {
+  const life = facts.kind === "pause" ? "paused" : "canceled";
+  const write = (outcome: Record<string, unknown>) => audit(LIFECYCLE_AUDIT_ACTIONS[facts.kind], { ...facts, recovered: true, ...outcome, ...unpublishDetail(down) });
+  // Both notices that follow a take-down say the site is offline; while it fails, the notice is held.
+  if (down === "failed") return seeOther(req, actPath(life, "held_unpublish_failed", slug, await write({ notice: "held_unpublish_failed" }), facts.confirmedAt));
+  const sent = await sendNotice(facts, pre, slug, deps);
+  const audited = await write(sent);
+  if (sent.notice === "sent") return seeOther(req, withAuditFlag(listPath({ life: "notice_sent", notice: "sent", slug }), audited));
+  return seeOther(req, actPath(life, sent.notice, slug, audited, facts.confirmedAt));
 }
 
 /** L8. The stored address only; the link is built, sent and never seen, logged or recorded. */

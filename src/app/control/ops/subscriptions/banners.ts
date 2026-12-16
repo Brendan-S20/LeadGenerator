@@ -1,10 +1,12 @@
 import { aboutMinutes, parseRetryMinutes } from "@/app/_lib/accounts/copy";
-import { RESEND_ATTEMPTS_PER_24_H, RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { RESEND_ATTEMPTS_PER_24_H, RESEND_PER_24_H, RESEND_PER_2_MIN, parseActAt, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { auditFailedBanner } from "@/app/control/ops/uploads/banners";
 
 /**
  * What /ops/subscriptions says after a lifecycle act (slice 6d). The redirect
- * carries only identifiers (`life`, `code`, `notice`, `slug`, `audit`, and
- * `retry`, whole minutes, for a rate limit); every
+ * carries only identifiers (`life`, `code`, `notice`, `slug`, `audit`,
+ * `retry`, whole minutes, for a rate limit, and `at`, the time of an act whose
+ * unsent notice could not be recorded); every
  * sentence is fixed here, so nothing from the URL is echoed but a slug that
  * passed the slug pattern. Never an address, never a link.
  */
@@ -14,6 +16,8 @@ export type BannerTone = "ok" | "warn" | "bad";
 export interface LifecycleBanner {
   readonly tone: BannerTone;
   readonly text: string;
+  /** Where to retry a notice that could not be recorded (issue #809). */
+  readonly retry?: { readonly href: string; readonly label: string };
 }
 
 const SLUG = /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/;
@@ -107,10 +111,32 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
   }
 }
 
+/**
+ * Issue #809: the act landed, its notice is unsent, and the row that would list
+ * it did not save. So nothing lists it, and this says so in place of the usual
+ * line. The link carries the act's time back to the confirm page.
+ */
+function unrecordedBanner(outcome: "paused" | "canceled" | "held", notice: string | null, slug: string, at: Date | null): LifecycleBanner {
+  const action = outcome === "paused" ? "pause" : "cancel";
+  const did = outcome === "paused" ? "Paused" : "Canceled";
+  const why =
+    outcome === "held"
+      ? "but an open invoice was not voided, so the notice is held"
+      : notice === "held_unpublish_failed"
+        ? "but the public site could not be taken down, so the notice is held"
+        : "but the notice did not send";
+  const query = new URLSearchParams({ action, slug, ...(at ? { at: at.toISOString() } : {}) });
+  return {
+    tone: "bad",
+    text: `${did} ${slug}, ${why}. That could not be recorded, so it is NOT listed under needs attention and the customer has not been told. Retry it from here before you leave this page.`,
+    retry: { href: `/ops/subscriptions/confirm?${query.toString()}`, label: `Retry the ${action} and its notice` },
+  };
+}
+
 const OUTCOMES: ReadonlySet<string> = new Set<LifecycleOutcome>(["paused", "canceled", "held", "notice_sent", "unchanged", "signin_sent"]);
 
 /** The banner for the redirect's query, or null when there is nothing (or nothing valid) to say. */
-export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string; retry?: string }): LifecycleBanner | null {
+export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string; retry?: string; audit?: string | string[]; at?: string | string[] }): LifecycleBanner | null {
   const slug = typeof q.slug === "string" && SLUG.test(q.slug) ? q.slug : null;
   if (q.life === "refused") {
     const code = q.code ?? "";
@@ -120,5 +146,10 @@ export function lifecycleBanner(q: { life?: string; code?: string; notice?: stri
     return { tone: "bad", text: `Refused${slug ? ` for ${slug}` : ""} (${code}). ${text}${tail}` };
   }
   if (slug === null || typeof q.life !== "string" || !OUTCOMES.has(q.life)) return null;
-  return outcomeText(q.life as LifecycleOutcome, typeof q.notice === "string" ? q.notice : null, slug);
+  const notice = typeof q.notice === "string" ? q.notice : null;
+  const unsaved = auditFailedBanner(q.audit) !== null;
+  if (unsaved && (q.life === "held" || ((q.life === "paused" || q.life === "canceled") && notice !== "sent"))) {
+    return unrecordedBanner(q.life, notice, slug, parseActAt(q.at));
+  }
+  return outcomeText(q.life as LifecycleOutcome, notice, slug);
 }

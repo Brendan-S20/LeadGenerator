@@ -4,6 +4,7 @@ import { join } from "node:path";
 import ts from "typescript";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createHash } from "node:crypto";
 import { BillingError, fakeBillingProvider, tierById, type FakeBillingProvider, type SubscriptionControls, type SubscriptionInspection } from "@/lib/providers/billing";
 import type { EmailMessage } from "@/lib/providers/email";
@@ -23,6 +24,7 @@ import {
   lifecycleLedger,
   lifecycleConfirmView,
   lifecycleNeedsAttention,
+  parseActAt,
   recordingLedger,
   RESEND_ATTEMPTS_PER_24_H,
   RESEND_PER_24_H,
@@ -32,6 +34,8 @@ import {
   type LedgerRow,
   type LifecycleLedger,
 } from "./customer-write";
+import { lifecycleBanner } from "@/app/control/ops/subscriptions/banners";
+import { LifecycleConfirmBody } from "@/app/control/ops/subscriptions/sections";
 
 // Pinned to files for the whole file: lifecycleLedger() resolves the backend per
 // call, and a shell with DATA_BACKEND=postgres would otherwise build the
@@ -1128,5 +1132,196 @@ describe("issue #804: the cancel notice's site line is true when the email goes 
       await applyCustomerWrite(req(cancel({ timing, reason: "customer_request" })), gate, deps({ businessName: async () => null }));
       expect(calls).toEqual([]);
     }
+  });
+});
+
+/**
+ * Issue #809: the act lands, its notice cannot go out, and the ops_audit row
+ * saying so does not save either. Nothing lists it, so the redirect must not
+ * lead to a "listed" line, and the operator must be able to finish it. Fakes
+ * only: the sender, the provider, the take-down and the failed insert.
+ */
+describe("issue #809: a held notice that could not be recorded is not called listed, and can be retried", () => {
+  const down = (outcome: "unpublished" | "failed") => async () => {
+    calls.push("unpublish");
+    return outcome;
+  };
+  const auditDown = async () => {
+    throw new Error("insert failed");
+  };
+  const bannerOf = (res: Response) => lifecycleBanner(Object.fromEntries(new URL(location(res)).searchParams));
+  const query = (res: Response) => new URL(location(res)).searchParams;
+  const DAY_LATER = new Date(T0.getTime() + 86_400_000);
+
+  const ACTS = [
+    { kind: "cancel", life: "canceled", form: cancel, action: "subscription.cancel", dated: "Sunday, September 27" },
+    { kind: "pause", life: "paused", form: pause, action: "subscription.pause", dated: "Sunday, September 27" },
+  ] as const;
+
+  describe.each(ACTS)("$kind", ({ kind, life, form, action, dated }) => {
+    const lose = () => applyCustomerWrite(req(form()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+
+    it("both writes fail: nothing is listed, and the banner says so with a link that carries the act's time", async () => {
+      const res = await lose();
+      expect(query(res).get("life")).toBe(life);
+      expect(query(res).get("audit")).toBe("failed");
+      expect(query(res).get("at")).toBe(T0.toISOString());
+      expect(await lifecycleNeedsAttention(ledger)).toEqual([]);
+      expect(sent).toEqual([]);
+      const banner = bannerOf(res);
+      expect(banner?.tone).toBe("bad");
+      expect(banner?.text).toContain("NOT listed under needs attention");
+      expect(banner?.text).not.toMatch(/It is listed|stays under/);
+      expect(banner?.retry?.href).toBe(`/ops/subscriptions/confirm?${new URLSearchParams({ action: kind, slug: SLUG, at: T0.toISOString() })}`);
+    });
+
+    it("the retry takes the site down, sends one email with the act's own date, and writes the missing row", async () => {
+      const at = query(await lose()).get("at") as string;
+      clock = DAY_LATER;
+      const view = await lifecycleConfirmView(kind, SLUG, deps(), parseActAt(at));
+      expect(view.unrecorded).toEqual({ at });
+      calls = [];
+      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(retry)).toContain("life=notice_sent&notice=sent");
+      expect(calls.indexOf("unpublish")).toBeGreaterThan(-1);
+      expect(calls.indexOf("unpublish")).toBeLessThan(calls.findIndex((c) => c.startsWith("send:")));
+      expect((sent[0] as { data: { text: string } }).data.text).toContain(dated);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ action, detail: { kind, confirmedAt: T0.toISOString(), recovered: true, notice: "sent", unpublish: "unpublished" } });
+
+      // The same retry again finds the row and sends nothing more.
+      const again = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(again)).toContain("life=unchanged");
+      expect(sent).toHaveLength(1);
+      expect(rows).toHaveLength(1);
+    });
+
+    it("the retry's take-down fails but its row saves: now it is listed, and a plain repeat sends it", async () => {
+      const at = query(await lose()).get("at") as string;
+      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("failed") }));
+      expect(query(retry).get("audit")).toBeNull();
+      expect(bannerOf(retry)?.text).toContain("It is listed under needs attention");
+      expect(sent).toEqual([]);
+      expect(await lifecycleNeedsAttention(ledger)).toMatchObject([{ slug: SLUG, kind, notice: "held_unpublish_failed" }]);
+      const repeat = await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("both fail again on the retry: still not called listed, and the act's first time is kept", async () => {
+      const at = query(await lose()).get("at") as string;
+      clock = DAY_LATER;
+      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+      expect(query(retry).get("at")).toBe(T0.toISOString());
+      expect(bannerOf(retry)?.text).toContain("NOT listed under needs attention");
+      expect(sent).toEqual([]);
+    });
+
+    it("the send fails and so does its row: the same honest banner, and the retry sends", async () => {
+      const res = await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished"), sender: () => failingSender, audit: auditDown }));
+      expect(bannerOf(res)?.text).toContain("the notice did not send. That could not be recorded");
+      const retry = await applyCustomerWrite(req(form({ owed: "1", at: query(res).get("at") as string })), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(retry)).toContain("life=notice_sent&notice=sent");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("without the tick a repeat sends nothing: the plan may have been changed elsewhere", async () => {
+      const at = query(await lose()).get("at") as string;
+      const repeat = await applyCustomerWrite(req(form({ at })), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(repeat)).toContain("life=unchanged");
+      expect(sent).toEqual([]);
+      expect(rows).toEqual([]);
+    });
+
+    it("a notice that went out is never offered a retry, only its row was lost", async () => {
+      const res = await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished"), audit: auditDown }));
+      expect(query(res).get("notice")).toBe("sent");
+      expect(query(res).get("at")).toBeNull();
+      expect(bannerOf(res)?.retry).toBeUndefined();
+    });
+
+    it("a normal act whose row saved cannot be sent twice by the tick", async () => {
+      await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished") }));
+      expect((await lifecycleConfirmView(kind, SLUG, deps(), T0)).unrecorded).toBeNull();
+      const again = await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString() })), gate, deps({ unpublish: down("unpublished") }));
+      expect(location(again)).toContain("life=unchanged");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("the tick on a plan still running is an ordinary first act", async () => {
+      expect((await lifecycleConfirmView(kind, SLUG, deps(), T0)).unrecorded).toBeNull();
+      await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString() })), gate, deps({ unpublish: down("unpublished") }));
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.detail).not.toHaveProperty("recovered");
+      expect(sent).toHaveLength(1);
+    });
+
+    it("a mistyped slug on the retry keeps the act's time", async () => {
+      const res = await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString(), typedSlug: "nope" })), gate, deps());
+      expect(query(res).get("at")).toBe(T0.toISOString());
+    });
+  });
+
+  it("an immediate cancel can be retried without the link: the provider gives its date", async () => {
+    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    clock = DAY_LATER;
+    expect((await lifecycleConfirmView("cancel", SLUG, deps())).unrecorded).toEqual({ at: null });
+    await applyCustomerWrite(req(cancel({ owed: "1" })), gate, deps({ unpublish: down("unpublished") }));
+    expect(rows[0]?.detail).toMatchObject({ confirmedAt: T0.toISOString(), effectiveAt: T0.toISOString(), recovered: true, notice: "sent" });
+  });
+
+  it("a pause or a cancel at period end with no usable time is not guessed at: nothing is sent", async () => {
+    for (const form of [pause(), cancel({ timing: "at_period_end" })]) {
+      billing.onEvent(() => undefined);
+      await applyCustomerWrite(req(form), gate, deps({ unpublish: down("unpublished"), sender: () => failingSender, audit: auditDown }));
+      for (const at of ["", "yesterday", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"]) {
+        const res = await applyCustomerWrite(req({ ...form, owed: "1", at }), gate, deps({ unpublish: down("unpublished") }));
+        expect(location(res)).toContain("life=unchanged");
+      }
+    }
+    expect(sent).toEqual([]);
+    expect(rows).toEqual([]);
+  });
+
+  it("a cancel at period end is retried with both of its dates", async () => {
+    const form = cancel({ timing: "at_period_end" });
+    const res = await applyCustomerWrite(req(form), gate, deps({ sender: () => failingSender, audit: auditDown }));
+    clock = DAY_LATER;
+    await applyCustomerWrite(req({ ...form, owed: "1", at: query(res).get("at") as string }), gate, deps());
+    expect(sent).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ action: "subscription.cancel", detail: { timing: "at_period_end", confirmedAt: T0.toISOString(), recovered: true, notice: "sent" } });
+    // The recovered row also restores the L4 check: a pause is refused.
+    expect(location(await applyCustomerWrite(req(pause()), gate, deps()))).toContain("code=cancel_pending");
+  });
+
+  it("a payment_failed cancel keeps its reason on the retry, and only there", async () => {
+    await billing.failPayment(record.activeSessionId as string);
+    const form = cancel({ reason: "payment_failed" });
+    await applyCustomerWrite(req(form), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    expect(location(await applyCustomerWrite(req(form), gate, deps({ unpublish: down("unpublished") })))).toContain("code=reason_unavailable");
+    await applyCustomerWrite(req({ ...form, owed: "1" }), gate, deps({ unpublish: down("unpublished") }));
+    expect(sent).toHaveLength(1);
+    expect(rows[0]?.detail).toMatchObject({ reason: "payment_failed", recovered: true, notice: "sent" });
+  });
+
+  it("an unvoided invoice whose held row is lost: not called listed, and the clean retry sends", async () => {
+    const lifecycle = voidFailsOnce();
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => lifecycle, audit: auditDown }));
+    expect(query(res).get("life")).toBe("held");
+    expect(bannerOf(res)?.text).toContain("NOT listed under needs attention");
+    const retry = await applyCustomerWrite(req(cancel({ owed: "1", at: query(res).get("at") as string })), gate, deps({ lifecycle: () => lifecycle, unpublish: down("unpublished") }));
+    expect(location(retry)).toContain("life=notice_sent&notice=sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("the confirm form offers the tick, never already ticked, only when there may be something to finish", async () => {
+    const render = async (at: Date | null) =>
+      renderToStaticMarkup(LifecycleConfirmBody({ act: "cancel", slug: SLUG, view: await lifecycleConfirmView("cancel", SLUG, deps(), at), csrf: "t", bounced: null }));
+    expect(await render(T0)).not.toContain('name="owed"');
+    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    const html = await render(T0);
+    expect(html).toContain('name="owed"');
+    expect(html).not.toContain("checked");
+    expect(html).toContain(`name="at" value="${T0.toISOString()}"`);
   });
 });
