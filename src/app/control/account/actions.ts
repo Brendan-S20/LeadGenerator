@@ -102,7 +102,11 @@ export async function chooseTierAction(formData: FormData): Promise<void> {
         next = `/checkout/${encodeURIComponent(opened.sessionId)}`;
       }
     } catch (err) {
-      if (isBillingError(err)) redirect(publicPath("/account?error=checkout_unavailable"));
+      if (isBillingError(err)) {
+        // Issue #799: one line for the operator, enum values and the slug only. Never the message (it can carry Stripe's text), a key, a price, a session or an email.
+        console.error(JSON.stringify({ event: "checkout.unavailable", slug: session.slug, kind: err.kind, code: err.code }));
+        redirect(publicPath("/account?error=checkout_unavailable"));
+      }
       throw err;
     }
     redirect(publicPath(next));

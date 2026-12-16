@@ -222,6 +222,54 @@ describe("chooseTierAction", () => {
     expect(state.fakeCreated).toEqual([]);
   });
 
+  describe("checkout_unavailable (issue #799)", () => {
+    const refuse = async (env: Record<string, string | undefined>) => {
+      state.stripe = true;
+      state.env = env;
+      const logged: string[] = [];
+      const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void logged.push(args.map(String).join(" ")));
+      try {
+        expect(await redirectOf(() => chooseTierAction(foundation()))).toBe("/account?error=checkout_unavailable");
+      } finally {
+        spy.mockRestore();
+      }
+      return logged;
+    };
+
+    it("logs one line with the event, tenant slug, error kind and refusal code, and nothing else", async () => {
+      const logged = await refuse({ STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_FOUNDATION: PRICE });
+      expect(logged).toHaveLength(1);
+      expect(JSON.parse(logged[0]!)).toEqual({ event: "checkout.unavailable", slug: SLUG, kind: "live_disabled", code: null });
+    });
+
+    it("the log carries no key, price id, session id, URL or email", async () => {
+      const lines = [...(await refuse({ STRIPE_SECRET_KEY: LIVE_KEY, STRIPE_PRICE_FOUNDATION: PRICE })), ...(await refuse({ STRIPE_SECRET_KEY: TEST_KEY }))];
+      expect(lines).toHaveLength(2);
+      const logged = lines.join("\n");
+      for (const secret of [LIVE_KEY, TEST_KEY, "sk_", PRICE, "price_", "cs_", "http", "owner@alpha.test", "@"]) expect(logged).not.toContain(secret);
+    });
+
+    it("the owner sees the proposed line, not the generic one", async () => {
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { errorMessage, CHECKOUT_UNAVAILABLE_LINE } = await import("./view");
+      const html = renderToStaticMarkup(errorMessage("checkout_unavailable")).replace(/&#x27;/g, "'");
+      expect(CHECKOUT_UNAVAILABLE_LINE).toBe("We couldn't start checkout. Nothing was charged. Try again later.");
+      expect(html).toContain(CHECKOUT_UNAVAILABLE_LINE);
+      expect(html).not.toContain("Something went wrong.");
+    });
+
+    it("the other codes are unchanged: the neighbours keep their lines and an unknown code stays generic", async () => {
+      const { renderToStaticMarkup } = await import("react-dom/server");
+      const { errorMessage, checkoutNotOpenLine } = await import("./view");
+      const text = (code: string) => renderToStaticMarkup(errorMessage(code)).replace(/&#x27;/g, "'");
+      expect(text("checkout_open")).toContain("A checkout is already open for your account, so we did not start another. It closes within a day. Try again then.");
+      expect(text("checkout_not_open")).toContain(checkoutNotOpenLine());
+      expect(text("portal_unavailable")).toContain("We couldn't open the card update page. Nothing was changed. Try again later.");
+      expect(text("cannot_choose_tier")).toContain("That action isn't available for your subscription's current state.");
+      expect(text("totally_unknown")).toContain("Something went wrong.");
+    });
+  });
+
   describe("one purchase per tenant (Keeper item 6)", () => {
     const recent = (id: string, overrides: Record<string, unknown> = {}) => ({
       id,
