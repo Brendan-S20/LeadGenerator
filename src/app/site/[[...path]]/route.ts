@@ -176,7 +176,7 @@ export async function GET(
   if (location !== undefined) return location;
   // Issue #70: an ad landing page is built per request beside the stored pages (`landingDocument`).
   const html = outcome.pages[activePath] ?? (await landingDocument(slug, activePath, "preview")) ?? undefined;
-  if (html === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  if (html === undefined) return htmlResponse(pageNotFoundHtml(outcome.pages["/"]), 404);
   // Security review H1: the claim page requires the preview share token, and
   // a stored page cannot carry it, so the visitor's own cookie (verified by
   // the middleware before this route is reached) is added to this slug's
@@ -335,7 +335,7 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   // Issue #70: a landing page is noindex whatever the approval says, while LANDING_PAGES_INDEXABLE is false.
   const landing = read.site.pages[activePath] === undefined ? await landingDocument(slug, activePath, "publish") : null;
   const page = read.site.pages[activePath] ?? landing ?? undefined;
-  if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  if (page === undefined) return htmlResponse(pageNotFoundHtml(read.site.pages["/"]), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
@@ -429,7 +429,7 @@ async function servePublishView(req: NextRequest, slug: string, activePath: stri
   const location = await locationPageResponse(slug, activePath, read.site.pages["/"], false, withoutShareImage);
   if (location !== undefined) return location;
   const page = read.site.pages[activePath] ?? (await landingDocument(slug, activePath, "publish")) ?? undefined;
-  if (page === undefined) return htmlResponse(pageNotFoundHtml(), 404);
+  if (page === undefined) return htmlResponse(pageNotFoundHtml(read.site.pages["/"]), 404);
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(served.html, slug), slug), slug, activePath), slug, activePath), slug), slug), slug), slug);
   // Issue #485: the preview host serves no card, so its review names none.
@@ -478,7 +478,7 @@ async function shopPageResponse(
   });
   if (shop === null) return undefined;
   if (shop.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
-  if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  if (shop.kind === "not_found") return htmlResponse(pageNotFoundHtml(home), 404);
   const html = await serveWithOfferBanner(await serveWithBlog(await serveWithCustomOrderLink(withTermsLink(decorate(shop.html), slug), slug), slug), slug);
   // Issue #177: the cart page with checkout open may send its form to Stripe's origin and nowhere else.
   const policy = { csp: shop.checkout ? SHOP_CHECKOUT_CSP : shop.form ? SHOP_FORM_CSP : TENANT_SITE_CSP, cacheControl: "no-store, private" };
@@ -510,7 +510,7 @@ async function blogPageResponse(
   const blog = await serveBlogPage(slug, activePath, home, undefined, origin);
   if (blog === null) return undefined;
   if (blog.kind === "error") return htmlResponse(retryLaterPageHtml(), 503);
-  if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  if (blog.kind === "not_found") return htmlResponse(pageNotFoundHtml(home), 404);
   const html = await serveWithOfferBanner(await withShopLinks(withTermsLink(decorate(blog.html), slug), slug), slug);
   if (indexable === undefined) return htmlResponse(html, 200);
   const canonicalized = origin === undefined ? html : withCanonical(html, indexable, origin, activePath);
@@ -522,7 +522,7 @@ async function locationPageResponse(slug: string, activePath: string, home: stri
   if (home === undefined) return undefined;
   const served = await serveLocationPage(slug, activePath, home);
   if (served === null) return undefined;
-  if (served.kind === "not_found") return htmlResponse(pageNotFoundHtml(), 404);
+  if (served.kind === "not_found") return htmlResponse(pageNotFoundHtml(home), 404);
   const html = await serveWithOfferBanner(await serveWithBlog(await withShopLinks(withTermsLink(decorate(served.html), slug), slug), slug), slug);
   if (indexable === undefined) return htmlResponse(html, 200);
   const canonicalized = origin === undefined ? html : withCanonical(html, indexable, origin, activePath);
@@ -559,7 +559,7 @@ async function legalPage(
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }
-  if (html === null) return htmlResponse(pageNotFoundHtml(), 404);
+  if (html === null) return htmlResponse(pageNotFoundHtml(home), 404);
   const linked = await serveWithOfferBanner(withTermsLink(decorate(html), slug), slug);
   if (indexable === undefined) return htmlResponse(linked, 200);
   // Issue #478 (C2): on the published host the canonical is this path on the

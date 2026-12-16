@@ -101,8 +101,12 @@ describe("/site on a published host", () => {
   it("an unknown page on a published site is the page 404", async () => {
     await seedBuilt();
     await publish();
-    const res = await GET(request("/nope", { [INDEXABLE_HEADER]: "1" }), params(["nope"]));
-    expect(res.status).toBe(404);
+    // Issue #811: on the published host and in the owner's review, with a link to the home page.
+    for (const req of [request("/nope", { [INDEXABLE_HEADER]: "1" }), request("/nope?view=publish")]) {
+      const res = await GET(req, params(["nope"]));
+      expect(res.status).toBe(404);
+      expect(await res.text()).toContain('<a href="/">Back to the site</a>');
+    }
   });
 
   it("never published, or unpublished, the published branch is the 404 within one request", async () => {

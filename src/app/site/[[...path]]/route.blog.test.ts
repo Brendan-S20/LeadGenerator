@@ -91,7 +91,9 @@ describe("the blog on the preview host", () => {
   it("the home page gains the Blog link; a future post, an unknown slug and another tenant's post are 404", async () => {
     expect(await (await GET(get(A, "/"), params("/"))).text()).toContain('<a href="/blog">Blog</a>');
     expect((await GET(get(A, "/blog/coming-next-week"), params("/blog/coming-next-week"))).status).toBe(404);
-    expect((await GET(get(A, "/blog/nope"), params("/blog/nope"))).status).toBe(404);
+    const unknown = await GET(get(A, "/blog/nope"), params("/blog/nope"));
+    expect(unknown.status).toBe(404);
+    expect(await unknown.text()).toContain('<a href="/">Back to the site</a>'); // #811
     expect((await GET(get(B, `/blog/${post.slug}`), params(`/blog/${post.slug}`))).status).toBe(404);
     expect(await (await GET(get(B, "/"), params("/"))).text()).not.toContain('href="/blog"');
   });

@@ -7,6 +7,7 @@ import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
+import { pageNotFoundHtml, pendingPageHtml, retryLaterPageHtml } from "@/app/_lib/sites/pages";
 import { saveProspect } from "@/app/_lib/sites/store";
 import { LEAD_FORM_INERT_OPEN } from "@/lib/schemas/lead";
 import { useStoreBackend } from "@/app/_lib/testing/store-backend";
@@ -132,7 +133,17 @@ describe("/site, generate on request", () => {
       params(["does-not-exist"]),
     );
     expect(missing.status).toBe(404);
-    expect(await missing.text()).toContain("Page not found");
+    const body = await missing.text();
+    expect(body).toContain("Page not found");
+    // Issue #811: the way back to the home page that does exist, and no other change to the answer.
+    expect(body.match(/<a\b[^>]*>[^<]*<\/a>/g)).toEqual(['<a href="/">Back to the site</a>']);
+    expect(body).toContain('<meta name="robots" content="noindex, nofollow">');
+    expect(missing.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(missing.headers.get("content-security-policy")).toContain("script-src 'none'");
+  });
+
+  it("links nowhere when there is no home page to go back to, nor from the pending and retry pages (#811)", () => {
+    for (const html of [pageNotFoundHtml(), pendingPageHtml(), retryLaterPageHtml()]) expect(html).not.toMatch(/<a\b/);
   });
 });
 
