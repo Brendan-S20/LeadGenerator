@@ -77,6 +77,23 @@ export async function pageTwitter(
   return { card: tw?.card ?? "summary_large_image", title: page.title, description: page.description, images: tw?.images };
 }
 
+/**
+ * Issue #60: the account pages' own title; robots.txt already keeps /account out of search.
+ * Issue #556: noindex in the page as well as the middleware's header, and its own
+ * description and og:title (approved wording). No canonical and no og:url here.
+ * Issue #823: shared by /account, its billing pages and the plan page, which had the home page's.
+ */
+export async function accountMetadata(_: unknown, parent: ResolvingMetadata): Promise<Metadata> {
+  const og = (await parent).openGraph;
+  return {
+    title: ACCOUNT_TITLE,
+    description: ACCOUNT_DESCRIPTION,
+    robots: { index: false, follow: false },
+    openGraph: { title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION, images: og?.images },
+    twitter: await pageTwitter(parent, { title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION }),
+  };
+}
+
 /** `</script>` and HTML comment openers cannot end the JSON-LD block early. */
 export function jsonLdString(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");

@@ -8,6 +8,9 @@ import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { changePlanAction } from "../actions";
 import { PlanChangeView } from "./view";
 
+/** Issue #823: the account title and description, not the home page's. */
+export { accountMetadata as generateMetadata } from "@/app/_lib/page-meta";
+
 /**
  * /account/plan?tier=<id>: the plan change confirm page (issue #62,
  * ADR-0037). Reads the provider's own preview of this change (Stripe's
