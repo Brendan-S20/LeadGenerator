@@ -47,11 +47,14 @@ export function takedownThrottleRules(client: string, email: string): readonly T
 
 export type TakedownFieldError = "name" | "email" | "relationship" | "scope" | "target" | "message";
 
+/** Issue #817: what the visitor typed, handed back with every answer but "sent", so the form keeps it. */
+export type TakedownValues = Readonly<Record<TakedownFieldError, string>>;
+
 export type TakedownSubmit =
   | { readonly status: "sent"; readonly scope: TakedownScope }
-  | { readonly status: "invalid"; readonly errors: readonly TakedownFieldError[] }
-  | { readonly status: "limited" }
-  | { readonly status: "failed" };
+  | { readonly status: "invalid"; readonly errors: readonly TakedownFieldError[]; readonly values: TakedownValues }
+  | { readonly status: "limited"; readonly values: TakedownValues }
+  | { readonly status: "failed"; readonly values: TakedownValues };
 
 export interface TakedownSubmitDeps {
   readonly store: () => TakedownRequestsTable;
@@ -115,6 +118,7 @@ export async function submitTakedown(slug: string, form: FormData, deps: Takedow
   const relationship = field(form, "relationship");
   const message = field(form, "message");
   const target = field(form, "target");
+  const values: TakedownValues = { name, email, relationship, scope, target, message };
   const errors: TakedownFieldError[] = [];
   if (name.length < 1 || name.length > TAKEDOWN_NAME_MAX) errors.push("name");
   if (email.length > TAKEDOWN_EMAIL_MAX || !EMAIL.test(email)) errors.push("email");
@@ -122,10 +126,10 @@ export async function submitTakedown(slug: string, form: FormData, deps: Takedow
   if (!isScope(rawScope)) errors.push("scope");
   if (target.length > TAKEDOWN_TARGET_MAX || /[\r\n\0]/.test(target) || (scope !== "site" && target === "")) errors.push("target");
   if (message.length > TAKEDOWN_MESSAGE_MAX) errors.push("message");
-  if (errors.length > 0) return { status: "invalid", errors };
+  if (errors.length > 0) return { status: "invalid", errors, values };
 
   const verdict = await deps.throttle(takedownThrottleRules(deps.client, email));
-  if (!verdict.ok) return { status: "limited" };
+  if (!verdict.ok) return { status: "limited", values };
 
   const at = deps.now ?? new Date();
   let requestId: string;
@@ -153,7 +157,7 @@ export async function submitTakedown(slug: string, form: FormData, deps: Takedow
       })
     ).id;
   } catch {
-    return { status: "failed" };
+    return { status: "failed", values };
   }
   if (scope === "photo") {
     // A photo request leaves the site up and indexed; the named photo is held when it resolved.

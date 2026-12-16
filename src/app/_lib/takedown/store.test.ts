@@ -48,15 +48,18 @@ describe("submitTakedown", () => {
   });
 
   it("names each bad field and stores nothing", async () => {
-    const out = await submitTakedown("alpha-roofing", form({ name: "", email: "nope", relationship: "boss", message: "x".repeat(1001) }), deps());
-    expect(out).toEqual({ status: "invalid", errors: ["name", "email", "relationship", "message"] });
+    const typed = { name: "", email: "nope", relationship: "boss", message: "x".repeat(1001) };
+    const out = await submitTakedown("alpha-roofing", form(typed), deps());
+    // Issue #817: what was typed comes back with the answer, so the form keeps it.
+    expect(out).toEqual({ status: "invalid", errors: ["name", "email", "relationship", "message"], values: { ...typed, scope: "site", target: "" } });
     expect(await memoryTakedownRequests().listForOps()).toEqual([]);
   });
 
   it("a spent throttle answers limited and stores nothing; a store that throws answers failed", async () => {
-    expect(await submitTakedown("alpha-roofing", form(good), deps({ throttle: async () => ({ ok: false, reason: "rate_limited" }) }))).toEqual({ status: "limited" });
+    const values = { ...good, scope: "site", target: "" };
+    expect(await submitTakedown("alpha-roofing", form(good), deps({ throttle: async () => ({ ok: false, reason: "rate_limited" }) }))).toEqual({ status: "limited", values });
     const broken = deps({ store: () => ({ ...memoryTakedownRequests(), insert: async () => { throw new Error("down"); } }) });
-    expect(await submitTakedown("alpha-roofing", form(good), broken)).toEqual({ status: "failed" });
+    expect(await submitTakedown("alpha-roofing", form(good), broken)).toEqual({ status: "failed", values });
     expect(await memoryTakedownRequests().listForOps()).toEqual([]);
   });
 

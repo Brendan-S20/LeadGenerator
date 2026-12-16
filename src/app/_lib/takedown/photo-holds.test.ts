@@ -124,9 +124,9 @@ describe("the form's scope and target", () => {
   });
 
   it("a photo or text request needs a target; a bad scope is named; a form from before #257 is a whole-site request", async () => {
-    expect(await submitTakedown(SLUG, form({ ...person, scope: "photo" }), deps())).toEqual({ status: "invalid", errors: ["target"] });
-    expect(await submitTakedown(SLUG, form({ ...person, scope: "page", target: "x" }), deps())).toEqual({ status: "invalid", errors: ["scope"] });
-    expect(await submitTakedown(SLUG, form({ ...person, scope: "text", target: "x".repeat(501) }), deps())).toEqual({ status: "invalid", errors: ["target"] });
+    expect(await submitTakedown(SLUG, form({ ...person, scope: "photo" }), deps())).toMatchObject({ status: "invalid", errors: ["target"], values: { scope: "photo" } });
+    expect(await submitTakedown(SLUG, form({ ...person, scope: "page", target: "x" }), deps())).toMatchObject({ status: "invalid", errors: ["scope"] });
+    expect(await submitTakedown(SLUG, form({ ...person, scope: "text", target: "x".repeat(501) }), deps())).toMatchObject({ status: "invalid", errors: ["target"] });
     expect(await submitTakedown(SLUG, form(person), deps())).toEqual({ status: "sent", scope: "site" });
   });
 
