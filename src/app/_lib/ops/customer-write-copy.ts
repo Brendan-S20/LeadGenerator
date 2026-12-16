@@ -256,7 +256,8 @@ export function composePauseNotice(facts: PauseNoticeFacts): ComposedNotice {
  * The `site_line` branch. `offline` and `takedown_scheduled` are the two the
  * operator cancel sends (issue #804): `up` stays pinned in the approved block
  * but is never true of a canceled plan (ADR-0034), so the caller never sends it.
- * `takedown_scheduled` states the plan's end date as the day the site comes down.
+ * `takedown_scheduled` is for a live site on a cancel at period end, and states
+ * the plan's end date as the day the site comes down.
  */
 export type CancelSiteLine = "up" | "offline" | "takedown_scheduled";
 

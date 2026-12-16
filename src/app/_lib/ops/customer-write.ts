@@ -33,7 +33,7 @@ import { isSameOrigin, verifyOpsCsrf } from "./csrf";
 import { OPS_SESSION_COOKIE } from "./gate";
 import { originOf } from "./session-cookie";
 import { recordOpsAudit, thrownKind, withAuditFlag } from "./write-audit";
-import { unpublishTenant, type UnpublishCause, type UnpublishOutcome } from "@/app/_lib/publish/publish";
+import { isLiveForOwner, unpublishTenant, type UnpublishCause, type UnpublishOutcome } from "@/app/_lib/publish/publish";
 import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { listSubscriptionSlugs } from "@/app/_lib/billing/store";
 import {
@@ -100,14 +100,19 @@ import {
  * again at write time, so a change between the read and the write still
  * refuses. A failed read refuses: it never reads as "nothing found".
  *
- * THE CANCEL NOTICE'S SITE LINE follows the timing (issue #804, ADR-0034).
+ * THE CANCEL NOTICE'S SITE LINE follows the timing and the site's state (issue
+ * #804, ADR-0034).
  * An immediate cancel takes the site down in this same request, before the
  * notice: `site_line.offline`, "Your site is offline now.", sent only when
  * that take-down did not fail (a failed one holds the notice, like a pause).
- * A cancel at period end leaves the site up until the provider's end date, when
- * the billing webhook unpublishes it: `site_line.takedown_scheduled`, "Your
- * site stays up until {site_off_on}.", with that date; a missing, unreadable or
- * already-past date refuses the notice. `site_line.up` is never sent.
+ * A cancel at period end takes nothing down now; the billing webhook
+ * unpublishes when the plan ends. So a site that is live when the notice is
+ * composed (`isLiveForOwner`, read fresh on every send) gets
+ * `site_line.takedown_scheduled`, "Your site stays up until {site_off_on}.",
+ * with the provider's end date, and one that is not live (never published,
+ * taken offline, paused) gets `site_line.offline`. A state that cannot be read,
+ * or a missing, unreadable or already-past date, refuses the notice.
+ * `site_line.up` is never sent.
  *
  * THE LEDGER. In postgres mode `lifecycleLedger()` installs the ops_audit
  * reader (`postgresLifecycleLedger`) on first use; files mode has no ops_audit
@@ -475,7 +480,10 @@ export interface CustomerWriteDeps {
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
   /** Takes a published site off its public address (ADR-0034). Absent, `unpublishTenant`. */
   readonly unpublish?: (slug: string, cause: UnpublishCause, actor: string) => Promise<UnpublishOutcome>;
-  /** Issue #251: the publish record, read for a Stripe-side pause's owed notice. Absent, `publishStore()`. */
+  /**
+   * The publish record: read for a Stripe-side pause's owed notice (issue #251)
+   * and for a cancel at period end's site line (issue #804). Absent, `publishStore()`.
+   */
   readonly publish?: PublishStore;
   /** The business's own zone for the owner's notice (ADR-0033). Absent, notices read Eastern. */
   readonly timeZone?: (slug: string) => Promise<string>;
@@ -721,6 +729,8 @@ export async function lifecyclePreflight(
     if (fields.action === "pause") {
       composePauseNotice({ businessName, tierName, reason: fields.reason, pausedAt: now, resumesAt: fields.resumesAt, test: true, now });
     } else {
+      // A cancel at period end says whether the site is up, so a state that cannot be read refuses before any billing call.
+      if (fields.timing === "at_period_end") await siteIsLive(slug, deps);
       composeCancelNotice({
         businessName,
         tierName,
@@ -728,7 +738,7 @@ export async function lifecyclePreflight(
         timing: fields.timing,
         canceledAt: now,
         endsAt: now,
-        site: cancelSiteOf(fields.timing, now, now, false).line,
+        site: fields.timing === "immediately" ? "offline" : "takedown_scheduled",
         exportSite: deps.exportSite(slug),
         exportProfile: deps.exportProfile(slug),
         test: true,
@@ -760,27 +770,35 @@ export async function lifecyclePreflight(
 }
 
 /**
+ * Whether the tenant's site is live right now: the test Overview uses
+ * (`isLiveForOwner`), on a fresh read of the subscription and publish records.
+ * A failed read throws; it never reads as live or as not live.
+ */
+async function siteIsLive(slug: string, deps: CustomerWriteDeps): Promise<boolean> {
+  const [record, state] = await Promise.all([deps.loadRecord(slug), (deps.publish ?? publishStore()).state(slug)]);
+  return isLiveForOwner(state, record);
+}
+
+type CancelSite = { readonly line: "offline" | "takedown_scheduled"; readonly record: SubscriptionCanceledByOperatorEmailData["site"] };
+
+const SITE_OFFLINE: CancelSite = { line: "offline", record: { case: "offline_now" } };
+
+/**
  * The approved `site_line` branch, and the email's record of it, for a cancel
  * (issue #804). The caller has already taken the site down for an immediate
  * cancel (and holds the notice when that failed), so `offline` is true when
- * this runs. A cancel at period end leaves the site up until `endsAt`, the
- * provider's own end date, when the webhook that records the end unpublishes
- * it; `takedown_scheduled` names that date. With `requireFuture`, an end date
- * that is not after `now` throws: "stays up until" would not be true, and the
- * approved block has no other line, so the notice is refused as a missing fact
- * and never sent with a made-up one. The preflight's trial compose passes
- * `now` as the end date and asks for no future check.
+ * this runs. A cancel at period end takes nothing down: a live site stays up
+ * until `endsAt`, the provider's own end date, when the webhook that records
+ * the end unpublishes it, and one that is not live is offline now. An end date
+ * that is unreadable or not after `now` throws whatever the site's state: the
+ * approved block says "Your plan ends on {date}", so the notice is refused as a
+ * missing fact and stays owed.
  */
-function cancelSiteOf(
-  timing: SubscriptionCancelTiming,
-  endsAt: Date,
-  now: Date,
-  requireFuture: boolean,
-): { readonly line: "offline" | "takedown_scheduled"; readonly record: SubscriptionCanceledByOperatorEmailData["site"] } {
-  if (timing === "immediately") return { line: "offline", record: { case: "offline_now" } };
+async function cancelSiteOf(slug: string, timing: SubscriptionCancelTiming, endsAt: Date, now: Date, deps: CustomerWriteDeps): Promise<CancelSite> {
+  if (timing === "immediately") return SITE_OFFLINE;
   if (Number.isNaN(endsAt.getTime())) throw new Error("cancel end date unreadable");
-  if (requireFuture && endsAt.getTime() <= now.getTime()) throw new Error("cancel end date not in the future");
-  return { line: "takedown_scheduled", record: { case: "stays_up_until", until: endsAt } };
+  if (endsAt.getTime() <= now.getTime()) throw new Error("cancel end date not in the future");
+  return (await siteIsLive(slug, deps)) ? { line: "takedown_scheduled", record: { case: "stays_up_until", until: endsAt } } : SITE_OFFLINE;
 }
 
 // -------------------------------------------------------- resend limit
@@ -903,7 +921,7 @@ export async function lifecycleConfirmView(
 
 // ----------------------------------------------------------------- notices
 
-function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, deps: CustomerWriteDeps): EmailMessage {
+async function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, deps: CustomerWriteDeps): Promise<EmailMessage> {
   const now = deps.now();
   const test = facts.billing === "test";
   const confirmedAt = new Date(facts.confirmedAt);
@@ -945,7 +963,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
   }
   const endsAt = new Date(facts.effectiveAt);
   const canceledAt = timing === "immediately" ? endsAt : confirmedAt;
-  const site = cancelSiteOf(timing, endsAt, now, true);
+  const site = await cancelSiteOf(slug, timing, endsAt, now, deps);
   const copy = composeCancelNotice({
     businessName: ok.businessName,
     tierName: ok.tierName,
@@ -990,7 +1008,7 @@ async function sendNotice(
   refuseSampleTenant(slug, "transactional_email");
   let message: EmailMessage;
   try {
-    message = composeFor(facts, ok, slug, deps);
+    message = await composeFor(facts, ok, slug, deps);
   } catch (err) {
     return { notice: "notice_facts_missing", noticeError: thrownKind(err) };
   }

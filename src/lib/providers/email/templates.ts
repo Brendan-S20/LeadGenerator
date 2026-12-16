@@ -241,13 +241,12 @@ export interface SubscriptionCanceledByOperatorEmailData {
    * choice, one case per approved `site_line` branch of the pinned
    * `subscription_canceled_by_operator` block (INV-28 ruling 2026-09-27 item 3):
    *   up              `site_line.up`, "Your site is still up. If that changes,
-   *                   we'll email you first." The only true case today: no
-   *                   takedown of a canceled tenant's site exists.
+   *                   we'll email you first." Never sent: a canceled plan's
+   *                   site is taken down (ADR-0034, issue #804).
    *   stays_up_until  `site_line.takedown_scheduled`, with `until` as
-   *                   `{site_off_on}`; for when the platform builds a takedown.
-   *   offline_now     `site_line.offline`; likewise.
-   * The ruling binds the last two: no site is taken down, or has a takedown
-   * scheduled, until a reviewed notice naming the date has been sent.
+   *                   `{site_off_on}`: a live site on a cancel at period end.
+   *   offline_now     `site_line.offline`: an immediate cancel, or a site
+   *                   that is not live when the notice is composed.
    */
   readonly site: { readonly case: "up" } | { readonly case: "stays_up_until"; readonly until: Date } | { readonly case: "offline_now" };
   readonly subject: string;
