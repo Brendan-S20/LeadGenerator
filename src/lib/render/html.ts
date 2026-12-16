@@ -1652,7 +1652,12 @@ function band(
   /* Issue #196: a direction's work or town photo beside the list, and its
      price board from the record, on the bands the direction names. */
   const shot = featureShot(ctx, section);
-  const tail = `${shot}${inner}${priceBoard(ctx, section)}${actionsHtml(ctx, closeActions(ctx, section))}${leadFormAt(ctx, section)}`;
+  const drawnTail = `${shot}${inner}${priceBoard(ctx, section)}${actionsHtml(ctx, closeActions(ctx, section))}${leadFormAt(ctx, section)}`;
+  /* Issue #813: under a band heading that is the page's h1 (#626), the item
+     headings are level 2, so the outline skips no level. The element stays an
+     h3 because every theme and direction styles it by that name. Text is
+     escaped, so a literal `<h3>` here is always the renderer's own. */
+  const tail = pageHeading ? drawnTail.replaceAll("<h3>", '<h3 aria-level="2">') : drawnTail;
   const side = SIDE_HEAD.has(section.kind) && tail.trim() && !shot ? " side" : "";
   /* Grain on the grounds that carry the most colour, docs/05 5.5. */
   const grained = inverted || isCta ? grain(ctx) : "";
