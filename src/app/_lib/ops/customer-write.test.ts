@@ -15,6 +15,7 @@ import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/s
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { installOpsAccounts, inMemoryOpsAccounts, type ResolvedOpsSession } from "./accounts-db";
 import { opsCsrfToken } from "./csrf";
+import { LOST_NOTICE_MAX_AGE_MS, readLostNotice, signLostNotice, type LostNotice } from "./lost-notice";
 import { hashOperatorSecret, OPS_SESSION_COOKIE } from "./gate";
 import {
   applyCustomerWrite,
@@ -24,7 +25,6 @@ import {
   lifecycleLedger,
   lifecycleConfirmView,
   lifecycleNeedsAttention,
-  parseActAt,
   recordingLedger,
   RESEND_ATTEMPTS_PER_24_H,
   RESEND_PER_24_H,
@@ -1151,6 +1151,9 @@ describe("issue #809: a held notice that could not be recorded is not called lis
   };
   const bannerOf = (res: Response) => lifecycleBanner(Object.fromEntries(new URL(location(res)).searchParams));
   const query = (res: Response) => new URL(location(res)).searchParams;
+  const proofOf = (res: Response) => query(res).get("lost") ?? "";
+  const proof = (over: Partial<LostNotice> = {}) =>
+    signLostNotice({ kind: "cancel", slug: SLUG, reason: "customer_request", timing: "immediately", resumesAt: null, at: T0.toISOString(), ...over }) as string;
   const DAY_LATER = new Date(T0.getTime() + 86_400_000);
 
   const ACTS = [
@@ -1161,27 +1164,27 @@ describe("issue #809: a held notice that could not be recorded is not called lis
   describe.each(ACTS)("$kind", ({ kind, life, form, action, dated }) => {
     const lose = () => applyCustomerWrite(req(form()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
 
-    it("both writes fail: nothing is listed, and the banner says so with a link that carries the act's time", async () => {
+    it("both writes fail: nothing is listed, and the banner says so with a link that carries the act's signed proof", async () => {
       const res = await lose();
       expect(query(res).get("life")).toBe(life);
       expect(query(res).get("audit")).toBe("failed");
-      expect(query(res).get("at")).toBe(T0.toISOString());
+      expect(readLostNotice(proofOf(res), T0)).toMatchObject({ kind, slug: SLUG, reason: "customer_request", at: T0.toISOString() });
       expect(await lifecycleNeedsAttention(ledger)).toEqual([]);
       expect(sent).toEqual([]);
       const banner = bannerOf(res);
       expect(banner?.tone).toBe("bad");
       expect(banner?.text).toContain("NOT listed under needs attention");
       expect(banner?.text).not.toMatch(/It is listed|stays under/);
-      expect(banner?.retry?.href).toBe(`/ops/subscriptions/confirm?${new URLSearchParams({ action: kind, slug: SLUG, at: T0.toISOString() })}`);
+      expect(banner?.retry?.href).toBe(`/ops/subscriptions/confirm?${new URLSearchParams({ action: kind, slug: SLUG, lost: proofOf(res) })}`);
     });
 
     it("the retry takes the site down, sends one email with the act's own date, and writes the missing row", async () => {
-      const at = query(await lose()).get("at") as string;
+      const lost = proofOf(await lose());
       clock = DAY_LATER;
-      const view = await lifecycleConfirmView(kind, SLUG, deps(), parseActAt(at));
-      expect(view.unrecorded).toEqual({ at });
+      const view = await lifecycleConfirmView(kind, SLUG, deps(), lost);
+      expect(view.unrecorded).toMatchObject({ kind, at: T0.toISOString() });
       calls = [];
-      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("unpublished") }));
+      const retry = await applyCustomerWrite(req(form({ owed: "1", lost })), gate, deps({ unpublish: down("unpublished") }));
       expect(location(retry)).toContain("life=notice_sent&notice=sent");
       expect(calls.indexOf("unpublish")).toBeGreaterThan(-1);
       expect(calls.indexOf("unpublish")).toBeLessThan(calls.findIndex((c) => c.startsWith("send:")));
@@ -1190,15 +1193,15 @@ describe("issue #809: a held notice that could not be recorded is not called lis
       expect(rows[0]).toMatchObject({ action, detail: { kind, confirmedAt: T0.toISOString(), recovered: true, notice: "sent", unpublish: "unpublished" } });
 
       // The same retry again finds the row and sends nothing more.
-      const again = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("unpublished") }));
+      const again = await applyCustomerWrite(req(form({ owed: "1", lost })), gate, deps({ unpublish: down("unpublished") }));
       expect(location(again)).toContain("life=unchanged");
       expect(sent).toHaveLength(1);
       expect(rows).toHaveLength(1);
     });
 
     it("the retry's take-down fails but its row saves: now it is listed, and a plain repeat sends it", async () => {
-      const at = query(await lose()).get("at") as string;
-      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("failed") }));
+      const lost = proofOf(await lose());
+      const retry = await applyCustomerWrite(req(form({ owed: "1", lost })), gate, deps({ unpublish: down("failed") }));
       expect(query(retry).get("audit")).toBeNull();
       expect(bannerOf(retry)?.text).toContain("It is listed under needs attention");
       expect(sent).toEqual([]);
@@ -1209,10 +1212,10 @@ describe("issue #809: a held notice that could not be recorded is not called lis
     });
 
     it("both fail again on the retry: still not called listed, and the act's first time is kept", async () => {
-      const at = query(await lose()).get("at") as string;
+      const lost = proofOf(await lose());
       clock = DAY_LATER;
-      const retry = await applyCustomerWrite(req(form({ owed: "1", at })), gate, deps({ unpublish: down("failed"), audit: auditDown }));
-      expect(query(retry).get("at")).toBe(T0.toISOString());
+      const retry = await applyCustomerWrite(req(form({ owed: "1", lost })), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+      expect(readLostNotice(proofOf(retry), DAY_LATER)?.at).toBe(T0.toISOString());
       expect(bannerOf(retry)?.text).toContain("NOT listed under needs attention");
       expect(sent).toEqual([]);
     });
@@ -1220,14 +1223,14 @@ describe("issue #809: a held notice that could not be recorded is not called lis
     it("the send fails and so does its row: the same honest banner, and the retry sends", async () => {
       const res = await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished"), sender: () => failingSender, audit: auditDown }));
       expect(bannerOf(res)?.text).toContain("the notice did not send. That could not be recorded");
-      const retry = await applyCustomerWrite(req(form({ owed: "1", at: query(res).get("at") as string })), gate, deps({ unpublish: down("unpublished") }));
+      const retry = await applyCustomerWrite(req(form({ owed: "1", lost: proofOf(res) })), gate, deps({ unpublish: down("unpublished") }));
       expect(location(retry)).toContain("life=notice_sent&notice=sent");
       expect(sent).toHaveLength(1);
     });
 
     it("without the tick a repeat sends nothing: the plan may have been changed elsewhere", async () => {
-      const at = query(await lose()).get("at") as string;
-      const repeat = await applyCustomerWrite(req(form({ at })), gate, deps({ unpublish: down("unpublished") }));
+      const lost = proofOf(await lose());
+      const repeat = await applyCustomerWrite(req(form({ lost })), gate, deps({ unpublish: down("unpublished") }));
       expect(location(repeat)).toContain("life=unchanged");
       expect(sent).toEqual([]);
       expect(rows).toEqual([]);
@@ -1236,58 +1239,130 @@ describe("issue #809: a held notice that could not be recorded is not called lis
     it("a notice that went out is never offered a retry, only its row was lost", async () => {
       const res = await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished"), audit: auditDown }));
       expect(query(res).get("notice")).toBe("sent");
-      expect(query(res).get("at")).toBeNull();
+      expect(query(res).get("lost")).toBeNull();
       expect(bannerOf(res)?.retry).toBeUndefined();
     });
 
-    it("a normal act whose row saved cannot be sent twice by the tick", async () => {
+    const mine = (over: Partial<LostNotice> = {}) => proof({ kind, timing: kind === "cancel" ? "immediately" : null, ...over });
+
+    it("an act whose row saved cannot be sent twice, even with a proof for it and a database clock behind ours", async () => {
       await applyCustomerWrite(req(form()), gate, deps({ unpublish: down("unpublished") }));
-      expect((await lifecycleConfirmView(kind, SLUG, deps(), T0)).unrecorded).toBeNull();
-      const again = await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString() })), gate, deps({ unpublish: down("unpublished") }));
+      rows[0] = { ...(rows[0] as LedgerRow), at: new Date(T0.getTime() - 60_000).toISOString() };
+      expect((await lifecycleConfirmView(kind, SLUG, deps(), mine())).unrecorded).toBeNull();
+      const again = await applyCustomerWrite(req(form({ owed: "1", lost: mine() })), gate, deps({ unpublish: down("unpublished") }));
       expect(location(again)).toContain("life=unchanged");
       expect(sent).toHaveLength(1);
     });
 
-    it("the tick on a plan still running is an ordinary first act", async () => {
-      expect((await lifecycleConfirmView(kind, SLUG, deps(), T0)).unrecorded).toBeNull();
-      await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString() })), gate, deps({ unpublish: down("unpublished") }));
+    it("a plan still running: the proof does not apply, and the act is an ordinary first one", async () => {
+      expect((await lifecycleConfirmView(kind, SLUG, deps(), mine())).unrecorded).toBeNull();
+      await applyCustomerWrite(req(form({ owed: "1", lost: mine() })), gate, deps({ unpublish: down("unpublished") }));
       expect(rows).toHaveLength(1);
       expect(rows[0]?.detail).not.toHaveProperty("recovered");
       expect(sent).toHaveLength(1);
     });
 
-    it("a mistyped slug on the retry keeps the act's time", async () => {
-      const res = await applyCustomerWrite(req(form({ owed: "1", at: T0.toISOString(), typedSlug: "nope" })), gate, deps());
-      expect(query(res).get("at")).toBe(T0.toISOString());
+    it("an edited, unsigned, old, future or pre-activation proof, or one for another tenant, act or choice, sends nothing", async () => {
+      const good = proofOf(await lose());
+      const [, mac] = good.split(".");
+      const edited = `${Buffer.from(JSON.stringify({ ...readLostNotice(good, T0), at: "2026-09-27T15:00:01.000Z" })).toString("base64url")}.${mac}`;
+      const bad = [
+        "",
+        T0.toISOString(),
+        edited,
+        `${good}x`,
+        `${good}.x`,
+        mine({ slug: "another-tenant" }),
+        mine({ kind: kind === "cancel" ? "pause" : "cancel" }),
+        mine({ reason: "billing_question" }),
+        mine(kind === "cancel" ? { timing: "at_period_end" } : { resumesAt: "2026-10-27T17:00:00.000Z" }),
+        mine({ at: "2026-08-01T00:00:00.000Z" }),
+        mine({ at: DAY_LATER.toISOString() }),
+      ];
+      for (const lost of bad) {
+        const res = await applyCustomerWrite(req(form({ owed: "1", lost })), gate, deps({ unpublish: down("unpublished") }));
+        expect(location(res)).toContain("life=unchanged");
+      }
+      clock = new Date(T0.getTime() + LOST_NOTICE_MAX_AGE_MS + 1);
+      expect(location(await applyCustomerWrite(req(form({ owed: "1", lost: good })), gate, deps({ unpublish: down("unpublished") })))).toContain("life=unchanged");
+      expect(sent).toEqual([]);
+      expect(rows).toEqual([]);
+    });
+
+    it("a mistyped slug on the retry keeps the proof", async () => {
+      const res = await applyCustomerWrite(req(form({ owed: "1", lost: mine(), typedSlug: "nope" })), gate, deps());
+      expect(query(res).get("lost")).toBe(mine());
     });
   });
 
-  it("an immediate cancel can be retried without the link: the provider gives its date", async () => {
-    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
-    clock = DAY_LATER;
-    expect((await lifecycleConfirmView("cancel", SLUG, deps())).unrecorded).toEqual({ at: null });
+  it("Sentry's first blocker: a recorded period-end cancel that has since ended offers no retry and sends no second email", async () => {
+    await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
+    expect(sent).toHaveLength(1);
+    await billing.reachPeriodEnd(record.activeSessionId as string);
+    clock = new Date("2026-10-27T15:00:00.000Z");
+    expect((await lifecycleConfirmView("cancel", SLUG, deps())).unrecorded).toBeNull();
     await applyCustomerWrite(req(cancel({ owed: "1" })), gate, deps({ unpublish: down("unpublished") }));
-    expect(rows[0]?.detail).toMatchObject({ confirmedAt: T0.toISOString(), effectiveAt: T0.toISOString(), recovered: true, notice: "sent" });
+    expect(sent).toHaveLength(1);
   });
 
-  it("a pause or a cancel at period end with no usable time is not guessed at: nothing is sent", async () => {
-    for (const form of [pause(), cancel({ timing: "at_period_end" })]) {
-      billing.onEvent(() => undefined);
-      await applyCustomerWrite(req(form), gate, deps({ unpublish: down("unpublished"), sender: () => failingSender, audit: auditDown }));
-      for (const at of ["", "yesterday", "2026-01-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"]) {
-        const res = await applyCustomerWrite(req({ ...form, owed: "1", at }), gate, deps({ unpublish: down("unpublished") }));
-        expect(location(res)).toContain("life=unchanged");
-      }
-    }
+  it("Sentry's third blocker: an owner's own cancel is never emailed as ours, and payment_failed stays refused", async () => {
+    await billing.subscriptions.cancel({ sessionId: record.activeSessionId as string, timing: "immediately" });
+    expect((await lifecycleConfirmView("cancel", SLUG, deps())).unrecorded).toBeNull();
+    expect(location(await applyCustomerWrite(req(cancel({ owed: "1" })), gate, deps()))).toContain("life=unchanged");
+    expect(location(await applyCustomerWrite(req(cancel({ owed: "1", reason: "payment_failed" })), gate, deps()))).toContain("code=reason_unavailable");
     expect(sent).toEqual([]);
-    expect(rows).toEqual([]);
+  });
+
+  it("a Stripe-side signal that already lists the pause: the banner says listed, and the confirm page leaves it to a plain repeat", async () => {
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    record = { ...record, processedEventKeys: [...record.processedEventKeys, `pause_state_at:${T0.toISOString()}`] };
+    const q = Object.fromEntries(query(res));
+    expect(lifecycleBanner(q, true)?.text).toContain("is listed under needs attention");
+    expect(lifecycleBanner(q, true)?.retry).toBeUndefined();
+    expect((await lifecycleConfirmView("pause", SLUG, deps(), proofOf(res))).unrecorded).toBeNull();
+    const repeat = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("unpublished") }));
+    expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("an owed Stripe-side pause is sent as that listed notice, even when the proof is posted too", async () => {
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    record = { ...record, processedEventKeys: [...record.processedEventKeys, `pause_state_at:${T0.toISOString()}`] };
+    await applyCustomerWrite(req(pause({ owed: "1", lost: proofOf(res) })), gate, deps({ unpublish: down("unpublished") }));
+    expect(sent).toHaveLength(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.detail).not.toHaveProperty("recovered");
+  });
+
+  it("a later pause that was recorded closes an older lost one", async () => {
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    await billing.subscriptions.resume({ sessionId: record.activeSessionId as string });
+    clock = DAY_LATER;
+    await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("unpublished") }));
+    expect(sent).toHaveLength(1);
+    expect(location(await applyCustomerWrite(req(pause({ owed: "1", lost: proofOf(res) })), gate, deps({ unpublish: down("unpublished") })))).toContain("life=unchanged");
+    expect(sent).toHaveLength(1);
+  });
+
+  it("a proof from before the plan's current activation does not apply", async () => {
+    const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    record = { ...record, receipts: [], startedAt: new Date(T0.getTime() + 1000).toISOString() };
+    clock = DAY_LATER;
+    expect(location(await applyCustomerWrite(req(pause({ owed: "1", lost: proofOf(res) })), gate, deps({ unpublish: down("unpublished") })))).toContain("life=unchanged");
+    expect(sent).toEqual([]);
+  });
+
+  it("without a proof in the redirect the banner offers no link", () => {
+    const banner = lifecycleBanner({ life: "canceled", notice: "send_failed", slug: SLUG, audit: "failed" });
+    expect(banner?.text).toContain("NOT listed under needs attention");
+    expect(banner?.retry).toBeUndefined();
   });
 
   it("a cancel at period end is retried with both of its dates", async () => {
     const form = cancel({ timing: "at_period_end" });
     const res = await applyCustomerWrite(req(form), gate, deps({ sender: () => failingSender, audit: auditDown }));
     clock = DAY_LATER;
-    await applyCustomerWrite(req({ ...form, owed: "1", at: query(res).get("at") as string }), gate, deps());
+    await applyCustomerWrite(req({ ...form, owed: "1", lost: proofOf(res) }), gate, deps());
     expect(sent).toHaveLength(1);
     expect(rows[0]).toMatchObject({ action: "subscription.cancel", detail: { timing: "at_period_end", confirmedAt: T0.toISOString(), recovered: true, notice: "sent" } });
     // The recovered row also restores the L4 check: a pause is refused.
@@ -1297,9 +1372,9 @@ describe("issue #809: a held notice that could not be recorded is not called lis
   it("a payment_failed cancel keeps its reason on the retry, and only there", async () => {
     await billing.failPayment(record.activeSessionId as string);
     const form = cancel({ reason: "payment_failed" });
-    await applyCustomerWrite(req(form), gate, deps({ unpublish: down("failed"), audit: auditDown }));
+    const lostRes = await applyCustomerWrite(req(form), gate, deps({ unpublish: down("failed"), audit: auditDown }));
     expect(location(await applyCustomerWrite(req(form), gate, deps({ unpublish: down("unpublished") })))).toContain("code=reason_unavailable");
-    await applyCustomerWrite(req({ ...form, owed: "1" }), gate, deps({ unpublish: down("unpublished") }));
+    await applyCustomerWrite(req({ ...form, owed: "1", lost: proofOf(lostRes) }), gate, deps({ unpublish: down("unpublished") }));
     expect(sent).toHaveLength(1);
     expect(rows[0]?.detail).toMatchObject({ reason: "payment_failed", recovered: true, notice: "sent" });
   });
@@ -1309,19 +1384,23 @@ describe("issue #809: a held notice that could not be recorded is not called lis
     const res = await applyCustomerWrite(req(cancel()), gate, deps({ lifecycle: () => lifecycle, audit: auditDown }));
     expect(query(res).get("life")).toBe("held");
     expect(bannerOf(res)?.text).toContain("NOT listed under needs attention");
-    const retry = await applyCustomerWrite(req(cancel({ owed: "1", at: query(res).get("at") as string })), gate, deps({ lifecycle: () => lifecycle, unpublish: down("unpublished") }));
+    const retry = await applyCustomerWrite(req(cancel({ owed: "1", lost: proofOf(res) })), gate, deps({ lifecycle: () => lifecycle, unpublish: down("unpublished") }));
     expect(location(retry)).toContain("life=notice_sent&notice=sent");
     expect(sent).toHaveLength(1);
   });
 
-  it("the confirm form offers the tick, never already ticked, only when there may be something to finish", async () => {
-    const render = async (at: Date | null) =>
-      renderToStaticMarkup(LifecycleConfirmBody({ act: "cancel", slug: SLUG, view: await lifecycleConfirmView("cancel", SLUG, deps(), at), csrf: "t", bounced: null }));
-    expect(await render(T0)).not.toContain('name="owed"');
-    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
-    const html = await render(T0);
-    expect(html).toContain('name="owed"');
+  it("the confirm form shows the act's own choices, fixed and unticked, only with its proof", async () => {
+    const render = async (act: "cancel" | "pause", lost?: string) =>
+      renderToStaticMarkup(LifecycleConfirmBody({ act, slug: SLUG, view: await lifecycleConfirmView(act, SLUG, deps(), lost), csrf: "t", ...(lost ? { lost } : {}), bounced: null }));
+    const form = pause({ resume: "resumes_on", resumeOn: "2026-10-27" });
+    const paused = proofOf(await applyCustomerWrite(req(form), gate, deps({ unpublish: down("failed"), audit: auditDown })));
+    const html = await render("pause", paused);
+    expect(html).toContain(`name="lost" value="${paused}"`);
+    expect(html).toContain('type="hidden" name="resumeOn" value="2026-10-27"');
+    expect(html).not.toContain('type="radio"');
     expect(html).not.toContain("checked");
-    expect(html).toContain(`name="at" value="${T0.toISOString()}"`);
+    expect(await render("pause")).not.toContain('name="owed"');
+    await applyCustomerWrite(req({ ...form, owed: "1", lost: paused }), gate, deps({ unpublish: down("unpublished") }));
+    expect(sent).toHaveLength(1);
   });
 });

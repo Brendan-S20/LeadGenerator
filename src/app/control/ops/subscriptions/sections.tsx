@@ -237,6 +237,7 @@ export function LifecycleConfirmBody({
   slug,
   view,
   csrf,
+  lost,
   bounced,
 }: {
   /** The act. Not named `action`: the C4 scan reads any JSX `action` expression as a server action. */
@@ -245,10 +246,13 @@ export function LifecycleConfirmBody({
   view: LifecycleConfirmView;
   /** Null for a read-only session: no form is drawn. */
   csrf: string | null;
+  /** The signed proof from the banner's link, posted back only when the view accepted it (issue #809). */
+  lost?: string;
   bounced: string | null;
 }) {
   const typed = action !== "resend";
   const heldCancel = action === "cancel" && view.held?.kind === "cancel" ? view.held : null;
+  const unrecorded = view.unrecorded;
   return (
     <main className={`ops-confirm${typed ? "" : " ops-plain"}`}>
       <style>{LIFECYCLE_CONFIRM_CSS}</style>
@@ -287,7 +291,7 @@ export function LifecycleConfirmBody({
             <input type="hidden" name="action" value={action} />
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="csrf" value={csrf} />
-            {action === "pause" ? (
+            {action === "pause" && !unrecorded ? (
               <>
                 <fieldset>
                   <legend>Reason (sent to the customer as its approved line)</legend>
@@ -322,14 +326,14 @@ export function LifecycleConfirmBody({
                 </p>
               </>
             ) : null}
-            {action === "cancel" && !heldCancel ? (
+            {action === "cancel" && !heldCancel && !unrecorded ? (
               <>
                 <fieldset>
                   <legend>Reason (sent to the customer as its approved line)</legend>
                   <label className="ops-choice">
                     <input type="radio" name="reason" value="customer_request" required /> The customer asked
                   </label>
-                  {view.pastDue || view.unrecorded ? (
+                  {view.pastDue ? (
                     <label className="ops-choice">
                       <input type="radio" name="reason" value="payment_failed" /> The payments did not go through (immediately only)
                     </label>
@@ -346,18 +350,31 @@ export function LifecycleConfirmBody({
                 </fieldset>
               </>
             ) : null}
-            {view.unrecorded ? (
+            {unrecorded && lost ? (
               <fieldset>
                 <legend>A notice that was never recorded</legend>
                 <p className="ops-note">
-                  This plan is already {action === "pause" ? "paused" : "canceled"} at the provider and no row here records it. Tick this only if the {action} was
-                  made from here and the page then said the customer has not been told. Choose the same options as that {action}. If the owner made the change, or
-                  you are not sure, leave it clear: nothing is sent.
+                  This {action} landed at <code>{unrecorded.at}</code>, the customer was not told, and no row here records it. Same choices as then: reason{" "}
+                  <code>{unrecorded.reason}</code>
+                  {unrecorded.timing ? (
+                    <>
+                      , timing <code>{unrecorded.timing}</code>
+                    </>
+                  ) : (
+                    <>
+                      , resume <code>{unrecorded.resumesAt ? unrecorded.resumesAt.slice(0, 10) : "until resumed"}</code>
+                    </>
+                  )}
+                  .
                 </p>
                 <label className="ops-choice">
-                  <input type="checkbox" name="owed" value="1" /> The customer was not told. Retry the take-down and send the notice.
+                  <input type="checkbox" name="owed" value="1" required /> Finish this {action} and send the customer its notice.
                 </label>
-                {view.unrecorded.at ? <input type="hidden" name="at" value={view.unrecorded.at} /> : null}
+                <input type="hidden" name="lost" value={lost} />
+                <input type="hidden" name="reason" value={unrecorded.reason} />
+                {unrecorded.timing ? <input type="hidden" name="timing" value={unrecorded.timing} /> : null}
+                {action === "pause" ? <input type="hidden" name="resume" value={unrecorded.resumesAt ? "resumes_on" : "until_resumed"} /> : null}
+                {unrecorded.resumesAt ? <input type="hidden" name="resumeOn" value={unrecorded.resumesAt.slice(0, 10)} /> : null}
               </fieldset>
             ) : null}
             {typed ? (

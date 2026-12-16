@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireOperator } from "@/app/_lib/ops/require-operator";
 import { currentWriteSession, opsSessionCookieValue } from "@/app/_lib/ops/write-session";
 import { opsCsrfToken } from "@/app/_lib/ops/csrf";
-import { defaultCustomerWriteDeps, lifecycleConfirmView, parseActAt, type CustomerWriteAction, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { defaultCustomerWriteDeps, lifecycleConfirmView, type CustomerWriteAction, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
 import { REFUSAL_TEXT } from "../banners";
 import { LifecycleConfirmBody } from "../sections";
 
@@ -39,7 +39,7 @@ function isAction(value: unknown): value is CustomerWriteAction {
 export default async function OpsSubscriptionConfirmPage({
   searchParams,
 }: {
-  searchParams: Promise<{ action?: string; slug?: string; refused?: string; at?: string }>;
+  searchParams: Promise<{ action?: string; slug?: string; refused?: string; lost?: string }>;
 }) {
   await requireOperator();
   const q = await searchParams;
@@ -47,7 +47,7 @@ export default async function OpsSubscriptionConfirmPage({
   const slug = typeof q.slug === "string" ? q.slug : "";
   if (action === null || !SLUG.test(slug)) notFound();
 
-  const view = await lifecycleConfirmView(action, slug, defaultCustomerWriteDeps(), parseActAt(q.at));
+  const view = await lifecycleConfirmView(action, slug, defaultCustomerWriteDeps(), q.lost);
   const write = await currentWriteSession();
   const cookieValue = write ? await opsSessionCookieValue() : null;
   const csrf = write && cookieValue ? opsCsrfToken(cookieValue) : null;
@@ -58,5 +58,5 @@ export default async function OpsSubscriptionConfirmPage({
         ? `${REFUSAL_TEXT[q.refused as LifecycleRefusal]} Nothing was changed.`
         : null;
 
-  return <LifecycleConfirmBody act={action} slug={slug} view={view} csrf={csrf} bounced={bounced} />;
+  return <LifecycleConfirmBody act={action} slug={slug} view={view} csrf={csrf} lost={q.lost} bounced={bounced} />;
 }
