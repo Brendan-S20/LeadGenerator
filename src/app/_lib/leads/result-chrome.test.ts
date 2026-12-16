@@ -18,6 +18,10 @@ const home = `<!doctype html>
 <meta name="description" content="Roofing.">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://alpha-roofing.customerready.app">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Alpha Roofing | Home">
+<meta property="og:description" content="Roofing.">
+<meta property="og:url" content="https://alpha-roofing.customerready.app">
 <style>body{}</style>
 <script type="application/ld+json">{"@type":"RoofingContractor"}</script>
 </head>
@@ -45,11 +49,11 @@ describe("inSiteChrome", () => {
     expect(out).not.toContain("<form");
   });
 
-  it("is noindex with no canonical, description, structured data, claim block or current nav item", () => {
+  it("is noindex with no canonical, description, share tags, structured data, claim block or current nav item", () => {
     const out = inSiteChrome(notSentPageHtml(business), home);
     expect(out).toContain(NOT_SENT_MARKER);
     expect(out.match(/<meta name="robots"[^>]*>/g)).toEqual(['<meta name="robots" content="noindex, nofollow">']);
-    for (const gone of ['rel="canonical"', 'name="description"', "application/ld+json", "ownerblock", "aria-current"]) {
+    for (const gone of ['rel="canonical"', 'name="description"', 'property="og:', "application/ld+json", "ownerblock", "aria-current"]) {
       expect(out, gone).not.toContain(gone);
     }
     expect(out).toContain(LEAD_RESULT_CSS);

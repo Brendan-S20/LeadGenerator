@@ -1,5 +1,5 @@
 import { readPublishable } from "@/app/_lib/publish/pages";
-import { withoutShareImage } from "@/lib/render/html";
+import { SHARE_TAGS, withoutShareImage } from "@/lib/render/html";
 import { TENANT_LEGAL_CSS } from "@/app/_lib/legal/tenant";
 
 /**
@@ -13,7 +13,8 @@ import { TENANT_LEGAL_CSS } from "@/app/_lib/legal/tenant";
  * the chrome, so the words, the markers and the links are the same bytes in
  * both. The result stays noindex: any robots meta the home carries is
  * replaced, and the canonical link, structured data and claim block go, as
- * the legal pages drop them (`tenantLegalHtml`).
+ * the legal pages drop them (`tenantLegalHtml`). The home's share tags go too
+ * (issue #815), so a shared link never describes the home page.
  *
  * Fail open to the plain page, never to an error: the sent page answers a
  * request that is already stored, so a home that cannot be read or does not
@@ -42,6 +43,7 @@ export function inSiteChrome(plain: string, home: string | null): string {
   out = out.replace(/\n?<meta name="robots" content="[^"]*">/g, "");
   out = out.replace(/\n?<meta name="description" content="[^"]*">/, "");
   out = out.replace(/\n?<link rel="canonical" href="[^"]*">/, "");
+  out = out.replace(SHARE_TAGS, "");
   out = out.replace(/\n?<script type="application\/ld\+json">[\s\S]*?<\/script>/g, "");
   out = out.replace(/\n?<aside class="ownerblock"[\s\S]*?<\/aside>/, "");
   out = out.replace(' aria-current="page"', "");

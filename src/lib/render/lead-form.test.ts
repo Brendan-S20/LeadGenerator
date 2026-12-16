@@ -180,6 +180,9 @@ describe("the quote form on every fixture page, in all five themes (ADR-0028)", 
         expect(out, theme).toContain("<footer");
         expect(out.match(/<meta name="robots" content="[^"]*">/g), theme).toEqual(['<meta name="robots" content="noindex, nofollow">']);
         expect(out, theme).not.toContain('rel="canonical"');
+        // Issue #815: the home's share tags would describe the home page, not this one.
+        expect(home, theme).toContain('property="og:title"');
+        expect(out, theme).not.toMatch(/<meta (?:property="og:|name="twitter:)/);
         expect(out, theme).not.toContain("application/ld+json");
         expect(out, theme).not.toContain("<form");
         expect(out.split("<main").length - 1, theme).toBe(1);
