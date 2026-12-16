@@ -5,7 +5,6 @@ import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/pla
 import { redirect } from "next/navigation";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
-import { ACCOUNT_CSS } from "../view";
 import { changePlanAction } from "../actions";
 import { PlanChangeView } from "./view";
 
@@ -20,16 +19,8 @@ import { PlanChangeView } from "./view";
 export default async function PlanChangePage({ searchParams }: { searchParams: Promise<{ tier?: string; expired?: string }> }) {
   const q = await searchParams;
   const session = await currentSession();
-  if (!session) {
-    return (
-      <main className="account np-container-narrow">
-        <style>{ACCOUNT_CSS}</style>
-        <p className="np-eyebrow">CustomerReady</p>
-        <h1 className="np-h1">Not signed in</h1>
-        <p className="np-body">Use the link from your claim email, or claim your site again to get a fresh one.</p>
-      </main>
-    );
-  }
+  // Issue #821: signed out, the sign-in form is on /account (#85). Nothing is read first.
+  if (!session) redirect("/account" as Parameters<typeof redirect>[0]);
 
   // ADR-0067: with the embedded gate open, plan changes happen on /account/billing.
   // This page names the card processor, so it never renders there; nothing is read first.
