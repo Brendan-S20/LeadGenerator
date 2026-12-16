@@ -16,6 +16,8 @@ const IDLE: TakedownState = { status: "idle" };
 export function TakedownForm({ action, honeypot }: { action: (prev: TakedownState, form: FormData) => Promise<TakedownState>; honeypot: string }) {
   const [state, formAction] = useActionState(action, IDLE);
   const errors = state.status === "invalid" ? state.errors : [];
+  // Issue #817: React resets the fields to their defaults after the action, so the last post is the default.
+  const values = state.status === "idle" ? undefined : state.values;
   const has = (f: (typeof errors)[number]) => errors.includes(f);
   const c = TAKEDOWN_COPY;
   return (
@@ -53,7 +55,7 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
               <label htmlFor="td-name">
                 {c.name}
               </label>
-              <input id="td-name" name="name" className="np-input" autoComplete="name" maxLength={120} required aria-invalid={has("name") || undefined} />
+              <input id="td-name" name="name" className="np-input" autoComplete="name" maxLength={120} defaultValue={values?.name ?? ""} required aria-invalid={has("name") || undefined} />
             </div>
             <div className={`np-field st-field${has("email") ? " st-has-error" : ""}`}>
               <label htmlFor="td-email">
@@ -70,6 +72,7 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
                 className="np-input"
                 autoComplete="email"
                 maxLength={320}
+                defaultValue={values?.email ?? ""}
                 required
                 aria-describedby="td-email-help"
                 aria-invalid={has("email") || undefined}
@@ -80,7 +83,7 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
               <div className="st-radio-row">
                 {(Object.keys(c.relationships) as Array<keyof typeof c.relationships>).map((k) => (
                   <label key={k} className="st-radio">
-                    <input type="radio" name="relationship" value={k} required />
+                    <input type="radio" name="relationship" value={k} defaultChecked={k === values?.relationship} required />
                     {c.relationships[k]}
                   </label>
                 ))}
@@ -91,7 +94,7 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
               <div className="st-radio-row">
                 {(Object.keys(c.scopes) as Array<keyof typeof c.scopes>).map((k) => (
                   <label key={k} className="st-radio">
-                    <input type="radio" name="scope" value={k} defaultChecked={k === "site"} />
+                    <input type="radio" name="scope" value={k} defaultChecked={k === (values?.scope ?? "site")} />
                     {c.scopes[k]}
                   </label>
                 ))}
@@ -101,13 +104,13 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
               <label htmlFor="td-target">
                 {c.target}
               </label>
-              <input id="td-target" name="target" className="np-input" maxLength={500} autoComplete="off" aria-invalid={has("target") || undefined} />
+              <input id="td-target" name="target" className="np-input" maxLength={500} defaultValue={values?.target ?? ""} autoComplete="off" aria-invalid={has("target") || undefined} />
             </div>
             <div className={`np-field st-field st-wide${has("message") ? " st-has-error" : ""}`}>
               <label htmlFor="td-message">
                 {c.message}
               </label>
-              <textarea id="td-message" name="message" className="np-input st-area" maxLength={1000} aria-invalid={has("message") || undefined} />
+              <textarea id="td-message" name="message" className="np-input st-area" maxLength={1000} defaultValue={values?.message ?? ""} aria-invalid={has("message") || undefined} />
             </div>
           </div>
         </fieldset>
