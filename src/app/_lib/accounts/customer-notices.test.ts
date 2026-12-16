@@ -86,7 +86,8 @@ describe("buildCanceledMessage", () => {
       tierName: built.message.data.tierName,
       canceledAt: new Date("2026-09-27T15:30:00.000Z"),
       ends: { timing: "immediately" },
-      site: { kind: "up" },
+      // A canceled plan's site is offline (issue #803): the cancel unpublishes it and the serving rule needs an active plan.
+      site: { kind: "offline" },
       profileManagerAccess: false,
       domain: { kind: "none" },
       test: true,
@@ -94,6 +95,8 @@ describe("buildCanceledMessage", () => {
     });
     expect(built.message.data.subject).toBe(expected.subject);
     expect(built.message.data.text).toBe(expected.text);
+    expect(built.message.data.text).toContain("Your site is offline now.");
+    expect(built.message.data.text).not.toContain("still up");
     expect(built.message.data.text).toContain(EXPORT_SITE_NO_DOMAIN);
     expect(built.message.data.text).not.toMatch(/\bdomain\b/);
   });

@@ -8,8 +8,8 @@ import { AccountStatusLine, stateLine, type AccountStatusView } from "./status";
 /**
  * The account page's status card, every state, rendered (INV-26 ruling
  * 2026-09-27; INV-28 ruling 2026-09-27 "The account page lines"). The
- * canceled view is built the way the page builds it for today's tenant: no
- * registered domain, no manager access, site up.
+ * canceled view is built the way the page builds it for a canceled tenant: no
+ * registered domain, no manager access, site offline (a cancel unpublishes it).
  */
 
 function render(view: AccountStatusView): string {
@@ -28,7 +28,7 @@ const plain = (state: AccountStatusView["state"]): AccountStatusView => ({
 const canceledToday: AccountStatusView = {
   state: "canceled",
   line: stateLine("canceled", { live: null, read: null }),
-  canceledSiteLine: canceledSiteLine({ kind: "up" }),
+  canceledSiteLine: canceledSiteLine({ kind: "offline" }),
   exportProfile: exportProfileSentence(false),
   exportSite: exportSiteSentence({ kind: "none" }),
 };
@@ -41,7 +41,8 @@ describe("AccountStatusLine", () => {
     expect(html).toContain('data-state="canceled"');
     const body = text(html);
     expect(body).toContain("Your plan is canceled. You won't be charged again.");
-    expect(body).toContain("Your site is still up. If that changes, we'll email you first.");
+    expect(body).toContain("Your site is offline now.");
+    expect(body).not.toContain("still up");
     expect(body).toContain(EXPORT_SITE_NO_DOMAIN);
     expect(body).not.toContain(EXPORT_PROFILE);
     expect(body).not.toMatch(/\bdomain\b/i);
