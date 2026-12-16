@@ -38,6 +38,12 @@ export function LifecycleBannerView({ banner, auditNote }: { banner: LifecycleBa
       {banner ? (
         <p className={`ops-life-banner ${banner.tone}`} role={banner.tone === "ok" ? "status" : "alert"}>
           {banner.text}
+          {banner.retry ? (
+            <>
+              {" "}
+              <a href={banner.retry.href}>{banner.retry.label}</a>
+            </>
+          ) : null}
         </p>
       ) : null}
       {auditNote ? (
@@ -231,6 +237,7 @@ export function LifecycleConfirmBody({
   slug,
   view,
   csrf,
+  lost,
   bounced,
 }: {
   /** The act. Not named `action`: the C4 scan reads any JSX `action` expression as a server action. */
@@ -239,10 +246,13 @@ export function LifecycleConfirmBody({
   view: LifecycleConfirmView;
   /** Null for a read-only session: no form is drawn. */
   csrf: string | null;
+  /** The signed proof from the banner's link, posted back only when the view accepted it (issue #809). */
+  lost?: string;
   bounced: string | null;
 }) {
   const typed = action !== "resend";
   const heldCancel = action === "cancel" && view.held?.kind === "cancel" ? view.held : null;
+  const unrecorded = view.unrecorded;
   return (
     <main className={`ops-confirm${typed ? "" : " ops-plain"}`}>
       <style>{LIFECYCLE_CONFIRM_CSS}</style>
@@ -281,7 +291,7 @@ export function LifecycleConfirmBody({
             <input type="hidden" name="action" value={action} />
             <input type="hidden" name="slug" value={slug} />
             <input type="hidden" name="csrf" value={csrf} />
-            {action === "pause" ? (
+            {action === "pause" && !unrecorded ? (
               <>
                 <fieldset>
                   <legend>Reason (sent to the customer as its approved line)</legend>
@@ -316,7 +326,7 @@ export function LifecycleConfirmBody({
                 </p>
               </>
             ) : null}
-            {action === "cancel" && !heldCancel ? (
+            {action === "cancel" && !heldCancel && !unrecorded ? (
               <>
                 <fieldset>
                   <legend>Reason (sent to the customer as its approved line)</legend>
@@ -339,6 +349,33 @@ export function LifecycleConfirmBody({
                   </label>
                 </fieldset>
               </>
+            ) : null}
+            {unrecorded && lost ? (
+              <fieldset>
+                <legend>A notice that was never recorded</legend>
+                <p className="ops-note">
+                  This {action} landed at <code>{unrecorded.at}</code>, the customer was not told, and no row here records it. Same choices as then: reason{" "}
+                  <code>{unrecorded.reason}</code>
+                  {unrecorded.timing ? (
+                    <>
+                      , timing <code>{unrecorded.timing}</code>
+                    </>
+                  ) : (
+                    <>
+                      , resume <code>{unrecorded.resumesAt ? unrecorded.resumesAt.slice(0, 10) : "until resumed"}</code>
+                    </>
+                  )}
+                  .
+                </p>
+                <label className="ops-choice">
+                  <input type="checkbox" name="owed" value="1" required /> Finish this {action} and send the customer its notice.
+                </label>
+                <input type="hidden" name="lost" value={lost} />
+                <input type="hidden" name="reason" value={unrecorded.reason} />
+                {unrecorded.timing ? <input type="hidden" name="timing" value={unrecorded.timing} /> : null}
+                {action === "pause" ? <input type="hidden" name="resume" value={unrecorded.resumesAt ? "resumes_on" : "until_resumed"} /> : null}
+                {unrecorded.resumesAt ? <input type="hidden" name="resumeOn" value={unrecorded.resumesAt.slice(0, 10)} /> : null}
+              </fieldset>
             ) : null}
             {typed ? (
               <>
