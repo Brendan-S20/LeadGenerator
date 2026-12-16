@@ -8,14 +8,14 @@ import { errorMessage } from "./view";
 const SLUG = "alpha-roofing";
 const CODE = "checkout_unavailable";
 const ENV = { DATA_BACKEND: "postgres", STRIPE_SECRET_KEY: "sk_test_51FAKEkeyForTestsOnly0123456789" };
-const claimed = { state: "claimed", activeSessionId: null } as const;
+const claimed = { state: "claimed" } as const;
 
 function reader(answer: boolean | Error) {
-  const asked: Array<[string, string | null]> = [];
+  const asked: string[] = [];
   return {
     asked,
-    async hasCompletedCheckout(slug: string, except: string | null): Promise<boolean> {
-      asked.push([slug, except]);
+    async hasCompletedCheckout(slug: string): Promise<boolean> {
+      asked.push(slug);
       if (answer instanceof Error) throw answer;
       return answer;
     },
@@ -26,7 +26,7 @@ describe("shownError", () => {
   it("keeps the code when Stripe has no completed checkout for this tenant", async () => {
     const r = reader(false);
     expect(await shownError(CODE, SLUG, claimed, { env: ENV, reader: r })).toBe(CODE);
-    expect(r.asked).toEqual([[SLUG, null]]);
+    expect(r.asked).toEqual([SLUG]);
   });
 
   it("a payment found, or a read that fails, gets the generic line", async () => {
@@ -39,18 +39,11 @@ describe("shownError", () => {
     }
   });
 
-  it("leaves out only a canceled plan's own session, never a claimed record's", async () => {
-    const r = reader(false);
-    await shownError(CODE, SLUG, { state: "canceled", activeSessionId: "cs_test_oldPlan" }, { env: ENV, reader: r });
-    await shownError(CODE, SLUG, { state: "claimed", activeSessionId: "cs_test_x" }, { env: ENV, reader: r });
-    expect(r.asked).toEqual([[SLUG, "cs_test_oldPlan"], [SLUG, null]]);
-  });
-
-  it("generic with no read when signed out, once the plan is active or past due, or off Stripe", async () => {
+  it("generic with no read when signed out, once there has been a plan (active, past due or canceled), or off Stripe", async () => {
     const r = reader(false);
     expect(await shownError(CODE, null, null, { env: ENV, reader: r })).toBe(CHECKOUT_UNCONFIRMED);
-    for (const state of ["active", "past_due"] as const) {
-      expect(await shownError(CODE, SLUG, { state, activeSessionId: "cs_test_x" }, { env: ENV, reader: r })).toBe(CHECKOUT_UNCONFIRMED);
+    for (const state of ["active", "past_due", "canceled"] as const) {
+      expect(await shownError(CODE, SLUG, { state }, { env: ENV, reader: r })).toBe(CHECKOUT_UNCONFIRMED);
     }
     expect(await shownError(CODE, SLUG, claimed, { env: {}, reader: r })).toBe(CHECKOUT_UNCONFIRMED);
     expect(r.asked).toEqual([]);

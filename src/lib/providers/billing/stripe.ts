@@ -24,7 +24,7 @@
  *           GET  /v1/checkout/sessions?created[gte]=<now - 25 h>&limit=100
  *           one tenant's open and paid sessions, so Choose Foundation reuses
  *           an open one and never opens a second purchase.
- *   completed `hasCompletedCheckout(slug, except)`:
+ *   completed `hasCompletedCheckout(slug)`:
  *           GET  /v1/checkout/sessions?status=complete&limit=100
  *           whether one tenant ever paid, before a page says nothing was charged.
  *   webhook `receiveWebhook({ rawBody, signature })`: STRIPE_WEBHOOK_SECRET
@@ -327,12 +327,12 @@ export interface StripeBillingProvider extends BillingProvider {
   recentCheckoutsFor(tenantSlug: string): Promise<StripeCheckoutContext[]>;
   /**
    * Issue #799: whether this tenant ever completed a checkout, of any age and
-   * whatever its metadata, other than `exceptSessionId`. Read only:
+   * whatever its metadata. Read only:
    *   GET /v1/checkout/sessions?status=complete&limit=100
    * paged up to 5 times. Gated as the status read is; `invalid_request` when
    * more pages remain than it reads, so "no" is never a guess.
    */
-  hasCompletedCheckout(tenantSlug: string, exceptSessionId: string | null): Promise<boolean>;
+  hasCompletedCheckout(tenantSlug: string): Promise<boolean>;
   /**
    * Issue #38: what a completed, paid checkout charged, for the owner's
    * receipt. Read from Stripe under our key, never from a webhook body:
@@ -1209,7 +1209,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     throw new BillingError("invalid_request", "Too many recent checkout sessions to read. No checkout was created.");
   }
 
-  async function hasCompletedCheckout(tenantSlugArg: string, exceptSessionId: string | null): Promise<boolean> {
+  async function hasCompletedCheckout(tenantSlugArg: string): Promise<boolean> {
     const { key, mode } = gatedSecretKey(env(), options.secretKey);
     const tenantSlug = tenantSlugOf(tenantSlugArg);
     if (tenantSlug === null) throw new BillingError("invalid_request", "A checkout read needs a tenant slug.");
@@ -1221,7 +1221,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       ]);
       if (after !== null) params.set("starting_after", after);
       const list = await request(key, mode, { op: "listCheckoutSessions", method: "GET", path: "/v1/checkout/sessions", params }, RecentSessionList);
-      if (list.data.some((s) => s.status === "complete" && s.id !== exceptSessionId && tenantSlugOf(s.client_reference_id) === tenantSlug)) return true;
+      if (list.data.some((s) => s.status === "complete" && tenantSlugOf(s.client_reference_id) === tenantSlug)) return true;
       if (!list.has_more) return false;
       const last = list.data[list.data.length - 1];
       if (!last) break;
