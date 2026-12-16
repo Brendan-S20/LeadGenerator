@@ -41,7 +41,7 @@ export default async function OpsSubscriptionsPage({
   const source = currentOpsSourceLabels();
   const write = await currentWriteSession();
   const attention = await lifecycleNeedsAttention();
-  const banner = lifecycleBanner(q, attention?.some((item) => item.slug === q.slug) ?? false);
+  const banner = lifecycleBanner(q, attention);
   const auditNote = auditFailedBanner(q.audit);
 
   return (

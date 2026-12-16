@@ -1,5 +1,5 @@
 import { aboutMinutes, parseRetryMinutes } from "@/app/_lib/accounts/copy";
-import { RESEND_ATTEMPTS_PER_24_H, RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
+import { RESEND_ATTEMPTS_PER_24_H, RESEND_PER_24_H, RESEND_PER_2_MIN, type LifecycleAttention, type LifecycleOutcome, type LifecycleRefusal } from "@/app/_lib/ops/customer-write";
 import { auditFailedBanner } from "@/app/control/ops/uploads/banners";
 
 /**
@@ -127,7 +127,7 @@ function unrecordedBanner(outcome: "paused" | "canceled" | "held", notice: strin
         ? "but the public site could not be taken down, so the notice is held"
         : "but the notice did not send";
   if (listed) {
-    return { tone: "warn", text: `${did} ${slug}, ${why}. The customer has not been told. A notice for ${slug} is listed under needs attention; repeat it from there to send it.` };
+    return { tone: "warn", text: `${did} ${slug}, ${why}. The customer has not been told. The pause notice for ${slug} is listed under needs attention; repeat it from there to send it.` };
   }
   const told = `${did} ${slug}, ${why}. That could not be recorded, so it is NOT listed under needs attention and the customer has not been told.`;
   if (lost === null) return { tone: "bad", text: `${told} It cannot be retried from here.` };
@@ -143,9 +143,10 @@ const OUTCOMES: ReadonlySet<string> = new Set<LifecycleOutcome>(["paused", "canc
 
 /**
  * The banner for the redirect's query, or null when there is nothing (or nothing
- * valid) to say. `listed`: needs attention already shows a notice for this slug.
+ * valid) to say. `attention` is what the page lists. Only a listed pause can be
+ * the notice of a pause whose row was lost; it says nothing about a cancel.
  */
-export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string; retry?: string; audit?: string | string[]; lost?: string | string[] }, listed = false): LifecycleBanner | null {
+export function lifecycleBanner(q: { life?: string; code?: string; notice?: string; slug?: string; retry?: string; audit?: string | string[]; lost?: string | string[] }, attention: readonly Pick<LifecycleAttention, "slug" | "kind">[] | null = null): LifecycleBanner | null {
   const slug = typeof q.slug === "string" && SLUG.test(q.slug) ? q.slug : null;
   if (q.life === "refused") {
     const code = q.code ?? "";
@@ -158,6 +159,7 @@ export function lifecycleBanner(q: { life?: string; code?: string; notice?: stri
   const notice = typeof q.notice === "string" ? q.notice : null;
   const unsaved = auditFailedBanner(q.audit) !== null;
   if (unsaved && (q.life === "held" || ((q.life === "paused" || q.life === "canceled") && notice !== "sent"))) {
+    const listed = q.life === "paused" && (attention ?? []).some((item) => item.slug === slug && item.kind === "pause");
     return unrecordedBanner(q.life, notice, slug, typeof q.lost === "string" ? q.lost : null, listed);
   }
   return outcomeText(q.life as LifecycleOutcome, notice, slug);

@@ -1313,12 +1313,46 @@ describe("issue #809: a held notice that could not be recorded is not called lis
     expect(sent).toEqual([]);
   });
 
+  /** What the page lists, with the Stripe-side pause the billing webhook recorded. */
+  const listedNow = () =>
+    lifecycleNeedsAttention(ledger, { slugs: async () => [SLUG], publish, pauseOwed: { loadRecord: async () => record, stripePaused: async () => true } });
+  const pausedAtStripe = async () => {
+    await billing.subscriptions.pause({ sessionId: record.activeSessionId as string, resumesAt: null });
+    record = { ...record, processedEventKeys: [...record.processedEventKeys, `pause_state_at:${T0.toISOString()}`] };
+  };
+
+  it.each([
+    { name: "at period end, send failed", over: { timing: "at_period_end" }, first: { sender: () => failingSender } },
+    { name: "immediate, take-down failed", over: { timing: "immediately" }, first: { unpublish: down("failed") } },
+  ])("a lost cancel ($name) beside a listed pause is not called listed, and its link sends the cancel notice", async ({ over, first }) => {
+    await pausedAtStripe();
+    const res = await applyCustomerWrite(req(cancel(over)), gate, deps({ unpublish: down("unpublished"), ...first, audit: auditDown }));
+    const listed = await listedNow();
+    expect(listed).toMatchObject([{ slug: SLUG, kind: "pause" }]);
+    const banner = lifecycleBanner(Object.fromEntries(query(res)), listed);
+    expect(banner?.text).toContain("NOT listed under needs attention");
+    expect(banner?.retry?.href).toContain("action=cancel");
+    const lost = proofOf(res);
+    expect((await lifecycleConfirmView("cancel", SLUG, deps(), lost)).unrecorded).toMatchObject({ kind: "cancel" });
+    const retry = await applyCustomerWrite(req(cancel({ ...over, owed: "1", lost })), gate, deps({ unpublish: down("unpublished") }));
+    expect(location(retry)).toContain("life=notice_sent&notice=sent");
+    expect(sent).toHaveLength(1);
+    expect(rows).toMatchObject([{ action: "subscription.cancel", detail: { kind: "cancel", recovered: true, notice: "sent" } }]);
+  });
+
+  it("a choice refused on the retry keeps the proof", async () => {
+    const lost = proof();
+    const res = await applyCustomerWrite(req(cancel({ owed: "1", lost, reason: "nope" })), gate, deps());
+    expect(query(res).get("refused")).toBe("reason_required");
+    expect(query(res).get("lost")).toBe(lost);
+  });
+
   it("a Stripe-side signal that already lists the pause: the banner says listed, and the confirm page leaves it to a plain repeat", async () => {
     const res = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("failed"), audit: auditDown }));
     record = { ...record, processedEventKeys: [...record.processedEventKeys, `pause_state_at:${T0.toISOString()}`] };
     const q = Object.fromEntries(query(res));
-    expect(lifecycleBanner(q, true)?.text).toContain("is listed under needs attention");
-    expect(lifecycleBanner(q, true)?.retry).toBeUndefined();
+    expect(lifecycleBanner(q, await listedNow())?.text).toContain("is listed under needs attention");
+    expect(lifecycleBanner(q, await listedNow())?.retry).toBeUndefined();
     expect((await lifecycleConfirmView("pause", SLUG, deps(), proofOf(res))).unrecorded).toBeNull();
     const repeat = await applyCustomerWrite(req(pause()), gate, deps({ unpublish: down("unpublished") }));
     expect(location(repeat)).toContain("life=notice_sent&notice=sent");
