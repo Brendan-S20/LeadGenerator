@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { CONTACT_INBOX } from "../../_components/launch-flags";
 import { renderPortalDocument } from "./portal-fixture";
 
 /**
@@ -34,8 +35,10 @@ describe.each(WIDTHS)("the support address button at %i px", (width) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`file://${join(OUT, `${tab}.html`)}`, { waitUntil: "load" });
     await page.screenshot({ path: join(OUT, `${tab}-${width}.png`), fullPage: true });
-    const found = await page.evaluate(() => {
-      const buttons = Array.from(document.querySelectorAll<HTMLAnchorElement>("a.portal-btn")).filter((a) => a.getAttribute("href")?.startsWith("mailto:support@customerready.app") && (a.textContent ?? "").trim() === "support@customerready.app");
+    // An empty or malformed constant must not let an empty button match below.
+    expect(CONTACT_INBOX, "the inbox constant is an address").toMatch(/^[^\s@]+@[^\s@]+\.[^\s@]+$/);
+    const found = await page.evaluate((inbox) => {
+      const buttons = Array.from(document.querySelectorAll<HTMLAnchorElement>("a.portal-btn")).filter((a) => a.getAttribute("href")?.startsWith(`mailto:${inbox}`) && (a.textContent ?? "").trim() === inbox);
       return buttons.map((a) => {
         const card = a.closest(".portal-card")!.getBoundingClientRect();
         const b = a.getBoundingClientRect();
@@ -55,7 +58,7 @@ describe.each(WIDTHS)("the support address button at %i px", (width) => {
           docOver: document.documentElement.scrollWidth - window.innerWidth,
         };
       });
-    });
+    }, CONTACT_INBOX);
     expect(found.length, "the support address button is on the page").toBe(1);
     const f = found[0]!;
     expect(f.buttonOver, "button past its card (px)").toBeLessThanOrEqual(0.5);
