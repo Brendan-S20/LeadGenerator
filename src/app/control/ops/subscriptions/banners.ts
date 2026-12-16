@@ -79,6 +79,13 @@ function outcomeText(outcome: LifecycleOutcome, notice: string | null, slug: str
         ? { tone: "ok", text: `Paused ${slug}. The customer was sent the pause notice.` }
         : { tone: "warn", text: `Paused ${slug}, but the notice did not send. It is listed under needs attention; repeat the same pause to send it.` };
     case "canceled":
+      // Issue #804: an immediate cancel's notice says the site is offline, so a failed take-down holds it.
+      if (notice === "held_unpublish_failed") {
+        return {
+          tone: "warn",
+          text: `Canceled ${slug}, but the public site could not be taken down, so the notice is held. It is listed under needs attention; repeat the same cancel to retry the take-down and send it.`,
+        };
+      }
       return sent
         ? { tone: "ok", text: `Canceled ${slug}. The customer was sent the cancel notice.` }
         : { tone: "warn", text: `Canceled ${slug}, but the notice did not send. It is listed under needs attention; repeat the same cancel to send it.` };
