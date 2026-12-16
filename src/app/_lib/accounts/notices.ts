@@ -296,10 +296,10 @@ export function exportProfileSentence(managerAccess: boolean): string | null {
 }
 
 /**
- * What the platform's record says about a canceled tenant's site. No takedown
- * of a canceled tenant exists in the code, so `up` is the only state any
- * caller can produce today; the other two are approved for when the platform
- * records them (INV-28 ruling item 3: none before a reviewed dated notice).
+ * What is true of a canceled tenant's site. `canceledSiteOf` produces `up`
+ * or `offline` from the publish and plan records (a cancel unpublishes the
+ * site, ADR-0034); `takedown_scheduled` is built only from Stripe's
+ * `cancel_at` for a plan that is still active (`billing-lines.ts`).
  */
 export type CanceledSite =
   | { readonly kind: "up" }

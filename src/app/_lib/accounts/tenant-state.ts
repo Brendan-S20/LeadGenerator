@@ -6,6 +6,8 @@ import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { subscriptionLifecycleFromEnv, type SubscriptionInspection, type SubscriptionReader } from "@/lib/providers/billing";
 import { isFullInspection, type BillingRead } from "./billing-lines";
 import type { CanceledSite, TenantDomain } from "./notices";
+import { publishStore } from "@/app/_lib/publish/store";
+import type { TenantStatus } from "@/lib/providers/db/types";
 import { managerAccessOf } from "@/app/_lib/gbp/manager";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
 
@@ -65,13 +67,43 @@ export async function profileManagerAccessOf(slug: string): Promise<boolean> {
   }
 }
 
+export interface CanceledSiteDeps {
+  readonly loadRecord: (slug: string) => Promise<Pick<SubscriptionRecord, "state">>;
+  readonly publishState: (slug: string) => Promise<{ readonly status: TenantStatus; readonly publishedAt: string | null }>;
+}
+
+export function defaultCanceledSiteDeps(): CanceledSiteDeps {
+  return { loadRecord: (slug) => loadSubscription(slug), publishState: (slug) => publishStore().state(slug) };
+}
+
 /**
- * What happens to a canceled tenant's site. No code path takes a canceled
- * tenant's site down or schedules it, so the record says `up` for every
- * tenant (INV-28 ruling item 3: no takedown before a reviewed, dated notice).
+ * What is true of a canceled tenant's site right now. A cancel takes the site
+ * off its public address (ADR-0034: `unpublishTenant(slug, "canceled",
+ * "billing")` after the cancel is saved), and the SQL serving rule also wants
+ * an active plan, so a canceled plan's site is not served even if that write
+ * failed. The answer is the owner's own test (`isLiveForOwner`, the one
+ * Overview reads): `up` only while the site is published on a plan it is
+ * served on, otherwise `offline`. Files and postgres modes read the same two
+ * stores through the backend that is installed. `takedown_scheduled` is not
+ * produced here: a period-end cancel is read from Stripe's `cancel_at`
+ * (`billing-lines.ts`) while the plan is still active.
+ *
+ * A failed read answers `offline`, never `up`. Every caller reaches this for a
+ * canceled record, which the serving rule never serves, so `offline` is the
+ * answer the rule gives and the only approved line that does not promise a
+ * site we cannot see; `up` would promise one. Never throws. Logs the failure
+ * by class only (ADR-0024 decision 2).
  */
-export async function canceledSiteOf(_slug: string): Promise<CanceledSite> {
-  return { kind: "up" };
+export async function canceledSiteOf(slug: string, deps: CanceledSiteDeps = defaultCanceledSiteDeps()): Promise<CanceledSite> {
+  try {
+    // Loaded here, not at the top: publish.ts imports this module.
+    const { isLiveForOwner } = await import("@/app/_lib/publish/publish");
+    const [record, state] = await Promise.all([deps.loadRecord(slug), deps.publishState(slug)]);
+    return isLiveForOwner(state, record) ? { kind: "up" } : { kind: "offline" };
+  } catch (err) {
+    console.error(`[account] canceled site read failed: ${errorLabel(err)}`);
+    return { kind: "offline" };
+  }
 }
 
 /** A pause on the customer's collection (`pause_collection`, behavior void, ADR-0025). */
