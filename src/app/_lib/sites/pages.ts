@@ -1,3 +1,5 @@
+import { LEAD_COPY } from "@/app/_lib/leads/copy";
+
 /**
  * The three small HTML states generate-on-request serves that are not a
  * generated site: pending, failed, and a path that is not part of one. Styled
@@ -8,7 +10,7 @@
 
 const STYLE = `body{font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 margin:0;padding:64px 24px;max-width:34rem;color:#14201b}h1{font-size:26px;margin:0 0 12px;letter-spacing:-.02em}
-p{margin:0 0 12px;color:#576460}@media(prefers-color-scheme:dark){body{background:#14201b;color:#f2f4f3}p{color:#a9b5b0}}`;
+p{margin:0 0 12px;color:#576460}a{display:inline-block;padding:10px 0;color:inherit}@media(prefers-color-scheme:dark){body{background:#14201b;color:#f2f4f3}p{color:#a9b5b0}}`;
 
 function shell(title: string, body: string, extraHead = ""): string {
   return `<!doctype html>
@@ -52,11 +54,16 @@ export function retryLaterPageHtml(): string {
   );
 }
 
-/** Served when a slug's site exists but the requested path is not one of its pages. */
-export function pageNotFoundHtml(): string {
+/**
+ * Served when a slug's site exists but the requested path is not one of its
+ * pages. Issue #811: with a home page to go to (`home`, the site's own "/"),
+ * the page links there in the approved words; without one it has no link.
+ */
+export function pageNotFoundHtml(home?: string): string {
+  const back = home === undefined ? "" : `\n<p><a href="/">${LEAD_COPY.BACK_LINK}</a></p>`;
   return shell(
     "Page not found",
     `<h1>Page not found</h1>
-<p>That page is not part of this site.</p>`,
+<p>That page is not part of this site.</p>${back}`,
   );
 }

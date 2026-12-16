@@ -217,6 +217,7 @@ describe("the shop with JavaScript off (issue #176)", () => {
     expect(answers.shop.csp).toContain("form-action 'none'");
     expect(answers.cartEmpty.csp).toContain("form-action 'none'");
     expect(answers.missing.status).toBe(404);
+    expect(answers.missing.html).toContain('<a href="/">Back to the site</a>'); // #811
   });
 
   it("never shows a hidden product, and shows a sold-out one with no way to buy it", async () => {
