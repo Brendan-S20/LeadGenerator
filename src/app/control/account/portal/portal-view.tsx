@@ -243,14 +243,14 @@ export function PhotosSection({ claimed, inbox = contactInbox(), gallery }: { cl
       <TabHeading id="photos-h">{PHOTOS_HEADING}</TabHeading>
       {/* Issue #66 and PR #234: Growth and Command build their before and after gallery here, behind its own gates. */}
       {gallery ?? null}
-      <div className="np-card portal-card">
+      <div className="np-card portal-card portal-card-mail">
         {claimed ? (
           <>
             <p className="np-body">{PHOTOS_HOW}</p>
             {inbox ? (
               <>
                 <p className="np-body">{PHOTOS_ASK}</p>
-                <a className="np-btn np-btn-ghost portal-btn" href={mailto(inbox, PHOTOS_EMAIL_SUBJECT)}>
+                <a className="np-btn np-btn-ghost portal-btn portal-btn-mail" href={mailto(inbox, PHOTOS_EMAIL_SUBJECT)}>
                   {inbox}
                 </a>
               </>
@@ -300,12 +300,12 @@ export function HelpSection({
     <section className="portal-help" aria-labelledby="help-h">
       <TabHeading id="help-h">{HELP_HEADING}</TabHeading>
 
-      <div className="np-card portal-card" id="contact">
+      <div className="np-card portal-card portal-card-mail" id="contact">
         <h3 className="np-h3">{CONTACT_HEADING}</h3>
         {inbox ? (
           <>
             <p className="np-body">{contactLine(inbox)}</p>
-            <a className="np-btn np-btn-ghost portal-btn" href={`mailto:${inbox}`}>
+            <a className="np-btn np-btn-ghost portal-btn portal-btn-mail" href={`mailto:${inbox}`}>
               {inbox}
             </a>
           </>
@@ -376,6 +376,9 @@ export function HelpSection({
 // Comments about the rules below live here, outside the string: the string is sent to the browser as page HTML.
 // Off screen until a keyboard user tabs to it (issue #428), like the marketing header's (#422).
 // Plan & domain: the plan switch, the domain card and cancel each get room of their own.
+// The support address is one unbreakable word. The card's grid column used to grow to the button's width, and past the
+// card's edge at 320px (`.portal-card-mail` below stops the column at the card). Below 350px the button trades a little
+// padding and a pixel of type for the whole address on one line.
 export const PORTAL_CSS = `
 .portal{padding:20px 20px 96px}
 .portal-top{border-bottom:1px solid var(--np-line);padding:0 0 12px;margin:0 0 20px}
@@ -409,6 +412,9 @@ export const PORTAL_CSS = `
 .portal-site-offline .portal-dot{background:var(--np-danger)}
 .portal-note,.portal-none{margin:0}
 .portal-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;text-decoration:none;text-align:center}
+.portal-card-mail{grid-template-columns:minmax(0,1fr)}
+.portal-btn-mail{overflow-wrap:anywhere}
+@media (max-width:349px){.portal-btn-mail{padding:0 8px;font-size:15px}}
 .portal-list{list-style:none;margin:0;padding:0;width:100%;border:1px solid var(--np-line);border-radius:var(--np-radius-s);overflow:hidden}
 .portal-list li{padding:12px 14px;border-bottom:1px solid var(--np-line);display:grid;gap:2px}
 .portal-list li:last-child{border-bottom:none}
