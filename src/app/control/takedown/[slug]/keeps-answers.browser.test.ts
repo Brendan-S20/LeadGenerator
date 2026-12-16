@@ -5,6 +5,8 @@ import { chromium, type Browser } from "playwright";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@/app/_lib/takedown/memory";
 import { submitTakedown } from "@/app/_lib/takedown/store";
+import { START_CSS } from "../../start/start-css";
+import { SITE_CHROME_CSS } from "../../_components/site-chrome";
 
 /**
  * Issue #817: React resets a form once its action finishes, so a refused
@@ -51,8 +53,8 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/takedown form, a refus
     await browser?.close();
   }, 30_000);
 
-  async function open(throttled = false) {
-    const page = await browser.newPage();
+  async function open(throttled = false, phone = false) {
+    const page = await browser.newPage(phone ? { viewport: { width: 390, height: 664 } } : {});
     await page.route("**/*", (route) =>
       route.request().url().split("#")[0] === ORIGIN ? route.fulfill({ contentType: "text/html", body: PAGE }) : route.abort(),
     );
@@ -69,6 +71,7 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/takedown form, a refus
       });
     });
     await page.goto(ORIGIN);
+    if (phone) await page.addStyleTag({ content: SITE_CHROME_CSS + START_CSS });
     await page.addScriptTag({ content: js });
     await page.locator("form.st-form").waitFor();
     await page.fill("#td-name", "Pat Alpha");
@@ -101,6 +104,29 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/takedown form, a refus
     await page.click("button.st-submit");
     await page.locator("p.st-banner").waitFor();
     expect(await answers(page)).toEqual({ ...typed, target: "the van photo" });
+    await page.close();
+  });
+
+  /** Issue #819: where the notice is on the screen, and whether it has focus. */
+  const notice = (page: import("playwright").Page) =>
+    page.evaluate(() => {
+      const el = document.querySelector(".st-summary") as HTMLElement;
+      const box = el.getBoundingClientRect();
+      return { onScreen: box.top >= 0 && box.bottom <= window.innerHeight, focused: document.activeElement === el };
+    });
+
+  it.each([false, true])("on a phone, brings the notice into view and focuses it, every time (too many requests: %s)", { timeout: 20_000 }, async (throttled) => {
+    const page = await open(throttled, true);
+    if (throttled) await page.fill("#td-target", "the van photo");
+    expect(await page.evaluate(() => document.activeElement?.className)).not.toContain("st-summary");
+    for (let post = 0; post < 2; post++) {
+      await page.click("button.st-submit");
+      await expect.poll(() => notice(page)).toEqual({ onScreen: true, focused: true });
+      // Back down to the button, for a second refusal.
+      await page.focus("button.st-submit");
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      expect((await notice(page)).onScreen).toBe(false);
+    }
     await page.close();
   });
 });

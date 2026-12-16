@@ -7,7 +7,7 @@
  * arrives as a prop, so this module imports no server code.
  */
 
-import { useActionState } from "react";
+import { useActionState, useEffect, useRef } from "react";
 import type { TakedownState } from "./actions";
 import { TAKEDOWN_COPY } from "./copy";
 
@@ -15,6 +15,14 @@ const IDLE: TakedownState = { status: "idle" };
 
 export function TakedownForm({ action, honeypot }: { action: (prev: TakedownState, form: FormData) => Promise<TakedownState>; honeypot: string }) {
   const [state, formAction] = useActionState(action, IDLE);
+  // Issue #819: the notice sits above the form and the visitor is at the button below it, so on a
+  // phone a refusal was off screen. Bring it into view and focus it, as /start does. Idle draws none.
+  const notice = useRef<HTMLElement | null>(null);
+  const showNotice = (el: HTMLElement | null) => void (notice.current = el);
+  useEffect(() => {
+    notice.current?.focus({ preventScroll: true });
+    notice.current?.scrollIntoView({ block: "start", behavior: "auto" });
+  }, [state]);
   const errors = state.status === "invalid" ? state.errors : [];
   // Issue #817: React resets the fields to their defaults after the action, so the last post is the default.
   const values = state.status === "idle" ? undefined : state.values;
@@ -23,17 +31,17 @@ export function TakedownForm({ action, honeypot }: { action: (prev: TakedownStat
   return (
     <>
       {state.status === "limited" ? (
-        <p className="st-summary st-banner" role="alert">
+        <p className="st-summary st-banner" role="alert" tabIndex={-1} ref={showNotice}>
           {c.limited}
         </p>
       ) : null}
       {state.status === "failed" ? (
-        <p className="st-summary st-banner" role="alert">
+        <p className="st-summary st-banner" role="alert" tabIndex={-1} ref={showNotice}>
           {c.failed}
         </p>
       ) : null}
       {errors.length > 0 ? (
-        <div className="st-summary" role="alert">
+        <div className="st-summary" role="alert" tabIndex={-1} ref={showNotice}>
           <ul>
             {errors.map((e) => (
               <li key={e}>
