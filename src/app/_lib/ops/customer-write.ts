@@ -100,10 +100,14 @@ import {
  * again at write time, so a change between the read and the write still
  * refuses. A failed read refuses: it never reads as "nothing found".
  *
- * THE CANCEL NOTICE'S SITE RECORD is `{ case: "up" }`: no code path takes a
- * canceled tenant's site down or schedules it (INV-28 ruling item 3), so the
- * notice carries `site_line.up`, "Your site is still up. If that changes,
- * we'll email you first."
+ * THE CANCEL NOTICE'S SITE LINE follows the timing (issue #804, ADR-0034).
+ * An immediate cancel takes the site down in this same request, before the
+ * notice: `site_line.offline`, "Your site is offline now.", sent only when
+ * that take-down did not fail (a failed one holds the notice, like a pause).
+ * A cancel at period end leaves the site up until the provider's end date, when
+ * the billing webhook unpublishes it: `site_line.takedown_scheduled`, "Your
+ * site stays up until {site_off_on}.", with that date; a missing, unreadable or
+ * already-past date refuses the notice. `site_line.up` is never sent.
  *
  * THE LEDGER. In postgres mode `lifecycleLedger()` installs the ops_audit
  * reader (`postgresLifecycleLedger`) on first use; files mode has no ops_audit
@@ -466,13 +470,6 @@ export interface CustomerWriteDeps {
   readonly exportSite: (slug: string) => string;
   /** The profile sentence, only with manager access to his Google Business Profile. */
   readonly exportProfile: (slug: string) => string | null;
-  /**
-   * The platform's record of the site for the operator cancel email. `up` for
-   * every tenant today: nothing takes a canceled tenant's site down or
-   * schedules it (INV-28 ruling item 3). Another case needs its own approved
-   * `site_line` wiring first; the composer refuses it.
-   */
-  readonly cancelSiteRecord: () => SubscriptionCanceledByOperatorEmailData["site"];
   readonly buildSignInMessage: typeof buildMagicLinkMessage;
   /** The ops_audit writer handed to `recordOpsAudit`; its default when absent. */
   readonly audit?: (entry: OpsAuditEntry) => Promise<void>;
@@ -500,7 +497,6 @@ export function defaultCustomerWriteDeps(): CustomerWriteDeps {
     exportSite: () => exportSiteSentence({ kind: "none" }),
     // No tenant has a Google Business Profile we hold manager access to (Phase 3).
     exportProfile: () => exportProfileSentence(false),
-    cancelSiteRecord: () => ({ case: "up" }),
     buildSignInMessage: buildMagicLinkMessage,
     timeZone: ownerTimeZoneOf,
   };
@@ -732,7 +728,7 @@ export async function lifecyclePreflight(
         timing: fields.timing,
         canceledAt: now,
         endsAt: now,
-        site: cancelSiteLine(deps.cancelSiteRecord()),
+        site: cancelSiteOf(fields.timing, now, now, false).line,
         exportSite: deps.exportSite(slug),
         exportProfile: deps.exportProfile(slug),
         test: true,
@@ -764,14 +760,27 @@ export async function lifecyclePreflight(
 }
 
 /**
- * The approved `site_line` branch for the platform's record of the site. Only
- * `up` is wired: the other two branches name a takedown, and none exists
- * (INV-28 ruling item 3). Any other record throws, so the notice is refused as
- * a missing fact rather than sent with a line that is not true.
+ * The approved `site_line` branch, and the email's record of it, for a cancel
+ * (issue #804). The caller has already taken the site down for an immediate
+ * cancel (and holds the notice when that failed), so `offline` is true when
+ * this runs. A cancel at period end leaves the site up until `endsAt`, the
+ * provider's own end date, when the webhook that records the end unpublishes
+ * it; `takedown_scheduled` names that date. With `requireFuture`, an end date
+ * that is not after `now` throws: "stays up until" would not be true, and the
+ * approved block has no other line, so the notice is refused as a missing fact
+ * and never sent with a made-up one. The preflight's trial compose passes
+ * `now` as the end date and asks for no future check.
  */
-function cancelSiteLine(site: SubscriptionCanceledByOperatorEmailData["site"]): "up" {
-  if (site.case === "up") return "up";
-  throw new Error("site_line branch not wired");
+function cancelSiteOf(
+  timing: SubscriptionCancelTiming,
+  endsAt: Date,
+  now: Date,
+  requireFuture: boolean,
+): { readonly line: "offline" | "takedown_scheduled"; readonly record: SubscriptionCanceledByOperatorEmailData["site"] } {
+  if (timing === "immediately") return { line: "offline", record: { case: "offline_now" } };
+  if (Number.isNaN(endsAt.getTime())) throw new Error("cancel end date unreadable");
+  if (requireFuture && endsAt.getTime() <= now.getTime()) throw new Error("cancel end date not in the future");
+  return { line: "takedown_scheduled", record: { case: "stays_up_until", until: endsAt } };
 }
 
 // -------------------------------------------------------- resend limit
@@ -931,12 +940,12 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
   }
   const reason = facts.reason;
   const timing = facts.timing;
-  const site = deps.cancelSiteRecord();
   if (!isCancelReason(reason) || !isOperatorCancelReason(reason) || timing === undefined || !facts.effectiveAt) {
     throw new Error("cancel notice facts incomplete");
   }
   const endsAt = new Date(facts.effectiveAt);
   const canceledAt = timing === "immediately" ? endsAt : confirmedAt;
+  const site = cancelSiteOf(timing, endsAt, now, true);
   const copy = composeCancelNotice({
     businessName: ok.businessName,
     tierName: ok.tierName,
@@ -944,7 +953,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
     timing,
     canceledAt,
     endsAt,
-    site: cancelSiteLine(site),
+    site: site.line,
     exportSite: deps.exportSite(slug),
     exportProfile: deps.exportProfile(slug),
     test,
@@ -962,7 +971,7 @@ function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, dep
       canceledAt,
       timing,
       endsAt,
-      site,
+      site: site.record,
       subject: copy.subject,
       text: copy.text,
       test,
@@ -1101,18 +1110,31 @@ export async function applyCustomerWrite(
   // A cancel at period end leaves it up until the plan ends; the webhook that
   // records the end unpublishes then (`handleBillingEvent`).
   const down = result.timing === "immediately" ? await (deps.unpublish ?? unpublishTenant)(slug, "canceled", `ops:${operatorId}`) : "not_live";
-  if (!result.changed) return followUp(req, slug, pre, deps, audit, "cancel", result.effectiveAt);
+  if (!result.changed) return followUp(req, slug, pre, deps, audit, "cancel", result.effectiveAt, undefined, down);
   const facts: NoticeRecordFacts = {
     kind: "cancel",
     reason: fields.reason,
     timing: result.timing,
     confirmedAt: deps.now().toISOString(),
-    effectiveAt: result.effectiveAt.toISOString(),
+    // An end date the provider gave unreadable is left off, so the notice is refused as a missing fact, never guessed.
+    ...(isReadableDate(result.effectiveAt) ? { effectiveAt: result.effectiveAt.toISOString() } : {}),
     billing: result.test ? "test" : "live",
   };
+  // Issue #804: the immediate notice says "Your site is offline now." If the
+  // take-down failed the site may still be served, so that is not true: the
+  // notice is held (as for a pause) and the operator's repeat retries the
+  // take-down and sends it once the site is down.
+  if (down === "failed") {
+    const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, notice: "held_unpublish_failed", unpublish: "failed" });
+    return seeOther(req, withAuditFlag(listPath({ life: "canceled", notice: "held_unpublish_failed", slug }), audited));
+  }
   const sent = await sendNotice(facts, pre, slug, deps);
   const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.cancel, { ...facts, voidedInvoices: result.voidedInvoices, ...sent, ...unpublishDetail(down) });
   return seeOther(req, withAuditFlag(listPath({ life: "canceled", notice: sent.notice, slug }), audited));
+}
+
+function isReadableDate(value: Date | undefined): value is Date {
+  return value instanceof Date && !Number.isNaN(value.getTime());
 }
 
 /** The audit row's unpublish field: present only when a live site came down, or the write to take it down failed. */
@@ -1136,12 +1158,14 @@ async function followUp(
   kind: "pause" | "cancel",
   effectiveAt?: Date,
   pause?: { readonly fields: Extract<Fields, { action: "pause" }>; readonly down: UnpublishOutcome },
+  /** An immediate cancel's take-down, run just before this repeat (issue #804). */
+  cancelDown?: UnpublishOutcome,
 ): Promise<Response> {
   const held = pre.outstanding ? noticeFactsOf(pre.outstanding) : null;
   let facts: NoticeRecordFacts;
   let stripePause = false;
   if (held !== null && held.kind === kind) {
-    facts = held.kind === "cancel" && held.timing === "immediately" && effectiveAt ? { ...held, effectiveAt: effectiveAt.toISOString() } : held;
+    facts = held.kind === "cancel" && held.timing === "immediately" && isReadableDate(effectiveAt) ? { ...held, effectiveAt: effectiveAt.toISOString() } : held;
   } else if (held === null && kind === "pause" && pause && pre.billingPauseOwed !== null) {
     // Issue #251: the owed notice of a Stripe-side pause, with the operator's
     // own reason and resume choice (the provider just confirmed they match).
@@ -1158,6 +1182,10 @@ async function followUp(
   }
   // Issue #251: the pause notice says the public site is offline; while the take-down fails it stays held.
   if (kind === "pause" && pause?.down === "failed") return seeOther(req, listPath({ life: "paused", notice: "held_unpublish_failed", slug }));
+  // Issue #804: the same for an immediate cancel's "offline now" line, on a repeat as on the first act.
+  if (kind === "cancel" && facts.timing === "immediately" && cancelDown === "failed") {
+    return seeOther(req, listPath({ life: "canceled", notice: "held_unpublish_failed", slug }));
+  }
   const sent = await sendNotice(facts, pre, slug, deps);
   const audited = await audit(LIFECYCLE_AUDIT_ACTIONS.notice, { ...facts, followUp: true, ...(stripePause ? { source: "stripe_pause" } : {}), ...sent });
   return seeOther(req, withAuditFlag(listPath({ life: "notice_sent", notice: sent.notice, slug }), audited));

@@ -227,7 +227,7 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
     expect(String(message?.data.text)).toContain("This is a test. No real card was ever charged.");
   });
 
-  it("cancels through the default wiring: the site record is up, one row, the approved notice says the site is still up", async () => {
+  it("cancels through the default wiring: one row, the approved notice says the site is offline now", async () => {
     shared.cookie = writeCookie;
     const res = await POST(actReq(writeCookie, cancelFields(opsCsrfToken(writeCookie) as string)));
     expect(res.headers.get("location")).toBe(`http://localhost:3000/ops/businesses/subscriptions?life=canceled&notice=sent&slug=${SLUG}`);
@@ -235,8 +235,9 @@ describe("a write-capable operator, with CSRF and same origin, acts through the 
     expect(rows.map((r) => r.action)).toEqual(["subscription.cancel"]);
     const [message] = outboxMessages();
     expect(message).toMatchObject({ to: OWNER, template: "subscription_canceled_by_operator" });
-    expect(message?.data.site).toEqual({ case: "up" });
-    expect(String(message?.data.text)).toContain("Your site is still up. If that changes, we'll email you first.");
+    expect(message?.data.site).toEqual({ case: "offline_now" });
+    expect(String(message?.data.text)).toContain("Your site is offline now.");
+    expect(String(message?.data.text)).not.toContain("still up");
   });
 
   it("resends the sign-in link to the stored address, and the ops_audit row carries no link or address", async () => {

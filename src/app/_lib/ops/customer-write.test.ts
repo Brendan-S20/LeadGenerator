@@ -16,7 +16,6 @@ import { hashOperatorSecret, OPS_SESSION_COOKIE } from "./gate";
 import {
   applyCustomerWrite,
   billingPreflight,
-  defaultCustomerWriteDeps,
   defaultLedgerForBackend,
   installLifecycleLedger,
   lifecycleLedger,
@@ -137,8 +136,6 @@ function deps(over: Partial<CustomerWriteDeps> = {}): CustomerWriteDeps {
     approvals: { pause: true, cancel: true, magicLink: true },
     exportSite: () => EXPORT_SITE_NO_DOMAIN,
     exportProfile: () => null,
-    // The production record, not a stand-in: every tenant's site is up.
-    cancelSiteRecord: defaultCustomerWriteDeps().cancelSiteRecord,
     buildSignInMessage: buildMagicLinkMessage,
     ...over,
   };
@@ -328,9 +325,10 @@ describe("L3: the preflight refuses by name before any billing call", () => {
  * The operator cancel notice as the customer receives it, rebuilt here from the
  * docs/03 block itself (read by its marker, hashed against the pin table), not
  * from the code's own entries: the sent text is byte-equal to the approved
- * block filled with this cancel's facts, and its site line is `site_line.up`.
+ * block filled with this cancel's facts, and its site line is the one that is
+ * true of the timing (issue #804): `site_line.offline` for an immediate cancel.
  */
-describe("item 3: the cancel notice carries the site record `up` and is the pinned block, byte for byte", () => {
+describe("item 3: the immediate cancel notice carries the site record `offline_now` and is the pinned block, byte for byte", () => {
   const PIN = "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc";
 
   function pinnedBlock(): Map<string, string> {
@@ -345,12 +343,11 @@ describe("item 3: the cancel notice carries the site record `up` and is the pinn
     return new Map(block.split("\n").map((line) => [line.slice(0, line.indexOf(" = ")), line.slice(line.indexOf(" = ") + 3)] as [string, string]));
   }
 
-  it("the default record is up, and the sent text equals the block filled for this cancel", async () => {
-    expect(defaultCustomerWriteDeps().cancelSiteRecord()).toEqual({ case: "up" });
-    const res = await applyCustomerWrite(req(cancel()), gate, deps({ cancelSiteRecord: defaultCustomerWriteDeps().cancelSiteRecord }));
+  it("the sent text equals the block filled for this cancel, with the offline line", async () => {
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: async () => "unpublished" }));
     expect(location(res)).toContain("life=canceled&notice=sent");
     const message = sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>;
-    expect(message.data.site).toEqual({ case: "up" });
+    expect(message.data.site).toEqual({ case: "offline_now" });
 
     const b = pinnedBlock();
     const at = (key: string) => {
@@ -365,7 +362,7 @@ describe("item 3: the cancel notice carries the site record `up` and is the pinn
         .replace("{tier_name}", "Growth")
         .replace("{canceled_on}", "Sunday, September 27"),
       at("ends_line.immediately"),
-      at("site_line.up"),
+      at("site_line.offline"),
       EXPORT_SITE_NO_DOMAIN,
       at("body.7"),
       at("test_line.test"),
@@ -373,16 +370,8 @@ describe("item 3: the cancel notice carries the site record `up` and is the pinn
     ].join("\n\n");
     expect(message.data.text).toBe(expected);
     expect(message.data.subject).toBe(at("subject"));
-    expect(message.data.text).toContain("Your site is still up. If that changes, we'll email you first.");
-    expect(message.data.text).not.toMatch(/stays up until|offline now/);
-  });
-
-  it("a record other than up is refused as a missing fact before any billing call, never sent with a false line", async () => {
-    const res = await applyCustomerWrite(req(cancel()), gate, deps({ cancelSiteRecord: () => ({ case: "offline_now" }) }));
-    expect(location(res)).toContain("code=notice_facts_missing");
-    expect(calls).not.toContain("cancel:immediately");
-    expect(sent).toEqual([]);
-    expect(rows).toEqual([]);
+    expect(message.data.text).toContain("Your site is offline now.");
+    expect(message.data.text).not.toMatch(/still up|stays up until/);
   });
 });
 
@@ -555,7 +544,8 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
     expect(calls).toEqual(["inspect", "cancel:immediately", "send:subscription_canceled_by_operator"]);
     const data = (sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data;
     expect(data.text).toContain("Your plan has ended. You won't be charged again.");
-    expect(data.text).toContain("Your site is still up. If that changes, we'll email you first.");
+    expect(data.text).toContain("Your site is offline now.");
+    expect(data.text).not.toMatch(/still up|stays up/);
     expect(data.text).toContain(EXPORT_SITE_NO_DOMAIN);
     expect(data.text).not.toContain("domain");
     expect(auditRows("subscription.cancel")[0]?.detail).toMatchObject({ timing: "immediately", voidedInvoices: 0, notice: "sent", billing: "test" });
@@ -865,5 +855,138 @@ describe("ADR-0034: a pause or an immediate cancel takes a published site off it
     await applyCustomerWrite(req(pause({ typedSlug: "nope" })), gate, deps({ unpublish: u.unpublish }));
     await applyCustomerWrite(req(pause({ reason: "free text" })), gate, deps({ unpublish: u.unpublish }));
     expect(u.seen).toEqual([]);
+  });
+});
+
+/**
+ * Issue #804. The operator's cancel email used to say "Your site is still up.
+ * If that changes, we'll email you first." for every cancel: false for an
+ * immediate one (the site comes down in the same request) and a promise the
+ * system never kept for one at period end. The line now follows the timing:
+ * `site_line.offline` after an immediate cancel's take-down, and
+ * `site_line.takedown_scheduled` with the provider's end date for one at
+ * period end. Fakes only: the sender, the provider and the take-down.
+ */
+describe("issue #804: the cancel notice's site line is true when the email goes out", () => {
+  type CancelMessage = Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>;
+  const sentCancel = (i = 0) => sent[i] as CancelMessage;
+  const STILL_UP = "Your site is still up. If that changes, we'll email you first.";
+
+  const takedown = (outcome: "unpublished" | "not_live" | "failed" = "unpublished") => async () => {
+    calls.push("unpublish");
+    return outcome;
+  };
+
+  /** The provider confirms the cancel with this end date (the fake's own cancel still runs). */
+  function endingAt(effectiveAt: Date): SubscriptionControls {
+    const inner = spied(billing.subscriptions);
+    return { ...inner, cancel: async (a) => ({ ...(await inner.cancel(a)), effectiveAt }) };
+  }
+
+  it("immediate: the site is taken down BEFORE the email goes out, and the email says it is offline now", async () => {
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown() }));
+    expect(location(res)).toContain("life=canceled&notice=sent");
+    expect(calls).toEqual(["inspect", "cancel:immediately", "unpublish", "send:subscription_canceled_by_operator"]);
+    expect(sentCancel().data.site).toEqual({ case: "offline_now" });
+    expect(sentCancel().data.text).toContain("Your site is offline now.");
+    expect(sentCancel().data.text).not.toContain(STILL_UP);
+    expect(sentCancel().data.text).not.toMatch(/stays up until/);
+  });
+
+  it("immediate, take-down failed: the site may still be served, so nothing is sent; the notice is held and listed", async () => {
+    const res = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown("failed") }));
+    expect(location(res)).toContain("life=canceled&notice=held_unpublish_failed");
+    expect(sent).toEqual([]);
+    expect(auditRows("subscription.cancel")[0]?.detail).toMatchObject({ timing: "immediately", notice: "held_unpublish_failed", unpublish: "failed" });
+    expect(await lifecycleNeedsAttention(ledger)).toMatchObject([{ slug: SLUG, kind: "cancel", notice: "held_unpublish_failed" }]);
+  });
+
+  it("immediate, resend: the repeat retries the take-down first; while it fails nothing sends, once it lands the email says offline now", async () => {
+    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown("failed") }));
+    calls = [];
+    const stillFailing = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown("failed") }));
+    expect(location(stillFailing)).toContain("life=canceled&notice=held_unpublish_failed");
+    expect(calls).toContain("unpublish");
+    expect(sent).toEqual([]);
+    expect(auditRows("subscription.notice")).toEqual([]);
+
+    calls = [];
+    const repeat = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown() }));
+    expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+    expect(calls.indexOf("unpublish")).toBeGreaterThan(-1);
+    expect(calls.indexOf("unpublish")).toBeLessThan(calls.indexOf("send:subscription_canceled_by_operator"));
+    expect(sentCancel().data.site).toEqual({ case: "offline_now" });
+    expect(sentCancel().data.text).toContain("Your site is offline now.");
+    expect(sentCancel().data.text).not.toContain(STILL_UP);
+    expect(await lifecycleNeedsAttention(ledger)).toEqual([]);
+  });
+
+  it("immediate, send failed then resent: the resend also says offline now", async () => {
+    await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown(), sender: () => failingSender }));
+    const repeat = await applyCustomerWrite(req(cancel()), gate, deps({ unpublish: takedown() }));
+    expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+    expect(sentCancel().data.text).toContain("Your site is offline now.");
+    expect(sentCancel().data.text).not.toContain(STILL_UP);
+  });
+
+  it("at period end: the email says the site stays up until the provider's end date, in the owner's zone, and nothing is taken down", async () => {
+    // 03:00 UTC on Oct 27 is still Oct 26 in Los Angeles.
+    const ends = new Date("2026-10-27T03:00:00.000Z");
+    const res = await applyCustomerWrite(
+      req(cancel({ timing: "at_period_end" })),
+      gate,
+      deps({ lifecycle: () => endingAt(ends), unpublish: takedown(), timeZone: async () => "America/Los_Angeles" }),
+    );
+    expect(location(res)).toContain("life=canceled&notice=sent");
+    expect(calls).not.toContain("unpublish");
+    expect(sentCancel().data.site).toEqual({ case: "stays_up_until", until: ends });
+    expect(sentCancel().data.text).toContain("Your site stays up until Monday, October 26.");
+    expect(sentCancel().data.text).toContain("Your plan ends on Monday, October 26. You won't be charged after that.");
+    expect(sentCancel().data.text).not.toContain(STILL_UP);
+    expect(sentCancel().data.text).not.toMatch(/offline now/);
+  });
+
+  it("at period end: the date in the email is the provider's own end date, the one on the audit row", async () => {
+    await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
+    const row = auditRows("subscription.cancel")[0]?.detail as { effectiveAt: string };
+    const until = (sentCancel().data.site as { case: "stays_up_until"; until: Date }).until;
+    expect(until.toISOString()).toBe(row.effectiveAt);
+    expect(until.getTime()).toBeGreaterThan(T0.getTime());
+  });
+
+  it("at period end, send failed then resent: the resend says the same date", async () => {
+    await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ sender: () => failingSender }));
+    const stored = (auditRows("subscription.cancel")[0]?.detail as { effectiveAt: string }).effectiveAt;
+    const repeat = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
+    expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+    expect(sentCancel().data.site).toEqual({ case: "stays_up_until", until: new Date(stored) });
+    expect(sentCancel().data.text).toMatch(/Your site stays up until \w+day, \w+ \d+\./);
+    expect(sentCancel().data.text).not.toContain(STILL_UP);
+  });
+
+  it("at period end, resent after the end date has passed: refused as a missing fact, never 'stays up until' a past day", async () => {
+    await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ sender: () => failingSender }));
+    const stored = new Date((auditRows("subscription.cancel")[0]?.detail as { effectiveAt: string }).effectiveAt);
+    clock = new Date(stored.getTime() + 86_400_000);
+    const repeat = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
+    expect(sent).toEqual([]);
+    expect(auditRows("subscription.notice")[0]?.detail).toMatchObject({ notice: "notice_facts_missing" });
+    expect(location(repeat)).toContain("notice=notice_facts_missing");
+  });
+
+  it("at period end, an unreadable end date from the provider: no date is guessed, nothing sends, the landed cancel is audited as owed", async () => {
+    const res = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps({ lifecycle: () => endingAt(new Date(Number.NaN)) }));
+    expect(location(res)).toContain("notice=notice_facts_missing");
+    expect(sent).toEqual([]);
+    expect(auditRows("subscription.cancel")[0]?.detail).toMatchObject({ timing: "at_period_end", notice: "notice_facts_missing" });
+    expect(auditRows("subscription.cancel")[0]?.detail).not.toHaveProperty("effectiveAt");
+  });
+
+  it("the preflight still composes both timings before money moves", async () => {
+    for (const timing of ["immediately", "at_period_end"]) {
+      calls = [];
+      await applyCustomerWrite(req(cancel({ timing, reason: "customer_request" })), gate, deps({ businessName: async () => null }));
+      expect(calls).toEqual([]);
+    }
   });
 });

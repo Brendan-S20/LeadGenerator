@@ -252,8 +252,13 @@ export function composePauseNotice(facts: PauseNoticeFacts): ComposedNotice {
   });
 }
 
-/** The platform's record of the site. Only `up` is true today: no takedown of a canceled tenant exists in the code. */
-export type CancelSiteLine = "up";
+/**
+ * The `site_line` branch. `offline` and `takedown_scheduled` are the two the
+ * operator cancel sends (issue #804): `up` stays pinned in the approved block
+ * but is never true of a canceled plan (ADR-0034), so the caller never sends it.
+ * `takedown_scheduled` states the plan's end date as the day the site comes down.
+ */
+export type CancelSiteLine = "up" | "offline" | "takedown_scheduled";
 
 export interface CancelNoticeFacts {
   readonly businessName: string | null;
@@ -294,6 +299,8 @@ export function composeCancelNotice(facts: CancelNoticeFacts): ComposedNotice {
       tier_name: need(facts.tierName, "tier_name"),
       canceled_on: noticeDate(facts.canceledAt, facts.now, facts.timeZone),
       ...(facts.timing === "at_period_end" ? { plan_ends_on: noticeDate(facts.endsAt, facts.now, facts.timeZone) } : {}),
+      // The provider's own end date, in the owner's zone: the day the webhook that records the end takes the site down.
+      ...(facts.site === "takedown_scheduled" ? { site_off_on: noticeDate(facts.endsAt, facts.now, facts.timeZone) } : {}),
     },
     optional: new Set(["export_profile", "test_line"]),
   });
