@@ -3129,8 +3129,14 @@ export const LEGAL_LINKS_WITH_TERMS_HTML = '<p class="legal-links"><a href="/pri
  * form (a sample's service pages) put "What it costs" under the header. A
  * page that draws the form already carries this rule, so it is added only
  * where the form is not, and those pages stay byte for byte the same.
+ *
+ * The bottom line does the same for the call bar on a phone: a control that
+ * takes keyboard focus inside the bar's strip counts as in view, so the browser
+ * did not scroll and the bar hid it (the About page's lower Call button). It
+ * must match the two lines in `leadFormCss` (a test holds them together).
  */
-export const JUMP_CLEARANCE_CSS = "\nhtml{scroll-padding-top:128px}\n";
+export const JUMP_CLEARANCE_CSS =
+  "\nhtml{scroll-padding-top:128px}\n@media (max-width:759px){html{scroll-padding-bottom:calc(var(--callbar-h,66px) + 16px)}}\n";
 
 /**
  * Issue #307 follow-up: the home page with a gallery band for the one owner
