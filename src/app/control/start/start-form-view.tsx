@@ -22,6 +22,7 @@ import {
   START_SENT_STEPS,
   START_UNAVAILABLE,
 } from "./copy";
+import { StartSubmit } from "./start-submit";
 
 /**
  * The /start form as plain markup: labels above inputs, one column on a
@@ -393,9 +394,7 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
           <CheckField name="consent" label={START_CONSENT} error={errors.consent} required values={values}>
             <ConsentLinks links={links} />
           </CheckField>
-          <button type="submit" className="np-btn np-btn-primary np-btn-l st-submit">
-            {START_BUTTON}
-          </button>
+          <StartSubmit>{START_BUTTON}</StartSubmit>
           <p className="np-small st-fine">{START_BESIDE_BUTTON}</p>
         </div>
       </form>
