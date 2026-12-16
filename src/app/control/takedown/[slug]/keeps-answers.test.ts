@@ -49,6 +49,10 @@ describe("the take-down form after a refused post (#817)", () => {
     expect(tag(html, 'name="scope"', 'value="site"')).not.toContain("checked");
   });
 
+  it.each(refused)("draws one notice that can take focus when the post is $status (#819)", (state) => {
+    expect(render(state).match(/<(?:p|div) class="st-summary[^>]*>/g)).toEqual([expect.stringMatching(/role="alert".*tabindex="-1"/)]);
+  });
+
   it("a fresh form is empty, with the whole site picked and nobody picked for who they are", () => {
     const html = render({ status: "idle" });
     expect(tag(html, 'name="name"')).toContain('value=""');
