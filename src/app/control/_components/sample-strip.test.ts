@@ -50,3 +50,22 @@ describe("issue #765: the phone row is one card and a thin edge of the next", ()
     expect(css.search(rule)).toBeGreaterThan(css.indexOf(".smp-row{list-style:none"));
   });
 });
+
+/** Printed on Letter paper, the scroll row kept only what fit the page, so the third sample card was cut in half. */
+describe("printed, the sample cards wrap onto rows instead of running off the page", () => {
+  const css = readFileSync(new URL("./landing.tsx", import.meta.url), "utf8");
+  const print = css.slice(css.indexOf("@media print{\n  .smp-row{"));
+
+  it("the print rule turns the row into wrapping columns with nothing hidden sideways, each card kept whole", () => {
+    expect(print.startsWith("@media print{")).toBe(true);
+    const rule = print.slice(0, print.indexOf("\n}\n"));
+    expect(rule).toContain("grid-auto-flow:row");
+    expect(rule).toContain("grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))");
+    expect(rule).toContain("overflow:visible");
+    expect(rule).toContain(".smp-row>li{break-inside:avoid}");
+  });
+
+  it("comes after the base and phone row rules, so it wins on paper", () => {
+    expect(css.indexOf("@media print{\n  .smp-row{")).toBeGreaterThan(css.indexOf("@media (max-width:599px){.smp-row{"));
+  });
+});
