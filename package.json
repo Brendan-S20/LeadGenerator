@@ -27,7 +27,7 @@
     "footprint": "tsx scripts/footprint-audit.ts",
     "served-gate:audit": "tsx scripts/served-gate-audit.ts",
     "shots": "node scripts/screenshot.mjs",
-    "portal:fixtures": "tsx --tsconfig scripts/tsconfig.screenshot.json scripts/portal-fixtures.ts",
+    "portal:fixtures": "tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/portal-fixtures.ts",
     "start:local": "next start -p 3000"
   },
   "dependencies": {

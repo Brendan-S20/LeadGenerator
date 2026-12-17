@@ -3,7 +3,7 @@
  * stores, for walking /account under `next dev`. See the PR body or
  * `src/app/_lib/accounts/portal-fixtures.ts` for the walk-through.
  *
- *   DATA_BACKEND=files npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/portal-fixtures.ts
+ *   DATA_BACKEND=files npx tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/portal-fixtures.ts
  *   (or: DATA_BACKEND=files npm run portal:fixtures)
  *
  * Refuses unless DATA_BACKEND=files is set and no hosted database, Stripe or
