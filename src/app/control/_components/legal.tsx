@@ -5,6 +5,7 @@ import { billingGateOf, type BillingEnv } from "@/lib/providers/billing";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { transactionalSenderStatusOf } from "@/lib/providers/email/sender-status";
 import { LEAD_CAPTURE_LIVE, contactInbox } from "./launch-flags";
+import { fluid } from "./product-surface";
 
 /**
  * `/privacy` and `/terms`, rendered from growth's markdown in `docs/legal/`.
@@ -349,20 +350,27 @@ export function LegalDocument({ md }: { md: string }) {
   );
 }
 
+/** `fluid` in rem: the same size at the default 16px, but it grows with the reader's browser text size, as the paragraphs do. */
+function fluidRem(min: number, max: number): string {
+  return fluid(min, max).replace(/([\d.]+)px/g, (_, n: string) => `${Number(n) / 16}rem`);
+}
+
 export const LEGAL_CSS = `
+.legal{--np-h1:${fluidRem(30, 44)};--np-h2:${fluidRem(22, 26)};--np-h3:${fluidRem(19, 21)}}
 .legal{max-width:70ch;margin:0 auto;padding:40px 20px 64px;line-height:1.6}
 .legal h1{margin:0 0 20px}
 .legal h2{margin:36px 0 12px}
 .legal h3{margin:24px 0 8px}
 .legal p,.legal ul{margin:0 0 14px}
 .legal p,.legal li{overflow-wrap:anywhere}
+.legal h1,.legal h2,.legal h3,.legal td{overflow-wrap:break-word}
 .legal ul{padding-left:22px}
 .legal li{margin:0 0 6px}
 .legal hr{border:0;border-top:1px solid var(--np-line);margin:28px 0}
 .legal code{font-size:.92em;background:var(--np-surface-alt);padding:1px 5px;border-radius:4px}
 .legal blockquote{margin:0 0 14px;padding-left:14px;border-left:3px solid var(--np-line)}
 .legal-table{overflow-x:auto;margin:0 0 16px}
-.legal table{border-collapse:collapse;width:100%;font-size:15px}
+.legal table{border-collapse:collapse;width:100%;font-size:.9375rem}
 .legal th,.legal td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--np-line)}
 .legal th{font-weight:800}
 @media (max-width:560px){
@@ -370,6 +378,6 @@ export const LEGAL_CSS = `
 .legal thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .legal tr{padding:10px 0;border-bottom:1px solid var(--np-line)}
 .legal td{border:0;padding:2px 0}
-.legal td[data-label]::before{content:attr(data-label);display:block;font-weight:800;font-size:13px}
+.legal td[data-label]::before{content:attr(data-label);display:block;font-weight:800;font-size:.8125rem}
 }
 `;
