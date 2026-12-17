@@ -224,7 +224,7 @@ body{margin:0}
 `);
 
 /** tokens.fluid's formula (390 to 1280), local so this sheet reads nothing from the tenant system. */
-function fluid(min: number, max: number): string {
+export function fluid(min: number, max: number): string {
   const slope = ((max - min) / (1280 - 390)) * 100;
   const intercept = min - (slope * 390) / 100;
   return `clamp(${min}px, ${intercept.toFixed(2)}px + ${slope.toFixed(3)}vw, ${max}px)`;

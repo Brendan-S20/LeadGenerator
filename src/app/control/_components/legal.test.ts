@@ -471,3 +471,12 @@ describe("long addresses wrap with large text on a phone", () => {
     expect(LEGAL_CSS).toContain(".legal p,.legal li{overflow-wrap:anywhere}");
   });
 });
+
+describe("headings and tables grow with the reader's browser text size", () => {
+  it("no text on the legal pages is sized in px", () => {
+    expect(LEGAL_CSS).not.toMatch(/font-size:[^;}]*px/);
+    const sizes = LEGAL_CSS.match(/--np-h[123]:[^;}]+/g) ?? [];
+    expect(sizes).toHaveLength(3);
+    for (const size of sizes) expect(size).toMatch(/^--np-h[123]:clamp\([\d.]+rem, [\d.]+rem \+ [\d.]+vw, [\d.]+rem\)$/);
+  });
+});
