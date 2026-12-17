@@ -16,7 +16,7 @@ export async function connectDomainAction(formData: FormData): Promise<void> {
   if (!session) redirect(to("/account?error=signed_out"));
   const sub = await loadSubscription(session.slug);
   const result = await connectOwnerDomain(session.slug, session.accountId, sub, String(formData.get("domain") ?? ""));
-  redirect(to(result.ok ? "/account#domain-h" : `/account?domain=${result.reason}#domain-h`));
+  redirect(to(result.ok ? "/account?tab=plan#domain-h" : `/account?domain=${result.reason}#domain-h`));
 }
 
 export async function checkDomainAction(): Promise<void> {
@@ -24,7 +24,7 @@ export async function checkDomainAction(): Promise<void> {
   if (!session) redirect(to("/account?error=signed_out"));
   const sub = await loadSubscription(session.slug);
   const result = await checkOwnerDomain(session.slug, session.accountId, sub);
-  redirect(to(result.ok ? "/account#domain-h" : `/account?domain=${result.reason}#domain-h`));
+  redirect(to(result.ok ? "/account?tab=plan#domain-h" : `/account?domain=${result.reason}#domain-h`));
 }
 
 export async function removeDomainAction(): Promise<void> {

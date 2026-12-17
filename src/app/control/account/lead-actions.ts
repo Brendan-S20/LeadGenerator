@@ -32,12 +32,12 @@ async function ownerSlugAndId(formData: FormData): Promise<{ slug: string; id: s
 export async function deleteLeadAction(formData: FormData): Promise<void> {
   const target = await ownerSlugAndId(formData);
   if (target) await deleteOwnerRequest(target.slug, target.id);
-  redirect(publicPath("/account"));
+  redirect(publicPath("/account?tab=requests#lead-requests-h"));
 }
 
 /** Mark one request not a request (it leaves the count), or clear the mark. */
 export async function notRequestLeadAction(formData: FormData): Promise<void> {
   const target = await ownerSlugAndId(formData);
   if (target) await setOwnerNotRequest(target.slug, target.id, String(formData.get("notRequest") ?? "") === "1");
-  redirect(publicPath("/account"));
+  redirect(publicPath("/account?tab=requests#lead-requests-h"));
 }
