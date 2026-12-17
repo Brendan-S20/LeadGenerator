@@ -1053,6 +1053,12 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(css).toContain("position:sticky;top:0;z-index:10}");
   });
 
+  it("issue #825: printed, light text keeps the dark band behind it instead of going pale grey on white", () => {
+    const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
+    const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
+    expect(css).toContain("@media print{body *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}");
+  });
+
   it("item 12: prints hours the way a US reader says them, and leaves every other shape as stored", () => {
     const cases: Array<[string, string]> = [
       ["7:00-17:00", "7 am to 5 pm"],

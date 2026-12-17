@@ -2225,6 +2225,11 @@ header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3p
    page 1 and over a heading partway down the document. Paper has no scroll,
    so in print the header stays at the top of the page like any other block. */
 @media print{header{position:static}}
+/* Browsers leave backgrounds off paper by default, so light text on a dark
+   band (the hero, the call button, the price list) printed pale grey on white.
+   In print each element keeps its own background with its text. The page ground
+   itself is left to the browser, so the paper is not tinted edge to edge. */
+@media print{body *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 /* The header is a grid, not a wrapping flex row.
    Flex wrap moves an item that does not fit to the next line instead of
    shrinking it, so a brand lockup and a ten digit phone button could not share

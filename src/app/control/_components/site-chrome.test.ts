@@ -166,4 +166,9 @@ describe("print", () => {
     expect(PRODUCT_SURFACE_CSS).toContain(rule);
     expect(PRODUCT_SURFACE_CSS.indexOf(rule)).toBeGreaterThan(PRODUCT_SURFACE_CSS.indexOf(sticky));
   });
+
+  it("issue #825: printed, light text keeps the dark band behind it instead of going pale grey on white", async () => {
+    const { PRODUCT_SURFACE_CSS } = await import("./product-surface");
+    expect(PRODUCT_SURFACE_CSS).toContain("@media print{.np *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}");
+  });
 });
