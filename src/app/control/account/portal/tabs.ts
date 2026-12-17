@@ -49,6 +49,9 @@ const CODE_TAB: ReadonlyArray<readonly [string, PortalTab]> = [
   ["replies", "site"],
   ["directory", "site"],
   ["gbp", "site"],
+  ["gbp_sync", "site"],
+  // A second location's save line (Command) draws on My site, with its section.
+  ["locations", "site"],
   ["shop", "site"],
   // Issue #211: the offer lines (a corrected offer after an ops takedown) draw on My site.
   ["offer", "site"],
