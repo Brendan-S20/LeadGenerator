@@ -300,7 +300,9 @@ async function galleryOnlyPair(
   return { before, after, servedBefore: first.ids.job1_before!, servedAfter: first.ids.job1_after!, grantId: second.grantId };
 }
 
-describe("G1 end to end: a gallery-only photo withdrawn is logged and told as a served one is", () => {
+// Each test puts two photo pairs up through the real CLI approve and promote, 4.4 to 5.3s on the CI runner:
+// too close to vitest's default 5s limit, so the group carries its own.
+describe("G1 end to end: a gallery-only photo withdrawn is logged and told as a served one is", { timeout: 30_000 }, () => {
   it("one half withdrawn (the before): rows name both media ids on the grant, the partner as a pair partner; one B5 email, 2 off, with the before pair line", async () => {
     const { before, after, servedBefore, servedAfter, grantId } = await galleryOnlyPair();
     const ledgerBefore = await ledger();
