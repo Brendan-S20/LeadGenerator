@@ -1593,6 +1593,13 @@ export const LANDING_CSS = minifyCss(`
 .smp-row>li{scroll-snap-align:start}
 /* Issue #765: on a phone, one whole card and a 12px edge of the next. A card's words start 21px in, so none are cut. */
 @media (max-width:599px){.smp-row{grid-auto-columns:calc(100% + var(--np-gutter) - var(--np-gap) - 12px)}}
+/* Printed, a scroll row keeps only what fits the page width, so the third card was cut in half on Letter
+   paper. On paper the cards wrap onto rows instead, each card kept whole on one page. */
+@media print{
+  .smp-row{grid-auto-flow:row;grid-auto-columns:auto;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));
+    margin:0;padding:4px 0 0;overflow:visible}
+  .smp-row>li{break-inside:avoid}
+}
 .smp-card{display:flex;flex-direction:column;gap:8px;height:100%;padding:12px 12px 20px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);
   background:var(--np-surface);box-shadow:var(--np-shadow-raise);text-decoration:none;color:var(--np-ink)}
 .smp-thumb{display:block;margin-bottom:8px;border-radius:var(--np-radius-m);overflow:hidden;border:1px solid var(--np-ink-line);background:var(--np-ink-raised);padding-top:14px}
