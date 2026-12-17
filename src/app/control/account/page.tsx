@@ -1,4 +1,3 @@
-import type { Metadata, ResolvingMetadata } from "next";
 import { FunnelMark } from "@/app/_components/site-analytics";
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 import { heldMediaIds } from "@/app/_lib/takedown/holds";
@@ -9,7 +8,6 @@ import { OFFER_CSS, offerDraft, offerMessage } from "./offer-banner";
 import { saveOfferAction } from "./offer-actions";
 import { OfferTakedownNote } from "./offer-takedown";
 import type { ReactNode } from "react";
-import { ACCOUNT_DESCRIPTION, ACCOUNT_TITLE, pageTwitter } from "@/app/_lib/page-meta";
 import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { loadSubscription } from "@/app/_lib/billing/store";
@@ -133,21 +131,7 @@ import { PLAN_HEADING, REQUESTS_HEADING, REQUESTS_NO_PLAN, SITE_HEADING } from "
 
 const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
-/**
- * Issue #60: a page-specific title; robots.txt already keeps /account out of search.
- * Issue #556: noindex in the page as well as the middleware's header, and its own
- * description and og:title (approved wording). No canonical and no og:url here.
- */
-export async function generateMetadata(_: unknown, parent: ResolvingMetadata): Promise<Metadata> {
-  const og = (await parent).openGraph;
-  return {
-    title: ACCOUNT_TITLE,
-    description: ACCOUNT_DESCRIPTION,
-    robots: { index: false, follow: false },
-    openGraph: { title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION, images: og?.images },
-    twitter: await pageTwitter(parent, { title: ACCOUNT_TITLE, description: ACCOUNT_DESCRIPTION }),
-  };
-}
+export { accountMetadata as generateMetadata } from "@/app/_lib/page-meta";
 
 /**
  * /account. The owner's site, subscription state, tier, next renewal
