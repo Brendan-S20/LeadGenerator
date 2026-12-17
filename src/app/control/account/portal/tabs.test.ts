@@ -28,6 +28,8 @@ describe("the portal tabs (issue #172)", () => {
     expect(tabFor({ address: "saved" })).toBe("site");
     expect(tabFor({ call: "booked" })).toBe("help");
     expect(tabFor({ gallery: "added" })).toBe("photos");
+    expect(tabFor({ locations: "saved" })).toBe("site");
+    expect(tabFor({ gbp_sync: "moved" })).toBe("site");
     // An error draws on every tab, so it does not move the owner.
     expect(tabFor({ error: "cancel_failed" })).toBe("overview");
   });
