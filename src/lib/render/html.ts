@@ -12,6 +12,7 @@ import type {
 } from "@/lib/schemas/site";
 import { establishedCell, establishedMark, templatePlacements } from "@/lib/industry/fact-templates";
 import { localBusinessJsonLd } from "@/lib/pipeline/dress";
+import { luminance } from "@/lib/pipeline/qa";
 import { DENSITY, TYPE, fluid } from "@/lib/design/tokens";
 import { theme as getTheme, type Theme } from "@/lib/design/themes";
 import { depthCss, monogram } from "@/lib/design/signature";
@@ -2227,9 +2228,11 @@ header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3p
 @media print{header{position:static}}
 /* Browsers leave backgrounds off paper by default, so light text on a dark
    band (the hero, the call button, the price list) printed pale grey on white.
-   In print each element keeps its own background with its text. The page ground
-   itself is left to the browser, so the paper is not tinted edge to edge. */
-@media print{body *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+   In print each element keeps its own background with its text. A light page
+   ground is left to the browser, so the paper is not tinted edge to edge. A
+   dark one prints too: its text is light and sits straight on it. The body
+   paints the page through html, so both need the rule. */
+@media print{${luminance(c.surface) < luminance(c.ink) ? "html,body," : ""}body *{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 /* The header is a grid, not a wrapping flex row.
    Flex wrap moves an item that does not fit to the next line instead of
    shrinking it, so a brand lockup and a ten digit phone button could not share
