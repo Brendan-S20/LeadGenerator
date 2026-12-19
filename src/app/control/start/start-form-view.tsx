@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { FormEventHandler, ReactNode } from "react";
 import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, OTHER_TRADE, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
@@ -39,6 +39,10 @@ export interface StartFormViewProps {
   links: { terms: boolean; privacy: boolean };
   /** Issue #41: values drawn into an idle form, such as the note a prospect site's "Claim it" link prefills. */
   initial?: IntakeValues;
+  /** Issue #839: fields the visitor has edited since the last result; their old errors no longer show. */
+  changed?: ReadonlySet<string> | undefined;
+  /** Called for any input or change inside the form. */
+  onFormChange?: FormEventHandler<HTMLFormElement>;
 }
 
 const FIELD_ID = (name: IntakeField) => `st-${name}`;
@@ -233,8 +237,20 @@ function ConsentLinks({ links }: { links: StartFormViewProps["links"] }) {
   );
 }
 
-export function StartFormView({ state, action, links, initial = {} }: StartFormViewProps) {
-  const errors: IntakeErrors = state.status === "invalid" ? state.errors : {};
+/** The errors left once the fields the visitor has since edited are dropped. */
+function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | undefined): IntakeErrors {
+  if (state.status !== "invalid") return {};
+  if (!changed || changed.size === 0) return state.errors;
+  const kept: IntakeErrors = {};
+  for (const f of INTAKE_FIELDS) {
+    const message = state.errors[f];
+    if (message && !changed.has(f)) kept[f] = message;
+  }
+  return kept;
+}
+
+export function StartFormView({ state, action, links, initial = {}, changed, onFormChange }: StartFormViewProps) {
+  const errors = remainingErrors(state, changed);
   const values: IntakeValues =
     state.status === "invalid" || state.status === "limited" ? state.values : state.status === "unavailable" ? (state.values ?? initial) : initial;
   const common = { values, errors };
@@ -260,7 +276,7 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
       <ErrorSummary errors={errors} />
 
       {/* A function action gets its method from React; a string action (tests, a plain post) needs one. */}
-      <form className="st-form" action={action} method={typeof action === "string" ? "post" : undefined}>
+      <form className="st-form" action={action} method={typeof action === "string" ? "post" : undefined} onChange={onFormChange}>
         {/* The honeypot. Off screen, out of the tab order and the accessibility tree. */}
         <div className="st-hp" aria-hidden="true">
           <label htmlFor="st-hp">Leave this empty</label>
@@ -356,6 +372,9 @@ export function StartFormView({ state, action, links, initial = {} }: StartFormV
             <TextField name="hours" label={START_LABELS.hours} help={START_HELP.hours} max={INTAKE_MAX.hours} {...common} />
             <fieldset
               className={`st-radios${errors.emergency ? " st-has-error" : ""}`}
+              // aria-invalid is not allowed on a plain group; a radiogroup may carry it.
+              role="radiogroup"
+              aria-invalid={errors.emergency ? true : undefined}
               aria-describedby={describedBy("emergency", true, errors.emergency)}
             >
               <legend>{START_LABELS.emergency}</legend>
