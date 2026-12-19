@@ -1,3 +1,4 @@
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { canonicalUrl } from "@/app/_lib/page-meta";
@@ -30,7 +31,7 @@ describe("trade pages", () => {
   for (const { slug, meta, Page, sample } of ROUTES) {
     describe(`/websites-for-${slug}`, () => {
       const copy = TRADE_PAGES[slug as TradeSlug];
-      const html = renderToStaticMarkup(<Page />);
+      const html = renderToStaticMarkup(createElement(Page));
       const text = html.replace(/<[^>]+>/g, "").replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
 
       it("title, description, canonical, og and twitter are its own", async () => {
