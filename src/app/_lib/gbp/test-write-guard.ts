@@ -36,6 +36,27 @@ export interface GoogleTestPin {
 
 export const GOOGLE_TEST_PIN = null as GoogleTestPin | null;
 
+/**
+ * Issue #69: the one review reply that may be written while `GBP_ENABLED` is
+ * false. It names one profile (by its Google name), one review, and the exact
+ * reply text. Anything else, including the same text on another review, is
+ * refused. Before the write the review is read again: it must still exist and
+ * must have no owner reply, so a reply is never overwritten. Null today, set
+ * only in the reviewed change that starts the test (after Brendan has seen
+ * this exact text and target) and null again in the one that ends it. No
+ * environment variable can set it.
+ */
+export interface GoogleReplyTestPin {
+  readonly locationId: string;
+  /** The profile's name on Google, exactly. */
+  readonly title: string;
+  readonly reviewId: string;
+  /** The reply, character for character. */
+  readonly body: string;
+}
+
+export const GOOGLE_REPLY_TEST_PIN = null as GoogleReplyTestPin | null;
+
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
 /** One comparable line for a full week, or null when it is not seven readable days. */
@@ -62,13 +83,25 @@ function allowedWeeks(pin: GoogleTestPin | null): { pin: GoogleTestPin; before: 
  * `gbp` with its three write calls guarded. With the feature live for
  * everyone this is the adapter itself, unchanged.
  */
-export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | null; live?: boolean } = {}): GbpProvider {
+export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | null; replyPin?: GoogleReplyTestPin | null; live?: boolean } = {}): GbpProvider {
   if (opts.live ?? GBP_ENABLED) return gbp;
   const pinned = opts.pin === undefined ? GOOGLE_TEST_PIN : opts.pin;
   return {
     ...gbp,
-    async replyToReview() {
-      throw refuse("review replies are not part of the test");
+    async replyToReview(args) {
+      const rp = opts.replyPin === undefined ? GOOGLE_REPLY_TEST_PIN : opts.replyPin;
+      if (!rp || !rp.locationId || !rp.title || !rp.reviewId || !rp.body.trim()) throw refuse("review replies are not part of the test");
+      const ref = "ref" in args ? args.ref : null;
+      if (!ref || ref.locationId !== rp.locationId) throw refuse("this is not the pinned profile");
+      if (args.reviewId !== rp.reviewId) throw refuse("this is not the pinned review");
+      if (args.body !== rp.body) throw refuse("the reply is not the pinned text");
+      const now = await gbp.getLocation(ref);
+      if (now.title !== rp.title) throw refuse("the profile's name is not the pinned one");
+      const page = await gbp.listReviews(ref);
+      const review = page.reviews.find((r) => r.id === rp.reviewId);
+      if (!review) throw refuse("the pinned review is not on the profile");
+      if (review.ownerReply) throw refuse("the review already has a reply");
+      return gbp.replyToReview(args);
     },
     async createPost() {
       throw refuse("posts are not part of the test");

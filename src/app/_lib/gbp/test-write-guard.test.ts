@@ -6,7 +6,7 @@ import { GRANT, locationBody, mockFetch } from "@/lib/providers/gbp/mock-google"
 import { GBP_ENABLED } from "./flag";
 import { memoryGbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncArgs } from "./sync";
-import { GOOGLE_TEST_PIN, guardTestWrites, type GoogleTestPin } from "./test-write-guard";
+import { GOOGLE_REPLY_TEST_PIN, GOOGLE_TEST_PIN, guardTestWrites, type GoogleTestPin } from "./test-write-guard";
 import { connectedManager, REF, SLUG } from "./testing";
 import { liveManagerAdapters } from "./wiring";
 
@@ -171,5 +171,63 @@ describe("production today", () => {
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f) && !f.startsWith(join("lib", "providers", "gbp")))
       .filter((f) => /httpGbpProvider\(/.test(readFileSync(join(src, f), "utf8")));
     expect(users.map((f) => relative("", f))).toEqual([join("app", "_lib", "gbp", "wiring.ts")]);
+  });
+});
+
+/** Issue #69: the one reply the guard can allow, against a stub that records every write. */
+describe("review reply test pin (#69)", () => {
+  const RP = { locationId: REF.locationId, title: TITLE, reviewId: "rev-1", body: "Thank you for the kind words." };
+  function stub(over: { title?: string; ownerReply?: string; reviews?: string[] } = {}) {
+    const writes: unknown[] = [];
+    const gbp = {
+      getLocation: async () => ({ title: over.title ?? TITLE }),
+      listReviews: async () => ({ reviews: (over.reviews ?? ["rev-1"]).map((id) => ({ id, author: "A", rating: 5, comment: "x", createdAt: new Date(0), ...(over.ownerReply ? { ownerReply: over.ownerReply } : {}) })) }),
+      replyToReview: async (a: unknown) => void writes.push(a),
+      createPost: async (a: unknown) => (writes.push(a), { name: "p" }),
+      updateInfo: async (a: unknown) => void writes.push(a),
+    } as unknown as Parameters<typeof guardTestWrites>[0];
+    return { gbp, writes };
+  }
+  const call = (g: ReturnType<typeof guardTestWrites>, over: Partial<{ reviewId: string; body: string; ref: typeof REF }> = {}) =>
+    g.replyToReview({ ref: REF, reviewId: "rev-1", body: RP.body, consentGrantId: GRANT, ...over });
+
+  it("with no reply pin, nothing is written, even with every other check passing", async () => {
+    const s = stub();
+    const g = guardTestWrites(s.gbp, { live: false, replyPin: null });
+    await expect(call(g)).rejects.toThrow(/replies are not part/);
+    expect(s.writes).toHaveLength(0);
+  });
+  it("the code ships with no reply pin", () => {
+    expect(GOOGLE_REPLY_TEST_PIN).toBeNull();
+  });
+  it("writes exactly the pinned reply on the pinned review", async () => {
+    const s = stub();
+    await call(guardTestWrites(s.gbp, { live: false, replyPin: RP }));
+    expect(s.writes).toHaveLength(1);
+  });
+  it.each([
+    ["another review", { reviewId: "rev-2" }],
+    ["different text", { body: "Thank you for the kind words!" }],
+    ["another profile", { ref: { accountId: REF.accountId, locationId: "1" } as unknown as typeof REF }],
+  ])("refuses %s", async (_n, over) => {
+    const s = stub({ reviews: ["rev-1", "rev-2"] });
+    await expect(call(guardTestWrites(s.gbp, { live: false, replyPin: RP }), over)).rejects.toThrow(/Nothing was written/);
+    expect(s.writes).toHaveLength(0);
+  });
+  it.each([
+    ["the profile name differs", { title: "Roofing Test" }],
+    ["the review already has a reply", { ownerReply: "Hi" }],
+    ["the review is gone", { reviews: [] as string[] }],
+  ])("refuses when %s", async (_n, over) => {
+    const s = stub(over);
+    await expect(call(guardTestWrites(s.gbp, { live: false, replyPin: RP }))).rejects.toThrow(/Nothing was written/);
+    expect(s.writes).toHaveLength(0);
+  });
+  it("a reply pin does not open posts or hours writes", async () => {
+    const s = stub();
+    const g = guardTestWrites(s.gbp, { live: false, replyPin: RP, pin: null });
+    await expect(g.createPost({} as never)).rejects.toThrow(/posts are not part/);
+    await expect(g.updateInfo({ ref: REF, patch: { hours: before }, consentGrantId: GRANT })).rejects.toThrow(/Nothing was written/);
+    expect(s.writes).toHaveLength(0);
   });
 });
