@@ -154,3 +154,33 @@ export function termsChangedProblemOf(message: TermsChangedMessage): string | nu
   if (composed.subject !== d.subject || composed.text !== d.text) return invalid("carries exactly the composed words for its facts");
   return null;
 }
+
+export interface TermsChangedPlan {
+  /** One message per distinct owner account address, in input order. Never sent by this module. */
+  readonly messages: readonly TermsChangedMessage[];
+  /** Addresses left out, with a reason that never quotes the address. */
+  readonly skipped: readonly { readonly index: number; readonly reason: "not_one_plain_address" | "duplicate" }[];
+}
+
+/**
+ * The dry-run path: the messages a Terms change would queue, one per distinct
+ * owner account address. Pure: it reads nothing, writes nothing, and has no
+ * send or outbox call, so running it can never contact an owner. Throws when
+ * the facts cannot compose the email (before any message is built).
+ */
+export function planTermsChangedNotices(ownerAccountEmails: readonly string[], facts: TermsChangedFacts): TermsChangedPlan {
+  const problem = termsChangedFactsProblem(facts);
+  if (problem) throw new Error(`terms_changed ${problem}.`);
+  const messages: TermsChangedMessage[] = [];
+  const skipped: { index: number; reason: "not_one_plain_address" | "duplicate" }[] = [];
+  const seen = new Set<string>();
+  ownerAccountEmails.forEach((raw, index) => {
+    const address = typeof raw === "string" ? raw.trim() : "";
+    if (!address || !isSingleAddress(address)) return void skipped.push({ index, reason: "not_one_plain_address" });
+    const key = address.toLowerCase();
+    if (seen.has(key)) return void skipped.push({ index, reason: "duplicate" });
+    seen.add(key);
+    messages.push(buildTermsChangedEmail({ ...facts, ownerAccountEmail: address }));
+  });
+  return { messages, skipped };
+}

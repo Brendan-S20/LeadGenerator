@@ -1,3 +1,6 @@
+import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { escapeHtml } from "@/lib/email-chrome";
 import { fakeTransactionalEmailProvider } from "./fake";
@@ -11,6 +14,7 @@ import {
   buildTermsChangedEmail,
   formatEffectiveOn,
   isTermsLinkOnly,
+  planTermsChangedNotices,
   termsChangedCopy,
   termsChangedProblemOf,
   type TermsChangedFacts,
@@ -152,5 +156,38 @@ describe("rendering", () => {
     expect(html).toContain("a product of The North Consulting");
     for (const line of m.data.text.split("\n").filter(Boolean)) expect(html).toContain(escapeHtml(line));
     expect(html).toContain(escapeHtml(m.data.subject));
+  });
+});
+
+describe("planTermsChangedNotices (dry run)", () => {
+  it("builds one gated message per distinct owner and skips bad or repeated addresses", () => {
+    const plan = planTermsChangedNotices(["a@alpha.test", " A@alpha.test ", "not an address", "b@beta.test", ""], facts());
+    expect(plan.messages.map((m) => m.to)).toEqual(["a@alpha.test", "b@beta.test"]);
+    expect(plan.skipped).toEqual([
+      { index: 1, reason: "duplicate" },
+      { index: 2, reason: "not_one_plain_address" },
+      { index: 4, reason: "not_one_plain_address" },
+    ]);
+    for (const m of plan.messages) expect(termsChangedProblemOf(m)).toBeNull();
+  });
+
+  it("refuses facts that cannot compose the email, before building anything", () => {
+    expect(() => planTermsChangedNotices(["a@alpha.test"], facts({ termsUrl: "https://customerready.app/terms?x=1" }))).toThrow(/terms_changed/);
+  });
+
+  it("sends nothing: the planned messages are refused by the gate and the outbox stays empty", async () => {
+    expect(TERMS_CHANGED_NOTICE_APPROVED).toBe(false);
+    const dir = mkdtempSync(join(tmpdir(), "terms-plan-"));
+    try {
+      const provider = fakeTransactionalEmailProvider({ logger: silentEmailLogger, outbox: { dir } });
+      const plan = planTermsChangedNotices(["a@alpha.test", "b@beta.test"], facts());
+      for (const m of plan.messages) {
+        expect(sendProblemOf(m)?.kind).toBe("notice_unapproved");
+        await expect(provider.send(m)).rejects.toMatchObject({ kind: "notice_unapproved" });
+      }
+      expect(readdirSync(dir)).toHaveLength(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

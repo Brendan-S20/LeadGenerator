@@ -126,6 +126,7 @@ export {
   termsChangedCopy,
   termsChangedFactsProblem,
   termsChangedProblemOf,
+  planTermsChangedNotices,
   type TermsChangedFacts,
   type TermsChangedInput,
   type TermsChangedMessage,
