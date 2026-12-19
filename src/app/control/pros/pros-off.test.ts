@@ -7,6 +7,8 @@ import TradePage from "./[trade]/page";
 import TradeCityPage from "./[trade]/[city]/page";
 import ProfilePage, { generateMetadata as profileMetadata } from "./b/[slug]/page";
 
+const TRADE_PAGES = ["/websites-for-plumbers", "/websites-for-roofers", "/websites-for-hvac"];
+
 /** Issue #125: with the committed flags, every directory route is the plain 404 and noindex. */
 
 async function digestOf(run: () => Promise<unknown>): Promise<string> {
@@ -46,7 +48,7 @@ describe("the directory while DIRECTORY_LIVE and DIRECTORY_INDEXABLE are false",
 
   it("the sitemap leaves /pros out unless the directory flag is on", () => {
     expect(sitemapPaths()).not.toContain("/pros");
-    expect(sitemapPaths({ samples: false, privacy: false, terms: false })).toEqual(["/"]);
-    expect(sitemapPaths({ samples: false, privacy: false, terms: false, directory: true })).toEqual(["/", "/pros"]);
+    expect(sitemapPaths({ samples: false, privacy: false, terms: false })).toEqual(["/", ...TRADE_PAGES]);
+    expect(sitemapPaths({ samples: false, privacy: false, terms: false, directory: true })).toEqual(["/", "/pros", ...TRADE_PAGES]);
   });
 });

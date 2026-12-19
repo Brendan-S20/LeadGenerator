@@ -4,28 +4,29 @@ import { PRIVACY_PAGE_APPROVED, SAMPLES_GALLERY_APPROVED, TERMS_PAGE_APPROVED } 
 import { sitemapPaths } from "./_lib/crawl";
 import sitemap from "./sitemap";
 
+const TRADES = ["/websites-for-plumbers", "/websites-for-roofers", "/websites-for-hvac"];
 const ON = { samples: true, privacy: true, terms: true, start: true };
 
 /** Issue #26: the control host's sitemap.xml. */
 describe("sitemap.xml on the control host", () => {
   it("with the gallery flag off: home, privacy and terms only", () => {
-    expect(sitemapPaths({ ...ON, samples: false })).toEqual(["/", "/start", "/privacy", "/terms"]);
+    expect(sitemapPaths({ ...ON, samples: false })).toEqual(["/", "/start", "/privacy", "/terms", ...TRADES]);
   });
 
   it("with the gallery flag on: the gallery joins, and no single sample page does (SG5, which rules over issue #267)", () => {
     const paths = sitemapPaths(ON);
-    expect(paths).toEqual(["/", "/start", "/privacy", "/terms", "/samples"]);
+    expect(paths).toEqual(["/", "/start", "/privacy", "/terms", "/samples", ...TRADES]);
     expect(paths.filter((p) => p.startsWith("/samples/"))).toEqual([]);
   });
 
   it("a legal page whose flag is off is left out, so the file never names a 404", () => {
-    expect(sitemapPaths({ samples: false, privacy: false, terms: true })).toEqual(["/", "/terms"]);
-    expect(sitemapPaths({ samples: false, privacy: true, terms: false })).toEqual(["/", "/privacy"]);
+    expect(sitemapPaths({ samples: false, privacy: false, terms: true })).toEqual(["/", "/terms", ...TRADES]);
+    expect(sitemapPaths({ samples: false, privacy: true, terms: false })).toEqual(["/", "/privacy", ...TRADES]);
   });
 
   it("issue #267: /start joins only while START_FORM_LIVE is on", () => {
     expect(sitemapPaths({ ...ON, start: false })).not.toContain("/start");
-    expect(sitemapPaths({ samples: false, privacy: false, terms: false })).toEqual(["/"]);
+    expect(sitemapPaths({ samples: false, privacy: false, terms: false })).toEqual(["/", ...TRADES]);
     expect(sitemapPaths(ON)).toContain("/start");
   });
 
@@ -38,6 +39,9 @@ describe("sitemap.xml on the control host", () => {
       "https://customerready.app/privacy",
       "https://customerready.app/terms",
       "https://customerready.app/samples",
+      "https://customerready.app/websites-for-plumbers",
+      "https://customerready.app/websites-for-roofers",
+      "https://customerready.app/websites-for-hvac",
     ]);
   });
 
