@@ -13,7 +13,7 @@
  * no server code (ADR-0017: no client module reaches providers/db).
  */
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
 import { FunnelMark } from "@/app/_components/site-analytics";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { claimRequestNote } from "./claim-request";
@@ -83,6 +83,19 @@ export function StartForm({
 }) {
   const [state, formAction] = useActionState(action, IDLE);
   const shown = useRef<IntakeState | null>(null);
+  // Issue #839: fields edited since the last server result. Keyed to that
+  // result, so a new one starts empty without an effect. React state, never DOM
+  // edits, so a later refusal marks the field again.
+  const [edited, setEdited] = useState<{ result: IntakeState; names: ReadonlySet<string> }>({ result: state, names: new Set() });
+  const changed = edited.result === state ? edited.names : undefined;
+  const noteEdit = (e: ChangeEvent<HTMLFormElement>) => {
+    const name = (e.target as { name?: unknown }).name;
+    if (typeof name !== "string" || name === "") return;
+    setEdited((prev) => {
+      const had = prev.result === state ? prev.names : new Set<string>();
+      return had.has(name) ? prev : { result: state, names: new Set(had).add(name) };
+    });
+  };
   useEffect(keepRouterState, []);
   useEffect(() => {
     if (shown.current === state) return;
@@ -108,7 +121,7 @@ export function StartForm({
   return (
     <>
       <FunnelMark event="start_view" />
-      <StartFormView state={state} action={formAction} links={links} {...(initial ? { initial } : {})} />
+      <StartFormView state={state} action={formAction} links={links} changed={changed} onFormChange={noteEdit} {...(initial ? { initial } : {})} />
     </>
   );
 }
