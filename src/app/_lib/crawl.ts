@@ -44,6 +44,9 @@ const LIVE_FLAGS: SitemapFlags = {
   start: START_FORM_LIVE,
 };
 
+/** The three trade pages. Unconditional: they answer 200 and are indexable, with no launch flag. */
+const TRADE_PATHS = ["/websites-for-plumbers", "/websites-for-roofers", "/websites-for-hvac"] as const;
+
 /**
  * The sitemap's paths, in order. Only marketing pages that answer 200 under
  * the given flags: no tenant, preview, account or operator URL, and no single
@@ -58,5 +61,6 @@ export function sitemapPaths(flags: SitemapFlags = LIVE_FLAGS): string[] {
     ...(flags.terms ? ["/terms"] : []),
     ...(flags.samples ? ["/samples"] : []),
     ...(flags.directory === true ? ["/pros"] : []),
+    ...TRADE_PATHS,
   ];
 }
