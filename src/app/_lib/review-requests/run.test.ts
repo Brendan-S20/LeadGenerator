@@ -25,7 +25,7 @@ import { composeOutbound, fakeOutboundEmailProvider, silentOutboundLogger, type 
 import { OUTBOUND_TEMPLATES } from "@/lib/providers/outbound/templates";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { addReviewCustomers } from "./store";
-import { businessAddressOf, reviewFromAddress, runReviewRequests, type ReviewRunDeps, type ReviewTenantContext } from "./run";
+import { businessAddressOf, defaultReviewRunDeps, reviewFromAddress, runReviewRequests, type ReviewRunDeps, type ReviewTenantContext } from "./run";
 
 /**
  * Issue #65 acceptance, end to end on the fake transport: the owner adds
@@ -240,6 +240,12 @@ describe("review requests: the issue #65 acceptance", () => {
     expect(await runReviewRequests(sample)).toMatchObject({ status: "ran", sent: 0, skipped: 1 });
     expect(await runReviewRequests(deps({ enabled: false }))).toEqual({ status: "disabled" });
     expect(mail()).toEqual([]);
+  });
+
+  it("ships with the flag false: the default deps send nothing and report disabled", async () => {
+    const shipped = defaultReviewRunDeps();
+    expect(shipped.enabled).toBe(false);
+    expect(await runReviewRequests({ ...shipped, provider: fakeOutboundEmailProvider({ gate: suppressionGate(), logger: silentOutboundLogger }) })).toEqual({ status: "disabled" });
   });
 
   it("skips a sample slug before any claim, whatever its context says (issue #43, SG1)", async () => {
