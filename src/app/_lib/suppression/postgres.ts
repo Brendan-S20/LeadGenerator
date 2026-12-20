@@ -120,11 +120,19 @@ export async function isSuppressed(db: Db, email: string, root: SuppressionStore
   return db.suppressions.existsByNormalizedEmail(normalizeEmail(email));
 }
 
-/** The reasons on record for one address, behind the same backfill and floor checks as `isSuppressed`. */
-export async function suppressionReasons(db: Db, email: string, root: SuppressionStoreRoot): Promise<SuppressionReason[]> {
+/**
+ * The reasons on record for each of several addresses the caller holds, behind
+ * the same backfill and floor checks as `isSuppressed`, run once for the whole
+ * batch. Keyed by normalized address; an address with no events has no key.
+ */
+export async function suppressionReasonsMany(
+  db: Db,
+  emails: readonly string[],
+  root: SuppressionStoreRoot,
+): Promise<Map<string, SuppressionReason[]>> {
   await assertBackfilled(db, root);
   await assertAtOrAboveFloor(db);
-  return db.suppressions.reasonsByNormalizedEmail(normalizeEmail(email));
+  return db.suppressions.reasonsByNormalizedEmails(emails.map((e) => normalizeEmail(e)));
 }
 
 export function readSuppressionEventsUnavailable(): never {

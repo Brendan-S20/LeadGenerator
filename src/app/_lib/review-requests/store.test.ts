@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fakeDb, NORTH_ORG_NAME } from "@/lib/providers/db";
+import type { SuppressionReason } from "@/lib/providers/db/types";
 import { OWNER_STATEMENT } from "./copy";
 import { addReviewCustomers, ownerReviewView, removeReviewCustomer, reviewRequestsAvailable, statusOf, stoppedStatus } from "./store";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
@@ -126,62 +127,90 @@ describe("review requests: stopped mail (suppression reasons)", () => {
   const sent = T0.toISOString();
   const later = "2026-10-08T16:00:00.000Z";
 
-  it("keeps the send state and adds the reason, strongest first", () => {
+  it("keeps the send state; shows Unsubscribed only for an unsubscribe on a row this tenant mailed", () => {
     const sentRow = row({ requestAt: sent, requestOutcome: "sent" });
     expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "unsubscribe", sentAt: sent, remindedAt: null });
-    expect(stoppedStatus(sentRow, statusOf(sentRow), ["operator", "hard_bounce"])).toMatchObject({ reason: "hard_bounce" });
-    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe", "complaint", "hard_bounce"])).toMatchObject({ reason: "complaint" });
+    // An unsubscribe next to a complaint still shows only the unsubscribe: the complaint may be another business's.
+    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe", "complaint", "hard_bounce"])).toMatchObject({ reason: "unsubscribe" });
     const reminded = row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "sent" });
-    expect(stoppedStatus(reminded, statusOf(reminded), ["hard_bounce"])).toEqual({ kind: "stopped", reason: "hard_bounce", sentAt: sent, remindedAt: later });
+    expect(stoppedStatus(reminded, statusOf(reminded), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "unsubscribe", sentAt: sent, remindedAt: later });
+  });
+
+  it("every other suppression shows the generic reason, never complaint or bounce", () => {
+    const sentRow = row({ requestAt: sent, requestOutcome: "sent" });
+    for (const reasons of [["complaint"], ["hard_bounce"], ["operator"], ["complaint", "hard_bounce"]] as const) {
+      expect(stoppedStatus(sentRow, statusOf(sentRow), reasons)).toEqual({ kind: "stopped", reason: "operator", sentAt: sent, remindedAt: null });
+    }
+    // An unsubscribe on an address this tenant never mailed is not shown as one.
+    const waiting = row({});
+    expect(stoppedStatus(waiting, statusOf(waiting, T0), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "operator", sentAt: null, remindedAt: null });
+    const blocked = row({ requestAt: sent, requestOutcome: "suppressed" });
+    expect(stoppedStatus(blocked, statusOf(blocked), ["unsubscribe", "complaint"])).toEqual({ kind: "stopped", reason: "operator", sentAt: null, remindedAt: null });
   });
 
   it("claims no send that did not happen, and leaves unsuppressed and expired rows alone", () => {
     const waiting = row({});
-    expect(stoppedStatus(waiting, statusOf(waiting, T0), ["complaint"])).toEqual({ kind: "stopped", reason: "complaint", sentAt: null, remindedAt: null });
-    const blocked = row({ requestAt: sent, requestOutcome: "suppressed" });
-    expect(stoppedStatus(blocked, statusOf(blocked), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "unsubscribe", sentAt: null, remindedAt: null });
+    expect(stoppedStatus(waiting, statusOf(waiting, T0), ["complaint"])).toEqual({ kind: "stopped", reason: "operator", sentAt: null, remindedAt: null });
     expect(stoppedStatus(waiting, statusOf(waiting, T0), [])).toEqual({ kind: "waiting" });
     const old = new Date(T0.getTime() + 31 * 24 * 60 * 60 * 1000);
     expect(stoppedStatus(waiting, statusOf(waiting, old), ["unsubscribe"])).toEqual({ kind: "expired" });
   });
 
-  it("the owner's view reads suppression per customer and withdraws the reminder button", async () => {
+  it("the owner's view reads suppression once for the page and withdraws the reminder button", async () => {
     const db = await world();
     await addReviewCustomers(
       "alpha-roofing",
       GROWTH,
-      { customers: [{ name: "Ann", email: "ann@example.com" }, { name: "Bo", email: "bo@example.com" }, { name: "Cy", email: "cy@example.com" }], source: "owner_csv", statementChecked: true, statedBy: "acct_1" },
+      { customers: [{ name: "Ann", email: "ann@example.com" }, { name: "Bo", email: "bo@example.com" }, { name: "Cy", email: "cy@example.com" }, { name: "Di", email: "di@example.com" }], source: "owner_csv", statementChecked: true, statedBy: "acct_1" },
       { table: db.reviewCustomers, enabled: true, now: T0 },
     );
-    const [ann, bo] = await db.reviewCustomers.list("alpha-roofing");
-    for (const c of [ann!, bo!]) {
+    const [ann, bo, , di] = await db.reviewCustomers.list("alpha-roofing");
+    for (const c of [ann!, bo!, di!]) {
       await db.reviewCustomers.claim("alpha-roofing", c.id, "request", T0);
       await db.reviewCustomers.record("alpha-roofing", c.id, "request", "sent");
     }
-    const asked: string[] = [];
-    const suppressionReasons = async (email: string) => {
-      asked.push(email);
-      return email === "ann@example.com" ? (["hard_bounce"] as const) : email === "cy@example.com" ? (["complaint"] as const) : [];
+    const calls: (readonly string[])[] = [];
+    const suppressionReasons = async (emails: readonly string[]) => {
+      calls.push(emails);
+      return new Map<string, readonly SuppressionReason[]>([
+        ["ann@example.com", ["hard_bounce"]],
+        ["cy@example.com", ["complaint"]],
+        ["di@example.com", ["unsubscribe", "complaint"]],
+      ]);
     };
     const view = await ownerReviewView("alpha-roofing", GROWTH, { table: db.reviewCustomers, enabled: true, now: T0, suppressionReasons });
     if (view.kind !== "ready") throw new Error("not ready");
     const byName = Object.fromEntries(view.customers.map((c) => [c.name, c]));
-    expect(byName.Ann).toMatchObject({ status: { kind: "stopped", reason: "hard_bounce", sentAt: sent }, reminderCancelable: false });
+    expect(byName.Ann).toMatchObject({ status: { kind: "stopped", reason: "operator", sentAt: sent }, reminderCancelable: false });
     expect(byName.Bo).toMatchObject({ status: { kind: "sent" }, reminderCancelable: true });
-    expect(byName.Cy).toMatchObject({ status: { kind: "stopped", reason: "complaint", sentAt: null }, removable: true });
-    expect(asked.sort()).toEqual(["ann@example.com", "bo@example.com", "cy@example.com"]);
+    expect(byName.Cy).toMatchObject({ status: { kind: "stopped", reason: "operator", sentAt: null }, removable: true });
+    expect(byName.Di).toMatchObject({ status: { kind: "stopped", reason: "unsubscribe", sentAt: sent } });
+    expect(calls).toHaveLength(1);
+    expect([...calls[0]!].sort()).toEqual(["ann@example.com", "bo@example.com", "cy@example.com", "di@example.com"]);
   });
 
-  it("reads reasons through the suppression store's own table, normalized", async () => {
+  it("no customers, no read", async () => {
+    const db = await world();
+    let called = 0;
+    const suppressionReasons = async () => {
+      called++;
+      return new Map<string, readonly SuppressionReason[]>();
+    };
+    const view = await ownerReviewView("alpha-roofing", GROWTH, { table: db.reviewCustomers, enabled: true, suppressionReasons });
+    expect(view).toMatchObject({ kind: "ready", customers: [] });
+    expect(called).toBe(0);
+  });
+
+  it("reads reasons through the suppression store's own table, normalized, one call for several addresses", async () => {
     const db = fakeDb({ seed: { suppressions: [{ id: "11111111-1111-4111-8111-111111111111", normalizedEmail: "ann@example.com", reason: "complaint", source: "test", occurredAt: T0.toISOString() }] } });
-    expect(await db.suppressions.reasonsByNormalizedEmail(" ANN@example.com ")).toEqual(["complaint"]);
-    expect(await db.suppressions.reasonsByNormalizedEmail("bo@example.com")).toEqual([]);
+    const got = await db.suppressions.reasonsByNormalizedEmails([" ANN@example.com ", "bo@example.com"]);
+    expect([...got]).toEqual([["ann@example.com", ["complaint"]]]);
   });
 
   it("a failed suppression read fails the view rather than listing a customer as mailable", async () => {
     const db = await world();
     await addReviewCustomers("alpha-roofing", GROWTH, { customers: [{ name: "Ann", email: "ann@example.com" }], source: "owner_single", statementChecked: true, statedBy: "acct_1" }, { table: db.reviewCustomers, enabled: true, now: T0 });
-    const suppressionReasons = async () => {
+    const suppressionReasons = async (): Promise<never> => {
       throw new Error("down");
     };
     expect(await ownerReviewView("alpha-roofing", GROWTH, { table: db.reviewCustomers, enabled: true, suppressionReasons })).toEqual({ kind: "error" });

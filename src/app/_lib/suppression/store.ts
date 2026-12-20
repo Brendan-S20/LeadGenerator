@@ -5,6 +5,7 @@ import * as files from "./files";
 import * as postgres from "./postgres";
 import type { AppendSuppressionInput, SuppressionEvent, SuppressionStoreRoot } from "./schema";
 import type { SuppressionReason } from "@/lib/providers/db/types";
+import { normalizeEmail } from "@/lib/providers/outbound";
 
 export {
   SUPPRESSION_RECORD_VERSION,
@@ -87,15 +88,27 @@ export async function readSuppressionEvents(
 }
 
 /**
- * The reasons on record for one address the caller holds (unsubscribe,
- * hard_bounce, complaint, operator), unique. Empty when the address is not
- * suppressed. Works in both backends, and throws rather than answering empty
- * on a failure. Never lists addresses; the owner's review request list (#65)
- * asks it about their own customers one at a time.
+ * The reasons on record for each of several addresses the caller holds
+ * (unsubscribe, hard_bounce, complaint, operator), unique, keyed by normalized
+ * address; an address with no events has no key. One backfill and floor check
+ * and one read (in chunks of the table's `in` limit) for the whole batch.
+ * Works in both backends, and throws rather than answering empty on a
+ * failure. Never lists addresses: only the ones asked about come back. For the
+ * owner's review request list (#65).
  */
-export async function suppressionReasonsFor(email: string, root: SuppressionStoreRoot = defaultSuppressionRoot()): Promise<SuppressionReason[]> {
-  if (BACKEND === "files") return [...new Set(files.readSuppressionEvents(email, root).map((e) => e.reason))];
-  return postgres.suppressionReasons(storeDb(), email, root);
+export async function suppressionReasonsForMany(
+  emails: readonly string[],
+  root: SuppressionStoreRoot = defaultSuppressionRoot(),
+): Promise<Map<string, SuppressionReason[]>> {
+  if (BACKEND === "files") {
+    const out = new Map<string, SuppressionReason[]>();
+    for (const email of new Set(emails.map((e) => normalizeEmail(e)))) {
+      const reasons = [...new Set(files.readSuppressionEvents(email, root).map((e) => e.reason))];
+      if (reasons.length > 0) out.set(email, reasons);
+    }
+    return out;
+  }
+  return postgres.suppressionReasonsMany(storeDb(), emails, root);
 }
 
 /**

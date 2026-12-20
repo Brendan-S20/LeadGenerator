@@ -6,7 +6,7 @@ import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testin
 import * as files from "./files";
 import { runBackfillCli } from "./backfill-cli";
 import { SuppressionBackfillRequiredError, SuppressionCountBelowFloorError } from "./postgres";
-import { appendSuppression, isSuppressed, type SuppressionStoreRoot } from "./store";
+import { appendSuppression, isSuppressed, suppressionReasonsForMany, type SuppressionStoreRoot } from "./store";
 import { seedSuppressionFloor } from "./testing";
 
 // Scratch Postgres: outbound_suppressions (0006) through the real adapter,
@@ -97,5 +97,19 @@ describe.skipIf(!config)("scratch Postgres: outbound_suppressions, the backfill,
     // Even the owner is refused by the triggers.
     await expect(stack().sqlAs("postgres", `delete from outbound_suppressions;`)).rejects.toThrow(/append-only/);
     expect(await isSuppressed("owner@example.com", root)).toBe(true);
+  });
+  it("reads the reasons for a page of addresses at once, across chunks, only for the ones asked about (#65)", async () => {
+    await seedSuppressionFloor(stack().db);
+    await appendSuppression({ email: "Ann@Example.com", reason: "unsubscribe", source: "one_click" }, root);
+    await appendSuppression({ email: "ann@example.com", reason: "complaint", source: "complaint_intake" }, root);
+    await appendSuppression({ email: "far@example.com", reason: "hard_bounce", source: "hard_bounce_intake" }, root);
+    await appendSuppression({ email: "unasked@example.com", reason: "complaint", source: "complaint_intake" }, root);
+    // 250 addresses is three `in` chunks; the suppressed ones sit in different chunks.
+    const asked = [" ANN@example.com ", ...Array.from({ length: 248 }, (_, i) => `c${i}@example.com`), "far@example.com"];
+    const got = await suppressionReasonsForMany(asked, root);
+    expect([...got.keys()].sort()).toEqual(["ann@example.com", "far@example.com"]);
+    expect([...got.get("ann@example.com")!].sort()).toEqual(["complaint", "unsubscribe"]);
+    expect(got.get("far@example.com")).toEqual(["hard_bounce"]);
+    expect(got.has("unasked@example.com")).toBe(false);
   });
 });

@@ -102,6 +102,7 @@ import {
   type TenantPreviewPatch,
   type TenantRow,
   type TradeIntakeRow,
+  SuppressionReason,
 } from "./types";
 
 /** The Phase 1 table 0007 creates for landing-page interest (platform-engineer). */
@@ -466,7 +467,7 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
 });
 
 const IdRow = z.object({ id: z.string() });
-const SuppressionReasonRow = z.object({ reason: z.enum(["unsubscribe", "hard_bounce", "complaint", "operator"]) });
+const SuppressionReasonRow = z.object({ normalized_email: z.string(), reason: z.enum(["unsubscribe", "hard_bounce", "complaint", "operator"]) });
 const PlanOnly = z.object({ plan_json: z.unknown() });
 
 // ---- request retention (issue #39, 0034)
@@ -2023,14 +2024,25 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
           return found.length > 0;
         }),
 
-      reasonsByNormalizedEmail: (email) =>
-        run("suppressions.reasonsByNormalizedEmail", async () => {
-          const found = await rows(
-            "suppressions.reasonsByNormalizedEmail",
-            SuppressionReasonRow,
-            client.from("outbound_suppressions").select("reason").eq("normalized_email", normalizeEmail(email)),
-          );
-          return [...new Set(found.map((r) => r.reason))];
+      reasonsByNormalizedEmails: (emails) =>
+        run("suppressions.reasonsByNormalizedEmails", async () => {
+          const wanted = [...new Set(emails.map((e) => normalizeEmail(e)).filter((e) => e !== ""))];
+          const out = new Map<string, Set<SuppressionReason>>();
+          for (const chunk of chunksOf(wanted, IN_CHUNK)) {
+            const found = await rows(
+              "suppressions.reasonsByNormalizedEmails",
+              SuppressionReasonRow,
+              client.from("outbound_suppressions").select("normalized_email, reason").in("normalized_email", chunk),
+            );
+            for (const r of found) {
+              const key = normalizeEmail(r.normalized_email);
+              if (!wanted.includes(key)) continue;
+              const set = out.get(key) ?? new Set<SuppressionReason>();
+              set.add(r.reason);
+              out.set(key, set);
+            }
+          }
+          return new Map([...out].map(([k, v]) => [k, [...v]]));
         }),
 
       count: () =>
