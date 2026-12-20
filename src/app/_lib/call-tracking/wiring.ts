@@ -1,4 +1,6 @@
-import { selectDataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { postgresCallTracking } from "@/lib/providers/db/call-tracking-postgres";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { DbError } from "@/lib/providers/db/errors";
 import { memoryCallTracking, type CallTrackingStore } from "@/lib/providers/db/call-tracking";
 import { twilioTelephony, type TelephonyProvider } from "@/lib/providers/telephony";
@@ -6,10 +8,10 @@ import { CALL_TRACKING_LIVE } from "./flag";
 
 /**
  * Issue #11: the call tracking store and telephony provider for this
- * process. Files mode keeps an in-memory store. Postgres mode refuses every
- * call until 0049 is applied and its adapter lands (the GBP store's
- * precedent), so production fails closed rather than reading tables that do
- * not exist.
+ * process. Files mode keeps an in-memory store. Postgres mode uses the
+ * adapter over 0049's tables; while 0049 is not applied every call throws the
+ * DbError for the missing table, so production still fails closed. If no
+ * Postgres handle can be built, the refusing store is used.
  */
 
 let shared: CallTrackingStore | null = null;
@@ -38,9 +40,18 @@ function refusingStore(): CallTrackingStore {
   };
 }
 
+function postgresStore(): CallTrackingStore {
+  try {
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresCallTracking(helpers) : refusingStore();
+  } catch {
+    return refusingStore();
+  }
+}
+
 export function callTrackingStore(): CallTrackingStore {
   if (override) return override;
-  if (!shared) shared = selectDataBackend() === "postgres" ? refusingStore() : memoryCallTracking();
+  if (!shared) shared = selectDataBackend() === "postgres" ? postgresStore() : memoryCallTracking();
   return shared;
 }
 

@@ -7,11 +7,11 @@ import { isValidInstant } from "./rules";
  * and source lists and the field shapes are kept in step with
  * 0049_call_tracking.sql (call-tracking-migration.test.ts).
  *
- * Its own interface, not a member of `Db`, as the directory store. Only the
- * in-memory implementation exists: the postgres adapter lands once Brendan
- * approves and applies 0049, the GBP store's precedent (issue #64). Until
- * then the postgres backend's wiring refuses every call (fail closed), and
- * the whole feature is behind CALL_TRACKING_LIVE, which is false.
+ * Its own interface, not a member of `Db`, as the directory store. Two
+ * implementations: in memory (below), and `call-tracking-postgres.ts` over
+ * 0049's tables. Until 0049 is applied the postgres one fails closed (the
+ * missing table is an error), and the whole feature is behind
+ * CALL_TRACKING_LIVE, which is false.
  *
  * Tenant isolation: every read and write but `numberByE164` and the call
  * event writes is keyed by the tenant's slug. Those three key on a Twilio
