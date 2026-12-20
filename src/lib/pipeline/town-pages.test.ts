@@ -221,6 +221,12 @@ describe("per-trade town titles and near-me sections (#487, Dec 10 target map)",
     expect(JSON.stringify(page)).not.toMatch(/\u2014/);
   });
 
+  it("writes 'an auto repair shop' and 'a roofing company', with the right article", () => {
+    const body = (service: string, pack: "trades_replacement" | "auto_marine") => as(service, {}, pack).out.pages[0]!.sections.find((s) => s.eyebrow === "Near you")?.body;
+    expect(body("Roof replacement", "trades_replacement")).toMatch(/ is a roofing company in /);
+    expect(body("Brake and engine repair", "auto_marine")).toMatch(/ is an auto repair shop in /);
+  });
+
   it("adds no URL: one page per evidenced town, whatever the trade", () => {
     const { out } = as("Roof replacement", { serviceArea: ["Harper Woods", "Grosse Pointe"], townEvidence: [townEntry("Harper Woods"), townEntry("Grosse Pointe")] });
     expect(out.pages.map((p) => p.path).sort()).toEqual(["/areas/grosse-pointe", "/areas/harper-woods"]);

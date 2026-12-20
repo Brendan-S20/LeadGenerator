@@ -435,7 +435,7 @@ const money = (n: number) => `$${n.toLocaleString("en-US")}`;
  * Returns null for anything that is not a real time, so the caller can fall
  * back to the stored text rather than print a guess.
  */
-function clockTime(h: number, m: number): string | null {
+export function clockTime(h: number, m: number): string | null {
   if (h > 24 || m > 59 || (h === 24 && m > 0)) return null;
   if (m === 0 && (h === 0 || h === 24)) return "midnight";
   if (m === 0 && h === 12) return "noon";

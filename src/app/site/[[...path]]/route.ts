@@ -26,6 +26,7 @@ import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
 import { textingProgramOn } from "@/lib/compliance/texting";
 import { LEGAL_LINKS_HTML, LEGAL_LINKS_WITH_TERMS_HTML, withoutShareImage } from "@/lib/render/html";
+import { serveWithOpenNow } from "@/app/_lib/town-pages/open-now";
 import { serveWithOfferBanner } from "@/app/_lib/site-offers/banner";
 import { serveWithOwnerGalleryAt } from "@/app/_lib/owner-gallery/serve";
 import { serveWithTownPhoto as serveWithTownPhotoAt } from "@/app/_lib/accounts/town-photo";
@@ -339,7 +340,8 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   const served = await serveWithLeadForm(page, slug, defaultEligibilityDeps(surfaceOf(req.headers)));
   const indexable = approved && (landing === null || LANDING_PAGES_INDEXABLE);
   // Issue #176: with the shop on, the Shop link in the menu and the featured products, per response.
-  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(notice(served.html), slug), slug), slug, activePath), slug, activePath), slug), slug), slug), slug);
+  // Issue #487: an auto repair town page may say it is open now, computed per response from the served hours.
+  const html = await serveWithHeldPhotos(await serveWithOfferBanner(await serveWithBlog(await withShopLinks(await serveWithTownPhotoAt(await serveWithOwnerGalleryAt(withTermsLink(await serveWithTrackingNumber(await serveWithOpenNow(notice(served.html), slug, activePath), slug), slug), slug, activePath), slug, activePath), slug), slug), slug), slug);
   const canonicalized = withCanonical(html, indexable, canonical.origin, activePath);
   const res = htmlResponse(withRobotsMeta(canonicalized, indexable), 200, { csp: served.csp, cacheControl: served.cacheControl }, indexable);
   // Issue #283: a published page with no live form is edge-cacheable (see
