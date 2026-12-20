@@ -279,3 +279,56 @@ describe("checkout.session.completed with the add-on line", () => {
     }
   });
 });
+
+describe("subscription events when the plan carries the add-on line (issue #181 follow-up)", () => {
+  const SUB = "sub_1TESTaddon";
+  const event = (type: string, object: Record<string, unknown>) => ({ id: "evt_test_addon2", object: "event", api_version: "2026-08-26.dahlia", type, livemode: false, created: CREATED, data: { object } });
+  const signed = (body: unknown) => {
+    const rawBody = JSON.stringify(body);
+    return { rawBody, signature: stripeSignatureHeader(rawBody, SECRET, CREATED) };
+  };
+  const sessions = () => json({ object: "list", data: [{ id: SESSION, object: "checkout.session", livemode: false, client_reference_id: SLUG }], has_more: false });
+  const env = (extra: Record<string, string | undefined> = {}) => envWith({ STRIPE_WEBHOOK_SECRET: SECRET, ...extra });
+  const items = (prices: string[]) => ({ object: "list", data: prices.map((price, i) => ({ id: `si_${i}`, price: { id: price } })), has_more: false });
+  const subscription = (prices: string[], extra: Record<string, unknown> = {}) => ({ id: SUB, object: "subscription", livemode: false, status: "active", metadata: { slug: SLUG, tier: "foundation" }, items: items(prices), ...extra });
+  const invoice = (prices: string[]) => ({
+    id: "in_1TESTaddonfail",
+    object: "invoice",
+    livemode: false,
+    status: "open",
+    parent: { type: "subscription_details", subscription_details: { subscription: SUB, metadata: {} } },
+    lines: { object: "list", data: prices.map((price) => ({ parent: { type: "subscription_item_details" }, pricing: { price_details: { price } } })), has_more: false },
+  });
+
+  it("customer.subscription.updated reads the tier from the plan's price and skips the add-on's", async () => {
+    const { billing, delivered } = harness(sessions, { env: env(SHOP_ON) });
+    await billing.receiveWebhook(signed(event("customer.subscription.updated", subscription([PRICE, ADDON]))));
+    expect(delivered[0]).toMatchObject({ type: "subscription.updated", tenantSlug: SLUG, tier: "foundation" });
+  });
+
+  it("customer.subscription.deleted and invoice.payment_failed read the tier the same way, with no tier metadata to fall back on", async () => {
+    const gone = harness(sessions, { env: env(SHOP_ON) });
+    await gone.billing.receiveWebhook(signed(event("customer.subscription.deleted", subscription([ADDON, PRICE], { metadata: {}, status: "canceled", ended_at: CREATED - 60 }))));
+    expect(gone.delivered[0]).toMatchObject({ type: "subscription.canceled", tier: "foundation" });
+
+    const failed = harness(sessions, { env: env(SHOP_ON) });
+    await failed.billing.receiveWebhook(signed(event("invoice.payment_failed", invoice([PRICE, ADDON]))));
+    expect(failed.delivered[0]).toMatchObject({ type: "payment.failed", tier: "foundation" });
+  });
+
+  it("with STRIPE_PRICE_SHOP_ADDON unset, two prices are still unmapped, as on main", async () => {
+    const { billing, delivered } = harness(sessions, { env: envWith({ STRIPE_WEBHOOK_SECRET: SECRET, [STRIPE_PRICE_SHOP_ADDON_ENV]: undefined }) });
+    const outcome = await billing.receiveWebhook(signed(event("customer.subscription.updated", subscription([PRICE, ADDON]))));
+    expect(outcome).toMatchObject({ outcome: "ignored", reason: "price_unmapped" });
+    expect(delivered).toEqual([]);
+  });
+
+  it("an add-on line alone, or two plan prices, is still not a plan", async () => {
+    for (const prices of [[ADDON], [PRICE, "price_1TESTgrowth299"]]) {
+      const { billing, delivered } = harness(sessions, { env: env(SHOP_ON) });
+      const outcome = await billing.receiveWebhook(signed(event("customer.subscription.updated", subscription(prices))));
+      expect(outcome, prices.join(",")).toMatchObject({ outcome: "ignored", reason: "price_unmapped" });
+      expect(delivered).toEqual([]);
+    }
+  });
+});
