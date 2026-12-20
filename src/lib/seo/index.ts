@@ -237,7 +237,7 @@ const UNPUBLISHED_QUERIES: ReadonlyArray<{ kind: string; at: RegExp }> = [
     // A leading superlative followed by a trade or service word. Not under
     // /areas/, and not "1-hour-towing" or "top-soil-delivery" style services.
     kind: "best, top or number one",
-    at: /^\/(?!areas\/)(?:best|top|number-1|no-1|1)-(?:[a-z]+-)?(?:roofers?|roofing|plumbers?|plumbing|electricians?|hvac|contractors?|mechanics?|locksmiths?|companies|company|drain-cleaning)(?:-|\/|$)/,
+    at: /^\/(?!areas\/)(?:best|top|number-1|no-1|1)-(?:roofers?|roofing|plumbers?|plumbing|electricians?|hvac|contractors?|mechanics?|locksmiths?|companies|company|drain-cleaning)(?:-|\/|$)/,
   },
   { kind: "reviews address", at: /^\/(?:customer-)?reviews?(?:\/|$)|(?:^|-)near-me-reviews(?:-|\/|$)/ },
   { kind: "insurance claim", at: /insurance-claims?(?:-|\/|$)/ },
