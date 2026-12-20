@@ -66,11 +66,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - name: PostgREST binary
-        # The static binary out of Supabase's public image, the same one the
-        # operator runs by hand. Anonymous pull, no credentials.
+        # The static binary out of Supabase's public image (v14.5), pinned by
+        # digest so a moved tag cannot change what runs. Anonymous pull, no
+        # credentials.
         run: |
           mkdir -p "$(dirname "$NORTHLIGHT_POSTGREST_BIN")"
-          id=$(docker create public.ecr.aws/supabase/postgrest:v14.5)
+          id=$(docker create public.ecr.aws/supabase/postgrest:v14.5@sha256:b574528fe109c8343c1247155734d03df8c34b462f342dca0ccc20244fc36ef9)
           docker cp "$id:/bin/postgrest" "$NORTHLIGHT_POSTGREST_BIN"
           docker rm "$id" >/dev/null
           "$NORTHLIGHT_POSTGREST_BIN" --version
