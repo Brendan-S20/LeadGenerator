@@ -36,9 +36,10 @@ tier's price", and nothing in the plans said anything about a store or social po
 
 - With both flags off the checkout request, the idempotency key and every pricing surface are
   byte-identical to main (tests and a render diff on the PR).
-- Not done here, each needed before the flag flips: `invoice.paid`, `invoice.payment_failed`,
-  `customer.subscription.updated` and `.deleted`, and plan switching read "the one price" on a
-  subscription and must skip the add-on's; the subscription record does not store that the store
+- Done in the follow-up: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`
+  and `.deleted` read the plan's price and set aside the add-on's (`onePlanPrice`, only when
+  `STRIPE_PRICE_SHOP_ADDON` is set). Not done, each needed before the flag flips: plan switching
+  (`openPlanChange`) still wants exactly one priced item and must skip the add-on's; the subscription record does not store that the store
   was bought; adding or removing the add-on on a running plan (portal or our own action); the
   checkout summary page's add-on line, which INV-28 ROSCA (2) (b) says compliance reviews first.
 - PR #193 carries the same $79 in `addons.ts`; whichever merges second makes one re-export the

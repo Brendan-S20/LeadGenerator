@@ -54,6 +54,8 @@
  */
 
 import { z } from "zod";
+import type { BillingEnv } from "./lifecycle";
+import { onePlanPrice } from "./stripe-invoice";
 import { isTierId, type TierId } from "./tiers";
 
 export const STRIPE_EVENT_ID = /^evt_[A-Za-z0-9_]{1,200}$/;
@@ -155,14 +157,14 @@ export function metadataTier(metadata: Readonly<Record<string, string>> | null |
 }
 
 /** The one distinct price on a subscription's items, or null for none, several, or a cut-short list. */
-export function subscriptionItemPrice(sub: z.infer<typeof SubscriptionDeletedObject>): string | null {
+export function subscriptionItemPrice(sub: z.infer<typeof SubscriptionDeletedObject>, env?: BillingEnv): string | null {
   if (!sub.items || sub.items.has_more) return null;
   const prices = new Set(sub.items.data.map((item) => (item.price ? idOf(item.price) : null)).filter((p): p is string => p !== null));
-  return prices.size === 1 ? [...prices][0]! : null;
+  return onePlanPrice(prices, env);
 }
 
 /** The one distinct price on an invoice's subscription lines, as `subscriptionPriceOf` reads a paid invoice. */
-export function failedInvoicePrice(invoice: z.infer<typeof PaymentFailedObject>): string | null {
+export function failedInvoicePrice(invoice: z.infer<typeof PaymentFailedObject>, env?: BillingEnv): string | null {
   if (!invoice.lines || invoice.lines.has_more) return null;
   const prices = new Set<string>();
   for (const line of invoice.lines.data) {
@@ -170,7 +172,7 @@ export function failedInvoicePrice(invoice: z.infer<typeof PaymentFailedObject>)
     const price = line.pricing?.price_details?.price;
     if (price) prices.add(idOf(price));
   }
-  return prices.size === 1 ? [...prices][0]! : null;
+  return onePlanPrice(prices, env);
 }
 
 export function failedInvoiceSubscription(invoice: z.infer<typeof PaymentFailedObject>): string | null {

@@ -1019,7 +1019,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       invoiceId: invoice.id,
       amountPaidCents: invoice.amount_paid,
       currency: invoice.currency,
-      tier: tierOfPrice(subscriptionPriceOf(invoice), e),
+      tier: tierOfPrice(subscriptionPriceOf(invoice, e), e),
       billingReason: billingReasonOf(invoice.billing_reason),
       occurredAt: new Date(paidAt * 1000),
       test: !invoice.livemode,
@@ -1397,7 +1397,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (owner === null) return { ignore: "not_ours" };
         // The price first: a plan change (issue #62) moves the price, and the
         // checkout's metadata keeps the tier the plan started on.
-        const tier = tierOfPrice(subscriptionItemPrice(sub), e) ?? metadataTier(sub.metadata);
+        const tier = tierOfPrice(subscriptionItemPrice(sub, e), e) ?? metadataTier(sub.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A canceled subscription of ours names no tier.", { sessionId: owner.sessionId });
         return { event: { type: "subscription.canceled", ...owner, tier, occurredAt: subscriptionEndOf(sub, event.created), test, providerEventId } };
       }
@@ -1407,7 +1407,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (subscriptionId === null) return { ignore: "no_subscription" };
         const owner = await sessionOfSubscription(e, subscriptionId, event.livemode);
         if (owner === null) return { ignore: "not_ours" };
-        const tier = tierOfPrice(failedInvoicePrice(invoice), e) ?? metadataTier(invoice.parent?.subscription_details?.metadata);
+        const tier = tierOfPrice(failedInvoicePrice(invoice, e), e) ?? metadataTier(invoice.parent?.subscription_details?.metadata);
         if (tier === null) throw new BillingError("malformed_response", "A failed invoice of ours names no tier.", { sessionId: owner.sessionId });
         return { event: { type: "payment.failed", ...owner, tier, occurredAt: new Date(event.created * 1000), test, providerEventId } };
       }
@@ -1420,7 +1420,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (sub.pending_update) return { ignore: "pending_update" };
         const owner = await sessionOfSubscription(e, sub.id, event.livemode);
         if (owner === null) return { ignore: "not_ours" };
-        const tier = tierOfPrice(subscriptionItemPrice(sub), e);
+        const tier = tierOfPrice(subscriptionItemPrice(sub, e), e);
         if (tier === null) return { ignore: "price_unmapped" };
         if (!tierSellable(tier, saleOfEvent(event, e))) return { ignore: "tier_not_for_sale" };
         // Issue #251: whether collection is paused on this update, so the

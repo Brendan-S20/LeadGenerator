@@ -49,6 +49,19 @@ const idOf = (value: string | { id: string }): string => (typeof value === "stri
  * Null when the id is missing, matches none, or matches more than one (a
  * misconfiguration is never resolved by guessing).
  */
+/**
+ * The plan's price among the distinct prices on a subscription or invoice (issue #181).
+ * A subscription that carries the store add-on has two, so the add-on's own Price
+ * (STRIPE_PRICE_SHOP_ADDON) is set aside when another price is there. With that
+ * variable unset nothing is set aside and the answer is the same as before: one
+ * distinct price, or null.
+ */
+export function onePlanPrice(prices: ReadonlySet<string>, env?: BillingEnv): string | null {
+  const addon = env?.STRIPE_PRICE_SHOP_ADDON?.trim() ?? "";
+  const plan = addon !== "" && prices.size > 1 ? [...prices].filter((p) => p !== addon) : [...prices];
+  return plan.length === 1 ? plan[0]! : null;
+}
+
 export function tierOfPrice(priceId: string | null, env: BillingEnv): TierId | null {
   if (priceId === null || !PRICE_ID.test(priceId)) return null;
   const matches = TIERS.filter((tier) => (env[STRIPE_PRICE_ENV[tier.id]]?.trim() ?? "") === priceId);
@@ -109,7 +122,7 @@ export function subscriptionOfInvoice(invoice: StripeInvoice): string | null {
  * one, or the line list was cut short (`has_more`), since a price read from
  * part of the list could be the wrong one.
  */
-export function subscriptionPriceOf(invoice: StripeInvoice): string | null {
+export function subscriptionPriceOf(invoice: StripeInvoice, env?: BillingEnv): string | null {
   if (invoice.lines.has_more) return null;
   const prices = new Set<string>();
   for (const line of invoice.lines.data) {
@@ -117,7 +130,7 @@ export function subscriptionPriceOf(invoice: StripeInvoice): string | null {
     const price = line.pricing?.price_details?.price;
     if (price) prices.add(idOf(price));
   }
-  return prices.size === 1 ? [...prices][0]! : null;
+  return onePlanPrice(prices, env);
 }
 
 export function billingReasonOf(reason: string | null | undefined): InvoiceBillingReason {
