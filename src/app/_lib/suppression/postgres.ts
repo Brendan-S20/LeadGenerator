@@ -3,6 +3,7 @@ import type { Db } from "@/lib/providers/db/types";
 import { verifyBackfill } from "./backfill";
 import { buildSuppressionEvent } from "./files";
 import type { AppendSuppressionInput, SuppressionEvent, SuppressionStoreRoot } from "./schema";
+import type { SuppressionReason } from "@/lib/providers/db/types";
 
 /**
  * The postgres backend of the suppression list: `outbound_suppressions`
@@ -117,6 +118,13 @@ export async function isSuppressed(db: Db, email: string, root: SuppressionStore
   await assertBackfilled(db, root);
   await assertAtOrAboveFloor(db);
   return db.suppressions.existsByNormalizedEmail(normalizeEmail(email));
+}
+
+/** The reasons on record for one address, behind the same backfill and floor checks as `isSuppressed`. */
+export async function suppressionReasons(db: Db, email: string, root: SuppressionStoreRoot): Promise<SuppressionReason[]> {
+  await assertBackfilled(db, root);
+  await assertAtOrAboveFloor(db);
+  return db.suppressions.reasonsByNormalizedEmail(normalizeEmail(email));
 }
 
 export function readSuppressionEventsUnavailable(): never {

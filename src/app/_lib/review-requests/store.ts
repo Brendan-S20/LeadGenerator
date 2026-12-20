@@ -9,7 +9,8 @@ import {
   REVIEW_REMINDER_AFTER_MS,
   reviewEmailOk,
 } from "@/lib/providers/db/review-customers";
-import type { ReviewCustomerRow, ReviewCustomerSource, ReviewCustomersTable } from "@/lib/providers/db/types";
+import { suppressionReasonsFor } from "@/app/_lib/suppression/store";
+import type { ReviewCustomerRow, SuppressionReason, ReviewCustomerSource, ReviewCustomersTable } from "@/lib/providers/db/types";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
 import { OWNER_STATEMENT } from "./copy";
 import { reviewLinkFor } from "./link";
@@ -60,6 +61,8 @@ export interface ReviewStoreDeps {
   readonly now?: Date;
   /** The profile's own review link, or null. Default: `profileReviewUriFor`. For tests. */
   readonly profileReviewUri?: (slug: string) => Promise<string | null>;
+  /** The suppression reasons on record for one address. Default: the suppression store's `suppressionReasonsFor`. For tests. */
+  readonly suppressionReasons?: (email: string) => Promise<readonly SuppressionReason[]>;
 }
 
 /**
@@ -124,7 +127,35 @@ export type ReviewCustomerStatus =
   | { readonly kind: "reminded"; readonly sentAt: string; readonly remindedAt: string }
   | { readonly kind: "reminder_not_sent"; readonly sentAt: string }
   | { readonly kind: "unsubscribed" }
+  /**
+   * The address is on the suppression list (#65), whatever the send columns
+   * say. No more mail goes to it, so nothing here implies a retry. `sentAt`
+   * and `remindedAt` keep what did go out before it was suppressed.
+   */
+  | { readonly kind: "stopped"; readonly reason: SuppressionReason; readonly sentAt: string | null; readonly remindedAt: string | null }
   | { readonly kind: "failed" };
+
+/** Which reason the owner sees when an address holds more than one: the strongest first. */
+const REASON_ORDER: readonly SuppressionReason[] = ["complaint", "hard_bounce", "unsubscribe", "operator"];
+
+/**
+ * Lays the suppression list over one row's status. An address that is
+ * suppressed shows as stopped whatever else is true of the row, except one
+ * that expired unsent (nothing was ever going to go to it).
+ */
+export function stoppedStatus(row: ReviewCustomerRow, status: ReviewCustomerStatus, reasons: readonly SuppressionReason[]): ReviewCustomerStatus {
+  if (status.kind === "expired") return status;
+  const reason = REASON_ORDER.find((r) => reasons.includes(r));
+  if (reason === undefined) return status;
+  return {
+    kind: "stopped",
+    reason,
+    sentAt: row.requestOutcome === "sent" ? row.requestAt : null,
+    remindedAt: row.reminderOutcome === "sent" ? row.reminderAt : null,
+  };
+}
+
+const LOOKUP_BATCH = 25;
 
 /** The runner sends a request only within this long of the add (`./run.ts`). */
 export const REVIEW_SEND_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -172,14 +203,26 @@ export async function ownerReviewView(
   const table = deps.table ?? reviewCustomersStore();
   try {
     const [rows, placeId, profileUri] = await Promise.all([table.list(slug), table.placeIdOf(slug), (deps.profileReviewUri ?? profileReviewUriFor)(slug)]);
+    // One lookup per customer, a few at a time. A failed lookup fails the whole
+    // view (the "couldn't load" line): never a list that hides a suppression.
+    const lookup = deps.suppressionReasons ?? suppressionReasonsFor;
+    const reasons: (readonly SuppressionReason[])[] = [];
+    for (let i = 0; i < rows.length; i += LOOKUP_BATCH) {
+      reasons.push(...(await Promise.all(rows.slice(i, i + LOOKUP_BATCH).map((r) => lookup(r.email)))));
+    }
     return {
       kind: "ready",
       reviewUrl: reviewLinkFor(placeId, profileUri),
       max: REVIEW_CUSTOMERS_MAX,
-      customers: rows.map((r) => ({ id: r.id, name: r.name, email: r.email, addedAt: r.addedAt, status: statusOf(r, deps.now),
-        removable: r.requestAt === null,
-        reminderCancelable: r.requestAt !== null && r.requestOutcome !== "suppressed" && r.requestOutcome !== "failed" && r.reminderAt === null && r.reminderCanceledAt === null,
-      })),
+      customers: rows.map((r, i) => {
+        const status = stoppedStatus(r, statusOf(r, deps.now), reasons[i] ?? []);
+        return {
+          id: r.id, name: r.name, email: r.email, addedAt: r.addedAt, status,
+          removable: r.requestAt === null,
+          reminderCancelable:
+            status.kind !== "stopped" && r.requestAt !== null && r.requestOutcome !== "suppressed" && r.requestOutcome !== "failed" && r.reminderAt === null && r.reminderCanceledAt === null,
+        };
+      }),
     };
   } catch {
     return { kind: "error" };

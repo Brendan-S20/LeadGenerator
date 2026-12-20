@@ -230,7 +230,7 @@ async function scenario(): Promise<void> {
 
   const done = await ownerScreen();
   expect(done).toContain("Reminder sent ");
-  expect(done).toContain("This address asked us not to email it");
+  expect(done).toContain("Unsubscribed. No more email will go to this address.");
   expect(done).toContain("You canceled the reminder.");
 }
 

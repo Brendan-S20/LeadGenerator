@@ -466,6 +466,7 @@ const toTradeIntake = (raw: z.infer<typeof TradeIntakeRaw>): TradeIntakeRow => (
 });
 
 const IdRow = z.object({ id: z.string() });
+const SuppressionReasonRow = z.object({ reason: z.enum(["unsubscribe", "hard_bounce", "complaint", "operator"]) });
 const PlanOnly = z.object({ plan_json: z.unknown() });
 
 // ---- request retention (issue #39, 0034)
@@ -2020,6 +2021,16 @@ export function postgresDb(options: PostgresDbOptions = {}): Db {
             client.from("outbound_suppressions").select("id").eq("normalized_email", normalizeEmail(email)).limit(1),
           );
           return found.length > 0;
+        }),
+
+      reasonsByNormalizedEmail: (email) =>
+        run("suppressions.reasonsByNormalizedEmail", async () => {
+          const found = await rows(
+            "suppressions.reasonsByNormalizedEmail",
+            SuppressionReasonRow,
+            client.from("outbound_suppressions").select("reason").eq("normalized_email", normalizeEmail(email)),
+          );
+          return [...new Set(found.map((r) => r.reason))];
         }),
 
       count: () =>

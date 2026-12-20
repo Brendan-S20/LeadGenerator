@@ -222,6 +222,7 @@ describe("no mutator but append, in either backend module (INV-25)", () => {
         "appendSuppression",
         "isSuppressed",
         "readSuppressionEventsUnavailable",
+        "suppressionReasons",
       ].sort(),
     );
     for (const name of names) expect(name).not.toMatch(forbidden);

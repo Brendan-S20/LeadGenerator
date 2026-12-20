@@ -957,6 +957,13 @@ export interface SuppressionsTable {
    * a throw into a refused send, and a false is a mailed opt-out.
    */
   existsByNormalizedEmail(email: string): Promise<boolean>;
+  /**
+   * The reasons recorded for one address the caller already holds, after
+   * normalization, unique and in no particular order. Empty when none. Throws
+   * on any failure. For the owner's list of review requests (#65), which shows
+   * why mail to one of their own customers stopped; never a list of addresses.
+   */
+  reasonsByNormalizedEmail(email: string): Promise<SuppressionReason[]>;
   /** Row count. The ops console's figure and half of the backfill check. */
   count(): Promise<number>;
   /**

@@ -123,6 +123,7 @@ import {
   type SubscriptionFields,
   type SubscriptionRow,
   type SuppressionInsert,
+  type SuppressionReason,
   type TenantInsert,
   type TenantLifecyclePatch,
   type TenantOpsRow,
@@ -276,7 +277,7 @@ interface SubscriptionRecord extends SubscriptionFields {
 interface SuppressionRecord {
   id: string;
   normalizedEmail: string;
-  reason: string;
+  reason: SuppressionReason;
   source: string;
   occurredAt: string;
 }
@@ -1474,6 +1475,12 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         const wanted = normalizeEmail(email);
         for (const record of suppressions.values()) if (record.normalizedEmail === wanted) return true;
         return false;
+      },
+      reasonsByNormalizedEmail: async (email) => {
+        const wanted = normalizeEmail(email);
+        const found = new Set<SuppressionReason>();
+        for (const record of suppressions.values()) if (record.normalizedEmail === wanted) found.add(record.reason);
+        return [...found];
       },
       count: async () => suppressions.size,
       missingIds: async (ids) => {
