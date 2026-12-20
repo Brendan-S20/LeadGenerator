@@ -32,6 +32,14 @@ function receivedFormat(timeZone: string): Intl.DateTimeFormat {
 
 type Action = (formData: FormData) => Promise<void>;
 
+/**
+ * A visitor's name, email, message or an artwork file name can be one long
+ * unbroken string, and a definition list will not shrink below it. Found by
+ * the 390 px browser test: the page scrolled sideways. This only lets those
+ * strings wrap; nothing else about the list changes.
+ */
+const LEAD_REQUESTS_CSS = ".lead-requests,.lead-requests li,.lead-requests dd{min-width:0;overflow-wrap:anywhere}";
+
 export function LeadRequestsSection({
   rows,
   deleteAction,
@@ -50,6 +58,7 @@ export function LeadRequestsSection({
   const FMT = receivedFormat(timeZone);
   return (
     <section className="lead-requests" aria-labelledby="lead-requests-h">
+      <style>{LEAD_REQUESTS_CSS}</style>
       <h2 className="np-h2" id="lead-requests-h">
         {REQUESTS_COPY.heading}
       </h2>
