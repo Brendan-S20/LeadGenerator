@@ -1476,11 +1476,16 @@ export function fakeDb(options: FakeDbOptions = {}): FakeDb {
         for (const record of suppressions.values()) if (record.normalizedEmail === wanted) return true;
         return false;
       },
-      reasonsByNormalizedEmail: async (email) => {
-        const wanted = normalizeEmail(email);
-        const found = new Set<SuppressionReason>();
-        for (const record of suppressions.values()) if (record.normalizedEmail === wanted) found.add(record.reason);
-        return [...found];
+      reasonsByNormalizedEmails: async (emails) => {
+        const wanted = new Set(emails.map((e) => normalizeEmail(e)));
+        const out = new Map<string, Set<SuppressionReason>>();
+        for (const record of suppressions.values()) {
+          if (!wanted.has(record.normalizedEmail)) continue;
+          const set = out.get(record.normalizedEmail) ?? new Set<SuppressionReason>();
+          set.add(record.reason);
+          out.set(record.normalizedEmail, set);
+        }
+        return new Map([...out].map(([k, v]) => [k, [...v]]));
       },
       count: async () => suppressions.size,
       missingIds: async (ids) => {

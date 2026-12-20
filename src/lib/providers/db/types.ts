@@ -958,12 +958,13 @@ export interface SuppressionsTable {
    */
   existsByNormalizedEmail(email: string): Promise<boolean>;
   /**
-   * The reasons recorded for one address the caller already holds, after
-   * normalization, unique and in no particular order. Empty when none. Throws
-   * on any failure. For the owner's list of review requests (#65), which shows
-   * why mail to one of their own customers stopped; never a list of addresses.
+   * The reasons recorded for each of the addresses the caller already holds,
+   * after normalization, keyed by the normalized address, unique per address
+   * and in no particular order. An address with no events has no key. Throws
+   * on any failure. For the owner's list of review requests (#65): one read
+   * per page, never a list of addresses (only the ones asked about come back).
    */
-  reasonsByNormalizedEmail(email: string): Promise<SuppressionReason[]>;
+  reasonsByNormalizedEmails(emails: readonly string[]): Promise<Map<string, SuppressionReason[]>>;
   /** Row count. The ops console's figure and half of the backfill check. */
   count(): Promise<number>;
   /**

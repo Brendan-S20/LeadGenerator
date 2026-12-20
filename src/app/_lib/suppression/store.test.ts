@@ -122,7 +122,7 @@ describe("suppression store: no mutator but append (INV-25, no delete path in ap
         "isSuppressed",
         "readSuppressionEvents",
         "suppressionGate",
-        "suppressionReasonsFor",
+        "suppressionReasonsForMany",
       ].sort(),
     );
     for (const name of exported) {

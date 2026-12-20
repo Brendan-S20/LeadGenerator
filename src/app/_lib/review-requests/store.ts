@@ -9,7 +9,7 @@ import {
   REVIEW_REMINDER_AFTER_MS,
   reviewEmailOk,
 } from "@/lib/providers/db/review-customers";
-import { suppressionReasonsFor } from "@/app/_lib/suppression/store";
+import { suppressionReasonsForMany } from "@/app/_lib/suppression/store";
 import type { ReviewCustomerRow, SuppressionReason, ReviewCustomerSource, ReviewCustomersTable } from "@/lib/providers/db/types";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
 import { OWNER_STATEMENT } from "./copy";
@@ -61,8 +61,12 @@ export interface ReviewStoreDeps {
   readonly now?: Date;
   /** The profile's own review link, or null. Default: `profileReviewUriFor`. For tests. */
   readonly profileReviewUri?: (slug: string) => Promise<string | null>;
-  /** The suppression reasons on record for one address. Default: the suppression store's `suppressionReasonsFor`. For tests. */
-  readonly suppressionReasons?: (email: string) => Promise<readonly SuppressionReason[]>;
+  /**
+   * The suppression reasons on record for a page of addresses, in one call,
+   * keyed by normalized address. Default: the suppression store's
+   * `suppressionReasonsForMany`. For tests.
+   */
+  readonly suppressionReasons?: (emails: readonly string[]) => Promise<ReadonlyMap<string, readonly SuppressionReason[]>>;
 }
 
 /**
@@ -142,11 +146,20 @@ const REASON_ORDER: readonly SuppressionReason[] = ["complaint", "hard_bounce", 
  * Lays the suppression list over one row's status. An address that is
  * suppressed shows as stopped whatever else is true of the row, except one
  * that expired unsent (nothing was ever going to go to it).
+ *
+ * PRIVACY. The suppression list is global: an event has no tenant, only a
+ * source label, so "complaint" on an address may have come from another
+ * business's mail. The specific reason is therefore shown only for an
+ * unsubscribe, and only on a row this tenant itself mailed (a request or
+ * reminder went out). Everything else is the generic "Stopped." (`operator`'s
+ * label), whatever the list holds.
  */
 export function stoppedStatus(row: ReviewCustomerRow, status: ReviewCustomerStatus, reasons: readonly SuppressionReason[]): ReviewCustomerStatus {
   if (status.kind === "expired") return status;
-  const reason = REASON_ORDER.find((r) => reasons.includes(r));
-  if (reason === undefined) return status;
+  const found = REASON_ORDER.find((r) => reasons.includes(r));
+  if (found === undefined) return status;
+  const mailedByThisTenant = row.requestOutcome === "sent" || row.reminderOutcome === "sent";
+  const reason: SuppressionReason = mailedByThisTenant && reasons.includes("unsubscribe") ? "unsubscribe" : "operator";
   return {
     kind: "stopped",
     reason,
@@ -154,8 +167,6 @@ export function stoppedStatus(row: ReviewCustomerRow, status: ReviewCustomerStat
     remindedAt: row.reminderOutcome === "sent" ? row.reminderAt : null,
   };
 }
-
-const LOOKUP_BATCH = 25;
 
 /** The runner sends a request only within this long of the add (`./run.ts`). */
 export const REVIEW_SEND_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
@@ -203,19 +214,17 @@ export async function ownerReviewView(
   const table = deps.table ?? reviewCustomersStore();
   try {
     const [rows, placeId, profileUri] = await Promise.all([table.list(slug), table.placeIdOf(slug), (deps.profileReviewUri ?? profileReviewUriFor)(slug)]);
-    // One lookup per customer, a few at a time. A failed lookup fails the whole
-    // view (the "couldn't load" line): never a list that hides a suppression.
-    const lookup = deps.suppressionReasons ?? suppressionReasonsFor;
-    const reasons: (readonly SuppressionReason[])[] = [];
-    for (let i = 0; i < rows.length; i += LOOKUP_BATCH) {
-      reasons.push(...(await Promise.all(rows.slice(i, i + LOOKUP_BATCH).map((r) => lookup(r.email)))));
-    }
+    // One batched read for the page (the floor and backfill checks once, not
+    // per customer). A failed lookup fails the whole view (the "couldn't load"
+    // line): never a list that hides a suppression.
+    const lookup = deps.suppressionReasons ?? suppressionReasonsForMany;
+    const reasons = rows.length === 0 ? new Map<string, readonly SuppressionReason[]>() : await lookup(rows.map((r) => r.email));
     return {
       kind: "ready",
       reviewUrl: reviewLinkFor(placeId, profileUri),
       max: REVIEW_CUSTOMERS_MAX,
-      customers: rows.map((r, i) => {
-        const status = stoppedStatus(r, statusOf(r, deps.now), reasons[i] ?? []);
+      customers: rows.map((r) => {
+        const status = stoppedStatus(r, statusOf(r, deps.now), reasons.get(normalizeReviewEmail(r.email)) ?? []);
         return {
           id: r.id, name: r.name, email: r.email, addedAt: r.addedAt, status,
           removable: r.requestAt === null,
