@@ -1,0 +1,69 @@
+# The browser suites (*.browser.test.ts, every file that drives Chromium) on
+# GitHub's runners, so they stop being a by-hand run on north-worker-1. ci.yml
+# leaves them out and is unchanged.
+#
+# Opt-in, and only by label: add the `ci-browser` label to a pull request, or
+# dispatch it by hand with a ref. It never runs on a push or on its own, so it
+# spends private-repo minutes only on a head someone chose. To run a newer
+# head, remove the label and add it again.
+#
+# It runs in Playwright's own image, pinned by digest (v1.63.0-noble), so the
+# Chromium and fonts match what the worker used. Nothing reaches a hosted
+# project: no secrets, no URLs, only the read-only GITHUB_TOKEN every job gets.
+# The suites render with the app's own renderer and load the HTML in Chromium.
+name: ci-browser
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check
+        required: true
+        type: string
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-browser-${{ github.event.pull_request.number || inputs.ref }}-${{ github.event.label.name || 'dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  browser-suites:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci-browser'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Playwright's documented fix for its container: the job's $HOME is
+      # /github/home (owned by pwuser), and Firefox refuses to run as root
+      # from a home it does not own.
+      HOME: /root
+    container:
+      # mcr.microsoft.com/playwright:v1.63.0-noble
+      image: mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27
+      options: --ipc=host
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The exact head, not GitHub's merge commit.
+          ref: ${{ github.event.pull_request.head.sha || inputs.ref }}
+          persist-credentials: false
+      - run: node --version && npm --version
+      - run: npm ci
+      - name: Browser suites
+        # Two workers: the runner has 2 CPUs. The file list is every browser
+        # test in the tree, so a new one is picked up without editing this.
+        run: |
+          files=$(find src -name '*.browser.test.ts' | sort)
+          test -n "$files"
+          npx vitest run --minWorkers=1 --maxWorkers=2 --reporter=default $files
+      - name: Screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: out/screenshots
+          retention-days: 3
+          if-no-files-found: ignore
