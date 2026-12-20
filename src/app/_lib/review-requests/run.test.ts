@@ -25,6 +25,7 @@ import { composeOutbound, fakeOutboundEmailProvider, silentOutboundLogger, type 
 import { OUTBOUND_TEMPLATES } from "@/lib/providers/outbound/templates";
 import { SAMPLE_FIXTURES } from "@/lib/pipeline/fixture-samples";
 import { addReviewCustomers } from "./store";
+import { memoryReviewMessageIds, type ReviewMessageIds } from "./message-ids";
 import { businessAddressOf, defaultReviewRunDeps, reviewFromAddress, runReviewRequests, type ReviewRunDeps, type ReviewTenantContext } from "./run";
 
 /**
@@ -240,6 +241,32 @@ describe("review requests: the issue #65 acceptance", () => {
     expect(await runReviewRequests(sample)).toMatchObject({ status: "ran", sent: 0, skipped: 1 });
     expect(await runReviewRequests(deps({ enabled: false }))).toEqual({ status: "disabled" });
     expect(mail()).toEqual([]);
+  });
+
+  it("records each accepted send's Message-ID and recipient, and a failing record never changes the outcome (#65)", async () => {
+    await add("alpha-roofing", [["Ann Lee", "ann@example.com"], ["Bo Diaz", "bo@example.com"]]);
+    const seen: string[] = [];
+    const messages = memoryReviewMessageIds();
+    const spy: ReviewMessageIds = {
+      recipientOf: messages.recipientOf,
+      record: async (slug, id, step, messageId, recipient) => {
+        seen.push(recipient);
+        if (recipient === "bo@example.com") throw new Error("store down");
+        return messages.record(slug, id, step, messageId, recipient);
+      },
+    };
+    expect(await runReviewRequests(deps({ messages: spy }))).toEqual({ status: "ran", sent: 2, suppressed: 0, failed: 0, refused: 0, skipped: 0 });
+    expect(seen).toEqual(["ann@example.com", "bo@example.com"]);
+    const ann = mail().find((m) => m.to === "ann@example.com")!;
+    expect(await messages.recipientOf(`<${ann.messageId}>`)).toBe("ann@example.com");
+  });
+
+  it("records nothing with the flag off", async () => {
+    await add("alpha-roofing", [["Ann Lee", "ann@example.com"]]);
+    const messages = memoryReviewMessageIds();
+    const record = vi.spyOn(messages, "record");
+    await runReviewRequests(deps({ enabled: false, messages }));
+    expect(record).not.toHaveBeenCalled();
   });
 
   it("ships with the flag false: the default deps send nothing and report disabled", async () => {
