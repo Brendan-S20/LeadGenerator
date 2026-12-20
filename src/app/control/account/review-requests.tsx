@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { OwnerReviewView, ReviewCustomerStatus } from "@/app/_lib/review-requests/store";
-import { NO_PLACE_ID_LINE, OWNER_STATEMENT, REVIEW_INTRO, REVIEW_RULES_LINE, UNAVAILABLE_LINE } from "@/app/_lib/review-requests/copy";
+import { NO_PLACE_ID_LINE, OWNER_STATEMENT, STOPPED_LABEL, STOPPED_TAIL, REVIEW_INTRO, REVIEW_RULES_LINE, UNAVAILABLE_LINE } from "@/app/_lib/review-requests/copy";
 import { REVIEW_CSV_MAX_ROWS } from "@/app/_lib/review-requests/csv";
 import { REVIEW_CUSTOMER_NAME_MAX, REVIEW_CUSTOMER_EMAIL_MAX } from "@/lib/providers/db/review-customers";
 
@@ -77,6 +77,13 @@ function statusLine(status: ReviewCustomerStatus, timeZone: string): string {
       return `Sent ${day(status.sentAt, timeZone)}. The reminder did not go out.`;
     case "unsubscribed":
       return "Not sent. This address asked us not to email it, so we won't.";
+    case "stopped": {
+      const before = [
+        status.sentAt ? `Sent ${day(status.sentAt, timeZone)}.` : "Not sent.",
+        ...(status.remindedAt ? [`Reminder sent ${day(status.remindedAt, timeZone)}.`] : []),
+      ];
+      return `${before.join(" ")} ${STOPPED_LABEL[status.reason]} ${STOPPED_TAIL}`;
+    }
     case "failed":
       return "Not sent. The send failed and we don't retry it.";
   }

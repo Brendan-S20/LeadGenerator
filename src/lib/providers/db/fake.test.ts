@@ -496,7 +496,7 @@ describe("fakeDb: suppressions (INV-25)", () => {
       "torn-file",
     ]);
     expect(await db.suppressions.missingIds([])).toEqual([]);
-    expect(Object.keys(db.suppressions).sort()).toEqual(["count", "existsByNormalizedEmail", "insert", "missingIds"]);
+    expect(Object.keys(db.suppressions).sort()).toEqual(["count", "existsByNormalizedEmail", "insert", "missingIds", "reasonsByNormalizedEmail"]);
   });
 });
 

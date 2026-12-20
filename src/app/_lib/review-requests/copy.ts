@@ -22,3 +22,13 @@ export const NO_PLACE_ID_LINE =
   "We do not have your Google listing on record yet, so nothing can be sent. Reply to any email from us and we will add it.";
 
 export const UNAVAILABLE_LINE = "Review request emails come with the Growth and Command plans.";
+
+/** What /account says about a customer whose address is on the suppression list (#65). Words pending Growth review. */
+export const STOPPED_LABEL = {
+  unsubscribe: "Unsubscribed.",
+  hard_bounce: "Bounced, stopped.",
+  complaint: "Marked as spam, stopped.",
+  operator: "Stopped.",
+} as const;
+
+export const STOPPED_TAIL = "No more email will go to this address.";
