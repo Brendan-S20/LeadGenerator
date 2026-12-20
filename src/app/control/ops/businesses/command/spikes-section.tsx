@@ -18,32 +18,34 @@ export function OpsSpikesSection({ view, timeZone }: { view: OpsSpikesView; time
       ) : view.spikes.length === 0 ? (
         <p className="ops-note">No spikes in the last {OPS_SPIKE_DAYS} days.</p>
       ) : (
-        <table className="ops-table">
-          <thead>
-            <tr>
-              <th>Business</th>
-              <th>Resource</th>
-              <th>Day</th>
-              <th>Count vs daily average</th>
-              <th>Fired</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.spikes.map((a) => (
-              <tr key={a.id}>
-                <td>
-                  <a href={`/ops/prospects/${encodeURIComponent(a.slug)}`}>{a.slug}</a>
-                </td>
-                <td>{a.resource === "texts" ? "Texts" : "Call minutes"}</td>
-                <td className="ops-mono">{a.key}</td>
-                <td>
-                  {a.count} vs {a.baseline} a day
-                </td>
-                <td className="ops-mono">{displayTime(a.at, timeZone)}</td>
+        <div className="ops-scroll" role="region" aria-labelledby="spikes-h" tabIndex={0}>
+          <table className="ops-table">
+            <thead>
+              <tr>
+                <th>Business</th>
+                <th>Resource</th>
+                <th>Day</th>
+                <th>Count vs daily average</th>
+                <th>Fired</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {view.spikes.map((a) => (
+                <tr key={a.id}>
+                  <td>
+                    <a href={`/ops/prospects/${encodeURIComponent(a.slug)}`}>{a.slug}</a>
+                  </td>
+                  <td>{a.resource === "texts" ? "Texts" : "Call minutes"}</td>
+                  <td className="ops-mono">{a.key}</td>
+                  <td>
+                    {a.count} vs {a.baseline} a day
+                  </td>
+                  <td className="ops-mono">{displayTime(a.at, timeZone)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );
