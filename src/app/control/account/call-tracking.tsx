@@ -79,24 +79,24 @@ export function CallLogTable({ rows, timeZone }: { rows: readonly CallRow[]; tim
   if (rows.length === 0) return <p className="calls-note">{LOG_EMPTY}</p>;
   return (
     <div className="calls-table-wrap">
-      <table className="calls-table">
-        <thead>
-          <tr>
-            <th scope="col">Time</th>
-            <th scope="col">Length</th>
-            <th scope="col">Caller</th>
-            <th scope="col">Result</th>
-            <th scope="col">Source</th>
+      <table className="calls-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Time</th>
+            <th scope="col" role="columnheader">Length</th>
+            <th scope="col" role="columnheader">Caller</th>
+            <th scope="col" role="columnheader">Result</th>
+            <th scope="col" role="columnheader">Source</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r) => (
-            <tr key={r.id}>
-              <td data-label="Time">{displayTime(r.startedAt, timeZone)}</td>
-              <td data-label="Length">{displayDuration(r.durationSeconds)}</td>
-              <td data-label="Caller">{displayPhone(r.caller)}</td>
-              <td data-label="Result">{STATUS_LABELS[r.status]}</td>
-              <td data-label="Source">{SOURCE_LABELS[r.source]}</td>
+            <tr key={r.id} role="row">
+              <td role="cell" data-label="Time">{displayTime(r.startedAt, timeZone)}</td>
+              <td role="cell" data-label="Length">{displayDuration(r.durationSeconds)}</td>
+              <td role="cell" data-label="Caller">{displayPhone(r.caller)}</td>
+              <td role="cell" data-label="Result">{STATUS_LABELS[r.status]}</td>
+              <td role="cell" data-label="Source">{SOURCE_LABELS[r.source]}</td>
             </tr>
           ))}
         </tbody>

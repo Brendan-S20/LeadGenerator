@@ -271,6 +271,22 @@ describe.each(WIDTHS)("calls, text alerts and texting at %i px", (width) => {
     expect(r.cells.clipped, "call log cells clipped or off the box").toEqual([]);
     expect(r.cells.wrapScroll, "call log box scrolls sideways (px)").toBeLessThanOrEqual(0);
     if (c.logCells) expect(r.cells.count, "call log cells checked").toBeGreaterThanOrEqual(c.logCells);
+    if (c.logCells) {
+      // Stacked or not, the log stays a table to a screen reader: the roles are explicit, and the accessibility tree keeps them.
+      const roles = await page.evaluate(() => {
+        const t = document.querySelector(".calls-table")!;
+        const names = (sel: string) => Array.from(t.querySelectorAll(sel)).map((e) => e.getAttribute("role"));
+        return { table: t.getAttribute("role"), rowgroups: names("thead, tbody"), rows: [...new Set(names("tr"))], heads: names("th"), cells: [...new Set(names("td"))], display: getComputedStyle(t).display };
+      });
+      expect(roles.table).toBe("table");
+      expect(roles.rowgroups).toEqual(["rowgroup", "rowgroup"]);
+      expect(roles.rows).toEqual(["row"]);
+      expect(roles.heads).toEqual(Array(5).fill("columnheader"));
+      expect(roles.cells).toEqual(["cell"]);
+      if (width <= 560) expect(roles.display, "stacked at phone width").toBe("block");
+      const tree = await page.locator(".calls-table").ariaSnapshot();
+      for (const role of ["table", "rowgroup", "row", "columnheader", "cell"]) expect(tree, `accessibility tree has ${role}`).toContain(`- ${role}`);
+    }
     if (c.minControls) expect(r.controls).toBeGreaterThanOrEqual(c.minControls);
   });
 });
