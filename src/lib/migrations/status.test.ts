@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parsePresent, psqlEnv, READ_QUERY } from "./read";
+import { checkHost, parsePresent, psqlEnv, READ_QUERY } from "./read";
 import { formatStatus, statusOf } from "./status";
 import type { MigrationReading } from "./static";
 
@@ -60,5 +60,42 @@ describe("the read", () => {
     const p = parsePresent("t|tenants\nt|sites\nf|owns_tenant\n\n");
     expect([...p.tables].sort()).toEqual(["sites", "tenants"]);
     expect([...p.functions]).toEqual(["owns_tenant"]);
+  });
+});
+
+describe("checkHost", () => {
+  const no = { NODE_ENV: "test" } as NodeJS.ProcessEnv;
+  it.each(["postgresql://u@localhost:5432/d", "postgresql://u@127.0.0.1/d", "postgresql://u@127.4.5.6/d", "postgresql://u@[::1]/d", "postgresql://u@db:5432/d", "postgresql://u@my-postgres_1/d", "postgresql:///d"])("allows %s", (url) => {
+    expect(checkHost(url, no)).toEqual({ ok: true });
+  });
+
+  it.each([
+    "postgresql://u:pw@db.abcdefgh.supabase.co:5432/postgres",
+    "postgresql://u:pw@aws-0-us-east-1.pooler.supabase.com:6543/postgres",
+    "postgresql://u@10.0.0.5/d",
+    "postgresql://u@203.0.113.9/d",
+    "postgresql://u@localhost.evil.example/d",
+    "postgresql://u@12345/d",
+  ])("refuses %s without echoing it", (url) => {
+    const r = checkHost(url, no);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      const host = new URL(url).hostname;
+      expect(r.message).not.toContain(host);
+      expect(r.message).not.toContain("pw");
+      expect(r.message).toContain("MIGRATION_STATUS_ALLOW_HOSTED=1");
+    }
+  });
+
+  it("lets a hosted host through only with MIGRATION_STATUS_ALLOW_HOSTED=1", () => {
+    const url = "postgresql://u@db.example.supabase.co/postgres";
+    expect(checkHost(url, { ...no, MIGRATION_STATUS_ALLOW_HOSTED: "1" })).toEqual({ ok: true });
+    expect(checkHost(url, { ...no, MIGRATION_STATUS_ALLOW_HOSTED: "true" }).ok).toBe(false);
+  });
+
+  it("refuses an unparseable URL without echoing it", () => {
+    const r = checkHost("not a url pw=secret", no);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.message).not.toContain("secret");
   });
 });
