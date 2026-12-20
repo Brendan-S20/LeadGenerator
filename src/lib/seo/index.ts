@@ -222,6 +222,29 @@ function isReservedPath(path: string): boolean {
   return path === "/go" || path.startsWith("/go/");
 }
 
+/**
+ * Issue #487, Dec 10 target map, ranks 51 to 66: queries that get no page. Read
+ * from the address alone, like the town and service caps, so a page cannot
+ * dodge the rule with a friendly title. Each is a kind of page the map names:
+ * how-to, "best/top/#1", a reviews address, an insurance-claim page, Spanish as
+ * its own page, and a DIY or part-lookup page (vinegar and baking soda, lockout kit).
+ * Check-engine-light is on the map too but the Thornquay sample ships that page, so it is left to a later call. Reviews are a section on the town page, not a URL.
+ * Returns the kind, or null for a page that is allowed.
+ */
+const UNPUBLISHED_QUERIES: ReadonlyArray<{ kind: string; at: RegExp }> = [
+  { kind: "how-to", at: /(?:^|[/-])how-(?:to|long|much|do|does)(?:-|\/|$)/ },
+  { kind: "best, top or number one", at: /(?:^|\/)(?:best|top|number-1|no-1|1)-[a-z]/ },
+  { kind: "reviews address", at: /^\/(?:customer-)?reviews?(?:\/|$)|(?:^|-)near-me-reviews(?:-|\/|$)/ },
+  { kind: "insurance claim", at: /insurance-claims?(?:-|\/|$)/ },
+  { kind: "Spanish as its own page", at: /^\/(?:es|espanol|spanish)(?:\/|-|$)|(?:^|-)in-spanish(?:-|\/|$)/ },
+  { kind: "DIY or part lookup", at: /(?:^|[/-])(?:diy|baking-soda|lockout-kit|mechanic-in-a-bottle)(?:-|\/|$)/ },
+];
+
+export function unpublishedQueryKind(path: string): string | null {
+  if (isCorePage(path) || isReservedPath(path)) return null;
+  return UNPUBLISHED_QUERIES.find((q) => q.at.test(path.toLowerCase()))?.kind ?? null;
+}
+
 const NO_LANDINGS: ReadonlySet<string> = new Set();
 
 function allowedByOwnerOrder(indexes: readonly number[], cap: number): boolean {
@@ -241,6 +264,8 @@ export function capSitePlan(plan: SitePlan, facts: BusinessFacts, tier?: string 
   const pages = plan.pages.filter((page) => {
     if (isReservedPath(page.path)) return false;
     if (isCorePage(page.path)) return true;
+    // Issue #487, ranks 51 to 66: no page, so none is written.
+    if (unpublishedQueryKind(page.path) !== null) return false;
     const serviceMatches = matchingIndexes(page, services);
     if (!allowedByOwnerOrder(serviceMatches, caps.servicePages)) return false;
     // Issue #478 (T7): a town page is one whose path names a town (`townIndexes`).
