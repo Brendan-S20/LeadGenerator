@@ -191,7 +191,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
 
   it("once a custom domain is verified it is canonical: the approved subdomain 301s to it and the sitemap names it", async () => {
     await seedOwned();
-    domain.row = { slug: SLUG, domain: CUSTOM, status: "verified", records: [], lastCheckedAt: null, verifiedAt: AT.toISOString(), createdAt: AT.toISOString(), ssl: null };
+    domain.row = { slug: SLUG, domain: CUSTOM, status: "verified", records: [], lastCheckedAt: null, verifiedAt: AT.toISOString(), createdAt: AT.toISOString(), ssl: "issued" };
     // Unapproved: the subdomain still serves, noindex, no redirect.
     await expectNoindex("/roof-repair");
     expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
@@ -206,6 +206,17 @@ describe("an owned (paid, owner-reviewed) site", () => {
     for (const script of scripts) expect(script).not.toContain(HOST);
     expect(scripts[0]).toContain(`"url":"https://${CUSTOM}"`);
     expect(await (await published("/sitemap.xml", CUSTOM)).text()).toContain(`<loc>https://${CUSTOM}/roof-repair</loc>`);
+  });
+
+  it("a verified domain with no issued certificate is not canonical: the subdomain keeps serving, no redirect", async () => {
+    await seedOwned();
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    for (const ssl of [null, "pending", "failed"] as const) {
+      domain.row = { slug: SLUG, domain: CUSTOM, status: "verified", records: [], lastCheckedAt: null, verifiedAt: AT.toISOString(), createdAt: AT.toISOString(), ssl };
+      const res = await GET(request("/roof-repair"), params("/roof-repair"));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("location")).toBeNull();
+    }
   });
 
   it("LocalBusiness JSON-LD on an approved page is built from the confirmed facts and nothing else", async () => {

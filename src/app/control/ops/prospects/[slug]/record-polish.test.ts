@@ -5,7 +5,7 @@ import { nextActionOf, recordHref, type BusinessListRow } from "@/app/_lib/ops/b
 import type { ProspectRow } from "@/app/_lib/ops/prospects";
 import type { SiteStatus } from "@/app/_lib/ops/site-status";
 import type { OwnerPhotoView, TenantExtras } from "@/app/_lib/ops/tenant-detail";
-import { RecordHeader } from "./record-view";
+import { publicUrlOf, RecordHeader } from "./record-view";
 import { EmailText, PhotosBlock, SubscriptionBlock } from "./sections";
 
 /** Issue #244: the record's three polish fixes. Made-up TEST data only. */
@@ -143,5 +143,17 @@ describe("issue #244: the owner email breaks only after @ or a dot", () => {
     const base = extras({});
     const html = renderToStaticMarkup(createElement(SubscriptionBlock, { extras: { ...base, subscription: { ...base.subscription, ownerEmail: "owner@test.example" } } }));
     expect(html).toContain('title="owner@test.example"><span class="ops-email-part">owner@</span><wbr/><span class="ops-email-part">test.</span><wbr/><span class="ops-email-part">example</span></span>');
+  });
+});
+
+describe("publicUrlOf (#42): a custom domain is the public address only with an issued certificate", () => {
+  const set = (status: string, ssl: string | null) => ({ kind: "set", domain: "a-roofing.com", status, ssl }) as const;
+  it("uses the domain when verified and issued", () => {
+    expect(publicUrlOf("a", "customer_live", set("verified", "issued"), "customerready.app")).toBe("https://a-roofing.com");
+  });
+  it("keeps the platform host for verified-without-cert, pending, failed and unverified", () => {
+    for (const d of [set("verified", null), set("verified", "pending"), set("verified", "failed"), set("pending", "issued"), { kind: "none" } as const]) {
+      expect(publicUrlOf("a", "customer_live", d, "customerready.app")).toBe("https://a.customerready.app");
+    }
   });
 });

@@ -47,7 +47,7 @@ export type DomainStatus =
   | { readonly kind: "not_modeled" }
   | { readonly kind: "unread" }
   | { readonly kind: "none" }
-  | { readonly kind: "set"; readonly domain: string; readonly status: string };
+  | { readonly kind: "set"; readonly domain: string; readonly status: string; readonly ssl: string | null };
 
 export interface SiteStatus {
   readonly publish: PublishStatus;
@@ -108,7 +108,7 @@ export function domainStatusOf(rows: readonly TenantDomainRow[] | null | "unread
   if (rows === "unread") return { kind: "unread" };
   if (rows === null) return { kind: "not_modeled" };
   const row = rows.find((r) => r.slug === slug);
-  return row ? { kind: "set", domain: row.domain, status: row.status } : { kind: "none" };
+  return row ? { kind: "set", domain: row.domain, status: row.status, ssl: row.ssl } : { kind: "none" };
 }
 
 export function summarizeSiteStatuses(

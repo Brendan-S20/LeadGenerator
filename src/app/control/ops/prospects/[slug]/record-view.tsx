@@ -61,10 +61,10 @@ export function tabFromQuery(q: Readonly<Record<string, string | string[] | unde
   return "overview";
 }
 
-/** The public address, when a visitor can reach the site: its own verified domain, else the platform host. */
+/** The public address, when a visitor can reach the site: its own domain once verified with an issued cert, else the platform host. */
 export function publicUrlOf(slug: string, visibility: string | null, domain: DomainStatus | null, root: string): string | null {
   if (visibility !== "outreach" && visibility !== "customer_live") return null;
-  if (domain?.kind === "set" && domain.status === "verified") return `https://${domain.domain}`;
+  if (domain?.kind === "set" && domain.status === "verified" && domain.ssl === "issued") return `https://${domain.domain}`;
   return `https://${slug}.${root}`;
 }
 
