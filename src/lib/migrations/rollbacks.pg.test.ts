@@ -81,6 +81,28 @@ describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
     expect(await s.sql<{ n: number }>("select count(*)::int as n from owner_notice_outbox")).toEqual([{ n: 1 }]);
   }, 60_000);
 
+  it("holds an ACCESS EXCLUSIVE lock on its table from before the count until the drop", () => {
+    for (const c of CASES) {
+      const sql = read(c.down);
+      for (const t of c.tables) {
+        const lock = sql.indexOf(`lock table public.${t} in access exclusive mode`);
+        const count = sql.indexOf(`select count(*) from public.${t}`);
+        const drop = sql.indexOf(`drop table if exists public.${t}`);
+        expect(lock).toBeGreaterThan(-1);
+        expect(lock).toBeLessThan(count);
+        expect(count).toBeLessThan(drop);
+      }
+      // lock, count and drop sit in one DO block, so one transaction.
+      expect(sql.match(/\bdo \$\$/g)).toHaveLength(1);
+    }
+  });
+
+  it("a dry run (BEGIN ... ROLLBACK) leaves the schema unchanged", async () => {
+    const before = await snap();
+    for (const c of CASES) await stack().sqlAs("postgres", `begin;\n${read(c.down)}\nrollback;`);
+    expect(await snap()).toEqual(before);
+  }, 60_000);
+
   it("0049: down refuses while 0088's function exists", async () => {
     await stack().sqlAs("postgres", "create function public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz) returns int language sql as $$ select 1 $$;");
     await expect(run(CASES[0]!.down)).rejects.toThrow(/0088/);
