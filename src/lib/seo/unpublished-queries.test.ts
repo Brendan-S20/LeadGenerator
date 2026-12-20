@@ -8,6 +8,8 @@ describe("unpublishedQueryKind (issue #487, ranks 51 to 66)", () => {
     "/best-roofer",
     "/top-plumbers",
     "/1-roofer",
+    "/best-roofing-company",
+    "/how-much-does-a-roof-cost",
     "/reviews",
     "/roof-repair-near-me-reviews",
     "/roof-insurance-claim",
@@ -30,6 +32,10 @@ describe("unpublishedQueryKind (issue #487, ranks 51 to 66)", () => {
     "/contact",
     "/roof-top-deck-repair",
     "/brake-repair",
+    "/1-hour-towing",
+    "/top-soil-delivery",
+    "/best-practices",
+    "/areas/best-town",
   ])("allows %s", (path) => {
     expect(unpublishedQueryKind(path)).toBeNull();
   });
