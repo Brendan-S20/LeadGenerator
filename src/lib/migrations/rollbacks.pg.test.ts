@@ -1,0 +1,112 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { requireScratchOrAnnounceSkip, useScratchStack } from "../../app/_lib/testing/scratch-postgres";
+
+// Each down-script on scratch Postgres: apply every migration, run the
+// rollback, show its objects are gone and nothing else changed, then re-apply
+// the migration cleanly. Scratch only; nothing else runs these scripts.
+const config = requireScratchOrAnnounceSkip("migrations/rollbacks.pg.test.ts");
+const root = process.cwd();
+const read = (rel: string) => readFileSync(join(root, rel), "utf8");
+
+// Everything a migration can leave behind that a rollback could miss.
+const SNAPSHOT = `
+  select 'rel ' || c.relname || ' ' || c.relkind::text as o from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'
+  union all select 'fn ' || p.oid::regprocedure::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'
+  union all select 'policy ' || tablename || ' ' || policyname from pg_policies where schemaname = 'public'
+  union all select 'con ' || conrelid::regclass::text || ' ' || conname from pg_constraint where connamespace = 'public'::regnamespace
+  union all select 'trg ' || tgrelid::regclass::text || ' ' || tgname from pg_trigger where not tgisinternal
+  union all select 'priv ' || table_name || ' ' || grantee || ' ' || privilege_type from information_schema.role_table_grants where table_schema = 'public'
+  union all select 'enum ' || e.enumlabel from pg_enum e
+`;
+
+const CASES = [
+  { n: "0049", up: "supabase/migrations/0049_call_tracking.sql", down: "supabase/rollbacks/0049_call_tracking.down.sql", tables: ["call_log", "tracking_numbers"], keeps: ["enum call_recording"] },
+  { n: "0086", up: "supabase/migrations/0086_owner_notice_outbox.sql", down: "supabase/rollbacks/0086_owner_notice_outbox.down.sql", tables: ["owner_notice_outbox"], keeps: [] as string[] },
+];
+
+describe("rollback files", () => {
+  it("live outside supabase/migrations, where nothing applies them", () => {
+    expect(readdirSync(join(root, "supabase/migrations")).filter((f) => /\.down\.sql$/.test(f))).toEqual([]);
+  });
+});
+
+describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
+  const stack = useScratchStack(config);
+  const snap = async () => (await stack().sql<{ o: string }>(SNAPSHOT)).map((r) => r.o).sort();
+  afterEach(async () => {
+    // Leave the shared scratch database as the migrations made it.
+    for (const c of CASES) {
+      await stack().sqlAs("postgres", "drop function if exists public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
+      if ((await snap()).includes(`rel ${c.tables[0]} r`)) continue;
+      await stack().sqlAs("postgres", read(c.up));
+    }
+  });
+  const run = (rel: string) => stack().sqlAs("postgres", read(rel));
+
+  for (const c of CASES) {
+    it(`${c.n}: down removes its objects and nothing else, and the migration re-applies`, async () => {
+      const before = await snap();
+      for (const t of c.tables) expect(before).toContain(`rel ${t} r`);
+
+      await run(c.down);
+      const after = await snap();
+      const removed = before.filter((o) => !after.includes(o));
+      expect(after.filter((o) => !before.includes(o))).toEqual([]); // adds nothing
+      for (const t of c.tables) expect(removed).toContain(`rel ${t} r`);
+      // Every removed line belongs to one of this migration's tables.
+      for (const o of removed) expect(c.tables.some((t) => o.includes(t))).toBe(true);
+      for (const k of c.keeps) expect(after).toContain(k);
+
+      await run(c.up);
+      expect(await snap()).toEqual(before);
+    }, 60_000);
+
+    it(`${c.n}: down is safe to run twice`, async () => {
+      await run(c.down);
+      await run(c.down);
+      await run(c.up);
+    }, 60_000);
+  }
+
+  it("0086: down refuses while the table holds rows, and deletes nothing", async () => {
+    const s = stack();
+    await s.sqlAs("postgres", `insert into tenants (org_id, slug) select id, 'rollback-guard' from organizations where name = 'The North';`);
+    await s.sqlAs(
+      "postgres",
+      `insert into owner_notice_outbox (tenant_id, kind, dedupe_key, payload, due_by) select id, 'gbp_change', 'k', '{}', now() from tenants where slug = 'rollback-guard';`,
+    );
+    await expect(run(CASES[1]!.down)).rejects.toThrow(/has rows/);
+    expect(await s.sql<{ n: number }>("select count(*)::int as n from owner_notice_outbox")).toEqual([{ n: 1 }]);
+  }, 60_000);
+
+  it("holds an ACCESS EXCLUSIVE lock on its table from before the count until the drop", () => {
+    for (const c of CASES) {
+      const sql = read(c.down);
+      for (const t of c.tables) {
+        const lock = sql.indexOf(`lock table public.${t} in access exclusive mode`);
+        const count = sql.indexOf(`select count(*) from public.${t}`);
+        const drop = sql.indexOf(`drop table if exists public.${t}`);
+        expect(lock).toBeGreaterThan(-1);
+        expect(lock).toBeLessThan(count);
+        expect(count).toBeLessThan(drop);
+      }
+      // lock, count and drop sit in one DO block, so one transaction.
+      expect(sql.match(/\bdo \$\$/g)).toHaveLength(1);
+    }
+  });
+
+  it("a dry run (BEGIN ... ROLLBACK) leaves the schema unchanged", async () => {
+    const before = await snap();
+    for (const c of CASES) await stack().sqlAs("postgres", `begin;\n${read(c.down)}\nrollback;`);
+    expect(await snap()).toEqual(before);
+  }, 60_000);
+
+  it("0049: down refuses while 0088's function exists", async () => {
+    await stack().sqlAs("postgres", "create function public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz) returns int language sql as $$ select 1 $$;");
+    await expect(run(CASES[0]!.down)).rejects.toThrow(/0088/);
+    expect((await snap()).includes("rel call_log r")).toBe(true);
+    await stack().sqlAs("postgres", "drop function public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
+  }, 60_000);
+});
