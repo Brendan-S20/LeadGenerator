@@ -71,6 +71,15 @@ describe.each([390, 1280])("Home at %i", (width) => {
     expect(boxes.filter((b) => b.current === "page").map((b) => b.text)).toEqual(["Home"]);
   });
 
+  it("makes Sign out and every destination link at least 44 px tall", async () => {
+    await open("home-items", width);
+    const sizes = await page.$$eval(".ops-nav a, .ops-signout button", (els) =>
+      els.map((e) => ({ text: (e.textContent ?? "").trim(), h: Math.round(e.getBoundingClientRect().height * 10) / 10 })),
+    );
+    expect(sizes.map((s) => s.text)).toContain("Sign out");
+    expect(sizes.filter((s) => s.h < 44)).toEqual([]);
+  });
+
   it("puts the first row's action button inside the viewport width, above the fold's reach of one scroll", async () => {
     await open("home-items", width);
     const box = await page.$eval(".ops-actions li:first-child .ops-btn-primary", (el) => {

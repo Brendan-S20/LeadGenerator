@@ -65,6 +65,13 @@ export const CALL_TRACKING_CSS = `
 .calls-table-wrap{overflow-x:auto;margin:0 0 12px}
 .calls-table{width:100%;border-collapse:collapse;font-size:14px}
 .calls-table th,.calls-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--np-line);white-space:nowrap}
+@media (max-width:560px){
+.calls-table,.calls-table tbody{display:block}
+.calls-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.calls-table tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;padding:10px 0;border-bottom:1px solid var(--np-line)}
+.calls-table td{padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+.calls-table td::before{content:attr(data-label);display:block;font-size:12px;font-weight:800;color:var(--np-ink-muted)}
+}
 `;
 
 /** The call log as a table. Shared with /ops, where it is read only. */
@@ -72,24 +79,24 @@ export function CallLogTable({ rows, timeZone }: { rows: readonly CallRow[]; tim
   if (rows.length === 0) return <p className="calls-note">{LOG_EMPTY}</p>;
   return (
     <div className="calls-table-wrap">
-      <table className="calls-table">
-        <thead>
-          <tr>
-            <th scope="col">Time</th>
-            <th scope="col">Length</th>
-            <th scope="col">Caller</th>
-            <th scope="col">Result</th>
-            <th scope="col">Source</th>
+      <table className="calls-table" role="table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">Time</th>
+            <th scope="col" role="columnheader">Length</th>
+            <th scope="col" role="columnheader">Caller</th>
+            <th scope="col" role="columnheader">Result</th>
+            <th scope="col" role="columnheader">Source</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((r) => (
-            <tr key={r.id}>
-              <td>{displayTime(r.startedAt, timeZone)}</td>
-              <td>{displayDuration(r.durationSeconds)}</td>
-              <td>{displayPhone(r.caller)}</td>
-              <td>{STATUS_LABELS[r.status]}</td>
-              <td>{SOURCE_LABELS[r.source]}</td>
+            <tr key={r.id} role="row">
+              <td role="cell" data-label="Time">{displayTime(r.startedAt, timeZone)}</td>
+              <td role="cell" data-label="Length">{displayDuration(r.durationSeconds)}</td>
+              <td role="cell" data-label="Caller">{displayPhone(r.caller)}</td>
+              <td role="cell" data-label="Result">{STATUS_LABELS[r.status]}</td>
+              <td role="cell" data-label="Source">{SOURCE_LABELS[r.source]}</td>
             </tr>
           ))}
         </tbody>

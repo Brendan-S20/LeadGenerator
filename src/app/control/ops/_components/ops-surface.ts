@@ -47,12 +47,12 @@ export const OPS_CSS = `
 .ops-brand-tag{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--np-ink-muted);
   padding-left:10px;border-left:1px solid var(--np-edge);line-height:1}
 .ops-signout{margin:0}
-.ops-signout button{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;white-space:nowrap;border:1px solid var(--np-edge);
+.ops-signout button{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;white-space:nowrap;border:1px solid var(--np-edge);
   border-radius:var(--np-radius-s);background:transparent;color:var(--np-ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
 .ops-signout button:hover{background:var(--np-accent-tint)}
 .ops-signout button:active{transform:translateY(1px)}
 .ops-nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}
-.ops-nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:var(--np-radius-pill);
+.ops-nav a{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:var(--np-radius-pill);
   font-size:14px;font-weight:700;text-decoration:none;color:var(--np-ink);border:1px solid transparent}
 .ops-nav a:hover{background:var(--np-accent-tint)}
 .ops-nav a[aria-current="page"]{background:var(--np-accent);color:var(--np-accent-ink)}

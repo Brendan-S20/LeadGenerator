@@ -45,6 +45,8 @@ interface Case {
   readonly render: () => ReactElement;
   readonly expect: string;
   readonly minControls?: number;
+  /** Call log cells that must be on the page and fully visible. */
+  readonly logCells?: number;
 }
 
 // ---- call tracking and the call log (#11, #68) ----
@@ -172,11 +174,11 @@ const CASES: readonly Case[] = [
   { id: "calls-error", render: () => calls({ kind: "error" }), expect: "We couldn't load this just now." },
   { id: "calls-none-with-phone", render: () => calls({ kind: "none", phoneOnRecord: true }), expect: "Get my tracking number", minControls: 1 },
   { id: "calls-none-no-phone", render: () => calls({ kind: "none", phoneOnRecord: false }), expect: CALL_MESSAGES.no_phone! },
-  { id: "calls-ready-log", render: () => calls(ready()), expect: "Missed", minControls: 3 },
+  { id: "calls-ready-log", render: () => calls(ready()), expect: "Missed", minControls: 3, logCells: 65 },
   { id: "calls-ready-empty-log", render: () => calls(ready({ calls: [], totalInRange: 0 })), expect: "No calls" },
-  { id: "calls-ready-truncated", render: () => calls(ready({ totalInRange: 900 })), expect: "CSV" },
-  { id: "calls-recording-on", render: () => calls(ready({ number: number({ recordingEnabled: true, callerIdMode: "tracking" }) })), expect: "This call may be recorded." },
-  { id: "calls-ready-notice", render: () => calls(ready(), "provisioned"), expect: CALL_MESSAGES.provisioned! },
+  { id: "calls-ready-truncated", render: () => calls(ready({ totalInRange: 900 })), expect: "CSV", logCells: 65 },
+  { id: "calls-recording-on", render: () => calls(ready({ number: number({ recordingEnabled: true, callerIdMode: "tracking" }) })), expect: "This call may be recorded.", logCells: 65 },
+  { id: "calls-ready-notice", render: () => calls(ready(), "provisioned"), expect: CALL_MESSAGES.provisioned!, logCells: 65 },
   { id: "calls-error-message", render: () => calls({ kind: "none", phoneOnRecord: true }, "no_number"), expect: CALL_MESSAGES.no_number! },
   { id: "alerts-error", render: () => alerts({ kind: "error" }), expect: "We couldn't load this just now." },
   { id: "alerts-off", render: () => alerts(alertsReady()), expect: "Turn on text alerts", minControls: 3 },
@@ -246,12 +248,45 @@ describe.each(WIDTHS)("calls, text alerts and texting at %i px", (width) => {
         worstOver: Math.max(0, ...visible.map(over)),
         short: [...controls, ...rows].filter((e) => e.getBoundingClientRect().height < 44).map(label),
         controls: controls.length + rows.length,
+        cells: (() => {
+          const wrap = section.querySelector<HTMLElement>(".calls-table-wrap");
+          if (!wrap) return { count: 0, wrapScroll: 0, clipped: [] as string[] };
+          const box = wrap.getBoundingClientRect();
+          const cells = Array.from(wrap.querySelectorAll<HTMLElement>("td")).filter((td) => td.getClientRects().length > 0);
+          const clipped = cells
+            .filter((td) => {
+              const r = td.getBoundingClientRect();
+              return r.left < box.left - 0.5 || r.right > box.right + 0.5 || td.scrollWidth > td.clientWidth + 1;
+            })
+            .map((td) => (td.textContent ?? "").trim().slice(0, 40));
+          return { count: cells.length, wrapScroll: wrap.scrollWidth - wrap.clientWidth, clipped };
+        })(),
       };
     }, sectionOf(c));
     expect(r.text, "the state's words are on the page").toContain(c.expect);
     expect(r.docOver, "page scrolls sideways (px)").toBeLessThanOrEqual(0);
     expect(r.worstOver, "an element sticks out of the card (px)").toBeLessThanOrEqual(0.5);
     expect(r.short, "controls under 44 px tall").toEqual([]);
+    // Every call log cell shows its whole text: nothing clipped, nothing past the box, and nothing hidden to the right of it.
+    expect(r.cells.clipped, "call log cells clipped or off the box").toEqual([]);
+    expect(r.cells.wrapScroll, "call log box scrolls sideways (px)").toBeLessThanOrEqual(0);
+    if (c.logCells) expect(r.cells.count, "call log cells checked").toBeGreaterThanOrEqual(c.logCells);
+    if (c.logCells) {
+      // Stacked or not, the log stays a table to a screen reader: the roles are explicit, and the accessibility tree keeps them.
+      const roles = await page.evaluate(() => {
+        const t = document.querySelector(".calls-table")!;
+        const names = (sel: string) => Array.from(t.querySelectorAll(sel)).map((e) => e.getAttribute("role"));
+        return { table: t.getAttribute("role"), rowgroups: names("thead, tbody"), rows: [...new Set(names("tr"))], heads: names("th"), cells: [...new Set(names("td"))], display: getComputedStyle(t).display };
+      });
+      expect(roles.table).toBe("table");
+      expect(roles.rowgroups).toEqual(["rowgroup", "rowgroup"]);
+      expect(roles.rows).toEqual(["row"]);
+      expect(roles.heads).toEqual(Array(5).fill("columnheader"));
+      expect(roles.cells).toEqual(["cell"]);
+      if (width <= 560) expect(roles.display, "stacked at phone width").toBe("block");
+      const tree = await page.locator(".calls-table").ariaSnapshot();
+      for (const role of ["table", "rowgroup", "row", "columnheader", "cell"]) expect(tree, `accessibility tree has ${role}`).toContain(`- ${role}`);
+    }
     if (c.minControls) expect(r.controls).toBeGreaterThanOrEqual(c.minControls);
   });
 });
