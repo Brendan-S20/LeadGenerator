@@ -8,6 +8,9 @@ import { syncReviewsThenDraft, type DraftArgs } from "./after-sync";
 import type { ReviewRepliesStore } from "./store";
 import { defaultDraftTenantDeps, listDraftTenants } from "./tenants";
 import { replyWiring } from "./wiring";
+import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
+import { createHash } from "node:crypto";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -29,8 +32,9 @@ import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
  * first with the feature flag off. A digest that is refused or fails never
  * loses the drafts (they are stored before it is tried) and never stops the
  * other tenants; it is counted as `digestsNotSent` and does not make the cron
- * answer 500. A lost digest is NOT retried: the next run finds no new drafts,
- * so it sends no digest for these. The owner finds them in /account.
+ * answer 500. A digest that did not go is queued in the owner notice outbox
+ * (`queueDigest`); the hourly drain (`/api/cron/owner-notices`) sends it once
+ * `REVIEW_REPLY_DIGEST_APPROVED` is true. The owner finds the drafts in /account.
  * No drafter is passed, so drafts come from the template drafter, never a
  * model. Drafting writes nothing to Google. The body is counts only, never a
  * tenant, an id or a review.
@@ -63,6 +67,8 @@ export interface ReviewDraftBatchDeps {
    */
   readonly email?: () => TransactionalEmail | null;
   readonly now?: () => Date;
+  /** Queues a digest that did not go, for the hourly drain to retry. Production: the owner notice outbox. */
+  readonly queueDigest?: (slug: string, count: number, at: Date) => Promise<unknown>;
   /** Tests only. Elapsed time for the budget, in milliseconds. */
   readonly clock?: () => number;
 }
@@ -85,6 +91,14 @@ export function defaultReviewDraftBatchDeps(): ReviewDraftBatchDeps {
     tenants: () => listDraftTenants(defaultDraftTenantDeps()),
     gbp: () => liveManagerAdapters().gbp,
     email: () => transactionalEmailFromEnv(),
+    queueDigest: (slug, count, at) =>
+      enqueueNotice(appOutboxStore(), {
+        tenantSlug: slug,
+        // One digest per tenant and run time: a rerun at the same instant is the same digest.
+        dedupeKey: createHash("sha256").update(`${slug}|${at.toISOString()}`).digest("hex").slice(0, 32),
+        payload: { kind: "reply_digest", count },
+        now: at,
+      }),
   };
 }
 
@@ -139,7 +153,7 @@ export async function runReviewDraftBatch(deps: ReviewDraftBatchDeps): Promise<R
       gbp ??= deps.gbp();
       const run = await syncReviewsThenDraft(connection, args, {
         sync: { enabled: deps.enabled, store, gbp, now: deps.now },
-        drafts: { enabled: deps.draftsEnabled, replies, email: emailOnce(), now: deps.now },
+        drafts: { enabled: deps.draftsEnabled, replies, email: emailOnce(), now: deps.now, queueDigest: deps.queueDigest },
       });
       if (run.sync.status === "synced") synced++;
       if (run.drafts?.status === "drafted") {

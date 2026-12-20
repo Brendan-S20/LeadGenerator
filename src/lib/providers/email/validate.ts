@@ -17,6 +17,7 @@ import { CONTACT_INBOX } from "@/app/control/_components/launch-flags";
 import type { EmailErrorKind } from "./errors";
 import { isAccountLinkOnly, LEAD_RECEIVED_APPROVED, leadReceivedCopy, leadReceivedFactsProblem, requesterReplyTo } from "./lead-received";
 import { STOCK_REMOVED_NOTICE_APPROVED, stockPhotoRemovedCopy } from "./stock-removed";
+import { REVIEW_REPLY_POSTED_NOTICE_APPROVED, reviewReplyPostedProblemOf } from "./review-reply-posted";
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
 import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
 import { supportReplyToOf } from "./support-inbox";
@@ -122,6 +123,18 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
       return {
         kind: "notice_unapproved",
         message: "The review_reply_drafts email is not approved to send yet (REVIEW_REPLY_DIGEST_APPROVED is false, issue #69).",
+      };
+    }
+  }
+
+  if (message.template === "review_reply_posted") {
+    // Payload first, then the gate.
+    const problem = reviewReplyPostedProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+    if (!REVIEW_REPLY_POSTED_NOTICE_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The review_reply_posted email is not approved to send yet (REVIEW_REPLY_POSTED_NOTICE_APPROVED is false, issue #69).",
       };
     }
   }

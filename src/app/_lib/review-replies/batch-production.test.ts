@@ -31,7 +31,7 @@ describe("review draft batch, production deps", () => {
 
   it("the production deps pass no enabled, draftsEnabled or poster, and the digest sender is a lazy function, not a built provider", () => {
     const d = defaultReviewDraftBatchDeps() as unknown as Record<string, unknown>;
-    expect(Object.keys(d).sort()).toEqual(["email", "gbp", "replies", "store", "tenants"]);
+    expect(Object.keys(d).sort()).toEqual(["email", "gbp", "queueDigest", "replies", "store", "tenants"]);
     expect(typeof d.email).toBe("function");
   });
 

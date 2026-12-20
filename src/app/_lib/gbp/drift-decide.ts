@@ -1,12 +1,14 @@
 import type { TierId } from "@/lib/billing/tier-caps";
 import type { DriftDeps, DriftInputs, DriftItemStore } from "./drift";
 import type { GbpConnection } from "./store";
+import type { WrittenProfile } from "./change-notice-send";
 import { previewProfileSync, syncProfile } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
- * The owner's decision on a drift item (issue #64, slice 64-B). UNWIRED: no
- * route, no UI and no owner-facing wording call these yet.
+ * The owner's decision on a drift item (issue #64, slice 64-B). The caller is the
+ * /account server action in `control/account/gbp-drift-actions.ts`, through
+ * `appDriftDecideDeps` (`./drift-wiring.ts`). No screen lists an item yet.
  *
  * Approve is the only path here that can write to Google, and only through
  * `syncProfile` with `approvedPlanId` set to the item's own plan id (64-A), so
@@ -22,6 +24,12 @@ export interface DriftDecideDeps extends DriftDeps {
   readonly items: DriftItemStore;
   readonly tierOf: (tenantSlug: string) => Promise<TierId | null>;
   readonly inputsOf: (tenantSlug: string) => Promise<DriftInputs | null>;
+  /**
+   * The 48-hour owner notice for the write (INV-2), called after the write
+   * succeeded. Production queues it in the owner notice outbox. Never throws
+   * through: a failure here is swallowed, because the profile is already written.
+   */
+  readonly notify?: (written: WrittenProfile) => Promise<unknown>;
 }
 
 export interface DriftDismissDeps {
@@ -66,6 +74,11 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
     return { status: "plan_moved" };
   }
   await deps.items.decide(item.id, args.tenantSlug, "approved", now());
+  try {
+    await deps.notify?.({ slug: args.tenantSlug, actionId: written.actionId, changes: written.changes });
+  } catch {
+    // The profile is already written; the notice failing never undoes it.
+  }
   return { status: "approved", actionId: written.actionId };
 }
 

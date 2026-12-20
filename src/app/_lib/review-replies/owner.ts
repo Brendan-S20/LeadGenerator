@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { ConsentRecordError } from "@/lib/consent";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
@@ -8,6 +9,8 @@ import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { consentStoreOf } from "@/app/_lib/gbp/sync";
 import type { CachedReview, GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
+import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { claimOf, isClaimed, releasedOf, replyOf, rowOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
@@ -53,6 +56,22 @@ export interface OwnerReplyDeps {
   readonly alert?: (line: Record<string, string>) => void;
   /** The daily job's time budget: once true, no further reply is claimed and the outcome says `cutShort`. */
   readonly outOfTime?: () => boolean;
+  /** Queues the 48-hour "reply posted" notice (INV-2). Defaults to the owner notice outbox. Never throws; the post has already happened. */
+  readonly notifyPosted?: (slug: string, reviewId: string, at: Date) => Promise<unknown>;
+}
+
+/** The outbox key for a posted reply: a hash, so a Google review id is not stored as a key. */
+function postedKey(reviewId: string): string {
+  return createHash("sha256").update(reviewId).digest("hex").slice(0, 32);
+}
+
+async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string, at: Date): Promise<void> {
+  try {
+    if (deps.notifyPosted) await deps.notifyPosted(slug, reviewId, at);
+    else await enqueueNotice(appOutboxStore(), { tenantSlug: slug, dedupeKey: postedKey(reviewId), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
+  } catch {
+    // The reply is on Google already; a missing notice is logged by the outbox and never undoes the post.
+  }
 }
 
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
@@ -387,6 +406,7 @@ async function postOne(
       if (!(await settle({ ...claim, status: "published", publishedAt: now.toISOString(), actionLogId: null, updatedAt: now.toISOString() }))) {
         alertOf(deps)({ event: "review_reply.post_not_saved", ...ids });
       }
+      await queuePosted(deps, row.tenantSlug, row.reviewId, now);
       return "posted";
     }
     if (!(await settle(releasedOf(row)))) alertOf(deps)({ event: "review_reply.claim_not_released", ...ids });
@@ -394,6 +414,7 @@ async function postOne(
   }
   // The post happened. If the row cannot say so, it keeps the claim, so the retry never posts it again.
   if (!(await settle(published))) alertOf(deps)({ event: "review_reply.post_not_saved", ...ids, actionLog: published.actionLogId ?? "" });
+  await queuePosted(deps, row.tenantSlug, row.reviewId, now);
   return "posted";
 }
 

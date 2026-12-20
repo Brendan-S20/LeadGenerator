@@ -20,10 +20,11 @@ import type { ActionClass } from "@/lib/providers/types";
  *
  * Wording approved by Brendan via SIC, 2026-12-15 10:11 AM ET, for both
  * `GBP_CONSENT_WORDING` texts as written (docs/03, amendment 2026-12-15).
- * The status stays `draft_pending_compliance` because two second sentences are
- * still not true in code: the change email is one send attempt with no durable
- * retry (the 48-hour promise), and `approveDriftItem` has no caller (the "will
- * ask me before changing it back" promise).
+ * The status stays `draft_pending_compliance`. Both second sentences now have
+ * code behind them, still dark: the change email is queued in the owner notice
+ * outbox and retried hourly (`owner-notices/`, migration 0086 not applied), and
+ * `approveDriftItem` has a caller (`control/account/gbp-drift-actions.ts`), with
+ * no screen that lists a drift item yet. Compliance flips the status.
  */
 export const CONSENT_COPY_STATUS = "draft_pending_compliance" as const;
 

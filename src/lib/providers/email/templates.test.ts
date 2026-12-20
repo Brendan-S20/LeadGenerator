@@ -203,6 +203,7 @@ describe("EmailMessage template union", () => {
       "lead_received",
       "shop_order_paid",
       "gbp_profile_changed",
+      "review_reply_posted",
       "ops_alert",
     ]) {
       expect(isEmailTemplateName(name), name).toBe(true);
