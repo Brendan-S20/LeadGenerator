@@ -192,3 +192,71 @@ describe("the city page gate with one piece of evidence missing (#487, INV-15)",
     expect(failures[0]?.missing).toEqual(["a review or a photo from this city"]);
   });
 });
+
+describe("per-trade town titles and near-me sections (#487, Dec 10 target map)", () => {
+  const as = (service: string, patch: Partial<BusinessFacts> = {}, packId: "trades_replacement" | "trades_emergency" | "auto_marine" = "trades_replacement") => {
+    const facts = BusinessFacts.parse({ ...vandenbergFacts(), services: [{ name: service }], townEvidence: [townEntry("Harper Woods")], ...patch });
+    return { facts, out: composeTownPages(facts, "growth", packId) };
+  };
+  const cases: Array<[string, "trades_replacement" | "trades_emergency" | "auto_marine", string, string]> = [
+    ["Roof replacement", "trades_replacement", "Roofer in Harper Woods", "Roofer near me"],
+    ["Siding installation", "trades_replacement", "Siding contractor in Harper Woods", "Siding contractors near me"],
+    ["Window replacement", "trades_replacement", "Window replacement in Harper Woods", "Window replacement near me"],
+    ["Kitchen remodeling", "trades_replacement", "Home remodeling in Harper Woods", "Home remodeling near me"],
+    ["Drain cleaning", "trades_emergency", "Drain cleaning in Harper Woods", "Drain cleaning near me"],
+    ["Locksmith service", "trades_emergency", "Locksmith in Harper Woods", "Locksmith near me"],
+    ["Boat engine repair", "auto_marine", "Boat repair in Harper Woods", "Boat repair near me"],
+  ];
+
+  it.each(cases)("%s: titles the one town URL and adds a near-me section", (service, pack, primary, nearMe) => {
+    const { facts, out } = as(service, {}, pack);
+    expect(out.leftOut).toEqual([]);
+    expect(out.pages.map((p) => p.path)).toEqual(["/areas/harper-woods"]);
+    const page = out.pages[0]!;
+    expect(page.title.startsWith(`${primary} | `)).toBe(true);
+    expect(page.title.length).toBeLessThanOrEqual(70);
+    expect(page.sections[0]).toMatchObject({ kind: "hero", heading: primary });
+    expect(page.sections.some((s) => s.heading?.startsWith(`${nearMe}? `))).toBe(true);
+    expect(cityPageGateFailures(out.pages, facts)).toEqual([]);
+    expect(JSON.stringify(page)).not.toMatch(/\u2014/);
+  });
+
+  it("adds no URL: one page per evidenced town, whatever the trade", () => {
+    const { out } = as("Roof replacement", { serviceArea: ["Harper Woods", "Grosse Pointe"], townEvidence: [townEntry("Harper Woods"), townEntry("Grosse Pointe")] });
+    expect(out.pages.map((p) => p.path).sort()).toEqual(["/areas/grosse-pointe", "/areas/harper-woods"]);
+    expect(out.specs.map((s) => s.path).sort()).toEqual(["/areas/grosse-pointe", "/areas/harper-woods"]);
+  });
+
+  it("keeps the plain town title when the primary service names no trade", () => {
+    const { out } = as("Estate planning", {}, "trades_replacement");
+    expect(out.pages[0]!.title).toBe("Harper Woods | " + out.pages[0]!.title.split(" | ")[1]);
+    expect(out.pages[0]!.sections.some((s) => /near me/i.test(s.heading ?? ""))).toBe(false);
+  });
+
+  it("writes an emergency section only when the owner's response promise says emergency", () => {
+    const quiet = "We call back within 30 minutes during business hours.";
+    const none = as("Plumbing repair", { responsePromise: quiet }, "trades_emergency");
+    expect(none.out.leftOut).toEqual([]);
+    expect(none.out.pages[0]!.sections.some((s) => /emergency/i.test(s.heading ?? ""))).toBe(false);
+    const promise = "For an emergency leak we answer the phone within 30 minutes.";
+    const yes = as("Plumbing repair", { responsePromise: promise, services: [{ name: "Plumbing repair" }, { name: "Emergency leak repair" }] }, "trades_emergency");
+    expect(yes.out.leftOut).toEqual([]);
+    expect(yes.out.pages[0]!.sections.find((s) => /^Emergency plumber in /.test(s.heading ?? ""))?.body).toBe(promise);
+    // A trade with no emergency line never gets one, promise or not.
+    const roofer = as("Roof replacement", { responsePromise: promise }).out.pages[0]!;
+    expect(roofer.sections.some((s) => /emergency/i.test(s.heading ?? ""))).toBe(false);
+  });
+
+  it("states no volume number, no 'best', and no 24/7 on the page", () => {
+    const text = JSON.stringify(as("Roof replacement").out.pages[0]);
+    expect(text).not.toMatch(/\b(best|top|#1|24\/7|24 hours)\b/i);
+  });
+
+  it("still builds nothing for a sample, and the gate still blocks a page missing its evidence", () => {
+    const sample = BusinessFacts.parse({ ...vandenbergFacts(), sample: true, services: [{ name: "Roof replacement" }], townEvidence: [townEntry("Harper Woods")] });
+    expect(composeTownPages(sample, "command", "trades_replacement").pages).toEqual([]);
+    const { facts, out } = as("Roof replacement");
+    const stripped = { ...out.pages[0]!, sections: out.pages[0]!.sections.filter((s) => s.kind === "hero" || /Near you/.test(s.eyebrow ?? "")) };
+    expect(cityPageGateFailures([stripped], facts)[0]?.missing).toHaveLength(3);
+  });
+});
