@@ -23,6 +23,7 @@
     "ops-account": "tsx scripts/ops-account.ts",
     "leads": "tsx scripts/leads.ts",
     "shop:buyer-delete": "tsx scripts/shop-buyer-delete.ts",
+    "migrations:status": "tsx scripts/migration-status.ts",
     "facts:corrections": "tsx scripts/fact-corrections.ts",
     "footprint": "tsx scripts/footprint-audit.ts",
     "served-gate:audit": "tsx scripts/served-gate-audit.ts",
