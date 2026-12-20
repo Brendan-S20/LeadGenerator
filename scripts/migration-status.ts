@@ -13,12 +13,14 @@
  * opened with default_transaction_read_only on, so a write would be refused
  * by the server. The URL is split into psql's own PG* variables for the
  * child process, so it is not on a command line. Run it against scratch
- * Postgres; a hosted project is read by Brendan or the tech lead.
+ * Postgres. A host that is not local (localhost, loopback, or a bare docker
+ * service name) is refused unless MIGRATION_STATUS_ALLOW_HOSTED=1; the refusal
+ * never names the host.
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { listMigrationFiles, readMigration } from "../src/lib/migrations/static";
-import { parsePresent, psqlEnv, READ_QUERY } from "../src/lib/migrations/read";
+import { checkHost, parsePresent, psqlEnv, READ_QUERY } from "../src/lib/migrations/read";
 import { formatStatus, statusOf, type PresentObjects } from "../src/lib/migrations/status";
 
 async function readPresent(url: string): Promise<PresentObjects> {
@@ -38,6 +40,11 @@ async function main(): Promise<number> {
   if (!url) {
     console.error("Set MIGRATION_STATUS_DB_URL to the database to read. Nothing was read.");
     return 2;
+  }
+  const guard = checkHost(url);
+  if (!guard.ok) {
+    console.error(guard.message);
+    return 3;
   }
   let present: PresentObjects;
   try {
