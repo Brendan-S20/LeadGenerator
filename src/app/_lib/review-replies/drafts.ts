@@ -32,6 +32,12 @@ export interface DraftRunDeps {
   /** Where `NORTHLIGHT_REPLY_TO` is read for the digest. Defaults to process.env. */
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly now?: () => Date;
+  /**
+   * Where a digest that did not go is queued, so the hourly drain retries it
+   * (INV-2 is a 48-hour promise; one lost attempt used to lose it). Omit to keep
+   * the old one-attempt behavior. Never throws.
+   */
+  readonly queueDigest?: (slug: string, count: number, at: Date) => Promise<unknown>;
 }
 
 export type DraftRunResult =
@@ -104,5 +110,13 @@ export async function draftNewReplies(
           { email: deps.email, enabled, env: deps.env },
         )
       : null;
+  // A digest that did not go (flag-held provider, no address yet, a send error) is queued, never dropped.
+  if (!digest?.sent && deps.queueDigest && created.length > 0) {
+    try {
+      await deps.queueDigest(connection.tenantSlug, created.length, now);
+    } catch {
+      // The drafts are stored; a digest that cannot be queued is not worth failing the run.
+    }
+  }
   return { status: "drafted", created, digest };
 }

@@ -1,0 +1,37 @@
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { CONTROL_DOMAIN, defaultOwnerAccountAddress } from "@/app/_lib/leads/delivery";
+import { loadProspect } from "@/app/_lib/sites/store";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
+import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
+import type { DrainDeps } from "./drain";
+import type { OutboxStore } from "./outbox";
+import { postgresOutboxStore } from "./outbox-postgres";
+
+/**
+ * Production wiring for the owner notice outbox. The postgres store in
+ * postgres mode when the `Db` in hand is the shared adapter, else null (files
+ * mode, fakes): with null nothing is queued and the cron answers
+ * `no_outbox`. Migration 0086 is NOT applied, so the store cannot work against
+ * the live database yet. Building anything here reads nothing and sends nothing.
+ */
+export function appOutboxStore(): OutboxStore | null {
+  try {
+    if (selectDataBackend() !== "postgres") return null;
+    const helpers = pgHelpersOf(storeDb());
+    return helpers ? postgresOutboxStore(helpers) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function appDrainDeps(store: OutboxStore): DrainDeps {
+  return {
+    store,
+    sender: () => transactionalEmailFromEnv(),
+    ownerAddress: (slug) => defaultOwnerAccountAddress(slug),
+    businessName: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
+    accountUrl: () => `https://${CONTROL_DOMAIN}/account`,
+    now: () => new Date(),
+    log: (line) => console.warn(line),
+  };
+}

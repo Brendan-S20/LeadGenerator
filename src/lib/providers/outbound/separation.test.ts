@@ -155,7 +155,7 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the seventeen INV-8 names, sixteen customer-facing and one internal", () => {
+  it("the transactional union is exactly the eighteen INV-8 names, seventeen customer-facing and one internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
       // Issue #64: the owner's profile change notice. INV-8 amendment 2026-12-15 (docs/03):
       // every send refuses with notice_unapproved while GBP_CHANGE_NOTICE_APPROVED is false.
@@ -174,6 +174,9 @@ describe("INV-8: no template crosses", () => {
       // Issue #69: the owner's digest of new review reply drafts. Pending this office's INV-8 amendment:
       // every send refuses with notice_unapproved while REVIEW_REPLY_DIGEST_APPROVED is false.
       "review_reply_drafts",
+      // Issue #69: the owner's "we posted your reply" notice (INV-2). Pending this office's INV-8 amendment:
+      // every send refuses with notice_unapproved while REVIEW_REPLY_POSTED_NOTICE_APPROVED is false.
+      "review_reply_posted",
       // Issue #177: the owner's paid-order email. Pending this office's INV-8 amendment:
       // every send refuses with notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
       "shop_order_paid",

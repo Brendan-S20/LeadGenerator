@@ -10,6 +10,9 @@ import type { DriftInputs, DriftItemStore, DriftRunDeps } from "./drift";
 import { postgresDriftItemStore } from "./drift-store-postgres";
 import type { GbpStore } from "./store";
 import { appGbpStore, liveManagerAdapters } from "./wiring";
+import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
+import type { DriftDecideDeps } from "./drift-decide";
 import { profileWebsiteLink } from "./website-link";
 
 /**
@@ -113,4 +116,34 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
   } catch {
     return null;
   }
+}
+
+/**
+ * The deps for the owner's approve or dismiss click on a drift item (slice
+ * 64-B). Null when the Postgres store, the item table adapter or the Google
+ * credentials are missing, so the action answers unavailable. Building them
+ * makes no Google call and writes nothing; `approveDriftItem` and
+ * `dismissDriftItem` answer `disabled` before they read anything while
+ * `GBP_ENABLED` is false. The write's 48-hour notice is queued in the owner
+ * notice outbox (sent only once `GBP_CHANGE_NOTICE_APPROVED` is true).
+ */
+export function appDriftDecideDeps(overrides: DriftWiringOverrides = {}): DriftDecideDeps | null {
+  const run = buildGbpDriftDeps(overrides);
+  if (!run) return null;
+  return {
+    store: run.store,
+    gbp: run.gbp,
+    items: run.items,
+    tierOf: run.tierOf,
+    inputsOf: run.inputsOf,
+    notify: async (written) => {
+      const now = new Date();
+      await enqueueNotice(appOutboxStore(), {
+        tenantSlug: written.slug,
+        dedupeKey: written.actionId,
+        payload: { kind: "gbp_change", actionId: written.actionId, changes: written.changes.map(({ field, label, after }) => ({ field, label, after })), changedAt: now.toISOString() },
+        now,
+      });
+    },
+  };
 }

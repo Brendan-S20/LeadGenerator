@@ -152,6 +152,28 @@ describe("posting, with both flags forced on in the test", () => {
     expect(gbp.writes.some((w) => w.kind === "replyToReview" && w.reviewId === R2)).toBe(false);
   });
 
+  it("queues the 48-hour posted notice once per posted reply, and none for a refused or flag-off post (INV-2)", async () => {
+    const { gbpStore, replies, gbp } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    const queued: [string, string][] = [];
+    const notifyPosted = async (slug: string, reviewId: string) => void queued.push([slug, reviewId]);
+    // Flags off: nothing posts, nothing is queued.
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { gbpStore, replies, gbp, notifyPosted })).not.toBe("posted");
+    expect(queued).toEqual([]);
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...PUB, gbpStore, replies, gbp, notifyPosted })).toBe("posted");
+    expect(queued).toEqual([[SLUG, R1]]);
+  });
+
+  it("a posted notice that cannot be queued never undoes or fails the post", async () => {
+    const { gbpStore, replies, gbp } = await drafted();
+    const text = (await replies.get(SLUG, R1))!.text;
+    const notifyPosted = async () => {
+      throw new Error("outbox down");
+    };
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER }, { ...PUB, gbpStore, replies, gbp, notifyPosted })).toBe("posted");
+    expect((await replies.get(SLUG, R1))!.status).toBe("published");
+  });
+
   it("the post step refuses with either flag off", async () => {
     const { gbpStore, replies, gbp } = await drafted();
     const list = vi.spyOn(replies, "list");

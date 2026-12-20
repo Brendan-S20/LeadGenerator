@@ -101,6 +101,7 @@ export {
 } from "./lead-received";
 
 export { GBP_CHANGE_NOTICE_APPROVED, gbpChangeNoticeProblemOf, type GbpChangeNoticeEmailData } from "./gbp-change-notice";
+export { REVIEW_REPLY_POSTED_NOTICE_APPROVED, reviewReplyPostedProblemOf, type ReviewReplyPostedEmailData } from "./review-reply-posted";
 
 export {
   SHOP_ORDER_EMAIL_APPROVED,

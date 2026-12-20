@@ -1,20 +1,22 @@
-import { CONTROL_DOMAIN, defaultOwnerAccountAddress } from "@/app/_lib/leads/delivery";
-import { loadProspect } from "@/app/_lib/sites/store";
-import { transactionalEmailFromEnv } from "@/lib/providers/email";
-import { sendChangeNotice, type ChangeNoticeSendDeps } from "./change-notice-send";
+import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { appDriftInputsOf } from "./drift-wiring";
 import type { ProfilePanelDeps } from "./profile-panel";
 import { appGbpStore, liveManagerAdapters } from "./wiring";
 
-function appChangeNoticeDeps(): ChangeNoticeSendDeps {
-  return {
-    sender: () => transactionalEmailFromEnv(),
-    ownerAddress: (slug) => defaultOwnerAccountAddress(slug),
-    businessName: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
-    accountUrl: () => `https://${CONTROL_DOMAIN}/account`,
-    now: () => new Date(),
-    log: (line) => console.warn(line),
-  };
+/**
+ * The owner notice for a write that happened (INV-2, 48 hours): queued, not
+ * sent here. The hourly drain (`/api/cron/owner-notices`) sends it and retries
+ * until it goes, and only once `GBP_CHANGE_NOTICE_APPROVED` is true. Never throws.
+ */
+async function queueChangeNotice(written: { slug: string; actionId: string; changes: readonly { field: string; label: string; after: string }[] }): Promise<boolean> {
+  const now = new Date();
+  return enqueueNotice(appOutboxStore(), {
+    tenantSlug: written.slug,
+    dedupeKey: written.actionId,
+    payload: { kind: "gbp_change", actionId: written.actionId, changes: written.changes.map(({ field, label, after }) => ({ field, label, after })), changedAt: now.toISOString() },
+    now,
+  });
 }
 
 /**
@@ -28,6 +30,6 @@ export function appProfilePanelDeps(): ProfilePanelDeps {
     store: appGbpStore(),
     gbp: () => liveManagerAdapters().gbp,
     inputsOf: appDriftInputsOf,
-    notify: (written) => sendChangeNotice(written, appChangeNoticeDeps()),
+    notify: (written) => queueChangeNotice(written),
   };
 }

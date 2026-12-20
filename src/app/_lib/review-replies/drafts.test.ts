@@ -129,3 +129,25 @@ describe("draftNewReplies", () => {
     expect(logger).toHaveBeenCalledWith(expect.objectContaining({ template: "review_reply_drafts", outcome: "failed", errorKind: "notice_unapproved" }));
   });
 });
+
+describe("draftNewReplies: a digest that did not go is queued, never dropped (issue #69)", () => {
+  it("queues the count when the provider refuses, and queues nothing when there are no new drafts", async () => {
+    const { gbpStore, replies, connection } = await connected();
+    const queued: [string, number][] = [];
+    const queueDigest = async (slug: string, count: number) => void queued.push([slug, count]);
+    // The fake provider refuses review_reply_drafts with notice_unapproved while the gate is false.
+    const email = fakeTransactionalEmailProvider({ env: ENV });
+    const first = await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email, env: ENV, now: () => NOW, queueDigest });
+    expect(first).toMatchObject({ status: "drafted", digest: { sent: false, reason: "failed" } });
+    expect(queued).toEqual([[SLUG, 2]]);
+    await draftNewReplies({ ...ARGS, connection }, { enabled: true, gbpStore, replies, email, env: ENV, now: () => NOW, queueDigest });
+    expect(queued).toHaveLength(1);
+  });
+
+  it("with the flag off it drafts nothing and queues nothing", async () => {
+    const { gbpStore, replies, connection } = await connected();
+    const queueDigest = vi.fn(async () => {});
+    await draftNewReplies({ ...ARGS, connection }, { gbpStore, replies, queueDigest });
+    expect(queueDigest).not.toHaveBeenCalled();
+  });
+});
