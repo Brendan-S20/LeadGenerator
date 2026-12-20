@@ -21,6 +21,7 @@ import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./revi
 import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
 import { supportReplyToOf } from "./support-inbox";
 import { MANAGER_DECLINE_REASONS } from "@/app/_lib/gbp/store";
+import { TERMS_CHANGED_NOTICE_APPROVED, termsChangedProblemOf } from "./terms-changed";
 import {
   isEmailTemplateName,
   isOperatorCancelReason,
@@ -146,6 +147,18 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
       return {
         kind: "notice_unapproved",
         message: "The shop_order_paid email is not approved to send yet (SHOP_ORDER_EMAIL_APPROVED is false, issue #177).",
+      };
+    }
+  }
+
+  if (message.template === "terms_changed") {
+    // Payload first, then the gate, as for the paid-order email.
+    const problem = termsChangedProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+    if (!TERMS_CHANGED_NOTICE_APPROVED) {
+      return {
+        kind: "notice_unapproved",
+        message: "The terms_changed email is not approved to send yet (TERMS_CHANGED_NOTICE_APPROVED is false, issue #194).",
       };
     }
   }
