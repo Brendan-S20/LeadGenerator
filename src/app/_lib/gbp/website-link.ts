@@ -1,3 +1,4 @@
+import { tenantSiteUrl } from "@/app/_lib/directory/profile";
 import { liveDomainOf } from "@/app/_lib/domains/display";
 import { readTenantDomain, type DomainDeps } from "@/app/_lib/domains/owner";
 import { PREVIEW_STATE, publishStore, type PublishState } from "@/app/_lib/publish/store";
@@ -55,7 +56,8 @@ export async function profileWebsiteLink(slug: string, deps: WebsiteLinkDeps = {
 
     if (!(await (deps.isPublic ?? ((s: string) => isPublicTenant(s)))(slug))) return null;
     const root = (deps.env ?? process.env).TENANT_ROOT_DOMAIN?.trim().toLowerCase() || "customerready.app";
-    return `https://${slug}.${root}/`;
+    // The same builder the post-publish live-URL check (#551) reads, so the two cannot drift apart.
+    return tenantSiteUrl(slug, root);
   } catch {
     return null;
   }

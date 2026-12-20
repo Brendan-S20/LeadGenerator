@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tenantSiteUrl } from "@/app/_lib/directory/profile";
 import type { TenantDomainRow } from "@/lib/providers/db/types";
 import { profileWebsiteLink, type WebsiteLinkDeps } from "./website-link";
 
@@ -27,6 +28,12 @@ describe("profileWebsiteLink (issue #64)", () => {
   it("sends the published CustomerReady address when there is no custom domain", async () => {
     expect(await profileWebsiteLink(SLUG, deps())).toBe("https://woodward-plumbing.customerready.app/");
     expect(await profileWebsiteLink(SLUG, deps({ env: { TENANT_ROOT_DOMAIN: "Example.test" } }))).toBe("https://woodward-plumbing.example.test/");
+  });
+
+  it("the published address is the one builder the live-URL check (#551) reads, and a blank root falls back to the default", async () => {
+    expect(await profileWebsiteLink(SLUG, deps())).toBe(tenantSiteUrl(SLUG, "customerready.app"));
+    expect(await profileWebsiteLink(SLUG, deps({ env: { TENANT_ROOT_DOMAIN: "Example.test" } }))).toBe(tenantSiteUrl(SLUG, "example.test"));
+    for (const blank of ["", "   "]) expect(await profileWebsiteLink(SLUG, deps({ env: { TENANT_ROOT_DOMAIN: blank } }))).toBe("https://woodward-plumbing.customerready.app/");
   });
 
   it("never sends a preview link: an unpublished record gives nothing, and no URL carries a query or token", async () => {
