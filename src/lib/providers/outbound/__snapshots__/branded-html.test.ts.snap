@@ -52,7 +52,7 @@ a product of The North Consulting
 
 exports[`issue #126: every outbound text part is byte-identical to base > review_reminder: subject, text, sender, footer and headers unchanged 1`] = `
 {
-  "copyStatus": "placeholder_pending_growth_review",
+  "copyStatus": "approved",
   "footer": {
     "adDisclosure": "This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.",
     "businessAddress": "1200 Woodward Ave, Detroit, MI 48226",
@@ -103,7 +103,7 @@ a product of The North Consulting
 
 exports[`issue #126: every outbound text part is byte-identical to base > review_request: subject, text, sender, footer and headers unchanged 1`] = `
 {
-  "copyStatus": "placeholder_pending_growth_review",
+  "copyStatus": "approved",
   "footer": {
     "adDisclosure": "This email is an advertisement from Woodward Plumbing & Sons, sent for them by CustomerReady, a product of The North.",
     "businessAddress": "1200 Woodward Ave, Detroit, MI 48226",

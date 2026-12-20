@@ -325,18 +325,18 @@ describe("review requests: the issue #65 acceptance", () => {
     await runReviewRequests(base);
     clock = new Date(T0.getTime() + 7 * DAY);
     await add("alpha-roofing", [["Bo Diaz", "bo@example.com"]]);
-    // One outbox across both runs, marked live so the approval guard applies. Only the reminder's words are approved.
+    // One outbox across both runs, marked live so the approval guard applies. Only the reminder's words are approved: the request template is held back as a placeholder for this test.
     const live = deps({ provider: { kind: "outbound", live: true, send: base.provider!.send } });
-    const reminder = OUTBOUND_TEMPLATES.review_reminder as unknown as { copyStatus: string };
-    const before = reminder.copyStatus;
-    reminder.copyStatus = "approved";
+    const request = OUTBOUND_TEMPLATES.review_request as unknown as { copyStatus: string };
+    const before = request.copyStatus;
+    request.copyStatus = "placeholder_pending_growth_review";
     try {
       expect(await runReviewRequests(live)).toEqual({ status: "ran", sent: 1, suppressed: 0, failed: 0, refused: 0, skipped: 1 });
       expect((await db.reviewCustomers.list("alpha-roofing")).find((c) => c.email === "bo@example.com")!.requestAt).toBeNull();
       // Only the held one is left: the run says why nothing could go.
       expect(await runReviewRequests(live)).toEqual({ status: "not_configured", why: "copy" });
     } finally {
-      reminder.copyStatus = before;
+      request.copyStatus = before;
     }
   });
 
