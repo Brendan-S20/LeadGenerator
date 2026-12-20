@@ -21,6 +21,13 @@ const SNAPSHOT = `
   union all select 'enum ' || e.enumlabel from pg_enum e
 `;
 
+// 0050 (and 0054, 0076, 0079-0083, which alter its tables) build on 0049's tracking_numbers. The 0049
+// down refuses while they exist, so the 0049 cases remove them first and put
+// them back at the end.
+const SMS_TABLES = ["sms_accounts", "sms_account_events", "sms_messages", "sms_consent_events", "usage_alerts", "usage_ledger"];
+const SMS_UPS = readdirSync(join(root, "supabase/migrations")).filter((f) => /^(0050|0054|0076|0079|0080|0081|0082|0083)_/.test(f)).sort().map((f) => `supabase/migrations/${f}`);
+const dropSms = `${SMS_TABLES.map((t) => `drop table if exists public.${t} cascade;`).join(" ")} drop function if exists public.sms_consent_events_append_only() cascade;`;
+
 const CASES = [
   { n: "0049", up: "supabase/migrations/0049_call_tracking.sql", down: "supabase/rollbacks/0049_call_tracking.down.sql", tables: ["call_log", "tracking_numbers"], keeps: ["enum call_recording"] },
   { n: "0086", up: "supabase/migrations/0086_owner_notice_outbox.sql", down: "supabase/rollbacks/0086_owner_notice_outbox.down.sql", tables: ["owner_notice_outbox"], keeps: [] as string[] },
@@ -37,16 +44,19 @@ describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
   const snap = async () => (await stack().sql<{ o: string }>(SNAPSHOT)).map((r) => r.o).sort();
   afterEach(async () => {
     // Leave the shared scratch database as the migrations made it.
+    await stack().sqlAs("postgres", "drop function if exists public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
     for (const c of CASES) {
-      await stack().sqlAs("postgres", "drop function if exists public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
       if ((await snap()).includes(`rel ${c.tables[0]} r`)) continue;
       await stack().sqlAs("postgres", read(c.up));
     }
+    if (!(await snap()).includes("rel sms_accounts r")) for (const f of SMS_UPS) await stack().sqlAs("postgres", read(f));
   });
+  const noSms = () => stack().sqlAs("postgres", dropSms);
   const run = (rel: string) => stack().sqlAs("postgres", read(rel));
 
   for (const c of CASES) {
     it(`${c.n}: down removes its objects and nothing else, and the migration re-applies`, async () => {
+      if (c.n === "0049") await noSms();
       const before = await snap();
       for (const t of c.tables) expect(before).toContain(`rel ${t} r`);
 
@@ -64,6 +74,7 @@ describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
     }, 60_000);
 
     it(`${c.n}: down is safe to run twice`, async () => {
+      if (c.n === "0049") await noSms();
       await run(c.down);
       await run(c.down);
       await run(c.up);
@@ -98,6 +109,7 @@ describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
   });
 
   it("a dry run (BEGIN ... ROLLBACK) leaves the schema unchanged", async () => {
+    await noSms();
     const before = await snap();
     for (const c of CASES) await stack().sqlAs("postgres", `begin;\n${read(c.down)}\nrollback;`);
     expect(await snap()).toEqual(before);
@@ -108,5 +120,32 @@ describe.skipIf(!config)("rollbacks on scratch Postgres", () => {
     await expect(run(CASES[0]!.down)).rejects.toThrow(/0088/);
     expect((await snap()).includes("rel call_log r")).toBe(true);
     await stack().sqlAs("postgres", "drop function public.set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
+  }, 60_000);
+
+  it("0049: down refuses while any of 0050's objects exist, and changes nothing", async () => {
+    const full = await snap();
+    expect(full).toContain("rel sms_accounts r");
+    await expect(run(CASES[0]!.down)).rejects.toThrow(/0050/);
+    expect(await snap()).toEqual(full);
+    // Each 0050 object alone is enough to refuse.
+    await noSms();
+    for (const sql of [
+      "create table public.usage_ledger (id int)",
+      "create table public.sms_messages (id int)",
+      "create function public.sms_consent_events_append_only() returns int language sql as $$ select 1 $$",
+    ]) {
+      await stack().sqlAs("postgres", sql);
+      await expect(run(CASES[0]!.down)).rejects.toThrow(/0050/);
+      expect((await snap()).includes("rel call_log r")).toBe(true);
+      await noSms();
+    }
+  }, 90_000);
+
+  it("0049: down is allowed once 0050's objects are gone", async () => {
+    await noSms();
+    await run(CASES[0]!.down);
+    const after = await snap();
+    expect(after).not.toContain("rel call_log r");
+    expect(after).not.toContain("rel tracking_numbers r");
   }, 60_000);
 });
