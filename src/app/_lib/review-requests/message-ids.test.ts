@@ -19,4 +19,15 @@ describe("memoryReviewMessageIds", () => {
     expect(await m.recipientOf("nope@x.test")).toBeNull();
     expect(await m.record("alpha", "c1", "request", "unknown", "ann@example.com")).toBe(false);
   });
+
+  it("purges by age", async () => {
+    let at = new Date("2026-01-01T00:00:00Z");
+    const m = memoryReviewMessageIds(() => at);
+    await m.record("a", "c", "request", "old@x.test", "a@example.com");
+    at = new Date("2026-06-01T00:00:00Z");
+    await m.record("a", "c", "reminder", "new@x.test", "a@example.com");
+    expect(await m.purgeBefore(new Date("2026-03-01T00:00:00Z"))).toBe(1);
+    expect(await m.recipientOf("old@x.test")).toBeNull();
+    expect(await m.recipientOf("new@x.test")).toBe("a@example.com");
+  });
 });

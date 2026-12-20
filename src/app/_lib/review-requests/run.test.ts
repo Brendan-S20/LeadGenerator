@@ -249,6 +249,7 @@ describe("review requests: the issue #65 acceptance", () => {
     const messages = memoryReviewMessageIds();
     const spy: ReviewMessageIds = {
       recipientOf: messages.recipientOf,
+      purgeBefore: messages.purgeBefore,
       record: async (slug, id, step, messageId, recipient) => {
         seen.push(recipient);
         if (recipient === "bo@example.com") throw new Error("store down");

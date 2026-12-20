@@ -17,7 +17,8 @@
 --   - A Message-ID is unique, so a bounce resolves to exactly one address.
 --   - The row's tenant must be the tenant of its customer (guard trigger).
 --   - A row goes with its customer (on delete cascade) and with its tenant.
---   - Rows are never updated or deleted by the application: insert and select only.
+--   - Rows are never updated. The application deletes only through the retention
+--     cron (REVIEW_MESSAGE_ID_RETENTION_DAYS, 90), which removes rows by age.
 --
 -- ACCESS: RLS on with the owns_tenant policy, as 0042. Application access goes
 -- through the service-role db provider. No public, anon or authenticated access.
@@ -63,6 +64,7 @@ create table review_request_messages (
 
 create unique index review_request_messages_message_id on review_request_messages (message_id);
 create index review_request_messages_customer on review_request_messages (customer_id);
+create index review_request_messages_sent_at on review_request_messages (sent_at);
 
 create function review_request_messages_guard() returns trigger
 language plpgsql as $$
@@ -85,7 +87,7 @@ create policy review_request_messages_tenant_scoped on review_request_messages f
   using (owns_tenant(tenant_id)) with check (owns_tenant(tenant_id));
 
 revoke all on table review_request_messages from public, anon, authenticated, service_role;
-grant select, insert on table review_request_messages to service_role;
+grant select, insert, delete on table review_request_messages to service_role;
 revoke all on function review_request_messages_guard() from public, anon, authenticated;
 
 do $$

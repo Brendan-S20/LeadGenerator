@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
-import { postgresReviewMessageIds } from "./message-ids";
+import { DbError } from "@/lib/providers/db/errors";
+import { postgresReviewMessageIds, PURGE_OP } from "./message-ids";
 
 // Migration 0087 on a scratch cluster: the CHECKs, the tenant guard, the unique
 // Message-ID, the cascade, no client access, and the real adapter over PostgREST.
@@ -65,16 +66,44 @@ describe.skipIf(!config)("scratch Postgres: review_request_messages (0087)", () 
     void a;
   });
 
-  it("goes with its customer, can't be updated or deleted by the service role, and is closed to anon and authenticated", async () => {
+  it("goes with its customer, can't be updated by the service role, and is closed to anon and authenticated", async () => {
     const s = stack();
     const a = await tenant(s, "alpha-roofing");
     const c = await customer(s, a, "ann@example.com");
     await store().record("alpha-roofing", c, "request", "id2@mail.test", "ann@example.com");
     await rejects(() => s.sqlAs("service_role", `update review_request_messages set recipient = 'x@example.com';`));
-    await rejects(() => s.sqlAs("service_role", `delete from review_request_messages;`));
     await rejects(() => s.sqlAs("anon", `select * from review_request_messages;`));
     await rejects(() => s.sqlAs("authenticated", `select * from review_request_messages;`));
     await s.sqlAs("postgres", `delete from review_request_customers where id = '${c}';`);
     expect(await store().recipientOf("id2@mail.test")).toBeNull();
   });
+
+  it("purges by age through the real adapter, in batches, and leaves newer rows", async () => {
+    const s = stack();
+    const a = await tenant(s, "alpha-roofing");
+    const c = await customer(s, a, "ann@example.com");
+    await s.sqlAs(
+      "postgres",
+      `insert into review_request_messages (tenant_id, customer_id, step, message_id, recipient, sent_at)
+       select '${a}', '${c}', 'request', 'old' || g || '@mail.test', 'ann@example.com', now() - interval '120 days' from generate_series(1, 7) g;
+       insert into review_request_messages (tenant_id, customer_id, step, message_id, recipient, sent_at)
+       values ('${a}', '${c}', 'reminder', 'fresh@mail.test', 'ann@example.com', now() - interval '10 days');`,
+    );
+    expect(await store().purgeBefore(new Date(Date.now() - 90 * 86_400_000))).toBe(7);
+    expect(await store().recipientOf("old1@mail.test")).toBeNull();
+    expect(await store().recipientOf("fresh@mail.test")).toBe("ann@example.com");
+    expect(await store().purgeBefore(new Date(Date.now() - 90 * 86_400_000))).toBe(0);
+  });
+
+  it("with 0087 missing (local scratch only), the purge fails with the code the cron excuses", async () => {
+    await stack().sqlAs("postgres", "drop table review_request_messages");
+    const missing = (e: unknown) => e instanceof DbError && (e.code === "PGRST205" || e.code === "42P01");
+    let err: unknown = null;
+    for (let i = 0; i < 20 && !missing(err); i++) {
+      err = await store().purgeBefore(new Date()).then(() => null, (e: unknown) => e);
+      if (!missing(err)) await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(missing(err), `got ${String(err)}`).toBe(true);
+    expect((err as DbError).op).toBe(PURGE_OP);
+  }, 30_000);
 });

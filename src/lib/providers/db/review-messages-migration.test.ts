@@ -25,11 +25,12 @@ describe("0087_review_message_ids.sql", () => {
     expect(CODE).not.toMatch(/alter table (?!review_request_messages)/i);
   });
 
-  it("turns RLS on with the tenant policy and grants service_role select and insert only", () => {
+  it("turns RLS on with the tenant policy and grants service_role select, insert and delete (retention) but never update", () => {
     expect(CODE).toMatch(/alter table review_request_messages enable row level security/);
     expect(CODE).toMatch(/owns_tenant\(tenant_id\)/);
     expect(CODE).toMatch(/revoke all on table review_request_messages from public, anon, authenticated, service_role/);
-    expect(CODE).toMatch(/grant select, insert on table review_request_messages to service_role/);
-    expect(CODE).not.toMatch(/grant [^;]*(update|delete)[^;]*review_request_messages/i);
+    expect(CODE).toMatch(/grant select, insert, delete on table review_request_messages to service_role/);
+    expect(CODE).not.toMatch(/grant [^;]*update[^;]*review_request_messages/i);
+    expect(CODE).toMatch(/create index \w+ on review_request_messages \(sent_at\)/);
   });
 });
