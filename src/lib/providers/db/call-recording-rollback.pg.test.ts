@@ -9,7 +9,7 @@ const config = requireScratchOrAnnounceSkip("call-recording-rollback.pg.test.ts"
 const read = (rel: string) => readFileSync(join(process.cwd(), rel), "utf8");
 const UP = "supabase/migrations/0088_call_recording_toggle.sql";
 const DOWN = "supabase/rollbacks/0088_call_recording_toggle.down.sql";
-const FN = "public.set_call_recording(uuid,uuid,boolean,text,text,timestamptz)";
+const FN = "set_call_recording(uuid,uuid,boolean,text,text,timestamptz)";
 
 const SNAPSHOT = `
   select 'rel ' || c.relname || ' ' || c.relkind::text as o from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public'
@@ -33,7 +33,7 @@ describe.skipIf(!config)("0088 rollback on scratch Postgres", () => {
     const after = await snap();
     expect(before.filter((o) => !after.includes(o))).toEqual([`fn ${FN}`]);
     expect(after.filter((o) => !before.includes(o))).toEqual([]);
-    expect(await stack().sql("select to_regprocedure('" + FN + "') as f")).toEqual([{ f: null }]);
+    expect(await stack().sql("select to_regprocedure('public." + FN + "') as f")).toEqual([{ f: null }]);
     await run(UP);
     expect(await snap()).toEqual(before);
   }, 60_000);
