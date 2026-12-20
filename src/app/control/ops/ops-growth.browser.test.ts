@@ -52,6 +52,8 @@ interface Case {
   readonly css: string;
   readonly render: () => ReactElement;
   readonly expect: string;
+  /** Call log cells that must be on the page and fully visible. */
+  readonly logCells?: number;
 }
 
 // ---- Business Profile managers (#64) ----
@@ -208,8 +210,8 @@ const CASES: readonly Case[] = [
   { id: "calls-error", css: RECORD, render: () => callsSec({ kind: "error" }), expect: "Not readable here" },
   { id: "calls-no-number", css: RECORD, render: () => callsSec(callReady({ numbers: [], calls: [], totalCalls: 0 })), expect: "No tracking number." },
   { id: "calls-number-no-calls", css: RECORD, render: () => callsSec(callReady({ calls: [], totalCalls: 0 })), expect: "Forwards to" },
-  { id: "calls-log", css: RECORD, render: () => callsSec(callReady({ numbers: [number(), number({ id: "n2", source: "gbp", e164: "+15555550101" })] })), expect: "Missed" },
-  { id: "calls-recording-and-truncated", css: RECORD, render: () => callsSec(callReady({ numbers: [number({ recordingEnabled: true, recordingGrantId: "g1" })], grants: [grant(), grant({ id: "g0", revokedAt: AT })], actions: [action("x1", "recording_on"), action("x2", "recording_off")], totalCalls: 240 })), expect: "Recording consent" },
+  { id: "calls-log", css: RECORD, render: () => callsSec(callReady({ numbers: [number(), number({ id: "n2", source: "gbp", e164: "+15555550101" })] })), expect: "Missed", logCells: 65 },
+  { id: "calls-recording-and-truncated", css: RECORD, render: () => callsSec(callReady({ numbers: [number({ recordingEnabled: true, recordingGrantId: "g1" })], grants: [grant(), grant({ id: "g0", revokedAt: AT })], actions: [action("x1", "recording_on"), action("x2", "recording_off")], totalCalls: 240 })), expect: "Recording consent", logCells: 65 },
   { id: "sms-error", css: RECORD, render: () => smsSec({ kind: "error" }), expect: "Not readable here" },
   { id: "sms-flag-off-not-started", css: RECORD, render: () => smsSec(smsReady({ account: null }), false), expect: "SMS_TEXT_BACK_LIVE is false" },
   { id: "sms-full", css: RECORD, render: () => smsSec(FULL_SMS), expect: "Usage spike flagged" },
@@ -260,11 +262,29 @@ describe.each(WIDTHS)("/ops Growth and Command screens at %i px", (width) => {
         docOver: document.documentElement.scrollWidth - window.innerWidth,
         over: over.map((o) => `${label(o.el)} by ${o.by}`),
         short: controls.filter((e) => e.getBoundingClientRect().height < 44).map(label),
+        cells: (() => {
+          const out = { count: 0, wrapScroll: 0, clipped: [] as string[] };
+          for (const wrap of Array.from(col.querySelectorAll<HTMLElement>(".calls-table-wrap"))) {
+            const box = wrap.getBoundingClientRect();
+            const cells = Array.from(wrap.querySelectorAll<HTMLElement>("td")).filter((td) => td.getClientRects().length > 0);
+            out.count += cells.length;
+            out.wrapScroll = Math.max(out.wrapScroll, wrap.scrollWidth - wrap.clientWidth);
+            for (const td of cells) {
+              const r = td.getBoundingClientRect();
+              if (r.left < box.left - 0.5 || r.right > box.right + 0.5 || td.scrollWidth > td.clientWidth + 1) out.clipped.push((td.textContent ?? "").trim().slice(0, 40));
+            }
+          }
+          return out;
+        })(),
       };
     });
     expect(r.text, "the state's words are on the page").toContain(c.expect);
     expect(r.docOver, "page scrolls sideways (px)").toBeLessThanOrEqual(0);
     expect(r.over, "an element sticks out of the page column").toEqual([]);
     expect(r.short, "controls under 44 px tall").toEqual([]);
+    // Every call log cell shows its whole text, with nothing hidden off to the right.
+    expect(r.cells.clipped, "call log cells clipped or off the box").toEqual([]);
+    expect(r.cells.wrapScroll, "call log box scrolls sideways (px)").toBeLessThanOrEqual(0);
+    if (c.logCells) expect(r.cells.count, "call log cells checked").toBeGreaterThanOrEqual(c.logCells);
   });
 });
