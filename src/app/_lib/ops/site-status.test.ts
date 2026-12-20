@@ -99,7 +99,7 @@ describe("domainStatusOf", () => {
     expect(domainStatusOf(null, "a")).toEqual({ kind: "not_modeled" });
     expect(domainStatusOf("unread", "a")).toEqual({ kind: "unread" });
     expect(domainStatusOf([], "a")).toEqual({ kind: "none" });
-    expect(domainStatusOf([domain("a", "a.com", "verified")], "a")).toEqual({ kind: "set", domain: "a.com", status: "verified" });
+    expect(domainStatusOf([domain("a", "a.com", "verified")], "a")).toEqual({ kind: "set", domain: "a.com", status: "verified", ssl: null });
   });
 });
 
@@ -136,7 +136,7 @@ describe("loadSiteStatuses", () => {
     expect(read.bySlug.get("a")).toEqual({
       publish: { bucket: "customer_live", visibility: "customer_live", cause: null, publishedAt: AT, tenantStatus: "live", lastUnpublishResult: null },
       plan: { status: "active", test: true, mode: "test", paused: false },
-      domain: { kind: "set", domain: "a-roofing.com", status: "verified" },
+      domain: { kind: "set", domain: "a-roofing.com", status: "verified", ssl: null },
     });
     expect(read.bySlug.get("b")?.publish).toMatchObject({ bucket: "offline", cause: "plan canceled", lastUnpublishResult: "canceled" });
     expect(read.bySlug.get("d")?.publish.bucket).toBe("unread");
@@ -203,7 +203,7 @@ describe("the list and the tiles", () => {
         site: {
           publish: publish("offline", "paused", AT, "paused", "paused"),
           plan: { status: "active", test: true, mode: "test", paused: true },
-          domain: { kind: "set", domain: "a.com", status: "verified" },
+          domain: { kind: "set", domain: "a.com", status: "verified", ssl: "issued" },
         },
       },
       {

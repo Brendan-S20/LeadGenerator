@@ -380,8 +380,10 @@ async function withShopLinks(html: string, slug: string): Promise<string> {
 
 /**
  * The origin an approved page is canonical on: the request's own host, or,
- * on the tenant's subdomain with a verified custom domain, that domain (and
- * `redirect`, so the subdomain sends visitors there). A domain read that
+ * on the tenant's subdomain with a verified custom domain whose certificate
+ * is issued, that domain (and `redirect`, so the subdomain sends visitors
+ * there). Verified without a cert keeps the subdomain: sending visitors to a
+ * host with no certificate would give them a browser security error. A domain read that
  * fails, or files mode, keeps the request's host.
  */
 async function canonicalOrigin(slug: string, host: string): Promise<{ readonly origin: string; readonly redirect: boolean }> {
@@ -389,7 +391,7 @@ async function canonicalOrigin(slug: string, host: string): Promise<{ readonly o
   if (host === "" || !isOwnDomain(host)) return { origin: own, redirect: false };
   try {
     const row = await tenantDomainForOps(slug);
-    if (row !== null && row.status === "verified") return { origin: `https://${row.domain}`, redirect: true };
+    if (row !== null && row.status === "verified" && row.ssl === "issued") return { origin: `https://${row.domain}`, redirect: true };
   } catch {
     // Unread: the subdomain stays canonical for this response.
   }
