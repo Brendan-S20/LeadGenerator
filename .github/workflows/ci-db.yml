@@ -1,0 +1,84 @@
+# The database suites (*.pg.test.ts) on GitHub's runners, so they stop being a
+# by-hand run on north-worker-1. ci.yml leaves them out and is unchanged.
+#
+# Opt-in, and only by label: add the `ci-db` label to a pull request, or
+# dispatch it by hand with a ref. It never runs on a push or on its own, so it
+# spends private-repo minutes only on a head someone chose. To run a newer
+# head, remove the label and add it again.
+#
+# What it starts: a throwaway Postgres 16 container on the runner's loopback
+# and a PostgREST binary. The suites build a fresh database per file from
+# that cluster, stub Supabase's roles and `auth` schema, and apply every file
+# in supabase/migrations in order (see src/app/_lib/testing/scratch-postgres.ts).
+# Nothing reaches a hosted project: no secrets, no Supabase URL, only the
+# read-only GITHUB_TOKEN every job gets. NORTHLIGHT_REQUIRE_SCRATCH_PG=1 turns
+# a missing database into a failure, so a green run can never be a silent skip.
+name: ci-db
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check
+        required: true
+        type: string
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-db-${{ github.event.pull_request.number || inputs.ref }}-${{ github.event.label.name || 'dispatch' }}
+  cancel-in-progress: true
+
+jobs:
+  database-suites:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci-db'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NORTHLIGHT_REQUIRE_SCRATCH_PG: "1"
+      NORTHLIGHT_SCRATCH_PG_URL: postgresql://postgres@127.0.0.1:54329/postgres
+      NORTHLIGHT_POSTGREST_BIN: ${{ github.workspace }}/../postgrest-bin/postgrest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          # Loopback only, a throwaway cluster: trust, as the by-hand run does.
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The exact head, not GitHub's merge commit.
+          ref: ${{ github.event.pull_request.head.sha || inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: PostgREST binary
+        # The static binary out of Supabase's public image (v14.5), pinned by
+        # digest so a moved tag cannot change what runs. Anonymous pull, no
+        # credentials.
+        run: |
+          mkdir -p "$(dirname "$NORTHLIGHT_POSTGREST_BIN")"
+          id=$(docker create public.ecr.aws/supabase/postgrest:v14.5@sha256:b574528fe109c8343c1247155734d03df8c34b462f342dca0ccc20244fc36ef9)
+          docker cp "$id:/bin/postgrest" "$NORTHLIGHT_POSTGREST_BIN"
+          docker rm "$id" >/dev/null
+          "$NORTHLIGHT_POSTGREST_BIN" --version
+      - run: npm ci
+      - name: Database suites
+        # Two workers: the runner has 2 CPUs, and each suite owns its database.
+        run: |
+          npx vitest run pg.test --minWorkers=1 --maxWorkers=2 --reporter=default
+      # The Postgres service container is removed when the job ends, pass or
+      # fail; the PostgREST processes belong to the suites and stop with them.
