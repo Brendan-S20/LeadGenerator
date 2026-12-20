@@ -51,7 +51,7 @@ export interface DrainResult {
   /** Rows tried and not sent; they stay queued unless given up. */
   readonly failed: number;
   readonly gaveUp: number;
-  /** Unsent rows past their 48 hours, held ones included. A non-zero count is an ops alert. */
+  /** Unsent rows of an approved kind past their 48 hours. Held rows are never counted. A non-zero count is an ops alert. */
   readonly overdue: number;
 }
 
@@ -91,11 +91,12 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
   let overdue = 0;
   let sender: TransactionalEmail | null | undefined;
   for (const row of await deps.store.pending(deps.limit ?? 200)) {
-    if (row.dueBy.getTime() < now.getTime()) overdue++;
     if (!approved[row.kind]) {
+      // Held on purpose: waiting on an approval is not a missed promise, so it is not overdue.
       held++;
       continue;
     }
+    if (row.dueBy.getTime() < now.getTime()) overdue++;
     if (isSampleSlug(row.tenantSlug)) {
       // A sample is never emailed (SG1); retrying cannot change that, so the row is closed.
       gaveUp++;

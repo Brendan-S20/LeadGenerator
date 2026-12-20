@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { DbError } from "@/lib/providers/db/errors";
 import type { DrainResult } from "@/app/_lib/owner-notices/drain";
+import { drainOwnerNotices } from "@/app/_lib/owner-notices/drain";
 import { memoryOutboxStore } from "@/app/_lib/owner-notices/outbox";
 import { handleOwnerNoticesCron, type OwnerNoticesRouteDeps } from "./handler";
 
@@ -33,6 +35,28 @@ describe("owner notices cron", () => {
     expect(await (await handleOwnerNoticesCron(AUTH, deps({ backend: () => "files", drain }))).json()).toEqual({ status: "files_backend" });
     expect(await (await handleOwnerNoticesCron(AUTH, deps({ store: () => null, drain }))).json()).toEqual({ status: "no_outbox" });
     expect(drained).toBe(0);
+  });
+
+  it("a missing outbox table (0086 not applied) is a 200 no_table, not an hourly 500 that floods ops-error:cron", async () => {
+    for (const code of ["PGRST205", "42P01"]) {
+      const res = await handleOwnerNoticesCron(AUTH, deps({ drain: async () => { throw new DbError("invalid_request", "ownerNotices.pending", { code, status: 404 }); } }));
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: "no_table" });
+    }
+    // Only the outbox's own missing table is excused; any other database error still alerts.
+    const other = await handleOwnerNoticesCron(AUTH, deps({ drain: async () => { throw new DbError("invalid_request", "tenants.getBySlug", { code: "PGRST205", status: 404 }); } }));
+    expect(other.status).toBe(500);
+    const down = await handleOwnerNoticesCron(AUTH, deps({ drain: async () => { throw new DbError("upstream", "ownerNotices.pending", { status: 503 }); } }));
+    expect(down.status).toBe(500);
+  });
+
+  it("every queued row held (all constants false) is a 200 with held counts, even past 48 hours", async () => {
+    const store = memoryOutboxStore();
+    const old = new Date(Date.now() - 72 * 3600_000);
+    await store.enqueue({ tenantSlug: "a", dedupeKey: "k", payload: { kind: "reply_posted", postedAt: old.toISOString() }, now: old });
+    const real = await handleOwnerNoticesCron(AUTH, deps({ store: () => store, drain: (s) => drainOwnerNotices({ store: s, sender: () => null, ownerAddress: async () => null, businessName: async () => null, accountUrl: () => "", now: () => new Date(), log: () => {} }) }));
+    expect(real.status).toBe(200);
+    expect(await real.json()).toEqual({ status: "ran", sent: 0, held: 1, failed: 0, gaveUp: 0, overdue: 0 });
   });
 
   it("answers counts only; a failed or overdue notice, or a thrown run, is a 500", async () => {

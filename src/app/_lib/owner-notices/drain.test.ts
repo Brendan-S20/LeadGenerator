@@ -68,11 +68,22 @@ describe("with the shipped approval constants (all false) nothing sends", () => 
     expect(store.all()).toEqual(before);
   });
 
-  it("counts held rows past 48 hours as overdue, still sending nothing", async () => {
+  it("does not count held rows past 48 hours as overdue (waiting on an approval is not a missed promise), still sending nothing", async () => {
     const { store, deps, sent } = setup({ now: () => new Date(NOW.getTime() + 49 * 3600_000) });
     await store.enqueue(change());
-    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 0, held: 1, overdue: 1 });
+    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 0, held: 1, overdue: 0 });
     expect(sent).toEqual([]);
+  });
+
+  it("counts an approved kind's unsent row past 48 hours as overdue, and not a held kind's beside it", async () => {
+    const { store, deps } = setup({
+      now: () => new Date(NOW.getTime() + 49 * 3600_000),
+      approved: { ...ALL_ON, reply_digest: false },
+      sender: () => ({ send: async () => { throw new Error("down"); } }) as never,
+    });
+    await store.enqueue(change());
+    await store.enqueue(digest());
+    expect(await drainOwnerNotices(deps)).toMatchObject({ held: 1, failed: 1, overdue: 1 });
   });
 
   it("even with the drain's gate opened for tests, the real provider still refuses each template with notice_unapproved", async () => {

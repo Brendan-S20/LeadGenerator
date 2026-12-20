@@ -4,6 +4,7 @@ import { appDrainDeps, appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import type { OutboxStore } from "@/app/_lib/owner-notices/outbox";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { thrownKind } from "@/app/_lib/ops/write-audit";
+import { isDbError } from "@/lib/providers/db/errors";
 import { refusalBody } from "@/app/_lib/preview-gate";
 
 /**
@@ -15,12 +16,16 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * 404). Files mode is a 200 that does nothing. While every approval constant is
  * false the drain holds every row: it answers `held` counts and sends nothing.
  * A body is counts only, never a tenant, an address or a value. A run with a
- * failed or overdue notice is a 500 so withCronAlert reaches ops.
+ * failed or overdue notice is a 500 so withCronAlert reaches ops. Held rows are
+ * not overdue (the drain does not count them). Table 0086 missing (not applied
+ * yet) is a 200 `no_table`, not a 500: one failing hourly cron would send up to
+ * 24 ops emails a day under the shared `ops-error:cron` slot and mask the other
+ * crons. Any other thrown error is still a 500.
  */
 
 const NO_STORE = { "cache-control": "no-store, private" } as const;
 
-export type OwnerNoticesOutcome = { status: "files_backend" } | { status: "no_outbox" } | DrainResult;
+export type OwnerNoticesOutcome = { status: "files_backend" } | { status: "no_outbox" } | { status: "no_table" } | DrainResult;
 
 export interface OwnerNoticesRouteDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -44,7 +49,17 @@ export async function runOwnerNotices(deps: OwnerNoticesRouteDeps): Promise<Owne
   if (deps.backend() !== "postgres") return { status: "files_backend" };
   const store = deps.store();
   if (!store) return { status: "no_outbox" };
-  return deps.drain(store);
+  try {
+    return await deps.drain(store);
+  } catch (err) {
+    if (isMissingTable(err)) return { status: "no_table" };
+    throw err;
+  }
+}
+
+/** PostgREST PGRST205 (not in the schema cache) or Postgres 42P01 (undefined table), on the outbox only. */
+export function isMissingTable(err: unknown): boolean {
+  return isDbError(err) && err.op.startsWith("ownerNotices.") && (err.code === "PGRST205" || err.code === "42P01");
 }
 
 export async function handleOwnerNoticesCron(authorization: string | null, deps: OwnerNoticesRouteDeps): Promise<Response> {
