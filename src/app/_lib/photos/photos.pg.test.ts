@@ -220,7 +220,7 @@ describe.skipIf(!config)("migration 0012 on scratch Postgres", () => {
     expect(await rejects(() => s.sqlAs("service_role", `update media set storage_path = 'x' where id = '${first}';`))).toContain("provenance");
     await s.sqlAs("service_role", `update media set review_status = 'withdrawn', reviewed_by = 'Op Erator', reviewed_at = now() where id = '${first}';`);
     expect(await rejects(() => s.sqlAs("service_role", `update media set review_status = 'pending' where id = '${first}';`))).toContain("stays withdrawn");
-  });
+  }, 60_000);
 
   it("media: the 60 live per tenant cap, and a dead link takes nothing", async () => {
     const s = stack();

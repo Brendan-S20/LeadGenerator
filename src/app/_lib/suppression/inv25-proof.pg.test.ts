@@ -1,4 +1,4 @@
-import { afterAll, describe, vi } from "vitest";
+import { afterAll, beforeAll, describe, vi } from "vitest";
 import { setStoreDbForTests } from "@/app/_lib/data-backend";
 import { requireScratchOrAnnounceSkip, startScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { defineInv25ProofSuite } from "./inv25-proof.suite";
@@ -25,6 +25,15 @@ afterAll(async () => {
 });
 
 describe.skipIf(!config)("scratch Postgres", () => {
+  // The first test used to start the cluster inside its own beforeEach, which
+  // vitest holds to the 10 s default hook limit. Building the database and
+  // applying every migration takes about 11 s on a loaded machine, so the
+  // first three tests timed out. Start it here instead, with a limit sized
+  // for that. Scoped to this suite: no global timeout changes.
+  beforeAll(async () => {
+    stack ??= await startScratchStack(config!);
+  }, 60_000);
+
   defineInv25ProofSuite("scratch postgres", {
     install: async () => {
       stack ??= await startScratchStack(config!);
