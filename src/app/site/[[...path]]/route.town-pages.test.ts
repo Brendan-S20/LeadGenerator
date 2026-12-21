@@ -83,6 +83,12 @@ describe("a published Growth site with town evidence", () => {
     expect(schema).toContain(vandenbergFacts().phone);
     expect(schema).toContain("Harper Woods");
 
+    // Per-trade title and near-me section on the same URL (Dec 10 target map).
+    expect(html).toMatch(/<title>Roofer in Harper Woods \| [^<]+<\/title>/);
+    expect(html).toContain("Roofer near me? ");
+    expect(html).toMatch(/<h1[^>]*>Roofer in Harper Woods<\/h1>/);
+    expect(html).not.toMatch(/\u2014/);
+
     const entry = townEntry("Harper Woods");
     expect(html).toContain(entry.job);
     expect(html).toContain(entry.detail);
@@ -113,6 +119,7 @@ describe("a published Growth site with town evidence", () => {
     await seed("foundation");
     expect((await published(PATH)).status).toBe(404);
     expect(await (await published("/sitemap.xml")).text()).not.toContain("/areas/");
+    expect(await (await published("/")).text()).not.toContain("Roofer near me");
   });
 
   it("before Brendan approves indexing, the town page serves noindex with no canonical, and the sitemap answers 404 (the test site's state)", async () => {

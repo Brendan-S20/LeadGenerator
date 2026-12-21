@@ -1,6 +1,7 @@
 import { SitePage, type BusinessFacts, type SitePlan, type TownEvidence } from "@/lib/schemas/site";
 import type { PackId } from "@/lib/industry/packs";
 import { pageCapsForTier } from "@/lib/billing/tier-caps";
+import { shareCardTrade } from "@/lib/render/share-card";
 import { townPagePath, townSlug, usableTownEvidence } from "@/lib/seo/town-evidence";
 import { closeEveryPage } from "./dress";
 import { runQaGate, type Finding } from "./qa";
@@ -26,15 +27,54 @@ function clip(text: string, max: number): string {
   return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}\u2026`;
 }
 
-function townPage(facts: BusinessFacts, town: string, path: string, evidence: TownEvidence) {
+/**
+ * Issue #487, Dec 10 target map, ranks 1 to 10 and their "near me" sections.
+ * One title per trade, never a new URL. `trade` is what the confirmed primary
+ * service names (`shareCardTrade`), so a business whose trade is not named
+ * keeps the plain town title. `firm` is the section noun ("roofing company").
+ * Trades the site does not name today are left out on purpose.
+ */
+interface TradeWords {
+  readonly primary: string;
+  readonly nearMe: string;
+  readonly firm: string;
+  /** The emergency section exists only when the record states a response promise. */
+  readonly emergency?: string;
+}
+
+const TRADE_WORDS: Readonly<Record<string, TradeWords>> = {
+  Roofing: { primary: "Roofer", nearMe: "Roofer near me", firm: "roofing company" },
+  Plumbing: { primary: "Plumber", nearMe: "Plumber near me", firm: "plumbing company", emergency: "Emergency plumber" },
+  "Drain cleaning": { primary: "Drain cleaning", nearMe: "Drain cleaning near me", firm: "drain cleaning company" },
+  "Heating and cooling": { primary: "Heating and cooling", nearMe: "HVAC near me", firm: "heating and cooling company", emergency: "Emergency HVAC" },
+  Locksmith: { primary: "Locksmith", nearMe: "Locksmith near me", firm: "locksmith", emergency: "Emergency locksmith" },
+  Siding: { primary: "Siding contractor", nearMe: "Siding contractors near me", firm: "siding company" },
+  Windows: { primary: "Window replacement", nearMe: "Window replacement near me", firm: "window company" },
+  Remodeling: { primary: "Home remodeling", nearMe: "Home remodeling near me", firm: "remodeling contractor" },
+  "Auto repair": { primary: "Auto repair", nearMe: "Auto repair near me", firm: "auto repair shop" },
+  "Marine service": { primary: "Boat repair", nearMe: "Boat repair near me", firm: "marine service" },
+};
+
+function tradeWords(facts: BusinessFacts, packId: PackId): TradeWords | null {
+  const trade = shareCardTrade(facts, packId);
+  return trade === null ? null : (TRADE_WORDS[trade] ?? null);
+}
+
+function townPage(facts: BusinessFacts, town: string, path: string, evidence: TownEvidence, words: TradeWords | null) {
   const name = facts.displayName;
-  const description = `${name} serves ${town}. Read about a job there, what a customer said, and how to reach us.`;
+  const description = words
+    ? `${name} is a ${words.firm} serving ${town}. Read about a job there, what a customer said, and how to reach us.`
+    : `${name} serves ${town}. Read about a job there, what a customer said, and how to reach us.`;
+  /* INV-9: an emergency line only where the owner's own response promise says emergency. The QA gate refuses it otherwise. */
+  const promise = /\bemergenc/i.test(facts.responsePromise ?? "") ? facts.responsePromise?.trim() : undefined;
   return SitePage.safeParse({
     path,
-    title: clip(`${town} | ${name}`, 70),
+    title: clip(words ? `${words.primary} in ${town} | ${name}` : `${town} | ${name}`, 70),
     metaDescription: clip(description, 160),
     sections: [
-      { kind: "hero", eyebrow: "Service area", heading: `${name} in ${town}`, body: `A job in ${town}, what a customer there said, and how to reach us.` },
+      { kind: "hero", eyebrow: "Service area", heading: words ? `${words.primary} in ${town}` : `${name} in ${town}`, body: `A job in ${town}, what a customer there said, and how to reach us.` },
+      ...(words ? [{ kind: "summary", eyebrow: "Near you", heading: `${words.nearMe}? ${name} serves ${town}.`, body: `${name} is a ${words.firm} in ${town}. Call us to set up a visit.` }] : []),
+      ...(words?.emergency && promise ? [{ kind: "summary", eyebrow: "Urgent work", heading: `${words.emergency} in ${town}`, body: promise }] : []),
       { kind: "about", eyebrow: "A job here", heading: `A job in ${town}`, body: evidence.job },
       { kind: "summary", eyebrow: "Local detail", heading: `Working in ${town}`, body: evidence.detail },
       { kind: "reviews", eyebrow: "Review", heading: `From a customer in ${town}` },
@@ -67,7 +107,7 @@ export function composeTownPages(facts: BusinessFacts, tier: string | null | und
       leftOut.push({ town, why: "Name a patient by first name and last initial only." });
       continue;
     }
-    const parsed = townPage(facts, town, path, evidence);
+    const parsed = townPage(facts, town, path, evidence, tradeWords(facts, packId));
     if (!parsed.success) {
       leftOut.push({ town, why: "The town or business name is too long for a page heading." });
       continue;
