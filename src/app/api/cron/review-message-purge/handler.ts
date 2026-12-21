@@ -6,8 +6,9 @@ import { isDbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 
 /**
- * `GET /api/cron/review-message-purge` (issue #65). NOT in `vercel.json`: it is
- * scheduled only after migration 0087 is approved and applied.
+ * `GET /api/cron/review-message-purge` (issue #65). Scheduled once a day in
+ * `vercel.json` (05:25 UTC). Until migration 0087 is applied it answers
+ * `no_table` and deletes nothing.
  *
  * Deletes review email Message-ID records (0087) older than
  * REVIEW_MESSAGE_ID_RETENTION_DAYS (90). A bounce arrives within days of a
