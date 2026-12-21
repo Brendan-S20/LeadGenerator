@@ -148,21 +148,18 @@ const REASON_ORDER: readonly SuppressionReason[] = ["complaint", "hard_bounce", 
  * that expired unsent (nothing was ever going to go to it).
  *
  * PRIVACY. The suppression list is global: an event has no tenant, only a
- * source label, so "complaint" on an address may have come from another
- * business's mail. The specific reason is therefore shown only for an
- * unsubscribe, and only on a row this tenant itself mailed (a request or
- * reminder went out). Everything else is the generic "Stopped." (`operator`'s
- * label), whatever the list holds.
+ * source label, so nothing on it proves whose mail an unsubscribe, complaint or
+ * bounce came from. An owner must never learn that a person unsubscribed from
+ * another business, so every suppressed address shows the same generic
+ * "Stopped." (`operator`'s label), whatever the list holds. The specific
+ * labels stay in copy.ts for the day a tenant column can prove origin.
  */
 export function stoppedStatus(row: ReviewCustomerRow, status: ReviewCustomerStatus, reasons: readonly SuppressionReason[]): ReviewCustomerStatus {
   if (status.kind === "expired") return status;
-  const found = REASON_ORDER.find((r) => reasons.includes(r));
-  if (found === undefined) return status;
-  const mailedByThisTenant = row.requestOutcome === "sent" || row.reminderOutcome === "sent";
-  const reason: SuppressionReason = mailedByThisTenant && reasons.includes("unsubscribe") ? "unsubscribe" : "operator";
+  if (!REASON_ORDER.some((r) => reasons.includes(r))) return status;
   return {
     kind: "stopped",
-    reason,
+    reason: "operator",
     sentAt: row.requestOutcome === "sent" ? row.requestAt : null,
     remindedAt: row.reminderOutcome === "sent" ? row.reminderAt : null,
   };
@@ -174,14 +171,15 @@ export const REVIEW_SEND_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 export function statusOf(row: ReviewCustomerRow, now: Date = new Date()): ReviewCustomerStatus {
   if (row.requestAt === null) return now.getTime() - new Date(row.addedAt).getTime() > REVIEW_SEND_WINDOW_MS ? { kind: "expired" } : { kind: "waiting" };
   if (row.requestOutcome === null) return { kind: "sending" };
-  if (row.requestOutcome === "suppressed") return { kind: "unsubscribed" };
+  // A send refused as suppressed says only that the address is stopped, never why (see stoppedStatus).
+  if (row.requestOutcome === "suppressed") return { kind: "stopped", reason: "operator", sentAt: null, remindedAt: null };
   if (row.requestOutcome === "failed") return { kind: "failed" };
   if (row.reminderCanceledAt !== null) return { kind: "reminder_canceled", sentAt: row.requestAt };
   if (row.reminderAt === null || row.reminderOutcome === null) {
     return { kind: "sent", sentAt: row.requestAt, reminderDue: new Date(new Date(row.requestAt).getTime() + REVIEW_REMINDER_AFTER_MS).toISOString() };
   }
   if (row.reminderOutcome === "sent") return { kind: "reminded", sentAt: row.requestAt, remindedAt: row.reminderAt };
-  if (row.reminderOutcome === "suppressed") return { kind: "unsubscribed" };
+  if (row.reminderOutcome === "suppressed") return { kind: "stopped", reason: "operator", sentAt: row.requestAt, remindedAt: null };
   return { kind: "reminder_not_sent", sentAt: row.requestAt };
 }
 

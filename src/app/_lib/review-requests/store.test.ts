@@ -104,12 +104,12 @@ describe("review requests: what the owner sees", () => {
     expect(statusOf(row({}), new Date(T0.getTime() + 31 * 24 * 60 * 60 * 1000))).toEqual({ kind: "expired" });
     expect(statusOf(row({ requestAt: sent }))).toEqual({ kind: "sending" });
     expect(statusOf(row({ requestAt: sent, requestOutcome: "sent" }))).toEqual({ kind: "sent", sentAt: sent, reminderDue: "2026-10-08T15:00:00.000Z" });
-    expect(statusOf(row({ requestAt: sent, requestOutcome: "suppressed" }))).toEqual({ kind: "unsubscribed" });
+    expect(statusOf(row({ requestAt: sent, requestOutcome: "suppressed" }))).toEqual({ kind: "stopped", reason: "operator", sentAt: null, remindedAt: null });
     expect(statusOf(row({ requestAt: sent, requestOutcome: "sent", reminderCanceledAt: sent }))).toEqual({ kind: "reminder_canceled", sentAt: sent });
     expect(statusOf(row({ requestAt: sent, requestOutcome: "failed" }))).toEqual({ kind: "failed" });
     const later = "2026-10-08T16:00:00.000Z";
     expect(statusOf(row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "sent" }))).toEqual({ kind: "reminded", sentAt: sent, remindedAt: later });
-    expect(statusOf(row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "suppressed" }))).toEqual({ kind: "unsubscribed" });
+    expect(statusOf(row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "suppressed" }))).toEqual({ kind: "stopped", reason: "operator", sentAt: sent, remindedAt: null });
     expect(statusOf(row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "failed" }))).toEqual({ kind: "reminder_not_sent", sentAt: sent });
   });
 
@@ -127,13 +127,13 @@ describe("review requests: stopped mail (suppression reasons)", () => {
   const sent = T0.toISOString();
   const later = "2026-10-08T16:00:00.000Z";
 
-  it("keeps the send state; shows Unsubscribed only for an unsubscribe on a row this tenant mailed", () => {
+  it("keeps the send state; an unsubscribe on a row this tenant mailed still reads the generic line (origin cannot be proven)", () => {
     const sentRow = row({ requestAt: sent, requestOutcome: "sent" });
-    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "unsubscribe", sentAt: sent, remindedAt: null });
-    // An unsubscribe next to a complaint still shows only the unsubscribe: the complaint may be another business's.
-    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe", "complaint", "hard_bounce"])).toMatchObject({ reason: "unsubscribe" });
+    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "operator", sentAt: sent, remindedAt: null });
+    // Whatever sits next to an unsubscribe, the owner sees the same generic reason.
+    expect(stoppedStatus(sentRow, statusOf(sentRow), ["unsubscribe", "complaint", "hard_bounce"])).toMatchObject({ reason: "operator" });
     const reminded = row({ requestAt: sent, requestOutcome: "sent", reminderAt: later, reminderOutcome: "sent" });
-    expect(stoppedStatus(reminded, statusOf(reminded), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "unsubscribe", sentAt: sent, remindedAt: later });
+    expect(stoppedStatus(reminded, statusOf(reminded), ["unsubscribe"])).toEqual({ kind: "stopped", reason: "operator", sentAt: sent, remindedAt: later });
   });
 
   it("every other suppression shows the generic reason, never complaint or bounce", () => {
@@ -184,7 +184,7 @@ describe("review requests: stopped mail (suppression reasons)", () => {
     expect(byName.Ann).toMatchObject({ status: { kind: "stopped", reason: "operator", sentAt: sent }, reminderCancelable: false });
     expect(byName.Bo).toMatchObject({ status: { kind: "sent" }, reminderCancelable: true });
     expect(byName.Cy).toMatchObject({ status: { kind: "stopped", reason: "operator", sentAt: null }, removable: true });
-    expect(byName.Di).toMatchObject({ status: { kind: "stopped", reason: "unsubscribe", sentAt: sent } });
+    expect(byName.Di).toMatchObject({ status: { kind: "stopped", reason: "operator", sentAt: sent } });
     expect(calls).toHaveLength(1);
     expect([...calls[0]!].sort()).toEqual(["ann@example.com", "bo@example.com", "cy@example.com", "di@example.com"]);
   });
