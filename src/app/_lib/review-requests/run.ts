@@ -1,6 +1,6 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { loadProspect } from "@/app/_lib/sites/store";
-import { selectDataBackend } from "@/app/_lib/data-backend";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { suppressionGate } from "@/app/_lib/suppression/store";
 import { unsubscribeComposeDeps } from "@/app/api/unsubscribe/token";
 import { isSampleRecord } from "@/lib/schemas/sample";
@@ -20,7 +20,9 @@ import {
   type ReviewSmtpSeam,
 } from "@/lib/providers/outbound";
 import type { ReviewCustomersTable, ReviewSendOutcome } from "@/lib/providers/db/types";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { REVIEW_REQUESTS_ENABLED } from "./flag";
+import { postgresReviewMessageIds, type ReviewMessageIds } from "./message-ids";
 import { reviewLinkFor } from "./link";
 import { profileReviewUriFor } from "./profile-link";
 import { REVIEW_SEND_WINDOW_MS, reviewCustomersStore, reviewPlanAllows } from "./store";
@@ -96,6 +98,8 @@ export interface ReviewRunDeps {
   readonly compose: (input: OutboundTemplateInput, origin: string) => Promise<OutboundMessage>;
   readonly now: () => Date;
   readonly limit?: number;
+  /** Where each accepted send's Message-ID and recipient are kept, for bounce handling. Best effort. */
+  readonly messages?: ReviewMessageIds | null;
 }
 
 const ADDRESS = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -214,6 +218,10 @@ export async function runReviewRequests(deps: ReviewRunDeps): Promise<ReviewRunO
       refuseSampleTenant(item.slug, "outbound", ctx.prospect);
       const result = await deps.provider.send({ message, recipientSource: "owner_customer", prospect: ctx.prospect });
       outcome = result.sent ? "sent" : "suppressed";
+      if (result.sent && deps.messages) {
+        // Best effort: a failed write never changes the send's outcome or retries it.
+        await deps.messages.record(item.slug, item.id, item.step, result.messageId, item.email).catch(() => false);
+      }
     } catch {
       outcome = "failed";
     }
@@ -261,5 +269,12 @@ export function defaultReviewRunDeps(): ReviewRunDeps {
     tenant: reviewTenantContext,
     compose: (input, origin) => composeOutbound(input, unsubscribeComposeDeps(origin)),
     now: () => new Date(),
+    messages: messageIdsStore(),
   };
+}
+
+function messageIdsStore(): ReviewMessageIds | null {
+  if (selectDataBackend() !== "postgres") return null;
+  const h = pgHelpersOf(storeDb());
+  return h ? postgresReviewMessageIds(h) : null;
 }
