@@ -150,7 +150,7 @@ describe("issue #72: no plan reads Coming soon", () => {
       ["growth", false],
       ["command", false],
     ]);
-    expect(TIER_NOT_FOR_SALE).toBe("Not for sale");
+    expect(TIER_NOT_FOR_SALE).toBe("Not for sale yet");
     expect(TIER_NOT_FOR_SALE).not.toMatch(/coming|soon|planned/i);
   });
 
@@ -174,6 +174,23 @@ describe("issue #72: no plan reads Coming soon", () => {
         expect(card).not.toMatch(/<a |<form/);
       }
     }
+  });
+});
+
+/** The approved label, 2026-12-21: "Not for sale yet" on Growth and Command, and Foundation keeps its open label. */
+describe("the not-for-sale label reads 'Not for sale yet'", () => {
+  it("is on Growth and Command, in the card pill, the disabled button and the compare column, and never on Foundation", () => {
+    const ladder = renderToStaticMarkup(createElement(TierLadder, { anchorTo: "#get-started", compact: true }));
+    const card = (id: string) => ladder.slice(ladder.indexOf(`data-tier="${id}"`), ladder.indexOf("</li>", ladder.indexOf(`data-tier="${id}"`)));
+    for (const id of ["growth", "command"]) {
+      expect(card(id)).toContain('<span class="status-pill soon-pill">Not for sale yet</span>');
+      expect(card(id).match(/Not for sale yet/g)).toHaveLength(2);
+      expect(card(id)).not.toMatch(/Not for sale(?! yet)/);
+    }
+    expect(card("foundation")).not.toMatch(/Not for sale/);
+    const compare = renderToStaticMarkup(createElement(PricingCompare, {}));
+    expect(compare.match(/<span class="pc-status">Not for sale yet<\/span>/g)).toHaveLength(2);
+    expect(compare).not.toMatch(/Not for sale(?! yet)/);
   });
 });
 

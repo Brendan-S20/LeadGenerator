@@ -74,7 +74,7 @@ import { planExtrasOf, SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE, type PlanExtras
  * live and verified; it states the fact and never promises a date, so it
  * cannot read as "Coming soon" beside a buyable plan.
  */
-export const TIER_NOT_FOR_SALE = "Not for sale";
+export const TIER_NOT_FOR_SALE = "Not for sale yet";
 
 export function TierLadder({
   onAction,
