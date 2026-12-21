@@ -33,4 +33,9 @@ describe("0087_review_message_ids.sql", () => {
     expect(CODE).not.toMatch(/grant [^;]*update[^;]*review_request_messages/i);
     expect(CODE).toMatch(/create index \w+ on review_request_messages \(sent_at\)/);
   });
+
+  it("pins the guard function's search_path to public, pg_temp, and leaves it SECURITY INVOKER", () => {
+    expect(CODE).toMatch(/create function review_request_messages_guard\(\) returns trigger\s+language plpgsql\s+set search_path = public, pg_temp as/);
+    expect(CODE).not.toMatch(/security definer/i);
+  });
 });
