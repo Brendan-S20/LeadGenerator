@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { chromium, type Browser } from "playwright";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { TOWN_PATH, autoRepairFacts, detroit, request, seedAutoRepair, setClock, setupDirs, teardownDirs } from "./auto-repair-e2e.testing";
+import { TOWN_PATH, autoRepairFacts, detroit, request, seedAutoRepair, setClock, setupDirs, teardownDirs } from "@/app/site/[[...path]]/auto-repair-e2e.testing";
 
 vi.mock("@/app/_lib/domains/serving", () => ({ customDomainStillServes: async () => "serve" }));
 vi.mock("@/app/_lib/ops/domains", () => ({ tenantDomainForOps: async () => null, listTenantDomains: async () => null }));
