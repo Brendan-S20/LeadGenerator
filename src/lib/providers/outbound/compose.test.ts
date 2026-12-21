@@ -251,10 +251,10 @@ describe("composeOutbound: review request and reminder (issue #65)", () => {
 });
 
 describe("template copy", () => {
-  it("is marked placeholder pending growth review until growth approves it", () => {
-    for (const name of OUTBOUND_TEMPLATE_NAMES) {
-      expect(OUTBOUND_TEMPLATES[name].copyStatus).toBe("placeholder_pending_growth_review");
-    }
+  it("marks only the review request and reminder approved (Brendan, 2026-12-19); the preview invite is still a placeholder", () => {
+    expect(OUTBOUND_TEMPLATES.review_request.copyStatus).toBe("approved");
+    expect(OUTBOUND_TEMPLATES.review_reminder.copyStatus).toBe("approved");
+    expect(OUTBOUND_TEMPLATES.preview_invite.copyStatus).toBe("placeholder_pending_growth_review");
   });
 
   it("has no em dash, no implied prior contact, and none of the named AI tells", async () => {

@@ -259,11 +259,11 @@ function fakeSmtp(failFor?: string) {
   return { client, calls };
 }
 
-/** Growth has not approved the words. Only inside `run` are they marked approved, as the live sender requires. */
-async function withApprovedCopy(run: () => Promise<void>): Promise<void> {
+/** Both review templates are approved (2026-12-19). Only inside `run` is their status set to `status`, so the held-copy refusal can still be proven. */
+async function withCopyStatus(status: string, run: () => Promise<void>): Promise<void> {
   const defs = [OUTBOUND_TEMPLATES.review_request, OUTBOUND_TEMPLATES.review_reminder] as unknown as { copyStatus: string }[];
   const before = defs.map((d) => d.copyStatus);
-  defs.forEach((d) => (d.copyStatus = "approved"));
+  defs.forEach((d) => (d.copyStatus = status));
   try {
     await run();
   } finally {
@@ -290,11 +290,13 @@ async function liveSenderScenario(): Promise<void> {
   // The shipped flag: a fully configured sender sends nothing.
   const { REVIEW_REQUESTS_ENABLED: shipped } = await vi.importActual<typeof import("./flag")>("./flag");
   expect(await run(first, shipped)).toEqual({ status: "disabled" });
-  // Flag on, words not yet approved: stopped before any claim, so no customer's send is used up.
-  expect(await run(first)).toEqual({ status: "not_configured", why: "copy" });
+  // Flag on, words held back as a placeholder: stopped before any claim, so no customer's send is used up.
+  await withCopyStatus("placeholder_pending_growth_review", async () => {
+    expect(await run(first)).toEqual({ status: "not_configured", why: "copy" });
+  });
   expect(smtp.calls).toHaveLength(0);
 
-  await withApprovedCopy(async () => {
+  await withCopyStatus("approved", async () => {
     // Cy's delivery fails once. Running again, as a retried cron would, sends nothing to anyone.
     expect(await run(first)).toEqual(counts({ sent: 2, failed: 1 }));
     expect(await run(first)).toEqual(counts({}));

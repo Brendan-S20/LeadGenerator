@@ -128,14 +128,15 @@ const previewInvite: TemplateDefinition<PreviewInviteData> = {
 };
 
 /**
- * PLACEHOLDER COPY, pending growth review and the compliance-officer's
- * ruling on #65 (CAN-SPAM, Google's review policy, FTC 16 CFR 465). The
+ * APPROVED COPY (Brendan, 2026-12-19, the exact text on #840; wording only,
+ * nothing sends until a provider and a trigger exist). Any edit to these
+ * words returns the template to `placeholder_pending_growth_review`. The
  * words ask for an honest review and nothing else: no star count, no "if you
  * were happy", no offer, no suggested text. The link goes straight to
  * Google's public form for every customer.
  */
 const reviewRequest: TemplateDefinition<ReviewRequestData> = {
-  copyStatus: "placeholder_pending_growth_review",
+  copyStatus: "approved",
   subject: (data) => `Would you review ${data.businessName} on Google?`,
   body: (data) => [
     { kind: "paragraph", text: `Hello ${data.customerName},` },
@@ -153,9 +154,9 @@ const reviewRequest: TemplateDefinition<ReviewRequestData> = {
   disclosure: reviewDisclosure,
 };
 
-/** PLACEHOLDER COPY, as `reviewRequest`. The last email about it, and it says so. */
+/** APPROVED COPY, as `reviewRequest`. The last email about it, and it says so. */
 const reviewReminder: TemplateDefinition<ReviewRequestData> = {
-  copyStatus: "placeholder_pending_growth_review",
+  copyStatus: "approved",
   subject: (data) => `Reminder: would you review ${data.businessName} on Google?`,
   body: (data) => [
     { kind: "paragraph", text: `Hello ${data.customerName},` },
