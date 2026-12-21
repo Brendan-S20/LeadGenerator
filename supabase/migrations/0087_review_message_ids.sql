@@ -67,7 +67,8 @@ create index review_request_messages_customer on review_request_messages (custom
 create index review_request_messages_sent_at on review_request_messages (sent_at);
 
 create function review_request_messages_guard() returns trigger
-language plpgsql as $$
+language plpgsql
+set search_path = public, pg_temp as $$
 begin
   if not exists (
     select 1 from review_request_customers c

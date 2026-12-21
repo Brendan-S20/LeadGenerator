@@ -66,6 +66,24 @@ describe.skipIf(!config)("scratch Postgres: review_request_messages (0087)", () 
     void a;
   });
 
+  it("pins the guard's search_path, so a shadowing schema cannot let a customer from another tenant through", async () => {
+    const s = stack();
+    const a = await tenant(s, "alpha-roofing");
+    const b = await tenant(s, "bravo-plumbing");
+    const cb = await customer(s, b, "bo@example.com");
+    expect(await s.sql(`select proconfig as cfg, prosecdef as definer from pg_proc where proname = 'review_request_messages_guard'`)).toEqual([{ cfg: ["search_path=public, pg_temp"], definer: false }]);
+    // A look-alike table earlier on the caller's search_path says the customer is in alpha.
+    await s.sqlAs("postgres", `create schema evil; create table evil.review_request_customers (id uuid, tenant_id uuid); insert into evil.review_request_customers values ('${cb}', '${a}');`);
+    try {
+      await rejects(() =>
+        s.sqlAs("postgres", `set search_path = evil, public; insert into public.review_request_messages (tenant_id, customer_id, step, message_id, recipient) values ('${a}', '${cb}', 'request', 'shadow@mail.test', 'bo@example.com');`),
+      );
+      expect(await s.sql(`select 1 from review_request_messages`)).toEqual([]);
+    } finally {
+      await s.sqlAs("postgres", "drop schema evil cascade;");
+    }
+  });
+
   it("goes with its customer, can't be updated by the service role, and is closed to anon and authenticated", async () => {
     const s = stack();
     const a = await tenant(s, "alpha-roofing");
