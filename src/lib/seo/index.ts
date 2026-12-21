@@ -234,10 +234,12 @@ function isReservedPath(path: string): boolean {
 const UNPUBLISHED_QUERIES: ReadonlyArray<{ kind: string; at: RegExp }> = [
   { kind: "how-to", at: /(?:^|[/-])how-(?:to|long|much|do|does)(?:-|\/|$)/ },
   {
-    // A leading superlative followed by a trade or service word. Not under
-    // /areas/, and not "1-hour-towing" or "top-soil-delivery" style services.
+    // A leading superlative, then at most two filler words from a closed list
+    // (local, rated, licensed, affordable, certified), then a trade word. Not
+    // under /areas/. "1-hour-plumbing", "top-coat-roofing" and "top-soil-delivery"
+    // are services, because the word after the superlative is not a filler or a trade.
     kind: "best, top or number one",
-    at: /^\/(?!areas\/)(?:best|top|number-1|no-1|1)-(?:roofers?|roofing|plumbers?|plumbing|electricians?|hvac|contractors?|mechanics?|locksmiths?|companies|company|drain-cleaning)(?:-|\/|$)/,
+    at: /^\/(?!areas\/)(?:best|top|number-1|no-1|1)-(?:(?:local|rated|licensed|affordable|certified)-){0,2}(?:roofers?|roofing|plumbers?|plumbing|electricians?|hvac|contractors?|mechanics?|locksmiths?|companies|company|drain-cleaning)(?:-|\/|$)/,
   },
   { kind: "reviews address", at: /^\/(?:customer-)?reviews?(?:\/|$)|(?:^|-)near-me-reviews(?:-|\/|$)/ },
   { kind: "insurance claim", at: /insurance-claims?(?:-|\/|$)/ },
