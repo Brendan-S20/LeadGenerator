@@ -6,10 +6,16 @@ import { describe, expect, it } from "vitest";
 const sql = readFileSync(join(process.cwd(), "supabase/migrations/0086_owner_notice_outbox.sql"), "utf8");
 
 describe("0086 owner notice outbox", () => {
-  it("says NOT APPLIED, has RLS on and no client grant", () => {
+  it("says NOT APPLIED, has RLS on, revokes the client roles and grants service_role only what the store uses", () => {
     expect(sql).toContain("NOT APPLIED");
     expect(sql).toContain("alter table public.owner_notice_outbox enable row level security");
-    expect(sql.toLowerCase()).not.toMatch(/grant |create policy/);
+    expect(sql).toContain("revoke all on public.owner_notice_outbox from public, anon, authenticated, service_role;");
+    expect(sql).toContain("grant select, insert, update on public.owner_notice_outbox to service_role;");
+    expect(sql).toContain("for all to anon, authenticated using (false) with check (false)");
+    // The only grants are to service_role, and it never deletes.
+    const grants = sql.match(/^grant .*$/gim) ?? [];
+    expect(grants).toHaveLength(1);
+    expect(grants[0]).not.toMatch(/delete|all/i);
   });
   it("is idempotent per tenant, kind and key, and limits the kinds", () => {
     expect(sql).toContain("unique (tenant_id, kind, dedupe_key)");
