@@ -23,6 +23,15 @@ import { DbError } from "./errors";
 import type { PgHelpers } from "./photos-postgres";
 import { isValidInstant } from "./rules";
 
+export const SET_CALL_RECORDING_RPC = "set_call_recording";
+/**
+ * PostgREST's answer for a function that is not there: 404 with PGRST202, or
+ * 42883 (undefined_function) while its schema cache still lists a function the
+ * database has since lost.
+ */
+const missingFunction = (error: unknown): boolean => error instanceof DbError && error.status === 404 && (error.code === "PGRST202" || error.code === "42883");
+const RpcDone = z.object({ grant_id: z.string(), action_id: z.string() });
+
 /**
  * Issue #11, ADR-0049: `CallTrackingStore` over `tracking_numbers` and
  * `call_log` (migration 0049, NOT applied in production), with the recording
@@ -34,17 +43,17 @@ import { isValidInstant } from "./rules";
  * Fails closed: while 0049 is missing every call throws the DbError for the
  * missing table (PGRST205 / 42P01), as the refusing store did.
  *
- * NOT ONE TRANSACTION. PostgREST gives no multi-statement transaction and 0049
- * adds no function, so the three-part recording changes are ordered so that
- * a failure part way leaves the safe state and reports an error:
+ * ONE TRANSACTION, WITH A FALLBACK. Migration 0088 adds `set_call_recording`,
+ * which does the grant, the log line and the number in one transaction; the
+ * toggle calls it over RPC. If the function is missing (0088 not applied) the
+ * store falls back to the older ordered path, which fails safe but is not one
+ * transaction:
  *   - on: grant, then its action_log row, then the number. A failure after the
  *     grant revokes it again (best effort); the number never records without
  *     a live grant (the CHECK also holds that).
  *   - off: the number first (recording stops), then the grant is revoked, then
- *     the action is logged. A failure after the number update leaves
- *     recording off with the grant or its log line to finish; a retry sees
- *     "already off". Closing that gap needs a database function (a migration),
- *     not done here.
+ *     the action is logged. A failure part way leaves recording off with the
+ *     grant or its log line to finish; a retry sees "already off".
  */
 
 const NUMBER_COLS =
@@ -192,6 +201,45 @@ export function postgresCallTracking(h: PgHelpers): CallTrackingStore {
     await exec(op, client.from("consent_grants").update({ revoked_at: at }).eq("id", grantId).eq("tenant_id", tenantId).eq("class", CALL_RECORDING_CLASS).is("revoked_at", null));
   }
 
+  /**
+   * One transaction (0088). Returns null when the function is missing, so the
+   * caller falls back to the ordered path; a refusal by the function (P0001)
+   * is a conflict, the same error the ordered path gives.
+   */
+  async function toggleInOneTransaction(
+    op: string,
+    tenantId: string,
+    id: string,
+    on: boolean,
+    by: string,
+    evidence: string | null,
+    at: string,
+    refused: string,
+  ): Promise<{ grantId: string; actionId: string } | null> {
+    let data: unknown;
+    try {
+      ({ data } = await exec(op, client.rpc(SET_CALL_RECORDING_RPC, { p_tenant: tenantId, p_number: id, p_on: on, p_by: by, p_evidence: evidence, p_at: at })));
+    } catch (error) {
+      if (missingFunction(error)) return null;
+      if (error instanceof DbError && error.code === "P0001") throw new DbError("conflict", op, { code: "P0001" }, refused);
+      throw error;
+    }
+    const parsed = RpcDone.safeParse(data);
+    if (!parsed.success) throw new DbError("malformed_response", op, {}, "The function's answer is not the shape 0088 returns.");
+    return { grantId: parsed.data.grant_id, actionId: parsed.data.action_id };
+  }
+
+  const grantById = async (op: string, tenantId: string, id: string) => {
+    const r = await rows(op, GrantRaw, client.from("consent_grants").select(GRANT_COLS).eq("id", id).eq("tenant_id", tenantId));
+    if (!r[0]) throw new DbError("malformed_response", op, {}, "The grant is not there.");
+    return toGrant(r[0]);
+  };
+  const actionById = async (op: string, tenantId: string, id: string) => {
+    const r = await rows(op, ActionRaw, client.from("action_log").select(ACTION_COLS).eq("id", id).eq("tenant_id", tenantId));
+    if (!r[0]) throw new DbError("malformed_response", op, {}, "The log line is not there.");
+    return toAction(r[0]);
+  };
+
   return {
     activeNumber: (slug, source) =>
       run("callTracking.activeNumber", async () => {
@@ -266,6 +314,11 @@ export function postgresCallTracking(h: PgHelpers): CallTrackingStore {
         if (typeof input.evidence !== "string" || input.evidence.trim().length < 1 || input.evidence.length > CONSENT_EVIDENCE_MAX) throw bad(op, "evidence is required.");
         if (current.recordingEnabled) throw new DbError("conflict", op, {}, "Recording is already on.");
         const tenantId = await tenantIdFor(op, slug);
+        const done = await toggleInOneTransaction(op, tenantId, id, true, by, input.evidence, at, "Recording is already on, or the number was released.");
+        if (done) {
+          return { number: await readLive(op, slug, id), grant: await grantById(op, tenantId, done.grantId), action: await actionById(op, tenantId, done.actionId) };
+        }
+        // 0088 is not applied: the ordered path.
         const granted = await rows(
           op,
           GrantRaw,
@@ -304,10 +357,13 @@ export function postgresCallTracking(h: PgHelpers): CallTrackingStore {
         const op = "callTracking.disableRecording";
         const current = await readLive(op, slug, id);
         const at = instant(op, input.at);
-        actor(op, input.by);
+        const by = actor(op, input.by);
         if (!current.recordingEnabled || current.recordingGrantId === null) throw new DbError("conflict", op, {}, "Recording is already off.");
         const grantId = current.recordingGrantId;
         const tenantId = await tenantIdFor(op, slug);
+        const done = await toggleInOneTransaction(op, tenantId, id, false, by, null, at, "Recording is already off, or the number was released.");
+        if (done) return { number: await readLive(op, slug, id), action: await actionById(op, tenantId, done.actionId) };
+        // 0088 is not applied: the ordered path.
         // Recording stops first. Filtered on the grant just read, so a concurrent change matches nothing.
         const updated = await rows(
           op,

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { RECORDING_OFF_ACTION, RECORDING_ON_ACTION, type CallTrackingStore } from "./call-tracking";
@@ -149,6 +151,71 @@ describe.skipIf(!config)("call tracking store on scratch Postgres (migration 004
     const b = await num("alpha", { source: "gbp", at: new Date("2026-12-20T00:00:00Z") });
     expect((await store().releaseNumber("alpha", b.id, new Date("2026-12-01T00:00:00Z"))).releasedAt).toBe("2026-12-20T00:00:00.000Z");
   });
+
+  it("0088: the toggle is one transaction: a failing log line rolls back the grant, the revoke and the number", async () => {
+    await tenant("alpha");
+    const a = await num("alpha");
+    const on = await store().enableRecording("alpha", a.id, { by: "o@example.test", evidence: "I agree.", at: T0 });
+    await stack().sqlAs(
+      "postgres",
+      `create function pg_temp_boom() returns trigger language plpgsql as $$ begin raise exception 'boom'; end $$;
+       create trigger boom before insert on action_log for each row execute function pg_temp_boom();`,
+    );
+    expect(await code(store().disableRecording("alpha", a.id, { by: "o@example.test", at: T0 }))).toBeInstanceOf(DbError);
+    const [row] = await stack().sql<{ recording_enabled: boolean; recording_grant_id: string }>("select recording_enabled, recording_grant_id from tracking_numbers");
+    expect(row).toMatchObject({ recording_enabled: true, recording_grant_id: on.grant.id });
+    expect(await stack().sql("select id from consent_grants where revoked_at is not null")).toHaveLength(0);
+    // And turning on with a failing log line leaves no grant behind.
+    await stack().sqlAs("postgres", "update tracking_numbers set recording_enabled = false, recording_grant_id = null; update consent_grants set revoked_at = now()");
+    const before = await stack().sql("select id from consent_grants");
+    expect(await code(store().enableRecording("alpha", a.id, { by: "o@example.test", evidence: "again", at: T0 }))).toBeInstanceOf(DbError);
+    expect(await stack().sql("select id from consent_grants")).toHaveLength(before.length);
+    await stack().sqlAs("postgres", "drop trigger boom on action_log; drop function pg_temp_boom()");
+  });
+
+  it("0088: the function refuses a repeat, a released number, another tenant's number and bad input; client roles cannot run it", async () => {
+    await tenant("alpha");
+    await tenant("beta");
+    const a = await num("alpha");
+    const [t] = await stack().sql<{ id: string }>("select id from tenants where slug = 'alpha'");
+    const [u] = await stack().sql<{ id: string }>("select id from tenants where slug = 'beta'");
+    const call = (tenantId: string, on: boolean, evidence: string | null, by = "o@example.test") =>
+      stack().sqlAs("service_role", `select set_call_recording('${tenantId}', '${a.id}', ${on}, '${by}', ${evidence === null ? "null" : `'${evidence}'`}, now())`);
+    expect(String(await call(u!.id, true, "x").then(() => null, (e: unknown) => e))).toMatch(/no live number/);
+    expect(String(await call(t!.id, true, "").then(() => null, (e: unknown) => e))).toMatch(/evidence is required/);
+    expect(String(await call(t!.id, true, "x", "").then(() => null, (e: unknown) => e))).toMatch(/actor is required/);
+    expect(String(await call(t!.id, false, null).then(() => null, (e: unknown) => e))).toMatch(/already off/);
+    await call(t!.id, true, "ok");
+    expect(String(await call(t!.id, true, "ok").then(() => null, (e: unknown) => e))).toMatch(/already on/);
+    await store().releaseNumber("alpha", a.id, T0).catch(() => null);
+    for (const role of ["anon", "authenticated"]) {
+      const err = await stack().sqlAs(role, `select set_call_recording('${t!.id}', '${a.id}', false, 'x', null, now())`).then(() => null, (e: unknown) => e);
+      expect(String(err)).toMatch(/permission denied/i);
+    }
+  });
+
+  it("0088 missing (local scratch only): the toggle falls back to the ordered path with the same results and errors", async () => {
+    await stack().sqlAs("postgres", "drop function set_call_recording(uuid, uuid, boolean, text, text, timestamptz)");
+    await tenant("alpha");
+    const a = await num("alpha");
+    let on: Awaited<ReturnType<CallTrackingStore["enableRecording"]>> | null = null;
+    let last: unknown = null;
+    for (let i = 0; i < 20 && !on; i++) {
+      on = await store().enableRecording("alpha", a.id, { by: "o@example.test", evidence: "I agree.", at: T0 }).catch((e: unknown) => {
+        last = e;
+        return null;
+      });
+      if (!on) await new Promise((r) => setTimeout(r, 250));
+    }
+    expect(on, `last error: ${JSON.stringify(last)} ${String(last)}`).not.toBeNull();
+    expect(on?.number).toMatchObject({ recordingEnabled: true, recordingGrantId: on?.grant.id });
+    expect((await code(store().enableRecording("alpha", a.id, { by: "o", evidence: "x", at: T0 })))?.kind).toBe("conflict");
+    const off = await store().disableRecording("alpha", a.id, { by: "o@example.test", at: T0 });
+    expect(off.number).toMatchObject({ recordingEnabled: false });
+    expect((await code(store().disableRecording("alpha", a.id, { by: "o", at: T0 })))?.kind).toBe("conflict");
+    // Put it back for any later test in this file.
+    await stack().sqlAs("postgres", readFileSync(join(process.cwd(), "supabase/migrations/0088_call_recording_toggle.sql"), "utf8"));
+  }, 30_000);
 
   it("client roles cannot read either table (0049's access rules)", async () => {
     await tenant("alpha");

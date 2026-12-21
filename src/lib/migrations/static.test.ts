@@ -13,7 +13,9 @@ const KNOWN_GAPS = [45, 47, 60, 61, 84];
 describe("the migration files, read as text", () => {
   it("has no duplicate number and no new gap", () => {
     expect(checkOrder(files, LEGACY_TABLES).filter((p) => p.kind === "duplicate_number")).toEqual([]);
-    expect(gapsIn(files)).toEqual(KNOWN_GAPS);
+    // 0088 can merge before 0087 (separate approvals); 87 is then a pending gap, not a new one.
+    const pending87 = files.some((f) => f.number === 88) && !files.some((f) => f.number === 87) ? [87] : [];
+    expect(gapsIn(files)).toEqual([...KNOWN_GAPS, ...pending87]);
   });
 
   it("never needs a table that no earlier file creates", () => {
