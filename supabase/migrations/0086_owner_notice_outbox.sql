@@ -37,8 +37,19 @@ create table public.owner_notice_outbox (
 create index owner_notice_outbox_pending on public.owner_notice_outbox (created_at)
   where sent_at is null and gave_up_at is null;
 
--- Service role only, like the other owner-notice tables.
+-- Service role only. Supabase's default privileges grant ALL on a new public
+-- table to anon, authenticated and service_role, so revoke explicitly from all
+-- of them, then grant service_role only what the postgres outbox store uses:
+-- select (pending, read-back), insert (enqueue upsert, ON CONFLICT DO NOTHING)
+-- and update (markSent, markFailed). It never deletes.
 alter table public.owner_notice_outbox enable row level security;
+revoke all on public.owner_notice_outbox from public, anon, authenticated, service_role;
+grant select, insert, update on public.owner_notice_outbox to service_role;
+-- Explicit deny for the client roles, so the table has a policy (no
+-- rls_enabled_no_policy finding) and "service role only" is stated here.
+-- service_role bypasses RLS.
+create policy owner_notice_outbox_no_client_access on public.owner_notice_outbox
+  for all to anon, authenticated using (false) with check (false);
 
 -- DOWN (by hand).
 --   drop table public.owner_notice_outbox;

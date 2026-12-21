@@ -124,6 +124,33 @@ describe.skipIf(!config)("owner notice outbox on scratch Postgres (migration 008
     expect(await stack().sql("select id, attempts, last_attempt_at, sent_at from owner_notice_outbox order by id")).toEqual(before);
   });
 
+  it("anon and authenticated have no rights on the outbox, and a deny policy covers them; service_role keeps select, insert, update", async () => {
+    const privs = await stack().sql<{ r: string; p: string; ok: boolean }>(
+      `select r, p, has_table_privilege(r, 'public.owner_notice_outbox', p) as ok
+         from unnest(array['anon','authenticated','service_role']) r, unnest(array['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']) p`,
+    );
+    const has = (r: string) => privs.filter((x) => x.r === r && x.ok).map((x) => x.p).sort();
+    expect(has("anon")).toEqual([]);
+    expect(has("authenticated")).toEqual([]);
+    expect(has("service_role")).toEqual(["INSERT", "SELECT", "UPDATE"]);
+    const pol = await stack().sql<{ polname: string; cmd: string; roles: string; q: string; c: string }>(
+      `select polname, polcmd as cmd, array_to_string(array(select rolname from pg_roles where oid = any(polroles) order by 1), ',') as roles, pg_get_expr(polqual, polrelid) as q, pg_get_expr(polwithcheck, polrelid) as c
+         from pg_policy where polrelid = 'public.owner_notice_outbox'::regclass`,
+    );
+    expect(pol).toEqual([{ polname: "owner_notice_outbox_no_client_access", cmd: "*", roles: "anon,authenticated", q: "false", c: "false" }]);
+    await tenant(stack(), "alpha-roofing");
+    for (const role of ["anon", "authenticated"]) {
+      await expect(stack().sqlAs(role, "select * from owner_notice_outbox")).rejects.toThrow(/permission denied/);
+      await expect(stack().sqlAs(role, "insert into owner_notice_outbox (tenant_id, kind, dedupe_key, payload, due_by) select id, 'reply_posted', 'x', '{}', now() from tenants")).rejects.toThrow(/permission denied/);
+      await expect(stack().sqlAs(role, "update owner_notice_outbox set attempts = 9")).rejects.toThrow(/permission denied/);
+    }
+    // And through the real adapter as service_role the store still works end to end.
+    const row = await store().enqueue(posted("alpha-roofing"));
+    expect(await store().markSent(row.id, NOW)).toBe(true);
+    await store().markFailed((await store().enqueue(change("alpha-roofing"))).id, NOW, "boom", false);
+    expect(await store().pending(5)).toHaveLength(1);
+  });
+
   it("with table 0086 missing (local scratch only), pending fails with the code the cron excuses, and the cron answers 200 no_table", async () => {
     await stack().sqlAs("postgres", "drop table owner_notice_outbox");
     // PostgREST caches its schema; give it a moment to see the drop, then ask.
