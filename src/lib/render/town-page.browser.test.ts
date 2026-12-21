@@ -5,6 +5,7 @@ import { BusinessFacts } from "@/lib/schemas/site";
 import { generateSite } from "@/lib/pipeline/run";
 import { renderSite } from "@/lib/render/html";
 import { ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { serveWithOpenNow } from "@/app/_lib/town-pages/open-now";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
 
 /**
@@ -58,6 +59,29 @@ describe.skipIf(!existsSync(chromium.executablePath()) && !existsSync("/opt/pw-b
       mkdirSync("out/screenshots/town-page", { recursive: true });
       writeFileSync(`out/screenshots/town-page/town-${width}.html`, html);
       await page.screenshot({ path: `out/screenshots/town-page/town-${width}.png`, fullPage: true });
+    } finally {
+      await page.close();
+    }
+  });
+
+  /* The page here is the roofing fixture with its near-me sentence reworded as an auto shop's would be: the layout of the extra sentence is what is looked at. */
+  it.each(SIZES)("at %i px: the open-now sentence sits in the near-me paragraph and the page still fits", async (width) => {
+    const auto = html.replace(/is a roofing company in Harper Woods\./, "is an auto repair shop in Harper Woods.");
+    const shop = BusinessFacts.parse({ ...vandenbergFacts(), region: "MI", postalCode: "48236", hours: { mon: "8:00-17:00" } });
+    const served = await serveWithOpenNow(auto, "x", PATH, new Date("2026-12-21T10:30:00-05:00"), async () => shop);
+    expect(served).not.toBe(auto);
+    const closed = await serveWithOpenNow(auto, "x", PATH, new Date("2026-12-21T20:00:00-05:00"), async () => shop);
+    expect(closed).toBe(auto);
+    const page = await browser.newPage({ viewport: { width, height: 900 }, hasTouch: width < 600, isMobile: width < 600 });
+    try {
+      await page.route("**/*", (route) => (route.request().url().startsWith("data:") ? route.continue() : route.abort()));
+      await page.setContent(served, { waitUntil: "domcontentloaded" });
+      const para = page.locator("p", { hasText: "Open now until 5 pm." });
+      await para.scrollIntoViewIfNeeded();
+      expect(await para.innerText()).toBe("Vandenberg Roofing is an auto repair shop in Harper Woods. Call us to set up a visit. Open now until 5 pm.");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      mkdirSync("out/screenshots/town-page", { recursive: true });
+      await para.screenshot({ path: `out/screenshots/town-page/open-now-${width}.png` });
     } finally {
       await page.close();
     }

@@ -55,6 +55,9 @@ const TRADE_WORDS: Readonly<Record<string, TradeWords>> = {
   "Marine service": { primary: "Boat repair", nearMe: "Boat repair near me", firm: "marine service" },
 };
 
+/** "a roofing company", "an auto repair shop". */
+const withArticle = (noun: string): string => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
+
 function tradeWords(facts: BusinessFacts, packId: PackId): TradeWords | null {
   const trade = shareCardTrade(facts, packId);
   return trade === null ? null : (TRADE_WORDS[trade] ?? null);
@@ -63,7 +66,7 @@ function tradeWords(facts: BusinessFacts, packId: PackId): TradeWords | null {
 function townPage(facts: BusinessFacts, town: string, path: string, evidence: TownEvidence, words: TradeWords | null) {
   const name = facts.displayName;
   const description = words
-    ? `${name} is a ${words.firm} serving ${town}. Read about a job there, what a customer said, and how to reach us.`
+    ? `${name} is ${withArticle(words.firm)} serving ${town}. Read about a job there, what a customer said, and how to reach us.`
     : `${name} serves ${town}. Read about a job there, what a customer said, and how to reach us.`;
   /* INV-9: an emergency line only where the owner's own response promise says emergency. The QA gate refuses it otherwise. */
   const promise = /\bemergenc/i.test(facts.responsePromise ?? "") ? facts.responsePromise?.trim() : undefined;
@@ -73,7 +76,7 @@ function townPage(facts: BusinessFacts, town: string, path: string, evidence: To
     metaDescription: clip(description, 160),
     sections: [
       { kind: "hero", eyebrow: "Service area", heading: words ? `${words.primary} in ${town}` : `${name} in ${town}`, body: `A job in ${town}, what a customer there said, and how to reach us.` },
-      ...(words ? [{ kind: "summary", eyebrow: "Near you", heading: `${words.nearMe}? ${name} serves ${town}.`, body: `${name} is a ${words.firm} in ${town}. Call us to set up a visit.` }] : []),
+      ...(words ? [{ kind: "summary", eyebrow: "Near you", heading: `${words.nearMe}? ${name} serves ${town}.`, body: `${name} is ${withArticle(words.firm)} in ${town}. Call us to set up a visit.` }] : []),
       ...(words?.emergency && promise ? [{ kind: "summary", eyebrow: "Urgent work", heading: `${words.emergency} in ${town}`, body: promise }] : []),
       { kind: "about", eyebrow: "A job here", heading: `A job in ${town}`, body: evidence.job },
       { kind: "summary", eyebrow: "Local detail", heading: `Working in ${town}`, body: evidence.detail },
