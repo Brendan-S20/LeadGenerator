@@ -22,7 +22,7 @@ import {
   type UnsupportedOffer,
 } from "@/lib/industry/offers";
 import { sampleFactViolations, streetAddressIn } from "@/lib/schemas/sample";
-import { cityPageGateFailures, pageCapViolations } from "@/lib/seo";
+import { cityPageGateFailures, pageCapViolations, unpublishedQueryKind } from "@/lib/seo";
 import { townOfPath, townReviewFor } from "@/lib/seo/town-evidence";
 import { normalizeState } from "@/lib/geo/us-states";
 import { licenseRuleFor, packHasStateLicenseRule, ruleCoversLicense, ruleStateName } from "@/lib/industry/state-rules";
@@ -1152,6 +1152,18 @@ export function runQaGate(
         violation.path === "*"
           ? `${violation.matched.length} ${violation.kind} pages exceed this tier's cap of ${violation.cap}. Keep the owner-confirmed order and remove the extras.`
           : `${violation.path} matches ${violation.matched.join(", ")}, outside this tier's first ${violation.cap} owner-confirmed ${violation.kind === "service" ? "services" : "towns"}.`,
+    });
+  }
+
+  // Issue #487, Dec 10 target map, ranks 51 to 66: some queries get no page at all.
+  for (const page of pages) {
+    const kind = unpublishedQueryKind(page.path);
+    if (kind === null) continue;
+    findings.push({
+      severity: "blocker",
+      rule: "seo unpublished-query-page",
+      where: page.path,
+      detail: `${page.path} is a ${kind} page. The SEO target map publishes no page for it. Remove the page; reviews belong on the town and service pages as a section.`,
     });
   }
 
