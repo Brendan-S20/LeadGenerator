@@ -84,15 +84,38 @@ export function requireScratchOrAnnounceSkip(suite: string): ScratchConfig | nul
   return null;
 }
 
-/** The Supabase pieces a plain Postgres lacks, as 0001 to 0013 assume them. */
+/**
+ * The Supabase pieces a plain Postgres lacks, as 0001 to 0013 assume them.
+ *
+ * Roles and role membership are cluster-wide, and test files run in parallel
+ * workers against one cluster. "If not exists, then create" is not atomic: two
+ * workers both pass the check and one fails with a unique violation on
+ * pg_authid_rolname_index (CI, #865). The advisory lock serializes the role
+ * block across sessions, and each create also tolerates the role having
+ * appeared meanwhile (unique_violation or duplicate_object). Everything after
+ * the block is per database.
+ */
 const SUPABASE_STUB = `
-do $$ begin
-  if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin noinherit; end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin noinherit; end if;
-  if not exists (select 1 from pg_roles where rolname = 'service_role') then create role service_role nologin noinherit bypassrls; end if;
-  if not exists (select 1 from pg_roles where rolname = 'authenticator') then create role authenticator login noinherit; end if;
+do $$
+declare r record;
+begin
+  perform pg_advisory_xact_lock(hashtext('northlight scratch roles'));
+  for r in select * from (values
+    ('anon', 'nologin noinherit'),
+    ('authenticated', 'nologin noinherit'),
+    ('service_role', 'nologin noinherit bypassrls'),
+    ('authenticator', 'login noinherit')) v(name, opts)
+  loop
+    if not exists (select 1 from pg_roles where rolname = r.name) then
+      begin
+        execute format('create role %I %s', r.name, r.opts);
+      exception when duplicate_object or unique_violation then
+        null; -- another worker created it between the check and the create
+      end;
+    end if;
+  end loop;
+  grant anon, authenticated, service_role to authenticator;
 end $$;
-grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to anon, authenticated, service_role;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
