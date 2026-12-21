@@ -20,8 +20,10 @@ describe("GET /api/cron/review-message-purge (issue #65)", () => {
     expect(defaultReviewMessagePurgeDeps().retentionDays).toBe(90);
   });
 
-  it("is not scheduled: vercel.json does not list it until migration 0087 is approved", () => {
-    expect(readFileSync(join(process.cwd(), "vercel.json"), "utf8")).not.toContain("review-message-purge");
+  it("is scheduled in vercel.json exactly once, daily at 05:25 UTC, on a minute no other cron uses", () => {
+    const vercel = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] };
+    expect(vercel.crons.filter((c) => c.path === "/api/cron/review-message-purge")).toEqual([{ path: "/api/cron/review-message-purge", schedule: "25 5 * * *" }]);
+    expect(vercel.crons.filter((c) => c.schedule === "25 5 * * *")).toHaveLength(1);
   });
 
   it("refuses without the bearer secret, with the shared 404, and never touches the store", async () => {
