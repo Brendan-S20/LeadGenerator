@@ -1,7 +1,7 @@
 # ADR-0049: Command call tracking: one Twilio number per source, swapped into the site as it is served
 
 - Status: **Proposed** 2026-11-10, pending Brendan on the PR (labels approval: migration,
-  approval: legal, approval: visual). Migration 0049 is NOT APPLIED. `CALL_TRACKING_LIVE` is false.
+  approval: legal, approval: visual). Migration 0049 is applied on north-leads (read-only check, 2026-12-22). `CALL_TRACKING_LIVE` is false.
 - Date: 2026-11-10
 - Related: issue #11, issue #12 (subaccounts, fee pass-through, teardown), issue #62 (plan gating),
   issue #64 (GBP connect), ADR-0004, ADR-0005, ADR-0017, ADR-0033, INV-1, INV-2, INV-9.
