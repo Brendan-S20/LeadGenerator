@@ -54,16 +54,24 @@ export function retryLaterPageHtml(): string {
   );
 }
 
+/** The header's call link, as `renderSite` writes it. */
+const HEADER_CALL = /<a class="hcall" href="(tel:\+1\d{10})">([^<]+)<\/a>/;
+
 /**
  * Served when a slug's site exists but the requested path is not one of its
  * pages. Issue #811: with a home page to go to (`home`, the site's own "/"),
  * the page links there in the approved words; without one it has no link.
+ * Issue #903: it also carries the call link for the number in that home page's
+ * header, so it can only ever be this site's number. No header number, no link.
  */
 export function pageNotFoundHtml(home?: string): string {
+  // `shown` is the renderer's own escaped text, copied as it stands.
+  const [, href, shown] = (home === undefined ? null : HEADER_CALL.exec(home)) ?? [];
+  const call = href === undefined ? "" : `\n<p><a href="${href}">Call ${shown}</a></p>`;
   const back = home === undefined ? "" : `\n<p><a href="/">${LEAD_COPY.BACK_LINK}</a></p>`;
   return shell(
     "Page not found",
     `<h1>Page not found</h1>
-<p>That page is not part of this site.</p>${back}`,
+<p>That page is not part of this site.</p>${call}${back}`,
   );
 }
