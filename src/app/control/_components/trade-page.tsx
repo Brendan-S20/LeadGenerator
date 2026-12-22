@@ -54,9 +54,11 @@ function withLinks(text: string): ReactNode[] {
   return out;
 }
 
+/** Forced colours drop the fill that draws the button, so an inset outline draws its edge there, as on the sample sites (issues #888 and #712). */
 export const TRADE_CSS = `
 .legal .trade-cta{display:inline-block;margin:0 0 14px;padding:12px 22px;border-radius:8px;background:var(--np-ink,#111);color:var(--np-surface,#fff);font-weight:800;text-decoration:none}
 .legal .trade-cta:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+@media (forced-colors:active){.legal .trade-cta:not(:focus-visible){outline:2px solid;outline-offset:-2px}}
 `;
 
 function TradeBody({ md }: { md: string }) {
