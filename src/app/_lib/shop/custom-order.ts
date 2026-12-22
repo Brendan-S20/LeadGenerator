@@ -17,6 +17,7 @@ import {
   CUSTOM_ORDER_MAX_QUANTITY,
   CUSTOM_ORDER_PAGE_PATH,
   CUSTOM_ORDER_POST_PATH,
+  CUSTOM_ORDER_POSTED_FILENAME_MAX,
   type CustomOrderFieldKey,
   type CustomOrderFileType,
 } from "@/lib/schemas/custom-order";
@@ -113,15 +114,27 @@ export function storedFilename(raw: string, type: CustomOrderFileType, index: nu
   return `${chars.slice(0, CUSTOM_ORDER_FILENAME_MAX - [...keep].length).join("").trim()}${keep}` || fallback;
 }
 
-export type FileRefusal = "too_many_files" | "file_too_big" | "file_type";
+export type FileRefusal = "too_many_files" | "name_too_long" | "file_too_big" | "file_type";
+
+/** An empty file input (no file chosen), or a text value in the file field: not a file. */
+const isPicked = (entry: FormDataEntryValue): entry is File => typeof entry !== "string" && !(entry.size === 0 && entry.name === "");
+
+/**
+ * The refusals that need no file's bytes and no work on any name: too many
+ * files, or a name over the limit. The endpoint asks this before it reads them.
+ */
+export function refusedBeforeReading(entries: readonly FormDataEntryValue[]): FileRefusal | null {
+  const picked = entries.filter(isPicked);
+  if (picked.length > CUSTOM_ORDER_MAX_FILES) return "too_many_files";
+  return picked.some((file) => file.name.length > CUSTOM_ORDER_POSTED_FILENAME_MAX) ? "name_too_long" : null;
+}
 
 /** The posted files, each proven, or why they are refused. An empty file input (no file chosen) is skipped. */
 export function checkArtwork(entries: readonly FormDataEntryValue[], bytesOf: readonly Uint8Array[]): { ok: true; files: CustomOrderFileInput[] } | { ok: false; reason: FileRefusal } {
+  const early = refusedBeforeReading(entries);
+  if (early !== null) return { ok: false, reason: early };
   const files: CustomOrderFileInput[] = [];
-  const picked = entries
-    .map((entry, i) => ({ entry, bytes: bytesOf[i] as Uint8Array }))
-    .filter(({ entry, bytes }) => typeof entry !== "string" && !(bytes.byteLength === 0 && entry.name === ""));
-  if (picked.length > CUSTOM_ORDER_MAX_FILES) return { ok: false, reason: "too_many_files" };
+  const picked = entries.map((entry, i) => ({ entry, bytes: bytesOf[i] as Uint8Array })).filter(({ entry }) => isPicked(entry));
   for (const [i, { entry, bytes }] of picked.entries()) {
     const file = entry as File;
     if (bytes.byteLength === 0 || bytes.byteLength > CUSTOM_ORDER_MAX_FILE_BYTES) return { ok: false, reason: bytes.byteLength === 0 ? "file_type" : "file_too_big" };

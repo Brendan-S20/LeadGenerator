@@ -19,7 +19,7 @@ import { checkLeadToken } from "@/app/_lib/leads/token";
 import { CUSTOM_ORDER_FILE_FIELD, CUSTOM_ORDER_MAX_BODY_BYTES } from "@/lib/schemas/custom-order";
 import type { CustomOrderFileStore } from "@/lib/providers/db/custom-order-files";
 import { after } from "next/server";
-import { checkArtwork, CUSTOM_ORDER_BASE_FIELDS, CUSTOM_ORDER_PACK, customOrderFormVersion, customOrdersOn, parseCustomOrder } from "./custom-order";
+import { checkArtwork, CUSTOM_ORDER_BASE_FIELDS, CUSTOM_ORDER_PACK, customOrderFormVersion, customOrdersOn, parseCustomOrder, refusedBeforeReading } from "./custom-order";
 import { appCustomOrderFileStore } from "./custom-order-wiring";
 import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
@@ -37,8 +37,9 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
  *   2. same Origin, else 404;
  *   3. multipart only, 4 MB cap on the whole body, else "not sent";
  *   4. the honeypot and the time trap, as the quote form;
- *   5. the fields, then every file: at most 4, each at most 3 MB, PNG, JPEG or
- *      PDF by its bytes, a name that agrees, and no PDF that runs anything.
+ *   5. the files' count (at most 4) and name lengths, before any is read; then
+ *      every file: at most 3 MB, PNG, JPEG or PDF by its bytes, a name that
+ *      agrees, and no PDF that runs anything; then the fields.
  *      Any failure is "not sent", nothing is stored, and only the rejected
  *      allowance is charged (#908), the one the quote form charges too;
  *   6. for a valid send only, the quote form's own throttles, by the same
@@ -151,17 +152,19 @@ export async function handleCustomOrderPost(req: Request, deps: CustomOrderPostD
   if (verdict !== "ok") return bot(deps, verdict, notSent);
 
   const entries = form.getAll(CUSTOM_ORDER_FILE_FIELD);
-  const bytes = await Promise.all(entries.map(async (e) => (typeof e === "string" ? new Uint8Array() : new Uint8Array(await e.arrayBuffer()))));
-  const artwork = checkArtwork(entries, bytes);
+  const early = refusedBeforeReading(entries);
+  const artwork =
+    early !== null
+      ? { ok: false as const, reason: early }
+      : checkArtwork(entries, await Promise.all(entries.map(async (e) => (typeof e === "string" ? new Uint8Array() : new Uint8Array(await e.arrayBuffer())))));
   // Issue #908: a refused send takes a slot from the rejected allowance the two forms share, never from the limits below.
-  const rejected = async () => {
+  const rejected = async (line?: string) => {
     const slot = await deps.throttle([{ key: `lead:rejected:${visitorKey(req, state.secret)}`, limit: LEAD_REJECTED_LIMIT_PER_HOUR, windowSeconds: 60 * 60 }]);
-    return slot.ok ? notSent(422) : capped(deps, "rejected", notSent);
+    if (!slot.ok) return capped(deps, "rejected", notSent);
+    if (line !== undefined) deps.log(line);
+    return notSent(422);
   };
-  if (!artwork.ok) {
-    deps.log(`[custom-order] files refused (${artwork.reason}); nothing stored`);
-    return rejected();
-  }
+  if (!artwork.ok) return rejected(`[custom-order] files refused (${artwork.reason}); nothing stored`);
   const parsed = parseCustomOrder(form, artwork.files.length, now);
   if (!parsed.ok) return rejected();
 

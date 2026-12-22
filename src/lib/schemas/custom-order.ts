@@ -81,6 +81,13 @@ export const CUSTOM_ORDER_MAX_FILE_BYTES = 3 * 1024 * 1024;
  */
 export const CUSTOM_ORDER_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
+/**
+ * A posted file name longer than this (UTF-16 units) refuses the send. 255 is
+ * the longest name common phone and desktop file systems hold, so a picked
+ * file is never over it. Shorter than this but over the stored length is cut.
+ */
+export const CUSTOM_ORDER_POSTED_FILENAME_MAX = 255;
+
 /** A stored file name is at most this many characters. */
 export const CUSTOM_ORDER_FILENAME_MAX = 120;
 
