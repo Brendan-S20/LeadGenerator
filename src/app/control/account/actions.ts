@@ -8,6 +8,7 @@ import {
   checkoutFakeAllowed,
   checkoutUsesStripe,
   isBillingError,
+  leftNothingChanged,
   sessionOpenedByFake,
   stripeBillingProvider,
   type SubscriptionControls,
@@ -181,25 +182,31 @@ export async function cancelAction(): Promise<void> {
   }
   if (outcome === "pending_charges") redirect(publicPath("/account?error=cancel_pending_charges"));
   if (outcome === "failed") redirect(publicPath("/account?error=cancel_failed"));
+  // Issue #897: the outcome is unknown, so the page must not say nothing changed.
+  if (outcome === "unknown") redirect(publicPath("/account?error=cancel_unknown"));
   redirect(publicPath("/account?cancel=scheduled"));
 }
 
-export type CancelOutcome = "scheduled" | "pending_charges" | "failed";
+export type CancelOutcome = "scheduled" | "pending_charges" | "failed" | "unknown";
 
 /**
  * Schedules the cancel at the end of the paid period. A repeat click on a
  * scheduled cancel is answered unchanged by the provider and reads as
  * scheduled. `pending_charges` (L6: Stripe would collect pending invoice items
  * at the period end) is its own outcome, so the page says why instead of a
- * generic failure; every other billing refusal or error is `failed`, with
- * nothing changed.
+ * generic failure. `failed` is a billing error the provider marked as having
+ * changed nothing; every other one is `unknown` (a timeout, say, that may
+ * have landed, or a plan already canceled).
  */
 export async function scheduleCancel(controls: Pick<SubscriptionControls, "cancel">, sessionId: string): Promise<CancelOutcome> {
   try {
     await controls.cancel({ sessionId, timing: "at_period_end" });
     return "scheduled";
   } catch (err) {
-    if (isBillingError(err)) return err.code === "pending_charges" ? "pending_charges" : "failed";
+    if (isBillingError(err)) {
+      if (err.code === "pending_charges") return "pending_charges";
+      return leftNothingChanged(err) ? "failed" : "unknown";
+    }
     throw err;
   }
 }

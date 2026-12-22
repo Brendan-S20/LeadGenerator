@@ -94,10 +94,20 @@ describe("GET /account/verify: a magic link signs in once", () => {
     const minted = new Date(Date.now() - (MAGIC_LINK_TTL_SECONDS + 60) * 1000);
     const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: minted });
     const res = outcome(await visit(token));
-    expect(res.location).toBe("http://localhost:3000/account?error=expired");
+    // No owner on record yet: the /account email box would mail nothing (issue #898).
+    expect(res.location).toBe("http://localhost:3000/account?error=expired_unclaimed");
     expect(res.setsSession).toBe(false);
     expect(sessionFiles()).toHaveLength(0);
     expect(() => readdirSync(join(dir, "accounts", "used-links"))).toThrow();
+  });
+
+  it("an expired link for the owner on record points at the email box; for any other address it does not", async () => {
+    const minted = new Date(Date.now() - (MAGIC_LINK_TTL_SECONDS + 60) * 1000);
+    await visit(await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env }));
+    const mine = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: minted });
+    const theirs = await mintMagicLinkToken("other@example.com", "vandenberg-roofing", { env: process.env, now: minted });
+    expect(outcome(await visit(mine)).location).toBe("http://localhost:3000/account?error=expired");
+    expect(outcome(await visit(theirs)).location).toBe("http://localhost:3000/account?error=expired_unclaimed");
   });
 
   it("a second, separately minted link for the same owner still works once", async () => {

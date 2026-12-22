@@ -25,6 +25,8 @@ import {
   ACCOUNT_NO_SITE_LINK,
   ACCOUNT_SIGNED_OUT_LINE,
   CLAIMED_FACTS_LINES,
+  CLAIMED_FACTS_NO_PHONE_LINE,
+  SIGNED_OUT_ERROR_LINES,
   PACK_HELD_LINE,
   accountLinkSentLine,
   parseRetryMinutes,
@@ -134,6 +136,21 @@ const TENANT_ROOT = process.env.TENANT_ROOT_DOMAIN ?? "customerready.app";
 
 export { accountMetadata as generateMetadata } from "@/app/_lib/page-meta";
 
+/** The verify route's `_unclaimed` codes, read as the code they qualify. */
+function withoutUnclaimed(code: string | undefined): string | undefined {
+  return code?.replace(/_unclaimed$/, "");
+}
+
+/** Issue #898: the signed-out page's error line. It has the email box, so these codes point at it. */
+function signedOutError(code: string | undefined) {
+  if (code === undefined || !Object.hasOwn(SIGNED_OUT_ERROR_LINES, code)) return errorMessage(withoutUnclaimed(code));
+  return (
+    <p className="np-error" role="alert">
+      {SIGNED_OUT_ERROR_LINES[code]}
+    </p>
+  );
+}
+
 /**
  * /account. The owner's site, subscription state, tier, next renewal
  * (synthetic), a cancel button, and receipts. Publish semantics are stated
@@ -159,7 +176,7 @@ export default async function AccountPage({
         <p className="np-eyebrow">CustomerReady</p>
         <h1 className="np-h1">Not signed in</h1>
         <p className="np-body">{ACCOUNT_SIGNED_OUT_LINE}</p>
-        {errorMessage(await shownError(q.error, null, null))}
+        {signedOutError(await shownError(q.error, null, null))}
         {q.link === "sent" ? (
           <p className="np-body confirm" role="status">
             {accountLinkSentLine()}
@@ -233,7 +250,9 @@ export default async function AccountPage({
     ? { ...baseView, line: PAYMENT_CONFIRMING_LINE }
     : heldLine !== null && baseView.state === "claimed"
       ? { ...baseView, line: heldLine }
-      : baseView;
+      : phoneMissing && baseView.state === "claimed" && baseView.line === CLAIMED_FACTS_LINES.needs_confirmation
+        ? { ...baseView, line: CLAIMED_FACTS_NO_PHONE_LINE }
+        : baseView;
   // ADR-0028 decision 8 and INV-27: the weekly quote-request count and the
   // owner's own requests, only with the lead switch on (LL2-S1 included) and
   // a published site. With the switch off nothing is read. Weeks are cut on
@@ -388,7 +407,7 @@ export default async function AccountPage({
       receiptRows={model.receiptRows}
       statusView={shownStatusView}
       cancelScheduledLine={cancelScheduledLine}
-      query={{ ...q, error: await shownError(q.error, session.slug, subscription) }}
+      query={{ ...q, error: withoutUnclaimed(await shownError(q.error, session.slug, subscription)) }}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
       updateCardAction={updateCardAction}

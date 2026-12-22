@@ -156,9 +156,27 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
  * always did. Chosen by `stateLine` in `src/app/control/account/status.tsx`.
  */
 export const CLAIMED_FACTS_LINES: Readonly<Record<"needs_confirmation" | "held" | "unavailable", string>> = Object.freeze({
-  needs_confirmation: "Check the facts on your site below. Plans open when you confirm them.",
+  needs_confirmation: "Check the facts on My site. Plans open when you confirm them.",
   held: "Plans are on hold while your report is open.",
   unavailable: "Plans are not open yet. We can't show you your business facts right now.",
+});
+
+/**
+ * Issue #896: the earlier claimed line, kept for a tenant with no phone, for
+ * whom confirming the facts does not open plans.
+ */
+export const CLAIMED_FACTS_NO_PHONE_LINE = "Check the facts on your site below. Plans open when you confirm them.";
+
+/**
+ * Issue #898: the lines for the signed-out /account, where the email box is
+ * right below. The signed-in page keeps `ERROR_LINES` (view.tsx), as does a
+ * link whose address the box cannot mail (`_unclaimed` codes).
+ */
+export const SIGNED_OUT_ERROR_LINES: Readonly<Record<string, string>> = Object.freeze({
+  expired: "That link expired. Enter your email for a new one.",
+  used: "That link was already used. Enter your email for a new one.",
+  sign_in_failed: "Sign-in didn't finish. Try your link again, or enter your email for a new one.",
+  signed_out: "Sign in again with your email.",
 });
 
 /**

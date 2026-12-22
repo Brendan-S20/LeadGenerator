@@ -33,14 +33,20 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   if (!token) return redirectWithError(req, "missing_token");
 
   const verdict = await verifyMagicLinkToken(token);
-  if (!verdict.ok) return redirectWithError(req, verdict.reason);
+  if (!verdict.ok) {
+    if (verdict.reason !== "expired") return redirectWithError(req, verdict.reason);
+    const owned = await loadSubscription(verdict.slug).then((s) => s.ownerEmail === verdict.email, () => false);
+    return redirectWithError(req, forEmailBox("expired", owned));
+  }
 
   let subscription: Awaited<ReturnType<typeof loadSubscription>>;
   try {
     subscription = await loadSubscription(verdict.slug);
   } catch {
-    return redirectWithError(req, "sign_in_failed");
+    return redirectWithError(req, forEmailBox("sign_in_failed", false));
   }
+  // Issue #898: the /account email box mails only a site's owner on record.
+  let owned = subscription.ownerEmail === verdict.email;
   // A subscription whose owner email no longer matches the token's is either
   // a stale link from before an email correction, or an attempt to replay a
   // link against an account that no longer owns this claim. Either way, the
@@ -56,7 +62,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
     account = await getOrCreateAccount(verdict.email);
   } catch {
-    return redirectWithError(req, "sign_in_failed");
+    return redirectWithError(req, forEmailBox("sign_in_failed", owned));
   }
 
   let use: Awaited<ReturnType<typeof consumeMagicLink>>;
@@ -65,21 +71,22 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   } catch {
     // The store failed before it answered: nobody is signed in, and the copy
     // sends the owner for a fresh link.
-    return redirectWithError(req, "sign_in_failed");
+    return redirectWithError(req, forEmailBox("sign_in_failed", owned));
   }
-  if (!use.ok) return redirectWithError(req, use.reason);
+  if (!use.ok) return redirectWithError(req, use.reason === "used" ? forEmailBox("used", owned) : use.reason);
 
   let session: Awaited<ReturnType<typeof createSession>>;
   try {
     if (!subscription.ownerEmail) {
       const owner = await claimOwnerIfUnowned({ slug: verdict.slug, email: verdict.email, accountId: account.id });
       if (!owner.ok) return redirectWithError(req, owner.reason);
+      owned = true;
     }
     session = await createSession({ accountId: account.id, email: verdict.email, slug: verdict.slug });
   } catch {
     // The use is recorded and stays recorded: un-recording it would reopen a
     // replay window. The copy sends the owner for a fresh link.
-    return redirectWithError(req, "sign_in_failed");
+    return redirectWithError(req, forEmailBox("sign_in_failed", owned));
   }
 
   const res = NextResponse.redirect(new URL("/account", req.url), 303);
@@ -93,6 +100,11 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     maxAge: ACCOUNT_SESSION_MAX_AGE_SECONDS,
   });
   return res;
+}
+
+/** `_unclaimed` keeps the claim-page line: the email box would mail this address nothing. */
+function forEmailBox(reason: "expired" | "used" | "sign_in_failed", owned: boolean): string {
+  return owned ? reason : `${reason}_unclaimed`;
 }
 
 function redirectWithError(req: NextRequest, reason: string): NextResponse {

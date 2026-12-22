@@ -530,6 +530,8 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   // Issue #799, wording approved by Brendan 2026-12-16: checkout did not start. The page shows it only after `shownError` finds no payment.
   checkout_unavailable: CHECKOUT_UNAVAILABLE_LINE,
   cannot_cancel: "That action isn't available for your subscription's current state.",
+  // Issue #897: only for a cancel that is known not to have happened (`scheduleCancel`).
+  ...(contactInbox() ? { cancel_failed: `We couldn't cancel your plan. Nothing changed. Try again, or email ${contactInbox()}.` } : {}),
   nothing_to_cancel: "There's nothing to cancel yet.",
   // Issue #54: checkout refused a tenant with no phone.
   no_phone: NO_PHONE_LINE,

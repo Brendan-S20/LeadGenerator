@@ -37,7 +37,9 @@ export function magicLinkSecret(env: MagicLinkEnv = process.env): string | null 
 
 export type MagicLinkVerdict =
   | { ok: true; email: string; slug: string; expiresAt: Date }
-  | { ok: false; reason: "no_secret" | "malformed" | "expired" | "bad_signature" };
+  | { ok: false; reason: "no_secret" | "malformed" | "bad_signature" }
+  /** The signature held, so the address and site are the ones the link was made for. */
+  | { ok: false; reason: "expired"; email: string; slug: string };
 
 const encoder = new TextEncoder();
 
@@ -154,7 +156,7 @@ export async function verifyMagicLinkToken(
   if (!constantTimeEquals(expected, signature)) return { ok: false, reason: "bad_signature" };
 
   const now = opts.now ?? new Date();
-  if (expiresAtSeconds * 1000 <= now.getTime()) return { ok: false, reason: "expired" };
+  if (expiresAtSeconds * 1000 <= now.getTime()) return { ok: false, reason: "expired", email, slug };
 
   return { ok: true, email, slug, expiresAt: new Date(expiresAtSeconds * 1000) };
 }

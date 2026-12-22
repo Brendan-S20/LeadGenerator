@@ -48,6 +48,9 @@ const state = vi.hoisted(() => ({
   pendingItems: [] as { id: string }[],
   /** Whether Stripe already has the subscription set to cancel at period end. */
   cancelAtPeriodEnd: false,
+  /** Issue #897: how the cancel's write (POST) or its first read answers. */
+  cancelPost: null as null | "timeout" | number,
+  cancelRead: null as null | "timeout",
   fakeCreated: [] as string[],
   contextsSaved: [] as string[],
   /** What Stripe's session list answers: this tenant's recent sessions. */
@@ -138,9 +141,14 @@ vi.mock("@/lib/providers/billing", async (orig) => {
       return json({ id: STRIPE_SESSION, object: "checkout.session", livemode: false, mode: "subscription", url: `https://checkout.stripe.com/c/pay/${STRIPE_SESSION}`, client_reference_id: sent.get("client_reference_id") });
     }
     if (method === "GET" && url.pathname === "/v1/checkout/sessions" && url.searchParams.has("created[gte]")) return json({ object: "list", data: state.recent, has_more: false });
+    if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}` && state.cancelRead) throw Object.assign(new Error("slow"), { name: "TimeoutError" });
     if (method === "GET" && url.pathname === `/v1/checkout/sessions/${STRIPE_SESSION}`)
       return json({ id: STRIPE_SESSION, livemode: false, subscription: subscription({ cancel_at_period_end: state.cancelAtPeriodEnd }), customer: "cus_PRIVATE" });
     if (method === "GET" && url.pathname === "/v1/invoiceitems") return json({ object: "list", data: state.pendingItems, has_more: false });
+    if (method === "POST" && url.pathname === `/v1/subscriptions/${SUB}` && state.cancelPost !== null) {
+      if (state.cancelPost === "timeout") throw Object.assign(new Error("slow"), { name: "TimeoutError" });
+      return json({ error: { type: "api_error" } }, state.cancelPost);
+    }
     if (method === "POST" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ cancel_at_period_end: true }));
     if (method === "DELETE" && url.pathname === `/v1/subscriptions/${SUB}`) return json(subscription({ status: "canceled", ended_at: ENDED_AT, canceled_at: ENDED_AT }));
     if (method === "GET" && url.pathname === "/v1/invoices") return json({ object: "list", data: [], has_more: false });
@@ -178,6 +186,8 @@ const foundation = () => {
 };
 
 beforeEach(() => {
+  state.cancelPost = null;
+  state.cancelRead = null;
   state.stripe = false;
   state.env = { STRIPE_SECRET_KEY: TEST_KEY, STRIPE_PRICE_FOUNDATION: PRICE };
   state.calls = [];
@@ -398,6 +408,28 @@ describe("cancelAction: the provider that opened the session schedules it at the
     expect(new URLSearchParams(state.calls.at(-1)!.body ?? "").get("cancel_at_period_end")).toBe("true");
     // The record stays active and the site up; customer.subscription.deleted at the period end cancels it.
     expect(state.handled).toEqual([]);
+  });
+
+  it.each([
+    ["a timeout on the write", "timeout" as const],
+    ["a 500 on the write", 500],
+    ["a 409 on the write", 409],
+    ["a 429 on the write", 429],
+  ])("issue #897: %s may have landed, so the page is never told nothing changed", async (_name, answer) => {
+    state.cancelPost = answer;
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_unknown");
+  });
+
+  it("issue #897: Stripe refusing the write outright, or a read failing before it, changed nothing", async () => {
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };
+    state.cancelPost = 400;
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_failed");
+    state.cancelPost = null;
+    state.cancelRead = "timeout";
+    state.calls = [];
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_failed");
+    expect(state.calls.some((c) => c.method === "POST")).toBe(false);
   });
 
   it("a past due plan schedules the same way", async () => {

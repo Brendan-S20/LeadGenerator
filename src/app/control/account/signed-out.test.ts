@@ -17,6 +17,8 @@ const state = vi.hoisted(() => ({
   calls: [] as Array<{ email: string; origin: string; client: string }>,
   /** Issue #799: on, checkout runs on Stripe and its completed-checkout read answers this. */
   stripe: null as null | { completed: boolean | Error },
+  gate: { kind: "off" } as Record<string, unknown>,
+  phone: undefined as string | undefined,
 }));
 
 vi.mock("@/lib/providers/billing", async (orig) => {
@@ -74,7 +76,7 @@ vi.mock("@/app/_lib/accounts/current-session", () => ({
 }));
 vi.mock("@/app/_lib/sites/store", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/sites/store")>()),
-  loadProspect: async () => ({ slug: "acme-roofing", facts: { displayName: "Acme Roofing" } }),
+  loadProspect: async () => ({ slug: "acme-roofing", facts: { displayName: "Acme Roofing", phone: state.phone } }),
 }));
 vi.mock("@/app/_lib/billing/store", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/billing/store")>()),
@@ -101,10 +103,11 @@ vi.mock("@/app/_lib/billing/sale-hold", async (orig) => ({
 }));
 vi.mock("@/app/_lib/accounts/fact-confirm", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/accounts/fact-confirm")>()),
-  loadFactsGate: async () => ({ kind: "off" }),
+  loadFactsGate: async () => state.gate,
 }));
 
 const { default: AccountPage } = await import("./page");
+const { CONTACT_INBOX } = await import("../_components/launch-flags");
 const { requestAccountLinkAction } = await import("./sign-in-actions");
 const { ACCOUNT_LINK_BUTTON, ACCOUNT_LINK_EMAIL_LABEL, ACCOUNT_SIGNED_OUT_LINE, accountLinkSentLine } = await import("@/app/_lib/accounts/copy");
 
@@ -129,6 +132,8 @@ beforeEach(() => {
   state.scheduled = [];
   state.calls = [];
   state.stripe = null;
+  state.gate = { kind: "off" };
+  state.phone = undefined;
 });
 
 describe("issue #799: the page says nothing was charged only after checking", () => {
@@ -187,6 +192,64 @@ describe("signed-out /account: the sign-in link form", () => {
     expect(html).not.toContain(ACCOUNT_LINK_BUTTON);
     expect(html).not.toContain(ACCOUNT_SIGNED_OUT_LINE);
     expect(html).toContain("owner@acme.test");
+  });
+});
+
+describe("issues #897 and #898: the error lines", () => {
+  const owner = { slug: "acme-roofing", accountId: "acct_a", email: "owner@acme.test" };
+  const BOX = {
+    expired: "That link expired. Enter your email for a new one.",
+    used: "That link was already used. Enter your email for a new one.",
+    sign_in_failed: "Sign-in didn't finish. Try your link again, or enter your email for a new one.",
+    signed_out: "Sign in again with your email.",
+  };
+  const CLAIM = {
+    expired: "That link expired. Ask for a new one from your claim page.",
+    used: "That link was already used. Ask for a new one from your claim page.",
+    sign_in_failed: "Sign-in didn't finish. Try your link again, or ask for a new one from your claim page.",
+  };
+
+  it.each(Object.entries(BOX))("signed out, %s: points at the email box below it", async (error, line) => {
+    const html = await page({ error });
+    expect(html).toContain(line);
+    expect(html.indexOf(line)).toBeLessThan(html.indexOf('type="email"'));
+  });
+
+  it.each(Object.entries(CLAIM))("signed out, %s for an address the box cannot mail: the claim-page line", async (error, line) => {
+    expect(await page({ error: `${error}_unclaimed` })).toContain(line);
+  });
+
+  it.each(Object.entries(CLAIM))("signed in, %s has no email box, so its line is unchanged", async (error, line) => {
+    state.session = owner;
+    for (const code of [error, `${error}_unclaimed`]) {
+      const html = await page({ error: code });
+      expect(html).toContain(line);
+      expect(html).not.toContain("Enter your email");
+    }
+  });
+
+  it("a failed cancel says so only for cancel_failed, never for an unknown outcome", async () => {
+    state.session = owner;
+    const line = `We couldn't cancel your plan. Nothing changed. Try again, or email ${CONTACT_INBOX}.`;
+    expect(await page({ error: "cancel_failed" })).toContain(line);
+    const unknown = await page({ error: "cancel_unknown" });
+    expect(unknown).toContain("Something went wrong.");
+    expect(unknown).not.toContain("Nothing changed");
+  });
+});
+
+describe("issue #896: the claimed line on Plan & domain", () => {
+  const owner = { slug: "acme-roofing", accountId: "acct_a", email: "owner@acme.test" };
+
+  it("points at My site, and a tenant with no phone keeps the earlier line", async () => {
+    state.session = owner;
+    state.gate = { kind: "needs_confirmation", factsVersion: "a".repeat(64), rows: [] };
+    state.phone = "(231) 555-0142";
+    const html = await page({ tab: "plan" });
+    expect(html).toContain("Check the facts on My site. Plans open when you confirm them.");
+    expect(html).toContain("Plans open when you confirm the facts on My site.");
+    state.phone = undefined;
+    expect(await page({ tab: "plan" })).toContain("Check the facts on your site below. Plans open when you confirm them.");
   });
 });
 
