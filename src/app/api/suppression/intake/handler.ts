@@ -1,7 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
+import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { postgresReviewMessageIds } from "@/app/_lib/review-requests/message-ids";
 import { appendSuppression, isSuppressed } from "@/app/_lib/suppression/store";
 import { IntakeBatch, recordDeliveryFailures, type IntakeDeps, type IntakeResult } from "@/app/_lib/suppression/intake";
+import { readDeliveryReport, REPORT_MAX_BYTES, type DeliveryReportDeps } from "@/app/_lib/suppression/delivery-report";
 import { refusalBody } from "@/app/_lib/preview-gate";
+import { pgHelpersOf } from "@/lib/providers/db/postgres";
 
 /**
  * `POST /api/suppression/intake` (issue #65): bounce and complaint intake.
@@ -16,6 +20,13 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * Answers counts only, never an address. 200 when nothing failed to write, 500
  * with the counts when something did (so the sender retries; already-recorded
  * addresses are skipped on retry). A bad body is a 400, an oversized one a 413.
+ *
+ * RAW REPORTS. With `Content-Type: message/rfc822` the body is one mailed
+ * bounce or complaint report, read by `readDeliveryReport`: only a report that
+ * quotes a Message-ID we sent can suppress, and only that message's address.
+ * A report with nothing to record is a 200 with zero counts and `ignored`, so a
+ * forwarder does not resend it; a failed Message-ID lookup is a 500, so it
+ * does. Where reports land and who forwards them here is not decided.
  */
 
 export const SUPPRESSION_INTAKE_ENABLED = false;
@@ -25,6 +36,8 @@ export const INTAKE_MAX_BODY_BYTES = 64 * 1024;
 const NO_STORE = { "cache-control": "no-store, private" } as const;
 
 export interface IntakeRouteDeps extends IntakeDeps {
+  /** The address a Message-ID went to. Throws when it cannot be looked up. */
+  readonly sentTo: DeliveryReportDeps["sentTo"];
   readonly enabled: boolean;
   readonly env: Readonly<Record<string, string | undefined>>;
 }
@@ -36,6 +49,11 @@ export function defaultIntakeRouteDeps(): IntakeRouteDeps {
     append: (input) => appendSuppression(input),
     isSuppressed: (email) => isSuppressed(email),
     now: () => new Date(),
+    sentTo: async (messageId) => {
+      const h = selectDataBackend() === "postgres" ? pgHelpersOf(storeDb()) : null;
+      if (!h) throw new Error("no store of sent Message-IDs");
+      return postgresReviewMessageIds(h).recipientOf(messageId);
+    },
   };
 }
 
@@ -47,7 +65,7 @@ export function intakeAuthorized(authorization: string | null, env: Readonly<Rec
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
-const json = (body: IntakeResult | { error: string }, status: number) => Response.json(body, { status, headers: NO_STORE });
+const json = (body: (IntakeResult & { ignored?: string }) | { error: string }, status: number) => Response.json(body, { status, headers: NO_STORE });
 
 export async function handleSuppressionIntake(req: Pick<Request, "headers" | "text">, deps: IntakeRouteDeps): Promise<Response> {
   if (!deps.enabled || !intakeAuthorized(req.headers.get("authorization"), deps.env)) {
@@ -56,15 +74,18 @@ export async function handleSuppressionIntake(req: Pick<Request, "headers" | "te
       headers: { "content-type": "text/html; charset=utf-8", ...NO_STORE, "x-robots-tag": "noindex, nofollow" },
     });
   }
+  const raw = (req.headers.get("content-type") ?? "").trim().toLowerCase().startsWith("message/rfc822");
+  const cap = raw ? REPORT_MAX_BYTES : INTAKE_MAX_BODY_BYTES;
   const declared = Number(req.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > INTAKE_MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
+  if (Number.isFinite(declared) && declared > cap) return json({ error: "too_large" }, 413);
   let text: string;
   try {
     text = await req.text();
   } catch {
     return json({ error: "bad_body" }, 400);
   }
-  if (Buffer.byteLength(text, "utf8") > INTAKE_MAX_BODY_BYTES) return json({ error: "too_large" }, 413);
+  if (Buffer.byteLength(text, "utf8") > cap) return json({ error: "too_large" }, 413);
+  if (raw) return handleReport(text, deps);
   let body: unknown;
   try {
     body = JSON.parse(text);
@@ -74,5 +95,17 @@ export async function handleSuppressionIntake(req: Pick<Request, "headers" | "te
   const batch = IntakeBatch.safeParse(body);
   if (!batch.success) return json({ error: "bad_body" }, 400);
   const result = await recordDeliveryFailures(batch.data.events, deps);
+  return json(result, result.failed > 0 ? 500 : 200);
+}
+
+async function handleReport(text: string, deps: IntakeRouteDeps): Promise<Response> {
+  let report: Awaited<ReturnType<typeof readDeliveryReport>>;
+  try {
+    report = await readDeliveryReport(text, { sentTo: deps.sentTo, now: deps.now });
+  } catch {
+    return json({ error: "unavailable" }, 500);
+  }
+  if (report.kind === "ignored") return json({ recorded: 0, already: 0, rejected: 0, failed: 0, ignored: report.why }, 200);
+  const result = await recordDeliveryFailures(report.events, deps);
   return json(result, result.failed > 0 ? 500 : 200);
 }

@@ -6,12 +6,39 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { normalizeEmail } from "@/lib/providers/outbound";
 import { fakeOutboundEmailProvider } from "@/lib/providers/outbound/fake";
 import { composeOutbound } from "@/lib/providers/outbound/compose";
+import { REPORT_MAX_BYTES } from "@/app/_lib/suppression/delivery-report";
 import type { AppendSuppressionInput } from "@/app/_lib/suppression/schema";
 import { INTAKE_MAX_BODY_BYTES, SUPPRESSION_INTAKE_ENABLED, handleSuppressionIntake, intakeAuthorized, type IntakeRouteDeps } from "./handler";
 
 const SECRET = "s".repeat(40);
 const ENV = { SUPPRESSION_INTAKE_SECRET: SECRET, CRON_SECRET: "c".repeat(32) };
 const AUTH = `Bearer ${SECRET}`;
+const MID = "abc123.owner-customer@mail.example.test";
+
+const bounce = (to = "gone@example.com", mid = MID) =>
+  [
+    `Content-Type: multipart/report; report-type=delivery-status; boundary="B1"`,
+    ``,
+    `--B1`,
+    `Content-Type: message/delivery-status`,
+    ``,
+    `Reporting-MTA: dns; mx.example.test`,
+    ``,
+    `Final-Recipient: rfc822; ${to}`,
+    `Action: failed`,
+    `Status: 5.1.1`,
+    ``,
+    `--B1`,
+    `Content-Type: message/rfc822`,
+    ``,
+    `To: ${to}`,
+    `Message-ID: <${mid}>`,
+    ``,
+    `body`,
+    `--B1--`,
+    ``,
+  ].join("\r\n");
+const mail = (body: string, authorization: string | null = AUTH) => post(body, authorization, { "content-type": "message/rfc822" });
 
 function setup(over: Partial<IntakeRouteDeps> = {}) {
   const rows: AppendSuppressionInput[] = [];
@@ -20,6 +47,7 @@ function setup(over: Partial<IntakeRouteDeps> = {}) {
     env: ENV,
     append: async (i) => void rows.push(i),
     isSuppressed: async (e) => rows.some((r) => normalizeEmail(r.email) === normalizeEmail(e)),
+    sentTo: async (id) => (id === MID ? "gone@example.com" : null),
     now: () => new Date("2026-12-20T15:00:00.000Z"),
     ...over,
   };
@@ -83,6 +111,49 @@ describe("POST /api/suppression/intake", () => {
     const res = await handleSuppressionIntake(post({ events: [{ kind: "complaint", email: "a@example.com" }] }), deps);
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ recorded: 0, already: 0, rejected: 0, failed: 1 });
+  });
+});
+
+describe("POST /api/suppression/intake with a raw report", () => {
+  it("records a bounce that quotes a message of ours, answering counts only", async () => {
+    const { rows, deps } = setup();
+    const res = await handleSuppressionIntake(mail(bounce()), deps);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ recorded: 1, already: 0, rejected: 0, failed: 0 });
+    expect(rows.map((r) => [r.email, r.reason, r.source])).toEqual([["gone@example.com", "hard_bounce", "hard_bounce:dsn"]]);
+  });
+
+  it.each([
+    ["a Message-ID we never sent", bounce("gone@example.com", "forged@evil.test"), "unverified"],
+    ["an address that message did not go to", bounce("victim@example.com"), "nothing_recordable"],
+    ["mail that is not a report", "Subject: hi\r\n\r\nhello", "not_a_report"],
+  ])("writes nothing for %s", async (_name, body, why) => {
+    const { rows, deps } = setup();
+    const res = await handleSuppressionIntake(mail(body), deps);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ recorded: 0, already: 0, rejected: 0, failed: 0, ignored: why });
+    expect(rows).toEqual([]);
+  });
+
+  it("answers 500 when the Message-ID cannot be looked up, so the report is resent", async () => {
+    const { rows, deps } = setup({ sentTo: async () => { throw new Error("down"); } });
+    expect((await handleSuppressionIntake(mail(bounce()), deps)).status).toBe(500);
+    expect(rows).toEqual([]);
+  });
+
+  it("has its own size cap, above the JSON one", async () => {
+    const { deps } = setup();
+    const padded = `${bounce()}${"x".repeat(INTAKE_MAX_BODY_BYTES)}`;
+    expect((await handleSuppressionIntake(mail(padded), deps)).status).toBe(200);
+    expect((await handleSuppressionIntake(mail("x".repeat(REPORT_MAX_BYTES + 1)), deps)).status).toBe(413);
+  });
+
+  it("is the same 404 while off or without the bearer", async () => {
+    const off = setup({ enabled: false });
+    expect((await handleSuppressionIntake(mail(bounce()), off.deps)).status).toBe(404);
+    const on = setup();
+    expect((await handleSuppressionIntake(mail(bounce(), null), on.deps)).status).toBe(404);
+    expect([...off.rows, ...on.rows]).toEqual([]);
   });
 });
 
