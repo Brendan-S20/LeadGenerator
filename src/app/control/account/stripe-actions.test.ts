@@ -461,6 +461,14 @@ describe("cancelAction: the provider that opened the session schedules it at the
     expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_pending_charges");
   });
 
+  it("a plan Stripe already has as canceled is its own outcome", async () => {
+    state.stripe = true;
+    const { BillingError } = await import("@/lib/providers/billing");
+    state.fakeRefusal = new BillingError("invalid_request", "canceled", { code: "subscription_canceled" });
+    state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: "cs_test_fake_old1", live: false } };
+    expect(await redirectOf(() => cancelAction())).toBe("/account?error=cancel_already");
+  });
+
   it("a refusal at Stripe (a live key while live billing is off) changes nothing and lands on an error line", async () => {
     state.env = { STRIPE_SECRET_KEY: LIVE_KEY };
     state.records = { [SLUG]: { ...emptySubscription(SLUG), state: "active", tier: "foundation", activeSessionId: STRIPE_SESSION, live: false } };

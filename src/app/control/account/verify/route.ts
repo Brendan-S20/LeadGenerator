@@ -86,7 +86,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
   } catch {
     // The use is recorded and stays recorded: un-recording it would reopen a
     // replay window. The copy sends the owner for a fresh link.
-    return redirectWithError(req, forEmailBox("sign_in_failed", owned));
+    return redirectWithError(req, forEmailBox("sign_in_failed_used", owned));
   }
 
   const res = NextResponse.redirect(new URL("/account", req.url), 303);
@@ -103,8 +103,9 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 }
 
 /** `_unclaimed` keeps the claim-page line: the email box would mail this address nothing. */
-function forEmailBox(reason: "expired" | "used" | "sign_in_failed", owned: boolean): string {
-  return owned ? reason : `${reason}_unclaimed`;
+function forEmailBox(reason: "expired" | "used" | "sign_in_failed" | "sign_in_failed_used", owned: boolean): string {
+  if (owned) return reason;
+  return `${reason === "sign_in_failed_used" ? "sign_in_failed" : reason}_unclaimed`;
 }
 
 function redirectWithError(req: NextRequest, reason: string): NextResponse {

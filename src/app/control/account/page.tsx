@@ -141,6 +141,18 @@ function withoutUnclaimed(code: string | undefined): string | undefined {
   return code?.replace(/_unclaimed$/, "");
 }
 
+/**
+ * The same codes for someone already signed in, whose page has no email box.
+ * `cancel_unknown` is dropped once the page's own read shows the cancel date.
+ */
+function signedInError(code: string | undefined, cancelShown: boolean): string | undefined {
+  if (code === "cancel_unknown" && cancelShown) return undefined;
+  const base = withoutUnclaimed(code);
+  if (base === "expired" || base === "used") return `${base}_signed_in`;
+  if (base === "sign_in_failed" || base === "sign_in_failed_used") return "sign_in_failed_signed_in";
+  return code;
+}
+
 /** Issue #898: the signed-out page's error line. It has the email box, so these codes point at it. */
 function signedOutError(code: string | undefined) {
   if (code === undefined || !Object.hasOwn(SIGNED_OUT_ERROR_LINES, code)) return errorMessage(withoutUnclaimed(code));
@@ -407,7 +419,7 @@ export default async function AccountPage({
       receiptRows={model.receiptRows}
       statusView={shownStatusView}
       cancelScheduledLine={cancelScheduledLine}
-      query={{ ...q, error: withoutUnclaimed(await shownError(q.error, session.slug, subscription)) }}
+      query={{ ...q, error: signedInError(await shownError(q.error, session.slug, subscription), cancelScheduledLine !== null) }}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
       updateCardAction={updateCardAction}

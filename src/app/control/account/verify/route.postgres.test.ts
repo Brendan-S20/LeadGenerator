@@ -105,7 +105,7 @@ describe("GET /account/verify, postgres: an account whose id is not derived from
   it("a store failure after the link's use is recorded redirects with a reason, not a 500", async () => {
     vi.spyOn(db.sessions, "insert").mockRejectedValueOnce(new Error("store down"));
     const res = outcome(await visit(await mintMagicLinkToken(EMAIL, SLUG, { env: process.env })));
-    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed");
+    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed_used");
     expect(res.setsSession).toBe(false);
   });
 });

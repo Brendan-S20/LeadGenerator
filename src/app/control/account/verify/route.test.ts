@@ -21,6 +21,18 @@ afterAll(() => {
   else process.env.DATA_BACKEND = pinnedBackend;
 });
 
+const failSession = vi.hoisted(() => ({ on: false }));
+vi.mock("@/app/_lib/accounts/session", async (orig) => {
+  const real = await orig<typeof import("@/app/_lib/accounts/session")>();
+  return {
+    ...real,
+    createSession: async (args: Parameters<typeof real.createSession>[0]) => {
+      if (failSession.on) throw new Error("session store down");
+      return real.createSession(args);
+    },
+  };
+});
+
 const { GET } = await import("./route");
 const { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } = await import("@/app/_lib/accounts/magic-link");
 const { ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
@@ -126,6 +138,23 @@ describe("GET /account/verify: a magic link signs in once", () => {
     expect(outcome(await visit(tampered)).location).toBe("http://localhost:3000/account?error=bad_signature");
     // The genuine link was not burned by the forgery.
     expect(outcome(await visit(token)).setsSession).toBe(true);
+  });
+});
+
+describe("GET /account/verify: a failure after the link's use is recorded (issue #898)", () => {
+  afterEach(() => {
+    failSession.on = false;
+  });
+
+  it("says the link cannot be tried again", async () => {
+    await visit(await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: new Date(Date.now() - 5000) }));
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    failSession.on = true;
+    const res = outcome(await visit(token));
+    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed_used");
+    expect(res.setsSession).toBe(false);
+    failSession.on = false;
+    expect(outcome(await visit(token)).location).toBe("http://localhost:3000/account?error=used");
   });
 });
 

@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
   stripe: null as null | { completed: boolean | Error },
   gate: { kind: "off" } as Record<string, unknown>,
   phone: undefined as string | undefined,
+  plan: "claimed" as "claimed" | "active",
+  read: { kind: "unknown" } as Record<string, unknown>,
 }));
 
 vi.mock("@/lib/providers/billing", async (orig) => {
@@ -76,17 +78,19 @@ vi.mock("@/app/_lib/accounts/current-session", () => ({
 }));
 vi.mock("@/app/_lib/sites/store", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/sites/store")>()),
-  loadProspect: async () => ({ slug: "acme-roofing", facts: { displayName: "Acme Roofing", phone: state.phone } }),
+  loadProspect: async () => ({ slug: "acme-roofing", facts: { displayName: "Acme Roofing", phone: state.phone, serviceArea: [], services: [] } }),
 }));
 vi.mock("@/app/_lib/billing/store", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/billing/store")>()),
   loadSubscription: async (slug: string) => {
     const { emptySubscription } = await orig<typeof import("@/app/_lib/billing/store")>();
-    return { ...emptySubscription(slug), state: "claimed", ownerEmail: "owner@acme.test" };
+    const record = { ...emptySubscription(slug), state: state.plan, ownerEmail: "owner@acme.test" };
+    return state.plan === "active" ? { ...record, tier: "foundation", activeSessionId: "cs_test_1" } : record;
   },
 }));
 vi.mock("@/app/_lib/accounts/tenant-state", async (orig) => ({
   ...(await orig<typeof import("@/app/_lib/accounts/tenant-state")>()),
+  billingReadOf: async () => state.read,
   canceledSiteOf: async () => ({ kind: "up" }),
   profileManagerAccessOf: async () => false,
   tenantDomainOf: async () => ({ kind: "none" }),
@@ -134,6 +138,8 @@ beforeEach(() => {
   state.stripe = null;
   state.gate = { kind: "off" };
   state.phone = undefined;
+  state.plan = "claimed";
+  state.read = { kind: "unknown" };
 });
 
 describe("issue #799: the page says nothing was charged only after checking", () => {
@@ -202,6 +208,7 @@ describe("issues #897 and #898: the error lines", () => {
     used: "That link was already used. Enter your email for a new one.",
     sign_in_failed: "Sign-in didn't finish. Try your link again, or enter your email for a new one.",
     signed_out: "Sign in again with your email.",
+    sign_in_failed_used: "Sign-in didn't finish. Enter your email for a new one.",
   };
   const CLAIM = {
     expired: "That link expired. Ask for a new one from your claim page.",
@@ -219,29 +226,66 @@ describe("issues #897 and #898: the error lines", () => {
     expect(await page({ error: `${error}_unclaimed` })).toContain(line);
   });
 
-  it.each(Object.entries(CLAIM))("signed in, %s has no email box, so its line is unchanged", async (error, line) => {
+  it.each([
+    ["expired", "That link expired. You're already signed in."],
+    ["used", "That link was already used. You're already signed in."],
+    ["sign_in_failed", "That sign-in didn't finish. You're still signed in."],
+    ["sign_in_failed_used", "That sign-in didn't finish. You're still signed in."],
+  ])("signed in, %s: says so, with no claim page or email box", async (error, line) => {
     state.session = owner;
     for (const code of [error, `${error}_unclaimed`]) {
+      if (code === "sign_in_failed_used_unclaimed") continue;
       const html = await page({ error: code });
       expect(html).toContain(line);
       expect(html).not.toContain("Enter your email");
+      expect(html).not.toContain("claim page");
     }
   });
 
-  it("a failed cancel says so only for cancel_failed, never for an unknown outcome", async () => {
+  const UNKNOWN = `We couldn't confirm your cancel. Reload this page in a few minutes. If it doesn't say how long your site stays up, email ${CONTACT_INBOX}.`;
+
+  it("a failed cancel says nothing changed only for cancel_failed", async () => {
     state.session = owner;
     const line = `We couldn't cancel your plan. Nothing changed. Try again, or email ${CONTACT_INBOX}.`;
     expect(await page({ error: "cancel_failed" })).toContain(line);
     const unknown = await page({ error: "cancel_unknown" });
-    expect(unknown).toContain("Something went wrong.");
+    expect(unknown).toContain(UNKNOWN);
     expect(unknown).not.toContain("Nothing changed");
+  });
+
+  it("an already canceled plan has its own line", async () => {
+    state.session = owner;
+    expect(await page({ error: "cancel_already" })).toContain(`Your plan is already canceled. Questions? Email ${CONTACT_INBOX}.`);
+  });
+
+  it("an unknown cancel that did land shows the date and no error", async () => {
+    state.session = owner;
+    state.plan = "active";
+    // A failed read proves nothing, so the line stays.
+    expect(await page({ error: "cancel_unknown" })).toContain(UNKNOWN);
+    state.read = {
+      kind: "read",
+      inspection: {
+        live: false,
+        status: "active",
+        paused: false,
+        resumesAt: null,
+        nextChargeAt: null,
+        nextPaymentAttemptAt: null,
+        cancelScheduled: true,
+        cancelAt: new Date("2027-01-15T17:00:00.000Z"),
+      },
+    };
+    const html = await page({ error: "cancel_unknown" });
+    expect(html).toContain("Your site stays up until");
+    expect(html).not.toContain("couldn't confirm your cancel");
   });
 });
 
 describe("issue #896: the claimed line on Plan & domain", () => {
   const owner = { slug: "acme-roofing", accountId: "acct_a", email: "owner@acme.test" };
 
-  it("points at My site, and a tenant with no phone keeps the earlier line", async () => {
+  it("points at My site, and a tenant with no phone is told plans need one", async () => {
     state.session = owner;
     state.gate = { kind: "needs_confirmation", factsVersion: "a".repeat(64), rows: [] };
     state.phone = "(231) 555-0142";
@@ -249,7 +293,9 @@ describe("issue #896: the claimed line on Plan & domain", () => {
     expect(html).toContain("Check the facts on My site. Plans open when you confirm them.");
     expect(html).toContain("Plans open when you confirm the facts on My site.");
     state.phone = undefined;
-    expect(await page({ tab: "plan" })).toContain("Check the facts on your site below. Plans open when you confirm them.");
+    const noPhone = await page({ tab: "plan" });
+    expect(noPhone).toContain("Check the facts on My site. Plans need your business phone number first.");
+    expect(noPhone).not.toContain("Plans open when");
   });
 });
 
