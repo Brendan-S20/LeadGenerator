@@ -57,7 +57,7 @@ const arf = (opts: { type?: string; rcpt?: string; to?: string }) =>
 
 const deps = (to: string) => ({ sentTo: sentTo(to), now: () => NOW });
 
-describe("readDeliveryReport (#65, not wired)", () => {
+describe("readDeliveryReport (#65)", () => {
   it("reads a 5.1.x failure for the address we mailed as a hard bounce", async () => {
     const r = await readDeliveryReport(dsn({ recipient: "Ann@Example.com" }), deps("ann@example.com"));
     expect(r).toEqual({ kind: "events", events: [{ kind: "hard_bounce", email: "ann@example.com", occurredAt: NOW.toISOString(), provider: "dsn" }] });

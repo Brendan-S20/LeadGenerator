@@ -8,7 +8,7 @@ import type { ReviewSendStep } from "@/lib/providers/db/types";
  * Issue #65: which address each review email went to, keyed by its Message-ID,
  * so a bounce or complaint report (suppression/delivery-report.ts) can name the
  * address to suppress. Written after a send the SMTP server accepted; best
- * effort, never part of the send's outcome. Table: 0087 (not applied).
+ * effort, never part of the send's outcome. Table: 0087.
  */
 
 export const REVIEW_MESSAGES_TABLE = "review_request_messages";

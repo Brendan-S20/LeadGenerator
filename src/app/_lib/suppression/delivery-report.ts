@@ -3,8 +3,8 @@ import type { IntakeEvent } from "./intake";
 /**
  * Reads a bounce or a spam complaint mailed back to us as a standard report,
  * and turns it into the `IntakeEvent`s that `recordDeliveryFailures` takes
- * (issue #65, INV-25). It is pure: no network, no mailbox, no store. Nothing
- * calls it yet. Where the reports land (a mailbox, a forwarder) and who feeds
+ * (issue #65, INV-25). It is pure: no network, no mailbox, no store. The intake
+ * route calls it for a raw report. Where the reports land (a mailbox, a forwarder) and who feeds
  * them in is a separate decision; this only fixes what a report means.
  *
  * Two formats, both standard and provider-independent:
