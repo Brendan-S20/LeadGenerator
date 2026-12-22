@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { recordDeliveryFailures } from "./intake";
-import { readDeliveryReport } from "./delivery-report";
+import { MAX_ID_LOOKUPS, readDeliveryReport } from "./delivery-report";
 
 const NOW = new Date("2026-12-20T15:00:00.000Z");
 const MID = "abc123.owner-customer@mail.example.test";
@@ -113,5 +113,30 @@ describe("readDeliveryReport (#65)", () => {
     const out = await recordDeliveryFailures(r.events, { append: async (i) => void written.push(i), isSuppressed: async () => false, now: () => NOW });
     expect(out).toEqual({ recorded: 1, already: 0, rejected: 0, failed: 1 - 1 });
     expect(written).toHaveLength(1);
+  });
+});
+
+describe("Message-ID lookups are capped (#894 follow-up)", () => {
+  const stuffed = (ids: readonly string[]) =>
+    [
+      'Content-Type: multipart/report; report-type=delivery-status; boundary="b"',
+      "",
+      ...ids.flatMap((id) => ["--b", "Content-Type: text/rfc822-headers", "", `Message-ID: <${id}>`]),
+      "--b--",
+    ].join("\n");
+  const count = async (raw: string) => {
+    let lookups = 0;
+    const result = await readDeliveryReport(raw, { sentTo: () => (lookups++, null), now: () => NOW });
+    return { lookups, result };
+  };
+
+  it("stops at the cap however many ids a report quotes", async () => {
+    const { lookups, result } = await count(stuffed(Array.from({ length: 3000 }, (_, i) => `id${i}@x.test`)));
+    expect(lookups).toBe(MAX_ID_LOOKUPS);
+    expect(result).toEqual({ kind: "ignored", why: "unverified" });
+  });
+
+  it("looks a repeated id up once", async () => {
+    expect((await count(stuffed(Array.from({ length: 50 }, () => MID)))).lookups).toBe(1);
   });
 });

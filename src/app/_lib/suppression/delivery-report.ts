@@ -37,6 +37,8 @@ export type DeliveryReportResult =
 
 export const REPORT_MAX_BYTES = 256 * 1024;
 const MAX_RECIPIENTS = 20;
+/** A report quotes one original. Each id is a database read, so a report stuffed with them gets this many and no more. */
+export const MAX_ID_LOOKUPS = 5;
 
 interface Part {
   readonly headers: Map<string, string>;
@@ -147,7 +149,7 @@ export async function readDeliveryReport(raw: string, deps: DeliveryReportDeps):
   }
   const parts = splitMultipart(top.body, boundary).map(splitEntity);
 
-  const ids = quotedMessageIds(parts);
+  const ids = [...new Set(quotedMessageIds(parts))].slice(0, MAX_ID_LOOKUPS);
   let sentTo: string | null = null;
   for (const id of ids) {
     const to = await deps.sentTo(id);
