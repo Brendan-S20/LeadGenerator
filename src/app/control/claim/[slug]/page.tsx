@@ -18,6 +18,7 @@ import {
 import { EXPORT_PROFILE, OFFER_EXPORT_SITE } from "@/lib/render/html";
 import { TierLadder } from "@/app/control/_components/tier-ladder";
 import { requestMagicLinkAction } from "./actions";
+import { ResultInView } from "./result-in-view";
 import { metadata as notFoundMetadata } from "./not-found";
 import { callablePhone, NO_PHONE_CLAIM_LINE } from "@/app/_lib/accounts/phone-gate";
 
@@ -168,30 +169,34 @@ export default async function ClaimPage({
 
       <TierLadder />
 
-      {q.sent ? (
-        <section className="sent" aria-live="polite">
-          <h2 className="np-h3">Check your email</h2>
-          {/* INV-28 ruling, sprint gg, item 4: the minutes come from
-              MAGIC_LINK_TTL_SECONDS through the composer's helper, and "It
-              works once" from the wired magic_link version 2. */}
-          <p className="np-body">{claimSentLine()}</p>
-        </section>
-      ) : null}
+      {/* Issue #895: the form sits under the whole ladder, so its action lands here. */}
+      <div id="send-link">
+        {q.sent || q.error ? <ResultInView target="send-link" at={Date.now()} /> : null}
+        {q.sent ? (
+          <section className="sent" aria-live="polite">
+            <h2 className="np-h3">Check your email</h2>
+            {/* INV-28 ruling, sprint gg, item 4: the minutes come from
+                MAGIC_LINK_TTL_SECONDS through the composer's helper, and "It
+                works once" from the wired magic_link version 2. */}
+            <p className="np-body">{claimSentLine()}</p>
+          </section>
+        ) : null}
 
-      {subscription.ownerEmail && subscription.state !== "none" ? (
-        <p className="np-small already">
-          This site has already been claimed. If it&apos;s yours, enter the same email to get a
-          fresh sign-in link.
-        </p>
-      ) : null}
+        {subscription.ownerEmail && subscription.state !== "none" ? (
+          <p className="np-small already">
+            This site has already been claimed. If it&apos;s yours, enter the same email to get a
+            fresh sign-in link.
+          </p>
+        ) : null}
 
-      {phoneMissing ? (
-        <p className="np-body np-card no-phone" role="status">
-          {NO_PHONE_CLAIM_LINE}
-        </p>
-      ) : (
-        <ClaimForm action={boundAction} error={q.error} retry={q.retry} />
-      )}
+        {phoneMissing ? (
+          <p className="np-body np-card no-phone" role="status">
+            {NO_PHONE_CLAIM_LINE}
+          </p>
+        ) : (
+          <ClaimForm action={boundAction} error={q.error} retry={q.retry} />
+        )}
+      </div>
     </main>
   );
 }

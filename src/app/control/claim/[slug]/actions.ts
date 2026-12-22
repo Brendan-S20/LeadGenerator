@@ -27,6 +27,8 @@ function publicPath(path: string): Parameters<typeof redirect>[0] {
 export async function requestMagicLinkAction(slug: string, token: string, formData: FormData): Promise<void> {
   const email = String(formData.get("email") ?? "").trim();
   const origin = originFromHeaders(await headers());
+  // Issue #895: every answer lands on the form's own block, not the top of a long page.
+  const back = (extra: Readonly<Record<string, string>>) => publicPath(`${claimPath(slug, token, extra)}#send-link`);
 
   const result = await requestMagicLink(slug, email, { origin, previewToken: token });
 
@@ -35,9 +37,9 @@ export async function requestMagicLinkAction(slug: string, token: string, formDa
     if (result.reason === "rate_limited") {
       // Issue #103: the page says when to try again.
       const minutes = retryMinutesOf(result.retryAfterSeconds);
-      redirect(publicPath(claimPath(slug, token, { error: "rate_limited", ...(minutes !== null ? { retry: String(minutes) } : {}) })));
+      redirect(back({ error: "rate_limited", ...(minutes !== null ? { retry: String(minutes) } : {}) }));
     }
-    redirect(publicPath(claimPath(slug, token, { error: result.reason })));
+    redirect(back({ error: result.reason }));
   }
-  redirect(publicPath(claimPath(slug, token, { sent: "1" })));
+  redirect(back({ sent: "1" }));
 }

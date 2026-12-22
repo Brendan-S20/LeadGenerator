@@ -34,6 +34,11 @@ vi.mock("./actions", () => {
   return { requestMagicLinkAction };
 });
 
+vi.mock("./result-in-view", async () => {
+  const { createElement } = await import("react");
+  return { ResultInView: ({ target }: { target: string }) => createElement("i", { "data-in-view": target }) };
+});
+
 const { mintPreviewToken } = await import("@/app/_lib/preview-token");
 const { default: ClaimPage, generateMetadata } = await import("./page");
 const { metadata: notFoundMetadata } = await import("./not-found");
@@ -159,5 +164,28 @@ describe("issue #502: a refused link gets the not-found metadata from the page t
       expect(await meta("vandenberg-roofing", { k })).toEqual({ referrer: "no-referrer", robots: { index: false, follow: false } });
     }
     hold.value = { held: false };
+  });
+});
+
+describe("issue #895: the #send-link block holds the answer", () => {
+  it.each([
+    ["sent", { sent: "1" }, "Check your email"],
+    ["an error", { error: "invalid_email" }, "look like an email address"],
+  ])("%s renders inside it, after the plans", async (_name, q, words) => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    const html = await render("vandenberg-roofing", { k, ...(q as Record<string, string>) });
+    const block = html.indexOf('id="send-link"');
+    expect(block).toBeGreaterThan(html.indexOf("Foundation"));
+    expect(html.indexOf(words)).toBeGreaterThan(block);
+  });
+});
+
+describe("issue #895: only an answered form is scrolled to", () => {
+  it("asks for the block after sent or error, never on a first visit", async () => {
+    const k = await mintPreviewToken("vandenberg-roofing");
+    const asked = 'data-in-view="send-link"';
+    expect(await render("vandenberg-roofing", { k })).not.toContain(asked);
+    expect(await render("vandenberg-roofing", { k, sent: "1" })).toContain(asked);
+    expect(await render("vandenberg-roofing", { k, error: "invalid_email" })).toContain(asked);
   });
 });
