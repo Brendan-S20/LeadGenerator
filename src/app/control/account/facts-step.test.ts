@@ -28,6 +28,7 @@ import {
 } from "@/app/_lib/accounts/fact-confirm-copy";
 import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
+import { WAITING_LABEL } from "./portal/overview";
 import { AccountView, type AccountViewProps } from "./view";
 
 /**
@@ -200,5 +201,30 @@ describe("the account page with the step on", () => {
     for (const [code, line] of Object.entries(FACTS_ERROR_LINES)) {
       expect(render(undefined, { query: { error: code } })).toContain(esc(line));
     }
+  });
+});
+
+describe("issue #896: Plan & domain links to the facts on My site", () => {
+  const link = 'href="/account?tab=site#facts-heading"';
+  const waiting: FactsGate = { kind: "needs_confirmation", factsVersion: VERSION, rows };
+
+  it("links while the facts wait for confirmation, with the Overview's own words", () => {
+    const html = render(waiting, { tab: "plan" });
+    expect(html).toContain(link);
+    expect(html).toContain(`>${WAITING_LABEL.confirm_facts}</a>`);
+  });
+
+  it("also links when no phone is on file, where the status line still points at the facts", () => {
+    expect(render(waiting, { tab: "plan", phoneMissing: true })).toContain(link);
+  });
+
+  it("drops the link once the facts are confirmed", () => {
+    const html = render({ kind: "confirmed", factsVersion: VERSION, confirmedAt: "2026-09-29T12:00:00.000Z", rows }, { tab: "plan" });
+    expect(html).not.toContain(link);
+  });
+
+  it("has no link while we check reported facts, or when the step is off", () => {
+    expect(render({ kind: "held", factsVersion: VERSION, reportedAt: "2026-09-29T12:00:00.000Z" }, { tab: "plan" })).not.toContain(link);
+    expect(render({ kind: "off" }, { tab: "plan" })).not.toContain(link);
   });
 });

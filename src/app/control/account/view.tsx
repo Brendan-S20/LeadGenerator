@@ -31,7 +31,8 @@ import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag
 import { publicAddressLine } from "@/app/_lib/publish/copy";
 import { FactsStep, ownerAddressShows, type OwnerAddressStepProps } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
-import type { PortalTab } from "./portal/tabs";
+import { tabHref, type PortalTab } from "./portal/tabs";
+import { WAITING_LABEL } from "./portal/overview";
 import { PORTAL_PRIVATE_LINK_TEXT } from "./portal/copy";
 
 /**
@@ -225,6 +226,15 @@ export function AccountView({
   // Issue #172: which tab's sections draw. No tab, all of them.
   const on = (t: PortalTab) => tab === undefined || tab === t;
   const Wrap = tab === undefined ? LegacyMain : PortalFragment;
+  // Issue #896: the facts are on My site, so Plan & domain links there while they wait.
+  const factsLink =
+    tab === "plan" && step?.kind === "needs_confirmation" ? (
+      <p className="plans-wait">
+        <a className="np-btn np-btn-ghost facts-link" href={tabHref("site", "facts-heading")}>
+          {WAITING_LABEL.confirm_facts}
+        </a>
+      </p>
+    ) : null;
   const cancelShows = (subscription.state === "active" || subscription.state === "past_due") && !cancelScheduledLine;
   return (
     <Wrap>
@@ -334,6 +344,7 @@ export function AccountView({
           {phoneMissing ? (
             <>
               <p className="np-body plans-wait no-phone">{NO_PHONE_LINE}</p>
+              {factsLink}
               <TierLadder pack={packId} />
             </>
           ) : plansOpen ? (
@@ -343,6 +354,7 @@ export function AccountView({
               {/* L10-kk2: the ladder stays informational, with no button,
                   until the owner has confirmed the facts above. */}
               {factsGate?.kind === "needs_confirmation" ? <p className="np-small plans-wait">{FACTS_PLANS_WAIT_LINE}</p> : null}
+              {factsLink}
               <TierLadder pack={packId} />
             </>
           )}
@@ -573,6 +585,7 @@ export const ACCOUNT_CSS = `
 .preview-link a{word-break:break-all}
 .pick h2, .receipts h2{margin:28px 0 12px}
 .plans-wait{margin:0 0 12px}
+.facts-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:none}
 .cancel{margin-top:24px}
 .plan-switch h2{margin:28px 0 8px}
 .plan-switch ul{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:10px}
