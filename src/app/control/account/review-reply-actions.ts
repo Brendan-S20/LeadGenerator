@@ -38,7 +38,7 @@ export async function saveReplyAction(formData: FormData): Promise<void> {
 export async function approveReplyAction(formData: FormData): Promise<void> {
   const session = await signedIn();
   const subscription = await loadSubscription(session.slug);
-  back(await approveReply(session.slug, subscription, { reviewId: field(formData, "review"), text: field(formData, "text"), userId: session.accountId }));
+  back(await approveReply(session.slug, subscription, { reviewId: field(formData, "review"), text: field(formData, "text"), seen: field(formData, "seen"), userId: session.accountId }));
 }
 
 export async function skipReplyAction(formData: FormData): Promise<void> {

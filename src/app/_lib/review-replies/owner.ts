@@ -4,7 +4,7 @@ import { ConsentRecordError } from "@/lib/consent";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
 import { publishApprovedReply, type ReviewReplyPoster } from "@/lib/reviews/publish";
-import { approveDraft, editDraft, ReplyStateError, skipDraft, tierGetsReplyDrafts, type ReplyActor, type ReplyStatus } from "@/lib/reviews/reply-state";
+import { approveDraft, editDraft, ReplyStateError, reviewVersionOf, skipDraft, tierGetsReplyDrafts, type ReplyActor, type ReplyStatus } from "@/lib/reviews/reply-state";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { consentStoreOf } from "@/app/_lib/gbp/sync";
@@ -13,7 +13,7 @@ import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
-import { claimOf, isClaimed, releasedOf, replyOf, rowOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, replyWiring } from "./wiring";
 import { isHealthPack } from "./drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
@@ -124,6 +124,8 @@ export interface OwnerReplyItem {
   readonly reviewer: string;
   readonly rating: 1 | 2 | 3 | 4 | 5;
   readonly comment: string;
+  /** `reviewVersionOf` what is shown here. Approve sends it back, so a review edited since is not approved unseen. */
+  readonly seen: string;
   readonly reviewedAt: string;
   readonly text: string;
   readonly status: ReplyStatus;
@@ -162,18 +164,22 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
       const review = reviews.get(row.reviewId);
       if (!review) continue;
       const reply = replyOf(row, review);
+      // Shown as a draft again; the next action or post clears the stored approval.
+      const outdated = approvalOutdated(row, review);
+      const status = outdated ? "drafted" : row.status;
       items.push({
         reviewId: row.reviewId,
         reviewer: review.author.trim() || ANONYMOUS_REVIEWER,
         rating: review.rating,
         comment: review.comment,
+        seen: reviewVersionOf(review),
         reviewedAt: review.createdAt.toISOString(),
         text: row.text,
-        status: row.status,
+        status,
         source: row.source,
         ownerEdited: row.ownerEdited,
-        violations: row.status === "drafted" ? checkDraft(row.text, { reviewerDisplayName: reply.reviewerDisplayName }) : [],
-        approvedAt: row.approvedAt,
+        violations: status === "drafted" ? checkDraft(row.text, { reviewerDisplayName: reply.reviewerDisplayName }) : [],
+        approvedAt: outdated ? null : row.approvedAt,
         publishedAt: row.publishedAt,
       });
     }
@@ -199,7 +205,10 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (!row) return { ok: false as const, refused: "not_found" as const };
   const review = (await cachedReviews(gbpStore, slug)).get(row.reviewId) ?? null;
   if (!review) return { ok: false as const, refused: "not_found" as const };
-  return { ok: true as const, gbpStore, replies, row, review };
+  if (!approvalOutdated(row, review)) return { ok: true as const, gbpStore, replies, row, review };
+  const withdrawn = withdrawnOf(row, nowOf(deps));
+  if (!(await replies.swap(row, withdrawn))) return { ok: false as const, refused: "stale" as const };
+  return { ok: true as const, gbpStore, replies, row: withdrawn, review };
 }
 
 function codeOf(error: unknown): ReplyMessageCode {
@@ -250,7 +259,8 @@ export async function editReply(
 export async function approveReply(
   slug: string,
   subscription: Sub,
-  input: { readonly reviewId: string; readonly text: string; readonly userId: string },
+  /** `seen` is `OwnerReplyItem.seen` from the screen the owner approved on. The form always sends it. */
+  input: { readonly reviewId: string; readonly text: string; readonly userId: string; readonly seen?: string },
   deps: OwnerReplyDeps = {},
 ): Promise<ReplyMessageCode> {
   const got = await load(slug, subscription, input.reviewId, deps);
@@ -258,6 +268,8 @@ export async function approveReply(
   const actor: ReplyActor = { kind: "owner", userId: input.userId };
   const now = nowOf(deps);
   if (isPosting(got.row, now)) return "posting";
+  // The review changed between the screen loading and Approve.
+  if (input.seen !== undefined && input.seen !== reviewVersionOf(got.review)) return "stale";
   if (input.text.trim() !== got.row.text) {
     const refused = refusedEdit(got.row, input.text);
     if (refused) return refused;
@@ -283,7 +295,8 @@ export async function approveReply(
   }
   const poster = posterOf(deps);
   if (!poster) return "approved";
-  const posted = await postOne(approvedRow, got.review, got.gbpStore, got.replies, poster, deps);
+  const posted = await postOne(approvedRow, got.gbpStore, got.replies, poster, deps);
+  if (posted === "review_changed") return "stale";
   if (posted === "posted" || posted === "already_replied" || posted === "stale") return posted;
   return "post_failed";
 }
@@ -344,24 +357,29 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
 /**
  * Posts one approved row as the caller read it. "stale": that version is no
  * longer the current free approval (edited, skipped, posted, retried, or
- * claimed by another caller), so nothing was posted.
+ * claimed by another caller), so nothing was posted. "review_changed": the
+ * review is no longer what the owner approved against, so the approval is
+ * cleared and nothing posts. The review is read here, not from a run's earlier
+ * list; Google itself is not asked, so an edit after the last sync is unseen.
  */
 async function postOne(
   row: ReviewReplyRow,
-  review: CachedReview,
   gbpStore: GbpStore,
   replies: ReviewRepliesStore,
   gbp: ReviewReplyPoster,
   deps: OwnerReplyDeps,
-): Promise<"posted" | "already_replied" | "stale" | "failed"> {
+): Promise<"posted" | "already_replied" | "stale" | "review_changed" | "failed"> {
   if (isClaimed(row)) return "stale";
   const now = nowOf(deps);
+  const review = (await cachedReviews(gbpStore, row.tenantSlug)).get(row.reviewId);
+  if (!review) return "stale";
   // A post is a PUT that replaces any reply on Google. The owner agreed to add
   // a reply, never to replace one: a reply already on Google retires ours.
   if (review.ownerReply && review.ownerReply.trim().length > 0) {
     const retired = await replies.swap(row, { ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
     return retired ? "already_replied" : "stale";
   }
+  if (approvalOutdated(row, review)) return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
   const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
   // The claim: only the caller whose conditional write lands calls the poster.
@@ -440,9 +458,7 @@ export async function postApprovedReplies(
   let posted = 0;
   let failed = 0;
   for (const row of await replies.list(slug)) {
-    if (row.status !== "approved") continue;
-    const review = reviews.get(row.reviewId);
-    if (!review) continue;
+    if (row.status !== "approved" || !reviews.has(row.reviewId)) continue;
     if (isClaimed(row)) {
       // Another caller is posting it, or a claim was never settled: never posted again here.
       if (!isPosting(row, nowOf(deps))) {
@@ -453,9 +469,9 @@ export async function postApprovedReplies(
     }
     // Checked before the claim: a claimed reply a cut-off run never settles is never posted.
     if (deps.outOfTime?.()) return { status: "ran", posted, failed, cutShort: true };
-    const outcome = await postOne(row, review, gbpStore, replies, poster, deps);
+    const outcome = await postOne(row, gbpStore, replies, poster, deps);
     if (outcome === "posted") posted += 1;
-    else if (outcome !== "stale") failed += 1;
+    else if (outcome !== "stale" && outcome !== "review_changed") failed += 1;
   }
   return { status: "ran", posted, failed };
 }

@@ -1,4 +1,4 @@
-import type { ReplyStatus, ReviewReply } from "@/lib/reviews/reply-state";
+import { hashReplyText, reviewVersionOf, type ReplyStatus, type ReviewReply } from "@/lib/reviews/reply-state";
 import { REPLY_MAX_CHARS, REPLY_MIN_CHARS } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
@@ -123,13 +123,14 @@ export function reviewerNameOf(review: Pick<CachedReview, "author"> | null | und
 }
 
 /** A stored row as the state machine's reply, with the reviewer's name read from the cached review. */
-export function replyOf(row: ReviewReplyRow, review: Pick<CachedReview, "author"> | null): ReviewReply {
+export function replyOf(row: ReviewReplyRow, review: Pick<CachedReview, "author" | "rating" | "comment"> | null): ReviewReply {
   return {
     reviewId: row.reviewId,
     tenantId: row.tenantSlug,
     status: row.status,
     text: row.text,
     reviewerDisplayName: reviewerNameOf(review),
+    ...(review ? { reviewVersion: reviewVersionOf(review) } : {}),
     ownerEdited: row.ownerEdited,
     approvedBy: row.approvedBy,
     approvedAt: row.approvedAt,
@@ -156,5 +157,22 @@ export function rowOf(prev: ReviewReplyRow, reply: ReviewReply, now: Date): Revi
     publishedAt: reply.publishedAt,
     actionLogId: reply.actionLogId,
     updatedAt: reply.status === "approved" ? reply.approvedAt! : new Date(Math.max(now.getTime(), Date.parse(prev.updatedAt) + 1)).toISOString(),
+  };
+}
+
+/** A free approval that no longer matches: the review (or the text) changed since the owner approved. */
+export function approvalOutdated(row: ReviewReplyRow, review: Pick<CachedReview, "rating" | "comment">): boolean {
+  return row.status === "approved" && !isClaimed(row) && row.approvedTextHash !== hashReplyText(row.text, reviewVersionOf(review));
+}
+
+/** The row back as a draft with the approval cleared, so the owner has to look again. */
+export function withdrawnOf(row: ReviewReplyRow, now: Date): ReviewReplyRow {
+  return {
+    ...row,
+    status: "drafted",
+    approvedBy: null,
+    approvedAt: null,
+    approvedTextHash: null,
+    updatedAt: new Date(Math.max(now.getTime(), Date.parse(row.updatedAt) + 1)).toISOString(),
   };
 }

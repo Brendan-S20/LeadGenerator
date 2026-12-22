@@ -21,6 +21,7 @@ const ITEM: OwnerReplyItem = {
   reviewer: "Dana Kowalski",
   rating: 5,
   comment: "Fixed our water heater the same day.",
+  seen: "seen-version",
   reviewedAt: "2026-11-08T15:00:00.000Z",
   text: "Thank you for your review, Dana.",
   status: "drafted",
