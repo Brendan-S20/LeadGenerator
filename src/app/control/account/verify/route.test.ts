@@ -33,6 +33,18 @@ vi.mock("@/app/_lib/accounts/session", async (orig) => {
   };
 });
 
+const failClaim = vi.hoisted(() => ({ on: false }));
+vi.mock("@/app/_lib/accounts/claim-owner", async (orig) => {
+  const real = await orig<typeof import("@/app/_lib/accounts/claim-owner")>();
+  return {
+    ...real,
+    claimOwnerIfUnowned: async (...args: Parameters<typeof real.claimOwnerIfUnowned>) => {
+      if (failClaim.on) throw new Error("subscription store down");
+      return real.claimOwnerIfUnowned(...args);
+    },
+  };
+});
+
 const { GET } = await import("./route");
 const { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } = await import("@/app/_lib/accounts/magic-link");
 const { ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
@@ -144,6 +156,16 @@ describe("GET /account/verify: a magic link signs in once", () => {
 describe("GET /account/verify: a failure after the link's use is recorded (issue #898)", () => {
   afterEach(() => {
     failSession.on = false;
+    failClaim.on = false;
+  });
+
+  it("gives an address that never became the owner its own code", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    failClaim.on = true;
+    const res = outcome(await visit(token));
+    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed_used_unclaimed");
+    expect(res.setsSession).toBe(false);
+    expect((await loadSubscription("vandenberg-roofing")).ownerEmail).toBeNull();
   });
 
   it("says the link cannot be tried again", async () => {

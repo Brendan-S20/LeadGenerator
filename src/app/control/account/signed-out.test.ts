@@ -226,6 +226,12 @@ describe("issues #897 and #898: the error lines", () => {
     expect(await page({ error: `${error}_unclaimed` })).toContain(line);
   });
 
+  it("signed out, link used up, address the box cannot mail: the claim page, not the same link", async () => {
+    const html = await page({ error: "sign_in_failed_used_unclaimed" });
+    expect(html).toContain("Sign-in didn't finish. Ask for a new one from your claim page.");
+    expect(html).not.toContain("Try your link again");
+  });
+
   it.each([
     ["expired", "That link expired. You're already signed in."],
     ["used", "That link was already used. You're already signed in."],
@@ -234,7 +240,6 @@ describe("issues #897 and #898: the error lines", () => {
   ])("signed in, %s: says so, with no claim page or email box", async (error, line) => {
     state.session = owner;
     for (const code of [error, `${error}_unclaimed`]) {
-      if (code === "sign_in_failed_used_unclaimed") continue;
       const html = await page({ error: code });
       expect(html).toContain(line);
       expect(html).not.toContain("Enter your email");

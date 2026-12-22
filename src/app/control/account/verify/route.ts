@@ -104,8 +104,7 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
 
 /** `_unclaimed` keeps the claim-page line: the email box would mail this address nothing. */
 function forEmailBox(reason: "expired" | "used" | "sign_in_failed" | "sign_in_failed_used", owned: boolean): string {
-  if (owned) return reason;
-  return `${reason === "sign_in_failed_used" ? "sign_in_failed" : reason}_unclaimed`;
+  return owned ? reason : `${reason}_unclaimed`;
 }
 
 function redirectWithError(req: NextRequest, reason: string): NextResponse {

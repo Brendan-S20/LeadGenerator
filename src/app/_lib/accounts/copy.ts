@@ -167,7 +167,8 @@ export const CLAIMED_FACTS_NO_PHONE_LINE = "Check the facts on My site. Plans ne
 /**
  * Issue #898: the lines for the signed-out /account, where the email box is
  * right below. The signed-in page keeps `ERROR_LINES` (view.tsx), as does a
- * link whose address the box cannot mail (`_unclaimed` codes).
+ * link whose address the box cannot mail (`_unclaimed` codes), except where
+ * that line would be untrue.
  */
 export const SIGNED_OUT_ERROR_LINES: Readonly<Record<string, string>> = Object.freeze({
   expired: "That link expired. Enter your email for a new one.",
@@ -175,6 +176,8 @@ export const SIGNED_OUT_ERROR_LINES: Readonly<Record<string, string>> = Object.f
   sign_in_failed: "Sign-in didn't finish. Try your link again, or enter your email for a new one.",
   // The link's use was recorded before the failure, so trying it again cannot work.
   sign_in_failed_used: "Sign-in didn't finish. Enter your email for a new one.",
+  // Used up, and the box would mail this address nothing: neither "try your link again" nor the box works.
+  sign_in_failed_used_unclaimed: "Sign-in didn't finish. Ask for a new one from your claim page.",
   signed_out: "Sign in again with your email.",
 });
 
