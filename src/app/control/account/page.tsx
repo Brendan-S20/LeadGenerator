@@ -103,6 +103,7 @@ import { locationsMessage, ownerLocationsView } from "@/app/_lib/locations/owner
 import { LOCATIONS_CSS, LocationsSection } from "./locations";
 import { saveMainProfileAction, saveSecondLocationAction } from "./locations-actions";
 import { approveReplyAction, saveReplyAction, skipReplyAction, turnOffRepliesAction, turnOnRepliesAction } from "./review-reply-actions";
+import { gbpPlanAllows } from "@/app/_lib/gbp/plan";
 import { ownerManagerView, ownerSecondManagerView, type OwnerManagerView } from "@/app/_lib/gbp/views";
 import { appGbpStore, appManagerInviteEmail } from "@/app/_lib/gbp/wiring";
 import { GbpManagerSection, gbpMessage } from "./gbp-manager";
@@ -297,12 +298,12 @@ export default async function AccountPage({
     ? await ownerSmsView({ slug: session.slug, subscription, businessName, timeZone }, { sms: smsStore(), calls: callTrackingStore(), live: true }).catch(() => null)
     : null;
   // Finding 4 on PR #147, the manager model: hidden while GBP_ENABLED is false; reads nothing then.
-  const gbpView = await ownerManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail() }).catch(
+  const gbpView = await ownerManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail(), connectAllowed: gbpPlanAllows(subscription) }).catch(
     (): OwnerManagerView => ({ kind: "unavailable" }),
   );
   // Issue #474: location 2's own invitation. Offered only once location 2 is saved (so never while LOCATIONS_LIVE is false).
   const offerSecond = locationsView?.kind === "command" && locationsView.locations.some((l) => l.position === 2);
-  const gbpSecondView = await ownerSecondManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail() }, offerSecond).catch(() => null);
+  const gbpSecondView = await ownerSecondManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail(), connectAllowed: gbpPlanAllows(subscription) }, offerSecond).catch(() => null);
   // Issue #64, slice 64-A: the proposed profile changes, location 1. Hidden while GBP_ENABLED is false; reads nothing then.
   const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved").catch(() => null);
   // Issue #174: Stripe Connect, hidden while SHOP_ENABLED is off; reads nothing then.

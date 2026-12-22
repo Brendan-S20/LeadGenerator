@@ -1,3 +1,4 @@
+import { loadSubscription } from "@/app/_lib/billing/store";
 import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { appDriftInputsOf } from "./drift-wiring";
@@ -29,6 +30,7 @@ export function appProfilePanelDeps(): ProfilePanelDeps {
   return {
     store: appGbpStore(),
     gbp: () => liveManagerAdapters().gbp,
+    planOf: (slug) => loadSubscription(slug),
     inputsOf: appDriftInputsOf,
     notify: (written) => queueChangeNotice(written),
   };

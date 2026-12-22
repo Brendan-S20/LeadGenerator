@@ -16,6 +16,7 @@ const ready = (over: Partial<Extract<OwnerManagerView, { kind: "ready" }>> = {})
   inviteEmail: EMAIL,
   declineReason: null,
   since: null,
+  canConnect: true,
   ...over,
 });
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");

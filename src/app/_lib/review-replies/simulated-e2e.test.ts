@@ -72,9 +72,10 @@ vi.mock("@/app/_lib/gbp/wiring", async (original) => ({
 }));
 vi.mock("@/app/_lib/gbp/manager", async (original) => {
   const real = await original<typeof import("@/app/_lib/gbp/manager")>();
-  const recordInviteSent: typeof real.recordInviteSent = (input, deps) =>
-    account.owner ? real.recordInviteSent({ ...input, allowDraftCopy: true }, { ...deps, enabled: true }) : real.recordInviteSent(input, deps);
-  return { ...real, recordInviteSent };
+  // The server action's entry point: the plan check runs for real, over the mocked subscription.
+  const recordOwnerInvite: typeof real.recordOwnerInvite = (input, deps) =>
+    account.owner ? real.recordOwnerInvite({ ...input, allowDraftCopy: true }, { ...deps, enabled: true }) : real.recordOwnerInvite(input, deps);
+  return { ...real, recordOwnerInvite };
 });
 vi.mock("@/app/_lib/review-replies/owner", async (original) => {
   const real = await original<typeof import("./owner")>();
@@ -158,7 +159,7 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
   const managerView = async () =>
     renderToStaticMarkup(
       createElement(GbpManagerSection, {
-        view: await ownerManagerView(SLUG, { enabled: true, store: gbpStore, inviteEmail: INVITE_EMAIL }),
+        view: await ownerManagerView(SLUG, { enabled: true, store: gbpStore, inviteEmail: INVITE_EMAIL, connectAllowed: true, allowDraftCopy: true }),
         sentAction: noop,
         removeAction: noop,
       }),
@@ -323,7 +324,7 @@ describe("simulated Google profile and review replies: flags as shipped", () => 
     expect(await runReviewPostBatch(defaultReviewPostBatchDeps())).toEqual({ status: "off" });
     expect(await approveReply(SLUG, COMMAND, { reviewId: "r2", text: "Thank you.", userId: OWNER }, { gbpStore: store, replies })).toBe("unavailable");
     expect(await repliesHtml({ gbpStore: store, replies })).toBe("");
-    expect(await ownerManagerView(SLUG, { store, inviteEmail: INVITE_EMAIL })).toEqual({ kind: "hidden" });
+    expect(await ownerManagerView(SLUG, { store, inviteEmail: INVITE_EMAIL, connectAllowed: true })).toEqual({ kind: "hidden" });
   });
 });
 

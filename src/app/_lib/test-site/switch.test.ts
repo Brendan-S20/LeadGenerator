@@ -58,7 +58,7 @@ describe("Google, switched on for the test site", () => {
     const store = memoryGbpStore();
     expect(await recordInviteSent(invite(TEST), { store })).toMatchObject({ ok: true });
     expect(await recordInviteSent(invite(OTHER), { store })).toEqual({ ok: false, reason: "disabled" });
-    expect(await ownerManagerView(OTHER, { store, inviteEmail: "m@example.test" })).toEqual({ kind: "hidden" });
+    expect(await ownerManagerView(OTHER, { store, inviteEmail: "m@example.test", connectAllowed: true })).toEqual({ kind: "hidden" });
   });
 
   it("the poll never acts on another tenant's invitation", async () => {
