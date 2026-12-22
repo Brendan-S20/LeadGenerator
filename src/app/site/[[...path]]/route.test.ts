@@ -43,8 +43,12 @@ afterEach(() => {
   delete process.env.NORTHLIGHT_SITES_DIR;
 });
 
+function vandenbergFacts(): BusinessFacts {
+  return BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+}
+
 async function seedProspect(slug: string): Promise<void> {
-  const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(VANDENBERG, "facts.json"), "utf8")) as unknown);
+  const facts = vandenbergFacts();
   const proofFile = join(VANDENBERG, "proof.json");
   const proof = parseFixtureProof(readFileSync(proofFile, "utf8"), proofFile);
   await saveProspect({ slug, facts, proof });
@@ -136,7 +140,12 @@ describe("/site, generate on request", () => {
     const body = await missing.text();
     expect(body).toContain("Page not found");
     // Issue #811: the way back to the home page that does exist, and no other change to the answer.
-    expect(body.match(/<a\b[^>]*>[^<]*<\/a>/g)).toEqual(['<a href="/">Back to the site</a>']);
+    // Issue #903: above it, the call link for this site's own number.
+    const { phone } = vandenbergFacts();
+    expect(body.match(/<a\b[^>]*>[^<]*<\/a>/g)).toEqual([
+      `<a href="tel:+1${phone!.replace(/\D/g, "").slice(-10)}">Call ${phone}</a>`,
+      '<a href="/">Back to the site</a>',
+    ]);
     expect(body).toContain('<meta name="robots" content="noindex, nofollow">');
     expect(missing.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(missing.headers.get("content-security-policy")).toContain("script-src 'none'");
@@ -144,6 +153,34 @@ describe("/site, generate on request", () => {
 
   it("links nowhere when there is no home page to go back to, nor from the pending and retry pages (#811)", () => {
     for (const html of [pageNotFoundHtml(), pendingPageHtml(), retryLaterPageHtml()]) expect(html).not.toMatch(/<a\b/);
+  });
+});
+
+describe("the Page not found call link (issue #903)", () => {
+  const header = (digits: string, shown: string) => `<header><a class="hcall" href="tel:+1${digits}">${shown}</a></header>`;
+
+  it("calls the number in that site's own header, in the words the other pages use", () => {
+    const one = pageNotFoundHtml(header("3135550148", "(313) 555-0148"));
+    const two = pageNotFoundHtml(header("7345550199", "(734) 555-0199"));
+    expect(one).toContain('<a href="tel:+13135550148">Call (313) 555-0148</a>');
+    expect(two).toContain('<a href="tel:+17345550199">Call (734) 555-0199</a>');
+    expect(two).not.toContain("555-0148");
+  });
+
+  it("stays as it was for a home page with no number, and with no home page", () => {
+    const without = pageNotFoundHtml("<header><nav></nav></header>");
+    expect(without).not.toContain("tel:");
+    expect(without.match(/<a\b/g)).toHaveLength(1);
+    expect(pageNotFoundHtml()).not.toMatch(/tel:|<a\b/);
+  });
+
+  it("keeps the renderer's escaping and never lifts markup or a number from the page body", () => {
+    const escaped = "(313) 555-0148 &quot;&lt;script&gt;x&lt;/script&gt; &amp;";
+    const html = pageNotFoundHtml(header("3135550148", escaped));
+    expect(html).toContain(`<a href="tel:+13135550148">Call ${escaped}</a>`);
+    expect(html).not.toContain("<script");
+    expect(pageNotFoundHtml('<p><a href="tel:+19995550100">(999) 555-0100</a></p>')).not.toContain("tel:");
+    expect(pageNotFoundHtml('<a class="hcall" href="tel:+1313\" onclick=\"x">n</a>')).not.toContain("onclick");
   });
 });
 
