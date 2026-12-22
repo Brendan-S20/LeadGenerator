@@ -19,18 +19,18 @@ describe("the /account view of the manager steps", () => {
         return await store.latestInvite(s);
       },
     };
-    expect(await ownerManagerView(SLUG, { store: counting, inviteEmail: EMAIL })).toEqual({ kind: "hidden" });
+    expect(await ownerManagerView(SLUG, { store: counting, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true })).toEqual({ kind: "hidden" });
     expect(reads).toBe(0);
   });
 
   it("is unavailable with no store or no configured invite address", async () => {
-    expect(await ownerManagerView(SLUG, { enabled: true, store: null, inviteEmail: EMAIL })).toEqual({ kind: "unavailable" });
-    expect(await ownerManagerView(SLUG, { enabled: true, store: memoryGbpStore(), inviteEmail: null })).toEqual({ kind: "unavailable" });
+    expect(await ownerManagerView(SLUG, { enabled: true, store: null, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true })).toEqual({ kind: "unavailable" });
+    expect(await ownerManagerView(SLUG, { enabled: true, store: memoryGbpStore(), inviteEmail: null, connectAllowed: true, allowDraftCopy: true })).toEqual({ kind: "unavailable" });
   });
 
   it("walks not started, invited, accepted, removing and removed", async () => {
     const store = memoryGbpStore();
-    const view = () => ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL });
+    const view = () => ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true });
     expect(await view()).toMatchObject({ kind: "ready", status: "not_started", inviteEmail: EMAIL, since: null });
     await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
     expect(await view()).toMatchObject({ status: "invited", since: NOW });
@@ -49,7 +49,7 @@ describe("the /account view of the manager steps", () => {
     const store = memoryGbpStore();
     await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
     await pollManagerInvitations({ enabled: true, store, adapters: managerGoogle({ role: "OWNER" }).adapters, businessNameOf: namesOf(), now: () => NOW });
-    expect(await ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL })).toMatchObject({ status: "declined", declineReason: "not_manager_role" });
+    expect(await ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true })).toMatchObject({ status: "declined", declineReason: "not_manager_role" });
   });
 });
 
@@ -82,11 +82,11 @@ describe("profileManagerAccessOf reads the manager record", () => {
 });
 
 describe("issue #474: location 2's view", () => {
-  const deps = (store = memoryGbpStore()) => ({ enabled: true, store, inviteEmail: EMAIL });
+  const deps = (store = memoryGbpStore()) => ({ enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true });
 
   it("shows nothing while the flag is off, or when location 2 is not offered and holds nothing", async () => {
     const store = memoryGbpStore();
-    expect(await ownerSecondManagerView(SLUG, { store, inviteEmail: EMAIL }, true)).toBeNull();
+    expect(await ownerSecondManagerView(SLUG, { store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true }, true)).toBeNull();
     expect(await ownerSecondManagerView(SLUG, deps(store), false)).toBeNull();
     expect(await ownerSecondManagerView(SLUG, deps(store), true)).toMatchObject({ status: "not_started" });
   });

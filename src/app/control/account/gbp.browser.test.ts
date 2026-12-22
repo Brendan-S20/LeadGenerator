@@ -48,6 +48,7 @@ const mgrReady = (status: OwnerManagerStatus, declineReason: ManagerDeclineReaso
   inviteEmail: LONG_EMAIL,
   declineReason,
   since: null,
+  canConnect: true,
 });
 const sync = (view: OwnerProfileSyncView): ReactElement => createElement(GbpProfileSyncSection, { view, approveAction: noop });
 

@@ -2,6 +2,7 @@ import { GbpError, type GbpManagerProvider } from "@/lib/providers/gbp";
 import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
 import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
+import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { liveManagerAdapters } from "./wiring";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
@@ -97,7 +98,7 @@ export function normalizeBusinessName(value: string): string {
 
 export type InviteSentResult =
   | { ok: true; invite: ManagerInvite; grantIds: string[] }
-  | { ok: false; reason: "disabled" | "copy_not_approved" | "already_open" | "other_pending" | "bad_location" };
+  | { ok: false; reason: "disabled" | "plan" | "copy_not_approved" | "already_open" | "other_pending" | "bad_location" };
 
 /**
  * The owner says they sent the invitation from Google's screen. Records it as
@@ -132,6 +133,17 @@ export async function recordInviteSent(
     grantIds.push(g.id);
   }
   return { ok: true, invite, grantIds };
+}
+
+/**
+ * The owner's own "I sent it" click: `recordInviteSent` behind the plan check
+ * (`gbpPlanAllows`). The plan is read here, on the server, and only once the
+ * flag is on.
+ */
+export async function recordOwnerInvite(args: Parameters<typeof recordInviteSent>[0], deps: BaseDeps & { readonly planOf: GbpPlanOf }): Promise<InviteSentResult> {
+  if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
+  if (!gbpPlanAllows(await deps.planOf(args.tenantSlug))) return { ok: false, reason: "plan" };
+  return recordInviteSent(args, deps);
 }
 
 // --------------------------------------------------------- 2. the poller

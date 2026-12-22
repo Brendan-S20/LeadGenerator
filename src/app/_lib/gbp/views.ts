@@ -1,4 +1,5 @@
 import { PROFILE_FIELD_LABEL, type ProfileField } from "@/lib/providers/gbp";
+import { CONSENT_COPY_STATUS } from "./consent";
 import { removalDueBy } from "./manager";
 import type { OwnerManagerStatus } from "./manager-copy";
 import { PROFILE_SYNC_ACTION, type ActionLogRow, type GbpStore, ManagerDeclineReason, ManagerFailure, ManagerInvite, ManagerInviteState } from "./store";
@@ -20,7 +21,19 @@ export type OwnerManagerView =
       readonly inviteEmail: string;
       readonly declineReason: ManagerDeclineReason | null;
       readonly since: Date | null;
+      /** Whether the connect steps and consent form may show. */
+      readonly canConnect: boolean;
     };
+
+export interface OwnerManagerDeps {
+  readonly enabled?: boolean;
+  readonly store: GbpStore | null;
+  readonly inviteEmail: string | null;
+  /** The plan check (`gbpPlanAllows`). False still shows, and lets go of, what is already connected. */
+  readonly connectAllowed: boolean;
+  /** Tests only: show the connect form while the consent wording is a draft. */
+  readonly allowDraftCopy?: boolean;
+}
 
 export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus {
   if (!invite) return "not_started";
@@ -32,13 +45,16 @@ export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus 
 
 export async function ownerManagerView(
   tenantSlug: string,
-  deps: { enabled?: boolean; store: GbpStore | null; inviteEmail: string | null },
+  deps: OwnerManagerDeps,
   locationPosition = 1,
 ): Promise<OwnerManagerView> {
   if (!(deps.enabled ?? gbpOn(tenantSlug))) return { kind: "hidden" };
-  if (!deps.store || !deps.inviteEmail) return { kind: "unavailable" };
+  // No connect entry the server would refuse: the plan, and consent wording a grant may quote (issue #64).
+  const canConnect = deps.connectAllowed && (CONSENT_COPY_STATUS === ("approved" as string) || deps.allowDraftCopy === true);
+  if (!deps.store || !deps.inviteEmail) return canConnect ? { kind: "unavailable" } : { kind: "hidden" };
   const invite = await deps.store.latestInvite(tenantSlug, locationPosition);
   const status = ownerStatusOf(invite);
+  if (!canConnect && (status === "not_started" || status === "declined")) return { kind: "hidden" };
   const since = !invite
     ? null
     : status === "accepted"
@@ -50,7 +66,7 @@ export async function ownerManagerView(
           : status === "removed"
             ? invite.removedAt
             : invite.invitedAt;
-  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since };
+  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect };
 }
 
 /**
@@ -61,7 +77,7 @@ export async function ownerManagerView(
  */
 export async function ownerSecondManagerView(
   tenantSlug: string,
-  deps: { enabled?: boolean; store: GbpStore | null; inviteEmail: string | null },
+  deps: OwnerManagerDeps,
   offer: boolean,
 ): Promise<OwnerManagerView | null> {
   const view = await ownerManagerView(tenantSlug, deps, 2);

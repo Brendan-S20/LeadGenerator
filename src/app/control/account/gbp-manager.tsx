@@ -119,6 +119,13 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
       </>
     );
   }
+  if (status === "removed" && !view.canConnect) {
+    return (
+      <p className="gbp-status" role="status">
+        {MANAGER_STATUS_LINE.removed}
+      </p>
+    );
+  }
   if (status === "removing") {
     return (
       <p className="gbp-status" role="status">

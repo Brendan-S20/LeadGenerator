@@ -18,6 +18,7 @@ async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInp
   let built = 0;
   const notices: unknown[] = [];
   const deps: ProfilePanelDeps = {
+    planOf: async () => ({ state: "active", tier: "growth" }),
     enabled: true,
     store,
     gbp: () => {
@@ -35,6 +36,7 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
   it("is hidden with GBP_ENABLED off and reads nothing: no store, no facts, no Google", async () => {
     let read = 0;
     const deps: ProfilePanelDeps = {
+    planOf: async () => ({ state: "active", tier: "growth" }),
       store: memoryGbpStore(),
       gbp: () => {
         throw new Error("Google built while off");

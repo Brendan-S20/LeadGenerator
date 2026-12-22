@@ -2,6 +2,7 @@ import type { ProfileChange, ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { WrittenProfile } from "./change-notice-send";
 import type { DriftInputs } from "./drift";
+import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncResult } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
@@ -63,6 +64,8 @@ export interface ProfilePanelDeps {
   readonly store: GbpStore | null;
   /** Built only once the flag is on and a connection exists. */
   readonly gbp: () => GbpProvider;
+  /** The signed-in tenant's plan. Foundation is refused before any Google call. */
+  readonly planOf: GbpPlanOf;
   /** Confirmed facts for the live site, or null (see `driftInputsOf`). */
   readonly inputsOf: (slug: string) => Promise<DriftInputs | null>;
   /** The owner notice for a write that happened (`sendChangeNotice`, which never throws). */
@@ -78,7 +81,7 @@ async function locationOneConnection(slug: string, store: GbpStore): Promise<Gbp
 }
 
 async function argsFor(slug: string, deps: ProfilePanelDeps, on: boolean) {
-  if (!on || !deps.store) return null;
+  if (!on || !deps.store || !gbpPlanAllows(await deps.planOf(slug))) return null;
   const connection = await locationOneConnection(slug, deps.store);
   if (!connection) return null;
   const inputs = await deps.inputsOf(slug);
