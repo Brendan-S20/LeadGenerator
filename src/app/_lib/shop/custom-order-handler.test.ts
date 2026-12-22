@@ -425,6 +425,78 @@ describe("#908: a rejected order request is charged to the rejected allowance on
   });
 });
 
+describe("#908: too many files or too long a name is refused before any file is read", () => {
+  /** A file name of exactly `length` UTF-16 units, ending .png. */
+  const named = (length: number, fill = "a") => `${fill.repeat((length - 4) / fill.length)}.png`;
+  const pngs = (count: number) => Array.from({ length: count }, (_, i) => ({ bytes: PNG(), name: `f${i}.png` }));
+
+  /** Sends one request and counts the file reads the handler made. */
+  const send = async (h: ReturnType<typeof harness>, files: Array<{ bytes: Uint8Array; name: string }>, lines: string[] = []) => {
+    const req = await post(form({}, files));
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    try {
+      const res = await handleCustomOrderPost(req, { ...h.deps, log: (line) => lines.push(line) });
+      return { status: res.status, reads: read.mock.calls.length };
+    } finally {
+      read.mockRestore();
+    }
+  };
+
+  it.each([
+    ["five files", pngs(5), "too_many_files"],
+    ["thousands of tiny files", pngs(3000), "too_many_files"],
+    ["a name one over the limit", [{ bytes: PNG(), name: named(256) }], "name_too_long"],
+    ["one long name among good files", [...pngs(3), { bytes: PNG(), name: named(100_000) }], "name_too_long"],
+  ])("%s: 422, no file read, nothing stored, one rejected slot", async (_, files, reason) => {
+    const h = harness();
+    const keys: string[] = [];
+    const lines: string[] = [];
+    const deps = {
+      ...h.deps,
+      throttle: (rules: Parameters<typeof h.deps.throttle>[0]) => {
+        keys.push(...rules.map((r) => r.key.split(":").slice(0, 2).join(":")));
+        return h.deps.throttle(rules);
+      },
+    };
+    expect(await send({ ...h, deps }, files, lines)).toEqual({ status: 422, reads: 0 });
+    expect(keys).toEqual(["lead:rejected"]);
+    expect(lines).toEqual([`[custom-order] files refused (${reason}); nothing stored`]);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("exactly 4 files, with an empty file input beside them, are accepted and read", async () => {
+    const h = harness();
+    const sent = await send(h, [...pngs(4), { bytes: new Uint8Array(), name: "" }]);
+    expect(sent.status).toBe(200);
+    expect(sent.reads).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([
+    ["plain", "a"],
+    ["two units a character", "\u{1F600}"],
+  ])("a name exactly at the limit is accepted and stored cut to the column (%s)", async (_, fill) => {
+    const h = harness();
+    const name = named(256 - (fill.length === 2 ? 2 : 1), fill);
+    const atLimit = fill.length === 2 ? `a${name}` : name;
+    expect(atLimit).toHaveLength(255);
+    expect((await send(h, [{ bytes: PNG(), name: atLimit }])).status).toBe(200);
+    const [stored] = (await ownerFilesByLead(SLUG, h.files))![h.store.rows()[0]!.id]!;
+    expect([...stored!.filename].length).toBeLessThanOrEqual(120);
+    expect(stored!.filename.endsWith(".png")).toBe(true);
+  });
+
+  it("past the rejected allowance a refused file is not logged, only the cap", async () => {
+    const h = harness();
+    const lines: string[] = [];
+    for (let i = 0; i < 10; i += 1) expect((await send(h, pngs(5), lines)).status).toBe(422);
+    expect(lines).toHaveLength(10);
+    lines.length = 0;
+    expect((await send(h, pngs(5), lines)).status).toBe(429);
+    expect((await send(h, [{ bytes: PNG(), name: "logo.svg" }], lines)).status).toBe(429);
+    expect(lines).toEqual(Array(2).fill("[custom-order] cap reached (rejected); nothing stored"));
+  });
+});
+
 describe("another tenant cannot read the files", () => {
   it("the owner of another tenant gets a 404 for this tenant's file id; this tenant's owner gets the bytes as a sandboxed download", async () => {
     const h = harness();
