@@ -48,6 +48,24 @@ describe("httpGbpProvider (issue #64), mocked Google", () => {
     expect(page.reviews[2]!.comment).toBe("");
   });
 
+  it("reads one review from v4 in the same shape as the list", async () => {
+    const one = (reviewsBody() as { reviews: unknown[] }).reviews[0];
+    const { gbp, calls } = provider([(c) => (c.url.endsWith(`/v4/accounts/${REF.accountId}/locations/${REF.locationId}/reviews/AbFvOqm1`) ? { status: 200, body: one } : undefined)]);
+    expect(await gbp.getReview(REF, "AbFvOqm1")).toMatchObject({ id: "AbFvOqm1", rating: 5, author: "Dana K.", ownerReply: "Thanks, Dana." });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("refuses a review answer for another id, a missing review and an id that is not Google's", async () => {
+    const one = (reviewsBody() as { reviews: unknown[] }).reviews[0];
+    const wrong = provider([() => ({ status: 200, body: one })]);
+    await expect(wrong.gbp.getReview(REF, "AbFvOqm2")).rejects.toSatisfy(fails("bad_response"));
+    const missing = provider([() => ({ status: 404, body: {} })]);
+    await expect(missing.gbp.getReview(REF, "AbFvOqm1")).rejects.toSatisfy(fails("not_found"));
+    const bad = provider([]);
+    await expect(bad.gbp.getReview(REF, "../reply")).rejects.toSatisfy(fails("invalid_request"));
+    expect(bad.calls).toHaveLength(0);
+  });
+
   it("refuses every write without a consent grant id, before any request (INV-1)", async () => {
     const { gbp, calls } = provider([() => ({ status: 200, body: {} })]);
     await expect(gbp.updateInfo({ ref: REF, patch: { phone: "313-555-0100" }, consentGrantId: "" })).rejects.toSatisfy(fails("no_consent"));

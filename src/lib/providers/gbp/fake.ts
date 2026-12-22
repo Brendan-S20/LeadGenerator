@@ -25,6 +25,10 @@ export interface FakeGbp extends GbpProvider {
   suggest(ref: GbpLocationRef, fields: string[]): void;
   /** Makes the next call fail with this kind, once. */
   failNext(kind: GbpError["kind"]): void;
+  /** Makes the next `getReview` fail with this kind, once. `failNext` leaves that read alone. */
+  failNextReviewRead(kind: GbpError["kind"]): void;
+  /** Replaces what Google holds for one location's reviews. */
+  setReviews(ref: GbpLocationRef, page: GbpReviewPage): void;
   location(ref: GbpLocationRef): GbpLocation | undefined;
 }
 
@@ -39,6 +43,7 @@ export function fakeGbpProvider(
   const writes: FakeGbpWrite[] = [];
   const suggested = new Map<string, string[]>(Object.entries(seed.suggested ?? {}));
   let pending: GbpError["kind"] | null = null;
+  let pendingRead: GbpError["kind"] | null = null;
 
   function gate(ref: GbpLocationRef, consentGrantId?: string): GbpLocation {
     if (consentGrantId !== undefined && !UUID.test(consentGrantId)) throw new GbpError("no_consent", "a write needs the consent grant id it relies on (INV-1)");
@@ -60,6 +65,12 @@ export function fakeGbpProvider(
     failNext(kind) {
       pending = kind;
     },
+    failNextReviewRead(kind) {
+      pendingRead = kind;
+    },
+    setReviews(ref, page) {
+      reviews.set(key(ref), page);
+    },
     location: (ref) => locations.get(key(ref)),
     async getLocation(ref) {
       return gate(ref);
@@ -67,6 +78,17 @@ export function fakeGbpProvider(
     async listReviews(ref) {
       gate(ref);
       return reviews.get(key(ref)) ?? { reviews: [] };
+    },
+    async getReview(ref, reviewId) {
+      if (pendingRead) {
+        const kind = pendingRead;
+        pendingRead = null;
+        throw new GbpError(kind, `fake failure: ${kind}`);
+      }
+      if (!locations.has(key(ref))) throw new GbpError("not_found", "no such location", 404);
+      const found = reviews.get(key(ref))?.reviews.find((r) => r.id === reviewId);
+      if (!found) throw new GbpError("not_found", "no such review", 404);
+      return found;
     },
     async replyToReview(args) {
       const { reviewId, body, consentGrantId } = args;

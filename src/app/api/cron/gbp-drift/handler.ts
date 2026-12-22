@@ -37,8 +37,8 @@ export function defaultGbpDriftRouteDeps(): GbpDriftRouteDeps {
     env: process.env,
     backend: () => selectDataBackend(),
     flagOn: () => gbpAnyOn(),
-    // TODO(64-B follow-up): live wiring (item store over 0075, Command tier, facts and confirmations) lands after Brendan approves 0075.
-    // Only reached with the flag on (`runGbpDrift` checks it first). Null while the item table (0075) or Google credentials are missing.
+    // Live wiring (`drift-wiring.ts`). Only reached with the flag on (`runGbpDrift` checks it first).
+    // Null without the Postgres store, the item table's adapter (0075) or Google credentials.
     build: buildGbpDriftDeps,
     log: (line) => console.error(line),
   };

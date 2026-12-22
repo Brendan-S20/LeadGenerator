@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { profileManagerAccessOf } from "@/app/_lib/accounts/tenant-state";
 import { disconnectManager, pollManagerInvitations, recordInviteSent } from "./manager";
 import { memoryGbpStore } from "./store";
-import { SLUG, connectedManager, managerGoogle, namesOf } from "./testing";
+import { SLUG, connectedManager, managerGoogle, namesOf, growthPlan } from "./testing";
 import { opsManagerView, ownerManagerView, ownerSecondManagerView } from "./views";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
@@ -35,7 +35,7 @@ describe("the /account view of the manager steps", () => {
     await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
     expect(await view()).toMatchObject({ status: "invited", since: NOW });
     const google = managerGoogle();
-    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now: () => NOW });
+    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now: () => NOW });
     expect(await view()).toMatchObject({ status: "accepted" });
     google.manager.failNext("removeManager", "unavailable");
     await disconnectManager(SLUG, { store, adapters: google.adapters, now: () => NOW });
@@ -48,7 +48,7 @@ describe("the /account view of the manager steps", () => {
   it("shows declined with its reason for an Owner invitation", async () => {
     const store = memoryGbpStore();
     await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
-    await pollManagerInvitations({ enabled: true, store, adapters: managerGoogle({ role: "OWNER" }).adapters, businessNameOf: namesOf(), now: () => NOW });
+    await pollManagerInvitations({ enabled: true, store, adapters: managerGoogle({ role: "OWNER" }).adapters, businessNameOf: namesOf(), planOf: growthPlan, now: () => NOW });
     expect(await ownerManagerView(SLUG, { enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true })).toMatchObject({ status: "declined", declineReason: "not_manager_role" });
   });
 });
