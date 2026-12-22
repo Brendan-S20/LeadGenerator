@@ -30,6 +30,7 @@ const item = (over: Partial<OwnerReplyItem>): OwnerReplyItem => ({
   reviewer: "Pat Example",
   rating: 5,
   comment: "Quick, clean and fair. They showed up on time and explained everything.",
+  seen: "seen-version",
   reviewedAt: "2026-11-14T15:00:00.000Z",
   text: "Thank you, Pat. We're glad the visit went smoothly.",
   status: "drafted",

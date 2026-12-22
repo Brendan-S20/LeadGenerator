@@ -80,6 +80,7 @@ function Pending({ item, saveAction, approveAction, skipAction, timeZone }: { it
       </div>
       <form className="rp-form" action={approveAction}>
         <input type="hidden" name="review" value={item.reviewId} />
+        <input type="hidden" name="seen" value={item.seen} />
         <label htmlFor={fieldId}>
           <span>Your reply</span>
           <textarea id={fieldId} name="text" defaultValue={item.text} maxLength={REPLY_MAX_CHARS} required />

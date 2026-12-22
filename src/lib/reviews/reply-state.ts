@@ -18,8 +18,9 @@ import { checkDraft, type DraftContext, type DraftViolation } from "./draft-rule
  *   rejected, published:   terminal
  *
  * The one rule that matters: nothing posts without the owner's approval of
- * the exact text that posts. Approval stores a hash of the approved text, and
- * `assertPublishable` refuses when the current text no longer matches it. No
+ * the exact text that posts, for the review as the owner saw it. Approval
+ * stores a hash of the approved text and the review's rating and words
+ * (`reviewVersionOf`), and `assertPublishable` refuses when either changed. No
  * path auto-approves: there is no system actor that may approve, and the
  * transition functions are pure, so the only way to `approved` is an owner
  * action passed in by the /account route.
@@ -51,11 +52,13 @@ export interface ReviewReply {
   readonly status: ReplyStatus;
   readonly text: string;
   readonly reviewerDisplayName: string | null;
+  /** `reviewVersionOf` the review as it is now. Not stored; an approval is hashed with it. */
+  readonly reviewVersion?: string;
   /** True once the owner has changed the model's draft. */
   readonly ownerEdited: boolean;
   readonly approvedBy: string | null;
   readonly approvedAt: string | null;
-  /** sha256 of the text the owner approved. Publishing refuses on mismatch. */
+  /** `hashReplyText` of what the owner approved. Publishing refuses on mismatch. */
   readonly approvedTextHash: string | null;
   readonly publishedAt: string | null;
   readonly actionLogId: string | null;
@@ -80,8 +83,15 @@ export class ReplyStateError extends Error {
   }
 }
 
-export function hashReplyText(text: string): string {
-  return createHash("sha256").update(text.trim(), "utf8").digest("hex");
+const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+
+/** What the reviewer said: a different rating or different words is a different review. */
+export function reviewVersionOf(review: { readonly rating: number; readonly comment: string }): string {
+  return sha256(JSON.stringify([review.rating, review.comment.trim()]));
+}
+
+export function hashReplyText(text: string, reviewVersion?: string): string {
+  return sha256(reviewVersion === undefined ? text.trim() : JSON.stringify([text.trim(), reviewVersion]));
 }
 
 function ctxOf(reply: Pick<ReviewReply, "reviewerDisplayName">): DraftContext {
@@ -165,7 +175,7 @@ export function approveDraft(reply: ReviewReply, actor: ReplyActor, now: Date): 
     status: "approved",
     approvedBy: userId,
     approvedAt: now.toISOString(),
-    approvedTextHash: hashReplyText(reply.text),
+    approvedTextHash: hashReplyText(reply.text, reply.reviewVersion),
   };
 }
 
@@ -188,8 +198,8 @@ export function assertPublishable(reply: ReviewReply): void {
   if (!reply.approvedBy || !reply.approvedAt || !reply.approvedTextHash) {
     throw new ReplyStateError("not_approved", "Refusing to post: the reply carries no owner approval.");
   }
-  if (hashReplyText(reply.text) !== reply.approvedTextHash) {
-    throw new ReplyStateError("approval_stale", "Refusing to post: the text changed after the owner approved it.");
+  if (hashReplyText(reply.text, reply.reviewVersion) !== reply.approvedTextHash) {
+    throw new ReplyStateError("approval_stale", "Refusing to post: the text or the review changed after the owner approved it.");
   }
   const violations = checkDraft(reply.text, ctxOf(reply));
   if (violations.length > 0) {

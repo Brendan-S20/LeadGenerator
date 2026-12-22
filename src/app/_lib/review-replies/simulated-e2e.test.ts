@@ -131,9 +131,9 @@ const repliesHtml = async (deps: OwnerReplyDeps) =>
   );
 
 /** What each pending form on /account would submit: the review id and the text in its box. */
-function pendingForms(html: string): { reviewId: string; text: string }[] {
+function pendingForms(html: string): { reviewId: string; seen: string; text: string }[] {
   const unescape = (s: string) => s.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-  return [...html.matchAll(/name="review" value="([^"]+)"\/><label[\s\S]*?<textarea[^>]*>([\s\S]*?)<\/textarea>/g)].map((m) => ({ reviewId: unescape(m[1]!), text: unescape(m[2]!) }));
+  return [...html.matchAll(/name="review" value="([^"]+)"\/><input type="hidden" name="seen" value="([^"]+)"\/><label[\s\S]*?<textarea[^>]*>([\s\S]*?)<\/textarea>/g)].map((m) => ({ reviewId: unescape(m[1]!), seen: m[2]!, text: unescape(m[3]!) }));
 }
 
 /** Submit one of the owner's forms to its server action and return where it sends them. */
@@ -249,7 +249,7 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
   /** The Approve button under the 2-star review, with publishing switched on for this test. */
   const approve = (deps: OwnerReplyDeps = posting) => {
     account.owner = deps;
-    return submit(approveReplyAction, { review: form.reviewId, text: form.text });
+    return submit(approveReplyAction, { review: form.reviewId, seen: form.seen, text: form.text });
   };
   return { google, owner, approve, form, draftCron, postCron, log };
 }

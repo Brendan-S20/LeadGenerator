@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { hashReplyText } from "@/lib/reviews/reply-state";
+import { hashReplyText, reviewVersionOf } from "@/lib/reviews/reply-state";
 import { draftNewReplies } from "./drafts";
 import { approveReply, editReply, ownerReplyView, postApprovedReplies, skipReply, turnOffReplies, turnOnReplies } from "./owner";
 import { REPLY_CONSENT_WORDING } from "./copy";
@@ -96,7 +96,7 @@ describe("owner actions", () => {
     const after = (await replies.get(SLUG, R1))!;
     expect(after.status).toBe("approved");
     expect(after.approvedBy).toBe(OWNER);
-    expect(after.approvedTextHash).toBe(hashReplyText(before.text));
+    expect(after.approvedTextHash).toBe(hashReplyText(before.text, reviewVersionOf({ rating: 5, comment: "Fixed our water heater the same day." })));
     expect(gbp.writes).toEqual([]);
     expect(await gbpStore.actions(SLUG)).toEqual([]);
   });
@@ -105,7 +105,7 @@ describe("owner actions", () => {
     const { gbpStore, replies } = await drafted();
     expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text: "Thank you, Dana. Glad it's working.", userId: OWNER }, { ...ON, gbpStore, replies })).toBe("approved");
     const row = (await replies.get(SLUG, R1))!;
-    expect([row.text, row.ownerEdited, row.approvedTextHash]).toEqual(["Thank you, Dana. Glad it's working.", true, hashReplyText("Thank you, Dana. Glad it's working.")]);
+    expect([row.text, row.ownerEdited, row.approvedTextHash]).toEqual(["Thank you, Dana. Glad it's working.", true, hashReplyText("Thank you, Dana. Glad it's working.", reviewVersionOf({ rating: 5, comment: "Fixed our water heater the same day." }))]);
   });
 
   it("a rule-breaking edit is kept as a draft and cannot be approved", async () => {
