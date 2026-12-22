@@ -16,9 +16,9 @@ import type { DriftDecideDeps } from "./drift-decide";
 import { profileWebsiteLink } from "./website-link";
 
 /**
- * The deps for the Command drift check (issue #64, slice 64-B), assembled and
- * NOT used: `defaultGbpDriftRouteDeps().build` stays `() => null` until Brendan
- * approves migration 0075 (not applied anywhere). Nothing calls this builder.
+ * The deps for the Command drift check (issue #64, slice 64-B).
+ * `defaultGbpDriftRouteDeps().build` is this builder, called only with the
+ * GBP flag on. Its item table is migration 0075's.
  *
  * Returns null when any piece is missing (no Postgres store, no item table
  * adapter, no Google credentials), so the cron answers `no_deps`. Building the

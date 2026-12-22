@@ -185,6 +185,8 @@ export interface GbpPostInput {
 export interface GbpProvider {
   getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
   listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
+  /** One review as Google holds it now. Throws, never answers from a cache, when it cannot be read. */
+  getReview(ref: GbpLocationRef, reviewId: string): Promise<GbpReview>;
   replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }): Promise<void>;
   createPost(args: GbpPostInput): Promise<{ name: string }>;
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { disconnectManager, pollManagerInvitations, removalDueBy, retryManagerRemovals } from "@/app/_lib/gbp/manager";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
-import { connectedManager, namesOf, REF, SLUG } from "@/app/_lib/gbp/testing";
+import { connectedManager, namesOf, REF, SLUG, growthPlan } from "@/app/_lib/gbp/testing";
 import { renderMail, sendProblemOf, type EmailMessage } from "@/lib/providers/email";
 import {
   businessDaysAfter,
@@ -90,7 +90,7 @@ async function pendingRemoval() {
   await disconnectManager(SLUG, { store, adapters: google.adapters, now: () => REQUESTED });
   expect(await store.latestInvite(SLUG)).toMatchObject({ state: "accepted", removeRequestedAt: REQUESTED, lastFailure: "remove_failed" });
   const fakeGoogle: Pick<GbpManagerRouteDeps, "poll" | "retry"> = {
-    poll: (s, now) => pollManagerInvitations({ enabled: true, store: s, now, adapters: google.adapters, businessNameOf: namesOf() }),
+    poll: (s, now) => pollManagerInvitations({ enabled: true, store: s, now, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan }),
     retry: (s, now) => retryManagerRemovals({ store: s, now, adapters: google.adapters }),
   };
   return { store, google, fakeGoogle };

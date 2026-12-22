@@ -94,6 +94,27 @@ const ReviewList = z
     nextPageToken: z.string().optional(),
   })
   .passthrough();
+/** One review in our shape. Null for a star rating Google leaves unspecified. */
+function reviewOf(r: z.infer<typeof ReviewBody>): GbpReview | null {
+  const rating = STAR[r.starRating];
+  if (!rating) return null;
+  const createdAt = new Date(r.createTime);
+  if (Number.isNaN(createdAt.getTime())) throw new GbpError("bad_response", "a review carried an unreadable createTime");
+  const name = r.reviewer.displayName?.trim();
+  return {
+    id: r.reviewId,
+    author: r.reviewer.isAnonymous || !name ? ANONYMOUS_REVIEWER : name,
+    rating,
+    comment: (r.comment ?? "").trim(),
+    createdAt,
+    ...(r.reviewReply?.comment ? { ownerReply: r.reviewReply.comment.trim() } : {}),
+  };
+}
+
+function checkReviewId(reviewId: string): void {
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(reviewId)) throw new GbpError("invalid_request", "reviewId is not a Google review id");
+}
+
 const PostBody = z.object({ name: z.string().min(1) }).passthrough();
 const GoogleUpdated = z.object({ diffMask: z.string().default("") }).passthrough();
 const LocationList = z
@@ -170,19 +191,8 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       const body = await call(`${legacyUrl(ref)}/reviews?pageSize=${REVIEW_PAGE_SIZE}&orderBy=updateTime%20desc`, ReviewList);
       const reviews: GbpReview[] = [];
       for (const r of body.reviews) {
-        const rating = STAR[r.starRating];
-        if (!rating) continue;
-        const createdAt = new Date(r.createTime);
-        if (Number.isNaN(createdAt.getTime())) throw new GbpError("bad_response", "a review carried an unreadable createTime");
-        const name = r.reviewer.displayName?.trim();
-        reviews.push({
-          id: r.reviewId,
-          author: r.reviewer.isAnonymous || !name ? ANONYMOUS_REVIEWER : name,
-          rating,
-          comment: (r.comment ?? "").trim(),
-          createdAt,
-          ...(r.reviewReply?.comment ? { ownerReply: r.reviewReply.comment.trim() } : {}),
-        });
+        const review = reviewOf(r);
+        if (review) reviews.push(review);
       }
       return {
         reviews,
@@ -191,11 +201,19 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       };
     },
 
+    async getReview(ref, reviewId): Promise<GbpReview> {
+      checkRef(ref);
+      checkReviewId(reviewId);
+      const review = reviewOf(await call(`${legacyUrl(ref)}/reviews/${reviewId}`, ReviewBody));
+      if (!review || review.id !== reviewId) throw new GbpError("bad_response", "Google did not answer with the review that was asked for");
+      return review;
+    },
+
     async replyToReview(args) {
       const { reviewId, body, consentGrantId } = args;
       checkConsent(consentGrantId);
       const ref = replyTargetRef(args);
-      if (!/^[A-Za-z0-9_-]{1,256}$/.test(reviewId)) throw new GbpError("invalid_request", "reviewId is not a Google review id");
+      checkReviewId(reviewId);
       const comment = body.trim();
       if (comment.length < 1 || comment.length > 4096) throw new GbpError("invalid_request", "a reply is 1 to 4096 characters");
       await call(`${legacyUrl(ref)}/reviews/${reviewId}/reply`, z.unknown(), { method: "PUT", body: { comment } });

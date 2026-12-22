@@ -42,7 +42,7 @@ export interface ManagerAdapters {
 }
 
 export interface ManagerLog {
-  readonly event: "gbp.manager.declined" | "gbp.manager.accept_failed" | "gbp.manager.remove_failed" | "gbp.manager.unmatched" | "gbp.manager.unresolved";
+  readonly event: "gbp.manager.declined" | "gbp.manager.accept_failed" | "gbp.manager.remove_failed" | "gbp.manager.unmatched" | "gbp.manager.unresolved" | "gbp.manager.plan_held";
   readonly tenantSlug?: string;
   readonly invitation?: string;
   readonly reason?: string;
@@ -67,10 +67,12 @@ export interface PollDeps extends BaseDeps {
    * invitation's location title.
    */
   readonly businessNameOf: (tenantSlug: string, locationPosition: number) => Promise<string | null>;
+  /** The plan now. An invitation is only accepted while `gbpPlanAllows`; disconnect and removal never ask. */
+  readonly planOf: GbpPlanOf;
   readonly log?: (event: ManagerLog) => void;
 }
 
-export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf">;
+export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "planOf">;
 
 const safeLog = (deps: { log?: (e: ManagerLog) => void }, event: ManagerLog) => {
   try {
@@ -203,6 +205,12 @@ export async function verifyManagerAccess(ref: GbpLocationRef, adapters: Manager
  * Polling, not a webhook: the Account Management API has no push for
  * invitations.
  *
+ * An invitation is not accepted unless the plan allows it (`gbpPlanAllows`).
+ * One held for that reason is left untouched at Google and on the record, is
+ * logged `plan_held` on each pass, and is accepted if the plan comes back. A
+ * plan that cannot be read accepts nothing. An accept that already landed is
+ * still recorded, so the owner can see it and remove it.
+ *
  * Matching is in memory: an invitation for a location whose title equals one
  * tenant's confirmed business name, where exactly one open tenant and exactly
  * one invitation share that name. Anything else is left for ops. The title is
@@ -279,6 +287,11 @@ export async function pollManagerInvitations(deps: PollDeps): Promise<PollResult
         await patch(deps, target, { state: "declined", googleInvitation: inv.name, declinedAt: now(), declineReason: "not_manager_role", lastFailure: null, lastFailureAt: null, lastFailureKind: null }, now);
         safeLog(deps, { event: "gbp.manager.declined", tenantSlug: target.tenantSlug, invitation: inv.name, reason: "not_manager_role" });
         out.declined++;
+        continue;
+      }
+
+      if (!gbpPlanAllows(await deps.planOf(target.tenantSlug))) {
+        safeLog(deps, { event: "gbp.manager.plan_held", tenantSlug: target.tenantSlug, invitation: inv.name });
         continue;
       }
 

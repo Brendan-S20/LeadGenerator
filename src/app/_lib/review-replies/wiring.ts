@@ -2,9 +2,9 @@ import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
-import type { ReviewReplyPoster } from "@/lib/reviews/publish";
 import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
 import { postgresReviewRepliesStore } from "./store-postgres";
+import type { GbpProvider } from "@/lib/providers/types";
 
 /**
  * What the /account and /ops surfaces read by default (issue #69).
@@ -47,8 +47,11 @@ function appPostgresReplies(): ReviewRepliesStore | null {
   }
 }
 
+/** What posting a reply asks of Google: the one review as it is now, then the write. */
+export type ReviewReplyGbp = Pick<GbpProvider, "getReview" | "replyToReview">;
+
 /** The live poster, as CustomerReady's manager account. Throws when the manager credential is not configured. */
-export function livePoster(): ReviewReplyPoster {
+export function livePoster(): ReviewReplyGbp {
   return liveManagerAdapters().gbp;
 }
 
