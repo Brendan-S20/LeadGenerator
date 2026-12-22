@@ -141,6 +141,13 @@ describe("POST /api/suppression/intake with a raw report", () => {
     expect(rows).toEqual([]);
   });
 
+  it("logs a failed lookup without the address or the Message-ID", async () => {
+    const lines: string[] = [];
+    const { deps } = setup({ sentTo: async (id) => { throw new Error(`no row for ${id} gone@example.com`); }, log: (line) => void lines.push(line) });
+    expect((await handleSuppressionIntake(mail(bounce()), deps)).status).toBe(500);
+    expect(lines).toEqual(["[suppression] delivery report lookup failed: Error"]);
+  });
+
   it("has its own size cap, above the JSON one", async () => {
     const { deps } = setup();
     const padded = `${bounce()}${"x".repeat(INTAKE_MAX_BODY_BYTES)}`;

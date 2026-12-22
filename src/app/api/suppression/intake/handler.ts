@@ -4,6 +4,7 @@ import { postgresReviewMessageIds } from "@/app/_lib/review-requests/message-ids
 import { appendSuppression, isSuppressed } from "@/app/_lib/suppression/store";
 import { IntakeBatch, recordDeliveryFailures, type IntakeDeps, type IntakeResult } from "@/app/_lib/suppression/intake";
 import { readDeliveryReport, REPORT_MAX_BYTES, type DeliveryReportDeps } from "@/app/_lib/suppression/delivery-report";
+import { thrownKind } from "@/app/_lib/ops/write-audit";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 
@@ -39,6 +40,8 @@ export interface IntakeRouteDeps extends IntakeDeps {
   /** The address a Message-ID went to. Throws when it cannot be looked up. */
   readonly sentTo: DeliveryReportDeps["sentTo"];
   readonly enabled: boolean;
+  /** Default `console.error`. */
+  readonly log?: (line: string) => void;
   readonly env: Readonly<Record<string, string | undefined>>;
 }
 
@@ -102,7 +105,9 @@ async function handleReport(text: string, deps: IntakeRouteDeps): Promise<Respon
   let report: Awaited<ReturnType<typeof readDeliveryReport>>;
   try {
     report = await readDeliveryReport(text, { sentTo: deps.sentTo, now: deps.now });
-  } catch {
+  } catch (error) {
+    // The error's class only: a message could quote the address or the Message-ID.
+    (deps.log ?? console.error)(`[suppression] delivery report lookup failed: ${thrownKind(error)}`);
     return json({ error: "unavailable" }, 500);
   }
   if (report.kind === "ignored") return json({ recorded: 0, already: 0, rejected: 0, failed: 0, ignored: report.why }, 200);
