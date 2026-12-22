@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
 import type { OwnerManagerStatus } from "@/app/_lib/gbp/manager-copy";
-import { MANAGER_DECLINED_LINE, MANAGER_HELD_LINE, MANAGER_MESSAGES, MANAGER_STATUS_LINE, MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
+import { MANAGER_DECLINED_LINE, MANAGER_HELD_LINE, MANAGER_MESSAGES, MANAGER_STATUS_LINE, MANAGER_UNACCEPTED_LINE, MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
 import { PROFILE_SYNC_BUTTON, PROFILE_SYNC_MATCHES, PROFILE_SYNC_MOVED, type OwnerProfileSyncView } from "@/app/_lib/gbp/profile-panel";
 import type { OwnerManagerView } from "@/app/_lib/gbp/views";
 import { gbpMessage, GbpManagerSection } from "./gbp-manager";
@@ -87,6 +87,7 @@ const CASES: Record<string, Case> = {
   "manager-held-invited": { selector: "#gbp", render: () => manager({ ...mgrReady("invited"), onHold: true } as OwnerManagerView), expect: MANAGER_HELD_LINE.invited },
   "manager-held-pending": { selector: "#gbp", render: () => manager({ ...mgrReady("pending"), onHold: true } as OwnerManagerView), expect: MANAGER_HELD_LINE.pending },
   "manager-plan-refused": { selector: "#gbp", render: () => manager({ kind: "hidden", planRefused: true }, 1, "plan"), expect: MANAGER_MESSAGES.plan! },
+  "manager-cancelled": { selector: "#gbp", render: () => manager({ ...mgrReady("removed"), unaccepted: "cancelled" } as OwnerManagerView), expect: MANAGER_UNACCEPTED_LINE.cancelled },
   "manager-location-2": { selector: "#gbp-2", render: () => manager(mgrReady("not_started"), 2), expect: "Your second location on Google" },
 };
 for (const reason of Object.keys(MANAGER_DECLINED_LINE) as ManagerDeclineReason[]) {

@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
-import { MANAGER_DECLINED_LINE, MANAGER_HELD_LINE, MANAGER_MESSAGES, MANAGER_OWNERSHIP_LINE, MANAGER_STATUS_LINE } from "@/app/_lib/gbp/manager-copy";
-import { recordInviteSent } from "@/app/_lib/gbp/manager";
+import { MANAGER_DECLINED_LINE, MANAGER_HELD_LINE, MANAGER_MESSAGES, MANAGER_OWNERSHIP_LINE, MANAGER_STATUS_LINE, MANAGER_UNACCEPTED_LINE } from "@/app/_lib/gbp/manager-copy";
+import { disconnectManager, recordInviteSent } from "@/app/_lib/gbp/manager";
 import { gbpPlanAllows } from "@/app/_lib/gbp/plan";
 import { memoryGbpStore } from "@/app/_lib/gbp/store";
 import { ownerManagerView, ownerSecondManagerView, type OwnerManagerView } from "@/app/_lib/gbp/views";
@@ -148,6 +148,37 @@ describe("issue #64: what /account says when the plan does not allow a connectio
     const html = await page("accepted", REFUSED.Foundation!, "plan");
     expect(html).toContain(MANAGER_STATUS_LINE.accepted);
     expect(html).not.toContain("current plan");
+  });
+
+  const removedPage = async (store: ReturnType<typeof memoryGbpStore>, plan: Plan) => text(render(await ownerManagerView(SLUG, deps(store, plan))));
+
+  it("an invitation cancelled before we ever saw it says so, on any plan", async () => {
+    for (const plan of [ALLOWED, REFUSED.canceled!]) {
+      const store = await invited("invited");
+      expect((await disconnectManager(SLUG, { store })).ok).toBe(true);
+      const html = await removedPage(store, plan);
+      expect(html).toContain(MANAGER_UNACCEPTED_LINE.cancelled);
+      expect(html).not.toContain("no longer a manager");
+    }
+  });
+
+  it("one we saw at Google and never recorded as accepted claims neither way", async () => {
+    const store = await invited("invited");
+    const invite = (await store.latestInvite(SLUG))!;
+    await store.updateInvite(invite.id, { state: "removed", googleInvitation: "accounts/1/invitations/2", removeRequestedAt: new Date(), removedAt: new Date(), updatedAt: new Date() });
+    const html = await removedPage(store, ALLOWED);
+    expect(html).toContain(MANAGER_UNACCEPTED_LINE.unproven);
+    expect(html).not.toContain("no longer a manager");
+    expect(html).not.toContain("was cancelled");
+  });
+
+  it("one we had accepted keeps the current line", async () => {
+    const store = await invited("accepted");
+    const invite = (await store.latestInvite(SLUG))!;
+    await store.updateInvite(invite.id, { state: "removed", removeRequestedAt: new Date(), removedAt: new Date(), updatedAt: new Date() });
+    const html = await removedPage(store, ALLOWED);
+    expect(html).toContain(MANAGER_STATUS_LINE.removed);
+    expect(html).not.toContain(MANAGER_UNACCEPTED_LINE.unproven);
   });
 
   it("location 2's refused post is answered in its own section", async () => {

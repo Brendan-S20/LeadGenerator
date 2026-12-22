@@ -29,6 +29,8 @@ export type OwnerManagerView =
       readonly canConnect: boolean;
       /** An open invitation the plan does not allow us to accept. */
       readonly onHold?: true;
+      /** A `removed` invitation never recorded as accepted: see `MANAGER_UNACCEPTED_LINE`. */
+      readonly unaccepted?: "cancelled" | "unproven";
       readonly planRefused?: true;
     };
 
@@ -76,7 +78,11 @@ export async function ownerManagerView(
           : status === "removed"
             ? invite.removedAt
             : invite.invitedAt;
-  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan };
+  const unaccepted =
+    status === "removed" && !invite!.acceptedAt
+      ? ({ unaccepted: invite!.googleInvitation === null && !invite!.ref ? "cancelled" : "unproven" } as const)
+      : {};
+  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan, ...unaccepted };
 }
 
 /**

@@ -22,6 +22,7 @@ import {
   MANAGER_STATUS_LINE,
   MANAGER_STEPS,
   MANAGER_STEPS_INTRO,
+  MANAGER_UNACCEPTED_LINE,
   MANAGER_UNAVAILABLE_LINE,
 } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerManagerView } from "@/app/_lib/gbp/views";
@@ -109,6 +110,7 @@ export function GbpManagerSection({
 function Body({ view, location, sentAction, removeAction }: { view: Extract<OwnerManagerView, { kind: "ready" }>; location: 1 | 2; sentAction: Action; removeAction: Action }) {
   const { status } = view;
   const which = <input type="hidden" name="location" value={location} />;
+  const removedLine = view.unaccepted ? MANAGER_UNACCEPTED_LINE[view.unaccepted] : MANAGER_STATUS_LINE.removed;
   if (status === "invited" || status === "pending" || status === "accepted") {
     return (
       <>
@@ -128,7 +130,7 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
   if (status === "removed" && !view.canConnect) {
     return (
       <p className="gbp-status" role="status">
-        {MANAGER_STATUS_LINE.removed}
+        {removedLine}
       </p>
     );
   }
@@ -141,7 +143,7 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
   }
   return (
     <>
-      {status === "removed" ? <p className="gbp-status">{MANAGER_STATUS_LINE.removed}</p> : null}
+      {status === "removed" ? <p className="gbp-status">{removedLine}</p> : null}
       {status === "declined" && view.declineReason ? (
         <p className="gbp-status" role="alert">
           {MANAGER_DECLINED_LINE[view.declineReason]}

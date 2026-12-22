@@ -66,6 +66,17 @@ export const MANAGER_HELD_LINE: Readonly<Record<"invited" | "pending", string>> 
   pending: "Your invitation reached us. Connecting a Google Business Profile is not part of your current plan.",
 };
 
+/**
+ * HOLD (#64): not approved. A `removed` invitation we never recorded as
+ * accepted. `cancelled` needs proof we never became a manager: we never saw
+ * the invitation at Google. `unproven` (we saw it, and may have tried to
+ * accept it) says only where things stand.
+ */
+export const MANAGER_UNACCEPTED_LINE: Readonly<Record<"cancelled" | "unproven", string>> = {
+  cancelled: "Your invitation was cancelled. CustomerReady is not a manager on your Business Profile.",
+  unproven: "CustomerReady is not a manager on your Business Profile.",
+};
+
 export const MANAGER_DECLINED_LINE: Readonly<Record<ManagerDeclineReason, string>> = {
   not_manager_role: "The invitation asked us to be an owner. We only accept manager access. Please send a new invitation and choose Manager.",
   no_owner: "We could not accept the invitation because the profile showed no owner other than us. Your profile must always have you as its owner. We removed ourselves.",
