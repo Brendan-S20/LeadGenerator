@@ -214,7 +214,7 @@ export const DOMAIN_CSS = `
 .domain-form label{display:grid;gap:6px;font-weight:800;font-size:14px}
 .domain-form input{width:100%;box-sizing:border-box;border:2px solid var(--np-line);border-radius:var(--np-radius-s);padding:10px 12px;font:inherit;background:var(--np-surface)}
 .domain-note{grid-column:1 / -1;margin:0;color:var(--np-ink-muted)}
-.domain-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+.domain-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .domain-name{margin:0;font-weight:800;font-size:18px;overflow-wrap:anywhere}
 .domain-status{white-space:nowrap;border:1px solid var(--np-line);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:800}
 .domain-status-pending,.domain-status-verifying{color:var(--np-ink-muted)}
@@ -231,6 +231,7 @@ export const DOMAIN_CSS = `
 .domain-registrars ul{margin:0;padding-left:18px;display:grid;gap:4px}
 .domain-registrars li{margin:0;overflow-wrap:anywhere}
 .domain-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.domain-actions + .domain-note{margin-top:10px}
 @media (max-width:640px){
   .domain-form{grid-template-columns:1fr}
   .domain-form button{justify-self:start}
