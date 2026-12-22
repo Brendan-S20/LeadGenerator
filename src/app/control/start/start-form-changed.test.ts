@@ -46,6 +46,22 @@ describe("/start clears an error once its field is edited", () => {
     expect(html).not.toContain("aria-invalid");
   });
 
+  it("drops the Other description's error when the type of business changes, and keeps the rest", () => {
+    const state: IntakeState = {
+      status: "invalid",
+      errors: { tradeDescription: "Tell us what your business does.", phone: "Enter a 10 digit phone number." },
+      values: { trade: "other" },
+    };
+    expect(render(state)).toContain('href="#st-tradeDescription"');
+    const html = render(state, new Set(["trade"]));
+    expect(html).not.toContain("Tell us what your business does.");
+    expect(html).not.toContain('href="#st-tradeDescription"');
+    expect(tag(html, "st-tradeDescription")).not.toContain("aria-invalid");
+    expect(html).toContain('href="#st-phone"');
+    // Any other edit leaves it.
+    expect(render(state, new Set(["phone"]))).toContain('href="#st-tradeDescription"');
+  });
+
   it("marks the emergency radio group invalid, and clears it when edited", () => {
     const group = (html: string) => html.match(/<fieldset[^>]*st-radios[^>]*>/)?.[0] ?? "";
     expect(group(render(invalid))).toContain('aria-invalid="true"');

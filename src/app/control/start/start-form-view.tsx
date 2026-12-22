@@ -244,7 +244,10 @@ function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | unde
   const kept: IntakeErrors = {};
   for (const f of INTAKE_FIELDS) {
     const message = state.errors[f];
-    if (message && !changed.has(f)) kept[f] = message;
+    // The description is asked for only while Other is picked. Changing the type of business
+    // hides its box, so its error would link to nothing.
+    const settled = changed.has(f) || (f === "tradeDescription" && changed.has("trade"));
+    if (message && !settled) kept[f] = message;
   }
   return kept;
 }

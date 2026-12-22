@@ -19,7 +19,7 @@ beforeAll(async () => {
       contents: `
         import { createRoot } from "react-dom/client";
         import { StartForm } from "@/app/control/start/start-form";
-        const refuse = async () => ({
+        const refuse = async () => window.__refusal ?? ({
           status: "invalid",
           values: {},
           errors: {
@@ -105,6 +105,26 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/start clears a fixed f
     expect(await invalid(page, "st-businessName")).toBe("true");
     expect(await page.locator("#st-businessName-error").count()).toBe(1);
     expect(await page.getAttribute("fieldset.st-radios", "aria-invalid")).toBe("true");
+    await page.close();
+  });
+
+  it("clears the Other description's error when a listed trade is picked instead", { timeout: 30_000 }, async () => {
+    const page = await open();
+    await page.evaluate(() => {
+      (window as unknown as { __refusal: unknown }).__refusal = {
+        status: "invalid",
+        values: { trade: "other" },
+        errors: { tradeDescription: "Tell us what your business does.", phone: "Enter a 10 digit phone number." },
+      };
+    });
+    await page.selectOption("#st-trade", "other");
+    await send(page);
+    expect(await page.locator("#st-summary li").count()).toBe(2);
+
+    await page.selectOption("#st-trade", "plumbing");
+    await page.locator("#st-tradeDescription-error").waitFor({ state: "detached", timeout: 5_000 });
+    expect(await page.locator('#st-summary a[href="#st-tradeDescription"]').count()).toBe(0);
+    expect(await page.locator('#st-summary a[href="#st-phone"]').count()).toBe(1);
     await page.close();
   });
 });
