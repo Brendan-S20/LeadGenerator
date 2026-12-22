@@ -10,8 +10,8 @@
  * and shoots each state at 390, 820, 1024 and 1440 with Playwright. It exits
  * nonzero if any page scrolls sideways. No network, no server, no secrets.
  *
- *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-domain.tsx
- *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-domain.tsx --html-only
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/screenshot-domain.tsx
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/screenshot-domain.tsx --html-only
  *
  * Writes out/screenshots/domain/<state>.html and <state>-<width>.png.
  */
