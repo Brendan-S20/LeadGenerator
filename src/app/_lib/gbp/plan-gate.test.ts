@@ -50,8 +50,9 @@ describe("who may connect Google (issue #64)", () => {
 describe("the connect entry on /account", () => {
   it("shows for an allowed plan, and not for a plan that is refused", async () => {
     expect(await ownerManagerView(SLUG, viewDeps())).toMatchObject({ status: "not_started", canConnect: true });
-    expect(await ownerManagerView(SLUG, viewDeps(memoryGbpStore(), false))).toEqual({ kind: "hidden" });
-    expect(await ownerSecondManagerView(SLUG, viewDeps(memoryGbpStore(), false), true)).toBeNull();
+    expect(await ownerManagerView(SLUG, viewDeps(memoryGbpStore(), false))).toEqual({ kind: "hidden", planRefused: true });
+    // Hidden either way; the mark only lets the section answer a refused post.
+    expect(await ownerSecondManagerView(SLUG, viewDeps(memoryGbpStore(), false), true)).toEqual({ kind: "hidden", planRefused: true });
   });
 
   it("is hidden on every plan while the consent wording is a draft", async () => {
