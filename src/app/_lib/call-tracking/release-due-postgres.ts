@@ -3,7 +3,7 @@ import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
 
 /**
  * Issue #11: the one read the release cron needs from `tracking_numbers`
- * (migration 0049, NOT applied in production): the slugs of tenants that hold
+ * (migration 0049): the slugs of tenants that hold
  * a live number filed under the main Twilio account. Read-only, service role,
  * no addresses or numbers leave this function: slugs only.
  */

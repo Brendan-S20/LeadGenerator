@@ -11,8 +11,8 @@ import { isDbError } from "@/lib/providers/db/errors";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 
 /**
- * `GET /api/cron/call-number-release` (issue #11). NOT in `vercel.json`: it is
- * scheduled only after migration 0049 is approved and applied.
+ * `GET /api/cron/call-number-release` (issue #11), daily from `vercel.json`.
+ * Migration 0049, which it reads, is applied.
  *
  * Gives back the tracking number of a client canceled 30 days or more ago,
  * for numbers in the main Twilio account that #12's teardown does not cover

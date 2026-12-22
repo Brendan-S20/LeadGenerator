@@ -33,8 +33,10 @@ describe("GET /api/cron/call-number-release (issue #11)", () => {
     expect(defaultCallNumberReleaseRouteDeps().live).toBe(false);
   });
 
-  it("is not scheduled: vercel.json does not list it until migration 0049 is approved", () => {
-    expect(readFileSync(join(process.cwd(), "vercel.json"), "utf8")).not.toContain("call-number-release");
+  it("is scheduled once a day, in its own minute", () => {
+    const { crons } = JSON.parse(readFileSync(join(process.cwd(), "vercel.json"), "utf8")) as { crons: { path: string; schedule: string }[] };
+    expect(crons.filter((c) => c.path === "/api/cron/call-number-release")).toEqual([{ path: "/api/cron/call-number-release", schedule: "55 5 * * *" }]);
+    expect(crons.filter((c) => c.schedule === "55 5 * * *")).toHaveLength(1);
   });
 
   it("refuses an unsigned or wrong-secret call with 404 and reads nothing", async () => {
