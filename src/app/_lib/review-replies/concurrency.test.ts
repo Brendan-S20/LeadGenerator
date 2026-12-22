@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ReviewReplyPoster } from "@/lib/reviews/publish";
-import { hashReplyText } from "@/lib/reviews/reply-state";
+import { hashReplyText, reviewVersionOf } from "@/lib/reviews/reply-state";
 import { REPLY_MESSAGES } from "./copy";
 import { draftNewReplies } from "./drafts";
 import { approveReply, CLAIM_HOLD_MS, editReply, postApprovedReplies, skipReply } from "./owner";
@@ -159,7 +159,7 @@ describe("one approval posts at most once", () => {
     const replies = staleList(s.replies, () => approveOther(s));
     expect(await postApprovedReplies(SLUG, COMMAND, { ...s.pub, replies })).toEqual({ status: "ran", posted: 0, failed: 0 });
     expect(s.replyToReview).not.toHaveBeenCalled();
-    expect(await s.row()).toMatchObject({ status: "approved", approvedTextHash: hashReplyText("Other words.") });
+    expect(await s.row()).toMatchObject({ status: "approved", approvedTextHash: hashReplyText("Other words.", reviewVersionOf({ rating: 5, comment: "Fixed our water heater the same day." })) });
   });
 
   it("a stale approval does not post after a retry posted it", async () => {

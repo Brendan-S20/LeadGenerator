@@ -20,7 +20,7 @@ async function env() {
   const deps = { ...ON, publishEnabled: true, gbpStore: e.gbpStore, replies: e.replies, gbp: e.gbp };
   const text = (await e.replies.get(SLUG, R1))!.text;
   /** What a daily review refresh does to the cached row (0071 upserts it in place). */
-  const customerEdits = async (change: { rating?: number; comment?: string }) => {
+  const customerEdits = async (change: { rating?: 1; comment?: string }) => {
     const cached = await e.gbpStore.reviews(e.connection.id);
     await e.gbpStore.replaceReviews(e.connection.id, cached.map((r) => (r.id === R1 ? { ...r, ...change } : r)));
   };
