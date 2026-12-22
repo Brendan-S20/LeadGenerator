@@ -27,7 +27,7 @@ async function setup() {
   const replyToReview = vi.fn<ReviewReplyPoster["replyToReview"]>(async () => undefined);
   const alert = vi.fn();
   const off = { ...ON, gbpStore: env.gbpStore, replies: env.replies };
-  const pub = { ...off, publishEnabled: true, gbp: { replyToReview }, alert };
+  const pub = { ...off, publishEnabled: true, gbp: { replyToReview, getReview: env.gbp.getReview }, alert };
   const row = async () => (await env.replies.get(SLUG, R1))!;
   const approve = () => approveReply(SLUG, COMMAND, { ...act, text: TEXT }, off);
   return { ...env, replyToReview, alert, off, pub, row, approve };

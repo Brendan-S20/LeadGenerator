@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReviewReplyPoster } from "@/lib/reviews/publish";
+import type { ReviewReplyGbp } from "./wiring";
 import { draftNewReplies } from "./drafts";
 import { approveReply, postApprovedReplies, skipReply } from "./owner";
 import { idFreeAlert, runReviewPostBatch } from "./post-batch";
@@ -108,7 +109,8 @@ describe("review post batch, both flags forced on inside this test only", () => 
     expect(pendingBefore.status).toBe("drafted");
 
     const offered: { reviewId: string; body: string }[] = [];
-    const poster: ReviewReplyPoster = {
+    const poster: ReviewReplyGbp = {
+      getReview: gbp.getReview,
       replyToReview: async (...args: Parameters<ReviewReplyPoster["replyToReview"]>) => {
         const [input] = args as unknown as [{ reviewId: string; body: string }];
         offered.push({ reviewId: input.reviewId, body: input.body });
