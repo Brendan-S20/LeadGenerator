@@ -310,6 +310,22 @@ export function withControlSecurityHeaders(res: NextResponse): NextResponse {
   return res;
 }
 
+/**
+ * Issue #900: the claim page is `no-referrer` (its address holds the share
+ * token), so a browser posting its form without script sends `Origin: null`,
+ * which Next's action handler cannot parse: a 500. `Sec-Fetch-Site` is set by
+ * the browser and no page can forge it, so `same-origin` there says where the
+ * post came from. Anything else keeps its `null` and is not repaired.
+ */
+function isOwnClaimFormPost(req: NextRequest, pathname: string): boolean {
+  return (
+    req.method === "POST" &&
+    /^\/claim\/[^/]+$/.test(pathname) &&
+    req.headers.get("origin") === "null" &&
+    req.headers.get("sec-fetch-site") === "same-origin"
+  );
+}
+
 function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
   // Stock bytes serve on a tenant host only, behind that tenant's gate.
   // Refused here by construction, not by the absence of a control route.
@@ -330,6 +346,7 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
   }
   if (isVariantPath(url.pathname)) return refuse(false);
   const startInternal = isStartInternalPost(req, url);
+  const claimFormPost = isOwnClaimFormPost(req, url.pathname);
   const variant = sentVariantPath(url.pathname, url.searchParams);
   if (variant !== null) url.pathname = variant;
   const ops = isOpsPath(url.pathname);
@@ -343,6 +360,11 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
     requestHeaders ??= new Headers(req.headers);
     requestHeaders.delete(START_INTERNAL_HEADER);
     if (startInternal) requestHeaders.set(START_INTERNAL_HEADER, "1");
+  }
+  if (claimFormPost) {
+    requestHeaders ??= new Headers(req.headers);
+    // The host Next compares the origin against.
+    requestHeaders.set("origin", `https://${req.headers.get("x-forwarded-host") ?? req.headers.get("host")}`);
   }
   const res = requestHeaders ? NextResponse.rewrite(url, { request: { headers: requestHeaders } }) : NextResponse.rewrite(url);
   // The deployment address is a viewing convenience, never the canonical
