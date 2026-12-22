@@ -29,11 +29,15 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
  *   4. the honeypot: filled is a bot;
  *   5. the time trap: missing, forged or under 3 seconds is a bot; over 24
  *      hours is "not sent" (a real visitor with an old tab, told honestly);
- *   6. throttles: 3 an hour per visitor, keyed by an HMAC of the IP so no IP
- *      is stored or reversible (`accounts/throttle.ts`, insert-if-absent);
- *      3000 a day across the deployment, counted from `site_leads`; 30 a day
- *      per tenant. Over any is "not sent";
- *   7. zod against the pack's fields; a failure is "not sent".
+ *   6. zod against the pack's fields; a failure is "not sent". It takes a slot
+ *      only from the visitor's rejected-send allowance, 10 an hour, never from
+ *      the two below (issue #908: a mistyped phone must not use them up);
+ *   7. throttles, for a send that passed: 3 an hour per visitor, keyed by an
+ *      HMAC of the IP so no IP is stored or reversible (`accounts/throttle.ts`,
+ *      insert-if-absent); 3000 a day across the deployment, counted from
+ *      `site_leads`; 30 a day per tenant. Over any is "not sent".
+ *
+ * Steps 6 and 7 are the reverse of ADR-0028's order, on purpose (#908).
  *
  * LL2-H1 (compliance ll2): "sent" renders only after `insert` returns. Every
  * path that stores nothing (honeypot, forged, missing, too fast or expired
@@ -57,6 +61,12 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
 export const LEAD_MAX_BODY_BYTES = 8192;
 export const LEAD_VISITOR_LIMIT_PER_HOUR = 3;
+/**
+ * Issue #908. Sends the field check refuses, counted apart from the 3 above.
+ * Nothing is stored or sent for them, so this bounds only the throttle rows a
+ * visitor can write: room for typos, no more than 10 an hour.
+ */
+export const LEAD_REJECTED_LIMIT_PER_HOUR = 10;
 export const LEAD_TENANT_LIMIT_PER_DAY = 30;
 export const LEAD_DEPLOYMENT_LIMIT_PER_DAY = 3000;
 const DAY_S = 24 * 60 * 60;
@@ -196,14 +206,17 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   const verdict = checkLeadToken(form.get(LEAD_TOKEN_FIELD), slug, state.secret, now);
   if (verdict !== "ok") return bot(deps, verdict, notSent);
 
+  const parsed = parseLead(form, state.fields);
+  if (!parsed.ok) {
+    const rejected = await deps.throttle([{ key: `lead:rejected:${visitorKey(req, state.secret)}`, limit: LEAD_REJECTED_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);
+    return rejected.ok ? notSent(422) : capped(deps, "rejected", notSent);
+  }
+
   const visitor = await deps.throttle([{ key: `lead:visitor:${visitorKey(req, state.secret)}`, limit: LEAD_VISITOR_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);
   if (!visitor.ok) return capped(deps, "visitor", notSent);
   if (!(await underDeploymentCap(state.store, now))) return capped(deps, "deployment", notSent);
   const tenant = await deps.throttle([{ key: `lead:tenant:${slug}`, limit: LEAD_TENANT_LIMIT_PER_DAY, windowSeconds: DAY_S }]);
   if (!tenant.ok) return capped(deps, "tenant", notSent);
-
-  const parsed = parseLead(form, state.fields);
-  if (!parsed.ok) return notSent(422);
 
   const noticeVersion = deps.noticeVersion(business, state.fields);
   if (noticeVersion === null) return notSent(503);
