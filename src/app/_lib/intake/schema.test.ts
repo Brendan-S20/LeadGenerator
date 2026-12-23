@@ -148,6 +148,16 @@ describe("parseIntakeForm: a valid request", () => {
 
   it("issue #522: the same town with and without its state counts once", () => {
     expect(splitTowns("Gary, IN\nGary\nGary, Indiana")).toEqual(["Gary, IN"]);
+    expect(splitTowns("Gary\nGary, IN\nGary, Indiana")).toEqual(["Gary"]);
+  });
+
+  it("issue #924: keeps two towns that share a name in different states", () => {
+    expect(splitTowns("Kansas City, KS\nKansas City, MO")).toEqual(["Kansas City, KS", "Kansas City, MO"]);
+    expect(splitTowns("Texarkana, Texas\nTexarkana, AR 71854\nTexarkana, TX")).toEqual(["Texarkana, Texas", "Texarkana, AR 71854"]);
+    expect(splitTowns("Bristol, TN, Bristol, VA")).toEqual(["Bristol, TN", "Bristol, VA"]);
+    // With the bare name in the list too, wherever it sits, it is still two towns.
+    expect(splitTowns("Kansas City\nKansas City, KS\nKansas City, MO")).toEqual(["Kansas City", "Kansas City, MO"]);
+    expect(splitTowns("Kansas City, KS\nKansas City\nKansas City, MO")).toEqual(["Kansas City, KS", "Kansas City, MO"]);
   });
 
   it("issue #522: townName drops a trailing state and nothing else", () => {

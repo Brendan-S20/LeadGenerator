@@ -240,7 +240,8 @@ function trimEdgeCommas(line: string): string {
  * the town before it anywhere on a line. A full state name joins only when
  * the line is exactly "Town, State": "Grand Rapids, Wyoming, Kentwood" is
  * three Michigan towns, as before. Every other comma still splits. Two
- * entries for the same town ("Gary", "Gary, IN") count once.
+ * entries for the same town ("Gary", "Gary, IN") count once. The same name in
+ * two states ("Kansas City, KS", "Kansas City, MO") is two towns (issue #924).
  */
 export function splitTowns(raw: string | undefined): string[] {
   const items: string[] = [];
@@ -261,12 +262,20 @@ export function splitTowns(raw: string | undefined): string[] {
       }
     }
   }
-  const seen = new Set<string>();
+  // Per town name, the states listed so far. A bare name and the first state typed for it are one town.
+  const seen = new Map<string, Set<string>>();
   return dedupe(items).filter((town) => {
-    const key = townName(town).toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+    const name = townName(town);
+    const tail = name === town ? "" : town.slice(town.lastIndexOf(",") + 1);
+    const state = stateCodeOf(tail) ?? normalizeState(tail);
+    const states = seen.get(name.toLowerCase());
+    if (!states) {
+      seen.set(name.toLowerCase(), new Set(state ? [state] : []));
+      return true;
+    }
+    if (!state || states.has(state)) return false;
+    states.add(state);
+    return states.size > 1;
   });
 }
 
