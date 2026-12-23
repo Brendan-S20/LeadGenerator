@@ -125,6 +125,12 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/start clears a fixed f
     await page.locator("#st-tradeDescription-error").waitFor({ state: "detached", timeout: 5_000 });
     expect(await page.locator('#st-summary a[href="#st-tradeDescription"]').count()).toBe(0);
     expect(await page.locator('#st-summary a[href="#st-phone"]').count()).toBe(1);
+
+    // Back to Other: the box is on screen again, still blank, so its error is too.
+    await page.selectOption("#st-trade", "other");
+    await page.locator("#st-tradeDescription-error").waitFor({ timeout: 5_000 });
+    expect(await invalid(page, "st-tradeDescription")).toBe("true");
+    expect(await page.locator("#st-summary li").count()).toBe(2);
     await page.close();
   });
 

@@ -248,6 +248,15 @@ describe("done when 3: a PO box is refused, and no other tenant sees the step", 
     }
   });
 
+  it("lets a street named after the post office through, but not a box at the post office", () => {
+    for (const street of ["12 Post Office Road", "1450 Post Office Rd.", "200 Post Office St, Suite 4", "7 Post Office Square", "5 Old Post Office Rd"]) {
+      expect(checkOwnerStreet(street), street).toEqual({ ok: true, street });
+    }
+    for (const street of ["Post Office", "Post Office 12", "Post Office Box 12", "Post Office Drawer 9", "12 Post Office Rd, PO Box 4", "12 Post Office Rd, Post Office Box 4"]) {
+      expect(checkOwnerStreet(street), street).toEqual({ ok: false, error: "street_po_box" });
+    }
+  });
+
   it("a non-MI tenant or another pack never sees the step, and a save writes nothing", async () => {
     const ohio = await seedNoStreet({ region: "OH" });
     expect(ownerAddressView(ohio.facts, "trades_replacement")).toEqual({ kind: "hidden" });

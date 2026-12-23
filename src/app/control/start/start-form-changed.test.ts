@@ -60,6 +60,12 @@ describe("/start clears an error once its field is edited", () => {
     expect(html).toContain('href="#st-phone"');
     // Any other edit leaves it.
     expect(render(state, new Set(["phone"]))).toContain('href="#st-tradeDescription"');
+    // A listed trade and then Other again: still blank, still required.
+    const back = render(state, new Set(["trade"]), { trade: "other" });
+    expect(back).toContain('href="#st-tradeDescription"');
+    expect(tag(back, "st-tradeDescription")).toContain('aria-invalid="true"');
+    // Unless something was typed in it since.
+    expect(render(state, new Set(["trade", "tradeDescription"]), { trade: "other" })).not.toContain('href="#st-tradeDescription"');
   });
 
   describe("a blank field the new type of business or state does not ask for", () => {
