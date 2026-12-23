@@ -183,6 +183,29 @@ describe("parseIntakeForm: a valid request", () => {
     if (parsed.kind === "valid") expect(parsed.data.towns).toEqual(towns);
   });
 
+  it("issue #928: on a longer line a full state name with its own ZIP code stays with its town", () => {
+    expect(splitTowns("Olathe, Kansas 66061, Lenexa, Kansas 66215")).toEqual(["Olathe, Kansas 66061", "Lenexa, Kansas 66215"]);
+    expect(splitTowns("Olathe, Kansas 66061, Lenexa, Liberty, MO 64068")).toEqual(["Olathe, Kansas 66061", "Lenexa", "Liberty, MO 64068"]);
+    expect(splitTowns("Boston, Massachusetts 02108-1234, Salem, New Hampshire 03079")).toEqual([
+      "Boston, Massachusetts 02108-1234",
+      "Salem, New Hampshire 03079",
+    ]);
+    // A ZIP from another state means the name is a town: Wyoming, MI and Delaware, OH.
+    expect(splitTowns("Grand Rapids, Wyoming 49509, Kentwood")).toEqual(["Grand Rapids", "Wyoming 49509", "Kentwood"]);
+    expect(splitTowns("Columbus, Delaware 43015, Marion")).toEqual(["Columbus", "Delaware 43015", "Marion"]);
+    // New York is a city in its own state, and a ZIP on each town is a list of towns.
+    expect(splitTowns("Yonkers, New York 10001, White Plains")).toEqual(["Yonkers", "New York 10001", "White Plains"]);
+    expect(splitTowns("Yonkers, New York 10701, White Plains")).toEqual(["Yonkers, New York 10701", "White Plains"]);
+    expect(splitTowns("Olathe 66061, Kansas 66215, Lenexa")).toEqual(["Olathe 66061", "Kansas 66215", "Lenexa"]);
+  });
+
+  it("issue #928: five towns with full state names and ZIP codes on one line pass the 8-town cap", () => {
+    const towns = ["Olathe, Kansas 66061", "Lenexa, Kansas 66215", "Shawnee, Kansas 66203", "Liberty, Missouri 64068", "Belton, Missouri 64012"];
+    const parsed = parseIntakeForm(form({ ...VALID, towns: towns.join(", ") }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.towns).toEqual(towns);
+  });
+
   it("issue #522: townName drops a trailing state and nothing else", () => {
     expect(townName("Toledo, OH")).toBe("Toledo");
     expect(townName("Toledo, OH 43604")).toBe("Toledo");

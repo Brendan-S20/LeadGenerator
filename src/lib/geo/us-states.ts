@@ -106,6 +106,76 @@ export function stateAfterTown(tail: string): UsStateCode | null {
 }
 
 /**
+ * Issue #928: the first three digits of each state's ZIP codes, as inclusive
+ * ranges. Only used to tell a state from a town of the same name, so the few
+ * codes that cross a state line are left out: a missing one reads as "not
+ * sure". Manhattan (100 to 102) is left out of New York on purpose, because
+ * "New York 10001" is a city in its own state.
+ */
+const ZIP_PREFIXES: Record<UsStateCode, ReadonlyArray<readonly [number, number]>> = {
+  AL: [[350, 369]],
+  AK: [[995, 999]],
+  AZ: [[850, 865]],
+  AR: [[716, 729]],
+  CA: [[900, 961]],
+  CO: [[800, 816]],
+  CT: [[60, 69]],
+  DE: [[197, 199]],
+  DC: [[200, 200], [202, 205]],
+  FL: [[320, 349]],
+  GA: [[300, 319], [398, 399]],
+  HI: [[967, 968]],
+  ID: [[832, 838]],
+  IL: [[600, 629]],
+  IN: [[460, 479]],
+  IA: [[500, 528]],
+  KS: [[660, 679]],
+  KY: [[400, 427]],
+  LA: [[700, 714]],
+  ME: [[39, 49]],
+  MD: [[206, 219]],
+  MA: [[10, 27]],
+  MI: [[480, 499]],
+  MN: [[550, 567]],
+  MS: [[386, 397]],
+  MO: [[630, 658]],
+  MT: [[590, 599]],
+  NE: [[680, 693]],
+  NV: [[889, 898]],
+  NH: [[30, 38]],
+  NJ: [[70, 89]],
+  NM: [[870, 884]],
+  NY: [[103, 149]],
+  NC: [[270, 289]],
+  ND: [[580, 588]],
+  OH: [[430, 459]],
+  OK: [[730, 732], [734, 749]],
+  OR: [[970, 979]],
+  PA: [[150, 196]],
+  RI: [[28, 29]],
+  SC: [[290, 299]],
+  SD: [[570, 577]],
+  TN: [[370, 385]],
+  TX: [[750, 799]],
+  UT: [[840, 847]],
+  VT: [[50, 59]],
+  VA: [[201, 201], [220, 246]],
+  WA: [[980, 994]],
+  WV: [[247, 268]],
+  WI: [[530, 549]],
+  WY: [[820, 831]],
+};
+
+/** "Kansas 66061" to true. "Wyoming 49509" (a town in Michigan) and "Kansas" alone to false. */
+export function isStateWithItsOwnZip(part: string): boolean {
+  if (!endsWithZip(part)) return false;
+  const state = stateAfterTown(part);
+  const zip = part.trim().split(/\s+/).pop() ?? "";
+  const prefix = Number(zip.slice(0, 3));
+  return state !== null && ZIP_PREFIXES[state].some(([from, to]) => prefix >= from && prefix <= to);
+}
+
+/**
  * Issue #540: each place once, in the order given. Blank entries are dropped,
  * and a repeat (compared trimmed, spaces collapsed, case blind) keeps the
  * first spelling. "Saginaw" and "Saginaw, TX" stay two places. Used where a
