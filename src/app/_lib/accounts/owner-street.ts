@@ -15,10 +15,11 @@ export function cleanLine(raw: unknown): string {
  * A PO box in any of its usual spellings: "PO Box 12", "P.O. Box", "P O B",
  * "POB 12", "Post Office Box", "Box 12", "PMB 4", a private or postal mail
  * box, a PO drawer, a lock box, "General Delivery". A street that merely
- * contains the letters ("Box Elder Rd", "Pobst Ave") is not one.
+ * contains the letters ("Box Elder Rd", "Pobst Ave") is not one, and neither
+ * is a street named after the post office ("12 Post Office Rd").
  */
 const PO_BOX =
-  /\b(?:p\s*\.?\s*o\s*\.?\s*b(?:ox|\.)?|pob|post\s*office\s*(?:box|drawer)?|p\s*\.?\s*o\s*\.?\s*drawer|box\s*#?\s*\d+|pmb|private\s+mail\s*box|postal\s+box|lock\s*box|general\s+delivery)(?=$|[\s#.,:\d])/i;
+  /\b(?:p\s*\.?\s*o\s*\.?\s*b(?:ox|\.)?|pob|post\s*office(?!\s+(?:road|rd|street|st|avenue|ave|lane|ln|drive|dr|square|sq|alley|aly|way|court|ct|place|pl|plaza|plz|loop|hill|highway|hwy|boulevard|blvd|circle|cir|trail|trl|pike|row|terrace|ter)\b)\s*(?:box|drawer)?|p\s*\.?\s*o\s*\.?\s*drawer|box\s*#?\s*\d+|pmb|private\s+mail\s*box|postal\s+box|lock\s*box|general\s+delivery)(?=$|[\s#.,:\d])/i;
 
 export function isPoBox(value: string): boolean {
   return PO_BOX.test(value);
