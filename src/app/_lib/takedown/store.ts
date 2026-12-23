@@ -116,7 +116,8 @@ export async function submitTakedown(slug: string, form: FormData, deps: Takedow
   const name = field(form, "name");
   const email = field(form, "email");
   const relationship = field(form, "relationship");
-  const message = field(form, "message");
+  // A posted textarea sends each line break as CRLF, but the box's `maxlength` counts it as one character.
+  const message = field(form, "message").replaceAll("\r\n", "\n");
   const target = field(form, "target");
   const values: TakedownValues = { name, email, relationship, scope, target, message };
   const errors: TakedownFieldError[] = [];
