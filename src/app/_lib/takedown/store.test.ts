@@ -55,6 +55,18 @@ describe("submitTakedown", () => {
     expect(await memoryTakedownRequests().listForOps()).toEqual([]);
   });
 
+  it("counts a line break in the message once, as the box does, and still refuses one that is too long", async () => {
+    // 1000 characters in the box; 1009 as posted, where each line break is CRLF.
+    const typed = `${"x".repeat(99)}\n`.repeat(9) + "x".repeat(100);
+    expect(typed).toHaveLength(1000);
+    const posted = (message: string) => form({ ...good, message: message.replaceAll("\n", "\r\n") });
+    expect(await submitTakedown("alpha-roofing", posted(typed), deps())).toEqual({ status: "sent", scope: "site" });
+    expect(await memoryTakedownRequests().listForOps()).toEqual([expect.objectContaining({ message: typed })]);
+
+    expect(await submitTakedown("alpha-roofing", posted(`${typed}x`), deps())).toMatchObject({ status: "invalid", errors: ["message"] });
+    expect(await memoryTakedownRequests().listForOps()).toHaveLength(1);
+  });
+
   it("a spent throttle answers limited and stores nothing; a store that throws answers failed", async () => {
     const values = { ...good, scope: "site", target: "" };
     expect(await submitTakedown("alpha-roofing", form(good), deps({ throttle: async () => ({ ok: false, reason: "rate_limited" }) }))).toEqual({ status: "limited", values });
