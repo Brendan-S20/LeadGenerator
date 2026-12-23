@@ -13,7 +13,11 @@ import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
  */
 
 export type OwnerManagerView =
-  | { readonly kind: "hidden" }
+  | {
+      readonly kind: "hidden";
+      /** The plan refuses a new invitation and none is open, so a refused post may still be answered. */
+      readonly planRefused?: true;
+    }
   | { readonly kind: "unavailable" }
   | {
       readonly kind: "ready";
@@ -23,6 +27,11 @@ export type OwnerManagerView =
       readonly since: Date | null;
       /** Whether the connect steps and consent form may show. */
       readonly canConnect: boolean;
+      /** An open invitation the plan does not allow us to accept. */
+      readonly onHold?: true;
+      /** A `removed` invitation never recorded as accepted: see `MANAGER_UNACCEPTED_LINE`. */
+      readonly unaccepted?: "cancelled" | "unproven";
+      readonly planRefused?: true;
     };
 
 export interface OwnerManagerDeps {
@@ -51,10 +60,13 @@ export async function ownerManagerView(
   if (!(deps.enabled ?? gbpOn(tenantSlug))) return { kind: "hidden" };
   // No connect entry the server would refuse: the plan, and consent wording a grant may quote (issue #64).
   const canConnect = deps.connectAllowed && (CONSENT_COPY_STATUS === ("approved" as string) || deps.allowDraftCopy === true);
-  if (!deps.store || !deps.inviteEmail) return canConnect ? { kind: "unavailable" } : { kind: "hidden" };
+  const refused = deps.connectAllowed ? {} : ({ planRefused: true } as const);
+  if (!deps.store || !deps.inviteEmail) return canConnect ? { kind: "unavailable" } : { kind: "hidden", ...refused };
   const invite = await deps.store.latestInvite(tenantSlug, locationPosition);
   const status = ownerStatusOf(invite);
-  if (!canConnect && (status === "not_started" || status === "declined")) return { kind: "hidden" };
+  if (!canConnect && (status === "not_started" || status === "declined")) return { kind: "hidden", ...refused };
+  const open = status === "invited" || status === "pending";
+  const plan = deps.connectAllowed || status === "accepted" ? {} : open ? ({ onHold: true } as const) : refused;
   const since = !invite
     ? null
     : status === "accepted"
@@ -66,7 +78,11 @@ export async function ownerManagerView(
           : status === "removed"
             ? invite.removedAt
             : invite.invitedAt;
-  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect };
+  const unaccepted =
+    status === "removed" && !invite!.acceptedAt
+      ? ({ unaccepted: invite!.googleInvitation === null && !invite!.ref ? "cancelled" : "unproven" } as const)
+      : {};
+  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan, ...unaccepted };
 }
 
 /**
@@ -81,9 +97,10 @@ export async function ownerSecondManagerView(
   offer: boolean,
 ): Promise<OwnerManagerView | null> {
   const view = await ownerManagerView(tenantSlug, deps, 2);
-  if (view.kind === "hidden") return null;
+  if (view.kind === "hidden") return view.planRefused ? view : null;
   if (view.kind === "unavailable") return offer ? view : null;
-  return offer || ["invited", "pending", "accepted", "removing"].includes(view.status) ? view : null;
+  if (offer || ["invited", "pending", "accepted", "removing"].includes(view.status)) return view;
+  return view.planRefused ? { kind: "hidden", planRefused: true } : null;
 }
 
 export interface OpsManagerRow {

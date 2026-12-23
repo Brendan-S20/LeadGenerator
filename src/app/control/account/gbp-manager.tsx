@@ -9,6 +9,7 @@ import {
   MANAGER_EMAIL_LABEL,
   MANAGER_FREE_LINE,
   MANAGER_HEADING,
+  MANAGER_HELD_LINE,
   MANAGER_HELP_LINK,
   MANAGER_MESSAGES,
   MANAGER_OPEN_GOOGLE,
@@ -21,6 +22,7 @@ import {
   MANAGER_STATUS_LINE,
   MANAGER_STEPS,
   MANAGER_STEPS_INTRO,
+  MANAGER_UNACCEPTED_LINE,
   MANAGER_UNAVAILABLE_LINE,
 } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerManagerView } from "@/app/_lib/gbp/views";
@@ -75,19 +77,23 @@ export function GbpManagerSection({
   message?: ReturnType<typeof gbpMessage>;
   location?: 1 | 2;
 }): ReactElement | null {
-  if (view === null || view.kind === "hidden") return null;
+  if (view === null) return null;
+  // The plan refusal comes from the address bar, so it shows only while the plan does refuse.
+  const refusal = message?.line === MANAGER_MESSAGES.plan;
+  const shown = refusal && !("planRefused" in view && view.planRefused) ? undefined : message;
+  if (view.kind === "hidden" && !(refusal && shown)) return null;
   return (
     <section className="gbp-own np-card" id={location === 1 ? "gbp" : "gbp-2"} aria-labelledby={location === 1 ? "gbp-h" : "gbp-2-h"}>
       <style>{GBP_MANAGER_CSS}</style>
       <h2 className="np-h2" id={location === 1 ? "gbp-h" : "gbp-2-h"}>
         {location === 1 ? MANAGER_HEADING : MANAGER_SECOND_HEADING}
       </h2>
-      {message ? (
-        <div className={`gbp-msg gbp-msg-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>
-          <p>{message.line}</p>
+      {shown ? (
+        <div className={`gbp-msg gbp-msg-${shown.tone}`} role={shown.tone === "error" ? "alert" : "status"}>
+          <p>{shown.line}</p>
         </div>
       ) : null}
-      {location === 1 ? (
+      {view.kind === "hidden" ? null : location === 1 ? (
         <>
           <p className="np-body">{MANAGER_OWNERSHIP_LINE}</p>
           <p className="gbp-note">{MANAGER_FREE_LINE}</p>
@@ -95,7 +101,8 @@ export function GbpManagerSection({
       ) : (
         <p className="np-body">{MANAGER_SECOND_LINE}</p>
       )}
-      {view.kind === "unavailable" ? <p className="gbp-note">{MANAGER_UNAVAILABLE_LINE}</p> : <Body view={view} location={location} sentAction={sentAction} removeAction={removeAction} />}
+      {view.kind === "unavailable" ? <p className="gbp-note">{MANAGER_UNAVAILABLE_LINE}</p> : null}
+      {view.kind === "ready" ? <Body view={view} location={location} sentAction={sentAction} removeAction={removeAction} /> : null}
     </section>
   );
 }
@@ -103,11 +110,12 @@ export function GbpManagerSection({
 function Body({ view, location, sentAction, removeAction }: { view: Extract<OwnerManagerView, { kind: "ready" }>; location: 1 | 2; sentAction: Action; removeAction: Action }) {
   const { status } = view;
   const which = <input type="hidden" name="location" value={location} />;
+  const removedLine = view.unaccepted ? MANAGER_UNACCEPTED_LINE[view.unaccepted] : MANAGER_STATUS_LINE.removed;
   if (status === "invited" || status === "pending" || status === "accepted") {
     return (
       <>
         <p className="gbp-status" role="status">
-          {MANAGER_STATUS_LINE[status]}
+          {view.onHold && status !== "accepted" ? MANAGER_HELD_LINE[status] : MANAGER_STATUS_LINE[status]}
         </p>
         <form action={removeAction}>
           {which}
@@ -122,7 +130,7 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
   if (status === "removed" && !view.canConnect) {
     return (
       <p className="gbp-status" role="status">
-        {MANAGER_STATUS_LINE.removed}
+        {removedLine}
       </p>
     );
   }
@@ -135,7 +143,7 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
   }
   return (
     <>
-      {status === "removed" ? <p className="gbp-status">{MANAGER_STATUS_LINE.removed}</p> : null}
+      {status === "removed" ? <p className="gbp-status">{removedLine}</p> : null}
       {status === "declined" && view.declineReason ? (
         <p className="gbp-status" role="alert">
           {MANAGER_DECLINED_LINE[view.declineReason]}
