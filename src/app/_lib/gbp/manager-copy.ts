@@ -56,7 +56,7 @@ export const MANAGER_STATUS_LINE: Readonly<Record<Exclude<OwnerManagerStatus, "n
 };
 
 /**
- * HOLD (#64): neither these lines nor `MANAGER_MESSAGES.plan` is approved yet.
+ * Brendan approved these lines and `MANAGER_MESSAGES.plan` on 2026-12-22 (#915).
  * An open invitation while the plan does not allow a connection
  * (`gbpPlanAllows`). `pending` does not say "on hold": an accept may already
  * have landed at Google and not be recorded yet.
@@ -67,7 +67,7 @@ export const MANAGER_HELD_LINE: Readonly<Record<"invited" | "pending", string>> 
 };
 
 /**
- * HOLD (#64): not approved. A `removed` invitation we never recorded as
+ * Brendan approved these lines on 2026-12-22 (#915). A `removed` invitation we never recorded as
  * accepted. `cancelled` needs proof we never became a manager: we never saw
  * the invitation at Google. `unproven` (we saw it, and may have tried to
  * accept it) says only where things stand.
