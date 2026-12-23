@@ -53,15 +53,35 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit], ["firefo
       await browser?.close();
     }, 30_000);
 
-    async function open() {
+    async function open({ tapAtOnce = false } = {}) {
       const page = await browser.newPage();
+      await page.addInitScript(() => {
+        const add = window.addEventListener.bind(window) as (...args: unknown[]) => void;
+        window.addEventListener = (...args: unknown[]) => {
+          add(...args);
+          if (args[0] === "hashchange") document.documentElement.dataset.listening = "yes";
+        };
+      });
       await page.route("**/*", (route) =>
         route.request().url().split("#")[0] === ORIGIN ? route.fulfill({ contentType: "text/html", body: PAGE }) : route.abort(),
       );
       await page.goto(ORIGIN);
       await page.evaluate((state) => history.replaceState(state, ""), ROUTER_STATE);
+      if (tapAtOnce) {
+        // Taps as soon as the form is on the page, before any later task can run.
+        await page.evaluate(() => {
+          const seen = new MutationObserver(() => {
+            if (!document.querySelector("form.st-form")) return;
+            seen.disconnect();
+            document.querySelector<HTMLElement>("#skip")!.click();
+          });
+          seen.observe(document.getElementById("root")!, { childList: true, subtree: true });
+        });
+      }
       await page.addScriptTag({ content: js });
       await page.locator("form.st-form").waitFor();
+      // The form can be on the page before its history listener is (issue #936).
+      await page.locator("html[data-listening]").waitFor({ state: "attached" });
       return page;
     }
 
@@ -72,6 +92,11 @@ for (const [name, type] of [["chromium", chromium], ["webkit", webkit], ["firefo
         await expect.poll(() => at(page)).toEqual([hash, ROUTER_STATE]);
       }
       await page.evaluate(() => history.back());
+      await expect.poll(() => at(page)).toEqual(["#main", ROUTER_STATE]);
+    });
+
+    it("keeps it when the link is used the moment the form appears (issue #936)", { timeout: 20_000 }, async () => {
+      const page = await open({ tapAtOnce: true });
       await expect.poll(() => at(page)).toEqual(["#main", ROUTER_STATE]);
     });
 

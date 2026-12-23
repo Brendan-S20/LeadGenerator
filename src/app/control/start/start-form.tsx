@@ -13,7 +13,7 @@
  * no server code (ADR-0017: no client module reaches providers/db).
  */
 
-import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useActionState, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { FunnelMark } from "@/app/_components/site-analytics";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { claimRequestNote } from "./claim-request";
@@ -100,7 +100,9 @@ export function StartForm({
       return { result: state, names: new Set(had.names).add(name), picked: picks ? { ...had.picked, [name]: value } : had.picked };
     });
   };
-  useEffect(keepRouterState, []);
+  // Issue #936: a layout effect runs in the same step that shows the form. A plain
+  // effect runs a moment later, and a tap in between made an entry it could not repair.
+  useLayoutEffect(keepRouterState, []);
   useEffect(() => {
     if (shown.current === state) return;
     shown.current = state;
