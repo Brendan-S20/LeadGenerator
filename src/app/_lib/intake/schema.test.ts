@@ -355,6 +355,7 @@ describe("parseIntakeForm: trade-specific requirements", () => {
     expect(errorsFor({ ...roofing, street: "n/a" }).street).toBe("Enter the number and street where your business is.");
     expect(errorsFor({ ...VALID, street: "P.O. Box 9" }).street).toMatch(/PO box does not count/);
     expect(parseIntakeForm(form({ ...roofing, street: "88 Box Elder Rd" })).kind).toBe("valid");
+    expect(parseIntakeForm(form({ ...roofing, street: "12 Post Office Rd" })).kind).toBe("valid");
   });
 
   it("refuses a street past the cap", () => {
