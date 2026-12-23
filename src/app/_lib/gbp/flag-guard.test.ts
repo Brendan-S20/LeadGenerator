@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GBP_ENABLED } from "./flag";
+import { growthPlan } from "@/app/_lib/gbp/testing";
 
 /**
  * Keeper review item 5 (PR #147): only tests may pass `enabled`. Every gbp
@@ -32,7 +33,7 @@ const ALLOWED_IN_DEFINITION = [
   /const allowed = \(slug: string\) => deps\.enabled \?\? gbpOn\(slug\);/,
   /enabled: on,/,
   /deps: \{ enabled\?: boolean; store\?: GbpStore \| null; now\?: Date \} = \{\}/,
-  /Omit<PollDeps, "enabled" \| "businessNameOf">/,
+  /Omit<PollDeps, "enabled" \| "businessNameOf" \| "planOf">/,
   /deps: \{ enabled\?: boolean; store: GbpStore \| null(; now\?: Date)? \}/,
 ];
 
@@ -130,7 +131,7 @@ describe("GBP_ENABLED cannot be bypassed outside tests (keeper item 5)", () => {
     };
     const store = memoryGbpStore();
     expect(await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:acct_owner", classes: ["profile_info"], allowDraftCopy: true }, { store })).toEqual({ ok: false, reason: "disabled" });
-    expect(await pollManagerInvitations({ store, adapters, businessNameOf: namesOf() })).toEqual({ status: "disabled" });
+    expect(await pollManagerInvitations({ store, adapters, businessNameOf: namesOf(), planOf: growthPlan })).toEqual({ status: "disabled" });
     expect(built).toBe(0);
   });
 });

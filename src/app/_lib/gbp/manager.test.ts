@@ -15,7 +15,7 @@ import {
 import { memoryGbpStore } from "./store";
 import { syncProfile, syncReviews } from "./sync";
 import { ownerStatusOf } from "./views";
-import { BUSINESS_NAME, INVITATION, MANAGER_ACCOUNT, REF, SLUG, connectedManager, managerGoogle, namesOf } from "./testing";
+import { BUSINESS_NAME, INVITATION, MANAGER_ACCOUNT, REF, SLUG, connectedManager, managerGoogle, namesOf, growthPlan } from "./testing";
 
 /**
  * The manager model (compliance finding 4 on PR #147; Brendan, 2026-11-10,
@@ -50,7 +50,7 @@ describe("the flag: nothing calls Google or records anything while GBP_ENABLED i
 
   it("the poller refuses with disabled before it builds an adapter", async () => {
     const google = managerGoogle();
-    expect(await pollManagerInvitations({ store: memoryGbpStore(), adapters: google.adapters, businessNameOf: namesOf(), now })).toEqual({ status: "disabled" });
+    expect(await pollManagerInvitations({ store: memoryGbpStore(), adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now })).toEqual({ status: "disabled" });
     expect(google.built()).toBe(0);
     expect(google.manager.calls).toEqual([]);
   });
@@ -115,7 +115,7 @@ describe("accepting through the Account Management API, as our manager account",
   it("INV-5: refuses an Owner invitation, declines it at Google, and tells the owner to send Manager", async () => {
     const { store } = await invited();
     const google = managerGoogle({ role: "OWNER" });
-    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now });
+    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now });
     expect(r).toMatchObject({ status: "polled", accepted: 0, declined: 1 });
     expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations", "declineInvitation"]);
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "declined", declineReason: "not_manager_role" });
@@ -128,7 +128,7 @@ describe("accepting through the Account Management API, as our manager account",
   it("leaves an invitation it cannot match to exactly one tenant for ops, and accepts nothing", async () => {
     const { store } = await invited();
     const google = managerGoogle();
-    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf({ [SLUG]: "Some Other Name" }), now });
+    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf({ [SLUG]: "Some Other Name" }), planOf: growthPlan, now });
     expect(r).toMatchObject({ accepted: 0, unmatched: 1 });
     expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations"]);
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "invited" });
@@ -143,7 +143,7 @@ describe("accepting through the Account Management API, as our manager account",
       enabled: true,
       store,
       adapters: google.adapters,
-      businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, "woodward-plumbing-2": BUSINESS_NAME }),
+      businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, "woodward-plumbing-2": BUSINESS_NAME }), planOf: growthPlan,
       now,
     });
     expect(r).toMatchObject({ accepted: 0, unmatched: 1 });
@@ -154,7 +154,7 @@ describe("accepting through the Account Management API, as our manager account",
     const { store } = await invited();
     const google = managerGoogle();
     google.manager.failNext("acceptInvitation", "unavailable");
-    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now };
+    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now };
     expect(await pollManagerInvitations(deps)).toMatchObject({ failed: 1, accepted: 0 });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "pending", googleInvitation: INVITATION, lastFailure: "accept_failed", lastFailureKind: "unavailable" });
     expect(await pollManagerInvitations(deps)).toMatchObject({ accepted: 1 });
@@ -165,7 +165,7 @@ describe("accepting through the Account Management API, as our manager account",
     const { store } = await invited();
     const google = managerGoogle();
     google.manager.failNext("listManagedLocations", "unavailable");
-    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now };
+    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now };
     expect(await pollManagerInvitations(deps)).toMatchObject({ failed: 1 });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "pending", lastFailure: "accept_failed" });
     expect(await pollManagerInvitations(deps)).toMatchObject({ accepted: 1 });
@@ -178,7 +178,7 @@ describe("accepting through the Account Management API, as our manager account",
       if (p.state === "accepted") throw new Error("write failed");
       return store.updateInvite(id, p);
     } };
-    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now };
+    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now };
     await expect(pollManagerInvitations({ ...deps, store: broken })).rejects.toThrow("write failed");
     expect(await store.connections(SLUG)).toHaveLength(1);
     // Google lists an accepted invitation no longer.
@@ -211,7 +211,7 @@ describe("accepting through the Account Management API, as our manager account",
       return store.updateInvite(id, p);
     } };
     const { gbp } = managerGoogle();
-    const poll = pollManagerInvitations({ enabled: true, store: broken, adapters: () => ({ manager, gbp }), businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, [other]: "Other Roofing" }), now });
+    const poll = pollManagerInvitations({ enabled: true, store: broken, adapters: () => ({ manager, gbp }), businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, [other]: "Other Roofing" }), planOf: growthPlan, now });
     await expect(poll).rejects.toThrow("write failed");
     expect(await store.latestInvite(other)).toMatchObject({ state: "declined", declineReason: "not_manager_role" });
   });
@@ -224,7 +224,7 @@ describe("accepting through the Account Management API, as our manager account",
       if (slug !== SLUG) throw new Error("read failed");
       return BUSINESS_NAME;
     };
-    await expect(pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf, now })).rejects.toThrow("read failed");
+    await expect(pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf, planOf: growthPlan, now })).rejects.toThrow("read failed");
     expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations"]);
   });
 
@@ -232,7 +232,7 @@ describe("accepting through the Account Management API, as our manager account",
     const logs: ManagerLog[] = [];
     const { store } = await invited();
     const google = managerGoogle({ role: "OWNER" });
-    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now, log: (e) => logs.push(e) });
+    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now, log: (e) => logs.push(e) });
     expect(logs).toEqual([{ event: "gbp.manager.declined", tenantSlug: SLUG, invitation: INVITATION, reason: "not_manager_role" }]);
     expect(JSON.stringify(logs)).not.toContain(BUSINESS_NAME);
   });
@@ -292,7 +292,7 @@ describe("the reachability checks, against the manager credential", () => {
   it("a refused check after accepting takes us back off the profile and records why", async () => {
     const { store } = await invited();
     const google = managerGoogle({ locations: [] });
-    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now });
+    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now });
     expect(r).toMatchObject({ declined: 1, accepted: 0 });
     expect(google.manager.calls.at(-1)).toEqual({ method: "removeManager", arg: REF.locationId });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "declined", declineReason: "location_not_accessible", lastFailure: null });
@@ -309,7 +309,7 @@ describe("the reachability checks, against the manager credential", () => {
       enabled: true,
       store,
       adapters: google.adapters,
-      businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, "bravo-heating": BUSINESS_NAME }),
+      businessNameOf: namesOf({ [SLUG]: BUSINESS_NAME, "bravo-heating": BUSINESS_NAME }), planOf: growthPlan,
       now,
     });
     expect(r).toMatchObject({ declined: 1 });
@@ -437,7 +437,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     const { store } = await invited();
     const google = managerGoogle();
     google.manager.failNext("acceptInvitation", "unavailable");
-    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now });
+    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now });
     expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toMatchObject({ ok: true, state: "removed" });
     expect(google.manager.calls.at(-1)).toEqual({ method: "declineInvitation", arg: INVITATION });
   });
@@ -491,7 +491,7 @@ describe("issue #474: per location", () => {
     // An invitation matched to location 2 and accepted, whose location Google does not list yet.
     const pending = (await store.latestInvite(SLUG, 2))!;
     await store.updateInvite(pending.id, { state: "pending", googleInvitation: `accounts/${MANAGER_ACCOUNT}/invitations/gone` });
-    expect(await pollManagerInvitations({ enabled: true, store, now, adapters: google.adapters, businessNameOf: namesOf() })).toMatchObject({ accepted: 0, declined: 0, failed: 1 });
+    expect(await pollManagerInvitations({ enabled: true, store, now, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan })).toMatchObject({ accepted: 0, declined: 0, failed: 1 });
     expect(await store.latestInvite(SLUG, 2)).toMatchObject({ state: "pending", lastFailure: "location_unresolved" });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "accepted" });
   });
@@ -528,7 +528,7 @@ describe("disconnect before the next poll, with the accept already at Google", (
     expect(await w.stillManager()).toBe(true);
     expect((await w.store.latestInvite(SLUG))?.removedAt).toBeNull();
     // The poller does not connect it again.
-    await pollManagerInvitations({ enabled: true, store: w.store, adapters: w.google.adapters, businessNameOf: namesOf(), now: later });
+    await pollManagerInvitations({ enabled: true, store: w.store, adapters: w.google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now: later });
     expect((await w.store.connections(SLUG))).toEqual([]);
   });
 
@@ -548,5 +548,50 @@ describe("disconnect before the next poll, with the accept already at Google", (
     expect(await retryManagerRemovals({ store, adapters: google.adapters, now })).toEqual({ removed: 0, failed: 1 });
     expect(await retryManagerRemovals({ store, adapters: google.adapters, now: later })).toEqual({ removed: 1, failed: 0 });
     expect(await store.latestInvite(SLUG)).toMatchObject({ state: "removed", removedAt: later(), lastFailure: null });
+  });
+});
+
+describe("the poller accepts only while the plan allows it (issue #64)", () => {
+  const plan = (state: "active" | "past_due" | "canceled", tier: "foundation" | "growth" | "command") => async () => ({ state, tier });
+
+  it.each([
+    ["on Foundation", plan("active", "foundation")],
+    ["canceled from Growth", plan("canceled", "growth")],
+    ["canceled from Command", plan("canceled", "command")],
+  ])("does not accept for a business %s, and leaves the invitation as it was", async (_name, planOf) => {
+    const { store } = await invited();
+    const google = managerGoogle();
+    const logs: ManagerLog[] = [];
+    const r = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf, now, log: (e) => logs.push(e) });
+    expect(r).toMatchObject({ accepted: 0, declined: 0, failed: 0 });
+    expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations"]);
+    expect(await store.latestInvite(SLUG)).toMatchObject({ state: "invited", googleInvitation: null });
+    expect(await store.connections(SLUG)).toEqual([]);
+    expect(logs).toEqual([{ event: "gbp.manager.plan_held", tenantSlug: SLUG, invitation: INVITATION }]);
+  });
+
+  it("accepts a held invitation once the plan is back, and a past-due plan counts", async () => {
+    const { store } = await invited();
+    const google = managerGoogle();
+    const deps = { enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now };
+    expect(await pollManagerInvitations({ ...deps, planOf: plan("active", "foundation") })).toMatchObject({ accepted: 0 });
+    expect(await pollManagerInvitations({ ...deps, planOf: plan("past_due", "growth") })).toMatchObject({ accepted: 1 });
+  });
+
+  it("accepts nothing when the plan cannot be read, and reports the error", async () => {
+    const { store } = await invited();
+    const google = managerGoogle();
+    const planOf = async (): Promise<never> => {
+      throw new Error("plan read failed");
+    };
+    await expect(pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf, now })).rejects.toThrow("plan read failed");
+    expect(google.manager.calls.map((c) => c.method)).toEqual(["listPendingInvitations"]);
+  });
+
+  it("the owner can still cancel a held invitation", async () => {
+    const { store } = await invited();
+    const google = managerGoogle();
+    await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: plan("canceled", "growth"), now });
+    expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toEqual({ ok: true, state: "removed", googleAnswered: true });
   });
 });

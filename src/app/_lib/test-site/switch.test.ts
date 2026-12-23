@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { runGrowthReviewSync } from "@/app/_lib/gbp/review-refresh";
 import { pollManagerInvitations, recordInviteSent } from "@/app/_lib/gbp/manager";
 import { memoryGbpStore } from "@/app/_lib/gbp/store";
-import { managerGoogle, namesOf } from "@/app/_lib/gbp/testing";
+import { managerGoogle, namesOf, growthPlan } from "@/app/_lib/gbp/testing";
 import { opsManagerView, ownerManagerView } from "@/app/_lib/gbp/views";
 import { createDrafts } from "@/app/_lib/social/posts";
 import { postsHarness, SLUG as OTHER } from "@/app/_lib/social/posts-testing";
@@ -66,7 +66,7 @@ describe("Google, switched on for the test site", () => {
     const store = memoryGbpStore();
     await recordInviteSent(invite(OTHER), { store, enabled: true });
     const google = managerGoogle();
-    const out = await pollManagerInvitations({ store, adapters: google.adapters, businessNameOf: namesOf() });
+    const out = await pollManagerInvitations({ store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan });
     expect(out).toMatchObject({ status: "polled", accepted: 0, declined: 0 });
     expect((await store.invites()).map((i) => i.state)).toEqual(["invited"]);
   });

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { growthPlan } from "@/app/_lib/gbp/testing";
 
 /**
  * Issue #470, multi-location end to end on fakes: the signed-in Command owner
@@ -228,7 +229,7 @@ describe("issue #470: multi-location end to end on fakes", () => {
       const adapters = () => google;
       const send = (locationPosition: number) => recordInviteSent({ tenantSlug: SLUG, invitedBy: `owner:${ACCOUNT}`, classes: ["site_reviews"], locationPosition, allowDraftCopy: true }, deps);
       // The cron's own name lookup: the facts for location 1, the saved row for location 2.
-      const poll = () => pollManagerInvitations({ ...deps, adapters, businessNameOf });
+      const poll = () => pollManagerInvitations({ ...deps, adapters, businessNameOf, planOf: growthPlan });
       const live = async () => (await store.connections(SLUG)).filter((c) => !c.revokedAt).map((c) => c.ref.locationId);
 
       expect(GBP_ENABLED).toBe(false);

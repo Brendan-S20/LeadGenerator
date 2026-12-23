@@ -1,12 +1,13 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { filesMagicLinkUseStore } from "@/app/_lib/accounts/magic-link-use";
 import { takeSlots } from "@/app/_lib/accounts/throttle";
 import { NOT_SENT_MARKER, SENT_MARKER } from "@/app/_lib/leads/copy";
 import { deliverLead, type LeadDeliveryDeps } from "@/app/_lib/leads/delivery";
 import type { LeadFormState } from "@/app/_lib/leads/eligibility";
+import { handleLeadPost, type LeadPostDeps } from "@/app/_lib/leads/handler";
 import { ownerRequests, ownerRequestsCsv, deleteOwnerRequest } from "@/app/_lib/leads/owner";
 import { inMemoryLeadStore } from "@/app/_lib/leads/store";
 import { issueLeadToken } from "@/app/_lib/leads/token";
@@ -305,6 +306,194 @@ describe("POST /_lead/custom-order: refused files store nothing", () => {
       expect(res.status).toBe(400);
       expect(h.store.rows()).toHaveLength(0);
     }
+  });
+});
+
+describe("#908: a rejected order request is charged to the rejected allowance only", () => {
+  const bad = () => post(form({ phone: "abc" }));
+  const badFile = () => post(form({}, [{ bytes: PNG(), name: "logo.svg" }]));
+  const elsewhere = { "x-forwarded-for": "198.51.100.4" };
+
+  /** The quote form over the same throttle store, for the same tenant and visitor. */
+  const quote = async (h: ReturnType<typeof harness>, phone: string) => {
+    const state = await h.deps.state(SLUG);
+    const deps: LeadPostDeps = {
+      state: async () => state,
+      now: h.deps.now,
+      throttle: h.deps.throttle,
+      business: h.deps.business,
+      log: () => undefined,
+      noticeVersion: () => "n".repeat(64),
+      schedule: () => undefined,
+      deliver: async () => undefined,
+    };
+    const body = new URLSearchParams({ [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, T0), name: "Dana Kowalski", phone }).toString();
+    return handleLeadPost(await post(body, {}), deps);
+  };
+
+  it("bad fields and bad files use up nothing: the corrected send is stored", async () => {
+    const h = harness();
+    for (const req of [bad, badFile, bad, badFile]) expect((await handleCustomOrderPost(await req(), h.deps)).status).toBe(422);
+    expect((await handleCustomOrderPost(await post(form()), h.deps)).status).toBe(200);
+    expect(h.store.rows()).toHaveLength(1);
+  });
+
+  it("10 an hour per visitor, counted across both forms, and the 3 real sends are left alone", async () => {
+    const h = harness();
+    const lines: string[] = [];
+    const deps = { ...h.deps, log: (line: string) => lines.push(line) };
+    for (let i = 0; i < 5; i += 1) expect((await quote(h, "abc")).status, `quote ${i}`).toBe(422);
+    for (let i = 0; i < 5; i += 1) expect((await handleCustomOrderPost(await bad(), deps)).status, `order ${i}`).toBe(422);
+    expect(lines).toEqual([]);
+    expect((await handleCustomOrderPost(await bad(), deps)).status).toBe(429);
+    expect(lines).toEqual(["[custom-order] cap reached (rejected); nothing stored"]);
+    expect((await handleCustomOrderPost(await badFile(), deps)).status).toBe(429);
+    expect((await quote(h, "abc")).status).toBe(429);
+    expect((await handleCustomOrderPost(await post(form({ phone: "abc" }), elsewhere), deps)).status).toBe(422);
+    for (let i = 0; i < 3; i += 1) expect((await handleCustomOrderPost(await post(form()), deps)).status).toBe(200);
+    expect((await handleCustomOrderPost(await post(form()), deps)).status).toBe(429);
+    expect(h.store.rows()).toHaveLength(3);
+  });
+
+  it("rejected sends do not use up the business's 30 a day", async () => {
+    const h = harness();
+    const from = (i: number) => ({ "x-forwarded-for": `198.51.100.${i}` });
+    for (let i = 0; i < 40; i += 1) await handleCustomOrderPost(await post(form({ garment: "" }), from(i)), h.deps);
+    for (let i = 0; i < 30; i += 1) expect((await handleCustomOrderPost(await post(form(), from(i)), h.deps)).status, String(i)).toBe(200);
+    expect((await handleCustomOrderPost(await post(form(), from(200)), h.deps)).status).toBe(429);
+  });
+
+  it("values at their limits are still accepted", async () => {
+    const h = harness();
+    const patch = { name: "n".repeat(100), phone: "1".repeat(32), message: "m".repeat(1000), garment: "g".repeat(80), quantity: "10000", sizes: "s".repeat(120), colors: "c".repeat(120) };
+    expect((await handleCustomOrderPost(await post(form(patch)), h.deps)).status).toBe(200);
+  });
+
+  it.each([
+    ["name", "n".repeat(500_000)],
+    ["phone", "1" + " ".repeat(500_000) + "!"],
+    ["email", "a@" + ".".repeat(500_000) + "@"],
+    ["message", "m".repeat(500_000)],
+    ["garment", "g \u0000".repeat(150_000)],
+    ["quantity", "9".repeat(500_000)],
+    ["sizes", " x".repeat(250_000)],
+    ["colors", "\u{1F600}".repeat(150_000)],
+    ["due_date", "2026-".repeat(100_000)],
+  ])("refuses a huge hostile %s: nothing stored, nothing logged from it, no long value in the base patterns", async (key, value) => {
+    const h = harness();
+    const keys: string[] = [];
+    const lines: string[] = [];
+    const deps: CustomOrderPostDeps = {
+      ...h.deps,
+      log: (line) => lines.push(line),
+      throttle: (rules) => {
+        keys.push(...rules.map((r) => r.key.split(":").slice(0, 2).join(":")));
+        return h.deps.throttle(rules);
+      },
+    };
+    const req = await post(form({ [key]: value }));
+    const test = vi.spyOn(RegExp.prototype, "test");
+    let seen: number[] = [];
+    let status = 0;
+    try {
+      status = (await handleCustomOrderPost(req, deps)).status;
+      if (key === "phone" || key === "email") seen = test.mock.calls.map(([input]) => String(input).length);
+    } finally {
+      test.mockRestore();
+    }
+    expect(status).toBe(422);
+    expect(Math.max(0, ...seen)).toBeLessThan(1000);
+    expect(keys).toEqual(["lead:rejected"]);
+    expect(lines).toEqual([]);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("a field sent as a file, a huge file name and a huge active PDF are refused the same way", async () => {
+    const h = harness();
+    const asFile = form();
+    asFile.set("quantity", new Blob(["24"]), "q.txt");
+    const cases = [
+      asFile,
+      form({}, [{ bytes: PNG(), name: `${"../".repeat(100_000)}x.svg` }]),
+      form({}, [{ bytes: PDF(`${"/J ".repeat(500_000)}/JavaScript`), name: "a.pdf" }]),
+    ];
+    for (const body of cases) expect((await handleCustomOrderPost(await post(body), h.deps)).status).toBe(422);
+    expect(h.store.rows()).toHaveLength(0);
+    // All three came out of the one allowance: 7 more, then capped.
+    for (let i = 0; i < 7; i += 1) expect((await handleCustomOrderPost(await bad(), h.deps)).status).toBe(422);
+    expect((await handleCustomOrderPost(await bad(), h.deps)).status).toBe(429);
+  });
+});
+
+describe("#908: too many files or too long a name is refused before any file is read", () => {
+  /** A file name of exactly `length` UTF-16 units, ending .png. */
+  const named = (length: number, fill = "a") => `${fill.repeat((length - 4) / fill.length)}.png`;
+  const pngs = (count: number) => Array.from({ length: count }, (_, i) => ({ bytes: PNG(), name: `f${i}.png` }));
+
+  /** Sends one request and counts the file reads the handler made. */
+  const send = async (h: ReturnType<typeof harness>, files: Array<{ bytes: Uint8Array; name: string }>, lines: string[] = []) => {
+    const req = await post(form({}, files));
+    const read = vi.spyOn(Blob.prototype, "arrayBuffer");
+    try {
+      const res = await handleCustomOrderPost(req, { ...h.deps, log: (line) => lines.push(line) });
+      return { status: res.status, reads: read.mock.calls.length };
+    } finally {
+      read.mockRestore();
+    }
+  };
+
+  it.each([
+    ["five files", pngs(5), "too_many_files"],
+    ["thousands of tiny files", pngs(3000), "too_many_files"],
+    ["a name one over the limit", [{ bytes: PNG(), name: named(256) }], "name_too_long"],
+    ["one long name among good files", [...pngs(3), { bytes: PNG(), name: named(100_000) }], "name_too_long"],
+  ])("%s: 422, no file read, nothing stored, one rejected slot", async (_, files, reason) => {
+    const h = harness();
+    const keys: string[] = [];
+    const lines: string[] = [];
+    const deps = {
+      ...h.deps,
+      throttle: (rules: Parameters<typeof h.deps.throttle>[0]) => {
+        keys.push(...rules.map((r) => r.key.split(":").slice(0, 2).join(":")));
+        return h.deps.throttle(rules);
+      },
+    };
+    expect(await send({ ...h, deps }, files, lines)).toEqual({ status: 422, reads: 0 });
+    expect(keys).toEqual(["lead:rejected"]);
+    expect(lines).toEqual([`[custom-order] files refused (${reason}); nothing stored`]);
+    expect(h.store.rows()).toHaveLength(0);
+  });
+
+  it("exactly 4 files, with an empty file input beside them, are accepted and read", async () => {
+    const h = harness();
+    const sent = await send(h, [...pngs(4), { bytes: new Uint8Array(), name: "" }]);
+    expect(sent.status).toBe(200);
+    expect(sent.reads).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each([
+    ["plain", "a"],
+    ["two units a character", "\u{1F600}"],
+  ])("a name exactly at the limit is accepted and stored cut to the column (%s)", async (_, fill) => {
+    const h = harness();
+    const name = named(256 - (fill.length === 2 ? 2 : 1), fill);
+    const atLimit = fill.length === 2 ? `a${name}` : name;
+    expect(atLimit).toHaveLength(255);
+    expect((await send(h, [{ bytes: PNG(), name: atLimit }])).status).toBe(200);
+    const [stored] = (await ownerFilesByLead(SLUG, h.files))![h.store.rows()[0]!.id]!;
+    expect([...stored!.filename].length).toBeLessThanOrEqual(120);
+    expect(stored!.filename.endsWith(".png")).toBe(true);
+  });
+
+  it("past the rejected allowance a refused file is not logged, only the cap", async () => {
+    const h = harness();
+    const lines: string[] = [];
+    for (let i = 0; i < 10; i += 1) expect((await send(h, pngs(5), lines)).status).toBe(422);
+    expect(lines).toHaveLength(10);
+    lines.length = 0;
+    expect((await send(h, pngs(5), lines)).status).toBe(429);
+    expect((await send(h, [{ bytes: PNG(), name: "logo.svg" }], lines)).status).toBe(429);
+    expect(lines).toEqual(Array(2).fill("[custom-order] cap reached (rejected); nothing stored"));
   });
 });
 

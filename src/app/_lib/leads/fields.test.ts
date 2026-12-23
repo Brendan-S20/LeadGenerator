@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { leadFormFor, PACK_IDS } from "@/lib/industry/packs";
 import { LEAD_BASE_FIELDS, LEAD_INTAKE_HELD_AREAS } from "@/lib/schemas/lead";
 import { PRACTICE_AREAS } from "@/lib/schemas/site";
@@ -65,5 +65,29 @@ describe("parseLead", () => {
     expect(parseLead(form({ name: "Ana", phone: "6165550142", email: "not-an-email" }), fields).ok).toBe(false);
     expect(parseLead(form({ name: "Ana", phone: "6165550142", message: "x".repeat(1001) }), fields).ok).toBe(false);
     expect(parseLead(form({ name: "Ana", phone: "6165550142", message: "x".repeat(1000) }), fields).ok).toBe(true);
+  });
+
+  it("accepts phone numbers as people write them, up to 32 characters", () => {
+    for (const phone of ["6165550142", "(616) 555-0142", "+1 616.555.0142", "616-555-0142 ext. 123456", "616 555 0142 x 9", "+44 (0) 20 7946 0958 ext 123456", "1".repeat(32)]) {
+      expect(parseLead(form({ name: "Ana", phone }), fields).ok, phone).toBe(true);
+    }
+    expect(parseLead(form({ name: "Ana", phone: "1".repeat(33) }), fields).ok).toBe(false);
+  });
+
+  // Issue #908: the check runs before any rate limit, so no pattern may see a long value.
+  it.each([
+    ["phone", "1" + " ".repeat(7600) + "!"],
+    ["email", "a@" + ".".repeat(7600) + "@"],
+  ])("refuses a long hostile %s without running its pattern over it", (key, value) => {
+    const test = vi.spyOn(RegExp.prototype, "test");
+    const exec = vi.spyOn(RegExp.prototype, "exec");
+    try {
+      expect(parseLead(form({ name: "Ana", phone: "6165550142", [key]: value }), fields).ok).toBe(false);
+      const seen = [...test.mock.calls, ...exec.mock.calls].map(([input]) => String(input).length);
+      expect(Math.max(0, ...seen)).toBeLessThan(1000);
+    } finally {
+      test.mockRestore();
+      exec.mockRestore();
+    }
   });
 });

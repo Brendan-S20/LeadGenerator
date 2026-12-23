@@ -9,7 +9,7 @@
  * owner token exists anywhere. `gbp` is the fake Business Information
  * adapter the manager model calls Google with.
  */
-import { memoryGbpStore, type GbpConnection, type GbpStore } from "@/app/_lib/gbp/store";
+import { memoryGbpStore, type CachedReview, type GbpConnection, type GbpStore } from "@/app/_lib/gbp/store";
 import { connectedManager, MANAGER_ACCOUNT, REF, SLUG } from "@/app/_lib/gbp/testing";
 import type { FakeGbp } from "@/lib/providers/gbp";
 import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
@@ -29,11 +29,14 @@ export async function connected(opts: { grantReviews?: boolean; failLogAction?: 
   const gbpStore = memoryGbpStore({ failLogAction: opts.failLogAction });
   const replies = memoryReviewRepliesStore();
   const { connection, gbp } = await connectedManager({ store: gbpStore, now: NOW });
-  await gbpStore.replaceReviews(connection.id, [
+  const held: CachedReview[] = [
     { id: `${SLUG}-r1`, author: "Dana Kowalski", rating: 5, comment: "Fixed our water heater the same day.", createdAt: new Date("2026-11-08T15:00:00Z"), connectionId: connection.id, fetchedAt: NOW },
     { id: `${SLUG}-r2`, author: "A Google user", rating: 1, comment: "Late by an hour.", createdAt: new Date("2026-11-07T15:00:00Z"), connectionId: connection.id, fetchedAt: NOW },
     { id: `${SLUG}-r3`, author: "Lee", rating: 4, comment: "", createdAt: new Date("2026-11-06T15:00:00Z"), connectionId: connection.id, fetchedAt: NOW, ownerReply: "Thanks, Lee." },
-  ]);
+  ];
+  await gbpStore.replaceReviews(connection.id, held);
+  // Google holds the same reviews the cache does, until a test says otherwise.
+  gbp.setReviews(connection.ref, { reviews: held });
   if (opts.grantReviews !== false) {
     await gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "test" });
   }

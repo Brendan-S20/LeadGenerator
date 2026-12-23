@@ -127,4 +127,28 @@ describe.skipIf(!existsSync(chromium.executablePath()))("/start clears a fixed f
     expect(await page.locator('#st-summary a[href="#st-phone"]').count()).toBe(1);
     await page.close();
   });
+
+  it("drops a license error when the new state does not ask for one, and shows it again on going back", { timeout: 30_000 }, async () => {
+    const page = await open();
+    await page.evaluate(() => {
+      (window as unknown as { __refusal: unknown }).__refusal = {
+        status: "invalid",
+        values: { trade: "roofing", state: "MI" },
+        errors: { phone: "Enter a 10 digit phone number.", license: "License.", street: "Street." },
+      };
+    });
+    await send(page);
+    const left = () => page.locator("#st-summary a").evaluateAll((links) => links.map((a) => a.getAttribute("href")));
+    expect(await left()).toEqual(["#st-phone", "#st-license", "#st-street"]);
+
+    await page.selectOption("#st-state", "OH");
+    await page.locator("#st-license-error").waitFor({ state: "detached", timeout: 5_000 });
+    expect(await left()).toEqual(["#st-phone"]);
+    expect(await invalid(page, "st-street")).toBeNull();
+
+    await page.selectOption("#st-state", "MI");
+    await page.locator("#st-license-error").waitFor({ timeout: 5_000 });
+    expect(await left()).toEqual(["#st-phone", "#st-license", "#st-street"]);
+    await page.close();
+  });
 });
