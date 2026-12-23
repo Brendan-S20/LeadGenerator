@@ -32,6 +32,7 @@ import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag
 import { publicAddressLine } from "@/app/_lib/publish/copy";
 import { FactsStep, ownerAddressShows, type OwnerAddressStepProps } from "./facts-step";
 import { AccountStatusLine, type AccountStatusView } from "./status";
+import { CancelErrorLine } from "./cancel-error-line";
 import { tabHref, type PortalTab } from "./portal/tabs";
 import { WAITING_LABEL } from "./portal/overview";
 import { PORTAL_PRIVATE_LINK_TEXT } from "./portal/copy";
@@ -556,9 +557,13 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   ...(FACT_CONFIRM_STEP_ENABLED ? FACTS_ERROR_LINES : {}),
 };
 
+// Every code `cancelAction` redirects with, bar signed_out.
+const CANCEL_ERRORS: ReadonlySet<string> = new Set(["nothing_to_cancel", "cannot_cancel", "cancel_failed", "cancel_pending_charges", "cancel_already", "cancel_unknown"]);
+
 export function errorMessage(error: string | undefined) {
   if (!error) return null;
   const text = Object.hasOwn(ERROR_LINES, error) ? ERROR_LINES[error] : "Something went wrong.";
+  if (CANCEL_ERRORS.has(error)) return <CancelErrorLine text={text!} />;
   return (
     <p className="np-error" role="alert">
       {text}
