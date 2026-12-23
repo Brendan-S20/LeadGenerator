@@ -257,6 +257,48 @@ describe("done when 3: a PO box is refused, and no other tenant sees the step", 
     }
   });
 
+  it("knows the less common street words after \"Post Office\", and still refuses a box, a lone post office or a place (issue #934)", () => {
+    for (const street of [
+      "12 Post Office Parkway",
+      "12 Post Office Pkwy",
+      "12 Post Office Pkwy. Suite 4",
+      "12 Post Office Creek Rd",
+      "12 Post Office Cross Road",
+      "12 Post Office Park",
+      "12 post office path",
+      "12 Post Office Run, Unit 3",
+      "12 Post Office Walk #3",
+      "12 Post Office Ridge",
+      "12 Post Office Rdg.",
+      "12 Post Office Point Ste 200",
+      "12 Post Office Pt",
+      "12 Post Office Bend",
+    ]) {
+      expect(checkOwnerStreet(street), street).toEqual({ ok: true, street });
+    }
+    for (const street of [
+      "Post Office Box 12",
+      "Post Office Drawer 9",
+      "Post Office Drawer Park",
+      "Post Office Box Parkway",
+      "PostOffice Box 12",
+      "12 Post Office Pkwy, PO Box 4",
+      "12 Post Office Park, Box 4",
+      "12 Post Office Point, Post Office Drawer 4",
+      "Post Office Park 12",
+      "Post Office Point 12",
+      "Post Office Park Ave",
+      "Post Office Point Pleasant",
+      "Post Office Creek",
+      "Post Office, Park",
+      "Main Post Office Center",
+      "Post Office Village",
+      "Post Office Parkways",
+    ]) {
+      expect(checkOwnerStreet(street), street).toEqual({ ok: false, error: "street_po_box" });
+    }
+  });
+
   it("a non-MI tenant or another pack never sees the step, and a save writes nothing", async () => {
     const ohio = await seedNoStreet({ region: "OH" });
     expect(ownerAddressView(ohio.facts, "trades_replacement")).toEqual({ kind: "hidden" });
