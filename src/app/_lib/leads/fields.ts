@@ -45,6 +45,13 @@ const PHONE = bounded(32).pipe(
       .refine((s) => (s.match(/\d/g) ?? []).length >= 7, "too few digits"),
 );
 
+/**
+ * A form posts each line break as CRLF, but the box's `maxlength` counts it as
+ * one (issue #908). Made LF before the length check, and stored that way. Plain
+ * string replacement: no pattern sees the value, which may be long (see `bounded`).
+ */
+const oneCharLineBreaks = z.string().transform((s) => s.replaceAll("\r\n", "\n").replaceAll("\r", "\n"));
+
 const RULES: Record<LeadFieldKey, z.ZodType<string | null>> = {
   name: z
     .string()
@@ -52,7 +59,7 @@ const RULES: Record<LeadFieldKey, z.ZodType<string | null>> = {
     .pipe(z.string().min(1).max(100)),
   phone: PHONE,
   email: optional(254).refine((s) => s === null || /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s), "email"),
-  message: optional(1000),
+  message: oneCharLineBreaks.pipe(optional(1000)),
   town_or_zip: optional(60),
   vehicle: optional(100),
 };

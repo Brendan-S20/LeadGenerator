@@ -73,6 +73,19 @@ describe("parseLead", () => {
     expect(parseLead(form({ name: "Ana", phone: "555", email: "x" }), fields)).toEqual({ ok: false, field: "phone", reason: "phone" });
   });
 
+  it("#908: a line break counts as 1, as the box counts it, and is stored as LF", () => {
+    const send = (message: string) => parseLead(form({ name: "Ana", phone: "6165550142", message }), fields);
+    // 1,000 characters as the browser counts them, posted with CRLF.
+    const typed = `${`${"m".repeat(99)}\n`.repeat(9)}${"m".repeat(100)}`;
+    expect(typed).toHaveLength(1000);
+    for (const posted of [typed.replaceAll("\n", "\r\n"), typed.replaceAll("\n", "\r"), typed]) {
+      expect(send(posted)).toMatchObject({ ok: true, lead: { message: typed } });
+    }
+    expect(send(`${typed}m`.replaceAll("\n", "\r\n"))).toEqual({ ok: false, field: "message", reason: "message_long" });
+    expect(send(`a${"\r\n".repeat(998)}b`)).toMatchObject({ ok: true });
+    expect(send(`a${"\r\n".repeat(999)}b`)).toMatchObject({ ok: false, reason: "message_long" });
+  });
+
   it("accepts phone numbers as people write them, up to 32 characters", () => {
     for (const phone of ["6165550142", "(616) 555-0142", "+1 616.555.0142", "616-555-0142 ext. 123456", "616 555 0142 x 9", "+44 (0) 20 7946 0958 ext 123456", "1".repeat(32)]) {
       expect(parseLead(form({ name: "Ana", phone }), fields).ok, phone).toBe(true);

@@ -329,6 +329,17 @@ describe("POST /_lead", () => {
     expect(h.store.rows()).toEqual([]);
   });
 
+  it("#908: 1,000 browser characters with line breaks are stored with LF; 1,001 get the message line", async () => {
+    const typed = `${`${"m".repeat(99)}\n`.repeat(9)}${"m".repeat(100)}`;
+    const h = harness();
+    expect((await handleLeadPost(post({ ...good(), message: typed.replaceAll("\n", "\r\n") }), h.deps)).status).toBe(200);
+    expect(h.store.rows()[0]?.message).toBe(typed);
+    const over = await handleLeadPost(post({ ...good(), message: `${typed}m`.replaceAll("\n", "\r\n") }), h.deps);
+    expect(over.status).toBe(422);
+    expect(await over.text()).toContain(NOT_SENT_FIELD_COPY.message_long);
+    expect(h.store.rows()).toHaveLength(1);
+  });
+
   it("#908: only the first failing field in form order is named", async () => {
     const h = harness();
     const body = await (await handleLeadPost(post({ ...good(), phone: "abc", email: "x", message: "m".repeat(1001) }), h.deps)).text();
