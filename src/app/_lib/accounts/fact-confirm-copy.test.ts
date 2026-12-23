@@ -60,7 +60,7 @@ describe("the confirm step copy (docs/03, ruling kk22)", () => {
       "You told us a fact is wrong. Plans stay closed while your report is open. When it is closed, this page asks you to check the facts again.",
     );
     expect(FACTS_UNAVAILABLE_LINE).toBe("We can't show you your business facts right now. Plans stay closed until we can. Check back later.");
-    expect(FACTS_PLANS_WAIT_LINE).toBe("Plans open when you confirm the facts above.");
+    expect(FACTS_PLANS_WAIT_LINE).toBe("Plans open when you confirm the facts on My site.");
     expect(FACTS_REPORTED_LINE).toBe("Thanks. We got your report.");
     expect(FACTS_ACCEPTS_TEXTS_LINE).toBe("Yes. Your phone number takes texts, and a person answers them.");
   });

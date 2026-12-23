@@ -55,6 +55,28 @@ export const MANAGER_STATUS_LINE: Readonly<Record<Exclude<OwnerManagerStatus, "n
   removed: "CustomerReady is no longer a manager on your Business Profile.",
 };
 
+/**
+ * Brendan approved these lines and `MANAGER_MESSAGES.plan` on 2026-12-22 (#915).
+ * An open invitation while the plan does not allow a connection
+ * (`gbpPlanAllows`). `pending` does not say "on hold": an accept may already
+ * have landed at Google and not be recorded yet.
+ */
+export const MANAGER_HELD_LINE: Readonly<Record<"invited" | "pending", string>> = {
+  invited: "Your invitation is on hold. Connecting a Google Business Profile is not part of your current plan.",
+  pending: "Your invitation reached us. Connecting a Google Business Profile is not part of your current plan.",
+};
+
+/**
+ * Brendan approved these lines on 2026-12-22 (#915). A `removed` invitation we never recorded as
+ * accepted. `cancelled` needs proof we never became a manager: we never saw
+ * the invitation at Google. `unproven` (we saw it, and may have tried to
+ * accept it) says only where things stand.
+ */
+export const MANAGER_UNACCEPTED_LINE: Readonly<Record<"cancelled" | "unproven", string>> = {
+  cancelled: "Your invitation was cancelled. CustomerReady is not a manager on your Business Profile.",
+  unproven: "CustomerReady is not a manager on your Business Profile.",
+};
+
 export const MANAGER_DECLINED_LINE: Readonly<Record<ManagerDeclineReason, string>> = {
   not_manager_role: "The invitation asked us to be an owner. We only accept manager access. Please send a new invitation and choose Manager.",
   no_owner: "We could not accept the invitation because the profile showed no owner other than us. Your profile must always have you as its owner. We removed ourselves.",
@@ -78,6 +100,7 @@ export const MANAGER_REMOVE_NOTE = "You can take our access away at any time. Yo
 export const MANAGER_MESSAGES: Readonly<Record<string, string>> = {
   sent: "Thanks. We will look for your invitation.",
   removed: "Done. We are removing our access.",
+  plan: "We did not record your invitation. Connecting a Google Business Profile is not part of your current plan.",
   disabled: "This is not available yet.",
   copy_not_approved: "This is not available yet.",
   already_open: "Your invitation is already on file.",

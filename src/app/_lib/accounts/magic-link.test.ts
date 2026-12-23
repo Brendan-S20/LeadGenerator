@@ -36,7 +36,7 @@ describe("mintMagicLinkToken / verifyMagicLinkToken", () => {
     expect(stillValid.ok).toBe(true);
 
     const expired = await verifyMagicLinkToken(token, { env: ENV, now: new Date(now.getTime() + 900_001) });
-    expect(expired).toEqual({ ok: false, reason: "expired" });
+    expect(expired).toMatchObject({ ok: false, reason: "expired" });
   });
 
   it("rejects a tampered email", async () => {

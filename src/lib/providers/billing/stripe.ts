@@ -172,7 +172,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { BillingProvider, CheckoutSessionResult, CheckoutSessionStatus } from "../types";
 import type { BillingEvent, BillingEventHandler, InvoicePaidEvent } from "./events";
-import { BillingError, isRetryable, type BillingErrorKind, type BillingRefusalCode } from "./errors";
+import { BillingError, isRetryable, markNothingChanged, type BillingErrorKind, type BillingRefusalCode } from "./errors";
 import {
   assertCancelTiming,
   assertResumesAt,
@@ -937,6 +937,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         { sessionId, code: "invoices_not_voided", ...(cause?.status != null ? { status: cause.status } : {}), cause: error },
       );
     }
+  }
+
+  function nothingSent(error: unknown): never {
+    if (error instanceof BillingError) markNothingChanged(error);
+    throw error;
   }
 
   function dateOf(unix: number | null | undefined): Date | null {
@@ -1752,7 +1757,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
 
     async cancel(args): Promise<SubscriptionCancelResult> {
       const timing = assertCancelTiming(args.timing);
-      const { key, mode, sessionId, sub } = await open(args.sessionId, "cancelSubscription");
+      // Issue #897: a failure before the write leaves the plan as it was.
+      const { key, mode, sessionId, sub } = await open(args.sessionId, "cancelSubscription").catch(nothingSent);
       const test = mode === "test" && !sub.livemode;
 
       if (timing === "immediately") {
@@ -1791,7 +1797,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       // end, so "You won't be charged after that" would be false. Checked on
       // a repeat too, before the no-change answer, so a held notice is never
       // released over a charge still to come.
-      if (await hasPendingItems(key, mode, sessionId, sub, "cancelSubscription")) {
+      if (await hasPendingItems(key, mode, sessionId, sub, "cancelSubscription").catch(nothingSent)) {
         refuse(sessionId, "pending_charges", "The customer has pending charges that Stripe would collect at the period end. Nothing was changed.", "cancelSubscription", mode);
       }
       if (sub.cancel_at_period_end) {
@@ -1804,7 +1810,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         mode,
         { op: "cancelSubscription", method: "POST", path: `/v1/subscriptions/${sub.id}`, params: new URLSearchParams([["cancel_at_period_end", "true"]]), sessionId },
         SubscriptionBody,
-      );
+      ).catch((error: unknown) => {
+        // Only a first-try 4xx says Stripe did not act. A timeout, a 5xx, a 409 or anything after a retry may have landed.
+        if (error instanceof BillingError && error.attempts === 1 && error.status !== null && error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429) markNothingChanged(error);
+        throw error;
+      });
       const effectiveAt = periodEndOf(updated);
       if (!updated.cancel_at_period_end || !effectiveAt) {
         throw new BillingError("malformed_response", "Stripe did not confirm the cancel at period end.", { sessionId });

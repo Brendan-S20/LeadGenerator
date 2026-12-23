@@ -84,7 +84,7 @@ export const FACTS_HELD_LINE =
 export const FACTS_UNAVAILABLE_LINE = "We can't show you your business facts right now. Plans stay closed until we can. Check back later.";
 
 /** Approved kk22. Above the plans while the step waits for a confirmation. */
-export const FACTS_PLANS_WAIT_LINE = "Plans open when you confirm the facts above.";
+export const FACTS_PLANS_WAIT_LINE = "Plans open when you confirm the facts on My site.";
 
 /** Approved kk22. After a report is saved. A report may name facts and carry no note, so it says "report". */
 export const FACTS_REPORTED_LINE = "Thanks. We got your report.";

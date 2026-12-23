@@ -5,6 +5,7 @@ import { tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
+import { SIGNED_IN_ERROR_LINES } from "@/app/_lib/accounts/copy";
 import {
   ACCOUNT_PRIVATE_LINK_LINE,
   CANCEL_BUTTON_FINE_PRINT,
@@ -530,6 +531,15 @@ const ERROR_LINES: Readonly<Record<string, string>> = {
   // Issue #799, wording approved by Brendan 2026-12-16: checkout did not start. The page shows it only after `shownError` finds no payment.
   checkout_unavailable: CHECKOUT_UNAVAILABLE_LINE,
   cannot_cancel: "That action isn't available for your subscription's current state.",
+  // Issue #897: only for a cancel that is known not to have happened (`scheduleCancel`).
+  ...(contactInbox()
+    ? {
+        cancel_failed: `We couldn't cancel your plan. Nothing changed. Try again, or email ${contactInbox()}.`,
+        cancel_unknown: `We couldn't confirm your cancel. Reload this page in a few minutes. If it doesn't say how long your site stays up, email ${contactInbox()}.`,
+        cancel_already: `Your plan is already canceled. Questions? Email ${contactInbox()}.`,
+      }
+    : {}),
+  ...SIGNED_IN_ERROR_LINES,
   nothing_to_cancel: "There's nothing to cancel yet.",
   // Issue #54: checkout refused a tenant with no phone.
   no_phone: NO_PHONE_LINE,
