@@ -67,6 +67,12 @@ describe("parseLead", () => {
     expect(parseLead(form({ name: "Ana", phone: "6165550142", message: "x".repeat(1000) }), fields).ok).toBe(true);
   });
 
+  it("#908: a refusal names the first failing field and a fixed reason, and carries no value", () => {
+    expect(parseLead(form({ phone: "555" }), fields)).toEqual({ ok: false, field: "name", reason: "name_missing" });
+    expect(parseLead(form({ name: "n".repeat(101), phone: "6165550142" }), fields)).toEqual({ ok: false, field: "name", reason: "name_long" });
+    expect(parseLead(form({ name: "Ana", phone: "555", email: "x" }), fields)).toEqual({ ok: false, field: "phone", reason: "phone" });
+  });
+
   it("accepts phone numbers as people write them, up to 32 characters", () => {
     for (const phone of ["6165550142", "(616) 555-0142", "+1 616.555.0142", "616-555-0142 ext. 123456", "616 555 0142 x 9", "+44 (0) 20 7946 0958 ext 123456", "1".repeat(32)]) {
       expect(parseLead(form({ name: "Ana", phone }), fields).ok, phone).toBe(true);

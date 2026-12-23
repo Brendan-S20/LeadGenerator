@@ -11,7 +11,7 @@ import type { LeadFormState } from "./eligibility";
 import { inMemoryLeadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
 import { issueLeadToken } from "./token";
 import { readFileSync } from "node:fs";
-import { LEAD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
+import { LEAD_COPY, NOT_SENT_FIELD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
 
 /**
  * `POST /_lead`, ADR-0028 decision 3, in the order the ADR fixes:
@@ -219,7 +219,7 @@ describe("POST /_lead", () => {
 
   it("with no phone on record, not sent says to go back and try later", async () => {
     const h = harness();
-    const res = await handleLeadPost(post({ ...good(), phone: "nope" }), { ...h.deps, business: async () => ({ name: "Vandenberg Roofing", phone: null }) });
+    const res = await handleLeadPost(post({ ...good(), [LEAD_HONEYPOT_FIELD]: "x" }), { ...h.deps, business: async () => ({ name: "Vandenberg Roofing", phone: null }) });
     const body = await res.text();
     expect(body).toContain(LEAD_COPY.NOT_SENT_LATER);
     expect(body).not.toContain("Please call");
@@ -301,6 +301,87 @@ describe("POST /_lead", () => {
     }
     expect((await handleLeadPost(post(good(), from(200)), h.deps)).status).toBe(429);
     expect(h.store.rows()).toHaveLength(30);
+  });
+
+  const phoneLink = '<a href="tel:6165550100">(616) 555-0100</a>';
+  const resultBody = (html: string) => /<h1>Request not sent<\/h1>([\s\S]*?)<p><a href="\/">/.exec(html)?.[1];
+  const plainBody = `<p>Your request did not go through.</p><p>Please call Vandenberg Roofing at ${phoneLink}.</p>`;
+  const truck = (store: LeadStore & LeadDeliveryStore & LeadOwnerStore): LeadFormState => ({ ...(live(store) as Extract<LeadFormState, { live: true }>), fields: ["name", "phone", "email", "message", "vehicle"] });
+
+  it.each<[keyof typeof NOT_SENT_FIELD_COPY, Record<string, string>, string]>([
+    ["name_missing", { name: "   " }, "Please go back and enter your name."],
+    ["name_long", { name: "n".repeat(101) }, "Please go back and shorten your name to 100 characters or fewer."],
+    ["phone", { phone: "" }, "Please go back and check your phone number."],
+    ["phone", { phone: "123456" }, "Please go back and check your phone number."],
+    ["phone", { phone: "1".repeat(33) }, "Please go back and check your phone number."],
+    ["phone", { phone: "call me" }, "Please go back and check your phone number."],
+    ["email", { email: "ana@nowhere" }, "Please go back and check your email address, or leave it blank."],
+    ["email", { email: `${"a".repeat(250)}@b.co` }, "Please go back and check your email address, or leave it blank."],
+    ["message_long", { message: "m".repeat(1001) }, "Please go back and shorten your message to 1,000 characters or fewer."],
+    ["town_long", { town_or_zip: "t".repeat(61) }, "Please go back and shorten your town or ZIP to 60 characters or fewer."],
+    ["vehicle_long", { vehicle: "v".repeat(101) }, "Please go back and shorten your year, make and model to 100 characters or fewer."],
+  ])("#908 the 422 says why: %s %#", async (reason, patch, words) => {
+    const h = harness(reason === "vehicle_long" ? { state: truck } : {});
+    const res = await handleLeadPost(post({ ...good(), ...patch }), h.deps);
+    expect(res.status).toBe(422);
+    expect(resultBody(await res.text())).toBe(`<p>Your request did not go through.</p><p>${words}</p><p>Or call Vandenberg Roofing at ${phoneLink}.</p>`);
+    expect(NOT_SENT_FIELD_COPY[reason]).toBe(words);
+    expect(h.store.rows()).toEqual([]);
+  });
+
+  it("#908: only the first failing field in form order is named", async () => {
+    const h = harness();
+    const body = await (await handleLeadPost(post({ ...good(), phone: "abc", email: "x", message: "m".repeat(1001) }), h.deps)).text();
+    expect(body).toContain(NOT_SENT_FIELD_COPY.phone);
+    expect(body).not.toContain(NOT_SENT_FIELD_COPY.email);
+    expect(body).not.toContain(NOT_SENT_FIELD_COPY.message_long);
+  });
+
+  it("#908: with no phone on record there is no line after the field's", async () => {
+    const h = harness();
+    const res = await handleLeadPost(post({ ...good(), phone: "abc" }), { ...h.deps, business: async () => ({ name: "Vandenberg Roofing", phone: null }) });
+    expect(resultBody(await res.text())).toBe("<p>Your request did not go through.</p><p>Please go back and check your phone number.</p>");
+  });
+
+  it("#908: nothing typed is echoed, logged or stored on a refusal, in the site's chrome too", async () => {
+    const home = '<html><head><title>Home</title></head><body><main id="main"></main></body></html>';
+    const base = { name: "Zed Quill", phone: "616 555 0188", email: "zed@quill.example", message: "secret leak", town_or_zip: "Zeeland" };
+    const bad: Array<Record<string, string>> = [
+      { name: `Zed Quill<script>${"q".repeat(100)}` },
+      { phone: "zz-5551234" },
+      { email: "zz@zz" },
+      { message: `secret ${"w".repeat(1000)}` },
+      { town_or_zip: `Zeeland ${"t".repeat(61)}` },
+    ];
+    for (const patch of bad) {
+      const h = harness();
+      const lines: string[] = [];
+      const res = await handleLeadPost(post({ ...good(), ...base, ...patch }), { ...h.deps, home: async () => home, log: (l) => lines.push(l) });
+      expect(res.status).toBe(422);
+      const body = await res.text();
+      for (const value of ["Zed", "qqqq", "zz-", "zz@zz", "zed@", "555 0188", "secret", "wwww", "Zeeland", "tttt", "<script"]) expect(body, value).not.toContain(value);
+      expect(lines).toEqual([]);
+      expect(h.store.rows()).toEqual([]);
+      expect(h.scheduled).toEqual([]);
+    }
+  });
+
+  it("#908: bot, expired-token, unreadable, capped and store-failure pages are unchanged, even with a bad field", async () => {
+    const h = harness();
+    const bad = { ...good(), phone: "abc" };
+    const same = async (res: Response, status: number) => {
+      expect(res.status).toBe(status);
+      const body = await res.text();
+      expect(resultBody(body)).toBe(plainBody);
+      expect(body).not.toContain("go back");
+    };
+    await same(await handleLeadPost(post({ ...bad, [LEAD_HONEYPOT_FIELD]: "x" }), h.deps), 400);
+    await same(await handleLeadPost(post({ ...bad, [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, new Date(LATER.getTime() - 25 * 3_600_000)) }), h.deps), 400);
+    await same(await handleLeadPost(post(bad, { "content-type": "text/plain" }), h.deps), 400);
+    for (let i = 0; i < 10; i += 1) await handleLeadPost(post(bad), h.deps);
+    await same(await handleLeadPost(post(bad), h.deps), 429);
+    const broken = { ...h.store, insertReturningId: async (): Promise<string> => { throw new Error("db down"); } };
+    await same(await handleLeadPost(post(good()), { ...h.deps, state: async () => live(broken) }), 503);
   });
 
   it("throttles at 30 a day per tenant", async () => {

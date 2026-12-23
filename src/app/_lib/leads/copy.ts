@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { footerEntityLines } from "@/app/control/_components/site-chrome";
 import { LEAD_FIELD_SPECS, type LeadFieldKey } from "@/lib/schemas/lead";
 import type { PackId } from "@/lib/industry/packs";
+import type { LeadProblem } from "./fields";
 import { LEAD_THROTTLE_CODE_RETENTION_DAYS } from "./throttle-sweep";
 
 /**
@@ -93,6 +94,24 @@ export const LEAD_COPY = {
   NOTICE_CONTACT_US: "CustomerReady: {PV1 address}",
 } as const;
 
+/**
+ * Issue #908: what the not-sent page adds when the field check refused a send.
+ * HELD: not approved and not yet in docs/03. It needs Brendan's yes.
+ * Not part of what the visitor consents to, so not part of form_version.
+ */
+export const NOT_SENT_FIELD_COPY: Readonly<Record<LeadProblem, string>> = {
+  name_missing: "Please go back and enter your name.",
+  name_long: "Please go back and shorten your name to 100 characters or fewer.",
+  phone: "Please go back and check your phone number.",
+  email: "Please go back and check your email address, or leave it blank.",
+  message_long: "Please go back and shorten your message to 1,000 characters or fewer.",
+  town_long: "Please go back and shorten your town or ZIP to 60 characters or fewer.",
+  vehicle_long: "Please go back and shorten your year, make and model to 100 characters or fewer.",
+};
+
+/** In place of `NOT_SENT_CALL` under a field line, with a phone on record. HELD with the lines above. */
+export const NOT_SENT_OR_CALL = "Or call {business} at {phone}.";
+
 /** Markers the tests find the two result pages by. */
 export const SENT_MARKER = 'data-nl-lead-result="sent"';
 export const NOT_SENT_MARKER = 'data-nl-lead-result="not_sent"';
@@ -168,11 +187,19 @@ export function sentPageHtml(business: BusinessOnRecord): string {
   return page(SENT_MARKER, LEAD_COPY.SENT_TITLE, `<p>${escapeHtml(fill(LEAD_COPY.SENT_BODY, { business: business.name }))}</p>${urgent}`);
 }
 
-/** ll3b: N1, N2, then N3 with a phone on record or N4 without, then L1. Every path that stores nothing (LL2-H1). */
-export function notSentPageHtml(business: BusinessOnRecord): string {
-  const next = business.phone
-    ? `<p>${escapeHtml(fill(LEAD_COPY.NOT_SENT_CALL, { business: business.name, phone: "\u0000" })).replace("\u0000", `<a href="${telHref(business.phone)}">${escapeHtml(business.phone)}</a>`)}</p>`
-    : `<p>${escapeHtml(LEAD_COPY.NOT_SENT_LATER)}</p>`;
+/**
+ * ll3b: N1, N2, then N3 with a phone on record or N4 without, then L1. Every path that stores nothing (LL2-H1).
+ * With `problem` (the field check only, issue #908): N1, N2, the field's line, then "Or call" with a phone on record.
+ */
+export function notSentPageHtml(business: BusinessOnRecord, problem?: LeadProblem): string {
+  const call = (line: string, phone: string) =>
+    `<p>${escapeHtml(fill(line, { business: business.name, phone: "\u0000" })).replace("\u0000", `<a href="${telHref(phone)}">${escapeHtml(phone)}</a>`)}</p>`;
+  let next: string;
+  if (problem !== undefined) {
+    next = `<p>${escapeHtml(NOT_SENT_FIELD_COPY[problem])}</p>${business.phone ? call(NOT_SENT_OR_CALL, business.phone) : ""}`;
+  } else {
+    next = business.phone ? call(LEAD_COPY.NOT_SENT_CALL, business.phone) : `<p>${escapeHtml(LEAD_COPY.NOT_SENT_LATER)}</p>`;
+  }
   return page(NOT_SENT_MARKER, LEAD_COPY.NOT_SENT_TITLE, `<p>${escapeHtml(LEAD_COPY.NOT_SENT_BODY)}</p>${next}`);
 }
 
