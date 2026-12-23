@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
-import { US_STATE_CODES, endsWithZip, stateAfterTown, stateCodeOf, townName, type UsStateCode } from "@/lib/geo/us-states";
+import { US_STATE_CODES, endsWithZip, isStateWithItsOwnZip, stateAfterTown, stateCodeOf, townName, type UsStateCode } from "@/lib/geo/us-states";
 
 export { townName };
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
@@ -241,7 +241,10 @@ function trimEdgeCommas(line: string): string {
  * the line is exactly "Town, State", with or without a ZIP code after the
  * state (issue #926): "Grand Rapids, Wyoming, Kentwood" is three Michigan
  * towns, as before, and two towns that each carry their own ZIP stay two
- * ("Grand Rapids 49503, Wyoming 49509"). Every other comma still splits. Two
+ * ("Grand Rapids 49503, Wyoming 49509"). On a longer line a full state name
+ * joins only when a ZIP code from that state follows it (issue #928):
+ * "Olathe, Kansas 66061, Lenexa, Kansas 66215" is two towns, and "Wyoming
+ * 49509" is still the Michigan town. Every other comma still splits. Two
  * entries for the same town ("Gary", "Gary, IN") count once. The same name in
  * two states ("Kansas City, KS", "Kansas City, MO") is two towns (issue #924).
  */
@@ -255,7 +258,8 @@ export function splitTowns(raw: string | undefined): string[] {
       const part = parts[i] ?? "";
       const next = parts[i + 1];
       const twoZips = next !== undefined && endsWithZip(part) && endsWithZip(next);
-      const joins = next !== undefined && (stateCodeOf(next) !== null || (pairLine && !twoZips && stateAfterTown(next) !== null));
+      const fullName = next !== undefined && !twoZips && (pairLine ? stateAfterTown(next) !== null : isStateWithItsOwnZip(next));
+      const joins = next !== undefined && (stateCodeOf(next) !== null || fullName);
       if (joins) {
         items.push(`${part}, ${next}`);
         i += 2;
