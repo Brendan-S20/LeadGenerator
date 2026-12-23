@@ -45,6 +45,13 @@ const PHONE = bounded(32).pipe(
       .refine((s) => (s.match(/\d/g) ?? []).length >= 7, "too few digits"),
 );
 
+/**
+ * A form posts each line break as CRLF, but the box's `maxlength` counts it as
+ * one (issue #908). Made LF before the length check, and stored that way. Plain
+ * string replacement: no pattern sees the value, which may be long (see `bounded`).
+ */
+const oneCharLineBreaks = z.string().transform((s) => s.replaceAll("\r\n", "\n").replaceAll("\r", "\n"));
+
 const RULES: Record<LeadFieldKey, z.ZodType<string | null>> = {
   name: z
     .string()
@@ -52,7 +59,7 @@ const RULES: Record<LeadFieldKey, z.ZodType<string | null>> = {
     .pipe(z.string().min(1).max(100)),
   phone: PHONE,
   email: optional(254).refine((s) => s === null || /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(s), "email"),
-  message: optional(1000),
+  message: oneCharLineBreaks.pipe(optional(1000)),
   town_or_zip: optional(60),
   vehicle: optional(100),
 };
@@ -66,18 +73,47 @@ export interface ParsedLead {
   readonly extra: Readonly<Record<string, string>>;
 }
 
+/** Why the field check refused a send (issue #908): a fixed code, never the value. */
+export type LeadProblem = "name_missing" | "name_long" | "phone" | "email" | "message_long" | "town_long" | "vehicle_long";
+
+/** The code for a field `RULES` refused. Only the name can be refused both for being empty and for being long. */
+function problemOf(key: LeadFieldKey, raw: string): LeadProblem {
+  switch (key) {
+    case "name":
+      return raw.trim() === "" ? "name_missing" : "name_long";
+    case "phone":
+    case "email":
+      return key;
+    case "message":
+      return "message_long";
+    case "town_or_zip":
+      return "town_long";
+    case "vehicle":
+      return "vehicle_long";
+  }
+}
+
+export interface LeadRefusal {
+  readonly ok: false;
+  /** The first field, in form order, that failed. */
+  readonly field: LeadFieldKey;
+  readonly reason: LeadProblem;
+}
+
 /** The pack's fields from a posted form. Fields the pack does not name are ignored, never stored. */
-export function parseLead(form: URLSearchParams, fields: readonly LeadFieldKey[]): { ok: true; lead: ParsedLead } | { ok: false } {
+export function parseLead(form: URLSearchParams, fields: readonly LeadFieldKey[]): { ok: true; lead: ParsedLead } | LeadRefusal {
   const values: Partial<Record<LeadFieldKey, string | null>> = {};
   for (const key of fields) {
     const raw = form.get(key) ?? "";
     const parsed = RULES[key].safeParse(raw);
-    if (!parsed.success) return { ok: false };
+    if (!parsed.success) return { ok: false, field: key, reason: problemOf(key, raw) };
     values[key] = parsed.data;
   }
   const name = values.name;
   const phone = values.phone;
-  if (typeof name !== "string" || typeof phone !== "string") return { ok: false };
+  // Every form has both (ADR-0028 decision 1); this is for a field list that does not.
+  if (typeof name !== "string") return { ok: false, field: "name", reason: "name_missing" };
+  if (typeof phone !== "string") return { ok: false, field: "phone", reason: "phone" };
   const extra: Record<string, string> = {};
   for (const key of EXTRA_LEAD_FIELDS as readonly LeadFieldKey[]) {
     const v = values[key];

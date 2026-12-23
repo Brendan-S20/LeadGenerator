@@ -209,7 +209,7 @@ export async function handleLeadPost(req: Request, deps: LeadPostDeps): Promise<
   const parsed = parseLead(form, state.fields);
   if (!parsed.ok) {
     const rejected = await deps.throttle([{ key: `lead:rejected:${visitorKey(req, state.secret)}`, limit: LEAD_REJECTED_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);
-    return rejected.ok ? notSent(422) : capped(deps, "rejected", notSent);
+    return rejected.ok ? page(notSentPageHtml(business, parsed.reason), 422) : capped(deps, "rejected", notSent);
   }
 
   const visitor = await deps.throttle([{ key: `lead:visitor:${visitorKey(req, state.secret)}`, limit: LEAD_VISITOR_LIMIT_PER_HOUR, windowSeconds: HOUR_S }]);

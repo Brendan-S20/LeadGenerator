@@ -93,6 +93,21 @@ describe("pinned lead copy (ll2, ll3, ll3b), character for character", () => {
     expect(source).not.toMatch(/PENDING/);
   });
 
+  // Issue #908, LC-N5 to LC-N12: approved by Brendan on Dec 23, 2026.
+  it("the not-sent field lines are the approved ones, and docs/03 records each", () => {
+    expect(copy.NOT_SENT_FIELD_COPY).toEqual({
+      name_missing: "Please go back and enter your name.",
+      name_long: "Please go back and shorten your name to 100 characters or fewer.",
+      phone: "Please go back and check your phone number.",
+      email: "Please go back and check your email address, or leave it blank.",
+      message_long: "Please go back and shorten your message to 1,000 characters or fewer.",
+      town_long: "Please go back and shorten your town or ZIP to 60 characters or fewer.",
+      vehicle_long: "Please go back and shorten your year, make and model to 100 characters or fewer.",
+    });
+    expect(copy.NOT_SENT_OR_CALL).toBe("Or call {business} at {phone}.");
+    for (const text of [...Object.values(copy.NOT_SENT_FIELD_COPY), copy.NOT_SENT_OR_CALL]) expect(DOCS).toContain(`Approved: "${text}"`);
+  });
+
   it("P2 is KK10-E1, imported, never retyped", () => {
     expect(copy.noticeEntityLines(false)).toEqual([FOOTER_ENTITY_LINE]);
     expect(readFileSync(join(process.cwd(), "src/app/_lib/leads/copy.ts"), "utf8")).not.toContain(FOOTER_ENTITY_LINE);
