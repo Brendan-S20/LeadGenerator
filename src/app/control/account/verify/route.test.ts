@@ -21,6 +21,30 @@ afterAll(() => {
   else process.env.DATA_BACKEND = pinnedBackend;
 });
 
+const failSession = vi.hoisted(() => ({ on: false }));
+vi.mock("@/app/_lib/accounts/session", async (orig) => {
+  const real = await orig<typeof import("@/app/_lib/accounts/session")>();
+  return {
+    ...real,
+    createSession: async (args: Parameters<typeof real.createSession>[0]) => {
+      if (failSession.on) throw new Error("session store down");
+      return real.createSession(args);
+    },
+  };
+});
+
+const failClaim = vi.hoisted(() => ({ on: false }));
+vi.mock("@/app/_lib/accounts/claim-owner", async (orig) => {
+  const real = await orig<typeof import("@/app/_lib/accounts/claim-owner")>();
+  return {
+    ...real,
+    claimOwnerIfUnowned: async (...args: Parameters<typeof real.claimOwnerIfUnowned>) => {
+      if (failClaim.on) throw new Error("subscription store down");
+      return real.claimOwnerIfUnowned(...args);
+    },
+  };
+});
+
 const { GET } = await import("./route");
 const { mintMagicLinkToken, MAGIC_LINK_TTL_SECONDS } = await import("@/app/_lib/accounts/magic-link");
 const { ACCOUNT_SESSION_COOKIE } = await import("@/app/_lib/accounts/session");
@@ -94,10 +118,20 @@ describe("GET /account/verify: a magic link signs in once", () => {
     const minted = new Date(Date.now() - (MAGIC_LINK_TTL_SECONDS + 60) * 1000);
     const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: minted });
     const res = outcome(await visit(token));
-    expect(res.location).toBe("http://localhost:3000/account?error=expired");
+    // No owner on record yet: the /account email box would mail nothing (issue #898).
+    expect(res.location).toBe("http://localhost:3000/account?error=expired_unclaimed");
     expect(res.setsSession).toBe(false);
     expect(sessionFiles()).toHaveLength(0);
     expect(() => readdirSync(join(dir, "accounts", "used-links"))).toThrow();
+  });
+
+  it("an expired link for the owner on record points at the email box; for any other address it does not", async () => {
+    const minted = new Date(Date.now() - (MAGIC_LINK_TTL_SECONDS + 60) * 1000);
+    await visit(await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env }));
+    const mine = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: minted });
+    const theirs = await mintMagicLinkToken("other@example.com", "vandenberg-roofing", { env: process.env, now: minted });
+    expect(outcome(await visit(mine)).location).toBe("http://localhost:3000/account?error=expired");
+    expect(outcome(await visit(theirs)).location).toBe("http://localhost:3000/account?error=expired_unclaimed");
   });
 
   it("a second, separately minted link for the same owner still works once", async () => {
@@ -116,6 +150,33 @@ describe("GET /account/verify: a magic link signs in once", () => {
     expect(outcome(await visit(tampered)).location).toBe("http://localhost:3000/account?error=bad_signature");
     // The genuine link was not burned by the forgery.
     expect(outcome(await visit(token)).setsSession).toBe(true);
+  });
+});
+
+describe("GET /account/verify: a failure after the link's use is recorded (issue #898)", () => {
+  afterEach(() => {
+    failSession.on = false;
+    failClaim.on = false;
+  });
+
+  it("gives an address that never became the owner its own code", async () => {
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    failClaim.on = true;
+    const res = outcome(await visit(token));
+    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed_used_unclaimed");
+    expect(res.setsSession).toBe(false);
+    expect((await loadSubscription("vandenberg-roofing")).ownerEmail).toBeNull();
+  });
+
+  it("says the link cannot be tried again", async () => {
+    await visit(await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env, now: new Date(Date.now() - 5000) }));
+    const token = await mintMagicLinkToken("owner@example.com", "vandenberg-roofing", { env: process.env });
+    failSession.on = true;
+    const res = outcome(await visit(token));
+    expect(res.location).toBe("http://localhost:3000/account?error=sign_in_failed_used");
+    expect(res.setsSession).toBe(false);
+    failSession.on = false;
+    expect(outcome(await visit(token)).location).toBe("http://localhost:3000/account?error=used");
   });
 });
 

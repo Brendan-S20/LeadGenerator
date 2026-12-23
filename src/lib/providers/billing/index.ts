@@ -43,6 +43,8 @@ export {
 export {
   BillingError,
   isBillingError,
+  leftNothingChanged,
+  markNothingChanged,
   isRetryable,
   type BillingErrorKind,
   type BillingErrorOptions,

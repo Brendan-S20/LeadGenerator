@@ -59,7 +59,7 @@ function page(gate: FactsGate): string {
 describe("KK6-F2: the claimed state line by gate state", () => {
   it("pins the three approved lines character for character, and the claimed line unchanged", () => {
     expect(CLAIMED_FACTS_LINES).toEqual({
-      needs_confirmation: "Check the facts on your site below. Plans open when you confirm them.",
+      needs_confirmation: "Check the facts on My site. Plans open when you confirm them.",
       held: "Plans are on hold while your report is open.",
       unavailable: "Plans are not open yet. We can't show you your business facts right now.",
     });

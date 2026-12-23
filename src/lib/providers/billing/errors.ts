@@ -118,6 +118,21 @@ export class BillingError extends Error {
   }
 }
 
+/**
+ * Issue #897: a failed cancel at period end of which it is known that nothing
+ * was changed. A provider marks it; an unmarked failure is an unknown outcome.
+ */
+const NOTHING_CHANGED = new WeakSet<BillingError>();
+
+export function markNothingChanged(error: BillingError): BillingError {
+  NOTHING_CHANGED.add(error);
+  return error;
+}
+
+export function leftNothingChanged(error: BillingError): boolean {
+  return NOTHING_CHANGED.has(error);
+}
+
 export function isBillingError(value: unknown): value is BillingError {
   return value instanceof BillingError;
 }
