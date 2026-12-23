@@ -17,7 +17,7 @@ import { useActionState, useEffect, useRef, useState, type ChangeEvent } from "r
 import { FunnelMark } from "@/app/_components/site-analytics";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { claimRequestNote } from "./claim-request";
-import { StartFormView, type StartFormViewProps } from "./start-form-view";
+import { StartFormView, type PickedNow, type StartFormViewProps } from "./start-form-view";
 
 const IDLE: IntakeState = { status: "idle" };
 
@@ -86,14 +86,18 @@ export function StartForm({
   // Issue #839: fields edited since the last server result. Keyed to that
   // result, so a new one starts empty without an effect. React state, never DOM
   // edits, so a later refusal marks the field again.
-  const [edited, setEdited] = useState<{ result: IntakeState; names: ReadonlySet<string> }>({ result: state, names: new Set() });
+  const [edited, setEdited] = useState<{ result: IntakeState; names: ReadonlySet<string>; picked: PickedNow }>({ result: state, names: new Set(), picked: {} });
   const changed = edited.result === state ? edited.names : undefined;
+  const picked = edited.result === state ? edited.picked : undefined;
   const noteEdit = (e: ChangeEvent<HTMLFormElement>) => {
-    const name = (e.target as { name?: unknown }).name;
+    const { name, value } = e.target as { name?: unknown; value?: unknown };
     if (typeof name !== "string" || name === "") return;
     setEdited((prev) => {
-      const had = prev.result === state ? prev.names : new Set<string>();
-      return had.has(name) ? prev : { result: state, names: new Set(had).add(name) };
+      const had = prev.result === state ? prev : { names: new Set<string>(), picked: {} };
+      // These two decide which other fields are required, so their value counts, not only that they changed.
+      const picks = (name === "trade" || name === "state") && typeof value === "string";
+      if (had.names.has(name) && !picks) return prev;
+      return { result: state, names: new Set(had.names).add(name), picked: picks ? { ...had.picked, [name]: value } : had.picked };
     });
   };
   useEffect(keepRouterState, []);
@@ -121,7 +125,7 @@ export function StartForm({
   return (
     <>
       <FunnelMark event="start_view" />
-      <StartFormView state={state} action={formAction} links={links} changed={changed} onFormChange={noteEdit} {...(initial ? { initial } : {})} />
+      <StartFormView state={state} action={formAction} links={links} changed={changed} picked={picked} onFormChange={noteEdit} {...(initial ? { initial } : {})} />
     </>
   );
 }

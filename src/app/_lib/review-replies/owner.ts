@@ -3,7 +3,7 @@ import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { ConsentRecordError } from "@/lib/consent";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
-import { publishApprovedReply, type ReviewReplyPoster } from "@/lib/reviews/publish";
+import { publishApprovedReply } from "@/lib/reviews/publish";
 import { approveDraft, editDraft, ReplyStateError, reviewVersionOf, skipDraft, tierGetsReplyDrafts, type ReplyActor, type ReplyStatus } from "@/lib/reviews/reply-state";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
@@ -14,7 +14,7 @@ import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
-import { livePoster, replyWiring } from "./wiring";
+import { livePoster, replyWiring, type ReviewReplyGbp } from "./wiring";
 import { isHealthPack } from "./drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
@@ -46,7 +46,7 @@ export interface OwnerReplyDeps {
   readonly gbpStore?: GbpStore;
   readonly replies?: ReviewRepliesStore;
   /** Tests only. Production uses the manager-account poster (`livePoster`), built only with both flags on. */
-  readonly gbp?: ReviewReplyPoster | null;
+  readonly gbp?: ReviewReplyGbp | null;
   readonly now?: () => Date;
   /** Tests only: record a grant while the consent wording is still a draft. */
   readonly allowDraftCopy?: boolean;
@@ -90,7 +90,7 @@ function stores(deps: OwnerReplyDeps): { gbpStore: GbpStore | null; replies: Rev
 }
 
 /** The poster for a post: the test's, or the manager account's once both flags are on. */
-function posterOf(deps: OwnerReplyDeps): ReviewReplyPoster | null {
+function posterOf(deps: OwnerReplyDeps): ReviewReplyGbp | null {
   if (!publishOf(deps)) return null;
   if (deps.gbp !== undefined) return deps.gbp;
   try {
@@ -359,29 +359,47 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
  * longer the current free approval (edited, skipped, posted, retried, or
  * claimed by another caller), so nothing was posted. "review_changed": the
  * review is no longer what the owner approved against, so the approval is
- * cleared and nothing posts. The review is read here, not from a run's earlier
- * list; Google itself is not asked, so an edit after the last sync is unseen.
+ * cleared and nothing posts. The review is checked twice: the cached copy, read
+ * here and not from a run's earlier list, then that one review read from Google,
+ * so an edit or a reply made since the last sync is seen. A read that fails
+ * posts nothing and writes nothing, so a retry can run it again. The read comes
+ * before the claim: a run cut off while Google answers leaves no claim behind,
+ * and the claim's conditional write still lets only one of two runs post.
  */
 async function postOne(
   row: ReviewReplyRow,
   gbpStore: GbpStore,
   replies: ReviewRepliesStore,
-  gbp: ReviewReplyPoster,
+  gbp: ReviewReplyGbp,
   deps: OwnerReplyDeps,
 ): Promise<"posted" | "already_replied" | "stale" | "review_changed" | "failed"> {
   if (isClaimed(row)) return "stale";
   const now = nowOf(deps);
   const review = (await cachedReviews(gbpStore, row.tenantSlug)).get(row.reviewId);
   if (!review) return "stale";
-  // A post is a PUT that replaces any reply on Google. The owner agreed to add
-  // a reply, never to replace one: a reply already on Google retires ours.
-  if (review.ownerReply && review.ownerReply.trim().length > 0) {
-    const retired = await replies.swap(row, { ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
-    return retired ? "already_replied" : "stale";
-  }
-  if (approvalOutdated(row, review)) return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
+  /** Clears an approval that no longer fits the review. Null: it still fits. */
+  const retire = async (seen: Pick<CachedReview, "rating" | "comment" | "ownerReply">) => {
+    // A post is a PUT that replaces any reply on Google. The owner agreed to add
+    // a reply, never to replace one: a reply already on Google retires ours.
+    if (seen.ownerReply && seen.ownerReply.trim().length > 0) {
+      const retired = await replies.swap(row, { ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
+      return retired ? "already_replied" : "stale";
+    }
+    if (approvalOutdated(row, seen)) return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
+    return null;
+  };
+  const retiredByCache = await retire(review);
+  if (retiredByCache) return retiredByCache;
   const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
+  let current;
+  try {
+    current = await gbp.getReview(connection.ref, row.reviewId);
+  } catch {
+    return "failed";
+  }
+  const retiredByGoogle = await retire(current);
+  if (retiredByGoogle) return retiredByGoogle;
   // The claim: only the caller whose conditional write lands calls the poster.
   const claim = claimOf(row, now);
   try {

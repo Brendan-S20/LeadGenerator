@@ -73,6 +73,9 @@ export const namesOf =
   async (slug: string) =>
     names[slug] ?? null;
 
+/** A plan that may connect a profile. */
+export const growthPlan = async () => ({ state: "active", tier: "growth" }) as const;
+
 /**
  * A tenant connected through the manager model, end to end against the fakes:
  * the owner says they sent the invitation, the poller accepts and checks it.
@@ -86,7 +89,7 @@ export async function connectedManager(opts: { store?: GbpStore; classes?: reado
     { enabled: true, store, now },
   );
   if (!sent.ok) throw new Error(sent.reason);
-  const polled = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), now });
+  const polled = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now });
   if (polled.status !== "polled" || polled.accepted !== 1) throw new Error(`not accepted: ${JSON.stringify(polled)}`);
   const [connection] = await store.connections(SLUG);
   return { store, connection: connection!, gbp: google.gbp, manager: google.manager, google };

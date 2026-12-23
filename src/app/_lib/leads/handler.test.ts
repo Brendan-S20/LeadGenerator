@@ -256,6 +256,53 @@ describe("POST /_lead", () => {
     expect(h.store.rows()).toHaveLength(4);
   });
 
+  it("#908: three rejected sends use up nothing, and the corrected send is stored", async () => {
+    const h = harness();
+    for (let i = 0; i < 3; i += 1) expect((await handleLeadPost(post({ ...good(), phone: "abc" }), h.deps)).status).toBe(422);
+    expect((await handleLeadPost(post(good()), h.deps)).status).toBe(200);
+    expect(h.store.rows()).toHaveLength(1);
+  });
+
+  it("#908: rejected sends have their own cap of 10 an hour per visitor, which leaves the 3 real sends alone", async () => {
+    const h = harness();
+    const lines: string[] = [];
+    const deps = { ...h.deps, log: (line: string) => lines.push(line) };
+    const bad = () => post({ ...good(), phone: "abc" });
+    for (let i = 0; i < 10; i += 1) expect((await handleLeadPost(bad(), deps)).status, String(i)).toBe(422);
+    expect(lines).toEqual([]);
+    expect((await handleLeadPost(bad(), deps)).status).toBe(429);
+    // The log names the cap and nothing the visitor typed.
+    expect(lines).toEqual(["[leads] cap reached (rejected); nothing stored"]);
+    expect((await handleLeadPost(post({ ...good(), phone: "abc" }, { "x-forwarded-for": "198.51.100.4" }), deps)).status).toBe(422);
+    for (let i = 0; i < 3; i += 1) expect((await handleLeadPost(post(good()), deps)).status).toBe(200);
+    expect((await handleLeadPost(post(good()), deps)).status).toBe(429);
+    expect(h.store.rows()).toHaveLength(3);
+  });
+
+  it("#908: of sends arriving at once, exactly 3 valid ones are stored and 10 rejected ones answered", async () => {
+    const h = harness();
+    const bad = Array.from({ length: 15 }, () => handleLeadPost(post({ ...good(), phone: "abc" }), h.deps));
+    const valid = Array.from({ length: 8 }, () => handleLeadPost(post(good()), h.deps));
+    const badStatuses = (await Promise.all(bad)).map((r) => r.status);
+    const validStatuses = (await Promise.all(valid)).map((r) => r.status);
+    expect(badStatuses.filter((s) => s === 422)).toHaveLength(10);
+    expect(badStatuses.filter((s) => s === 429)).toHaveLength(5);
+    expect(validStatuses.filter((s) => s === 200)).toHaveLength(3);
+    expect(validStatuses.filter((s) => s === 429)).toHaveLength(5);
+    expect(h.store.rows()).toHaveLength(3);
+  });
+
+  it("#908: rejected sends do not use up the business's 30 a day", async () => {
+    const h = harness();
+    const from = (i: number) => ({ "x-forwarded-for": `198.51.100.${i}` });
+    for (let i = 0; i < 40; i += 1) await handleLeadPost(post({ ...good(), phone: "abc" }, from(i)), h.deps);
+    for (let i = 0; i < 30; i += 1) {
+      expect((await handleLeadPost(post(good(), from(i)), h.deps)).status, String(i)).toBe(200);
+    }
+    expect((await handleLeadPost(post(good(), from(200)), h.deps)).status).toBe(429);
+    expect(h.store.rows()).toHaveLength(30);
+  });
+
   it("throttles at 30 a day per tenant", async () => {
     const h = harness();
     for (let i = 0; i < 30; i += 1) {

@@ -6,7 +6,7 @@ import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { pollManagerInvitations, retryManagerRemovals } from "@/app/_lib/gbp/manager";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
 import { postgresGbpStore } from "@/app/_lib/gbp/store-postgres";
-import { BUSINESS_NAME, managerGoogle, MANAGER_ACCOUNT, namesOf, REF, SLUG } from "@/app/_lib/gbp/testing";
+import { BUSINESS_NAME, managerGoogle, MANAGER_ACCOUNT, namesOf, REF, SLUG, growthPlan } from "@/app/_lib/gbp/testing";
 import { ownerManagerView } from "@/app/_lib/gbp/views";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { handleGbpManagerCron } from "@/app/api/cron/gbp-manager/handler";
@@ -181,7 +181,7 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
     backend: () => "postgres",
     store: () => gbpStore,
     now,
-    poll: (store, at) => pollManagerInvitations({ enabled: true, store, now: at, adapters: google.adapters, businessNameOf: namesOf() }),
+    poll: (store, at) => pollManagerInvitations({ enabled: true, store, now: at, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan }),
     retry: (store, at) => retryManagerRemovals({ store, now: at, adapters: google.adapters }),
     sender: () => null,
     log: (line) => log.push(line),
@@ -319,7 +319,7 @@ describe("simulated Google profile and review replies: flags as shipped", () => 
     expect(await submit(turnOnRepliesAction, { consent: "yes" })).toBe("/account?replies=unavailable#replies");
     expect(await submit(approveReplyAction, { review: "r2", text: "Thank you." })).toBe("/account?replies=unavailable#replies");
     expect(await store.latestInvite(SLUG)).toBeNull();
-    expect(await pollManagerInvitations({ store, businessNameOf: namesOf() })).toEqual({ status: "disabled" });
+    expect(await pollManagerInvitations({ store, businessNameOf: namesOf(), planOf: growthPlan })).toEqual({ status: "disabled" });
     expect(await runReviewDraftBatch(defaultReviewDraftBatchDeps())).toEqual({ status: "off" });
     expect(await runReviewPostBatch(defaultReviewPostBatchDeps())).toEqual({ status: "off" });
     expect(await approveReply(SLUG, COMMAND, { reviewId: "r2", text: "Thank you.", userId: OWNER }, { gbpStore: store, replies })).toBe("unavailable");

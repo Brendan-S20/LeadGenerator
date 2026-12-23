@@ -1,3 +1,4 @@
+import { loadSubscription } from "@/app/_lib/billing/store";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { pollManagerInvitations, removalDueBy, retryManagerRemovals, type PollResult } from "@/app/_lib/gbp/manager";
 import type { GbpStore, ManagerInvite } from "@/app/_lib/gbp/store";
@@ -96,7 +97,7 @@ export function defaultGbpManagerRouteDeps(): GbpManagerRouteDeps {
     backend: () => selectDataBackend(),
     store: () => appGbpStore(),
     now: () => new Date(),
-    poll: (store, now) => pollManagerInvitations({ store, now, businessNameOf }),
+    poll: (store, now) => pollManagerInvitations({ store, now, businessNameOf, planOf: (slug) => loadSubscription(slug) }),
     retry: (store, now) => retryManagerRemovals({ store, now }),
     sender: (env) => transactionalEmailFromEnv(env),
     log: (line) => console.error(line),

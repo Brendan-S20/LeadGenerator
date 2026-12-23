@@ -20,24 +20,30 @@ export function leadFieldsFor(pack: PackId | null, opts: { practiceArea?: Practi
   return form === null ? null : form.fields.map((f) => f.key);
 }
 
-const optional = (max: number) =>
+/**
+ * Trimmed and no longer than `max`. A rule piped after this one does not run
+ * on a longer value: a pattern that backtracks costs seconds of CPU on a
+ * hostile value, and this check runs before any rate limit (issue #908). Zod
+ * runs the checks chained on one string even after `max` has failed, so the
+ * pattern must be in its own `pipe`.
+ */
+const bounded = (max: number) =>
   z
     .string()
     .transform((s) => s.trim())
-    .pipe(z.string().max(max))
-    .transform((s) => (s === "" ? null : s));
+    .pipe(z.string().max(max));
 
-const PHONE = z
-  .string()
-  .transform((s) => s.trim())
-  .pipe(
+const blankAsNull = (s: string) => (s === "" ? null : s);
+
+const optional = (max: number) => bounded(max).transform(blankAsNull);
+
+const PHONE = bounded(32).pipe(
     z
       .string()
       .min(7)
-      .max(32)
       .regex(/^[0-9+().\-\s]+(?:\s*(?:x|ext\.?)\s*\d{1,6})?$/i)
       .refine((s) => (s.match(/\d/g) ?? []).length >= 7, "too few digits"),
-  );
+);
 
 const RULES: Record<LeadFieldKey, z.ZodType<string | null>> = {
   name: z

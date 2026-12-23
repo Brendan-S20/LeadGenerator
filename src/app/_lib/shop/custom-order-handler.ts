@@ -8,6 +8,7 @@ import { defaultEligibilityDeps, leadFormState, surfaceOf, type LeadEligibilityD
 import {
   defaultNoticeVersion,
   expectedOrigin,
+  LEAD_REJECTED_LIMIT_PER_HOUR,
   LEAD_TENANT_LIMIT_PER_DAY,
   LEAD_VISITOR_LIMIT_PER_HOUR,
   LEAD_VISITOR_WINDOW_SECONDS,
@@ -18,7 +19,7 @@ import { checkLeadToken } from "@/app/_lib/leads/token";
 import { CUSTOM_ORDER_FILE_FIELD, CUSTOM_ORDER_MAX_BODY_BYTES } from "@/lib/schemas/custom-order";
 import type { CustomOrderFileStore } from "@/lib/providers/db/custom-order-files";
 import { after } from "next/server";
-import { checkArtwork, CUSTOM_ORDER_BASE_FIELDS, CUSTOM_ORDER_PACK, customOrderFormVersion, customOrdersOn, parseCustomOrder } from "./custom-order";
+import { checkArtwork, CUSTOM_ORDER_BASE_FIELDS, CUSTOM_ORDER_PACK, customOrderFormVersion, customOrdersOn, parseCustomOrder, refusedBeforeReading } from "./custom-order";
 import { appCustomOrderFileStore } from "./custom-order-wiring";
 import { visitorBusiness } from "@/app/_lib/sites/published-facts";
 
@@ -36,11 +37,14 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
  *   2. same Origin, else 404;
  *   3. multipart only, 4 MB cap on the whole body, else "not sent";
  *   4. the honeypot and the time trap, as the quote form;
- *   5. the quote form's own throttles, by the same keys, so the two forms
- *      share one budget per visitor, per tenant and per deployment;
- *   6. the fields, then every file: at most 4, each at most 3 MB, PNG, JPEG or
- *      PDF by its bytes, a name that agrees, and no PDF that runs anything.
- *      Any failure is "not sent", and nothing is stored;
+ *   5. the files' count (at most 4) and name lengths, before any is read; then
+ *      every file: at most 3 MB, PNG, JPEG or PDF by its bytes, a name that
+ *      agrees, and no PDF that runs anything; then the fields.
+ *      Any failure is "not sent", nothing is stored, and only the rejected
+ *      allowance is charged (#908), the one the quote form charges too;
+ *   6. for a valid send only, the quote form's own throttles, by the same
+ *      keys, so the two forms share one budget per visitor, per tenant and per
+ *      deployment;
  *   7. the request row, then its files in one insert. If the files fail, the
  *      row is deleted again and the answer is "not sent": the owner never gets
  *      a request whose artwork went missing.
@@ -147,21 +151,28 @@ export async function handleCustomOrderPost(req: Request, deps: CustomOrderPostD
   const verdict = checkLeadToken(typeof token === "string" ? token : null, slug, state.secret, now);
   if (verdict !== "ok") return bot(deps, verdict, notSent);
 
+  const entries = form.getAll(CUSTOM_ORDER_FILE_FIELD);
+  const early = refusedBeforeReading(entries);
+  const artwork =
+    early !== null
+      ? { ok: false as const, reason: early }
+      : checkArtwork(entries, await Promise.all(entries.map(async (e) => (typeof e === "string" ? new Uint8Array() : new Uint8Array(await e.arrayBuffer())))));
+  // Issue #908: a refused send takes a slot from the rejected allowance the two forms share, never from the limits below.
+  const rejected = async (line?: string) => {
+    const slot = await deps.throttle([{ key: `lead:rejected:${visitorKey(req, state.secret)}`, limit: LEAD_REJECTED_LIMIT_PER_HOUR, windowSeconds: 60 * 60 }]);
+    if (!slot.ok) return capped(deps, "rejected", notSent);
+    if (line !== undefined) deps.log(line);
+    return notSent(422);
+  };
+  if (!artwork.ok) return rejected(`[custom-order] files refused (${artwork.reason}); nothing stored`);
+  const parsed = parseCustomOrder(form, artwork.files.length, now);
+  if (!parsed.ok) return rejected();
+
   const visitor = await deps.throttle([{ key: `lead:visitor:${visitorKey(req, state.secret)}`, limit: LEAD_VISITOR_LIMIT_PER_HOUR, windowSeconds: LEAD_VISITOR_WINDOW_SECONDS }]);
   if (!visitor.ok) return capped(deps, "visitor", notSent);
   if (!(await underDeploymentCap(state.store, now))) return capped(deps, "deployment", notSent);
   const tenant = await deps.throttle([{ key: `lead:tenant:${slug}`, limit: LEAD_TENANT_LIMIT_PER_DAY, windowSeconds: 24 * 60 * 60 }]);
   if (!tenant.ok) return capped(deps, "tenant", notSent);
-
-  const entries = form.getAll(CUSTOM_ORDER_FILE_FIELD);
-  const bytes = await Promise.all(entries.map(async (e) => (typeof e === "string" ? new Uint8Array() : new Uint8Array(await e.arrayBuffer()))));
-  const artwork = checkArtwork(entries, bytes);
-  if (!artwork.ok) {
-    deps.log(`[custom-order] files refused (${artwork.reason}); nothing stored`);
-    return notSent(422);
-  }
-  const parsed = parseCustomOrder(form, artwork.files.length, now);
-  if (!parsed.ok) return notSent(422);
 
   const noticeVersion = deps.noticeVersion(business);
   if (noticeVersion === null) return notSent(503);

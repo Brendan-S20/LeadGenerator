@@ -10,8 +10,8 @@
  * and shoots each state at 390, 820, 1024 and 1440 with Playwright. It exits
  * nonzero if any page scrolls sideways. No network, no server, no secrets.
  *
- *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-domain.tsx
- *   npx tsx --tsconfig scripts/tsconfig.screenshot.json scripts/screenshot-domain.tsx --html-only
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/screenshot-domain.tsx
+ *   npx tsx --tsconfig scripts/tsconfig.screenshot.json --require ./scripts/asset-stub.cjs scripts/screenshot-domain.tsx --html-only
  *
  * Writes out/screenshots/domain/<state>.html and <state>-<width>.png.
  */
@@ -29,7 +29,7 @@ import type { DnsRecord, DomainProvider, DomainStatus, SslStatus } from "@/lib/p
 const OUT = "out/screenshots/domain";
 const WIDTHS = [390, 820, 1024, 1440] as const;
 const SLUG = "vandenberg-roofing";
-const DOMAIN = "vandenbergroofing.com";
+const DOMAIN = "vandenbergroofing.example";
 const NOW = new Date("2026-10-17T21:00:00.000Z");
 const PUBLISHED: PublishState = { status: "live", publishedAt: "2026-10-17T20:00:00.000Z" };
 mkdirSync(OUT, { recursive: true });
@@ -39,7 +39,7 @@ const RECORDS: DnsRecord[] = [
   { type: "A", name: "@", value: "76.76.21.21" },
   { type: "CNAME", name: "www", value: "d1a2b3c4e5f60718.vercel-dns-017.com" },
 ];
-const TXT: DnsRecord = { type: "TXT", name: "_vercel", value: "vc-domain-verify=vandenbergroofing.com,3f9a1c2b7d" };
+const TXT: DnsRecord = { type: "TXT", name: "_vercel", value: "vc-domain-verify=vandenbergroofing.example,3f9a1c2b7d" };
 
 /** A scripted provider: whatever `script` says is what Vercel "reports" on the next attach or check. */
 const script: { status: DomainStatus; ssl: SslStatus; txt: boolean } = { status: "pending", ssl: "pending", txt: false };

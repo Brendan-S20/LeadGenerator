@@ -1,5 +1,5 @@
 import type { FormEventHandler, ReactNode } from "react";
-import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, OTHER_TRADE, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
+import { INTAKE_FIELDS, INTAKE_HONEYPOT, INTAKE_MAX, INTAKE_TRADES, OTHER_TRADE, tradeNeedsHours, tradeNeedsLicense, tradeNeedsStreet, type IntakeErrors, type IntakeField, type IntakeValues } from "@/app/_lib/intake/schema";
 import type { IntakeState } from "@/app/_lib/intake/submit";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
 import {
@@ -31,6 +31,9 @@ import { StartSubmit } from "./start-submit";
  * client wrapper (`./start-form`) only feeds it the action's last state.
  */
 
+/** The two selects that decide whether hours, emergency calls, license and street are required. */
+export type PickedNow = { trade?: string; state?: string };
+
 type FormAction = string | ((formData: FormData) => void | Promise<void>);
 
 export interface StartFormViewProps {
@@ -41,6 +44,8 @@ export interface StartFormViewProps {
   initial?: IntakeValues;
   /** Issue #839: fields the visitor has edited since the last result; their old errors no longer show. */
   changed?: ReadonlySet<string> | undefined;
+  /** The type of business and state picked since the last result, when they were changed. */
+  picked?: PickedNow | undefined;
   /** Called for any input or change inside the form. */
   onFormChange?: FormEventHandler<HTMLFormElement>;
 }
@@ -237,8 +242,24 @@ function ConsentLinks({ links }: { links: StartFormViewProps["links"] }) {
   );
 }
 
-/** The errors left once the fields the visitor has since edited are dropped. */
-function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | undefined): IntakeErrors {
+/**
+ * True when a field was refused for being blank and the type of business or
+ * state picked since then no longer asks for it. A typed value refused for another
+ * reason (too long, a PO box) is refused whatever is picked, so it stays.
+ */
+function noLongerRequired(field: IntakeField, values: IntakeValues, picked: PickedNow): boolean {
+  if (picked.trade === undefined && picked.state === undefined) return false;
+  if (values[field]?.trim()) return false;
+  const trade = INTAKE_TRADES.find((t) => t.id === (picked.trade ?? values.trade))?.id;
+  const usState = picked.state ?? values.state;
+  if (field === "hours" || field === "emergency") return !trade || !tradeNeedsHours(trade);
+  if (field === "license") return !trade || !tradeNeedsLicense(trade, usState);
+  if (field === "street") return !trade || !tradeNeedsStreet(trade, usState);
+  return false;
+}
+
+/** The errors left once the fields the visitor has since edited, or no longer has to fill, are dropped. */
+function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | undefined, picked: PickedNow = {}): IntakeErrors {
   if (state.status !== "invalid") return {};
   if (!changed || changed.size === 0) return state.errors;
   const kept: IntakeErrors = {};
@@ -246,14 +267,14 @@ function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | unde
     const message = state.errors[f];
     // The description is asked for only while Other is picked. Changing the type of business
     // hides its box, so its error would link to nothing.
-    const settled = changed.has(f) || (f === "tradeDescription" && changed.has("trade"));
+    const settled = changed.has(f) || (f === "tradeDescription" && changed.has("trade")) || noLongerRequired(f, state.values, picked);
     if (message && !settled) kept[f] = message;
   }
   return kept;
 }
 
-export function StartFormView({ state, action, links, initial = {}, changed, onFormChange }: StartFormViewProps) {
-  const errors = remainingErrors(state, changed);
+export function StartFormView({ state, action, links, initial = {}, changed, picked, onFormChange }: StartFormViewProps) {
+  const errors = remainingErrors(state, changed, picked);
   const values: IntakeValues =
     state.status === "invalid" || state.status === "limited" ? state.values : state.status === "unavailable" ? (state.values ?? initial) : initial;
   const common = { values, errors };

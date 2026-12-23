@@ -37,11 +37,12 @@ afterEach(() => {
 
 describe("posting as CustomerReady's manager account", () => {
   it("the connection's account is our manager account, and the default poster is the manager adapter", async () => {
-    const { gbpStore, replies, connection } = await drafted();
+    const { gbpStore, replies, connection, gbp } = await drafted();
     expect(connection.ref).toEqual(GBP_REF);
     expect(connection.ref.accountId).toBe(MANAGER_ACCOUNT);
     expect(connection).not.toHaveProperty("refreshTokenEnc");
     const managerGbp = fakeGbpProvider({ locations: [LOCATION] });
+    managerGbp.setReviews(connection.ref, await gbp.listReviews(connection.ref));
     live.adapters = () => ({ manager: {}, gbp: managerGbp });
     expect(livePoster()).toBe(managerGbp);
 

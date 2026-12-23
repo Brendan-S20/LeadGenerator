@@ -56,6 +56,9 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     return { gbpStore, replies: postgresReviewRepliesStore(helpers), connection };
   }
 
+  /** Google holding the review each of these tests caches, unchanged. */
+  const getReview = async (_ref: unknown, id: string) => ({ id, author: "Dana K.", rating: 5 as const, comment: "Fixed our water heater the same day.", createdAt: NOW });
+
   const draft = (c: Awaited<ReturnType<typeof connected>>) =>
     draftNewReplies(
       { connection: c.connection, tier: "command", pack: "trades_replacement", businessName: "Woodward Plumbing", services: [], ownerEmail: null, accountUrl: "https://customerready.test/account#replies" },
@@ -81,7 +84,7 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     // An edit after approval takes the approval back; approving again posts to the stub.
     expect(await editReply("alpha-plumbing", COMMAND, { ...act, text: "Thank you for taking the time." }, deps)).toBe("saved");
     expect(await c.replies.get("alpha-plumbing", drafted.reviewId)).toMatchObject({ status: "drafted", approvedBy: null, approvedAt: null, approvedTextHash: null });
-    const posting = { ...deps, publishEnabled: true, gbp: { replyToReview: async () => undefined } };
+    const posting = { ...deps, publishEnabled: true, gbp: { getReview, replyToReview: async () => undefined } };
     expect(await approveReply("alpha-plumbing", COMMAND, { ...act, text: "Thank you for taking the time." }, posting)).toBe("posted");
     const published = (await c.replies.get("alpha-plumbing", drafted.reviewId))!;
     expect(published).toMatchObject({ status: "published", publishedAt: NOW.toISOString(), approvedBy: OWNER });
@@ -132,7 +135,7 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     expect(claims.sort()).toEqual([false, true]);
 
     let calls = 0;
-    const posting: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { replyToReview: async () => void (calls += 1) } };
+    const posting: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { getReview, replyToReview: async () => void (calls += 1) } };
     const other = { reviewId: "alpha-plumbing-r2", userId: OWNER, text };
     const results = await Promise.all([1, 2].map(() => approveReply("alpha-plumbing", COMMAND, other, posting)));
     expect(calls).toBe(1);
@@ -149,7 +152,7 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     if (kind === "edit") expect(await editReply("alpha-plumbing", COMMAND, { ...act, text: "Other words." }, deps)).toBe("saved");
     if (kind === "skip") expect(await skipReply("alpha-plumbing", COMMAND, act, deps)).toBe("skipped");
     if (kind === "retry") {
-      const failing: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { replyToReview: async () => Promise.reject(new Error("unavailable")) } };
+      const failing: OwnerReplyDeps = { ...deps, publishEnabled: true, gbp: { getReview, replyToReview: async () => Promise.reject(new Error("unavailable")) } };
       expect(await postApprovedReplies("alpha-plumbing", COMMAND, failing)).toEqual({ status: "ran", posted: 0, failed: 1 });
     }
     expect(await c.replies.swap(stale, claimOf(stale, NOW))).toBe(false);
