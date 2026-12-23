@@ -160,6 +160,29 @@ describe("parseIntakeForm: a valid request", () => {
     expect(splitTowns("Kansas City, KS\nKansas City\nKansas City, MO")).toEqual(["Kansas City, KS", "Kansas City, MO"]);
   });
 
+  it("issue #926: a full state name with a ZIP code after it stays with its town", () => {
+    expect(splitTowns("Kansas City, Kansas 66101\nOlathe")).toEqual(["Kansas City, Kansas 66101", "Olathe"]);
+    expect(splitTowns("Charlotte, north carolina 28202-1234")).toEqual(["Charlotte, north carolina 28202-1234"]);
+    // The same town in another spelling counts once, and the other state is still a second town.
+    expect(splitTowns("Kansas City, Kansas 66101\nKansas City, KS\nKansas City, Missouri 64106")).toEqual([
+      "Kansas City, Kansas 66101",
+      "Kansas City, Missouri 64106",
+    ]);
+    // Wyoming, Michigan is a town: a ZIP on each one, or a longer list, is a list of towns.
+    expect(splitTowns("Grand Rapids 49503, Wyoming 49509")).toEqual(["Grand Rapids 49503", "Wyoming 49509"]);
+    expect(splitTowns("Grand Rapids, Wyoming 49509, Kentwood")).toEqual(["Grand Rapids", "Wyoming 49509", "Kentwood"]);
+    expect(splitTowns("Olathe, Lenexa 66215")).toEqual(["Olathe", "Lenexa 66215"]);
+    expect(townName("Kansas City, Kansas 66101")).toBe("Kansas City");
+    expect(townName("Wyoming 49509")).toBe("Wyoming 49509");
+  });
+
+  it("issue #926: five towns typed with their state's name and ZIP code pass the 8-town cap", () => {
+    const towns = ["Olathe, Kansas 66061", "Lenexa, Kansas 66215", "Shawnee, Kansas 66203", "Liberty, Missouri 64068", "Belton, Missouri 64012"];
+    const parsed = parseIntakeForm(form({ ...VALID, towns: towns.join("\n") }));
+    expect(parsed.kind).toBe("valid");
+    if (parsed.kind === "valid") expect(parsed.data.towns).toEqual(towns);
+  });
+
   it("issue #522: townName drops a trailing state and nothing else", () => {
     expect(townName("Toledo, OH")).toBe("Toledo");
     expect(townName("Toledo, OH 43604")).toBe("Toledo");

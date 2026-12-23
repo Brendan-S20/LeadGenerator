@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PackId } from "@/lib/industry/packs";
-import { US_STATE_CODES, normalizeState, stateCodeOf, townName, type UsStateCode } from "@/lib/geo/us-states";
+import { US_STATE_CODES, endsWithZip, stateAfterTown, stateCodeOf, townName, type UsStateCode } from "@/lib/geo/us-states";
 
 export { townName };
 import { licenseRuleFor, ruleStateName } from "@/lib/industry/state-rules";
@@ -238,8 +238,10 @@ function trimEdgeCommas(line: string): string {
  * city, so "Toledo, OH" is one town, kept as the owner wrote it for ops to
  * read. A two-letter state code (or "OH 43604", "O.H.") after a comma joins
  * the town before it anywhere on a line. A full state name joins only when
- * the line is exactly "Town, State": "Grand Rapids, Wyoming, Kentwood" is
- * three Michigan towns, as before. Every other comma still splits. Two
+ * the line is exactly "Town, State", with or without a ZIP code after the
+ * state (issue #926): "Grand Rapids, Wyoming, Kentwood" is three Michigan
+ * towns, as before, and two towns that each carry their own ZIP stay two
+ * ("Grand Rapids 49503, Wyoming 49509"). Every other comma still splits. Two
  * entries for the same town ("Gary", "Gary, IN") count once. The same name in
  * two states ("Kansas City, KS", "Kansas City, MO") is two towns (issue #924).
  */
@@ -252,7 +254,8 @@ export function splitTowns(raw: string | undefined): string[] {
     while (i < parts.length) {
       const part = parts[i] ?? "";
       const next = parts[i + 1];
-      const joins = next !== undefined && (stateCodeOf(next) !== null || (pairLine && normalizeState(next) !== null));
+      const twoZips = next !== undefined && endsWithZip(part) && endsWithZip(next);
+      const joins = next !== undefined && (stateCodeOf(next) !== null || (pairLine && !twoZips && stateAfterTown(next) !== null));
       if (joins) {
         items.push(`${part}, ${next}`);
         i += 2;
@@ -267,7 +270,7 @@ export function splitTowns(raw: string | undefined): string[] {
   return dedupe(items).filter((town) => {
     const name = townName(town);
     const tail = name === town ? "" : town.slice(town.lastIndexOf(",") + 1);
-    const state = stateCodeOf(tail) ?? normalizeState(tail);
+    const state = stateAfterTown(tail);
     const states = seen.get(name.toLowerCase());
     if (!states) {
       seen.set(name.toLowerCase(), new Set(state ? [state] : []));

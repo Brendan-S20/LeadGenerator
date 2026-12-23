@@ -87,10 +87,22 @@ export function normalizeState(raw: string | null | undefined): UsStateCode | nu
   return BY_NAME.get(v.toLowerCase()) ?? null;
 }
 
+const ENDING_ZIP = /\s\d{5}(-\d{4})?$/;
+
+/** "Kansas 66101" and "KS 66101-1234" end in a ZIP code; "Kansas" and "66101" alone do not. */
+export function endsWithZip(part: string): boolean {
+  return ENDING_ZIP.test(part.trim());
+}
+
 /** "OH", "oh", "O.H.", "OH 43604" to "OH"; anything else (a full name too) to null. */
 export function stateCodeOf(part: string): UsStateCode | null {
-  const v = part.replace(/\./g, "").replace(/\s+\d{5}(-\d{4})?$/, "").trim();
+  const v = part.replace(/\./g, "").trim().replace(ENDING_ZIP, "").trim();
   return /^[a-z]{2}$/i.test(v) ? normalizeState(v) : null;
+}
+
+/** Issue #926: what follows a town's comma, as a code or a full name, with or without a ZIP ("Kansas 66101" to "KS"). */
+export function stateAfterTown(tail: string): UsStateCode | null {
+  return stateCodeOf(tail) ?? normalizeState(tail.trim().replace(ENDING_ZIP, ""));
 }
 
 /**
@@ -119,7 +131,7 @@ export function townName(town: string): string {
   const comma = town.lastIndexOf(",");
   if (comma <= 0) return town;
   const tail = town.slice(comma + 1);
-  return stateCodeOf(tail) !== null || normalizeState(tail) !== null ? town.slice(0, comma).trim().replace(/\s+/g, " ") : town;
+  return stateAfterTown(tail) !== null ? town.slice(0, comma).trim().replace(/\s+/g, " ") : town;
 }
 
 export function isStateCode(raw: string): raw is UsStateCode {
