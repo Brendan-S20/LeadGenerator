@@ -96,7 +96,7 @@ export const LEAD_COPY = {
 
 /**
  * Issue #908: what the not-sent page adds when the field check refused a send.
- * HELD: not approved and not yet in docs/03. It needs Brendan's yes.
+ * Approved by Brendan on Dec 23, 2026 and recorded in docs/03 (LC-N5 to LC-N12).
  * Not part of what the visitor consents to, so not part of form_version.
  */
 export const NOT_SENT_FIELD_COPY: Readonly<Record<LeadProblem, string>> = {
@@ -109,7 +109,7 @@ export const NOT_SENT_FIELD_COPY: Readonly<Record<LeadProblem, string>> = {
   vehicle_long: "Please go back and shorten your year, make and model to 100 characters or fewer.",
 };
 
-/** In place of `NOT_SENT_CALL` under a field line, with a phone on record. HELD with the lines above. */
+/** In place of `NOT_SENT_CALL` under a field line, with a phone on record. Approved with the lines above. */
 export const NOT_SENT_OR_CALL = "Or call {business} at {phone}.";
 
 /** Markers the tests find the two result pages by. */

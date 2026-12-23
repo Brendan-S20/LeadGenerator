@@ -645,6 +645,15 @@ The notice therefore promises what we do with the code, not that it cannot be un
   - **LC-N2.** Approved: "Your request did not go through."
   - **LC-N3.** Approved: "Please call {business} at {phone}."
   - **LC-N4.** Approved: "Please go back and try again later."
+- **Not-sent page, field check (issue #908, PR #920).** Approved by Brendan on Dec 23, 2026, relayed by SIC. When the field check refuses a request, one of these replaces LC-N3 and LC-N4, for the first failing field in form order. Nothing the visitor typed is repeated.
+  - **LC-N5**, name missing. Approved: "Please go back and enter your name."
+  - **LC-N6**, name over 100 characters. Approved: "Please go back and shorten your name to 100 characters or fewer."
+  - **LC-N7**, phone, any reason. Approved: "Please go back and check your phone number."
+  - **LC-N8**, email not valid or too long. Approved: "Please go back and check your email address, or leave it blank."
+  - **LC-N9**, message over 1,000 characters. Approved: "Please go back and shorten your message to 1,000 characters or fewer."
+  - **LC-N10**, town or ZIP over 60 characters. Approved: "Please go back and shorten your town or ZIP to 60 characters or fewer."
+  - **LC-N11**, vehicle over 100 characters. Approved: "Please go back and shorten your year, make and model to 100 characters or fewer."
+  - **LC-N12**, after the field line, only with a business phone on record. Approved: "Or call {business} at {phone}."
 - Under LL2-H1, every path that stores nothing uses this page.
 
 ### The owner's count on /account
