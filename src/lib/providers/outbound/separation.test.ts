@@ -206,6 +206,12 @@ describe("INV-8: no template crosses", () => {
     expect(hits.map((f) => relative(REPO, f))).toEqual([]);
   });
 
+  it("review_reply_posted both ways: not an outbound name, and never a literal in providers/outbound", () => {
+    expect(outbound).not.toContain("review_reply_posted");
+    const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("review_reply_posted"));
+    expect(hits.map((f) => relative(REPO, f))).toEqual([]);
+  });
+
   it("stock_photo_removed both ways: not an outbound name, and never a literal in providers/outbound", () => {
     expect(outbound).not.toContain("stock_photo_removed");
     const hits = nonTest(OUTBOUND_DIR).filter((file) => readFileSync(file, "utf8").includes("stock_photo_removed"));

@@ -218,6 +218,28 @@ describe("Google already shows the reply the owner approved", () => {
     expect(e.notifyPosted).not.toHaveBeenCalled();
   });
 
+  it("claims nothing on a first try: the owner put the same words there themselves", async () => {
+    const e = await env();
+    const notifyPosted = vi.fn(async () => {});
+    await e.changesAtGoogle({ ownerReply: e.text });
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text: e.text, userId: OWNER }, { ...e.deps, notifyPosted })).toBe("already_replied");
+    expect(await e.replies.get(SLUG, R1)).toMatchObject({ status: "rejected", actionLogId: null });
+    expect(notifyPosted).not.toHaveBeenCalled();
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("keeps it for the next run when the consent store fails for a moment, then logs it", async () => {
+    const e = await lost();
+    const grant = vi.spyOn(e.gbpStore, "activeGrant").mockRejectedValue(new Error("database unavailable"));
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect((await e.row()).status).toBe("approved");
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    grant.mockRestore();
+    expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
+    expect((await e.row()).actionLogId).toBeTruthy();
+    expect(e.gbp.writes).toEqual([]);
+  });
+
   it("still retires ours when the reply on Google has other words", async () => {
     const e = await lost((t) => `${t} Call us.`);
     expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
