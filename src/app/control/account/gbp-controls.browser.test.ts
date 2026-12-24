@@ -9,7 +9,7 @@ import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
 import { MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerControlsView } from "@/app/_lib/gbp/owner-controls";
 import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_LINE, PERMISSIONS_HEADING } from "@/app/_lib/gbp/owner-controls-copy";
-import { GbpChangesSection, GbpPermissionsSection } from "./gbp-controls";
+import { GbpChangesSection, GbpPermissionOnSection, GbpPermissionsSection } from "./gbp-controls";
 
 /**
  * Issue #64: the change questions and off switches on /account at 320, 390 and
@@ -117,5 +117,46 @@ describe.each([320, 390, 1280])("change questions and off switches at %i px", (w
       expect(focus).toEqual({ tag: "BUTTON", outline: "solid" });
     }
     if (name === "open") await page.screenshot({ path: join(OUT, `focus-${width}.png`), fullPage: true });
+  });
+});
+
+const TURN_ON: Record<string, { off: Array<"profile_info" | "site_reviews">; on?: string; buttons: number }> = {
+  "turn-on": { off: ["profile_info", "site_reviews"], buttons: 2 },
+  "turn-on-saved": { off: ["site_reviews"], on: "profile_info", buttons: 1 },
+  "turn-on-failed": { off: ["profile_info"], on: "failed", buttons: 1 },
+};
+
+describe.each([320, 390, 1280])("turning a permission back on at %i px", (width) => {
+  it.each(Object.keys(TURN_ON))("the %s state fits, is unticked, and works by keyboard", async (name) => {
+    const c = TURN_ON[name]!;
+    const html = renderToStaticMarkup(createElement("main", { className: "np", style: { padding: "0 16px" } }, createElement(GbpPermissionOnSection, { view: { off: c.off.map(words) }, onAction: noop, on: c.on })));
+    writeFileSync(join(OUT, `${name}.html`), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>body{margin:0}${PRODUCT_SURFACE_CSS}</style></head><body>${html}</body></html>`, "utf8");
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`file://${join(OUT, `${name}.html`)}`, { waitUntil: "load" });
+    await page.screenshot({ path: join(OUT, `${name}-${width}.png`), fullPage: true });
+    const r = await page.evaluate(() => ({
+      text: document.body.textContent ?? "",
+      docOver: document.documentElement.scrollWidth - window.innerWidth,
+      short: Array.from(document.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height < 44).length,
+      ticked: document.querySelectorAll("input[type=checkbox]:checked").length,
+      // A form with its box unticked cannot be submitted by the browser.
+      validUnticked: Array.from(document.querySelectorAll("form")).filter((f) => f.checkValidity()).length,
+    }));
+    for (const p of c.off) expect(r.text).toContain(GBP_CONSENT_WORDING[p]);
+    expect(r.docOver, "page scrolls sideways (px)").toBeLessThanOrEqual(0);
+    expect(r.short).toBe(0);
+    expect(r.ticked).toBe(0);
+    expect(r.validUnticked).toBe(0);
+    for (let i = 0; i < c.buttons; i++) {
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => (document.activeElement as HTMLInputElement).type)).toBe("checkbox");
+      expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe("none");
+      await page.keyboard.press("Space");
+      expect(await page.evaluate(() => (document.activeElement as HTMLInputElement).checked)).toBe(true);
+      expect(await page.evaluate(() => document.activeElement!.closest("form")!.checkValidity())).toBe(true);
+      if (name === "turn-on" && i === 0) await page.screenshot({ path: join(OUT, `turn-on-focus-${width}.png`), fullPage: true });
+      await page.keyboard.press("Tab");
+      expect(await page.evaluate(() => ({ tag: document.activeElement!.tagName, outline: getComputedStyle(document.activeElement!).outlineStyle }))).toEqual({ tag: "BUTTON", outline: "solid" });
+    }
   });
 });

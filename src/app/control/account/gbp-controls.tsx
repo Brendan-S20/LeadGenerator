@@ -10,6 +10,8 @@ import {
   PERMISSIONS_HEADING,
 } from "@/app/_lib/gbp/owner-controls-copy";
 import { isConnectClass } from "@/app/_lib/gbp/permission-off";
+import type { PermissionOnView } from "@/app/_lib/gbp/permission-on";
+import { BUTTON_SAVE } from "@/app/_lib/social/post-copy";
 import { PROFILE_SYNC_BUTTON, PROFILE_SYNC_LEAD } from "@/app/_lib/gbp/profile-panel";
 
 type Action = (formData: FormData) => Promise<void>;
@@ -28,6 +30,8 @@ const CSS = `
 .gbp-ctl-words{margin:0 0 10px;padding:12px 14px;border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
 .gbp-ctl-msg{margin:0 0 14px;padding:10px 12px;border:1px solid var(--np-accent);border-radius:var(--np-radius-s)}
 .gbp-ctl-msg[role=alert]{border-color:var(--np-danger)}
+.gbp-ctl-agree{display:grid !important;grid-template-columns:auto 1fr;gap:10px;align-items:start;width:100%;margin:0;padding:12px 14px;border:1px solid var(--np-line);border-radius:var(--np-radius-s);font-weight:400}
+.gbp-ctl-agree input{width:20px;height:20px;margin:2px 0 0}
 `;
 
 function Message({ line, error }: { line: string; error?: boolean }) {
@@ -119,6 +123,43 @@ export function GbpPermissionsSection({ view, offAction, off }: { view: OwnerCon
               <input type="hidden" name="permission" value={p.permission} />
               <button type="submit" className="np-btn np-btn-ghost" aria-describedby={`gbp-p-${p.permission}`}>
                 {PERMISSION_OFF_BUTTON[p.permission]}
+              </button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Issue #64: one new consent per permission that is off, with the approved
+ * words beside an unticked box. `on` is `?gbp_on=` from the address bar.
+ */
+export function GbpPermissionOnSection({ view, onAction, on }: { view: PermissionOnView | null; onAction: Action; on?: string }): ReactElement | null {
+  if (view === null) return null;
+  const failed = on === "failed";
+  // Never say it is saved while the permission is still off.
+  const saved = on !== undefined && isConnectClass(on) && !view.off.some((p) => p.permission === on);
+  if (view.off.length === 0 && !failed && !saved) return null;
+  return (
+    <section className="gbp-ctl np-card" id="gbp-turn-on" aria-labelledby="gbp-turn-on-h">
+      <style>{CSS}</style>
+      <h2 className="np-h2" id="gbp-turn-on-h">
+        {MANAGER_HEADING}
+      </h2>
+      {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : saved ? <Message line={CHANGES_SAVED_LINE} /> : null}
+      <ul>
+        {view.off.map((p) => (
+          <li key={p.permission}>
+            <form action={onAction}>
+              <input type="hidden" name="permission" value={p.permission} />
+              <label className="gbp-ctl-agree">
+                <input type="checkbox" name="agree" value="yes" required />
+                <span id={`gbp-on-${p.permission}`}>{p.words}</span>
+              </label>
+              <button type="submit" className="np-btn np-btn-primary" aria-describedby={`gbp-on-${p.permission}`}>
+                {BUTTON_SAVE}
               </button>
             </form>
           </li>
