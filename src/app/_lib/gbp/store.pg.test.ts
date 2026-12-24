@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { requireScratchOrAnnounceSkip, useScratchStack, type ScratchStack } from "@/app/_lib/testing/scratch-postgres";
+import { postgresGrantOnce } from "./permission-on";
 import { postgresGbpStore } from "./store-postgres";
 import { purgeExpired } from "./sync";
 
@@ -65,6 +66,22 @@ describe.skipIf(!config)("scratch Postgres: the Business Profile store (0046, 00
     expect((await store.connections("alpha-plumbing"))[0]).toMatchObject({ snapshotFetchedAt: daysAgo(1), lastSyncedAt: daysAgo(1), averageRating: 4.5, totalReviewCount: 4, mapsUri: SNAPSHOT.mapsUri });
     const [raw] = await s.sql<{ refresh_token_enc: string | null; scope: string | null }>(`select refresh_token_enc, scope from gbp_connections where id = '${connection.id}'`);
     expect(raw).toEqual({ refresh_token_enc: null, scope: null });
+  });
+
+  it("turning a permission on: two submits at once make one grant, and the next turn-on a new one", async () => {
+    const s = stack();
+    await s.sqlAs("postgres", `insert into organizations (name) values ('Org On');`);
+    await tenant(s, "oscar-plumbing", "Org On");
+    const { store } = await connected(s, "oscar-plumbing", "4444444444");
+    const once = postgresGrantOnce(pgHelpersOf(s.db)!);
+    const count = async () => (await s.sql<{ n: number }>(`select count(*)::int as n from consent_grants g join tenants t on t.id = g.tenant_id where t.slug = 'oscar-plumbing' and g.class = 'site_reviews'`))[0]!.n;
+    const row = (at: Date) => ({ tenantSlug: "oscar-plumbing", class: "site_reviews" as const, grantedBy: "owner:acct_owner", grantedAt: at, method: "portal_toggle" as const, evidence: "the words shown" });
+    for (const [round, at] of [daysAgo(3), daysAgo(1)].entries()) {
+      await store.revokeGrants("oscar-plumbing", ["site_reviews"], at);
+      await Promise.all([once(row(at)), once(row(at)), once(row(at))]);
+      expect(await count()).toBe(round + 2);
+      expect(await store.activeGrant("oscar-plumbing", "site_reviews")).toMatchObject({ evidence: "the words shown", grantedBy: "owner:acct_owner" });
+    }
   });
 
   it("the transactional condition: a revoked connection and a revoked grant are refused inside gbp_cache_reviews, and nothing lands", async () => {

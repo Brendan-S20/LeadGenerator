@@ -52,6 +52,7 @@ const CODE_TAB: ReadonlyArray<readonly [string, PortalTab]> = [
   ["gbp_sync", "site"],
   ["gbp_q", "site"],
   ["gbp_off", "site"],
+  ["gbp_on", "site"],
   // A second location's save line (Command) draws on My site, with its section.
   ["locations", "site"],
   ["shop", "site"],

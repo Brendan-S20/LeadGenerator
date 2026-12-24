@@ -116,9 +116,10 @@ import { GbpProfileSyncSection } from "./gbp-profile-sync";
 import { gbpProfileApproveAction } from "./gbp-profile-sync-actions";
 import { ownerControlsView } from "@/app/_lib/gbp/owner-controls";
 import { appOwnerControlsDeps } from "@/app/_lib/gbp/owner-controls-wiring";
-import { GbpChangesSection, GbpPermissionsSection } from "./gbp-controls";
+import { GbpChangesSection, GbpPermissionOnSection, GbpPermissionsSection } from "./gbp-controls";
+import { appPermissionOnDeps, permissionOnView } from "@/app/_lib/gbp/permission-on";
 import { gbpDriftDecideAction } from "./gbp-drift-actions";
-import { gbpPermissionOffAction } from "./gbp-permission-actions";
+import { gbpPermissionOffAction, gbpPermissionOnAction } from "./gbp-permission-actions";
 import { refreshOnReturn } from "@/app/_lib/shop/connect";
 import { ownerConnectView, type OwnerConnectView } from "@/app/_lib/shop/views";
 import { appConnectProvider, appConnectStore } from "@/app/_lib/shop/wiring";
@@ -181,7 +182,7 @@ function signedOutError(code: string | undefined) {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_q?: string; gbp_off?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_q?: string; gbp_off?: string; gbp_on?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -344,6 +345,8 @@ export default async function AccountPage({
   const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved").catch(() => null);
   // Issue #64: open change questions and the per-permission off switches. Null while GBP_ENABLED is false; reads nothing then.
   const gbpControls = await ownerControlsView(session.slug, appOwnerControlsDeps()).catch(() => null);
+  // Issue #64: permissions that are off, to be agreed to again. Null while GBP_ENABLED is false; reads nothing then.
+  const gbpTurnOn = await permissionOnView(session.slug, appPermissionOnDeps(appGbpStore())).catch(() => null);
   // Issue #174: Stripe Connect, hidden while SHOP_ENABLED is off; reads nothing then.
   // Back from Stripe, read the account once so the status is current before the webhook lands.
   if (q.shop === "returned") await refreshOnReturn(session.slug, { store: appConnectStore(), provider: appConnectProvider() }).catch(() => "skipped");
@@ -551,6 +554,7 @@ export default async function AccountPage({
             <GbpProfileSyncSection view={gbpSyncView} approveAction={gbpProfileApproveAction} />
             <GbpChangesSection view={gbpControls} answerAction={gbpDriftDecideAction} answer={q.gbp_q} />
             <GbpPermissionsSection view={gbpControls} offAction={gbpPermissionOffAction} off={q.gbp_off} />
+            <GbpPermissionOnSection view={gbpTurnOn} onAction={gbpPermissionOnAction} on={q.gbp_on} />
             <ShopConnectSection view={shopView} connectAction={connectStripeAction} message={shopMessage(q.shop)} />
             {/* Issue #175: the product editor, hidden while SHOP_ENABLED is off. */}
             <ShopCatalogLink enabled={shopEnabled()} />
