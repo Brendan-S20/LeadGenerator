@@ -239,7 +239,7 @@ function Ready({ view, photos, thumb, timeZone, actions }: { view: Extract<Compo
         ) : (
           <ul className="cmp-list">
             {view.drafts.map((p) => (
-              <Draft key={p.id} post={p} photos={photos} thumb={thumb} action={actions.post} />
+              <Draft key={p.id} post={p} photos={photos} thumb={thumb} action={actions.post} approvable={view.approvable} />
             ))}
           </ul>
         )}
@@ -308,7 +308,7 @@ function Ready({ view, photos, thumb, timeZone, actions }: { view: Extract<Compo
                     <p className="social-note" role="note" data-post-failure={p.failure}>
                       {POST_FAILURE_LINES[p.failure]}
                     </p>
-                    {RETRYABLE_FAILURES.includes(p.failure) ? (
+                    {view.approvable && RETRYABLE_FAILURES.includes(p.failure) ? (
                       <form action={actions.post} className="cmp-row">
                         <input type="hidden" name="id" value={p.id} />
                         <button type="submit" name="op" value="retry" className="np-btn np-btn-primary" data-post-retry="">
@@ -327,6 +327,46 @@ function Ready({ view, photos, thumb, timeZone, actions }: { view: Extract<Compo
   );
 }
 
+/**
+ * Posting switched off, for an owner whose permission is still live: the
+ * turn-off control and nothing else (no posting, no connecting, no drafts).
+ */
+export function StopPostingPage({ stop, message }: { stop: Action; message?: ReturnType<typeof composerMessage> }): ReactElement {
+  return (
+    <main className="account np-container-narrow">
+      <style>{ACCOUNT_CSS}</style>
+      <style>{SOCIAL_CSS}</style>
+      <style>{COMPOSER_CSS}</style>
+      <header>
+        <a href="/account" className="np-eyebrow">
+          CustomerReady
+        </a>
+        <h1 className="np-h1">{COMPOSER_HEADING}</h1>
+      </header>
+      {message ? (
+        <div className={`social-msg social-msg-${message.tone}`} role={message.tone === "error" ? "alert" : "status"}>
+          <p>{message.line}</p>
+        </div>
+      ) : null}
+      <section className="np-card cmp-card" id="consent" aria-labelledby="consent-h">
+        <h2 className="np-h2" id="consent-h">
+          {CONSENT_HEADING}
+        </h2>
+        <form action={stop}>
+          <button type="submit" className="np-btn np-btn-ghost" data-posts-stop="">
+            {CONSENT_BUTTON_OFF}
+          </button>
+        </form>
+      </section>
+      <p className="social-links">
+        <a href="/account" className="np-btn np-btn-ghost">
+          {SOCIAL_BACK}
+        </a>
+      </p>
+    </main>
+  );
+}
+
 function Head({ post }: { post: ComposerPostView }) {
   return (
     <p className="cmp-head">
@@ -339,8 +379,8 @@ function Head({ post }: { post: ComposerPostView }) {
   );
 }
 
-function Draft({ post, photos, thumb, action }: { post: ComposerPostView; photos: readonly ComposerPhoto[]; thumb: (id: string) => string; action: Action }) {
-  const needsPhoto = post.channel === "instagram" && !post.photoMediaId;
+function Draft({ post, photos, thumb, action, approvable }: { post: ComposerPostView; photos: readonly ComposerPhoto[]; thumb: (id: string) => string; action: Action; approvable: boolean }) {
+  const needsPhoto = approvable && post.channel === "instagram" && !post.photoMediaId;
   const blocked = post.violations.length > 0;
   const textId = `text-${post.id}`;
   const photoId = `photo-${post.id}`;
@@ -379,23 +419,27 @@ function Draft({ post, photos, thumb, action }: { post: ComposerPostView; photos
           <button type="submit" name="op" value="save" className="np-btn np-btn-ghost" data-post-save="">
             {BUTTON_SAVE}
           </button>
-          <button type="submit" name="op" value="approve" className="np-btn np-btn-primary" data-post-approve="">
-            {BUTTON_APPROVE}
-          </button>
+          {approvable ? (
+            <button type="submit" name="op" value="approve" className="np-btn np-btn-primary" data-post-approve="">
+              {BUTTON_APPROVE}
+            </button>
+          ) : null}
           <button type="submit" name="op" value="skip" className="np-btn np-btn-ghost" data-post-skip="">
             {BUTTON_SKIP}
           </button>
         </div>
-        <div className="cmp-row">
-          <div className="np-field">
-            <label htmlFor={atId}>{SCHEDULE_LABEL}</label>
-            <input id={atId} className="np-input" type="datetime-local" name="at" />
-            <span className="social-note">{SCHEDULE_HELP}</span>
+        {approvable ? (
+          <div className="cmp-row">
+            <div className="np-field">
+              <label htmlFor={atId}>{SCHEDULE_LABEL}</label>
+              <input id={atId} className="np-input" type="datetime-local" name="at" />
+              <span className="social-note">{SCHEDULE_HELP}</span>
+            </div>
+            <button type="submit" name="op" value="schedule" className="np-btn np-btn-ghost" data-post-schedule="">
+              {BUTTON_SCHEDULE}
+            </button>
           </div>
-          <button type="submit" name="op" value="schedule" className="np-btn np-btn-ghost" data-post-schedule="">
-            {BUTTON_SCHEDULE}
-          </button>
-        </div>
+        ) : null}
       </form>
     </li>
   );

@@ -3,7 +3,6 @@ import { ConsentError, ConsentRecordError, withConsent, type ConsentStore } from
 import { definitelyNotWritten, isGbpError } from "@/lib/providers/gbp/errors";
 import { consentStoreOf } from "@/app/_lib/gbp/sync";
 import type { GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
-import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
 import { postedKey } from "@/app/_lib/owner-notices/posted-key";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import type { GbpReview } from "@/lib/providers/types";
@@ -25,14 +24,27 @@ export const RECHECK_MS = 24 * 3_600_000;
 const BEFORE_SEND_MS = 2 * 60_000;
 const AFTER_SEND_MS = 10 * 60_000;
 
+/** `sentAt` is set when this notice had already gone out before this call. */
+export interface QueuedNotice {
+  readonly sentAt: Date | null;
+}
+
 /** Queues the 48-hour notice, dated when the reply was sent. Never throws; false when it was not queued. */
-export async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string, at: Date): Promise<boolean> {
+export async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string, at: Date): Promise<false | QueuedNotice> {
   try {
-    if (deps.notifyPosted) return (await deps.notifyPosted(slug, reviewId, at)) !== false;
-    return await enqueueNotice(appOutboxStore(), { tenantSlug: slug, dedupeKey: postedKey(reviewId, at), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
+    if (deps.notifyPosted) {
+      const answer = await deps.notifyPosted(slug, reviewId, at);
+      return answer === false ? false : { sentAt: (answer as Partial<QueuedNotice> | null | undefined)?.sentAt ?? null };
+    }
+    const store = appOutboxStore();
+    // The outbox answers with the row it already has for this key, sent or not.
+    const row = await store?.enqueue({ tenantSlug: slug, dedupeKey: postedKey(reviewId, at), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
+    if (row) return { sentAt: row.sentAt };
   } catch {
-    return false;
+    // Logged below.
   }
+  console.warn(`[notices] reply_posted not queued for ${slug}`);
+  return false;
 }
 
 /** Google may store the text with other line endings or spacing, so only the words are compared. */
@@ -219,8 +231,11 @@ export async function record(attempt: ReplyAttempt, ctx: RecoveryContext): Promi
   const unsaved = claim ?? (ours?.status === "published" && !ours.actionLogId ? ours : null);
   if (unsaved && !(await replies.swap(unsaved, published(unsaved)))) ctx.alert({ event: "review_reply.post_not_saved", ...ids, actionLog: actionLogId });
   // Keyed on the latest send, as the post itself is, so one reply never gets two notices.
-  if (!(await queuePosted(deps, slug, reviewId, new Date(attempt.sentAt)))) {
-    ctx.alert({ event: "review_reply.notice_not_queued", ...ids });
+  const queued = await queuePosted(deps, slug, reviewId, new Date(attempt.sentAt));
+  // Sent before this log row existed: nothing else stamps it, so the 36-hour alert would flag an owner who was told.
+  const stamped = !queued || !queued.sentAt || (await gbpStore.markNotified(slug, actionLogId, queued.sentAt).then(() => true, () => false));
+  if (!queued || !stamped) {
+    ctx.alert({ event: queued ? "review_reply.notice_not_stamped" : "review_reply.notice_not_queued", ...ids });
     // Kept, as a post Google has: the sweep queues it again.
     if (!attempt.confirmedAt) await replies.attempts.mark(slug, reviewId, { confirmedAt: now.toISOString() });
     return "unresolved";

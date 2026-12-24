@@ -61,4 +61,14 @@ describe.skipIf(!config)("scratch Postgres: profile write attempts (0091)", () =
     await items.reopen(first.id, OTHER);
     expect((await items.openFor(OTHER, item.locationId))!.id).toBe(second.id);
   });
+
+  // Last: it drops the table the tests above use.
+  it("says when the table is not there, where the list reads empty", async () => {
+    const s = stack();
+    const attempts = postgresProfileWriteAttemptStore(pgHelpersOf(s.db)!);
+    expect(await attempts.tableExists()).toBe(true);
+    await s.sqlAs("postgres", "drop table profile_write_attempts;");
+    expect(await attempts.tableExists()).toBe(false);
+    expect(await attempts.all()).toEqual([]);
+  });
 });

@@ -63,7 +63,8 @@ describe("the scheduled publishing job's wiring", () => {
     setMetaProviderForTests(h.meta);
     setSocialTokenKeyForTests(h.publisher.key);
     setPostDepsForTests(h.deps);
-    expect(await runSocialPublishing(appPublisherDeps())).toEqual({ status: "ran", published: 0, retrying: 0, failed: 2, skipped: 0 });
+    // The notice gate is opened here so the run gets as far as Meta.
+    expect(await runSocialPublishing({ ...appPublisherDeps(), postNoticeReady: async () => true })).toEqual({ status: "ran", published: 0, retrying: 0, failed: 2, skipped: 0 });
     expect(h.meta.posts).toEqual([]);
     const rows = (await h.posts.list(SLUG)).filter((p) => p.channel !== "google");
     expect(rows.map((p) => [p.status, p.failure])).toEqual([["failed", "not_connected"], ["failed", "not_connected"]]);

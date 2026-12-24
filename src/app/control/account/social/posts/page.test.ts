@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * and a failed post shows its reason with a retry button.
  */
 
-const state = vi.hoisted(() => ({ redirects: [] as string[] }));
+const state = vi.hoisted(() => ({ redirects: [] as string[], signedOut: false }));
 
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined, set: () => {} }), headers: async () => new Headers({ host: "customerready.app" }) }));
 vi.mock("next/navigation", () => ({
@@ -22,7 +22,7 @@ vi.mock("next/navigation", () => ({
   },
 }));
 vi.mock("@/app/_lib/accounts/current-session", () => ({
-  currentSession: async () => ({ slug: "woodward-plumbing", accountId: "acct_owner_session", email: "owner@fixture.test" }),
+  currentSession: async () => (state.signedOut ? null : { slug: "woodward-plumbing", accountId: "acct_owner_session", email: "owner@fixture.test" }),
 }));
 
 const { default: PostsPage } = await import("./page");
@@ -33,7 +33,7 @@ const { setPostDepsForTests, setBlogStoreForTests } = await import("@/app/_lib/s
 const { postsHarness, PRODUCT, SLUG, PHOTO } = await import("@/app/_lib/social/posts-testing");
 const { onProductCreated } = await import("@/app/_lib/social/triggers");
 const { runSocialPublishing } = await import("@/app/_lib/social/publisher");
-const { POSTS_CONSENT_WORDING, POST_FAILURE_LINES, INSTAGRAM_PHOTO_LINE } = await import("@/app/_lib/social/post-copy");
+const { COMPOSER_MESSAGES, POSTS_CONSENT_WORDING, POST_FAILURE_LINES, INSTAGRAM_PHOTO_LINE } = await import("@/app/_lib/social/post-copy");
 const { memoryBlogStore } = await import("@/lib/providers/db/blog-posts");
 
 let saved: string | undefined;
@@ -53,6 +53,7 @@ beforeEach(() => {
   saved = process.env.SOCIAL_POSTING_LIVE;
   delete process.env.SOCIAL_POSTING_LIVE;
   state.redirects.length = 0;
+  state.signedOut = false;
 });
 
 afterEach(() => {
@@ -63,11 +64,10 @@ afterEach(() => {
 });
 
 describe("SOCIAL_POSTING_LIVE off", () => {
-  it("both pages are 404 and every forward act redirects home without a write; choosing approve-first and turning posting off still work", async () => {
+  it("every forward act redirects home without a write; choosing approve-first and turning posting off still work", async () => {
     const h = await postsHarness();
     setPostDepsForTests({ ...h.deps, enabled: undefined });
     await onProductCreated(SLUG, PRODUCT, h.deps);
-    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
     await expect(BlogPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_NOT_FOUND");
     const [post] = await h.posts.list(SLUG);
     expect(await act(postAction, { op: "approve", id: post!.id, text: post!.text })).toBe("/account");
@@ -78,6 +78,29 @@ describe("SOCIAL_POSTING_LIVE off", () => {
     expect(await h.posts.modeChanges(SLUG)).toEqual([]);
     expect(await act(() => stopPostingAction(), {})).toBe("/account");
     expect(await h.gbp.activeGrant(SLUG, "posts")).toBeNull();
+    // With the permission gone there is nothing to turn off, so the page is the 404 again.
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("an owner with a live permission gets the turn-off control and nothing else", async () => {
+    const h = await postsHarness();
+    setPostDepsForTests({ ...h.deps, enabled: undefined });
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const html = await render();
+    expect(html).toContain("data-posts-stop");
+    expect(html).not.toMatch(/data-posts-allow|data-post-|data-mode|data-channel|\/account\/social"/);
+    // A turn-off that fails leaves the owner on the page to press it again.
+    vi.spyOn(h.gbp, "revokeGrants").mockRejectedValueOnce(new Error("db down"));
+    expect(await act(() => stopPostingAction(), {})).toBe("/account/social/posts?posts=failed");
+    expect(await render({ posts: "failed" })).toContain(COMPOSER_MESSAGES.failed!.line);
+    state.signedOut = true;
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("is 404 for an owner with no permission", async () => {
+    const h = await postsHarness({ consent: false });
+    setPostDepsForTests({ ...h.deps, enabled: undefined });
+    await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 });
 
@@ -114,6 +137,42 @@ describe("SOCIAL_POSTING_LIVE on", () => {
     expect(await act(postAction, { op: "approve", id: ig.id, text: ig.text, photo: "" })).toBe(`/account/social/posts?posts=checks&why=photo_required#post-${ig.id}`);
     expect(await act(postAction, { op: "approve", id: ig.id, text: ig.text, photo: PHOTO })).toBe(`/account/social/posts?posts=approved#post-${ig.id}`);
     expect(await act(postAction, { op: "schedule", id: rows.find((r) => r.channel === "google")!.id, text: "x", at: "not-a-time" })).toContain("posts=schedule");
+  });
+
+  it("offers no approval while no post can go out, and refuses one sent anyway", async () => {
+    const h = await postsHarness({ google: false });
+    const deps = { ...h.deps, postNoticeReady: undefined };
+    setPostDepsForTests(deps);
+    await onProductCreated(SLUG, { ...PRODUCT, photos: [] }, deps);
+    const rows = await h.posts.list(SLUG);
+    const fb = rows.find((r) => r.channel === "facebook")!;
+    const html = await render();
+    expect(html).toContain("data-post-save");
+    expect(html).toContain("data-post-skip");
+    expect(html).not.toMatch(/data-post-approve|data-post-schedule/);
+    expect(html).not.toContain(INSTAGRAM_PHOTO_LINE);
+    for (const op of ["approve", "schedule"]) expect(await act(postAction, { op, id: fb.id, text: fb.text, photo: "", at: "2027-01-05T10:00" })).toBe(`/account/social/posts?posts=invalid#post-${fb.id}`);
+    expect((await h.posts.get(SLUG, fb.id))!.status).toBe("drafted");
+    expect(await render({ posts: "saved" })).not.toContain(COMPOSER_MESSAGES.saved!.line);
+    expect(await render({ posts: "saved" })).toContain(">Saved.<");
+    // Auto-post approves nothing either.
+    await act(modeAction, { mode: "auto" });
+    await onProductCreated(SLUG, { ...PRODUCT, id: "p-2", name: "Drain auger" }, deps);
+    expect((await h.posts.list(SLUG)).map((p) => p.status)).not.toContain("approved");
+  });
+
+  it("offers no retry while no post can go out", async () => {
+    const h = await postsHarness({ google: false, instagram: false });
+    setPostDepsForTests(h.deps);
+    await onProductCreated(SLUG, PRODUCT, h.deps);
+    const [fb] = await h.posts.list(SLUG);
+    await act(postAction, { op: "approve", id: fb!.id, text: fb!.text, photo: PHOTO });
+    h.meta.revokePage("100200300400500");
+    await runSocialPublishing(h.publisher);
+    setPostDepsForTests({ ...h.deps, postNoticeReady: undefined });
+    expect(await render()).not.toContain("data-post-retry");
+    expect(await act(postAction, { op: "retry", id: fb!.id })).toBe(`/account/social/posts?posts=invalid#post-${fb!.id}`);
+    expect((await h.posts.get(SLUG, fb!.id))!.status).toBe("failed");
   });
 
   it("the approve or auto-post choice is recorded with the session's account id and the time", async () => {

@@ -46,6 +46,8 @@ export interface ProfileWriteAttemptStore {
   close(tenantSlug: string, attemptId: string): Promise<void>;
   /** Every open attempt, of every tenant. */
   all(): Promise<ProfileWriteAttempt[]>;
+  /** False when 0091 is not applied, where `all` answers empty. */
+  tableExists(): Promise<boolean>;
 }
 
 export function memoryProfileWriteAttemptStore(): ProfileWriteAttemptStore {
@@ -72,6 +74,9 @@ export function memoryProfileWriteAttemptStore(): ProfileWriteAttemptStore {
     },
     async all() {
       return [...open.values()];
+    },
+    async tableExists() {
+      return true;
     },
   };
 }
@@ -140,6 +145,16 @@ export function postgresProfileWriteAttemptStore(h: PgHelpers): ProfileWriteAtte
         const tenantId = await tenantIdFor(op, slug);
         await exec(op, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).delete().eq("tenant_id", tenantId).eq("attempt_id", attemptId));
       }),
+    async tableExists() {
+      const op = "profileWriteAttempts.tableExists";
+      try {
+        await run(op, () => rows(op, Id, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).select("attempt_id").limit(1)));
+        return true;
+      } catch (error) {
+        if (tableMissing(error)) return false;
+        throw error;
+      }
+    },
     async all() {
       const op = "profileWriteAttempts.all";
       try {

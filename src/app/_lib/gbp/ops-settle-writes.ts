@@ -42,6 +42,11 @@ export async function settleWriteByHand(args: readonly string[], input: OpsSettl
   const [verb, slug, attemptId, ...rest] = args;
   const { gbpStore, attempts, accounts, out } = input;
   const openOf = async () => (await attempts.all()).filter((a) => a.tenantSlug === slug);
+  // Without this "0 open" would read as nothing stuck, when nothing can be seen.
+  if (verb && !(await attempts.tableExists())) {
+    out("the profile write table is missing (migration 0091 is not applied); nothing changed");
+    return 1;
+  }
   if (verb === "list" && slug && attemptId === undefined) {
     const open = await openOf();
     for (const a of open) out(`${a.attemptId}\tsent ${a.attemptedAt}${a.confirmedAt ? "\taccepted by Google" : ""}`);

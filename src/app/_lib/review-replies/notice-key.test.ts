@@ -13,7 +13,7 @@ describe("the posted reply notice", () => {
     outbox.store = store;
     const first = new Date("2026-12-20T15:00:00Z");
     const second = new Date("2026-12-22T15:00:00Z");
-    for (const at of [first, first, second]) expect(await queuePosted({}, "woodward-plumbing", "review-1", at)).toBe(true);
+    for (const at of [first, first, second]) expect(await queuePosted({}, "woodward-plumbing", "review-1", at)).toBeTruthy();
     expect(store.all()).toHaveLength(2);
   });
 });

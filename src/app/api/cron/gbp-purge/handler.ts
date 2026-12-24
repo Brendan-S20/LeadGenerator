@@ -1,5 +1,5 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
-import { purgeDriftItems, type DriftItemStore } from "@/app/_lib/gbp/drift";
+import { purgeDriftItems, purgeWithdrawnDriftItems, type DriftItemStore } from "@/app/_lib/gbp/drift";
 import { appDriftItemStore } from "@/app/_lib/gbp/drift-items";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { purgeExpired, REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
@@ -24,7 +24,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * It also deletes drift items older than the same 29 days (`drift.ts`): their
  * `seen` is derived from Google's value. Without migration 0075 there are none,
  * and that alone is not a failure; any other error there, setting up its store
- * included, answers 500 `failed`.
+ * included, answers 500 `failed`. Items of a tenant whose `profile_info` is
+ * off go at once, whatever their age.
  *
  * It then sweeps reviews held only to draft replies for a customer who can no
  * longer get them (#69, `review-replies/withdraw.ts`). That sweep runs even
@@ -72,7 +73,10 @@ export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutc
       purgeExpired(store, deps.now()),
       (async () => {
         const items = deps.driftItems();
-        return items ? await purgeDriftItems(items, deps.now()) : 0;
+        if (!items) return 0;
+        const removed = await purgeDriftItems(items, deps.now());
+        if ((await purgeWithdrawnDriftItems(items, store)) > 0) throw new Error("drift items not deleted");
+        return removed;
       })(),
     ]);
     // The reply content has its own cap, so a failed purge above does not hold it back.

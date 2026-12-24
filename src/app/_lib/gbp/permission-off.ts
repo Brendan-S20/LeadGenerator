@@ -17,7 +17,8 @@ import { removeAfterSiteReviewsOff } from "@/app/_lib/review-replies/withdraw";
  * sync (`sync.ts`) and the reviews on the site (`live-proof.ts`).
  *
  * Turning `profile_info` off also deletes the drift items, whose `seen` is
- * Google-derived (INV-6, `drift.ts`).
+ * Google-derived (INV-6, `drift.ts`). The grant is already revoked, so a delete
+ * that fails is logged and still reported as off; the nightly purge removes them.
  *
  * Turning `site_reviews` off also deletes, at once, the cached reviews that no
  * remaining permission covers (#69, `review-replies/withdraw.ts`).
@@ -35,7 +36,13 @@ export async function turnOffPermission(
 ): Promise<PermissionOffOutcome> {
   if (!isConnectClass(permission) || !deps.store) return "unavailable";
   await deps.store.revokeGrants(slug, [permission], deps.now?.() ?? new Date());
-  if (permission === "profile_info") await forgetDriftItems(deps.items === undefined ? appDriftItemStoreOrNull() : deps.items, slug);
+  if (permission === "profile_info") {
+    try {
+      await forgetDriftItems(deps.items === undefined ? appDriftItemStoreOrNull() : deps.items, slug);
+    } catch {
+      console.error(JSON.stringify({ event: "gbp.drift.delete_failed", tenant: slug }));
+    }
+  }
   if (permission === "site_reviews") {
     await removeAfterSiteReviewsOff(slug, { gbpStore: deps.store, replies: deps.replies ?? replyWiring().replies });
     // Published pages are cached at the edge. A failed purge is logged and never undoes the turn-off.
