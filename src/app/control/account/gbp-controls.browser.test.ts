@@ -1,0 +1,121 @@
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { chromium, type Browser, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
+import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
+import { MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
+import type { OwnerControlsView } from "@/app/_lib/gbp/owner-controls";
+import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_LINE, PERMISSIONS_HEADING } from "@/app/_lib/gbp/owner-controls-copy";
+import { GbpChangesSection, GbpPermissionsSection } from "./gbp-controls";
+
+/**
+ * Issue #64: the change questions and off switches on /account at 320, 390 and
+ * 1280 px. Renders the components directly (they are dark behind GBP_ENABLED);
+ * every value is made up. Screenshots go to out/screenshots/gbp-controls.
+ */
+
+const OUT = join(process.cwd(), "out/screenshots/gbp-controls");
+const noop = async (): Promise<void> => {};
+const words = (p: "profile_info" | "site_reviews") => ({ permission: p, words: String(GBP_CONSENT_WORDING[p]) });
+const question = (id: string, location: number) => ({
+  id,
+  location,
+  changes: [
+    { field: "phone" as const, label: "Phone", after: "(555) 010-0123" },
+    { field: "websiteUri" as const, label: "Website", after: `https://www.${"a-long-business-name-".repeat(4)}example.com/` },
+  ],
+});
+const both: OwnerControlsView = { on: [words("profile_info"), words("site_reviews")], questions: [question("q1", 1), question("q2", 2)], canApprove: true };
+
+interface Case {
+  readonly view: OwnerControlsView;
+  readonly answer?: string;
+  readonly off?: string;
+  readonly headings: readonly string[];
+  readonly expect: string;
+  readonly buttons: number;
+}
+
+const CASES: Record<string, Case> = {
+  open: { view: both, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: "(555) 010-0123", buttons: 6 },
+  "dismiss-only": { view: { ...both, questions: [question("q1", 1)], canApprove: false }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: "(555) 010-0123", buttons: 3 },
+  saved: { view: { ...both, questions: [] }, answer: "saved", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: CHANGES_SAVED_LINE, buttons: 2 },
+  "profile-off": { view: { on: [words("site_reviews")], questions: [], canApprove: false }, off: "profile_info", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.profile_info, buttons: 1 },
+  "all-off": { view: { on: [], questions: [], canApprove: false }, off: "site_reviews", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.site_reviews, buttons: 0 },
+  failed: { view: both, answer: "failed", off: "failed", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: MANAGER_UNAVAILABLE_LINE, buttons: 6 },
+};
+
+const markup = (c: Case) =>
+  renderToStaticMarkup(
+    createElement(
+      "main",
+      { className: "np", style: { padding: "0 16px" } },
+      createElement(GbpChangesSection, { view: c.view, answerAction: noop, answer: c.answer }),
+      createElement(GbpPermissionsSection, { view: c.view, offAction: noop, off: c.off }),
+    ),
+  );
+
+describe("markup", () => {
+  it("draws nothing while the view is null", () => {
+    expect(renderToStaticMarkup(createElement(GbpChangesSection, { view: null, answerAction: noop, answer: "failed" }))).toBe("");
+    expect(renderToStaticMarkup(createElement(GbpPermissionsSection, { view: null, offAction: noop, off: "failed" }))).toBe("");
+  });
+
+  it("never says a permission is off, or an answer saved, when it cannot be true", () => {
+    expect(markup({ ...CASES.open!, off: "profile_info" })).not.toContain(PERMISSION_OFF_LINE.profile_info);
+    expect(markup({ ...CASES["profile-off"]!, answer: "saved" })).not.toContain(CHANGES_SAVED_LINE);
+  });
+});
+
+let browser: Browser;
+let page: Page;
+
+beforeAll(async () => {
+  mkdirSync(OUT, { recursive: true });
+  for (const [name, c] of Object.entries(CASES)) {
+    writeFileSync(
+      join(OUT, `${name}.html`),
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>body{margin:0}${PRODUCT_SURFACE_CSS}</style></head><body>${markup(c)}</body></html>`,
+      "utf8",
+    );
+  }
+  const explicit = process.env.CHROMIUM_PATH ?? "/opt/pw-browsers/chromium";
+  browser = existsSync(explicit) ? await chromium.launch({ executablePath: explicit }) : await chromium.launch();
+  page = await (await browser.newContext({ deviceScaleFactor: 1 })).newPage();
+}, 60_000);
+
+afterAll(async () => {
+  await browser?.close();
+});
+
+describe.each([320, 390, 1280])("change questions and off switches at %i px", (width) => {
+  it.each(Object.keys(CASES))("the %s state fits, with headings, tappable controls and visible focus", async (name) => {
+    const c = CASES[name]!;
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`file://${join(OUT, `${name}.html`)}`, { waitUntil: "load" });
+    await page.screenshot({ path: join(OUT, `${name}-${width}.png`), fullPage: true });
+    const r = await page.evaluate(() => ({
+      text: document.body.textContent ?? "",
+      h2: Array.from(document.querySelectorAll("h2")).map((h) => h.textContent),
+      unnamed: Array.from(document.querySelectorAll("section")).filter((s) => !document.getElementById(s.getAttribute("aria-labelledby") ?? "")).length,
+      docOver: document.documentElement.scrollWidth - window.innerWidth,
+      short: Array.from(document.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height < 44).length,
+      buttons: document.querySelectorAll("button").length,
+    }));
+    expect(r.text).toContain(c.expect);
+    expect(r.h2).toEqual(c.headings);
+    expect(r.unnamed).toBe(0);
+    expect(r.docOver, "page scrolls sideways (px)").toBeLessThanOrEqual(0);
+    expect(r.short, "buttons under 44 px tall").toBe(0);
+    expect(r.buttons).toBe(c.buttons);
+    for (let i = 0; i < c.buttons; i++) {
+      await page.keyboard.press("Tab");
+      const focus = await page.evaluate(() => ({ tag: document.activeElement?.tagName, outline: getComputedStyle(document.activeElement!).outlineStyle }));
+      expect(focus).toEqual({ tag: "BUTTON", outline: "solid" });
+    }
+    if (name === "open") await page.screenshot({ path: join(OUT, `focus-${width}.png`), fullPage: true });
+  });
+});

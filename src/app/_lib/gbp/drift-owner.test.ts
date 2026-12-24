@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import type { DriftDecideDeps } from "./drift-decide";
 import { decideDriftForOwner } from "./drift-owner";
-import { connectedManager, SLUG } from "./testing";
+import { connectedManager, SLUG, noticeReady } from "./testing";
 
 /** Issue #64 slice 64-B: the owner click that finally calls approveDriftItem. Fakes only; nothing reaches Google. */
 
@@ -14,7 +14,7 @@ async function setup(enabled: boolean) {
   const items = memoryDriftItemStore();
   const notified: unknown[] = [];
   const deps: DriftRunDeps & DriftDecideDeps = {
-    enabled: true,
+    enabled: true, noticeReady,
     store,
     gbp,
     now: () => NOW,

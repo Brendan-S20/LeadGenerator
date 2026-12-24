@@ -272,6 +272,8 @@ const CacheOutcome = z.enum(["cached", "revoked", "no_consent", "not_found"]);
 /** PostgREST's answer for a function that is not there: 404 with PGRST202. */
 const missingFunction = (error: unknown): boolean => error instanceof DbError && error.status === 404 && error.code === "PGRST202";
 
+const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+
 export function postgresGbpStore(h: PgHelpers): GbpStore {
   const { client, run, exec, one, rows, tenantIdFor } = h;
 
@@ -519,6 +521,14 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         if (tenantId === null) return [];
         const raws = await rows(op, RawAction, client.from(ACTION_LOG_TABLE).select(ACTION_COLS).eq("tenant_id", tenantId).order("performed_at", { ascending: true }).order("id", { ascending: true }));
         return raws.map((r) => toAction(r, tenantSlug));
+      }),
+
+    markNotified: (tenantSlug, actionId, at) =>
+      run("gbp.markNotified", async () => {
+        const op = "gbp.markNotified";
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null || !isUuid(actionId)) return;
+        await exec(op, client.from(ACTION_LOG_TABLE).update({ notified_at: at.toISOString() }).eq("id", actionId).eq("tenant_id", tenantId).is("notified_at", null));
       }),
 
     recentWrites: (limit) =>

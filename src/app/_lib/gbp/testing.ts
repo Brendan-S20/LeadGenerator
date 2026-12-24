@@ -73,6 +73,9 @@ export const namesOf =
   async (slug: string) =>
     names[slug] ?? null;
 
+/** The change notice can be sent: what a test passes to let a profile write through (`owner-notices/gate.ts`). */
+export const noticeReady = async () => true;
+
 /** A plan that may connect a profile. */
 export const growthPlan = async () => ({ state: "active", tier: "growth" }) as const;
 
