@@ -8,17 +8,18 @@ import { refuseSampleTenant } from "../samples/refuse";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 
 /**
- * Issue #69: the two owner emails of the reply feature. DRAFT copy
- * (approval: legal).
+ * Issue #69: the two owner emails of the reply feature. Brendan approved the
+ * digest's subject and first line, and the posted notice's turn-off line, on
+ * 2026-12-23 (docs/03, same date). Approval of words is not approval to send.
  *
  * 1. The digest of new drafts. Sent through the transactional provider as
  *    `review_reply_drafts`, whose send refuses with `notice_unapproved` while
  *    `REVIEW_REPLY_DIGEST_APPROVED` is false. `sendReplyDigest` also refuses
  *    with the feature flag off, before it builds a message.
  * 2. The posted notice, INV-2 and Terms section 3: within 48 hours of every
- *    reply we post. Rendered and pinned here only. It is not a template yet:
- *    adding it needs the same INV-8 amendment as #64's change notice, so
- *    nothing sends it.
+ *    reply we post. The owner notice outbox hands it to `review_reply_posted`,
+ *    whose send refuses with `notice_unapproved` while
+ *    `REVIEW_REPLY_POSTED_NOTICE_APPROVED` is false.
  *
  * Neither email carries a review's text, a reviewer's name or the reply: the
  * owner reads those in /account. Mailing them would copy Business Profile
@@ -49,13 +50,13 @@ export function renderDigest(input: DigestInput): { subject: string; text: strin
   if (!Number.isInteger(input.count) || input.count < 1) throw new Error("a digest needs at least one draft");
   const n = Math.min(input.count, REVIEW_REPLY_DIGEST_MAX);
   const link = accountLink(input.accountUrl);
-  const subject = n === 1 ? `A reply is ready for your new Google review` : `Replies are ready for ${n} new Google reviews`;
+  const subject = n === 1 ? `A reply is ready for a Google review` : `Replies are ready for ${n} Google reviews`;
   const text = [
     "Hi,",
     "",
     n === 1
-      ? `${name} has a new Google review. We drafted a reply to it.`
-      : `${name} has ${n} new Google reviews. We drafted a reply to each one.`,
+      ? `${name} has a Google review with no reply yet. We drafted a reply to it.`
+      : `${name} has ${n} Google reviews with no reply yet. We drafted a reply to each one.`,
     "",
     "Nothing goes on Google until you approve it. Read, change, approve or skip each reply in your account:",
     link,
@@ -117,14 +118,14 @@ export interface PostedNoticeInput {
   readonly timeZone?: string;
 }
 
-/** INV-2: the notice for a reply we posted. Rendered only; see the file comment. */
+/** INV-2: the notice for a reply we posted. Sent only through the gated template; see the file comment. */
 export function renderPostedNotice(input: PostedNoticeInput): { subject: string; text: string; html: string } {
   const name = plainName(input.businessName);
   const link = accountLink(input.accountUrl);
   const when = noticeDate(input.postedAt, input.now ?? input.postedAt, input.timeZone);
   const subject = `We posted your reply on Google for ${name}`;
   const body = `On ${when}, we posted the reply you approved to a review on the Google Business Profile for ${name}. We posted the words you approved and nothing else.`;
-  const off = "You turned on drafted replies in your account. You can see the reply there, or turn them off at any time:";
+  const off = "The reply is on your Google Business Profile. You turned on drafted replies in your account, and you can turn them off there at any time:";
   const text = ["Hi,", "", body, "", `${off} ${link}`, "", EMAIL_FOOTER, ""].join("\n");
   const html = [
     `<!doctype html><html lang="en"><body style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a">`,

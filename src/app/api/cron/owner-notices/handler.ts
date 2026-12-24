@@ -17,8 +17,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * false the drain holds every row: it answers `held` counts and sends nothing.
  * A body is counts only, never a tenant, an address or a value. A run with a
  * failed or overdue notice is a 500 so withCronAlert reaches ops. Held rows are
- * not overdue (the drain does not count them). Table 0086 missing (not applied
- * yet) is a 200 `no_table`, not a 500: one failing hourly cron would send up to
+ * not overdue (the drain does not count them). Table 0086 missing (a scratch or new database)
+ * is a 200 `no_table`, not a 500: one failing hourly cron would send up to
  * 24 ops emails a day under the shared `ops-error:cron` slot and mask the other
  * crons. Any other thrown error is still a 500.
  */

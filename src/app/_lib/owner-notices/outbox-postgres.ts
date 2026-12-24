@@ -4,9 +4,10 @@ import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
 import { dueByOf, type NoticePayload, type OutboxRow, type OutboxStore } from "./outbox";
 
 /**
- * The outbox over `owner_notice_outbox` (migration 0086, NOT applied). Nothing
- * reaches it while the approval constants are false: the drain holds before it
- * reads, and nothing enqueues without a write we made. Service role only
+ * The outbox over `owner_notice_outbox` (migration 0086, applied in
+ * production, verified Dec 22, 2026). While the approval constants are false
+ * the drain only counts the held rows, and nothing enqueues without a write we
+ * made. Service role only
  * (0086 enables RLS and grants no client role). Tenant is resolved from the slug.
  */
 
@@ -57,7 +58,7 @@ function toRow(raw: z.infer<typeof Raw>): OutboxRow {
 }
 
 export function postgresOutboxStore(h: PgHelpers): OutboxStore {
-  const { client, run, rows, one, tenantIdFor } = h;
+  const { client, run, rows, one, pageAll, tenantIdFor } = h;
   const read = (op: string, tenantId: string, kind: string, key: string) =>
     one(op, Raw, client.from(OWNER_NOTICE_OUTBOX_TABLE).select(COLS).eq("tenant_id", tenantId).eq("kind", kind).eq("dedupe_key", key).maybeSingle());
 
@@ -83,10 +84,21 @@ export function postgresOutboxStore(h: PgHelpers): OutboxStore {
         return toRow(raw);
       }),
 
-    pending: (limit) =>
+    countUnsent: (kinds) =>
+      run("ownerNotices.countUnsent", async () => {
+        const op = "ownerNotices.countUnsent";
+        if (kinds.length === 0) return 0;
+        const ids = await pageAll(op, z.object({ id: z.string() }), (from, to) =>
+          client.from(OWNER_NOTICE_OUTBOX_TABLE).select("id").is("sent_at", null).is("gave_up_at", null).in("kind", [...kinds]).order("id", { ascending: true }).range(from, to),
+        );
+        return ids.length;
+      }),
+
+    pending: (limit, kinds) =>
       run("ownerNotices.pending", async () => {
         const op = "ownerNotices.pending";
-        const raws = await rows(op, Raw, client.from(OWNER_NOTICE_OUTBOX_TABLE).select(COLS).is("sent_at", null).is("gave_up_at", null).order("created_at", { ascending: true }).limit(limit));
+        if (kinds.length === 0) return [];
+        const raws = await rows(op, Raw, client.from(OWNER_NOTICE_OUTBOX_TABLE).select(COLS).is("sent_at", null).is("gave_up_at", null).in("kind", [...kinds]).order("created_at", { ascending: true }).limit(limit));
         return raws.map(toRow);
       }),
 

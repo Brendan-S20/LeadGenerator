@@ -2,7 +2,10 @@ import { createHash } from "node:crypto";
 import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
-import { ConsentError, withConsent, type ConsentStore } from "@/lib/consent";
+import { ConsentError, ConsentRecordError, withConsent, type ConsentStore } from "@/lib/consent";
+import { noticeReady } from "@/app/_lib/owner-notices/gate";
+import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { SITE_REVIEWS_CLASS } from "./consent";
 import { PROFILE_SYNC_ACTION, lastWrittenValues, type GbpConnection, type GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
@@ -18,9 +21,10 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
  * through `withConsent` on the `profile_info` grant, which logs one
  * `action_log` row for the sync with our values only (INV-1, INV-6). The row's
  * `notified_at` stays null until the owner notice goes, and the 36-hour alert
- * watches it (INV-2). If the write lands and the row does not, `withConsent`
- * throws `ConsentRecordError` for the job runner to raise as an ops alert; it
- * is never retried.
+ * watches it (INV-2). Nothing is written unless that notice can be sent
+ * (`owner-notices/gate.ts`). If the write lands and the row does not, the
+ * notice is queued anyway, ops is alerted, and `ConsentRecordError` is thrown
+ * on; the write is never retried.
  *
  * Reviews. Read the newest page and replace the cache with it, dated now, on
  * the `site_reviews` grant. The purge removes anything older than 29 days.
@@ -31,6 +35,29 @@ export interface SyncDeps {
   readonly store: GbpStore;
   readonly gbp: GbpProvider;
   readonly now?: () => Date;
+  /** Tests only. Whether the change notice can be sent. Falls back to `noticeReady("gbp_change")`. */
+  readonly noticeReady?: () => Promise<boolean>;
+  /** Tests only. Queues the notice for a write whose action row was lost. Falls back to the outbox. */
+  readonly queueUnrecorded?: (notice: UnrecordedWrite) => Promise<unknown>;
+  /** Tests only. The ops alert line. Falls back to `console.error`. */
+  readonly alert?: (line: Record<string, string>) => void;
+}
+
+export interface UnrecordedWrite {
+  readonly slug: string;
+  /** Stands in for the action id that was never written. */
+  readonly key: string;
+  readonly changes: readonly ProfileChange[];
+  readonly at: Date;
+}
+
+function queueUnrecordedNotice(n: UnrecordedWrite): Promise<boolean> {
+  return enqueueNotice(appOutboxStore(), {
+    tenantSlug: n.slug,
+    dedupeKey: n.key,
+    payload: { kind: "gbp_change", actionId: n.key, changes: n.changes.map(({ field, label, after }) => ({ field, label, after })), changedAt: n.at.toISOString() },
+    now: n.at,
+  });
 }
 
 export type ProfileSyncResult =
@@ -38,7 +65,8 @@ export type ProfileSyncResult =
   | { status: "nothing_to_write"; plan: ProfileSyncPlan }
   /** The plan is no longer the one the owner approved. Nothing was written; show the owner this one. */
   | { status: "plan_changed"; plan: ProfileSyncPlan; planId: string }
-  | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
+  /** `no_notice`: the owner notice for this write cannot be sent, so nothing was read from or written to Google. */
+  | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" | "no_notice" };
 
 /** The store as `withConsent` reads it. Tenant ids here are slugs, as everywhere in the store. */
 export function consentStoreOf(store: GbpStore, now: () => Date): ConsentStore & { lastId: () => string | null } {
@@ -93,11 +121,15 @@ export function planIdOf(plan: ProfileSyncPlan): string {
   return createHash("sha256").update(JSON.stringify(canonical(plan.patch))).digest("hex");
 }
 
-async function planFor(args: ProfileSyncArgs, deps: SyncDeps): Promise<{ refused: "disabled" | "revoked" | "no_consent" } | { plan: ProfileSyncPlan }> {
+async function planFor(args: ProfileSyncArgs, deps: SyncDeps): Promise<{ refused: "disabled" | "revoked" | "no_consent" } | { plan: ProfileSyncPlan }>;
+async function planFor(args: ProfileSyncArgs, deps: SyncDeps, forWrite: true): Promise<{ refused: "disabled" | "revoked" | "no_consent" | "no_notice" } | { plan: ProfileSyncPlan }>;
+async function planFor(args: ProfileSyncArgs, deps: SyncDeps, forWrite = false): Promise<{ refused: "disabled" | "revoked" | "no_consent" | "no_notice" } | { plan: ProfileSyncPlan }> {
   if (!(deps.enabled ?? gbpOn(args.connection.tenantSlug))) return { refused: "disabled" };
   const { connection } = args;
   if (connection.revokedAt) return { refused: "revoked" };
   if (!(await deps.store.activeGrant(connection.tenantSlug, "profile_info"))) return { refused: "no_consent" };
+  // A write we could not tell the owner about is refused before Google is asked anything.
+  if (forWrite && !(await (deps.noticeReady ?? (() => noticeReady("gbp_change")))())) return { refused: "no_notice" };
   const [location, suggested, lastWritten] = await Promise.all([
     deps.gbp.getLocation(connection.ref),
     deps.gbp.listSuggestedEdits(connection.ref),
@@ -142,7 +174,7 @@ export async function previewProfileSync(args: ProfileSyncArgs, deps: SyncDeps):
  * never retried.
  */
 export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: string }, deps: SyncDeps): Promise<ProfileSyncResult> {
-  const r = await planFor(args, deps);
+  const r = await planFor(args, deps, true);
   if ("refused" in r) return { status: "refused", reason: r.refused };
   const { plan } = r;
   if (plan.changes.length === 0) return { status: "nothing_to_write", plan };
@@ -173,6 +205,16 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
   } catch (error) {
     // A disconnect of the last location takes the grant too, so `withConsent` refuses first.
     if (error === disconnected || (error instanceof ConsentError && !(await isLive()))) return { status: "refused", reason: "revoked" };
+    if (error instanceof ConsentRecordError) {
+      // Google has the change but action_log does not, so neither the usual
+      // notice nor the 36-hour alert would fire. Queue one and tell ops:
+      // identifiers only. The write is not repeated.
+      const at = (deps.now ?? (() => new Date()))();
+      const alert = deps.alert ?? ((line: Record<string, string>) => console.error(JSON.stringify(line)));
+      alert({ event: "gbp.profile_sync.unrecorded_write", tenant: connection.tenantSlug, connection: connection.id, grant: error.consentGrantId, plan: planId });
+      const key = `unrecorded:${planId.slice(0, 32)}:${at.getTime()}`;
+      await (deps.queueUnrecorded ?? queueUnrecordedNotice)({ slug: connection.tenantSlug, key, changes: plan.changes, at });
+    }
     throw error;
   }
   return { status: "written", changes: plan.changes, actionId: consent.lastId()!, plan };

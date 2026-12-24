@@ -3,7 +3,7 @@ import { recordOwnerInvite } from "./manager";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { approveOwnerProfileSync, ownerProfileSyncView, type ProfilePanelDeps } from "./profile-panel";
 import { memoryGbpStore } from "./store";
-import { SLUG, connectedManager } from "./testing";
+import { SLUG, connectedManager, noticeReady } from "./testing";
 import { ownerManagerView, ownerSecondManagerView } from "./views";
 
 /**
@@ -74,6 +74,7 @@ describe("profile changes (issue #64)", () => {
     let built = 0;
     const deps: ProfilePanelDeps = {
       enabled: true,
+      noticeReady,
       store,
       gbp: () => (built++, gbp),
       planOf: plan,

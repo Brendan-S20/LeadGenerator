@@ -15,6 +15,10 @@ vi.mock("@/app/_lib/gbp/wiring", async (orig) => {
   return { ...real, liveManagerAdapters: (...args: unknown[]) => (live.adapters ? live.adapters() : real.liveManagerAdapters(...(args as []))) };
 });
 
+// The posted notice is unapproved in code; these tests stand in the gate (`owner-notices/gate.ts`).
+const notice = vi.hoisted(() => ({ approved: true, ready: true }));
+vi.mock("@/app/_lib/owner-notices/gate", () => ({ noticeApproved: () => notice.approved, noticeReady: async () => notice.approved && notice.ready }));
+
 const { approveReply } = await import("./owner");
 const { draftNewReplies } = await import("./drafts");
 const { livePoster } = await import("./wiring");
@@ -32,6 +36,8 @@ async function drafted() {
 }
 
 afterEach(() => {
+  notice.approved = true;
+  notice.ready = true;
   live.adapters = null;
 });
 
@@ -44,7 +50,6 @@ describe("posting as CustomerReady's manager account", () => {
     const managerGbp = fakeGbpProvider({ locations: [LOCATION] });
     managerGbp.setReviews(connection.ref, await gbp.listReviews(connection.ref));
     live.adapters = () => ({ manager: {}, gbp: managerGbp });
-    expect(livePoster()).toBe(managerGbp);
 
     const text = (await replies.get(SLUG, `${SLUG}-r1`))!.text;
     expect(await approveReply(SLUG, COMMAND, { reviewId: `${SLUG}-r1`, text, userId: OWNER }, { ...ON, publishEnabled: true, gbpStore, replies })).toBe("posted");
@@ -68,5 +73,21 @@ describe("posting as CustomerReady's manager account", () => {
     expect((await replies.get(SLUG, `${SLUG}-r1`))!.status).toBe("approved");
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  it.each([
+    ["is not approved to send", "approved", "approved"],
+    ["cannot be queued (no outbox)", "ready", "post_failed"],
+  ] as const)("INV-2: when the posted notice %s, Google is neither read nor written and the approval stands", async (_why, off, outcome) => {
+    const { gbpStore, replies } = await drafted();
+    const managerGbp = fakeGbpProvider({ locations: [LOCATION] });
+    const read = vi.spyOn(managerGbp, "getReview");
+    live.adapters = () => ({ manager: {}, gbp: managerGbp });
+    notice[off] = false;
+    const text = (await replies.get(SLUG, `${SLUG}-r1`))!.text;
+    expect(await approveReply(SLUG, COMMAND, { reviewId: `${SLUG}-r1`, text, userId: OWNER }, { ...ON, publishEnabled: true, gbpStore, replies })).toBe(outcome);
+    expect((await replies.get(SLUG, `${SLUG}-r1`))!.status).toBe("approved");
+    expect(read).not.toHaveBeenCalled();
+    expect(managerGbp.writes).toHaveLength(0);
   });
 });

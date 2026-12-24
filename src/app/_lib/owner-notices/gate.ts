@@ -1,0 +1,28 @@
+import { REVIEW_REPLY_DIGEST_APPROVED } from "@/lib/providers/email/review-reply-drafts";
+import { REVIEW_REPLY_POSTED_NOTICE_APPROVED } from "@/lib/providers/email/review-reply-posted";
+import { GBP_CHANGE_NOTICE_APPROVED } from "@/lib/providers/email/gbp-change-notice";
+import type { NoticeKind, OutboxStore } from "./outbox";
+import { appOutboxStore } from "./wiring";
+
+/**
+ * INV-2: we write to an owner's Google profile only when we can tell them
+ * within 48 hours. That needs the notice for that kind of write to be approved
+ * to send (a held notice is never overdue, so nothing else would catch it) and
+ * the outbox to answer. Fails closed: anything unreadable is "not ready".
+ */
+
+export function noticeApproved(kind: NoticeKind): boolean {
+  return { gbp_change: GBP_CHANGE_NOTICE_APPROVED, reply_digest: REVIEW_REPLY_DIGEST_APPROVED, reply_posted: REVIEW_REPLY_POSTED_NOTICE_APPROVED }[kind];
+}
+
+export async function noticeReady(kind: NoticeKind, store: () => OutboxStore | null = appOutboxStore, approved: (k: NoticeKind) => boolean = noticeApproved): Promise<boolean> {
+  if (!approved(kind)) return false;
+  try {
+    const outbox = store();
+    if (!outbox) return false;
+    await outbox.countUnsent([kind]);
+    return true;
+  } catch {
+    return false;
+  }
+}

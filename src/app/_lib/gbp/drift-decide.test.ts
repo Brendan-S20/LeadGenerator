@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps } from "./drift-decide";
-import { connectedManager, SLUG } from "./testing";
+import { connectedManager, SLUG, noticeReady } from "./testing";
 
 /** Issue #64 slice 64-B: the owner's decision on a drift item, with fakes. Nothing reaches Google. */
 
@@ -16,7 +16,7 @@ async function setup(opts: { tier?: "command" | "growth" } = {}) {
   let current = facts();
   const reads: string[] = [];
   const deps: DriftRunDeps & DriftDecideDeps = {
-    enabled: true,
+    enabled: true, noticeReady,
     store,
     gbp,
     now: () => NOW,

@@ -99,7 +99,13 @@ describe("ReviewRepliesSection", () => {
     const lines = [REPLY_CONSENT_WORDING, ...Object.values(REPLY_MESSAGES).map((m) => m.line)].join("\n");
     expect(lines).not.toMatch(/post it to Google next|We try again|Profile I connected/);
     expect(REPLY_MESSAGES.approved.line).toBe("Approved. Nothing has been posted to Google yet.");
-    expect(REPLY_MESSAGES.post_failed.line).toMatch(/Nothing was posted/);
+    // Approved by Brendan 2026-12-23. A lost answer from Google can hide a post that landed, so the line never says nothing was posted.
+    expect(REPLY_MESSAGES.post_failed.line).toBe(
+      "Approved, but we couldn't confirm it posted to Google. Your words are saved, and we'll check and try again. Skip it if you don't want it posted.",
+    );
+    expect(REPLY_CONSENT_WORDING).toBe(
+      "Let CustomerReady draft a reply to each new review on the Google Business Profile I give CustomerReady manager access to. CustomerReady will post a reply on Google, in my business's name, only after I approve its exact words, and will never post a reply I have not approved or replace a reply already on Google. CustomerReady will email me within 48 hours of every reply it posts. I can turn this off at any time from my account.",
+    );
     expect(REPLY_CONSENT_WORDING).toContain("Google Business Profile I give CustomerReady manager access to");
   });
 

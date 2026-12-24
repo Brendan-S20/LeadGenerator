@@ -7,7 +7,8 @@ import { randomUUID } from "node:crypto";
  * the profile change email (`gbp_change`), the review reply digest
  * (`reply_digest`) and the reply posted email (`reply_posted`). A row is
  * written when the notice becomes due, and `drain.ts` sends it, retrying on
- * every run until it goes out. The table is migration 0086 (NOT applied).
+ * every run until it goes out. The table is migration 0086 (applied in
+ * production, verified Dec 22, 2026).
  *
  * A payload holds our own values only (INV-6): never a review, a reviewer's
  * name, a reply or anything Google returned. Nothing here sends mail.
@@ -57,8 +58,10 @@ export interface EnqueueInput {
 export interface OutboxStore {
   /** Idempotent on (tenant, kind, dedupeKey): a second call returns the first row and changes nothing. */
   enqueue(input: EnqueueInput): Promise<OutboxRow>;
-  /** Unsent, not given up, oldest first. */
-  pending(limit: number): Promise<OutboxRow[]>;
+  /** Unsent, not given up, of `kinds` only, oldest first. A held kind's rows never take a place in the batch. */
+  pending(limit: number, kinds: readonly NoticeKind[]): Promise<OutboxRow[]>;
+  /** How many unsent, not given up rows of `kinds` there are. Also the outbox's reachability probe: it throws when the table cannot be read. */
+  countUnsent(kinds: readonly NoticeKind[]): Promise<number>;
   /** Only while the row is still unsent. Returns whether a row changed. */
   markSent(id: string, at: Date): Promise<boolean>;
   markFailed(id: string, at: Date, error: string, giveUp: boolean): Promise<void>;
@@ -97,8 +100,11 @@ export function memoryOutboxStore(): OutboxStore & { all: () => OutboxRow[] } {
       rows.push(row);
       return row;
     },
-    async pending(limit) {
-      return rows.filter((r) => !r.sentAt && !r.gaveUpAt).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).slice(0, limit);
+    async countUnsent(kinds) {
+      return rows.filter((r) => !r.sentAt && !r.gaveUpAt && kinds.includes(r.kind)).length;
+    },
+    async pending(limit, kinds) {
+      return rows.filter((r) => !r.sentAt && !r.gaveUpAt && kinds.includes(r.kind)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).slice(0, limit);
     },
     async markSent(id, at) {
       const row = rows.find((r) => r.id === id);
