@@ -6,8 +6,6 @@ exports[`issue #126: every transactional text part is byte-identical to base > g
   "text": "Hi,
 
 Fixture body.
-
-CustomerReady, a product of The North.
 ",
 }
 `;
@@ -305,10 +303,10 @@ CustomerReady, a product of The North.",
 
 exports[`issue #126: every transactional text part is byte-identical to base > review_reply_drafts: subject and text unchanged 1`] = `
 {
-  "subject": "Replies are ready for 3 new Google reviews",
+  "subject": "Replies are ready for 3 Google reviews",
   "text": "Hi,
 
-Alpha Roofing & Sons has 3 new Google reviews. We drafted a reply to each one.
+Alpha Roofing & Sons has 3 Google reviews with no reply yet. We drafted a reply to each one.
 
 Nothing goes on Google until you approve it. Read, change, approve or skip each reply in your account:
 https://customerready.app/account

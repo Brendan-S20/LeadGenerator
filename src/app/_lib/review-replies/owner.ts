@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import { ConsentRecordError } from "@/lib/consent";
+import { ConsentError, ConsentRecordError } from "@/lib/consent";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
 import { publishApprovedReply } from "@/lib/reviews/publish";
@@ -13,7 +13,7 @@ import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
-import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, wasTried, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, replyWiring, type ReviewReplyGbp } from "./wiring";
 import { isHealthPack } from "./drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
@@ -72,6 +72,19 @@ async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string,
   } catch {
     // The reply is on Google already; a missing notice is logged by the outbox and never undoes the post.
   }
+}
+
+/**
+ * True when the reply on Google is our own post, whose answer was lost: we
+ * tried this approval before, and Google shows its words. Google may store the
+ * text with other line endings or spacing, so only the words are compared. On
+ * a first try the same words were put there by the owner, not by us.
+ */
+function isOurs(onGoogle: string | undefined, row: ReviewReplyRow): boolean {
+  if (!wasTried(row)) return false;
+  const approved = row.text;
+  const words = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
+  return onGoogle !== undefined && words(onGoogle) !== "" && words(onGoogle) === words(approved);
 }
 
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
@@ -365,6 +378,10 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
  * posts nothing and writes nothing, so a retry can run it again. The read comes
  * before the claim: a run cut off while Google answers leaves no claim behind,
  * and the claim's conditional write still lets only one of two runs post.
+ *
+ * If an earlier try failed and Google now shows the approved words, that post
+ * landed and its answer was lost. That is recorded as posted (log row, notice) and Google is
+ * not written to again.
  */
 async function postOne(
   row: ReviewReplyRow,
@@ -388,7 +405,9 @@ async function postOne(
     if (approvalOutdated(row, seen)) return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
     return null;
   };
-  const retiredByCache = await retire(review);
+  // A cached copy of our own reply is not the last word: Google's current answer decides below.
+  const cachedOurs = isOurs(review.ownerReply, row);
+  const retiredByCache = cachedOurs ? null : await retire(review);
   if (retiredByCache) return retiredByCache;
   const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
@@ -398,7 +417,9 @@ async function postOne(
   } catch {
     return "failed";
   }
-  const retiredByGoogle = await retire(current);
+  const landed = isOurs(current.ownerReply, row);
+  // Our reply was on Google and is gone: it was removed there, so it is never posted again.
+  const retiredByGoogle = landed ? null : await retire(cachedOurs && !current.ownerReply ? { ...current, ownerReply: review.ownerReply } : current);
   if (retiredByGoogle) return retiredByGoogle;
   // The claim: only the caller whose conditional write lands calls the poster.
   const claim = claimOf(row, now);
@@ -425,6 +446,7 @@ async function postOne(
       // keeps the grant live, so the connection is read in the write step itself.
       gbp: {
         replyToReview: async (args) => {
+          if (landed) return;
           if ((await gbpStore.liveConnectionForLocation(connection.ref.locationId))?.id !== connection.id) throw new Error("disconnected before the post");
           return gbp.replyToReview(args);
         },
@@ -434,11 +456,15 @@ async function postOne(
     });
     published = rowOf(claim, reply, now);
   } catch (error) {
-    if (error instanceof ConsentRecordError) {
+    // Found on Google already: a brief store error is given back and retried, since no write is at stake.
+    const cannotLog = landed && (error instanceof ConsentError || error instanceof ReplyStateError);
+    if (cannotLog || error instanceof ConsentRecordError) {
       // The reply is on Google but its action_log row is not, so no notice
       // will go (INV-2). Never post it again: mark it published with no log
-      // row, and tell the operator. Identifiers only.
-      alertOf(deps)({ event: "review_reply.unrecorded_post", ...ids, grant: error.consentGrantId });
+      // row, and tell the operator. Identifiers only. A reply found already on
+      // Google ends here too when it cannot be logged (consent since turned off,
+      // or the review edited since).
+      alertOf(deps)({ event: "review_reply.unrecorded_post", ...ids, ...(error instanceof ConsentRecordError ? { grant: error.consentGrantId } : {}) });
       if (!(await settle({ ...claim, status: "published", publishedAt: now.toISOString(), actionLogId: null, updatedAt: now.toISOString() }))) {
         alertOf(deps)({ event: "review_reply.post_not_saved", ...ids });
       }

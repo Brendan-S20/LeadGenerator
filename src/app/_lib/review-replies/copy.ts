@@ -2,10 +2,11 @@
  * Issue #69: the words of the review reply feature. Every customer-facing
  * sentence lives here, so the compliance and visual reviews read one file.
  *
- * DRAFT copy (approval: legal). `REPLY_CONSENT_STATUS` stays
- * `draft_pending_compliance` until the compliance officer approves the
- * consent wording; while it does, a real grant refuses (`owner.ts`), as the
- * Business Profile connect does (#147).
+ * Brendan approved `REPLY_CONSENT_WORDING` and the `post_failed` line as
+ * written on 2026-12-23 (docs/03, same date). `REPLY_CONSENT_STATUS` stays
+ * `draft_pending_compliance` until the compliance officer flips it with the
+ * launch; while it does, a real grant refuses (`owner.ts`), as the Business
+ * Profile connect does (#147).
  */
 export const REPLY_CONSENT_STATUS = "draft_pending_compliance" as const;
 
@@ -66,7 +67,7 @@ export const REPLY_MESSAGES: Readonly<Record<ReplyMessageCode, { tone: "ok" | "e
   saved: { tone: "ok", line: "Reply saved. Approve it when it reads right." },
   approved: { tone: "ok", line: "Approved. Nothing has been posted to Google yet." },
   posted: { tone: "ok", line: "Approved and posted to Google." },
-  post_failed: { tone: "error", line: "Approved, but Google didn't accept it. Nothing was posted, and your words are saved." },
+  post_failed: { tone: "error", line: "Approved, but we couldn't confirm it posted to Google. Your words are saved, and we'll check and try again. Skip it if you don't want it posted." },
   skipped: { tone: "ok", line: "Skipped. Nothing will be posted for that review." },
   rules: { tone: "error", line: "That reply can't be approved yet. Fix the marked lines first." },
   consent_on: { tone: "ok", line: "Drafted replies are on." },

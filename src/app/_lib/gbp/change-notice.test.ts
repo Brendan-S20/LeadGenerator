@@ -1,12 +1,13 @@
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { companyFooterText, withCompanyFooterText } from "@/lib/email-chrome";
 import { expectGolden } from "../testing/golden";
 import { CHANGE_NOTICE_COPY_STATUS, renderChangeNotice } from "./change-notice";
 
 /**
  * Issue #64: the owner notice for profile changes, pinned by golden files.
- * Made-up business and values. Rendered only: the notice is not in the
- * transactional template union yet, so nothing sends it.
+ * Made-up business and values. The text files hold the message as a sender
+ * delivers it, company footer included. The send gate stays false.
  */
 
 const DIR = join(process.cwd(), "src/app/_lib/gbp/__fixtures__");
@@ -29,7 +30,7 @@ describe("profile change notice (issue #64)", () => {
     ["two-changes", [hours, phone]],
   ] as const)("renders %s to its golden files", (name, changes) => {
     const n = renderChangeNotice({ ...base, changes });
-    expectGolden(join(DIR, `change-notice.${name}.txt`), `Subject: ${n.subject}\n\n${n.text}`);
+    expectGolden(join(DIR, `change-notice.${name}.txt`), `Subject: ${n.subject}\n\n${withCompanyFooterText(n.text)}`);
     expectGolden(join(DIR, `change-notice.${name}.html`), n.html);
   });
 
@@ -44,6 +45,18 @@ describe("profile change notice (issue #64)", () => {
     expect(n.text).toContain("2 things");
     expect(n.text).toContain("Monday, November 9");
     for (const code of [0x2013, 0x2014]) expect(n.text + n.html).not.toContain(String.fromCharCode(code));
+  });
+
+  it("closes on the approved footer exactly once, and never on the older line (Brendan, 2026-12-23)", () => {
+    const n = renderChangeNotice({ ...base, changes: [hours] });
+    const delivered = withCompanyFooterText(n.text);
+    const count = (s: string, part: string) => s.split(part).length - 1;
+    for (const body of [delivered, n.html]) {
+      expect(count(body, "a product of The North Consulting")).toBe(1);
+      expect(count(body, "2222 West Grand River Avenue STE A, Okemos, MI 48864")).toBe(1);
+      expect(body).not.toContain("CustomerReady, a product of The North.");
+    }
+    expect(delivered.trimEnd().endsWith(companyFooterText())).toBe(true);
   });
 
   it("escapes values in the HTML and refuses bad input", () => {
