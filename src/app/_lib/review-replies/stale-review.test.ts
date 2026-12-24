@@ -234,8 +234,8 @@ describe("Google already shows the reply the owner approved", () => {
   });
 
   it.each([
-    ["consent was turned off since", async (e: Awaited<ReturnType<typeof lost>>) => void (await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW))],
-    ["the customer edited the review since", (e: Awaited<ReturnType<typeof lost>>) => refresh(e, { comment: "It leaked again.", ownerReply: e.text })],
+    ["consent was turned off since", async (e: Awaited<ReturnType<typeof lost>>): Promise<void> => void (await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW))],
+    ["the customer edited the review since", (e: Awaited<ReturnType<typeof lost>>): Promise<void> => refresh(e, { comment: "It leaked again.", ownerReply: e.text })],
   ] as const)("still marks it posted, tells the owner and alerts the operator when %s", async (_name, change) => {
     const e = await lost();
     await change(e);
