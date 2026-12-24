@@ -75,6 +75,8 @@ describe("account actions for the change questions and off switches", () => {
     h.on.mockResolvedValueOnce("unticked");
     expect(await to(() => gbpPermissionOnAction(form({ permission: "profile_info" })))).toBe("/account?tab=site#gbp-turn-on");
     expect(h.on.mock.calls[1]![0]).toMatchObject({ agreed: false });
+    h.on.mockResolvedValueOnce("health");
+    expect(await to(() => gbpPermissionOnAction(form({ permission: "site_reviews", agree: "yes" })))).toBe("/account?tab=site#gbp-turn-on");
     h.on.mockResolvedValueOnce("not_connected");
     expect(await to(() => gbpPermissionOnAction(form({ permission: "profile_info", agree: "yes" })))).toBe("/account?tab=site#gbp");
     h.on.mockRejectedValueOnce(new Error("db"));

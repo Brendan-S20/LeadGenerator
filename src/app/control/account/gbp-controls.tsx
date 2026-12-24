@@ -140,7 +140,7 @@ export function GbpPermissionOnSection({ view, onAction, on }: { view: Permissio
   if (view === null) return null;
   const failed = on === "failed";
   // Never say it is saved while the permission is still off.
-  const saved = on !== undefined && isConnectClass(on) && !view.off.some((p) => p.permission === on);
+  const saved = on !== undefined && isConnectClass(on) && view.on.includes(on);
   if (view.off.length === 0 && !failed && !saved) return null;
   return (
     <section className="gbp-ctl np-card" id="gbp-turn-on" aria-labelledby="gbp-turn-on-h">

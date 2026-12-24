@@ -34,6 +34,7 @@ export async function gbpPermissionOnAction(formData: FormData): Promise<void> {
   ).catch(() => "unavailable" as const);
   if (outcome === "not_connected") redirect("/account?tab=site#gbp" as Parameters<typeof redirect>[0]);
   // The box is `required` in the browser; a post without it just shows the form again.
-  const result = outcome === "on" ? permission : outcome === "disabled" || outcome === "unticked" ? null : "failed";
+  // A health practice is never offered reviews, so a post for them gets no message.
+  const result = outcome === "on" ? permission : outcome === "disabled" || outcome === "unticked" || outcome === "health" ? null : "failed";
   redirect(`/account?tab=site${result ? `&gbp_on=${result}` : ""}#gbp-turn-on` as Parameters<typeof redirect>[0]);
 }

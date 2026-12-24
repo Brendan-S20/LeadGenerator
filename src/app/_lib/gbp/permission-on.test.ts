@@ -24,7 +24,7 @@ function setup(patch: Partial<PermissionOnDeps> = {}) {
   const record = vi.fn(async (row: NewGrant) => {
     await store.grant(row);
   });
-  const deps: PermissionOnDeps = { enabled: true, allowDraftCopy: true, store, planOf: growthPlan, record, now: () => NOW, ...patch };
+  const deps: PermissionOnDeps = { enabled: true, allowDraftCopy: true, store, planOf: growthPlan, packOf: async () => "roofing", record, now: () => NOW, ...patch };
   return { store, record, deps };
 }
 
@@ -129,5 +129,37 @@ describe("permissionOnView", () => {
 
   it("is null without a connection", async () => {
     expect(await permissionOnView(SLUG, setup().deps)).toBeNull();
+  });
+});
+
+describe("site reviews and health practices", () => {
+  type PackCase = [name: string, packOf: PermissionOnDeps["packOf"]];
+  const unreadable: PackCase[] = [
+    ["no business type", async () => null],
+    ["a failed read", async () => Promise.reject(new Error("db"))],
+  ];
+  const refused: PackCase[] = [["a health practice", async () => "medical_dental"], ...unreadable];
+
+  it.each(refused)("does not offer site reviews with %s, and still offers profile changes", async (_name, packOf) => {
+    const { store, deps } = setup({ packOf });
+    await connected(store);
+    expect((await permissionOnView(SLUG, deps))!.off.map((p) => p.permission)).toEqual(["profile_info"]);
+  });
+
+  it.each(refused)("refuses a hand-made site reviews request with %s and writes no grant", async (_name, packOf) => {
+    const { store, record, deps } = setup({ packOf });
+    await connected(store);
+    expect(await on(deps, { permission: "site_reviews" })).toBe("health");
+    expect(record).not.toHaveBeenCalled();
+    expect(await store.activeGrant(SLUG, "site_reviews")).toBeNull();
+    expect(await on(deps, { permission: "profile_info" })).toBe("on");
+  });
+
+  it("offers and records both for a normal business", async () => {
+    const { store, deps } = setup();
+    await connected(store);
+    expect((await permissionOnView(SLUG, deps))!.off.map((p) => p.permission)).toEqual(["profile_info", "site_reviews"]);
+    expect(await on(deps, { permission: "site_reviews" })).toBe("on");
+    expect((await permissionOnView(SLUG, deps))!.on).toEqual(["site_reviews"]);
   });
 });

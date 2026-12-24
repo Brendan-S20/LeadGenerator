@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
+import { isHealthPack } from "@/app/_lib/review-replies/drafts";
+import { loadProspectVertical } from "@/app/_lib/sites/store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
@@ -23,6 +25,9 @@ import { CONSENT_GRANTS_TABLE } from "./store-postgres";
  * approved consent words. It also needs a live connection. It never calls
  * Google; later syncs read the new grant under their own rules.
  *
+ * `site_reviews` is neither offered nor accepted for a health practice, or
+ * when the business type cannot be read. `profile_info` is not affected.
+ *
  * `enabled` and `allowDraftCopy` are for tests only.
  */
 
@@ -36,11 +41,13 @@ export interface PermissionOnDeps {
   readonly allowDraftCopy?: boolean;
   readonly store: GbpStore | null;
   readonly planOf: GbpPlanOf;
+  /** The tenant's industry pack id. */
+  readonly packOf: (slug: string) => Promise<string | null>;
   readonly record: RecordGrantOnce | null;
   readonly now?: () => Date;
 }
 
-export type PermissionOnOutcome = "on" | "disabled" | "plan" | "copy_not_approved" | "unticked" | "not_connected" | "unavailable";
+export type PermissionOnOutcome = "on" | "disabled" | "plan" | "copy_not_approved" | "health" | "unticked" | "not_connected" | "unavailable";
 
 const copyApproved = (allowDraftCopy?: boolean) => CONSENT_COPY_STATUS === ("approved" as string) || allowDraftCopy === true;
 
@@ -51,7 +58,19 @@ async function liveConnection(slug: string, store: GbpStore): Promise<boolean> {
   return (await store.connections(slug)).some((c) => !c.revokedAt && accepted.some((i) => i.id === c.inviteId));
 }
 
+/** False for a health practice, and when the business type cannot be read. */
+async function reviewsAllowed(slug: string, packOf: PermissionOnDeps["packOf"]): Promise<boolean> {
+  try {
+    const pack = await packOf(slug);
+    return Boolean(pack) && !isHealthPack(pack);
+  } catch {
+    return false;
+  }
+}
+
 export interface PermissionOnView {
+  /** Permissions that are on now. */
+  readonly on: readonly GbpConnectClass[];
   /** Permissions that are off and can be turned on, with the words to agree to. */
   readonly off: ReadonlyArray<{ readonly permission: GbpConnectClass; readonly words: string }>;
 }
@@ -61,10 +80,12 @@ export async function permissionOnView(slug: string, deps: Omit<PermissionOnDeps
   if (!(deps.enabled ?? gbpOn(slug)) || !deps.store || !copyApproved(deps.allowDraftCopy)) return null;
   if (!(await liveConnection(slug, deps.store)) || !gbpPlanAllows(await deps.planOf(slug))) return null;
   const off: Array<PermissionOnView["off"][number]> = [];
+  const on: GbpConnectClass[] = [];
   for (const permission of GBP_CONNECT_CLASSES) {
-    if (!(await deps.store.activeGrant(slug, permission))) off.push({ permission, words: GBP_CONSENT_WORDING[permission] });
+    if (await deps.store.activeGrant(slug, permission)) on.push(permission);
+    else if (permission !== "site_reviews" || (await reviewsAllowed(slug, deps.packOf))) off.push({ permission, words: GBP_CONSENT_WORDING[permission] });
   }
-  return { off };
+  return { on, off };
 }
 
 /** `args.slug` and `args.grantedBy` come from the signed-in session. `permission` is untrusted form input. */
@@ -75,6 +96,7 @@ export async function turnOnPermission(args: { slug: string; grantedBy: string; 
   if (!args.agreed) return "unticked";
   if (!copyApproved(deps.allowDraftCopy)) return "copy_not_approved";
   if (!gbpPlanAllows(await deps.planOf(slug))) return "plan";
+  if (permission === "site_reviews" && !(await reviewsAllowed(slug, deps.packOf))) return "health";
   if (!(await liveConnection(slug, deps.store))) return "not_connected";
   if (await deps.store.activeGrant(slug, permission)) return "on";
   const now = deps.now?.() ?? new Date();
@@ -123,8 +145,8 @@ export function postgresGrantOnce(helpers: PgHelpers): RecordGrantOnce {
     });
 }
 
-/** Production deps, without the store: the plan and the writer. */
-export function appPermissionOnDeps(store: GbpStore | null): Pick<PermissionOnDeps, "store" | "planOf" | "record"> {
+/** Production deps: the store as given, the plan, the business type and the writer. */
+export function appPermissionOnDeps(store: GbpStore | null): Pick<PermissionOnDeps, "store" | "planOf" | "packOf" | "record"> {
   let record: RecordGrantOnce | null = null;
   try {
     const helpers = selectDataBackend() === "postgres" ? pgHelpersOf(storeDb()) : null;
@@ -132,5 +154,5 @@ export function appPermissionOnDeps(store: GbpStore | null): Pick<PermissionOnDe
   } catch {
     record = null;
   }
-  return { store, record, planOf: (slug) => loadSubscription(slug) };
+  return { store, record, planOf: (slug) => loadSubscription(slug), packOf: (slug) => loadProspectVertical(slug) };
 }

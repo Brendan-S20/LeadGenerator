@@ -129,7 +129,7 @@ const TURN_ON: Record<string, { off: Array<"profile_info" | "site_reviews">; on?
 describe.each([320, 390, 1280])("turning a permission back on at %i px", (width) => {
   it.each(Object.keys(TURN_ON))("the %s state fits, is unticked, and works by keyboard", async (name) => {
     const c = TURN_ON[name]!;
-    const html = renderToStaticMarkup(createElement("main", { className: "np", style: { padding: "0 16px" } }, createElement(GbpPermissionOnSection, { view: { off: c.off.map(words) }, onAction: noop, on: c.on })));
+    const html = renderToStaticMarkup(createElement("main", { className: "np", style: { padding: "0 16px" } }, createElement(GbpPermissionOnSection, { view: { on: (["profile_info", "site_reviews"] as const).filter((p) => !c.off.includes(p)), off: c.off.map(words) }, onAction: noop, on: c.on })));
     writeFileSync(join(OUT, `${name}.html`), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title><style>body{margin:0}${PRODUCT_SURFACE_CSS}</style></head><body>${html}</body></html>`, "utf8");
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`file://${join(OUT, `${name}.html`)}`, { waitUntil: "load" });
