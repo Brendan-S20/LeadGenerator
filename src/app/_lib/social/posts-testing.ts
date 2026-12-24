@@ -58,7 +58,7 @@ export async function postsHarness(opts: { instagram?: boolean; google?: boolean
     photoUsable: async (_slug, id) => id === PHOTO,
     allowDraftCopy: true,
   };
-  const publisher: PublisherDeps = { posts, social, gbp, meta, google, key: KEY, enabled: true, now: clock, record: deps.record, origin: deps.origin, alert: () => {} };
+  const publisher: PublisherDeps = { posts, social, gbp, meta, google, key: KEY, enabled: true, now: clock, record: deps.record, origin: deps.origin, postNoticeReady: async () => true, alert: () => {} };
   return {
     deps,
     publisher,

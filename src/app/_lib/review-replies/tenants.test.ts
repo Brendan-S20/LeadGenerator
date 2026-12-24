@@ -37,6 +37,8 @@ function deps(): DraftTenantDeps & { prospectReads: string[] } {
     slugs: async () => Object.keys(SUBS).sort(),
     subscription: async (slug) => SUBS[slug]!,
     packOf: async (slug) => PACKS[slug] ?? null,
+    // The account address, unlike the claim form's `ownerEmail` above.
+    ownerAddress: async (slug) => `account@${slug}.test`,
     prospect: async (slug) => {
       prospectReads.push(slug);
       if (slug === "no-facts-command") return null;
@@ -47,6 +49,11 @@ function deps(): DraftTenantDeps & { prospectReads: string[] } {
 }
 
 describe("listDraftTenants", () => {
+  it("an unreadable account address leaves the digest to the drain, never to the claim form's", async () => {
+    const out = await listDraftTenants({ ...deps(), ownerAddress: async () => Promise.reject(new Error("down")) });
+    expect(out.map((t) => t.args.ownerEmail)).toEqual([null, null]);
+  });
+
   it("the five live switches stay false in code", () => {
     expect([GBP_ENABLED, REVIEW_REPLIES_LIVE, SMS_TEXT_BACK_LIVE, GROWTH_SMS_ALERTS_LIVE, CALL_TRACKING_LIVE]).toEqual([false, false, false, false, false]);
   });
@@ -60,7 +67,7 @@ describe("listDraftTenants", () => {
       pack: "trades_replacement",
       businessName: "Woodward Plumbing",
       services: ["Water heaters", "Drain cleaning"],
-      ownerEmail: "owner@woodwardplumbing.test",
+      ownerEmail: `account@${SLUG}.test`,
       accountUrl: ACCOUNT_URL,
     });
     expect(d.prospectReads).not.toContain("foundation-roofing");

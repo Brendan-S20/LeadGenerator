@@ -1,4 +1,5 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { defaultOwnerAccountAddress } from "@/app/_lib/leads/delivery";
 import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
 import { loadProspect, loadProspectVertical, type ProspectRecord } from "@/app/_lib/sites/store";
 import type { BatchTenant } from "./batch";
@@ -21,7 +22,9 @@ import { replyPlanAllows } from "./owner";
 export interface DraftTenantDeps {
   /** Candidate slugs. Production: the ops loader, already Command-only; the plan is checked again here. */
   readonly slugs: () => Promise<readonly string[]>;
-  readonly subscription: (slug: string) => Promise<Parameters<typeof replyPlanAllows>[0] & { readonly ownerEmail: string | null }>;
+  readonly subscription: (slug: string) => Promise<Parameters<typeof replyPlanAllows>[0]>;
+  /** The owner's account address, where every owner notice goes. Never the claim form's. */
+  readonly ownerAddress: (slug: string) => Promise<string | null>;
   readonly prospect: (slug: string) => Promise<Pick<ProspectRecord, "facts" | "vertical"> | null>;
   /** The tenant's industry pack id, as the owner screen reads it. */
   readonly packOf: (slug: string) => Promise<string | null>;
@@ -34,6 +37,7 @@ export function defaultDraftTenantDeps(): DraftTenantDeps {
   return {
     slugs: () => loadReplyDraftTenantSlugs(),
     subscription: (slug) => loadSubscription(slug),
+    ownerAddress: (slug) => defaultOwnerAccountAddress(slug),
     prospect: (slug) => loadProspect(slug),
     packOf: (slug) => loadProspectVertical(slug),
     accountUrl: `https://${CONTROL_DOMAIN}/account`,
@@ -55,7 +59,8 @@ export async function listDraftTenants(deps: DraftTenantDeps): Promise<BatchTena
         pack: prospect.vertical ?? null,
         businessName: prospect.facts.displayName,
         services: prospect.facts.services.map((s) => s.name),
-        ownerEmail: subscription.ownerEmail,
+        // With no address read, the digest is queued and the drain looks again.
+        ownerEmail: await deps.ownerAddress(slug).catch(() => null),
         accountUrl: deps.accountUrl,
       },
     });

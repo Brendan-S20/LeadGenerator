@@ -39,3 +39,13 @@ export async function noticeReady(
     return false;
   }
 }
+
+/**
+ * INV-2 for Google posts: there is no 48-hour notice for a post yet, approved
+ * or not, so no post may go out. The change that adds the notice replaces
+ * this; no flag alone opens it.
+ */
+export async function googlePostNoticeReady(tenantSlug: string): Promise<boolean> {
+  void tenantSlug;
+  return false;
+}

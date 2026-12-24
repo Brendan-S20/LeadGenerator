@@ -2,9 +2,10 @@ import type { TierId } from "@/lib/billing/tier-caps";
 import { ConsentRecordError } from "@/lib/consent";
 import type { Fingerprint } from "@/lib/providers/gbp";
 import { restoreFor, type DriftDeps, type DriftInputs, type DriftItemStore } from "./drift";
-import type { GbpConnection } from "./store";
+import type { GbpConnection, GbpStore } from "./store";
+import type { ProfileWriteAttemptStore } from "./write-attempts";
 import type { WrittenProfile } from "./change-notice-send";
-import { previewProfileSync, syncProfile } from "./sync";
+import { attemptsOf, previewProfileSync, syncProfile } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -41,6 +42,9 @@ export interface DriftDecideDeps extends DriftDeps {
 
 export interface DriftDismissDeps {
   readonly enabled?: boolean;
+  /** With `attempts`, says whether a write to the item's location is still unresolved. */
+  readonly store: GbpStore;
+  readonly attempts?: ProfileWriteAttemptStore;
   readonly items: DriftItemStore;
   readonly now?: () => Date;
 }
@@ -54,6 +58,8 @@ export type DriftDecision =
   /** The plan is no longer the one the item named. The item is closed; nothing was written. */
   | { status: "plan_moved" }
   | { status: "approved"; actionId: string }
+  /** Google took the change and our log row did not save: the answer stands, and ops was told. */
+  | { status: "approved_unlogged" }
   | { status: "dismissed" };
 
 export async function approveDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDecideDeps): Promise<DriftDecision> {
@@ -86,8 +92,9 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
   try {
     written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
   } catch (error) {
-    // With `ConsentRecordError` Google has the write, so the claim stands.
-    if (!(error instanceof ConsentRecordError)) await giveBack();
+    // With `ConsentRecordError` Google has the write, so the claim stands and the owner is not told it failed.
+    if (error instanceof ConsentRecordError) return { status: "approved_unlogged" };
+    await giveBack();
     throw error;
   }
   if (written.status === "refused") {
@@ -110,6 +117,9 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
 /** The owner declines. Writes nothing to Google. */
 export async function dismissDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDismissDeps): Promise<DriftDecision> {
   if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { status: "disabled" };
+  // After a lost answer Google may already hold the change, so "leave it as it is" cannot be promised yet.
+  const item = await deps.items.openItem(args.itemId, args.tenantSlug);
+  if (item && (await attemptsOf(deps).check(args.tenantSlug, item.locationId)) === "held") return { status: "refused", reason: "unsettled_write" };
   const changed = await deps.items.decide(args.itemId, args.tenantSlug, "dismissed", (deps.now ?? (() => new Date()))());
   return changed ? { status: "dismissed" } : { status: "not_open" };
 }

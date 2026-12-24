@@ -194,3 +194,22 @@ describe("an open try is swept without a write to Google", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("one post, one notice key", () => {
+  it("a re-sent reply recovered later asks for its notice at the same time as the send did", async () => {
+    const e = await recoveryEnv();
+    // The first try never lands; the retry, later, does.
+    e.gbp.failNext("unavailable");
+    expect(await e.approve()).toBe("post_failed");
+    e.clock.now = LATER;
+    vi.spyOn(e.replies.attempts, "close").mockRejectedValueOnce(new Error("db down"));
+    await e.retry().catch(() => {});
+    expect(e.gbp.writes).toHaveLength(1);
+    expect(await e.replies.attempts.list(SLUG)).toHaveLength(1);
+    await e.googleShows(e.text);
+    e.clock.now = new Date(LATER.getTime() + 24 * 3_600_000);
+    await e.retry();
+    expect(e.notifyPosted.mock.calls.length).toBeGreaterThan(1);
+    expect(new Set(e.notifyPosted.mock.calls.map((c) => c[2].toISOString()))).toEqual(new Set([LATER.toISOString()]));
+  });
+});

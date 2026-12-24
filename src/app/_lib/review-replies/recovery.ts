@@ -218,7 +218,8 @@ export async function record(attempt: ReplyAttempt, ctx: RecoveryContext): Promi
   const published = (from: ReviewReplyRow): ReviewReplyRow => ({ ...from, status: "published", publishedAt: attempt.attemptedAt, actionLogId, updatedAt: new Date(Math.max(now.getTime(), Date.parse(from.updatedAt) + 1)).toISOString() });
   const unsaved = claim ?? (ours?.status === "published" && !ours.actionLogId ? ours : null);
   if (unsaved && !(await replies.swap(unsaved, published(unsaved)))) ctx.alert({ event: "review_reply.post_not_saved", ...ids, actionLog: actionLogId });
-  if (!(await queuePosted(deps, slug, reviewId, at))) {
+  // Keyed on the latest send, as the post itself is, so one reply never gets two notices.
+  if (!(await queuePosted(deps, slug, reviewId, new Date(attempt.sentAt)))) {
     ctx.alert({ event: "review_reply.notice_not_queued", ...ids });
     // Kept, as a post Google has: the sweep queues it again.
     if (!attempt.confirmedAt) await replies.attempts.mark(slug, reviewId, { confirmedAt: now.toISOString() });

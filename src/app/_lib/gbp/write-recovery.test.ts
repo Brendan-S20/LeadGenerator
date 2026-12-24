@@ -1,13 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { memoryOutboxStore } from "@/app/_lib/owner-notices/outbox";
+import { stampNotified } from "@/app/_lib/owner-notices/stamp";
 import { GbpError } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import { memoryGbpStore, type GbpStore } from "./store";
-import { previewProfileSync, syncProfile, syncReviews, type SyncDeps, type UnrecordedWrite } from "./sync";
+import { previewProfileSync, queueUnrecordedNotice, syncProfile, syncReviews, type SyncDeps, type UnrecordedWrite } from "./sync";
 import { connectedManager, noticeReady, SLUG } from "./testing";
 import { memoryProfileWriteAttemptStore, type ProfileWriteAttemptStore } from "./write-attempts";
-import { settleProfileWrites, WRITE_RECHECK_MS, WRITE_SETTLE_AFTER_MS } from "./write-recovery";
+import { settleProfileWrites, WRITE_RECHECK_MS, WRITE_RETENTION_MS, WRITE_SETTLE_AFTER_MS, type WriteRecoveryDeps } from "./write-recovery";
 
 /** Issue #64: a profile write whose answer is lost, and consent asked again with the token in hand. */
 
@@ -167,5 +169,79 @@ describe("migration 0091", () => {
     expect(readdirSync(dir).filter((f) => f.startsWith("0091"))).toEqual([file]);
     const sql = readFileSync(join(dir, file), "utf8");
     for (const part of ["NOT APPLIED", "#64", "-- DOWN", "enable row level security", "revoke all"]) expect(sql).toContain(part);
+  });
+});
+
+describe("the 30-day limit holds whatever a step does", () => {
+  const down = async () => Promise.reject(new Error("down"));
+
+  let logDown = false;
+  async function lost() {
+    logDown = false;
+    const e = await setup(memoryGbpStore({ failLogAction: () => logDown }));
+    loseAnswer(e.gbp);
+    await expect(e.run()).rejects.toThrow("no answer");
+    const alerts: Record<string, string>[] = [];
+    const settle = (afterMs: number, over: Partial<WriteRecoveryDeps> = {}) =>
+      settleProfileWrites({ enabled: true, store: e.store, attempts: e.attempts, gbp: () => e.gbp, now: () => new Date(NOW.getTime() + afterMs), queueNotice: async () => true, alert: (l) => void alerts.push(l), ...over });
+    return { ...e, settle, events: () => alerts.map((a) => a.event) };
+  }
+
+  it("a read that keeps failing keeps the record until then, and no longer", async () => {
+    const e = await lost();
+    vi.spyOn(e.gbp, "getLocation").mockRejectedValue(new GbpError("unavailable", "no answer"));
+    expect(await e.settle(WRITE_RETENTION_MS - 1)).toEqual({ recorded: 0, dropped: 0, unclear: 1 });
+    expect(await e.attempts.all()).toHaveLength(1);
+    expect(await e.settle(WRITE_RETENTION_MS)).toEqual({ recorded: 0, dropped: 1, unclear: 0 });
+    expect(await e.attempts.all()).toEqual([]);
+    expect(e.events()).toContain("gbp.profile_sync.attempt_expired");
+  });
+
+  it("a log that keeps failing does not keep it, and ops hears the owner was never told", async () => {
+    const e = await lost();
+    logDown = true;
+    expect(await e.settle(WRITE_RETENTION_MS)).toEqual({ recorded: 0, dropped: 1, unclear: 0 });
+    expect(await e.attempts.all()).toEqual([]);
+    expect(e.events()).toContain("gbp.profile_sync.expired_without_notice");
+  });
+
+  it("a notice that cannot be queued does the same", async () => {
+    const e = await lost();
+    expect(await e.settle(WRITE_RETENTION_MS, { queueNotice: down })).toEqual({ recorded: 0, dropped: 1, unclear: 0 });
+    expect(await e.attempts.all()).toEqual([]);
+    expect(e.events()).toContain("gbp.profile_sync.expired_without_notice");
+  });
+});
+
+describe("a recovered write's row and its notice", () => {
+  async function landed() {
+    const e = await setup();
+    loseAnswer(e.gbp);
+    await expect(e.run()).rejects.toThrow("no answer");
+    return e;
+  }
+  const rowOf = async (e: Awaited<ReturnType<typeof landed>>) => (await e.store.actions(SLUG))[0]!;
+
+  it("is stamped when the notice goes after the row was written", async () => {
+    const e = await landed();
+    const outbox = memoryOutboxStore();
+    await settleProfileWrites({ enabled: true, store: e.store, attempts: e.attempts, gbp: () => e.gbp, now: () => new Date(NOW.getTime() + WRITE_SETTLE_AFTER_MS), queueNotice: (n) => queueUnrecordedNotice(n, outbox), alert: () => {} });
+    expect((await rowOf(e)).notifiedAt).toBeFalsy();
+    const sentAt = new Date(NOW.getTime() + 3_600_000);
+    await stampNotified(e.store, outbox.all()[0]!, sentAt);
+    expect((await rowOf(e)).notifiedAt).toEqual(sentAt);
+  });
+
+  it("is stamped when written, if the notice had already gone", async () => {
+    const e = await landed();
+    const outbox = memoryOutboxStore();
+    const [attempt] = await e.attempts.all();
+    const notice = { slug: SLUG, key: `unrecorded:${attempt!.attemptId}`, changes: attempt!.changes, at: NOW };
+    await queueUnrecordedNotice(notice, outbox);
+    const sentAt = new Date(NOW.getTime() + 60_000);
+    await outbox.markSent(outbox.all()[0]!.id, sentAt);
+    await settleProfileWrites({ enabled: true, store: e.store, attempts: e.attempts, gbp: () => e.gbp, now: () => new Date(NOW.getTime() + WRITE_SETTLE_AFTER_MS), queueNotice: (n) => queueUnrecordedNotice(n, outbox), alert: () => {} });
+    expect(outbox.all()).toHaveLength(1);
+    expect((await rowOf(e)).notifiedAt).toEqual(sentAt);
   });
 });

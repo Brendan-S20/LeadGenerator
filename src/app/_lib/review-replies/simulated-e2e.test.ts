@@ -206,6 +206,7 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
             listDraftTenants({
               slugs: async () => [SLUG],
               subscription: async () => COMMAND,
+              ownerAddress: async () => COMMAND.ownerEmail,
               prospect: async () => ({ vertical: PACK, facts: { displayName: BUSINESS_NAME, services: [] } as never }),
               packOf: async () => PACK,
               accountUrl: "https://customerready.test/account",

@@ -5,7 +5,7 @@ import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import { ConsentError, ConsentRecordError, withConsent, type ConsentStore } from "@/lib/consent";
 import { noticeReady } from "@/app/_lib/owner-notices/gate";
-import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import type { OutboxStore } from "@/app/_lib/owner-notices/outbox";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import { SITE_REVIEWS_CLASS } from "./consent";
 import { PROFILE_SYNC_ACTION, lastWrittenValues, type GbpConnection, type GbpStore } from "./store";
@@ -63,13 +63,20 @@ export interface UnrecordedWrite {
   readonly at: Date;
 }
 
-export function queueUnrecordedNotice(n: UnrecordedWrite): Promise<boolean> {
-  return enqueueNotice(appOutboxStore(), {
-    tenantSlug: n.slug,
-    dedupeKey: n.key,
-    payload: { kind: "gbp_change", actionId: n.key, changes: n.changes.map(({ field, label, after }) => ({ field, label, after })), changedAt: n.at.toISOString() },
-    now: n.at,
-  });
+/** False when not queued; else when the notice under this key already went, if it did. */
+export async function queueUnrecordedNotice(n: UnrecordedWrite, store: OutboxStore | null = appOutboxStore()): Promise<false | { readonly sentAt: Date | null }> {
+  try {
+    if (!store) return false;
+    const row = await store.enqueue({
+      tenantSlug: n.slug,
+      dedupeKey: n.key,
+      payload: { kind: "gbp_change", actionId: n.key, changes: n.changes.map(({ field, label, after }) => ({ field, label, after })), changedAt: n.at.toISOString() },
+      now: n.at,
+    });
+    return { sentAt: row.sentAt };
+  } catch {
+    return false;
+  }
 }
 
 export type ProfileSyncResult =
@@ -145,7 +152,7 @@ export function planIdOf(plan: ProfileSyncPlan): string {
   return createHash("sha256").update(JSON.stringify(canonical(named))).digest("hex");
 }
 
-const attemptsOf = (deps: SyncDeps) => deps.attempts ?? profileWriteAttemptsFor(deps.store);
+export const attemptsOf = (deps: Pick<SyncDeps, "attempts" | "store">) => deps.attempts ?? profileWriteAttemptsFor(deps.store);
 
 /** Thrown past a provider when our own check stopped the request before it left. */
 type Dropped = "revoked" | "no_consent";
