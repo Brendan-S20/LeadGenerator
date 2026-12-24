@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { draftNewReplies } from "./drafts";
 import { approveReply, ownerReplyView, postApprovedReplies } from "./owner";
 import { isClaimed } from "./store";
@@ -163,5 +163,108 @@ describe("Google is read just before posting", () => {
     expect(waiting).toBe(2);
     expect(gbp.writes).toHaveLength(1);
     expect(runs.map((r) => (r.status === "ran" ? [r.posted, r.failed] : r.status)).sort()).toEqual([[0, 0], [1, 0]]);
+  });
+});
+
+/** A post that lands while its answer is lost: the owner sees `post_failed`, and Google shows the reply. */
+describe("Google already shows the reply the owner approved", () => {
+  async function lost(shown?: (text: string) => string) {
+    const e = await env();
+    const notifyPosted = vi.fn(async () => {});
+    const alert = vi.fn();
+    e.gbp.failNext("unavailable");
+    expect(await e.approve()).toBe("post_failed");
+    await e.changesAtGoogle({ ownerReply: shown ? shown(e.text) : e.text });
+    const deps = { ...e.deps, notifyPosted, alert };
+    return { ...e, deps, notifyPosted, alert, retry: () => postApprovedReplies(SLUG, COMMAND, deps), row: async () => (await e.replies.get(SLUG, R1))! };
+  }
+  /** What the next daily refresh stores. */
+  const refresh = async (e: Awaited<ReturnType<typeof lost>>, change: { ownerReply?: string; comment?: string }) => {
+    const cached = await e.gbpStore.reviews(e.connection.id);
+    await e.gbpStore.replaceReviews(e.connection.id, cached.map((r) => (r.id === R1 ? { ...r, ...change } : r)));
+  };
+
+  it.each([
+    ["exactly", undefined],
+    ["with other line endings and spacing", (t: string) => ` ${t.replace(/ /g, "\r\n")} `],
+  ] as const)("records it as posted once, tells the owner, and writes nothing to Google (%s)", async (_name, shown) => {
+    const e = await lost(shown);
+    expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
+    const row = await e.row();
+    expect(row).toMatchObject({ status: "published", approvedBy: OWNER });
+    expect(row.actionLogId).toBeTruthy();
+    expect(e.notifyPosted).toHaveBeenCalledTimes(1);
+    expect(e.gbp.writes).toEqual([]);
+    expect(e.alert).not.toHaveBeenCalled();
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 0 });
+    expect(e.notifyPosted).toHaveBeenCalledTimes(1);
+  });
+
+  it("does the same when the refresh already cached our reply", async () => {
+    const e = await lost();
+    await refresh(e, { ownerReply: e.text });
+    expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
+    expect((await e.row()).status).toBe("published");
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("does not post it again when it was removed from Google after the refresh cached it", async () => {
+    const e = await lost();
+    await refresh(e, { ownerReply: e.text });
+    e.gbp.setReviews(e.connection.ref, { reviews: (await e.gbpStore.reviews(e.connection.id)).map((r) => (r.id === R1 ? { ...r, ownerReply: undefined } : r)) });
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect((await e.row()).status).toBe("rejected");
+    expect(e.gbp.writes).toEqual([]);
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+  });
+
+  it("claims nothing on a first try: the owner put the same words there themselves", async () => {
+    const e = await env();
+    const notifyPosted = vi.fn(async () => {});
+    await e.changesAtGoogle({ ownerReply: e.text });
+    expect(await approveReply(SLUG, COMMAND, { reviewId: R1, text: e.text, userId: OWNER }, { ...e.deps, notifyPosted })).toBe("already_replied");
+    expect(await e.replies.get(SLUG, R1)).toMatchObject({ status: "rejected", actionLogId: null });
+    expect(notifyPosted).not.toHaveBeenCalled();
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("keeps it for the next run when the consent store fails for a moment, then logs it", async () => {
+    const e = await lost();
+    const grant = vi.spyOn(e.gbpStore, "activeGrant").mockRejectedValue(new Error("database unavailable"));
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect((await e.row()).status).toBe("approved");
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    grant.mockRestore();
+    expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
+    expect((await e.row()).actionLogId).toBeTruthy();
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("still retires ours when the reply on Google has other words", async () => {
+    const e = await lost((t) => `${t} Call us.`);
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(await e.row()).toMatchObject({ status: "rejected", approvedBy: null });
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+  });
+
+  it("records it once when two runs find it together", async () => {
+    const e = await lost();
+    const runs = await Promise.all([e.retry(), e.retry()]);
+    expect(runs.map((r) => (r.status === "ran" ? r.posted : -1)).sort()).toEqual([0, 1]);
+    expect(e.notifyPosted).toHaveBeenCalledTimes(1);
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it.each([
+    ["consent was turned off since", async (e: Awaited<ReturnType<typeof lost>>): Promise<void> => void (await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW))],
+    ["the customer edited the review since", (e: Awaited<ReturnType<typeof lost>>): Promise<void> => refresh(e, { comment: "It leaked again.", ownerReply: e.text })],
+  ] as const)("still marks it posted, tells the owner and alerts the operator when %s", async (_name, change) => {
+    const e = await lost();
+    await change(e);
+    expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
+    expect(await e.row()).toMatchObject({ status: "published", actionLogId: null });
+    expect(e.notifyPosted).toHaveBeenCalledTimes(1);
+    expect(e.alert).toHaveBeenCalledWith({ event: "review_reply.unrecorded_post", tenant: SLUG, review: R1 });
+    expect(e.gbp.writes).toEqual([]);
   });
 });

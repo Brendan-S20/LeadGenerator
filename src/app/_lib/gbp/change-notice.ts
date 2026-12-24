@@ -1,6 +1,5 @@
 import type { ProfileChange } from "@/lib/providers/gbp";
-import { EMAIL_FOOTER } from "../photos/copy";
-import { escapeHtml } from "../photos/html";
+import { brandedHtmlFromText } from "@/lib/email-chrome";
 import { noticeDate } from "../sites/rebuilt-notice";
 
 /**
@@ -16,6 +15,11 @@ import { noticeDate } from "../sites/rebuilt-notice";
  * which every adapter refuses while `GBP_CHANGE_NOTICE_APPROVED` is false.
  * Wording approved by Brendan via SIC, 2026-12-15 10:11 AM ET, as written; the
  * INV-8 amendment of the same date is in docs/03. The gate stays false.
+ *
+ * The sign-off is the company footer (Brendan, 2026-12-23: "a product of The
+ * North Consulting" with the Okemos address, in place of the older one-line
+ * footer). `text` ends without one on purpose: every sender appends it once
+ * with `withCompanyFooterText`, so writing it here would send it twice.
  *
  * The render is pure and pinned by golden files in `__fixtures__/`, which hold only made-up values.
  */
@@ -61,30 +65,10 @@ export function renderChangeNotice(input: ChangeNoticeInput): ChangeNotice {
     "",
     `${why} ${account.toString()}`,
     "",
-    EMAIL_FOOTER,
-    "",
   ].join("\n");
 
-  const rows = input.changes
-    .map(
-      (c) =>
-        `<tr><th scope="row" style="text-align:left;padding:8px 12px 8px 0;vertical-align:top">${escapeHtml(c.label)}</th>` +
-        `<td style="padding:8px 0">Now: ${escapeHtml(c.after)}</td></tr>`,
-    )
-    .join("\n");
-  const html = [
-    `<!doctype html><html lang="en"><body style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a">`,
-    `<p>Hi,</p>`,
-    `<p>${escapeHtml(intro)}</p>`,
-    `<table role="presentation" style="border-collapse:collapse">`,
-    rows,
-    `</table>`,
-    `<p>${escapeHtml(fix)}</p>`,
-    `<p>${escapeHtml(why)} <a href="${escapeHtml(account.toString())}">${escapeHtml(account.toString())}</a></p>`,
-    `<p style="color:#555;font-size:14px">${escapeHtml(EMAIL_FOOTER)}</p>`,
-    `</body></html>`,
-    "",
-  ].join("\n");
+  // The same HTML the sender builds: the text, escaped, in the branded shell with the approved footer.
+  const html = brandedHtmlFromText({ subject, text });
 
   return { subject, text, html };
 }
