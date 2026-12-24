@@ -8,7 +8,7 @@ import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
 import { MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerControlsView } from "@/app/_lib/gbp/owner-controls";
-import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_LINE, PERMISSIONS_HEADING } from "@/app/_lib/gbp/owner-controls-copy";
+import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_BUTTON, PERMISSION_OFF_LINE, PERMISSIONS_HEADING } from "@/app/_lib/gbp/owner-controls-copy";
 import { GbpChangesSection, GbpPermissionOnSection, GbpPermissionsSection } from "./gbp-controls";
 
 /**
@@ -28,7 +28,8 @@ const question = (id: string, location: number) => ({
     { field: "websiteUri" as const, label: "Website", after: `https://www.${"a-long-business-name-".repeat(4)}example.com/` },
   ],
 });
-const both: OwnerControlsView = { on: [words("profile_info"), words("site_reviews")], questions: [question("q1", 1), question("q2", 2)], canApprove: true };
+const view = (patch: Partial<OwnerControlsView>): OwnerControlsView => ({ on: [], offOnly: [], questions: [], canApprove: false, answered: false, ...patch });
+const both = view({ on: [words("profile_info"), words("site_reviews")], questions: [question("q1", 1), question("q2", 2)], canApprove: true });
 
 interface Case {
   readonly view: OwnerControlsView;
@@ -42,9 +43,14 @@ interface Case {
 const CASES: Record<string, Case> = {
   open: { view: both, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: "(555) 010-0123", buttons: 6 },
   "dismiss-only": { view: { ...both, questions: [question("q1", 1)], canApprove: false }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: "(555) 010-0123", buttons: 3 },
-  saved: { view: { ...both, questions: [] }, answer: "saved", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: CHANGES_SAVED_LINE, buttons: 2 },
-  "profile-off": { view: { on: [words("site_reviews")], questions: [], canApprove: false }, off: "profile_info", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.profile_info, buttons: 1 },
-  "all-off": { view: { on: [], questions: [], canApprove: false }, off: "site_reviews", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.site_reviews, buttons: 0 },
+  saved: { view: { ...both, questions: [], answered: true }, answer: "saved", headings: [PERMISSIONS_HEADING], expect: CHANGES_SAVED_LINE, buttons: 2 },
+  "saved-one-left": { view: { ...both, questions: [question("q2", 2)], answered: true }, answer: "saved", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: CHANGES_SAVED_LINE, buttons: 4 },
+  "failed-none-left": { view: { ...both, questions: [] }, answer: "failed", headings: [PERMISSIONS_HEADING], expect: MANAGER_UNAVAILABLE_LINE, buttons: 2 },
+  "reviews-not-shown": { view: view({ on: [words("profile_info")], offOnly: ["site_reviews"] }), headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_BUTTON.site_reviews, buttons: 2 },
+  "reviews-not-shown-only": { view: view({ offOnly: ["site_reviews"] }), headings: [], expect: PERMISSION_OFF_BUTTON.site_reviews, buttons: 1 },
+  "reviews-not-shown-failed": { view: view({ offOnly: ["site_reviews"] }), off: "failed", headings: [], expect: MANAGER_UNAVAILABLE_LINE, buttons: 1 },
+  "profile-off": { view: view({ on: [words("site_reviews")] }), off: "profile_info", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.profile_info, buttons: 1 },
+  "all-off": { view: view({}), off: "site_reviews", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.site_reviews, buttons: 0 },
   failed: { view: both, answer: "failed", off: "failed", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: MANAGER_UNAVAILABLE_LINE, buttons: 6 },
 };
 
@@ -67,6 +73,16 @@ describe("markup", () => {
   it("never says a permission is off, or an answer saved, when it cannot be true", () => {
     expect(markup({ ...CASES.open!, off: "profile_info" })).not.toContain(PERMISSION_OFF_LINE.profile_info);
     expect(markup({ ...CASES["profile-off"]!, answer: "saved" })).not.toContain(CHANGES_SAVED_LINE);
+    // An edited address: nothing was answered.
+    expect(markup({ ...CASES.open!, answer: "saved" })).not.toContain(CHANGES_SAVED_LINE);
+    expect(markup({ view: view({ offOnly: ["site_reviews"] }), off: "site_reviews", headings: [], expect: "", buttons: 1 })).not.toContain(PERMISSION_OFF_LINE.site_reviews);
+  });
+
+  it("never lists website reviews that are not shown under what is on", () => {
+    const html = markup(CASES["reviews-not-shown"]!);
+    const listed = html.slice(html.indexOf('id="gbp-permissions"'), html.indexOf("</section>", html.indexOf('id="gbp-permissions"')));
+    expect(listed).not.toContain(PERMISSION_OFF_BUTTON.site_reviews);
+    expect(markup(CASES["reviews-not-shown-only"]!)).not.toContain(PERMISSIONS_HEADING);
   });
 });
 
@@ -100,7 +116,7 @@ describe.each([320, 390, 1280])("change questions and off switches at %i px", (w
     const r = await page.evaluate(() => ({
       text: document.body.textContent ?? "",
       h2: Array.from(document.querySelectorAll("h2")).map((h) => h.textContent),
-      unnamed: Array.from(document.querySelectorAll("section")).filter((s) => !document.getElementById(s.getAttribute("aria-labelledby") ?? "")).length,
+      unnamed: Array.from(document.querySelectorAll("section")).filter((s) => s.hasAttribute("aria-labelledby") && !document.getElementById(s.getAttribute("aria-labelledby")!)).length,
       docOver: document.documentElement.scrollWidth - window.innerWidth,
       short: Array.from(document.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height < 44).length,
       buttons: document.querySelectorAll("button").length,

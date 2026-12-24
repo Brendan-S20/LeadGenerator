@@ -2,7 +2,7 @@ import { GBP_CONNECT_CLASSES, type GbpConnectClass } from "./consent";
 import type { GbpStore } from "./store";
 import { forgetDriftItems, type DriftItemStore } from "./drift";
 import { appDriftItemStoreOrNull } from "./drift-items";
-import { gbpOn } from "@/app/_lib/test-site/switch";
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import type { ReviewRepliesStore } from "@/app/_lib/review-replies/store";
 import { replyWiring } from "@/app/_lib/review-replies/wiring";
 import { removeAfterSiteReviewsOff } from "@/app/_lib/review-replies/withdraw";
@@ -23,7 +23,7 @@ import { removeAfterSiteReviewsOff } from "@/app/_lib/review-replies/withdraw";
  * remaining permission covers (#69, `review-replies/withdraw.ts`).
  */
 
-export type PermissionOffOutcome = "off" | "disabled" | "unavailable";
+export type PermissionOffOutcome = "off" | "unavailable";
 
 export const isConnectClass = (value: string): value is GbpConnectClass => (GBP_CONNECT_CLASSES as readonly string[]).includes(value);
 
@@ -31,12 +31,15 @@ export const isConnectClass = (value: string): value is GbpConnectClass => (GBP_
 export async function turnOffPermission(
   slug: string,
   permission: string,
-  deps: { enabled?: boolean; store: GbpStore | null; now?: () => Date; replies?: ReviewRepliesStore; items?: DriftItemStore | null },
+  deps: { /** Ignored: a permission can be withdrawn with Google off. */ enabled?: boolean; store: GbpStore | null; purgeTag?: (tag: string) => Promise<void>; now?: () => Date; replies?: ReviewRepliesStore; items?: DriftItemStore | null },
 ): Promise<PermissionOffOutcome> {
-  if (!(deps.enabled ?? gbpOn(slug))) return "disabled";
   if (!isConnectClass(permission) || !deps.store) return "unavailable";
   await deps.store.revokeGrants(slug, [permission], deps.now?.() ?? new Date());
   if (permission === "profile_info") await forgetDriftItems(deps.items === undefined ? appDriftItemStoreOrNull() : deps.items, slug);
-  if (permission === "site_reviews") await removeAfterSiteReviewsOff(slug, { gbpStore: deps.store, replies: deps.replies ?? replyWiring().replies });
+  if (permission === "site_reviews") {
+    await removeAfterSiteReviewsOff(slug, { gbpStore: deps.store, replies: deps.replies ?? replyWiring().replies });
+    // Published pages are cached at the edge. A failed purge is logged and never undoes the turn-off.
+    await purgeTenantCache(slug, deps.purgeTag);
+  }
   return "off";
 }

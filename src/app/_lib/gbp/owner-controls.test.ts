@@ -35,7 +35,7 @@ async function setup(tier: "command" | "growth" = "command") {
   // The write guard in PR #943 asks whether the owner notice can be sent; here it can.
   Object.assign(deps, { noticeReady: async () => true });
   await runDriftCheck(deps);
-  const view: OwnerControlsDeps = { enabled: true, store, items: () => items, planOf: tier === "command" ? command : async () => ({ state: "active", tier }) };
+  const view: OwnerControlsDeps = { enabled: true, packOf: tradesPack, store, items: () => items, planOf: tier === "command" ? command : async () => ({ state: "active", tier }) };
   return { store, gbp, connection, items, deps, view, item: items.all()[0]! };
 }
 
@@ -55,7 +55,7 @@ describe("ownerControlsView", () => {
 
   it("another tenant sees none of it", async () => {
     const { view } = await setup();
-    expect(await ownerControlsView(OTHER, view)).toEqual({ on: [], questions: [], canApprove: false });
+    expect(await ownerControlsView(OTHER, view)).toEqual({ on: [], offOnly: [], questions: [], canApprove: false, answered: false });
   });
 
   it("a plan that cannot write lists the question without approve", async () => {
@@ -70,12 +70,21 @@ describe("ownerControlsView", () => {
     expect((await ownerControlsView(SLUG, view))!.canApprove).toBe(true);
   });
 
-  it("is null with the flag off, before the store is read", async () => {
+  it("with the switch off, lists what is on and reads no questions", async () => {
     const { view } = await setup();
     const items = vi.fn(() => null);
-    expect(await ownerControlsView(SLUG, { ...view, enabled: false, items })).toBeNull();
-    expect(await ownerControlsView(SLUG, { store: view.store, items, planOf: command })).toBeNull();
+    for (const deps of [{ ...view, enabled: false, items }, { store: view.store, items, planOf: command, packOf: tradesPack }]) {
+      const v = (await ownerControlsView(SLUG, deps))!;
+      expect(v.on.map((p) => p.permission)).toEqual(["profile_info", "site_reviews"]);
+      expect(v.questions).toEqual([]);
+      expect(v.canApprove).toBe(false);
+    }
     expect(items).not.toHaveBeenCalled();
+  });
+
+  it("with the switch off, is null for an owner who never connected", async () => {
+    const { view } = await setup();
+    expect(await ownerControlsView(OTHER, { ...view, enabled: false })).toBeNull();
   });
 
   it("keeps the off switches when the questions cannot be read", async () => {
@@ -142,12 +151,88 @@ describe("turnOffPermission", () => {
     expect(await store.activeGrant(SLUG, permission)).not.toBeNull();
   });
 
-  it("refuses other permissions and does nothing with the flag off", async () => {
+  it("refuses other permissions, and writes nothing without a store", async () => {
     const { store } = await setup();
     const revoke = vi.spyOn(store, "revokeGrants");
     expect(await turnOffPermission(SLUG, "reviews", { enabled: true, store })).toBe("unavailable");
-    expect(await turnOffPermission(SLUG, "profile_info", { store })).toBe("disabled");
     expect(await turnOffPermission(SLUG, "profile_info", { enabled: true, store: null })).toBe("unavailable");
     expect(revoke).not.toHaveBeenCalled();
+  });
+});
+
+describe("turning off with the switch off", () => {
+  it.each(["profile_info", "site_reviews"] as const)("%s can still be withdrawn", async (permission) => {
+    const { store, view } = await setup();
+    expect(await turnOffPermission(SLUG, permission, { store, items: null })).toBe("off");
+    expect(await store.activeGrant(SLUG, permission)).toBeNull();
+    expect((await ownerControlsView(SLUG, { ...view, enabled: false }))!.on.map((p) => p.permission)).not.toContain(permission);
+  });
+
+  it("after the last one, the view stays so the result can be shown", async () => {
+    const { store, view } = await setup();
+    for (const p of ["profile_info", "site_reviews"] as const) await turnOffPermission(SLUG, p, { store, items: null });
+    expect(await ownerControlsView(SLUG, { ...view, enabled: false })).toEqual({ on: [], offOnly: [], questions: [], canApprove: false, answered: false });
+  });
+});
+
+describe("turning website reviews off clears the site's cache", () => {
+  it("purges this tenant's pages, after the permission is withdrawn", async () => {
+    const { store } = await setup();
+    const purgeTag = vi.fn(async () => {
+      expect(await store.activeGrant(SLUG, "site_reviews")).toBeNull();
+    });
+    expect(await turnOffPermission(SLUG, "site_reviews", { enabled: true, store, purgeTag })).toBe("off");
+    expect(purgeTag.mock.calls).toEqual([[`tenant:${SLUG}`]]);
+  });
+
+  it("a failed purge leaves it off and is logged for ops", async () => {
+    const { store } = await setup();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const purgeTag = async () => Promise.reject(new Error("cdn down"));
+    expect(await turnOffPermission(SLUG, "site_reviews", { enabled: true, store, purgeTag })).toBe("off");
+    expect(await store.activeGrant(SLUG, "site_reviews")).toBeNull();
+    expect(log.mock.calls.map((c) => String(c[0]))).toContain(`tenant cache purge failed for ${SLUG}: cdn down`);
+    log.mockRestore();
+  });
+
+  it("profile changes off clears nothing", async () => {
+    const { store } = await setup();
+    const purgeTag = vi.fn(async () => {});
+    await turnOffPermission(SLUG, "profile_info", { enabled: true, store, purgeTag });
+    expect(purgeTag).not.toHaveBeenCalled();
+  });
+});
+
+describe("answered: only the question actually answered", () => {
+  it.each(["approve", "dismiss"] as const)("is true for the item after %s", async (decision) => {
+    const { view, deps, item } = await setup();
+    expect((await ownerControlsView(SLUG, view, item.id))!.answered).toBe(false);
+    await decideDriftForOwner(SLUG, item.id, decision, () => deps);
+    expect((await ownerControlsView(SLUG, view, item.id))!.answered).toBe(true);
+  });
+
+  it("is false for no id, a made-up id, and another tenant's", async () => {
+    const { store, view, deps, item } = await setup();
+    await decideDriftForOwner(SLUG, item.id, "dismiss", () => deps);
+    expect((await ownerControlsView(SLUG, view))!.answered).toBe(false);
+    expect((await ownerControlsView(SLUG, view, "7b0c2a52-0000-4000-8000-000000000000"))!.answered).toBe(false);
+    await store.grant({ tenantSlug: OTHER, class: "profile_info", grantedBy: "owner:other", grantedAt: NOW, method: "portal_toggle", evidence: "words" });
+    expect((await ownerControlsView(OTHER, view, item.id))!.answered).toBe(false);
+  });
+});
+
+describe("website reviews that are not shown are not listed as on", () => {
+  it.each([["a health practice", async () => "medical_dental"], ["no business type", async () => null], ["an unreadable type", async () => Promise.reject(new Error("db"))]])("%s: only the off switch is left", async (_, packOf) => {
+    const { view } = await setup();
+    const v = (await ownerControlsView(SLUG, { ...view, packOf }))!;
+    expect(v.on.map((p) => p.permission)).toEqual(["profile_info"]);
+    expect(v.offOnly).toEqual(["site_reviews"]);
+  });
+
+  it("and it can be withdrawn", async () => {
+    const { store, view } = await setup();
+    const packOf = async () => "medical_dental";
+    await turnOffPermission(SLUG, "site_reviews", { enabled: true, store });
+    expect((await ownerControlsView(SLUG, { ...view, packOf }))!.offOnly).toEqual([]);
   });
 });

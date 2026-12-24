@@ -182,7 +182,7 @@ function signedOutError(code: string | undefined) {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_q?: string; gbp_off?: string; gbp_on?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_item?: string; gbp_q?: string; gbp_off?: string; gbp_on?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -343,8 +343,8 @@ export default async function AccountPage({
   const gbpSecondView = await ownerSecondManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail(), connectAllowed: gbpPlanAllows(subscription) }, offerSecond).catch(() => null);
   // Issue #64, slice 64-A: the proposed profile changes, location 1. Hidden while GBP_ENABLED is false; reads nothing then.
   const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved").catch(() => null);
-  // Issue #64: open change questions and the per-permission off switches. Null while GBP_ENABLED is false; reads nothing then.
-  const gbpControls = await ownerControlsView(session.slug, appOwnerControlsDeps()).catch(() => null);
+  // Issue #64: open change questions and the per-permission off switches. While GBP_ENABLED is false, only what is on, to turn it off.
+  const gbpControls = await ownerControlsView(session.slug, appOwnerControlsDeps(), q.gbp_q === "saved" ? q.gbp_item : undefined).catch(() => null);
   // Issue #64: permissions that are off, to be agreed to again. Null while GBP_ENABLED is false; reads nothing then.
   const gbpTurnOn = await permissionOnView(session.slug, appPermissionOnDeps(appGbpStore())).catch(() => null);
   // Issue #174: Stripe Connect, hidden while SHOP_ENABLED is off; reads nothing then.

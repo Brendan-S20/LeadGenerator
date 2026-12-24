@@ -60,7 +60,7 @@ describe("account actions for the change questions and off switches", () => {
     expect(await to(() => gbpPermissionOffAction(form({ permission: "site_reviews" })))).toBe("/account?tab=site&gbp_off=site_reviews#gbp-permissions");
     h.off.mockRejectedValueOnce(new Error("db"));
     expect(await to(() => gbpPermissionOffAction(form({ permission: "site_reviews" })))).toBe("/account?tab=site&gbp_off=failed#gbp-permissions");
-    expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "dismiss" })))).toBe("/account?tab=site&gbp_q=saved#gbp-changes");
+    expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "dismiss" })))).toBe("/account?tab=site&gbp_q=saved&gbp_item=x#gbp-changes");
     h.decide.mockRejectedValueOnce(new Error("db"));
     expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "dismiss" })))).toBe("/account?tab=site&gbp_q=failed#gbp-changes");
   });
