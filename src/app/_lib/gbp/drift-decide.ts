@@ -8,7 +8,7 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
 /**
  * The owner's decision on a drift item (issue #64, slice 64-B). The caller is the
  * /account server action in `control/account/gbp-drift-actions.ts`, through
- * `appDriftDecideDeps` (`./drift-wiring.ts`). No screen lists an item yet.
+ * `appDriftDecideDeps` (`./drift-wiring.ts`). /account lists open items.
  *
  * Approve is the only path here that can write to Google, and only through
  * `syncProfile` with `approvedPlanId` set to the item's own plan id (64-A), so
