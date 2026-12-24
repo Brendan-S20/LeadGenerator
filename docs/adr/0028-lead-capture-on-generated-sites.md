@@ -44,7 +44,7 @@ site needs "before the first published site takes a visitor's details".
 3. **The endpoint, `POST /_lead` on the tenant host,** decided first in the middleware like
    `/_media`. Checks run in this order:
    - 404 before the body is read unless the tenant is live-eligible;
-   - same Origin; urlencoded only; 8 KB cap;
+   - same Origin; urlencoded only; 16 KB cap (8 KB until issue #941);
    - a honeypot (off-screen, `aria-hidden`, `tabindex=-1`);
    - a time trap, a per-response HMAC over slug and issue time, accepted at 3 seconds to 24 hours
      old (form pages serve `private, no-cache`);

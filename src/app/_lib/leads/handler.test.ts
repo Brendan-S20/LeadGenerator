@@ -5,17 +5,19 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { takeSlots } from "@/app/_lib/accounts/throttle";
 import { optedIn, smsWorld } from "@/app/_lib/growth-sms/testing";
+import { LEAD_FIELD_SPECS } from "@/lib/schemas/lead";
 import { LEAD_HONEYPOT_FIELD, LEAD_TOKEN_FIELD } from "./contract";
 import { defaultLeadPostDeps, handleLeadPost, LEAD_MAX_BODY_BYTES, type LeadPostDeps } from "./handler";
 import type { LeadFormState } from "./eligibility";
 import { inMemoryLeadStore, type LeadDeliveryStore, type LeadOwnerStore, type LeadStore } from "./store";
+import { LEAD_TEXT_CONSENT_FIELD, LEAD_TEXT_CONSENT_VALUE } from "./text-consent";
 import { issueLeadToken } from "./token";
 import { readFileSync } from "node:fs";
 import { LEAD_COPY, NOT_SENT_FIELD_COPY, NOT_SENT_MARKER, SENT_MARKER } from "./copy";
 
 /**
  * `POST /_lead`, ADR-0028 decision 3, in the order the ADR fixes:
- * 404 before the body unless live; same Origin; urlencoded; 8 KB; honeypot;
+ * 404 before the body unless live; same Origin; urlencoded; 16 KB; honeypot;
  * time trap; throttles; zod. LL2-H1 (compliance ll2): "sent" renders only
  * after a row is stored; every path that stores nothing, bot traps included,
  * answers the not-sent page with the phone on record.
@@ -142,15 +144,35 @@ describe("POST /_lead", () => {
     expect(h.store.rows()).toEqual([]);
   });
 
-  it("refuses a non-form body and one over 8 KB with not sent, storing nothing", async () => {
+  it("refuses a non-form body and one over 16 KB with not sent, storing nothing", async () => {
     const h = harness();
-    expect(LEAD_MAX_BODY_BYTES).toBe(8192);
+    expect(LEAD_MAX_BODY_BYTES).toBe(16_384);
     const json = await handleLeadPost(post(good(), { "content-type": "application/json" }), h.deps);
     expect(json.status).toBe(400);
-    const big = await handleLeadPost(post({ ...good(), message: "x".repeat(9000) }), h.deps);
+    const big = await handleLeadPost(post({ ...good(), message: "x".repeat(17_000) }), h.deps);
     expect(big.status).toBe(400);
     expect(await big.text()).toContain(NOT_SENT_MARKER);
     expect(h.store.rows()).toEqual([]);
+  });
+
+  // The box counts characters; the body cap counts encoded bytes, nine for each of these characters (issue #941).
+  it.each([
+    ["Chinese", "\u6F0F"],
+    ["Korean", "\uB204"],
+    ["Hindi", "\u0930"],
+  ])("stores a %s message as long as the box allows", async (_language, letter) => {
+    const h = harness();
+    const message = letter.repeat(LEAD_FIELD_SPECS.message.maxLength);
+    const res = await handleLeadPost(post({ ...good(), message }), h.deps);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain(SENT_MARKER);
+    expect(h.store.rows()[0]?.message).toBe(message);
+  });
+
+  it("the body cap holds every field at its limit, in the widest characters", () => {
+    const form = new URLSearchParams({ [LEAD_TOKEN_FIELD]: issueLeadToken(SLUG, SECRET, T0), [LEAD_HONEYPOT_FIELD]: "", [LEAD_TEXT_CONSENT_FIELD]: LEAD_TEXT_CONSENT_VALUE });
+    for (const spec of Object.values(LEAD_FIELD_SPECS)) form.set(spec.key, "\u6F0F".repeat(spec.maxLength));
+    expect(form.toString().length).toBeLessThanOrEqual(LEAD_MAX_BODY_BYTES);
   });
 
   it("LL2-H1: a filled honeypot, a missing or forged token: the not-sent page with the phone, nothing stored", async () => {
