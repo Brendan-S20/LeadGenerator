@@ -183,6 +183,8 @@ export interface GbpStore {
   revokeGrants(tenantSlug: string, classes: readonly GbpGrantClass[], at: Date): Promise<void>;
   logAction(row: Omit<ActionLogRow, "id" | "notifiedAt">): Promise<ActionLogRow>;
   actions(tenantSlug: string): Promise<ActionLogRow[]>;
+  /** Sets `action_log.notified_at` on this tenant's row, once (INV-2): only while it is null, the one change the 0001 guard allows. */
+  markNotified(tenantSlug: string, actionId: string, at: Date): Promise<void>;
   /** The newest `limit` profile writes (`PROFILE_WRITE_ACTIONS`) across every tenant, newest first, for /ops. */
   recentWrites(limit: number): Promise<ActionLogRow[]>;
   /** Replaces the cached reviews for one live connection. A revoked connection is left empty. */
@@ -351,6 +353,10 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     },
     async actions(tenantSlug) {
       return log.filter((r) => r.tenantSlug === tenantSlug);
+    },
+    async markNotified(tenantSlug, actionId, at) {
+      const i = log.findIndex((r) => r.id === actionId && r.tenantSlug === tenantSlug && !r.notifiedAt);
+      if (i >= 0) log[i] = { ...log[i]!, notifiedAt: at };
     },
     async recentWrites(limit) {
       return log

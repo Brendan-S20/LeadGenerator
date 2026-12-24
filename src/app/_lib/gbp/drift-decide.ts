@@ -30,6 +30,8 @@ export interface DriftDecideDeps extends DriftDeps {
    * through: a failure here is swallowed, because the profile is already written.
    */
   readonly notify?: (written: WrittenProfile) => Promise<unknown>;
+  /** Tests only. Passed to `syncProfile`, which otherwise asks the real gate. */
+  readonly noticeReady?: () => Promise<boolean>;
 }
 
 export interface DriftDismissDeps {
@@ -43,7 +45,7 @@ export type DriftDecision =
   /** No open item of this tenant has that id (wrong tenant, already decided, or unknown). */
   | { status: "not_open" }
   /** The connection, tier or confirmed facts needed to plan are not there. Nothing changed. */
-  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" }
+  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" }
   /** The plan is no longer the one the item named. The item is closed; nothing was written. */
   | { status: "plan_moved" }
   | { status: "approved"; actionId: string }

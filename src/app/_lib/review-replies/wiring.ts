@@ -1,5 +1,6 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import type { GbpStore } from "@/app/_lib/gbp/store";
+import { noticeApproved, noticeReady } from "@/app/_lib/owner-notices/gate";
 import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { memoryReviewRepliesStore, type ReviewRepliesStore } from "./store";
@@ -50,9 +51,29 @@ function appPostgresReplies(): ReviewRepliesStore | null {
 /** What posting a reply asks of Google: the one review as it is now, then the write. */
 export type ReviewReplyGbp = Pick<GbpProvider, "getReview" | "replyToReview">;
 
-/** The live poster, as CustomerReady's manager account. Throws when the manager credential is not configured. */
+/**
+ * The live poster, as CustomerReady's manager account. INV-2: a reply is
+ * posted only when its 48-hour notice can be sent. Throws when that notice is
+ * not approved (so `owner.ts` has no poster and posts nothing) or the manager
+ * credential is not configured. The outbox is checked before the first Google
+ * call of each post (`getReview`), and again before the write.
+ */
 export function livePoster(): ReviewReplyGbp {
-  return liveManagerAdapters().gbp;
+  if (!noticeApproved("reply_posted")) throw new Error("the reply posted notice is not approved to send");
+  const gbp = liveManagerAdapters().gbp;
+  const ready = async () => {
+    if (!(await noticeReady("reply_posted"))) throw new Error("the reply posted notice cannot be queued");
+  };
+  return {
+    getReview: async (ref, reviewId) => {
+      await ready();
+      return gbp.getReview(ref, reviewId);
+    },
+    replyToReview: async (args) => {
+      await ready();
+      return gbp.replyToReview(args);
+    },
+  };
 }
 
 /** Tests: install stores (or null to reset). */

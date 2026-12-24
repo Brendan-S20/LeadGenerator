@@ -70,6 +70,8 @@ export interface ProfilePanelDeps {
   readonly inputsOf: (slug: string) => Promise<DriftInputs | null>;
   /** The owner notice for a write that happened (`sendChangeNotice`, which never throws). */
   readonly notify: (written: WrittenProfile) => Promise<unknown>;
+  /** Tests only. Passed to `syncProfile`, which otherwise asks the real gate. */
+  readonly noticeReady?: () => Promise<boolean>;
 }
 
 /** Location 1's live connection for this tenant, or null. Location 2 is not in this slice. */
@@ -124,6 +126,7 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
     enabled: on,
     store: a.store,
     gbp: deps.gbp(),
+    noticeReady: deps.noticeReady,
   });
   if (r.status === "written") await deps.notify({ slug, actionId: r.actionId, changes: r.changes });
   return r.status;
