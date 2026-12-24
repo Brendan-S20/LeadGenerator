@@ -93,6 +93,23 @@ describe("parseLead", () => {
     expect(parseLead(form({ name: "Ana", phone: "1".repeat(33) }), fields).ok).toBe(false);
   });
 
+  it.each([
+    ["marks an iPhone puts around a copied contact number", "\u202D(616) 555-0142\u202C", "(616) 555-0142"],
+    ["marks around a number with spaces", "\u202A +1 616 555 0142 \u202C", "+1 616 555 0142"],
+    ["isolate marks from a chat app", "\u2068616-555-0142\u2069", "616-555-0142"],
+    ["a zero width space", "616-555-0142\u200B", "616-555-0142"],
+    ["non-breaking hyphens", "616\u2011555\u20110142", "616-555-0142"],
+    ["en dashes", "616\u2013555\u20130142", "616-555-0142"],
+  ])("takes a pasted phone with %s, and stores it as it reads", (_what, phone, stored) => {
+    expect(parseLead(form({ name: "Ana", phone }), fields)).toMatchObject({ ok: true, lead: { phone: stored } });
+  });
+
+  it("still refuses a pasted phone that is too short or holds words once the marks are gone", () => {
+    for (const phone of ["\u202D555-014\u202C", "\u202D\u202C\u202D\u202C\u202D\u202C\u202D\u202C", "\u202Dcall me maybe\u202C", "\u2013\u2013\u2013\u2013\u2013\u2013\u2013"]) {
+      expect(parseLead(form({ name: "Ana", phone }), fields), phone).toEqual({ ok: false, field: "phone", reason: "phone" });
+    }
+  });
+
   // Issue #908: the check runs before any rate limit, so no pattern may see a long value.
   it.each([
     ["phone", "1" + " ".repeat(7600) + "!"],

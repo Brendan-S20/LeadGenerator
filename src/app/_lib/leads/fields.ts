@@ -37,7 +37,19 @@ const blankAsNull = (s: string) => (s === "" ? null : s);
 
 const optional = (max: number) => bounded(max).transform(blankAsNull);
 
-const PHONE = bounded(32).pipe(
+/**
+ * A number copied from iPhone Contacts, a chat or a web page can carry marks
+ * nobody can see (U+202D and U+202C around the number) or a typographic dash.
+ * The marks are dropped and each dash becomes "-", so the number is checked,
+ * and stored, as the visitor reads it. Runs after `bounded`.
+ */
+const asRead = (s: string) =>
+  s
+    .replace(/[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "")
+    .replace(/[\u2010-\u2015\u2212]/g, "-")
+    .trim();
+
+const PHONE = bounded(32).transform(asRead).pipe(
     z
       .string()
       .min(7)
