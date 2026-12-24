@@ -1,22 +1,20 @@
-import { createHash } from "node:crypto";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
-import { ConsentError, ConsentRecordError } from "@/lib/consent";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
-import { publishApprovedReply } from "@/lib/reviews/publish";
 import { approveDraft, editDraft, ReplyStateError, reviewVersionOf, skipDraft, tierGetsReplyDrafts, type ReplyActor, type ReplyStatus } from "@/lib/reviews/reply-state";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
-import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
-import { consentStoreOf } from "@/app/_lib/gbp/sync";
-import type { CachedReview, GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
-import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
-import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
+import type { CachedReview, GbpStore } from "@/app/_lib/gbp/store";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
-import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, wasTried, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
-import { livePoster, replyWiring, type ReviewReplyGbp } from "./wiring";
+import { approvalOutdated, isClaimed, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { cachedReviews, isPosting, liveConnections, nowOf, alertOf, posterOf, postOne, publishOf, recoveryOf, sweepAttempts } from "./post";
+import { resolveAttempt } from "./recovery";
+import { replyWiring, type ReviewReplyGbp } from "./wiring";
+
 import { isHealthPack } from "./drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
+
+export { CLAIM_HOLD_MS } from "./post";
 
 /**
  * Issue #69: the owner's side of review replies. List, edit, approve, skip,
@@ -37,6 +35,9 @@ import { loadProspectVertical } from "@/app/_lib/sites/store";
  * While a claim is fresh the owner's edit, approve and skip refuse. A claim
  * that was never settled (a crash, a failed write after the post) is never
  * posted again by the retry; after `CLAIM_HOLD_MS` the owner may edit or skip.
+ * Each call to Google is recorded just before it (`./attempts.ts`), and an open
+ * record is settled by reading Google (`./recovery.ts`) before the reply is
+ * edited, skipped or retired.
  */
 
 export interface OwnerReplyDeps {
@@ -60,36 +61,7 @@ export interface OwnerReplyDeps {
   readonly notifyPosted?: (slug: string, reviewId: string, at: Date) => Promise<unknown>;
 }
 
-/** The outbox key for a posted reply: a hash, so a Google review id is not stored as a key. */
-function postedKey(reviewId: string): string {
-  return createHash("sha256").update(reviewId).digest("hex").slice(0, 32);
-}
-
-async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string, at: Date): Promise<void> {
-  try {
-    if (deps.notifyPosted) await deps.notifyPosted(slug, reviewId, at);
-    else await enqueueNotice(appOutboxStore(), { tenantSlug: slug, dedupeKey: postedKey(reviewId), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
-  } catch {
-    // The reply is on Google already; a missing notice is logged by the outbox and never undoes the post.
-  }
-}
-
-/**
- * True when the reply on Google is our own post, whose answer was lost: we
- * tried this approval before, and Google shows its words. Google may store the
- * text with other line endings or spacing, so only the words are compared. On
- * a first try the same words were put there by the owner, not by us.
- */
-function isOurs(onGoogle: string | undefined, row: ReviewReplyRow): boolean {
-  if (!wasTried(row)) return false;
-  const approved = row.text;
-  const words = (s: string) => s.normalize("NFC").replace(/\s+/g, " ").trim();
-  return onGoogle !== undefined && words(onGoogle) !== "" && words(onGoogle) === words(approved);
-}
-
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
-
-export const CLAIM_HOLD_MS = 10 * 60_000;
 
 /** Command, on an active or past-due plan. */
 export function replyPlanAllows(subscription: Sub): boolean {
@@ -102,34 +74,8 @@ function stores(deps: OwnerReplyDeps): { gbpStore: GbpStore | null; replies: Rev
   return { gbpStore: deps.gbpStore ?? w!.gbpStore, replies: deps.replies ?? w!.replies };
 }
 
-/** The poster for a post: the test's, or the manager account's once both flags are on. */
-function posterOf(deps: OwnerReplyDeps): ReviewReplyGbp | null {
-  if (!publishOf(deps)) return null;
-  if (deps.gbp !== undefined) return deps.gbp;
-  try {
-    return livePoster();
-  } catch {
-    return null;
-  }
-}
-
 const enabledOf = (deps: OwnerReplyDeps) => deps.enabled ?? REVIEW_REPLIES_LIVE;
-const publishOf = (deps: OwnerReplyDeps) => deps.publishEnabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE);
-const nowOf = (deps: OwnerReplyDeps) => (deps.now ?? (() => new Date()))();
-const alertOf = (deps: OwnerReplyDeps) => deps.alert ?? ((l: Record<string, string>) => console.error(JSON.stringify(l)));
-const isPosting = (row: ReviewReplyRow, now: Date) => isClaimed(row) && now.getTime() - Date.parse(row.updatedAt) < CLAIM_HOLD_MS;
 const healthOf = async (slug: string, deps: OwnerReplyDeps) => isHealthPack(await (deps.packOf ?? loadProspectVertical)(slug));
-
-async function liveConnections(gbpStore: GbpStore, slug: string): Promise<GbpConnection[]> {
-  return (await gbpStore.connections(slug)).filter((c) => !c.revokedAt);
-}
-
-/** The cached reviews of the tenant's live connections, by review id. */
-async function cachedReviews(gbpStore: GbpStore, slug: string): Promise<Map<string, CachedReview>> {
-  const out = new Map<string, CachedReview>();
-  for (const c of await liveConnections(gbpStore, slug)) for (const r of await gbpStore.reviews(c.id)) out.set(r.id, r);
-  return out;
-}
 
 export interface OwnerReplyItem {
   readonly reviewId: string;
@@ -216,6 +162,18 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (await healthOf(slug, deps)) return { ok: false as const, refused: "unavailable" as const };
   const row = typeof reviewId === "string" && reviewId.length > 0 && reviewId.length <= 200 ? await replies.get(slug, reviewId) : null;
   if (!row) return { ok: false as const, refused: "not_found" as const };
+  // A try that may have posted is settled before anything changes the reply.
+  if (!isPosting(row, nowOf(deps))) {
+    let outcome;
+    try {
+      const attempt = await replies.attempts.get(slug, row.reviewId);
+      outcome = attempt ? await resolveAttempt(attempt, recoveryOf(gbpStore, replies, deps)) : null;
+    } catch {
+      outcome = "unresolved" as const;
+    }
+    if (outcome === "recorded") return { ok: false as const, refused: "posted" as const };
+    if (outcome === "unresolved") return { ok: false as const, refused: "failed" as const };
+  }
   const review = (await cachedReviews(gbpStore, slug)).get(row.reviewId) ?? null;
   if (!review) return { ok: false as const, refused: "not_found" as const };
   if (!approvalOutdated(row, review)) return { ok: true as const, gbpStore, replies, row, review };
@@ -368,124 +326,12 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
 }
 
 /**
- * Posts one approved row as the caller read it. "stale": that version is no
- * longer the current free approval (edited, skipped, posted, retried, or
- * claimed by another caller), so nothing was posted. "review_changed": the
- * review is no longer what the owner approved against, so the approval is
- * cleared and nothing posts. The review is checked twice: the cached copy, read
- * here and not from a run's earlier list, then that one review read from Google,
- * so an edit or a reply made since the last sync is seen. A read that fails
- * posts nothing and writes nothing, so a retry can run it again. The read comes
- * before the claim: a run cut off while Google answers leaves no claim behind,
- * and the claim's conditional write still lets only one of two runs post.
- *
- * If an earlier try failed and Google now shows the approved words, that post
- * landed and its answer was lost. That is recorded as posted (log row, notice) and Google is
- * not written to again.
- */
-async function postOne(
-  row: ReviewReplyRow,
-  gbpStore: GbpStore,
-  replies: ReviewRepliesStore,
-  gbp: ReviewReplyGbp,
-  deps: OwnerReplyDeps,
-): Promise<"posted" | "already_replied" | "stale" | "review_changed" | "failed"> {
-  if (isClaimed(row)) return "stale";
-  const now = nowOf(deps);
-  const review = (await cachedReviews(gbpStore, row.tenantSlug)).get(row.reviewId);
-  if (!review) return "stale";
-  /** Clears an approval that no longer fits the review. Null: it still fits. */
-  const retire = async (seen: Pick<CachedReview, "rating" | "comment" | "ownerReply">) => {
-    // A post is a PUT that replaces any reply on Google. The owner agreed to add
-    // a reply, never to replace one: a reply already on Google retires ours.
-    if (seen.ownerReply && seen.ownerReply.trim().length > 0) {
-      const retired = await replies.swap(row, { ...row, status: "rejected", approvedBy: null, approvedAt: null, approvedTextHash: null, updatedAt: now.toISOString() });
-      return retired ? "already_replied" : "stale";
-    }
-    if (approvalOutdated(row, seen)) return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
-    return null;
-  };
-  // A cached copy of our own reply is not the last word: Google's current answer decides below.
-  const cachedOurs = isOurs(review.ownerReply, row);
-  const retiredByCache = cachedOurs ? null : await retire(review);
-  if (retiredByCache) return retiredByCache;
-  const connection = (await liveConnections(gbpStore, row.tenantSlug)).find((c) => c.id === row.connectionId);
-  if (!connection) return "failed";
-  let current;
-  try {
-    current = await gbp.getReview(connection.ref, row.reviewId);
-  } catch {
-    return "failed";
-  }
-  const landed = isOurs(current.ownerReply, row);
-  // Our reply was on Google and is gone: it was removed there, so it is never posted again.
-  const retiredByGoogle = landed ? null : await retire(cachedOurs && !current.ownerReply ? { ...current, ownerReply: review.ownerReply } : current);
-  if (retiredByGoogle) return retiredByGoogle;
-  // The claim: only the caller whose conditional write lands calls the poster.
-  const claim = claimOf(row, now);
-  try {
-    if (!(await replies.swap(row, claim))) return "stale";
-  } catch {
-    return "failed";
-  }
-  const ids = { tenant: row.tenantSlug, review: row.reviewId };
-  /** Writes the outcome over our claim. False leaves the row claimed or as someone later wrote it. */
-  const settle = async (next: ReviewReplyRow) => {
-    try {
-      return await replies.swap(claim, next);
-    } catch {
-      return false;
-    }
-  };
-  let published: ReviewReplyRow;
-  try {
-    const reply = await publishApprovedReply({
-      reply: replyOf(claim, review),
-      ref: connection.ref,
-      // A disconnect can land at any point up to the post, and a second location
-      // keeps the grant live, so the connection is read in the write step itself.
-      gbp: {
-        replyToReview: async (args) => {
-          if (landed) return;
-          if ((await gbpStore.liveConnectionForLocation(connection.ref.locationId))?.id !== connection.id) throw new Error("disconnected before the post");
-          return gbp.replyToReview(args);
-        },
-      },
-      consent: consentStoreOf(gbpStore, () => now),
-      now,
-    });
-    published = rowOf(claim, reply, now);
-  } catch (error) {
-    // Found on Google already: a brief store error is given back and retried, since no write is at stake.
-    const cannotLog = landed && (error instanceof ConsentError || error instanceof ReplyStateError);
-    if (cannotLog || error instanceof ConsentRecordError) {
-      // The reply is on Google but its action_log row is not, so no notice
-      // will go (INV-2). Never post it again: mark it published with no log
-      // row, and tell the operator. Identifiers only. A reply found already on
-      // Google ends here too when it cannot be logged (consent since turned off,
-      // or the review edited since).
-      alertOf(deps)({ event: "review_reply.unrecorded_post", ...ids, ...(error instanceof ConsentRecordError ? { grant: error.consentGrantId } : {}) });
-      if (!(await settle({ ...claim, status: "published", publishedAt: now.toISOString(), actionLogId: null, updatedAt: now.toISOString() }))) {
-        alertOf(deps)({ event: "review_reply.post_not_saved", ...ids });
-      }
-      await queuePosted(deps, row.tenantSlug, row.reviewId, now);
-      return "posted";
-    }
-    if (!(await settle(releasedOf(row)))) alertOf(deps)({ event: "review_reply.claim_not_released", ...ids });
-    return "failed";
-  }
-  // The post happened. If the row cannot say so, it keeps the claim, so the retry never posts it again.
-  if (!(await settle(published))) alertOf(deps)({ event: "review_reply.post_not_saved", ...ids, actionLog: published.actionLogId ?? "" });
-  await queuePosted(deps, row.tenantSlug, row.reviewId, now);
-  return "posted";
-}
-
-/**
  * Posts every approved reply of one tenant: the retry after a failed post,
  * run by the job runner once the flags are on. Refuses with either flag off
  * before it reads a row. Each post re-runs every check (`assertPublishable`,
  * the live `reviews` grant) and claims its row first. A row another caller
- * changed or took since the list counts as neither posted nor failed.
+ * changed or took since the list counts as neither posted nor failed. Open
+ * attempts are settled first, even when the plan no longer posts.
  */
 export async function postApprovedReplies(
   slug: string,
@@ -493,14 +339,14 @@ export async function postApprovedReplies(
   deps: OwnerReplyDeps,
 ): Promise<{ readonly status: "refused" } | { readonly status: "ran"; readonly posted: number; readonly failed: number; readonly cutShort?: true }> {
   if (!enabledOf(deps) || !publishOf(deps)) return { status: "refused" };
-  // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
-  if (!replyPlanAllows(subscription) || (await healthOf(slug, deps))) return { status: "refused" };
   const { gbpStore, replies } = stores(deps);
   const poster = posterOf(deps);
   if (!gbpStore || !poster) return { status: "refused" };
+  // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
+  const allowed = replyPlanAllows(subscription) && !(await healthOf(slug, deps));
+  let { posted, failed } = await sweepAttempts(slug, allowed, recoveryOf(gbpStore, replies, deps));
+  if (!allowed) return { status: "refused" };
   const reviews = await cachedReviews(gbpStore, slug);
-  let posted = 0;
-  let failed = 0;
   for (const row of await replies.list(slug)) {
     if (row.status !== "approved" || !reviews.has(row.reviewId)) continue;
     if (isClaimed(row)) {

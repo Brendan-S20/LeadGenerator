@@ -4,6 +4,7 @@ import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
 import { REVIEW_BATCH_BUDGET_MS, rotatedByDay } from "./batch-budget";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { postApprovedReplies } from "./owner";
+import { replyWiring } from "./wiring";
 
 /**
  * Issue #69: the daily job that posts owner-approved review replies to
@@ -35,6 +36,8 @@ export interface ReviewPostBatchDeps {
   readonly enabled?: boolean;
   /** Candidate slugs. Production: the ops loader (Command, active or past_due); the plan is checked again by the poster. */
   readonly tenants: () => Promise<readonly string[]>;
+  /** Tenants with an open attempt, whatever their plan is now: theirs are still settled. */
+  readonly attemptTenants?: () => Promise<readonly string[]>;
   readonly subscription: (slug: string) => Promise<Sub>;
   /** Production: `postApprovedReplies` with no overrides (flags, wiring, manager-account poster). */
   readonly post: (slug: string, subscription: Sub, outOfTime: () => boolean) => Promise<PostOutcome>;
@@ -50,6 +53,7 @@ export type ReviewPostBatchOutcome =
 export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
   return {
     tenants: () => loadReplyDraftTenantSlugs(),
+    attemptTenants: () => replyWiring().replies.attempts.tenants(),
     subscription: (slug) => loadSubscription(slug),
     post: (slug, subscription, outOfTime) => postApprovedReplies(slug, subscription, { alert: idFreeAlert, outOfTime }),
   };
@@ -74,7 +78,8 @@ export async function runReviewPostBatch(deps: ReviewPostBatchDeps): Promise<Rev
   let refused = 0;
   let failed = 0;
   let deferred = 0;
-  for (const slug of rotatedByDay(await deps.tenants(), (s) => s, deps.now?.() ?? new Date())) {
+  const slugs = [...new Set([...(await deps.tenants()), ...((await deps.attemptTenants?.()) ?? [])])];
+  for (const slug of rotatedByDay(slugs, (s) => s, deps.now?.() ?? new Date())) {
     tenants++;
     if (outOfTime()) {
       deferred++;

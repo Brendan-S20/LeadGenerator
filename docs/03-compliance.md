@@ -2980,9 +2980,11 @@ qualifies.
 
 **Not yet true in code, each owed before `REPLY_CONSENT_STATUS` flips or `REVIEW_REPLIES_LIVE` goes true (compliance review, 2026-12-23).**
 
-- "will email me within 48 hours of every reply it posts": a reply that landed with its answer lost goes unlogged and unannounced if, before the retry finds it, the owner skips or edits it, the review changes, the reply is removed on Google, the plan lapses or the profile is disconnected. A reply the retry does find is dated when it was found, up to about a day late. Both need a durable record of each try, written before the call to Google. A notice that cannot be queued is only logged, `action_log.notified_at` is not stamped on send, and the notice gate must open no later than posting does.
+- "will email me within 48 hours of every reply it posts": a notice that cannot be queued is only logged, `action_log.notified_at` is not stamped on send, and the notice gate must open no later than posting does. A lost answer is also not confirmed, so nothing is logged or announced, if the reply is removed on Google first or a disconnected profile can no longer be read (the operator is alerted: `review_reply.attempt_unconfirmed`). Recording each try needs migration 0090, not applied; without it nothing is posted.
 - "we'll check and try again": not when the claim could not be given back, the profile was disconnected, or the plan no longer includes replies.
-- "Skip it if you don't want it posted": a skip does not take down a reply that already landed.
+- "Skip it if you don't want it posted": a skip does not take down a reply that already landed. A skip, edit or retire now reads Google first and records a reply found there, but one Google does not show yet is treated as not posted.
+- Done (PR for issue #69 after #942): a try is written down just before the call to Google and cleared on a definite refusal, so a claim that never reached Google is not counted (F2); a reply found on Google whose log write fails is retried (F1); it is dated from the try; and it is still swept after a plan or connection change. A process that dies between the record and the call leaves a record, so the same words pasted by the owner would then be credited to us.
+- For this office: the sweep reads the one review of a disconnected profile to confirm a try made before the disconnect (INV-5). It writes nothing to Google.
 - Digest: "with no reply yet" is counted when the drafts are made. A held or retried digest must be recounted, or dropped at zero, before `REVIEW_REPLY_DIGEST_APPROVED` flips.
 - Overtaken in the 2026-12-15 entry above: the change email now has a durable outbox with retries, and `approveDriftItem` has a caller. Both are dark.
 
