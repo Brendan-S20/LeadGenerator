@@ -2,6 +2,7 @@ import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { purgeExpired, REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
+import { sweepRepliesContent } from "@/app/_lib/review-replies/withdraw-wiring";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
 
@@ -17,6 +18,10 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * Same posture as the other purges: the bearer secret first, CRON_SECRET
  * unset refuses everything with the shared 404, and the body is a status word
  * and a count, never a tenant, an id or a review.
+ *
+ * It then sweeps reviews held only to draft replies for a customer who can no
+ * longer get them (#69, `review-replies/withdraw.ts`). A delete that fails there
+ * answers 500 `failed` too.
  *
  * NOT behind `GBP_ENABLED`, by the compliance officer's finding 1 on this
  * PR (INV-6): a flag turned on and later off would otherwise leave Content
@@ -41,10 +46,11 @@ export interface GbpPurgeRouteDeps {
   readonly backend: () => DataBackend;
   readonly store: () => GbpStore | null;
   readonly now: () => Date;
+  readonly sweepReplies?: typeof sweepRepliesContent;
 }
 
 export function defaultGbpPurgeRouteDeps(): GbpPurgeRouteDeps {
-  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), now: () => new Date() };
+  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), now: () => new Date(), sweepReplies: sweepRepliesContent };
 }
 
 export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutcome> {
@@ -53,6 +59,8 @@ export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutc
   if (!store) return { status: "no_store" };
   try {
     const removed = await purgeExpired(store, deps.now());
+    const replies = await deps.sweepReplies?.();
+    if (replies && replies.failed > 0) return { status: "failed" };
     return { status: "purged", removed, olderThanDays: REVIEW_CACHE_DAYS };
   } catch {
     return { status: "failed" };

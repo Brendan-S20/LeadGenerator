@@ -32,7 +32,8 @@ export interface SyncThenDraftResult {
 
 export async function syncReviewsThenDraft(connection: GbpConnection, args: DraftArgs, deps: SyncThenDraftDeps): Promise<SyncThenDraftResult> {
   // The reply grant refreshes the cache only when this run could draft from it.
-  const forDrafting = (deps.drafts.enabled ?? REVIEW_REPLIES_LIVE) && tierGetsReplyDrafts(args.tier) && !isHealthPack(args.pack);
+  const canDraft = (deps.drafts.enabled ?? REVIEW_REPLIES_LIVE) && tierGetsReplyDrafts(args.tier) && !isHealthPack(args.pack);
+  const forDrafting = canDraft ? { answeredIds: async () => (await deps.drafts.replies.list(connection.tenantSlug)).map((r) => r.reviewId) } : undefined;
   const sync = await syncReviews(connection, deps.sync, { forDrafting });
   if (sync.status !== "synced") return { sync, drafts: null };
   const drafts = await draftNewReplies({ ...args, connection }, { ...deps.drafts, gbpStore: deps.sync.store });

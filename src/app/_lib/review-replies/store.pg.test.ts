@@ -7,6 +7,7 @@ import { draftNewReplies } from "./drafts";
 import { approveReply, editReply, postApprovedReplies, skipReply, type OwnerReplyDeps } from "./owner";
 import { claimOf } from "./store";
 import { postgresReviewRepliesStore } from "./store-postgres";
+import { withdrawReplyContent } from "./withdraw";
 
 /**
  * The postgres reply store (issue #69) on a throwaway local cluster, through
@@ -45,7 +46,8 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     const gbpStore = postgresGbpStore(helpers);
     const invite = await gbpStore.saveInvite({ tenantSlug: slug, invitedBy: `owner:${OWNER}`, invitedAt: NOW });
     for (const cls of ["site_reviews", "reviews"] as const) {
-      await gbpStore.grant({ tenantSlug: slug, class: cls, grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "test" });
+      // Before the reviews below: only reviews posted after the grant are drafted.
+      await gbpStore.grant({ tenantSlug: slug, class: cls, grantedBy: OWNER, grantedAt: new Date(NOW.getTime() - 60_000), method: "portal_toggle", evidence: "test" });
     }
     const ref = { accountId: "1234567890", locationId };
     const connection = await gbpStore.saveConnection({ tenantSlug: slug, ref, inviteId: invite.id, grantedAt: NOW });
@@ -156,6 +158,15 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
       expect(await postApprovedReplies("alpha-plumbing", COMMAND, failing)).toEqual({ status: "ran", posted: 0, failed: 1 });
     }
     expect(await c.replies.swap(stale, claimOf(stale, NOW))).toBe(false);
+  });
+
+  it("turning replies off with no site_reviews grant deletes the cached reviews, and their drafts go with them", async () => {
+    const c = await connected(stack(), "alpha-plumbing", "1000000001");
+    await draft(c);
+    await c.gbpStore.revokeGrants("alpha-plumbing", ["site_reviews"], NOW);
+    expect(await withdrawReplyContent("alpha-plumbing", { gbpStore: c.gbpStore, replies: c.replies, now: () => NOW })).toEqual({ status: "deleted", removed: 2, held: 0 });
+    expect(await c.gbpStore.reviews(c.connection.id)).toEqual([]);
+    expect(await c.replies.list("alpha-plumbing")).toEqual([]);
   });
 
   it("neither anon nor an owner session reads review_replies", async () => {

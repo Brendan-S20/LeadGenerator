@@ -222,11 +222,17 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
 
 export type ReviewSyncResult = { status: "synced"; count: number } | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
 
-export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opts: { readonly forDrafting?: boolean } = {}): Promise<ReviewSyncResult> {
+/** A read for drafting replies. `answeredIds` are the reviews we already hold a reply row for. */
+export interface DraftingRead {
+  readonly answeredIds: () => Promise<readonly string[]>;
+}
+
+export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opts: { readonly forDrafting?: DraftingRead } = {}): Promise<ReviewSyncResult> {
   if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) return { status: "refused", reason: "disabled" };
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
   // `site_reviews` covers the cache and the site. The reply consent ("draft a reply
-  // to each new review") covers reading the reviews to draft, and nothing else (#69).
+  // to each new review") covers reading the newest page and storing the reviews
+  // posted after the grant, plus any we already hold a reply for (#69).
   const consentNow = async (): Promise<"site" | "drafting" | null> => {
     if (await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS)) return "site";
     return opts.forDrafting && (await deps.store.activeGrant(connection.tenantSlug, "reviews")) ? "drafting" : null;
@@ -242,13 +248,21 @@ export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opt
   if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
   const still = await consentNow();
   if (!still) return { status: "refused", reason: "no_consent" };
+  let reviews = page.reviews;
+  if (still === "drafting") {
+    const grant = await deps.store.activeGrant(connection.tenantSlug, "reviews");
+    if (!grant) return { status: "refused", reason: "no_consent" };
+    // The cache function deletes what is missing here, and a reply row goes with its review.
+    const answered = new Set(await opts.forDrafting!.answeredIds());
+    reviews = reviews.filter((r) => r.createdAt.getTime() > grant.grantedAt.getTime() || answered.has(r.id));
+  }
   // Then the store checks both again inside the write itself (one database
   // transaction in postgres, 0062): the condition on PR #161. A run for drafting
   // alone stores the reviews and no snapshot, which is what the site is built from.
   const outcome = await deps.store.cacheReviews(
     connection.id,
     now,
-    page.reviews.map((r) => ({ ...r, connectionId: connection.id, fetchedAt: now })),
+    reviews.map((r) => ({ ...r, connectionId: connection.id, fetchedAt: now })),
     still === "site" && location
       ? {
           newReviewUri: location.newReviewUri ?? null,
@@ -260,7 +274,7 @@ export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opt
   );
   if (outcome === "no_consent") return { status: "refused", reason: "no_consent" };
   if (outcome !== "cached") return { status: "refused", reason: "revoked" };
-  return { status: "synced", count: page.reviews.length };
+  return { status: "synced", count: reviews.length };
 }
 
 /**

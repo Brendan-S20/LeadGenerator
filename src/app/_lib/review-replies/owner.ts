@@ -16,6 +16,7 @@ import { REVIEW_REPLIES_LIVE } from "./flag";
 import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, wasTried, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, replyWiring, type ReviewReplyGbp } from "./wiring";
 import { isHealthPack } from "./drafts";
+import { withdrawReplyContent } from "./withdraw";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
 /**
@@ -354,13 +355,18 @@ export async function turnOnReplies(
   }
 }
 
-/** Consent is withdrawable on any plan, with the flag on. Approved replies that have not posted will not post. */
+/**
+ * Consent is withdrawable on any plan, with the flag on. Approved replies that
+ * have not posted will not post. Reviews held only for drafting are deleted at
+ * once (`./withdraw.ts`); a failed delete is reported and swept daily.
+ */
 export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): Promise<ReplyMessageCode> {
   if (!enabledOf(deps)) return "unavailable";
   try {
-    const { gbpStore } = stores(deps);
+    const { gbpStore, replies } = stores(deps);
     if (!gbpStore) return "unavailable";
     await gbpStore.revokeGrants(slug, ["reviews"], nowOf(deps));
+    await withdrawReplyContent(slug, { gbpStore, replies, alert: alertOf(deps), now: deps.now });
     return "consent_off";
   } catch {
     return "failed";

@@ -187,6 +187,8 @@ export interface GbpStore {
   markNotified(tenantSlug: string, actionId: string, at: Date): Promise<void>;
   /** The newest `limit` profile writes (`PROFILE_WRITE_ACTIONS`) across every tenant, newest first, for /ops. */
   recentWrites(limit: number): Promise<ActionLogRow[]>;
+  /** Deletes these cached reviews of one connection, and with them their reply rows. Needs no grant: deleting is always allowed (#69). */
+  deleteReviews(connectionId: string, reviewIds: readonly string[]): Promise<void>;
   /** Replaces the cached reviews for one live connection. A revoked connection is left empty. */
   replaceReviews(connectionId: string, rows: readonly CachedReview[]): Promise<void>;
   reviews(connectionId: string): Promise<CachedReview[]>;
@@ -373,6 +375,10 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     },
     async reviews(id) {
       return [...(cache.get(id) ?? [])];
+    },
+    async deleteReviews(connectionId, reviewIds) {
+      const rows = cache.get(connectionId);
+      if (rows) cache.set(connectionId, rows.filter((r) => !reviewIds.includes(r.id)));
     },
     async purgeBefore(cutoff) {
       let removed = 0;

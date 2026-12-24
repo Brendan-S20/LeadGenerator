@@ -26,7 +26,7 @@ describe("ReviewRepliesBlock", () => {
     const out = renderToStaticMarkup(createElement(ReviewRepliesBlock, { view }));
     expect(out).toContain("Review replies");
     // 15:00 UTC is 10:00 AM in Eastern (EST), the operator console's zone (#248).
-    expect(out).toContain("on since Nov 10, 10:00 AM ET");
+    expect(out).toContain("on since Oct 31, 8:00 PM ET");
     expect(out).not.toContain("UTC");
     expect(out).not.toMatch(/<form|<button|<input|<textarea/);
     for (const content of ["Kowalski", "water heater", "Late by an hour", "A Google user"]) expect(out).not.toContain(content);
