@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { memoryDriftItemStore, type DriftItemStore } from "@/app/_lib/gbp/drift";
 import { DbError } from "@/lib/providers/db/errors";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
 import { REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { connectedManager, REF, SLUG } from "@/app/_lib/gbp/testing";
-import { handleGbpPurgeCron, runGbpPurge, type GbpPurgeRouteDeps } from "./handler";
+import { defaultGbpPurgeRouteDeps, handleGbpPurgeCron, runGbpPurge, type GbpPurgeRouteDeps } from "./handler";
 
 /**
  * `GET /api/cron/gbp-purge` (issue #64, INV-6): the nightly Business Profile
@@ -16,6 +16,13 @@ import { handleGbpPurgeCron, runGbpPurge, type GbpPurgeRouteDeps } from "./handl
  * proven in `store-postgres.test.ts` (the request) and `store.pg.test.ts`
  * (the rows).
  */
+
+// Postgres mode with a `Db` that is not the adapter: the drift item store cannot be set up.
+vi.mock("@/app/_lib/data-backend", async (original) => ({
+  ...(await original<typeof import("@/app/_lib/data-backend")>()),
+  selectDataBackend: () => "postgres",
+  storeDb: () => ({}),
+}));
 
 const ENV = { CRON_SECRET: "c".repeat(32) };
 const AUTH = `Bearer ${ENV.CRON_SECRET}`;
@@ -82,7 +89,7 @@ describe("gbp purge cron", () => {
     const d = deps({ store: () => store });
     const res = await handleGbpPurgeCron(AUTH, d);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "purged", removed: 0, olderThanDays: REVIEW_CACHE_DAYS });
+    expect(await res.json()).toEqual({ status: "purged", removed: 0, driftItems: 0, olderThanDays: REVIEW_CACHE_DAYS });
     expect(d.stores).toBe(1);
     expect(GBP_ENABLED).toBe(false);
     const handler = readFileSync(join(process.cwd(), "src/app/api/cron/gbp-purge/handler.ts"), "utf8");
@@ -105,7 +112,7 @@ describe("gbp purge cron", () => {
     const { store, fresh, connectionId, oldConnectionId } = await seeded();
     const res = await handleGbpPurgeCron(AUTH, deps({ store: () => store }));
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ status: "purged", removed: 2, olderThanDays: REVIEW_CACHE_DAYS });
+    expect(await res.json()).toEqual({ status: "purged", removed: 2, driftItems: 0, olderThanDays: REVIEW_CACHE_DAYS });
     expect((await store.reviews(connectionId)).map((r) => r.id).sort()).toEqual(fresh.sort());
     const rows = await store.connections(SLUG);
     const live = rows.find((r) => r.id === connectionId)!;
@@ -113,7 +120,7 @@ describe("gbp purge cron", () => {
     expect(live).toMatchObject({ snapshotFetchedAt: daysAgo(1), mapsUri: "https://maps.google.com/maps?cid=1", averageRating: 4.5 });
     expect(old).toMatchObject({ snapshotFetchedAt: null, mapsUri: null, newReviewUri: null, averageRating: null, totalReviewCount: null, revokedAt: null });
     // A second run finds nothing more to remove.
-    expect(await runGbpPurge(deps({ store: () => store }))).toEqual({ status: "purged", removed: 0, olderThanDays: REVIEW_CACHE_DAYS });
+    expect(await runGbpPurge(deps({ store: () => store }))).toEqual({ status: "purged", removed: 0, driftItems: 0, olderThanDays: REVIEW_CACHE_DAYS });
   });
 
   it("postgres mode with no store is a 500 no_store, and a purge that throws is a 500 failed, never a crash", async () => {
@@ -159,5 +166,30 @@ describe("gbp purge cron: drift items (0075)", () => {
   it("a missing table is not a failure; any other error is", async () => {
     expect(await run(failing(new DbError("not_found", "no table", { code: "PGRST205" })))).toMatchObject({ status: "purged" });
     expect(await run(failing(new Error("down")))).toEqual({ status: "failed" });
+  });
+});
+
+describe("gbp purge: one failure does not hide or skip another", () => {
+  it("sweeps reply content when the drift purge fails, then reports failure", async () => {
+    const sweepReplies = vi.fn(async () => ({ failed: 0 }) as never);
+    const driftItems = (): DriftItemStore => ({
+      ...memoryDriftItemStore(),
+      purgeOpenedBefore: async () => {
+        throw new Error("down");
+      },
+    });
+    expect(await runGbpPurge(deps({ store: () => memoryGbpStore(), driftItems, sweepReplies }))).toEqual({ status: "failed" });
+    expect(sweepReplies).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the drift item count", async () => {
+    const driftItems = (): DriftItemStore => ({ ...memoryDriftItemStore(), purgeOpenedBefore: async () => 3 });
+    expect(await runGbpPurge(deps({ store: () => memoryGbpStore(), driftItems }))).toMatchObject({ status: "purged", driftItems: 3 });
+  });
+
+  it("answers failed when the drift item store cannot be set up", async () => {
+    const res = await handleGbpPurgeCron(AUTH, deps({ store: () => memoryGbpStore(), driftItems: defaultGbpPurgeRouteDeps().driftItems }));
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ status: "failed" });
   });
 });

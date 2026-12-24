@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { GBP_POST_ACTION_TYPES, GBP_POST_TOPICS, type GbpLocation, type GbpLocationRef, type GbpPostInput, type GbpPostMoment, type GbpProfilePatch, type GbpProvider, type GbpReplyTarget, type GbpReview, type GbpReviewPage } from "../types";
+import { GBP_POST_ACTION_TYPES, GBP_POST_TOPICS, type GbpLocation, type GbpLocationRef, type GbpPostInput, type GbpPostMoment, type GbpProfilePatch, type GbpProvider, type GbpReadOptions, type GbpReplyTarget, type GbpReview, type GbpReviewPage } from "../types";
 import { GbpError, kindForStatus } from "./errors";
 import { hoursToPeriods, normalizeHours, periodsSignature, periodsToHours } from "./hours";
 
@@ -135,12 +135,12 @@ export const ANONYMOUS_REVIEWER = "A Google user";
  */
 export function gbpJsonCaller(options: HttpGbpOptions) {
   const doFetch = options.fetchImpl ?? fetch;
-  return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown; beforeSend?: () => boolean } = {}): Promise<z.output<S>> {
+  return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown; beforeSend?: GbpReadOptions["beforeSend"] } = {}): Promise<z.output<S>> {
     const token = await options.accessToken();
+    if (init.beforeSend && !(await init.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
     const method = init.method ?? "GET";
     // Reads only: a write cut off part way may still have landed at Google.
     const signal = method === "GET" ? AbortSignal.timeout(options.readTimeoutMs ?? READ_TIMEOUT_MS) : undefined;
-    if (init.beforeSend && !init.beforeSend()) throw new GbpError("unavailable", "the request was dropped before it was sent");
     let response: Response;
     try {
       response = await doFetch(url, {
@@ -212,14 +212,14 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       return review;
     },
 
-    async replyToReview(args) {
+    async replyToReview(args, opts) {
       const { reviewId, body, consentGrantId } = args;
       checkConsent(consentGrantId);
       const ref = replyTargetRef(args);
       checkReviewId(reviewId);
       const comment = body.trim();
       if (comment.length < 1 || comment.length > 4096) throw new GbpError("invalid_request", "a reply is 1 to 4096 characters");
-      await call(`${legacyUrl(ref)}/reviews/${reviewId}/reply`, z.unknown(), { method: "PUT", body: { comment } });
+      await call(`${legacyUrl(ref)}/reviews/${reviewId}/reply`, z.unknown(), { method: "PUT", body: { comment }, beforeSend: opts?.beforeSend });
     },
 
     async createPost(input) {

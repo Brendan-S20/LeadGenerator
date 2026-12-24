@@ -2,13 +2,13 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
-import { isHealthPack } from "@/app/_lib/review-replies/drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
 import { DbError } from "@/lib/providers/db/errors";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
+import { siteReviewsRefused } from "./health";
 import { isConnectClass } from "./permission-off";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { latestPerLocation, type ConsentGrant, type GbpStore } from "./store";
@@ -60,12 +60,7 @@ async function liveConnection(slug: string, store: GbpStore): Promise<boolean> {
 
 /** False for a health practice, and when the business type cannot be read. */
 async function reviewsAllowed(slug: string, packOf: PermissionOnDeps["packOf"]): Promise<boolean> {
-  try {
-    const pack = await packOf(slug);
-    return Boolean(pack) && !isHealthPack(pack);
-  } catch {
-    return false;
-  }
+  return !(await siteReviewsRefused(slug, packOf).catch(() => true));
 }
 
 export interface PermissionOnView {

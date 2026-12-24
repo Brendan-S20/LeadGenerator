@@ -78,6 +78,9 @@ export const namesOf =
 /** The change notice can be sent: what a test passes to let a profile write through (`owner-notices/gate.ts`). */
 export const noticeReady = async () => true;
 
+/** A recorded business type that is not a health practice (INV-12). */
+export const tradesPack = async () => "trades_replacement";
+
 /** A plan that may connect a profile. */
 export const growthPlan = async () => ({ state: "active", tier: "growth" }) as const;
 
@@ -91,7 +94,7 @@ export async function connectedManager(opts: { store?: GbpStore; classes?: reado
   const now = () => opts.now ?? new Date("2026-11-09T15:00:00Z");
   const sent = await recordInviteSent(
     { tenantSlug: SLUG, invitedBy: "owner:acct_owner", classes: opts.classes ?? ["profile_info", "site_reviews"], allowDraftCopy: true },
-    { enabled: true, store, now },
+    { enabled: true, store, now, packOf: tradesPack },
   );
   if (!sent.ok) throw new Error(sent.reason);
   const polled = await pollManagerInvitations({ enabled: true, store, adapters: google.adapters, businessNameOf: namesOf(), planOf: growthPlan, now });

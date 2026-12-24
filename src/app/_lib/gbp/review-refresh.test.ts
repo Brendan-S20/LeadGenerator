@@ -1,3 +1,4 @@
+import { tradesPack } from "./testing";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -31,7 +32,7 @@ describe("runGrowthReviewSync (#64, 64-C)", () => {
     await gbpStore.replaceReviews(connection.id, []);
     const writes = gbp.writes.length;
     expect(await runGrowthReviewSync(deps)).toEqual({ status: "ran", connections: 1, synced: 1, refused: 0, failed: 0, deferred: 0 });
-    expect((await liveProofFor(SLUG, "growth", { enabled: true, store: gbpStore, now: NOW }))?.reviews.length).toBeGreaterThan(0);
+    expect((await liveProofFor(SLUG, "growth", { enabled: true, store: gbpStore, now: NOW, packOf: tradesPack }))?.reviews.length).toBeGreaterThan(0);
     expect(gbp.writes.length).toBe(writes);
   });
 

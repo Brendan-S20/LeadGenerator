@@ -5,7 +5,7 @@ import { builtServed, stubSource, vandenbergFacts, vandenbergProof } from "@/app
 import type { ProspectRecord, ServedSite } from "@/app/_lib/sites/store";
 import { liveProofFor } from "./live-proof";
 import { syncReviews } from "./sync";
-import { LOCATION, SLUG, connectedManager } from "./testing";
+import { LOCATION, SLUG, connectedManager, tradesPack } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const TENANT = "vandenberg-roofing";
@@ -27,7 +27,7 @@ async function connected(at = NOW) {
 }
 
 const feedOf = (store: Awaited<ReturnType<typeof connected>>["store"], now = NOW, enabled = true) => (slug: string, tier: ServedSite["inputs"] extends infer I ? (I extends { tier?: infer T } ? T : never) : never) =>
-  liveProofFor(SLUG, tier, { enabled, store, now }).then((p) => (slug ? p : undefined));
+  liveProofFor(SLUG, tier, { enabled, store, now, packOf: tradesPack }).then((p) => (slug ? p : undefined));
 
 async function read(served: ServedSite, feed?: Parameters<typeof readPublishable>[2]) {
   const r = await readPublishable(TENANT, stubSource({ record: bare, served }), feed);
@@ -52,7 +52,7 @@ describe("64-C: live Google reviews on the published site", () => {
 
   it("connected Growth: shows the Google reviews with the link back to Google, and the gate passes", async () => {
     const { store } = await connected();
-    const site = await read(growth, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW }));
+    const site = await read(growth, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW, packOf: tradesPack }));
     const html = Object.values(site.pages).join("\n");
     expect(html).toContain(GBP_REVIEW_SOURCE);
     expect(html).toContain("Fixed our water heater the same day.");
@@ -62,7 +62,7 @@ describe("64-C: live Google reviews on the published site", () => {
 
   it("Foundation: no reviews", async () => {
     const { store } = await connected();
-    const site = await read(foundation, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW }));
+    const site = await read(foundation, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW, packOf: tradesPack }));
     expect(Object.values(site.pages).join("")).not.toContain(GBP_REVIEW_SOURCE);
     expect(site.sha256).toBe((await read(foundation, async () => undefined)).sha256);
   });
@@ -70,7 +70,7 @@ describe("64-C: live Google reviews on the published site", () => {
   it("revoked connection: no reviews", async () => {
     const { store, connectionId } = await connected();
     await store.revokeConnection(connectionId, NOW);
-    const site = await read(growth, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW }));
+    const site = await read(growth, (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW, packOf: tradesPack }));
     expect(Object.values(site.pages).join("")).not.toContain(GBP_REVIEW_SOURCE);
   });
 
@@ -83,14 +83,14 @@ describe("64-C: live Google reviews on the published site", () => {
 
   it("unconnected tenant: no reviews", async () => {
     const { store } = await connected();
-    const site = await read(growth, (_s, tier) => liveProofFor("someone-else", tier, { enabled: true, store, now: NOW }));
+    const site = await read(growth, (_s, tier) => liveProofFor("someone-else", tier, { enabled: true, store, now: NOW, packOf: tradesPack }));
     expect(Object.values(site.pages).join("")).not.toContain(GBP_REVIEW_SOURCE);
   });
 
   it("a tenant with its own reviews keeps them", async () => {
     const own: ProspectRecord = { ...bare, proof: vandenbergProof() };
     const { store } = await connected();
-    const r = await readPublishable(TENANT, stubSource({ record: own, served: growth }), (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW }));
+    const r = await readPublishable(TENANT, stubSource({ record: own, served: growth }), (_s, tier) => liveProofFor(SLUG, tier, { enabled: true, store, now: NOW, packOf: tradesPack }));
     if (!r.ok) throw new Error(r.reason);
     expect(Object.values(r.site.pages).join("")).not.toContain(GBP_REVIEW_SOURCE);
   });

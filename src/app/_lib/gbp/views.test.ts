@@ -82,18 +82,18 @@ describe("profileManagerAccessOf reads the manager record", () => {
 });
 
 describe("issue #474: location 2's view", () => {
-  const deps = (store = memoryGbpStore()) => ({ enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true });
+  const deps = (store = memoryGbpStore()) => ({ enabled: true, store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true, allowSecondLocation: true });
 
   it("shows nothing while the flag is off, or when location 2 is not offered and holds nothing", async () => {
     const store = memoryGbpStore();
-    expect(await ownerSecondManagerView(SLUG, { store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true }, true)).toBeNull();
+    expect(await ownerSecondManagerView(SLUG, { store, inviteEmail: EMAIL, connectAllowed: true, allowDraftCopy: true, allowSecondLocation: true }, true)).toBeNull();
     expect(await ownerSecondManagerView(SLUG, deps(store), false)).toBeNull();
     expect(await ownerSecondManagerView(SLUG, deps(store), true)).toMatchObject({ status: "not_started" });
   });
 
   it("keeps showing an invitation on file after the offer ends, so it can be taken back, and ops names the location", async () => {
     const store = memoryGbpStore();
-    await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], locationPosition: 2, allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    await recordInviteSent({ tenantSlug: SLUG, invitedBy: "owner:a", classes: [], locationPosition: 2, allowDraftCopy: true }, { enabled: true, store, now: () => NOW, allowSecondLocation: true });
     expect(await ownerSecondManagerView(SLUG, deps(store), false)).toMatchObject({ status: "invited" });
     expect(await ownerManagerView(SLUG, deps(store))).toMatchObject({ status: "not_started" });
     expect(await opsManagerView({ enabled: true, store, now: NOW })).toMatchObject({ rows: [{ tenantSlug: SLUG, locationPosition: 2 }] });
@@ -122,5 +122,32 @@ describe("the /ops list of recent profile writes (#64)", () => {
   it("keeps the invitations when the log read fails", async () => {
     const store = { ...memoryGbpStore(), recentWrites: async () => Promise.reject(new Error("down")) };
     expect(await opsManagerView({ enabled: true, store })).toMatchObject({ kind: "rows", writes: null });
+  });
+});
+
+describe("no second location while grants are per business", () => {
+  const live = (store: ReturnType<typeof memoryGbpStore>) => ({ enabled: true, store, inviteEmail: "a@example.test", connectAllowed: true, allowDraftCopy: true, packOf: async () => "roofing" });
+  const send = (store: ReturnType<typeof memoryGbpStore>, locationPosition: number, allowSecondLocation?: boolean) =>
+    recordInviteSent(
+      { tenantSlug: SLUG, invitedBy: "owner:a", classes: ["profile_info"], locationPosition, allowDraftCopy: true },
+      { enabled: true, store, now: () => NOW, items: null, packOf: async () => "roofing", allowSecondLocation },
+    );
+
+  it("refuses location 2 and records nothing, and does not offer it", async () => {
+    const store = memoryGbpStore();
+    expect(await send(store, 2)).toEqual({ ok: false, reason: "bad_location" });
+    expect(await store.tenantInvites(SLUG)).toEqual([]);
+    expect(await store.activeGrant(SLUG, "profile_info")).toBeNull();
+    expect(await ownerSecondManagerView(SLUG, live(store), true)).toBeNull();
+  });
+
+  it("with location 2 already connected: it stays visible, and location 1 is refused and not offered", async () => {
+    const store = memoryGbpStore();
+    expect((await send(store, 2, true)).ok).toBe(true);
+    expect(await ownerSecondManagerView(SLUG, live(store), true)).toMatchObject({ status: "invited" });
+    expect(await send(store, 1)).toEqual({ ok: false, reason: "bad_location" });
+    expect(await ownerManagerView(SLUG, live(store))).toEqual({ kind: "hidden" });
+    expect((await store.tenantInvites(SLUG)).map((i) => i.locationPosition)).toEqual([2]);
+    expect(await store.activeGrant(SLUG, "profile_info")).not.toBeNull();
   });
 });

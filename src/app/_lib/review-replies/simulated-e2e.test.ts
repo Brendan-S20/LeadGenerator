@@ -74,7 +74,7 @@ vi.mock("@/app/_lib/gbp/manager", async (original) => {
   const real = await original<typeof import("@/app/_lib/gbp/manager")>();
   // The server action's entry point: the plan check runs for real, over the mocked subscription.
   const recordOwnerInvite: typeof real.recordOwnerInvite = (input, deps) =>
-    account.owner ? real.recordOwnerInvite({ ...input, allowDraftCopy: true }, { ...deps, enabled: true }) : real.recordOwnerInvite(input, deps);
+    account.owner ? real.recordOwnerInvite({ ...input, allowDraftCopy: true }, { ...deps, enabled: true, packOf: async () => PACK } as typeof deps) : real.recordOwnerInvite(input, deps);
   return { ...real, recordOwnerInvite };
 });
 vi.mock("@/app/_lib/review-replies/owner", async (original) => {
@@ -159,7 +159,7 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
   const managerView = async () =>
     renderToStaticMarkup(
       createElement(GbpManagerSection, {
-        view: await ownerManagerView(SLUG, { enabled: true, store: gbpStore, inviteEmail: INVITE_EMAIL, connectAllowed: true, allowDraftCopy: true }),
+        view: await ownerManagerView(SLUG, { enabled: true, store: gbpStore, inviteEmail: INVITE_EMAIL, connectAllowed: true, allowDraftCopy: true, packOf: async () => PACK }),
         sentAction: noop,
         removeAction: noop,
       }),

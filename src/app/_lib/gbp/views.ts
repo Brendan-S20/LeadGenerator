@@ -1,9 +1,9 @@
 import { PROFILE_FIELD_LABEL, type ProfileField } from "@/lib/providers/gbp";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, SITE_REVIEWS_CLASS, type GbpConnectClass } from "./consent";
 import { siteReviewsRefused } from "./health";
-import { removalDueBy } from "./manager";
+import { holdsAnotherLocation, removalDueBy } from "./manager";
 import type { OwnerManagerStatus } from "./manager-copy";
-import { PROFILE_SYNC_ACTION, type ActionLogRow, type GbpStore, ManagerDeclineReason, ManagerFailure, ManagerInvite, ManagerInviteState } from "./store";
+import { latestPerLocation, PROFILE_SYNC_ACTION, type ActionLogRow, type GbpStore, ManagerDeclineReason, ManagerFailure, ManagerInvite, ManagerInviteState } from "./store";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -46,6 +46,8 @@ export interface OwnerManagerDeps {
   /** Tests only: show the connect form while the consent wording is a draft. */
   readonly allowDraftCopy?: boolean;
   readonly packOf?: (slug: string) => Promise<string | null>;
+  /** For tests of locations connected before a second one was refused; no production caller passes it. */
+  readonly allowSecondLocation?: boolean;
 }
 
 export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus {
@@ -63,11 +65,14 @@ export async function ownerManagerView(
 ): Promise<OwnerManagerView> {
   if (!(deps.enabled ?? gbpOn(tenantSlug))) return { kind: "hidden" };
   // No connect entry the server would refuse: the plan, and consent wording a grant may quote (issue #64).
-  const canConnect = deps.connectAllowed && (CONSENT_COPY_STATUS === ("approved" as string) || deps.allowDraftCopy === true);
+  // Nor a second location, which `recordInviteSent` refuses while grants are per business.
+  const second = !deps.allowSecondLocation && locationPosition !== 1;
+  let canConnect = !second && deps.connectAllowed && (CONSENT_COPY_STATUS === ("approved" as string) || deps.allowDraftCopy === true);
   const refused = deps.connectAllowed ? {} : ({ planRefused: true } as const);
   if (!deps.store || !deps.inviteEmail) return canConnect ? { kind: "unavailable" } : { kind: "hidden", ...refused };
   const invite = await deps.store.latestInvite(tenantSlug, locationPosition);
   const status = ownerStatusOf(invite);
+  if (canConnect && !deps.allowSecondLocation) canConnect = !holdsAnotherLocation(latestPerLocation(await deps.store.tenantInvites(tenantSlug)), locationPosition);
   if (!canConnect && (status === "not_started" || status === "declined")) return { kind: "hidden", ...refused };
   const open = status === "invited" || status === "pending";
   const plan = deps.connectAllowed || status === "accepted" ? {} : open ? ({ onHold: true } as const) : refused;

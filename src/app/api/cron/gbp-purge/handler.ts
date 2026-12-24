@@ -1,6 +1,6 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { purgeDriftItems, type DriftItemStore } from "@/app/_lib/gbp/drift";
-import { appDriftItemStoreOrNull } from "@/app/_lib/gbp/drift-items";
+import { appDriftItemStore } from "@/app/_lib/gbp/drift-items";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { purgeExpired, REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
@@ -19,15 +19,16 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  *
  * Same posture as the other purges: the bearer secret first, CRON_SECRET
  * unset refuses everything with the shared 404, and the body is a status word
- * and a count, never a tenant, an id or a review.
+ * and counts, never a tenant, an id or a review.
  *
  * It also deletes drift items older than the same 29 days (`drift.ts`): their
  * `seen` is derived from Google's value. Without migration 0075 there are none,
- * and that alone is not a failure; any other error there answers 500 `failed`.
+ * and that alone is not a failure; any other error there, setting up its store
+ * included, answers 500 `failed`.
  *
  * It then sweeps reviews held only to draft replies for a customer who can no
- * longer get them (#69, `review-replies/withdraw.ts`). A delete that fails there
- * answers 500 `failed` too.
+ * longer get them (#69, `review-replies/withdraw.ts`). That sweep runs even
+ * when a purge above failed. A delete that fails there answers 500 `failed` too.
  *
  * NOT behind `GBP_ENABLED`, by the compliance officer's finding 1 on this
  * PR (INV-6): a flag turned on and later off would otherwise leave Content
@@ -44,7 +45,7 @@ const NO_STORE = { "cache-control": "no-store, private" } as const;
 export type GbpPurgeOutcome =
   | { readonly status: "files_backend" }
   | { readonly status: "no_store" }
-  | { readonly status: "purged"; readonly removed: number; readonly olderThanDays: number }
+  | { readonly status: "purged"; readonly removed: number; readonly driftItems: number; readonly olderThanDays: number }
   | { readonly status: "failed" };
 
 export interface GbpPurgeRouteDeps {
@@ -58,7 +59,7 @@ export interface GbpPurgeRouteDeps {
 }
 
 export function defaultGbpPurgeRouteDeps(): GbpPurgeRouteDeps {
-  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), driftItems: appDriftItemStoreOrNull, now: () => new Date(), sweepReplies: sweepRepliesContent };
+  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), driftItems: appDriftItemStore, now: () => new Date(), sweepReplies: sweepRepliesContent };
 }
 
 export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutcome> {
@@ -71,14 +72,14 @@ export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutc
       purgeExpired(store, deps.now()),
       (async () => {
         const items = deps.driftItems();
-        if (items) await purgeDriftItems(items, deps.now());
+        return items ? await purgeDriftItems(items, deps.now()) : 0;
       })(),
     ]);
-    if (reviews.status === "rejected" || drift.status === "rejected") return { status: "failed" };
-    const removed = reviews.value;
+    // The reply content has its own cap, so a failed purge above does not hold it back.
     const replies = await deps.sweepReplies?.();
+    if (reviews.status === "rejected" || drift.status === "rejected") return { status: "failed" };
     if (replies && replies.failed > 0) return { status: "failed" };
-    return { status: "purged", removed, olderThanDays: REVIEW_CACHE_DAYS };
+    return { status: "purged", removed: reviews.value, driftItems: drift.value, olderThanDays: REVIEW_CACHE_DAYS };
   } catch {
     return { status: "failed" };
   }

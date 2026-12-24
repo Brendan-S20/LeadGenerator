@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createHash } from "node:crypto";
 import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan, type RestoreOptions } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
@@ -219,8 +220,9 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
       // identifiers only. The write is not repeated.
       const at = (deps.now ?? (() => new Date()))();
       const alert = deps.alert ?? ((line: Record<string, string>) => console.error(JSON.stringify(line)));
-      alert({ event: "gbp.profile_sync.unrecorded_write", tenant: connection.tenantSlug, connection: connection.id, grant: error.consentGrantId, plan: planId });
-      const key = `unrecorded:${planId.slice(0, 32)}:${at.getTime()}`;
+      alert({ event: "gbp.profile_sync.unrecorded_write", tenant: connection.tenantSlug, connection: connection.id, grant: error.consentGrantId });
+      // Random: the plan id derives from Google's value. Made once, as the write is never repeated.
+      const key = `unrecorded:${randomUUID()}`;
       await (deps.queueUnrecorded ?? queueUnrecordedNotice)({ slug: connection.tenantSlug, key, changes: plan.changes, at });
     }
     throw error;

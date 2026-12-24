@@ -80,7 +80,7 @@ export function fakeGbpProvider(
       return reviews.get(key(ref)) ?? { reviews: [] };
     },
     async getReview(ref, reviewId, opts) {
-      if (opts?.beforeSend && !opts.beforeSend()) throw new GbpError("unavailable", "the request was dropped before it was sent");
+      if (opts?.beforeSend && !(await opts.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
       if (pendingRead) {
         const kind = pendingRead;
         pendingRead = null;
@@ -91,7 +91,8 @@ export function fakeGbpProvider(
       if (!found) throw new GbpError("not_found", "no such review", 404);
       return found;
     },
-    async replyToReview(args) {
+    async replyToReview(args, opts) {
+      if (opts?.beforeSend && !(await opts.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
       const { reviewId, body, consentGrantId } = args;
       if (!UUID.test(consentGrantId ?? "")) throw new GbpError("no_consent", "a write needs the consent grant id it relies on (INV-1)");
       const ref = replyTargetRef(args);

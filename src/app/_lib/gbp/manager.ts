@@ -111,6 +111,11 @@ export type InviteSentResult =
   | { ok: true; invite: ManagerInvite; grantIds: string[] }
   | { ok: false; reason: "disabled" | "plan" | "copy_not_approved" | "already_open" | "other_pending" | "bad_location" };
 
+/** Another location has a connection or an invitation that is not on its way out. */
+export function holdsAnotherLocation(latest: readonly ManagerInvite[], locationPosition: number): boolean {
+  return latest.some((i) => i.locationPosition !== locationPosition && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt);
+}
+
 /**
  * The owner says they sent the invitation from Google's screen. Records it as
  * `invited`, and one consent grant per class they ticked with the exact words
@@ -127,7 +132,12 @@ export type InviteSentResult =
  */
 export async function recordInviteSent(
   args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; locationPosition?: number; allowDraftCopy?: boolean },
-  deps: BaseDeps & { readonly packOf?: (slug: string) => Promise<string | null>; readonly items?: DriftItemStore | null },
+  deps: BaseDeps & {
+    readonly packOf?: (slug: string) => Promise<string | null>;
+    readonly items?: DriftItemStore | null;
+    /** For tests of locations connected before the refusal below; no production caller passes it. */
+    readonly allowSecondLocation?: boolean;
+  },
 ): Promise<InviteSentResult> {
   if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
@@ -138,13 +148,15 @@ export async function recordInviteSent(
   const open = latest.find((i) => i.locationPosition === locationPosition);
   // An accepted one stays open until Google confirms our removal.
   if (open && OPEN_INVITE_STATES.includes(open.state)) return { ok: false, reason: "already_open" };
+  // Grants are per business, so one location's ticks would cover another: no second one until they are per location.
+  if (!deps.allowSecondLocation && (locationPosition !== 1 || holdsAnotherLocation(latest, locationPosition))) return { ok: false, reason: "bad_location" };
   // Google's invitation names a title only, and two locations often share one:
   // one invitation per tenant waits for acceptance at a time, so it is never guessed.
   if (latest.some((i) => i.state === "invited" || i.state === "pending")) return { ok: false, reason: "other_pending" };
   const health = await siteReviewsRefused(args.tenantSlug, deps.packOf);
   const ticked = GBP_CONNECT_CLASSES.filter((c) => args.classes.includes(c) && !(health && c === SITE_REVIEWS_CLASS));
   const elsewhere =
-    latest.some((i) => i.locationPosition !== locationPosition && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) ||
+    holdsAnotherLocation(latest, locationPosition) ||
     (await deps.store.connections(args.tenantSlug)).some((c) => !c.revokedAt);
   const leftover = GBP_CONNECT_CLASSES.filter((c) => !ticked.includes(c) && (!elsewhere || (health && c === SITE_REVIEWS_CLASS)));
   // Revoked before anything is recorded, so a failure here leaves no new invitation.

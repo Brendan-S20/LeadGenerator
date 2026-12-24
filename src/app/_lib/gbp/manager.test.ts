@@ -15,7 +15,7 @@ import {
 import { memoryGbpStore } from "./store";
 import { syncProfile, syncReviews } from "./sync";
 import { ownerStatusOf } from "./views";
-import { BUSINESS_NAME, INVITATION, MANAGER_ACCOUNT, REF, SLUG, connectedManager, managerGoogle, namesOf, growthPlan } from "./testing";
+import { BUSINESS_NAME, INVITATION, MANAGER_ACCOUNT, REF, SLUG, connectedManager, managerGoogle, namesOf, growthPlan, tradesPack } from "./testing";
 
 /**
  * The manager model (compliance finding 4 on PR #147; Brendan, 2026-11-10,
@@ -31,7 +31,7 @@ const BOTH = ["profile_info", "site_reviews"] as const;
 const sentArgs = { tenantSlug: SLUG, invitedBy: "owner:acct_owner", classes: BOTH, allowDraftCopy: true };
 
 async function invited(store = memoryGbpStore()) {
-  const r = await recordInviteSent(sentArgs, { enabled: true, store, now });
+  const r = await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack });
   if (!r.ok) throw new Error(r.reason);
   return { store, invite: r.invite };
 }
@@ -83,19 +83,19 @@ describe("the owner says they sent the invitation", () => {
 
   it("refuses while the consent wording is a draft (it is still draft_pending_compliance)", async () => {
     const store = memoryGbpStore();
-    expect(await recordInviteSent({ ...sentArgs, allowDraftCopy: false }, { enabled: true, store, now })).toEqual({ ok: false, reason: "copy_not_approved" });
+    expect(await recordInviteSent({ ...sentArgs, allowDraftCopy: false }, { enabled: true, store, now, packOf: tradesPack })).toEqual({ ok: false, reason: "copy_not_approved" });
   });
 
   it("grants only the ticked classes, and none for none (compliance finding 3)", async () => {
     const store = memoryGbpStore();
-    const r = await recordInviteSent({ ...sentArgs, classes: [] }, { enabled: true, store, now });
+    const r = await recordInviteSent({ ...sentArgs, classes: [] }, { enabled: true, store, now, packOf: tradesPack });
     expect(r.ok && r.grantIds).toEqual([]);
     for (const cls of BOTH) expect(await store.activeGrant(SLUG, cls)).toBeNull();
   });
 
   it("refuses a second open invitation for the same tenant", async () => {
     const { store } = await invited();
-    expect(await recordInviteSent(sentArgs, { enabled: true, store, now })).toEqual({ ok: false, reason: "already_open" });
+    expect(await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack })).toEqual({ ok: false, reason: "already_open" });
   });
 });
 
@@ -122,7 +122,7 @@ describe("accepting through the Account Management API, as our manager account",
     expect(await store.connections(SLUG)).toEqual([]);
     expect(await managerAccessOf(SLUG, { store, enabled: true })).toBe(false);
     // The owner may send a new one.
-    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack })).ok).toBe(true);
   });
 
   it("leaves an invitation it cannot match to exactly one tenant for ops, and accepts nothing", async () => {
@@ -136,8 +136,8 @@ describe("accepting through the Account Management API, as our manager account",
 
   it("two tenants with the same confirmed name: neither is matched, nothing is accepted", async () => {
     const store = memoryGbpStore();
-    await recordInviteSent(sentArgs, { enabled: true, store, now });
-    await recordInviteSent({ ...sentArgs, tenantSlug: "woodward-plumbing-2" }, { enabled: true, store, now });
+    await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack });
+    await recordInviteSent({ ...sentArgs, tenantSlug: "woodward-plumbing-2" }, { enabled: true, store, now, packOf: tradesPack });
     const google = managerGoogle();
     const r = await pollManagerInvitations({
       enabled: true,
@@ -193,8 +193,8 @@ describe("accepting through the Account Management API, as our manager account",
   it("one invitation's unexpected error does not stop the next one, and the pass still fails", async () => {
     const store = memoryGbpStore();
     const other = "other-roofing";
-    await recordInviteSent(sentArgs, { enabled: true, store, now });
-    await recordInviteSent({ ...sentArgs, tenantSlug: other }, { enabled: true, store, now });
+    await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack });
+    await recordInviteSent({ ...sentArgs, tenantSlug: other }, { enabled: true, store, now, packOf: tradesPack });
     const manager = fakeGbpManagerProvider({
       managerAccountId: MANAGER_ACCOUNT,
       locations: [
@@ -218,7 +218,7 @@ describe("accepting through the Account Management API, as our manager account",
 
   it("an unreadable business name stops matching by title, since that tenant may share it", async () => {
     const { store } = await invited();
-    await recordInviteSent({ ...sentArgs, tenantSlug: "woodward-plumbing-2" }, { enabled: true, store, now });
+    await recordInviteSent({ ...sentArgs, tenantSlug: "woodward-plumbing-2" }, { enabled: true, store, now, packOf: tradesPack });
     const google = managerGoogle();
     const businessNameOf = async (slug: string) => {
       if (slug !== SLUG) throw new Error("read failed");
@@ -301,7 +301,7 @@ describe("the reachability checks, against the manager credential", () => {
 
   it("refuses a location another tenant holds live, and does not take the other tenant's access away (keeper item 1)", async () => {
     const { store } = await connectedManager({ now: NOW });
-    await recordInviteSent({ ...sentArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, now });
+    await recordInviteSent({ ...sentArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, now, packOf: tradesPack });
     const google = managerGoogle();
     await google.manager.acceptInvitation(INVITATION);
     google.manager.invite({ name: `accounts/${MANAGER_ACCOUNT}/invitations/inv2`, role: "MANAGER", locationId: REF.locationId });
@@ -350,14 +350,14 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     await repliesOn(store);
     await disconnectManager(SLUG, { store, adapters: google.adapters, now });
     expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
-    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack })).ok).toBe(true);
     expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
   });
 
   it("takes it when no location stays connected, even with another invitation still open", async () => {
     const { store, google } = await connectedManager({ now: NOW });
     await repliesOn(store);
-    expect((await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now, packOf: tradesPack, allowSecondLocation: true })).ok).toBe(true);
     await disconnectManager(SLUG, { store, adapters: google.adapters, now }, 1);
     expect(await store.activeGrant(SLUG, "reviews")).toBeNull();
     expect(await store.activeGrant(SLUG, "profile_info")).not.toBeNull();
@@ -379,7 +379,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     await postsOn(store);
     await disconnectManager(SLUG, { store, adapters: google.adapters, now });
     expect(await store.activeGrant(SLUG, "posts")).toBeNull();
-    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack })).ok).toBe(true);
     expect(await store.activeGrant(SLUG, "posts")).toBeNull();
   });
 
@@ -396,7 +396,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     const google = managerGoogle();
     await postsOn(store);
     await repliesOn(store);
-    expect((await recordInviteSent(sentArgs, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent(sentArgs, { enabled: true, store, now, packOf: tradesPack })).ok).toBe(true);
     expect(await disconnectManager(SLUG, { store, adapters: google.adapters, now })).toMatchObject({ ok: true, state: "removed" });
     expect(await store.activeGrant(SLUG, "posts")).not.toBeNull();
     for (const cls of ["reviews", "profile_info", "site_reviews"] as const) expect(await store.activeGrant(SLUG, cls)).toBeNull();
@@ -406,7 +406,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
     const { store, connection, google } = await connectedManager({ now: NOW });
     await repliesOn(store);
     await postsOn(store);
-    const second = await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now });
+    const second = await recordInviteSent({ ...sentArgs, locationPosition: 2 }, { enabled: true, store, now, packOf: tradesPack, allowSecondLocation: true });
     if (!second.ok) throw new Error("invite refused");
     await store.saveConnection({ tenantSlug: SLUG, ref: { ...connection.ref, locationId: "2" }, inviteId: second.invite.id, grantedAt: NOW });
     const deps = { store, adapters: google.adapters, now };
@@ -457,7 +457,7 @@ describe("disconnect removes CustomerReady as manager (INV-5)", () => {
 describe("tenant isolation in the store", () => {
   it("one tenant's invitation, connection and disconnect never touch another's", async () => {
     const { store, google } = await connectedManager({ now: NOW });
-    await recordInviteSent({ ...sentArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, now });
+    await recordInviteSent({ ...sentArgs, tenantSlug: "bravo-heating" }, { enabled: true, store, now, packOf: tradesPack });
     expect(await store.latestInvite("bravo-heating")).toMatchObject({ tenantSlug: "bravo-heating", state: "invited" });
     expect(await store.connections("bravo-heating")).toEqual([]);
     expect(await managerAccessOf("bravo-heating", { store, enabled: true })).toBe(false);
@@ -480,14 +480,14 @@ describe("issue #474: per location", () => {
   it("a location number outside 1 to 5 writes nothing", async () => {
     const store = memoryGbpStore();
     for (const locationPosition of [0, 6, 1.5, Number.NaN]) {
-      expect(await recordInviteSent({ ...sentArgs, locationPosition }, { enabled: true, store, now })).toEqual({ ok: false, reason: "bad_location" });
+      expect(await recordInviteSent({ ...sentArgs, locationPosition }, { enabled: true, store, now, packOf: tradesPack })).toEqual({ ok: false, reason: "bad_location" });
     }
     expect(await store.invites()).toEqual([]);
   });
 
   it("location 2 waits, not declined as taken, while Google lists only this tenant's own first profile", async () => {
     const { store, google } = await connectedManager({ now: NOW });
-    expect((await recordInviteSent(second, { enabled: true, store, now })).ok).toBe(true);
+    expect((await recordInviteSent(second, { enabled: true, store, now, packOf: tradesPack, allowSecondLocation: true })).ok).toBe(true);
     // An invitation matched to location 2 and accepted, whose location Google does not list yet.
     const pending = (await store.latestInvite(SLUG, 2))!;
     await store.updateInvite(pending.id, { state: "pending", googleInvitation: `accounts/${MANAGER_ACCOUNT}/invitations/gone` });

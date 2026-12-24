@@ -471,3 +471,60 @@ describe("the recovery read asks for consent after the notice check", () => {
     expect(getReview).not.toHaveBeenCalled();
   });
 });
+
+/** A turn-off that lands while the adapter is fetching its token, before it asks `beforeSend`. */
+function turnedOffInFlight(e: Env, call: "getReview" | "replyToReview") {
+  const off = () => e.gbpStore.revokeGrants(SLUG, ["reviews"], e.clock.now);
+  const sent = { getReview: 0, replyToReview: 0 };
+  const gbp = {
+    getReview: async (...[ref, id, opts]: Parameters<Env["gbp"]["getReview"]>) => {
+      if (call === "getReview") await off();
+      const review = await e.gbp.getReview(ref, id, opts);
+      sent.getReview++;
+      return review;
+    },
+    replyToReview: async (...[args, opts]: Parameters<Env["gbp"]["replyToReview"]>) => {
+      if (call === "replyToReview") await off();
+      await e.gbp.replyToReview(args, opts);
+      sent.replyToReview++;
+    },
+  };
+  return { gbp, sent };
+}
+
+describe("turned off while the token is fetched", () => {
+  it.each(["getReview", "replyToReview"] as const)("posting: %s does not go out, and no attempt is left open", async (call) => {
+    const e = await recoveryEnv();
+    const { gbp, sent } = turnedOffInFlight(e, call);
+    Object.assign(e.deps, { gbp });
+    expect(await e.approve()).toBe("post_failed");
+    expect(sent[call]).toBe(0);
+    expect(e.gbp.writes).toHaveLength(0);
+    expect(await open(e)).toEqual([]);
+  });
+
+  it("recovery: the read does not go out, and ops is told", async () => {
+    const e = await unanswered();
+    e.clock.now = LATER;
+    const { gbp, sent } = turnedOffInFlight(e, "getReview");
+    const [attempt] = await open(e);
+    expect(await resolveAttempt(attempt!, { gbpStore: e.gbpStore, replies: e.replies, gbp, now: LATER, deps: e.deps, alert: e.alert })).toBe("held");
+    expect(sent.getReview).toBe(0);
+    expect(events(e)).toContain("review_reply.attempt_unconfirmed");
+  });
+});
+
+describe("a review whose read keeps failing", () => {
+  it.each([
+    ["within the wait", HOUR, false],
+    ["after it", 3 * DAY, true],
+  ])("%s", async (_when, later, told) => {
+    const e = await unanswered();
+    const [attempt] = await open(e);
+    const now = at(later);
+    e.gbp.failNextReviewRead("unavailable");
+    expect(await resolveAttempt(attempt!, { gbpStore: e.gbpStore, replies: e.replies, gbp: e.gbp, now, deps: e.deps, alert: e.alert })).toBe("unresolved");
+    const lines = e.alert.mock.calls.map((c) => c[0]).filter((l) => l.event === "review_reply.attempt_unreadable");
+    expect(lines).toEqual(told ? [{ event: "review_reply.attempt_unreadable", tenant: SLUG, review: R1 }] : []);
+  });
+});

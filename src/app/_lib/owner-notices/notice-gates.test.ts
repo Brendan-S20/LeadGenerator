@@ -120,7 +120,9 @@ describe("profile write (issue #64)", () => {
     await expect(run({ noticeReady: async () => true, queueUnrecorded: async (n) => void queued.push(n), alert: (l) => void alerts.push(l) })).rejects.toBeInstanceOf(ConsentRecordError);
     expect(gbp.writes).toHaveLength(1);
     expect(queued).toEqual([expect.objectContaining({ slug: SLUG, at: NOW, changes: [expect.objectContaining({ field: "hours" })] })]);
-    expect(queued[0]!.key).toMatch(/^unrecorded:[0-9a-f]{32}:\d+$/);
+    // Random, so nothing derived from Google's value reaches the outbox or the log.
+    expect(queued[0]!.key).toMatch(/^unrecorded:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(Object.keys(alerts[0]!).sort()).toEqual(["connection", "event", "grant", "tenant"]);
     expect(alerts).toEqual([expect.objectContaining({ event: "gbp.profile_sync.unrecorded_write", tenant: SLUG })]);
     expect(JSON.stringify(alerts)).not.toContain("8:00");
   });

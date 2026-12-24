@@ -138,7 +138,8 @@ export async function postOne(
     // The notice check goes first, so consent is asked with only the request left.
     await gbp.ready?.();
     if (!(await stillAllowed(connection))) return "failed";
-    current = await (gbp.readNow ?? gbp.getReview)(connection.ref, row.reviewId);
+    // Asked once more with the token in hand: fetching it takes time.
+    current = await (gbp.readNow ?? gbp.getReview)(connection.ref, row.reviewId, { beforeSend: () => stillAllowed(connection) });
   } catch {
     return "failed";
   }
@@ -186,11 +187,19 @@ export async function postOne(
             if (opened) await closeAttempt();
             throw new Error("disconnected before the post");
           }
+          // Asked again with the token in hand. Anything but yes means nothing was sent.
+          let unsent = false;
+          const beforeSend = async () => {
+            unsent = true;
+            const allowed = await stillAllowed(connection);
+            unsent = !allowed;
+            return allowed;
+          };
           try {
-            await gbp.replyToReview(args);
+            await gbp.replyToReview(args, { beforeSend });
           } catch (error) {
             // A refusal says nothing about an earlier try whose answer was lost.
-            if (opened && definitelyNotWritten(error)) await closeAttempt();
+            if (opened && (unsent || definitelyNotWritten(error))) await closeAttempt();
             throw error;
           }
           try {
