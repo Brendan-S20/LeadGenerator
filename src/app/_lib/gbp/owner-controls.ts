@@ -1,6 +1,7 @@
 import { PROFILE_FIELD_LABEL, type ProfileChange } from "@/lib/providers/gbp";
 import { GBP_CONNECT_CLASSES, type GbpConnectClass } from "./consent";
 import type { DriftItemStore } from "./drift";
+import { siteReviewsRefused } from "./health";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import type { GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
@@ -22,10 +23,14 @@ export interface OpenQuestion {
 export interface OwnerControlsView {
   /** Permissions that are on now, with the words the owner agreed to. */
   readonly on: ReadonlyArray<{ readonly permission: GbpConnectClass; readonly words: string }>;
+  /** Live permissions that are not listed as on, so only their off switch is drawn: website reviews that are not shown. */
+  readonly offOnly: readonly GbpConnectClass[];
   /** Empty while profile changes are off. */
   readonly questions: readonly OpenQuestion[];
   /** False when the plan no longer allows a write; the owner can still dismiss. */
   readonly canApprove: boolean;
+  /** True only when the item asked about is this tenant's and was approved or dismissed. */
+  readonly answered: boolean;
 }
 
 export interface OwnerControlsDeps {
@@ -34,6 +39,7 @@ export interface OwnerControlsDeps {
   /** Null when there is no item store. Built only once profile changes are on. */
   readonly items: () => DriftItemStore | null;
   readonly planOf: GbpPlanOf;
+  readonly packOf?: (slug: string) => Promise<string | null>;
 }
 
 async function openQuestions(slug: string, store: GbpStore, items: DriftItemStore): Promise<OpenQuestion[]> {
@@ -52,24 +58,47 @@ async function openQuestions(slug: string, store: GbpStore, items: DriftItemStor
   return out.sort((a, b) => a.location - b.location);
 }
 
-/** Null while Google is off for this tenant, before anything is read. */
-export async function ownerControlsView(slug: string, deps: OwnerControlsDeps): Promise<OwnerControlsView | null> {
-  if (!(deps.enabled ?? gbpOn(slug)) || !deps.store) return null;
+async function wasAnswered(slug: string, store: GbpStore, items: DriftItemStore, itemId: string): Promise<boolean> {
+  for (const connection of await store.connections(slug)) {
+    const rows = await items.history(slug, connection.ref.locationId);
+    if (rows.some((r) => r.id === itemId && (r.state === "approved" || r.state === "dismissed"))) return true;
+  }
+  return false;
+}
+
+/**
+ * With Google off for this tenant, only what is on is read, so it can still be
+ * turned off; null for an owner who never connected. `answeredItemId` is the
+ * question the address says was just answered.
+ */
+export async function ownerControlsView(slug: string, deps: OwnerControlsDeps, answeredItemId?: string): Promise<OwnerControlsView | null> {
+  const enabled = deps.enabled ?? gbpOn(slug);
+  if (!deps.store) return null;
   const on: Array<OwnerControlsView["on"][number]> = [];
+  const offOnly: GbpConnectClass[] = [];
   for (const permission of GBP_CONNECT_CLASSES) {
     const grant = await deps.store.activeGrant(slug, permission);
-    if (grant) on.push({ permission, words: grant.evidence });
+    if (!grant) continue;
+    // An unreadable business type is not taken as "not health".
+    if (permission === "site_reviews" && (await siteReviewsRefused(slug, deps.packOf).catch(() => true))) offOnly.push(permission);
+    else on.push({ permission, words: grant.evidence });
   }
+  // Off, nothing on: an owner who connected once still gets the result of turning the last one off.
+  if (!enabled && on.length + offOnly.length === 0 && (await deps.store.tenantInvites(slug)).length === 0) return null;
   let questions: OpenQuestion[] = [];
   let canApprove = false;
-  if (on.some((p) => p.permission === "profile_info")) {
+  let answered = false;
+  if (enabled && on.some((p) => p.permission === "profile_info")) {
     const items = deps.items();
     // A failed read of the questions never hides the off switches.
-    if (items) questions = await openQuestions(slug, deps.store, items).catch(() => []);
+    if (items) {
+      questions = await openQuestions(slug, deps.store, items).catch(() => []);
+      if (answeredItemId) answered = await wasAnswered(slug, deps.store, items, answeredItemId).catch(() => false);
+    }
     if (questions.length > 0) {
       const plan = await deps.planOf(slug).catch(() => null);
       canApprove = plan !== null && gbpPlanAllows(plan);
     }
   }
-  return { on, questions, canApprove };
+  return { on, offOnly, questions, canApprove, answered };
 }
