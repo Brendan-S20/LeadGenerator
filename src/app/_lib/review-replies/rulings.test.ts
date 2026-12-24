@@ -289,14 +289,19 @@ describe("an attempt is never cleared quietly (item 4)", () => {
     expect(events(e)).toContain("review_reply.attempt_not_found");
   });
 
-  it("alerts when the same words are there from another time", async () => {
+  it("alerts and keeps the attempt held when the same words are there from another time", async () => {
     const e = await unanswered();
     await e.googleShows(e.text, at(3 * HOUR));
     e.clock.now = at(25 * HOUR);
     await e.retry();
     expect(events(e)).toContain("review_reply.attempt_outside_window");
     expect(await e.logged()).toEqual([]);
-    expect(await open(e)).toEqual([]);
+    expect(await open(e)).toHaveLength(1);
+    e.clock.now = at(10 * DAY);
+    const post = vi.spyOn(e.gbp, "replyToReview");
+    await e.retry();
+    expect(post).not.toHaveBeenCalled();
+    expect(await open(e)).toHaveLength(1);
   });
 });
 
@@ -376,5 +381,47 @@ describe("the last read and the delete (switch-on item 3 on PR #945)", () => {
     expect(await left()).toBe(0);
     expect(await open(e)).toHaveLength(1);
     expect(events(e)).toContain("review_reply.attempt_unconfirmed");
+  });
+});
+
+describe("a turn-off and the next post", () => {
+  /** A free approval given while posting is off, so nothing is sent yet. */
+  async function approved(): Promise<Env> {
+    const e = await recoveryEnv();
+    Object.assign(e.deps, { publishEnabled: false });
+    expect(await e.approve()).toBe("approved");
+    Object.assign(e.deps, { publishEnabled: true });
+    return e;
+  }
+  const offAndOn = async (e: Env, when: Date) => {
+    await e.gbpStore.revokeGrants(SLUG, ["reviews"], when);
+    await e.gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: OWNER, grantedAt: when, method: "portal_toggle", evidence: "test" });
+  };
+
+  it.each([
+    ["turned off", (e: Env) => e.gbpStore.revokeGrants(SLUG, ["reviews"], at(0))],
+    ["turned off and on again", (e: Env) => offAndOn(e, at(1))],
+  ])("asks Google nothing when replies are %s just before the pre-post read", async (_how, change) => {
+    const e = await approved();
+    const read = vi.spyOn(e.gbp, "getReview");
+    const post = vi.spyOn(e.gbp, "replyToReview");
+    Object.assign(e.deps, { gbp: { ready: async () => void (await change(e)), getReview: e.gbp.getReview.bind(e.gbp), replyToReview: e.gbp.replyToReview.bind(e.gbp) } });
+    await e.retry();
+    expect(read).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it("does not post an approval given before the current grant; the owner approves again", async () => {
+    const e = await approved();
+    await offAndOn(e, at(HOUR));
+    e.clock.now = at(2 * HOUR);
+    const read = vi.spyOn(e.gbp, "getReview");
+    const post = vi.spyOn(e.gbp, "replyToReview");
+    await e.retry();
+    expect(read).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+    expect(await e.row()).toMatchObject({ status: "drafted", approvedAt: null, approvedBy: null });
+    expect(await e.approve()).toBe("posted");
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });

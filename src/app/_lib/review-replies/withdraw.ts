@@ -91,32 +91,37 @@ export interface SweepOutcome {
 }
 
 /**
- * `site_reviews` has just been turned off. With no `reviews` grant either, every
- * cached review goes at once. With it, what only `site_reviews` allowed goes:
- * reviews from before the reply grant (or undated) that hold no reply row.
- * Never throws; a failure is reported.
+ * `site_reviews` is off. The stored rating snapshot goes. With no `reviews`
+ * grant either, every cached review goes too. With it, what only `site_reviews`
+ * allowed goes: reviews from before the reply grant (or undated) that hold no
+ * reply row. Safe to run again. Never throws; a failure is reported.
  */
-export async function removeAfterSiteReviewsOff(slug: string, deps: Pick<WithdrawDeps, "gbpStore" | "replies" | "alert">): Promise<void> {
+export async function removeAfterSiteReviewsOff(slug: string, deps: Pick<WithdrawDeps, "gbpStore" | "replies" | "alert">): Promise<Withdrawal> {
   const { gbpStore, replies } = deps;
+  let removed = 0;
   for (let attempt = 1; attempt <= WITHDRAW_TRIES; attempt += 1) {
     try {
       const grant = await gbpStore.activeGrant(slug, "reviews");
       const replied = new Set(grant ? (await replies.list(slug)).map((r) => r.reviewId) : []);
       for (const c of await gbpStore.connections(slug)) {
+        if (c.snapshotFetchedAt) await gbpStore.clearSnapshot(c.id);
         const gone = (await gbpStore.reviews(c.id)).filter((r) => !grant || !(r.createdAt?.getTime() > grant.grantedAt.getTime() || replied.has(r.id))).map((r) => r.id);
         if (gone.length > 0) await gbpStore.deleteReviews(c.id, gone);
+        removed += gone.length;
       }
-      return;
+      return { status: "deleted", removed };
     } catch {
       // Every step repeats safely.
     }
   }
   alertOf(deps)({ event: "review_reply.delete_failed", tenant: slug });
+  return { status: "failed" };
 }
 
 /**
  * The daily catch-up: a reply-only customer who left Command or became a health
- * practice, and a delete that failed earlier.
+ * practice, and a delete that failed earlier, the one after `site_reviews` was
+ * turned off included.
  */
 export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> {
   const { gbpStore } = deps;
@@ -125,12 +130,27 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
   // Every connection starts with an invitation, so this is every tenant that can hold reviews.
   for (const slug of new Set((await gbpStore.invites()).map((i) => i.tenantSlug))) {
     try {
-      if (await gbpStore.activeGrant(slug, "reviews")) {
-        if ((await deps.planAllows(slug)) && !isHealthPack(await deps.packOf(slug))) continue;
-      } else if ((await gbpStore.activeGrant(slug, "site_reviews")) || (await cachedIds(gbpStore, slug)).length === 0) {
-        continue;
+      const replying = await gbpStore.activeGrant(slug, "reviews");
+      const showing = await gbpStore.activeGrant(slug, "site_reviews");
+      let out: Withdrawal;
+      if (replying && (await deps.planAllows(slug)) && !isHealthPack(await deps.packOf(slug))) {
+        if (showing) continue;
+        out = await removeAfterSiteReviewsOff(slug, deps);
+      } else {
+        if (!replying) {
+          if (showing) continue;
+          // Nothing cached to withdraw can still leave a rating snapshot behind.
+          if ((await cachedIds(gbpStore, slug)).length === 0) {
+            if ((await gbpStore.connections(slug)).some((c) => c.snapshotFetchedAt) && (await removeAfterSiteReviewsOff(slug, deps)).status === "failed") failed += 1;
+            continue;
+          }
+        }
+        out = await withdrawReplyContent(slug, deps);
+        // With `site_reviews` off the snapshot goes too.
+        if (!showing && out.status !== "failed") {
+          for (const c of await gbpStore.connections(slug)) if (c.snapshotFetchedAt) await gbpStore.clearSnapshot(c.id);
+        }
       }
-      const out = await withdrawReplyContent(slug, deps);
       if (out.status === "failed") failed += 1;
       else if (out.status === "deleted") removed += out.removed;
     } catch {

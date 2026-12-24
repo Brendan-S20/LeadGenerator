@@ -178,6 +178,8 @@ export interface GbpStore {
   cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot | null): Promise<CacheReviewsOutcome>;
   /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
+  /** Nulls one connection's snapshot and leaves the connection live: `site_reviews` turned off (#69). Needs no grant. */
+  clearSnapshot(connectionId: string): Promise<void>;
   grant(row: Omit<ConsentGrant, "id" | "revokedAt">): Promise<ConsentGrant>;
   activeGrant(tenantSlug: string, cls: GbpGrantClass): Promise<ConsentGrant | null>;
   revokeGrants(tenantSlug: string, classes: readonly GbpGrantClass[], at: Date): Promise<void>;
@@ -334,6 +336,9 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       // The first revoke time stands on a repeat, as 0062's function keeps it.
       update(id, { revokedAt: row?.revokedAt ?? at, ...NO_SNAPSHOT });
       cache.delete(id);
+    },
+    async clearSnapshot(id) {
+      if (connections.has(id)) update(id, NO_SNAPSHOT);
     },
     async grant(row) {
       const g: ConsentGrant = { ...row, id: randomUUID(), revokedAt: null };

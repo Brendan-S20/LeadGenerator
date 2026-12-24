@@ -27,6 +27,9 @@ async function replyOnly() {
   return { ...e, cached, id, row, left };
 }
 
+const SNAPSHOT = { newReviewUri: "https://g.page/r/x/review", mapsUri: "https://maps.google.com/?cid=1", averageRating: 4.5, totalReviewCount: 4 };
+const NO_SNAPSHOT = { snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null, totalReviewCount: null };
+
 const siteGrant = (store: GbpStore) => store.grant({ tenantSlug: SLUG, class: "site_reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "test" });
 
 describe("what a drafting read stores", () => {
@@ -151,6 +154,14 @@ describe("site_reviews turned off", () => {
     expect(await e.left()).toEqual([]);
   });
 
+  it.each(["reviews live", "no reviews grant"])("clears the rating snapshot in the same step, %s", async (kind) => {
+    const e = await mixed();
+    await e.gbpStore.markSynced(e.connection.id, NOW, SNAPSHOT);
+    if (kind === "no reviews grant") await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+    expect(await siteOff(e)).toBe("off");
+    expect((await e.gbpStore.connections(SLUG))[0]).toMatchObject({ ...NO_SNAPSHOT, revokedAt: null });
+  });
+
   it("stays off and reports a delete that keeps failing", async () => {
     const e = await mixed();
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -186,6 +197,34 @@ describe("the daily sweep", () => {
     const e = await replyOnly();
     await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
     expect(await sweep(e, true)).toMatchObject({ removed: e.cached.length });
+  });
+
+  it("retries a removal that failed after site_reviews went, with replies still live", async () => {
+    const e = await replyOnly();
+    await siteGrant(e.gbpStore);
+    const old = { ...e.cached[0]!, id: "old", createdAt: new Date(REPLIES_GRANTED_AT.getTime() - DAY) };
+    await e.gbpStore.replaceReviews(e.connection.id, [...e.cached, old]);
+    await e.gbpStore.markSynced(e.connection.id, NOW, SNAPSHOT);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failing = vi.spyOn(e.gbpStore, "deleteReviews").mockRejectedValue(new Error("db down"));
+    await turnOffPermission(SLUG, "site_reviews", { enabled: true, store: e.gbpStore, replies: e.replies, now: () => NOW });
+    expect(await sweep(e, true)).toEqual({ removed: 0, failed: 1 });
+    failing.mockRestore();
+    log.mockRestore();
+    expect(await e.left()).toContain("old");
+    expect(await sweep(e, true)).toEqual({ removed: 1, failed: 0 });
+    expect(await e.left()).not.toContain("old");
+    expect(await e.left()).toHaveLength(e.cached.length);
+    expect(await e.gbpStore.activeGrant(SLUG, "reviews")).not.toBeNull();
+  });
+
+  it("clears a rating snapshot left behind with no grant and nothing cached", async () => {
+    const e = await replyOnly();
+    await e.gbpStore.markSynced(e.connection.id, NOW, SNAPSHOT);
+    await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+    await e.gbpStore.deleteReviews(e.connection.id, e.cached.map((r) => r.id));
+    expect(await sweep(e, true)).toEqual({ removed: 0, failed: 0 });
+    expect((await e.gbpStore.connections(SLUG))[0]).toMatchObject(NO_SNAPSHOT);
   });
 
   it("a failed sweep fails the purge cron, so ops hears of it", async () => {

@@ -434,6 +434,11 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         await exec(op, client.from(REVIEWS_TABLE).delete().eq("connection_id", connectionId));
       }),
 
+    clearSnapshot: (connectionId) =>
+      run("gbp.clearSnapshot", async () => {
+        await exec("gbp.clearSnapshot", client.from(GBP_CONNECTIONS_TABLE).update({ snapshot_fetched_at: null, new_review_uri: null, maps_uri: null, average_rating: null, total_review_count: null }).eq("id", connectionId));
+      }),
+
     grant: (row) =>
       run("gbp.grant", async () => {
         const op = "gbp.grant";

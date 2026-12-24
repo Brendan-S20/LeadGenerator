@@ -94,6 +94,18 @@ describe.skipIf(!config)("scratch Postgres: the Business Profile store (0046, 00
     expect(await store.cacheReviews("00000000-0000-4000-8000-000000000000", NOW, [], SNAPSHOT)).toBe("not_found");
   });
 
+  it("clearSnapshot nulls the five snapshot columns and leaves the connection and its reviews", async () => {
+    const s = stack();
+    await s.sqlAs("postgres", `insert into organizations (name) values ('Org H');`);
+    await tenant(s, "hotel-plumbing", "Org H");
+    const { store, connection } = await connected(s, "hotel-plumbing", "8888888888");
+    expect(await store.cacheReviews(connection.id, NOW, [review("h1", connection.id, NOW)], SNAPSHOT)).toBe("cached");
+    await store.revokeGrants("hotel-plumbing", ["site_reviews"], NOW);
+    await store.clearSnapshot(connection.id);
+    expect((await store.connections("hotel-plumbing"))[0]).toMatchObject({ revokedAt: null, snapshotFetchedAt: null, newReviewUri: null, mapsUri: null, averageRating: null, totalReviewCount: null });
+    expect((await store.reviews(connection.id)).map((r) => r.id)).toEqual(["h1"]);
+  });
+
   it("the purge removes exactly the reviews fetched more than 29 days ago and nulls only the snapshots that old", async () => {
     const s = stack();
     await s.sqlAs("postgres", `insert into organizations (name) values ('Org D');`);
