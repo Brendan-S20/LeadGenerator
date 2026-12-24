@@ -25,7 +25,7 @@ const RawItem = z.object({
   id: z.string(),
   location_id: z.string(),
   plan_id: z.string().regex(/^[0-9a-f]{64}$/),
-  changes: z.array(z.object({ field: z.string(), after: z.unknown() })),
+  changes: z.array(z.object({ field: z.string(), after: z.unknown(), seen: z.string().optional() })),
   state: z.enum(["open", "approved", "dismissed", "superseded"]),
   opened_at: Timestamp,
 });
@@ -43,7 +43,7 @@ function toItem(raw: z.infer<typeof RawItem>, tenantSlug: string): DriftItem {
 }
 
 export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
-  const { client, run, one, tenantIdFor } = h;
+  const { client, run, rows, one, tenantIdFor } = h;
 
   async function openRow(op: string, tenantId: string, tenantSlug: string, locationId: string): Promise<DriftItem | null> {
     const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).eq("state", "open").maybeSingle());
@@ -96,7 +96,7 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
                 tenant_id: tenantId,
                 location_id: item.locationId,
                 plan_id: item.planId,
-                changes: item.changes.map((c) => ({ field: c.field, after: c.after })),
+                changes: item.changes.map((c) => ({ field: c.field, after: c.after, seen: c.seen })),
                 state: "open",
                 opened_at: item.openedAt.toISOString(),
               })
@@ -131,6 +131,16 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
         if (tenantId === null) return null;
         const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).order("opened_at", { ascending: false }).limit(1).maybeSingle());
         return raw ? toItem(raw, tenantSlug) : null;
+      }),
+
+    history: (tenantSlug, locationId) =>
+      run("gbp.drift.history", async () => {
+        const op = "gbp.drift.history";
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null) return [];
+        // The newest 200 are plenty: one item opens at most per daily run.
+        const raws = await rows(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).order("opened_at", { ascending: false }).limit(200));
+        return raws.map((r) => toItem(r, tenantSlug));
       }),
 
     supersede: async (id, tenantSlug, at) => {

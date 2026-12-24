@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
+import { approveDriftItem } from "./drift-decide";
 import { planIdOf, previewProfileSync } from "./sync";
-import { connectedManager, REF, SLUG } from "./testing";
+import { PROFILE_SYNC_ACTION } from "./store";
+import { connectedManager, noticeReady, REF, SLUG } from "./testing";
 
 const NOW = new Date("2026-12-11T07:47:00Z");
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
@@ -76,13 +78,11 @@ describe("Command drift check (issue #64, 64-B)", () => {
     expect(items.all().map((i) => i.state)).toEqual(["superseded"]);
   });
 
-  it("skips tenants not on Command, with no inputs, revoked, or without the profile_info grant", async () => {
-    for (const tier of ["growth", null] as const) {
-      const { deps, items, gbp } = await setup({ tier });
-      expect(await runDriftCheck(deps)).toMatchObject({ checked: 0, opened: 0, skipped: 1 });
-      expect(items.all()).toEqual([]);
-      expect(gbp.writes).toEqual([]);
-    }
+  it("skips tenants with no paid tier, with no inputs, revoked, or without the profile_info grant", async () => {
+    const unpaid = await setup({ tier: null });
+    expect(await runDriftCheck(unpaid.deps)).toMatchObject({ checked: 0, opened: 0, skipped: 1 });
+    expect(unpaid.items.all()).toEqual([]);
+    expect(unpaid.gbp.writes).toEqual([]);
     const none = await setup({ inputs: false });
     expect(await runDriftCheck(none.deps)).toMatchObject({ checked: 0, skipped: 1 });
 
@@ -120,5 +120,83 @@ describe("Command drift check (issue #64, 64-B)", () => {
     const r = await runDriftCheck({ ...deps, enabled: undefined, connections: async () => { touched++; return []; } });
     expect(r).toEqual({ status: "disabled" });
     expect(touched).toBe(0);
+  });
+});
+
+describe("a value changed on Google (issue #64)", () => {
+  /** We wrote our hours once; then Google's copy moved. */
+  async function changed(opts: { tier?: "command" | "growth" } = {}) {
+    const e = await setup(opts);
+    const grant = await e.store.activeGrant(SLUG, "profile_info");
+    const ours = "Mon 8:00-17:00, Tue 8:00-17:00, Wed 8:00-17:00, Thu 8:00-17:00, Fri 8:00-18:00, Sat closed, Sun closed";
+    await e.store.logAction({ tenantSlug: SLUG, consentGrantId: grant!.id, class: "profile_info", action: PROFILE_SYNC_ACTION, target: `locations/${REF.locationId}`, payload: { changes: [{ field: "hours", after: ours }] }, performedAt: NOW });
+    const googleHours = async (sat: string) => {
+      const location = await e.gbp.getLocation(e.connection.ref);
+      vi.spyOn(e.gbp, "getLocation").mockResolvedValue({ ...location, hours: { ...hours, sat } as never });
+    };
+    await googleHours("10:00-11:00");
+    const decide = { ...e.deps, noticeReady };
+    const open = () => e.items.all().filter((i) => i.state === "open");
+    return { ...e, ours, googleHours, decide, open };
+  }
+
+  it.each(["command", "growth"] as const)("asks a %s owner to restore our hours, and writes only on approval", async (tier) => {
+    const e = await changed({ tier });
+    expect(await runDriftCheck(e.deps)).toMatchObject({ opened: 1 });
+    expect(e.open()[0]!.changes).toEqual([{ field: "hours", after: e.ours, seen: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(e.gbp.writes).toEqual([]);
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: e.open()[0]!.id }, e.decide)).toMatchObject({ status: "approved" });
+    expect(e.gbp.writes).toHaveLength(1);
+  });
+
+  it("keeps nothing Google showed in the item", async () => {
+    const e = await changed();
+    await runDriftCheck(e.deps);
+    expect(JSON.stringify(e.items.all())).not.toContain("10:00-11:00");
+  });
+
+  it("writes nothing when Google's value moved after the question", async () => {
+    const e = await changed();
+    await runDriftCheck(e.deps);
+    const [item] = e.open();
+    await e.googleHours("12:00-13:00");
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item!.id }, e.decide)).toEqual({ status: "plan_moved" });
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("does not ask again about a dismissed difference until Google's value moves", async () => {
+    const e = await changed();
+    await runDriftCheck(e.deps);
+    await e.items.decide(e.open()[0]!.id, SLUG, "dismissed", NOW);
+    expect(await runDriftCheck(e.deps)).toMatchObject({ opened: 0 });
+    // A new fact of ours is asked about without the dismissed hours.
+    const phone = { ...e.deps, inputsOf: async () => ({ facts: facts({ phone: "313-555-0199" }), confirmed }) };
+    expect(await runDriftCheck(phone)).toMatchObject({ opened: 1 });
+    expect(e.open()[0]!.changes.map((c) => c.field)).toEqual(["phone"]);
+    await e.googleHours("12:00-13:00");
+    await runDriftCheck(e.deps);
+    expect(e.open()[0]!.changes.map((c) => c.field)).toContain("hours");
+  });
+
+  it("gives Growth no question about anything else", async () => {
+    const e = await setup({ tier: "growth" });
+    expect(await runDriftCheck(e.deps)).toMatchObject({ checked: 1, opened: 0 });
+    expect(e.items.all()).toEqual([]);
+  });
+
+  it("without 0075, a Growth tenant is left out as before and Google is not read", async () => {
+    const e = await changed({ tier: "growth" });
+    const read = vi.spyOn(e.gbp, "listSuggestedEdits");
+    e.items.history = async () => Promise.reject(Object.assign(new Error("no table"), { code: "PGRST205" }));
+    expect(await runDriftCheck(e.deps)).toMatchObject({ skipped: 1, failed: 0, checked: 0 });
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("leaves the /account panel's plan as it was", async () => {
+    const e = await changed();
+    const p = await previewProfileSync({ connection: e.connection, facts: facts(), confirmed }, { enabled: true, store: e.store, gbp: e.gbp });
+    expect(p.status === "preview" ? p.plan.changes.map((c) => c.field) : []).not.toContain("hours");
+    if (p.status === "refused") throw new Error(p.reason);
+    expect(p.plan.skipped).toContainEqual({ field: "hours", reason: "changed_on_google" });
   });
 });

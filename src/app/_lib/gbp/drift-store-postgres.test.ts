@@ -125,6 +125,17 @@ describe("postgresDriftItemStore (0075)", () => {
     expect(read.params.get("limit")).toBe("1");
   });
 
+  it("history reads this tenant's rows for the location in any state, newest first, with each restore's seen", async () => {
+    const changes = [{ field: "hours", after: "Mon closed", seen: "c".repeat(64) }];
+    const h = harness((req) => tenantLookup(req) ?? json([row({ state: "dismissed", changes })]));
+    expect(await h.store.history(SLUG, "loc-1")).toMatchObject([{ id: ITEM_ID, state: "dismissed", changes }]);
+    const read = h.requests.at(-1)!;
+    expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(read.params.get("location_id")).toBe("eq.loc-1");
+    expect(read.params.get("state")).toBeNull();
+    expect(read.params.get("order")).toBe("opened_at.desc");
+  });
+
   it("openItem reads one open row by id and tenant", async () => {
     const h = harness((req) => tenantLookup(req) ?? json(row()));
     expect(await h.store.openItem(ITEM_ID, SLUG)).toMatchObject({ id: ITEM_ID, state: "open" });

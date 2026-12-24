@@ -1,5 +1,5 @@
 import type { TierId } from "@/lib/billing/tier-caps";
-import type { DriftDeps, DriftInputs, DriftItemStore } from "./drift";
+import { restoreFor, type DriftDeps, type DriftInputs, type DriftItemStore } from "./drift";
 import type { GbpConnection } from "./store";
 import type { WrittenProfile } from "./change-notice-send";
 import { previewProfileSync, syncProfile } from "./sync";
@@ -58,11 +58,14 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
   if (!item) return { status: "not_open" };
   const connection: GbpConnection | undefined = (await deps.store.connections(args.tenantSlug)).find((c) => c.ref.locationId === item.locationId && !c.revokedAt);
   if (!connection) return { status: "refused", reason: "no_connection" };
-  if ((await deps.tierOf(args.tenantSlug)) !== "command") return { status: "refused", reason: "not_command" };
+  const tier = await deps.tierOf(args.tenantSlug);
+  const restore = await restoreFor(tier, deps.items, args.tenantSlug, item.locationId);
+  // The name is older than Growth's question; it means no plan that may answer.
+  if (!restore) return { status: "refused", reason: "not_command" };
   const inputs = await deps.inputsOf(args.tenantSlug);
   if (!inputs) return { status: "refused", reason: "no_inputs" };
 
-  const planArgs = { connection, ...inputs };
+  const planArgs = { connection, ...inputs, restore };
   const preview = await previewProfileSync(planArgs, deps);
   if (preview.status === "refused") return { status: "refused", reason: preview.reason === "disabled" ? "no_consent" : preview.reason };
   if (preview.status === "nothing_to_write" || preview.planId !== item.planId) {

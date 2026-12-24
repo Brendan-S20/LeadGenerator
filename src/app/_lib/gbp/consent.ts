@@ -25,8 +25,8 @@ import type { ActionClass } from "@/lib/providers/types";
  * outbox and retried hourly (`owner-notices/`, migration 0086, applied in production by 2026-12-22), and
  * `approveDriftItem` has a caller (`control/account/gbp-drift-actions.ts`), and
  * /account lists open drift items (`control/account/gbp-controls.tsx`). A value
- * changed on Google still raises no item (`changed_on_google` is skipped by
- * `profile-sync.ts`). Compliance flips the status.
+ * changed on Google is put to the owner as a drift item (`drift.ts`), and is
+ * written only if they approve it. Compliance flips the status.
  */
 export const CONSENT_COPY_STATUS = "draft_pending_compliance" as const;
 

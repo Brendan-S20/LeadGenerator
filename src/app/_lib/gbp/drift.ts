@@ -1,21 +1,30 @@
 import { randomUUID } from "node:crypto";
-import type { ProfileChange } from "@/lib/providers/gbp";
+import type { ProfileChange, RestoreOptions } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { TierId } from "@/lib/billing/tier-caps";
 import type { GbpConnection } from "./store";
 import { previewProfileSync, type ProfileSyncPreview, type SyncDeps } from "./sync";
+import { gbpPlanAllows } from "./plan";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
- * Command drift check (issue #64, slice 64-B). READ-ONLY.
+ * Drift check (issue #64, slice 64-B). READ-ONLY.
  *
- * For a Command tenant with a live connection and a live `profile_info`
+ * For a Growth or Command tenant with a live connection and a live `profile_info`
  * grant, it reads the profile and compares it with the confirmed facts using
  * `planProfileSync`, then opens one owner-approval item when they differ. It
  * never calls `updateInfo`, never logs to `action_log` (that table records
  * writes, and its `notified_at` is watched by the 36-hour alert), and sends no
  * email: the 48-hour notice is still `draft_pending_compliance`.
+ *
+ * A value changed on Google since we last wrote it is put to the owner as
+ * "restore our confirmed value": the `profile_info` consent promises to ask
+ * before changing it back, and Growth and Command both give that consent. A
+ * Growth item holds only those restores; a Command item holds every
+ * difference. A dismissed difference is not asked about again until Google's
+ * value for that field moves. A value that goes back to ours and then to the
+ * dismissed one, with no item in between, stays dismissed.
  *
  * The item carries `planId`, a sha256 of the plan's patch, so an approval
  * names one exact plan: it is 64-A's `planIdOf`, from `previewProfileSync`,
@@ -42,7 +51,7 @@ export interface DriftItem {
   readonly tenantSlug: string;
   readonly locationId: string;
   readonly planId: string;
-  readonly changes: ReadonlyArray<Pick<ProfileChange, "field" | "after">>;
+  readonly changes: ReadonlyArray<Pick<ProfileChange, "field" | "after" | "seen">>;
   readonly state: DriftItemState;
   readonly openedAt: Date;
 }
@@ -60,6 +69,8 @@ export interface DriftItemStore {
   openItem(id: string, tenantSlug: string): Promise<DriftItem | null>;
   /** The most recently opened item for a location, in any state. */
   latestFor(tenantSlug: string, locationId: string): Promise<DriftItem | null>;
+  /** Items for a location in any state, newest first. */
+  history(tenantSlug: string, locationId: string): Promise<DriftItem[]>;
   /** Closes an open item of this tenant whose plan no longer matches. Anything else is left as it is. */
   supersede(id: string, tenantSlug: string, at: Date): Promise<void>;
   /** The owner's decision on an open item of this tenant. Returns whether a row changed. */
@@ -84,6 +95,9 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
     async latestFor(tenantSlug, locationId) {
       return rows.filter((r) => r.tenantSlug === tenantSlug && r.locationId === locationId).at(-1) ?? null;
     },
+    async history(tenantSlug, locationId) {
+      return rows.filter((r) => r.tenantSlug === tenantSlug && r.locationId === locationId).reverse();
+    },
     async supersede(id, tenantSlug) {
       const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");
       if (i >= 0) rows[i] = { ...rows[i]!, state: "superseded" };
@@ -96,6 +110,28 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
     },
   };
 }
+
+/**
+ * What a tenant's drift plan may restore, or null when its tier gets no
+ * question at all. `tier` is non-null only for an active or past-due plan. A
+ * difference counts as dismissed while the newest item naming its field was
+ * dismissed with it.
+ */
+export async function restoreFor(tier: TierId | null, items: DriftItemStore, tenantSlug: string, locationId: string): Promise<RestoreOptions | null> {
+  if (!asksOwner(tier)) return null;
+  const leave = new Set<string>();
+  const decided = new Set<string>();
+  for (const item of await items.history(tenantSlug, locationId)) {
+    for (const c of item.changes) {
+      if (decided.has(c.field)) continue;
+      decided.add(c.field);
+      if (item.state === "dismissed" && c.seen) leave.add(c.seen);
+    }
+  }
+  return { leave, only: tier !== "command" };
+}
+
+const asksOwner = (tier: TierId | null): boolean => tier !== null && gbpPlanAllows({ tier, state: "active" });
 
 // ------------------------------------------------------------------ the run
 
@@ -145,7 +181,8 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
     if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) continue;
     // One tenant failing never stops the rest.
     try {
-      if (connection.revokedAt || (await deps.tierOf(connection.tenantSlug)) !== "command") {
+      const tier = connection.revokedAt ? null : await deps.tierOf(connection.tenantSlug);
+      if (!asksOwner(tier)) {
         out.skipped++;
         continue;
       }
@@ -154,8 +191,17 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
         out.skipped++;
         continue;
       }
+      let restore: RestoreOptions;
+      try {
+        restore = (await restoreFor(tier, deps.items, connection.tenantSlug, connection.ref.locationId))!;
+      } catch (error) {
+        // Without 0075 a Growth tenant is left out, as it was before; a Command tenant fails the run below.
+        if (tier === "command" || !itemTableMissing(error)) throw error;
+        out.skipped++;
+        continue;
+      }
       out.checked++;
-      const r = await previewProfileSync({ connection, ...inputs }, deps);
+      const r = await previewProfileSync({ connection, ...inputs, restore }, deps);
       if (r.status === "refused") {
         out.skipped++;
         continue;
@@ -182,7 +228,7 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
         tenantSlug: connection.tenantSlug,
         locationId: connection.ref.locationId,
         planId: r.planId,
-        changes: r.plan.changes.map((c) => ({ field: c.field, after: c.after })),
+        changes: r.plan.changes.map((c) => ({ field: c.field, after: c.after, seen: c.seen })),
         openedAt: now(),
       });
       out.opened++;

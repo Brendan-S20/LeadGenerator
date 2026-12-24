@@ -68,7 +68,7 @@ export async function ownerControlsView(slug: string, deps: OwnerControlsDeps): 
     if (items) questions = await openQuestions(slug, deps.store, items).catch(() => []);
     if (questions.length > 0) {
       const plan = await deps.planOf(slug).catch(() => null);
-      canApprove = plan !== null && plan.tier === "command" && gbpPlanAllows(plan);
+      canApprove = plan !== null && gbpPlanAllows(plan);
     }
   }
   return { on, questions, canApprove };

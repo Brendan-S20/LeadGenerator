@@ -57,10 +57,15 @@ describe("ownerControlsView", () => {
   });
 
   it("a plan that cannot write lists the question without approve", async () => {
-    const { view } = await setup("growth");
-    const v = (await ownerControlsView(SLUG, view))!;
+    const { view } = await setup();
+    const v = (await ownerControlsView(SLUG, { ...view, planOf: async () => ({ state: "active", tier: "foundation" }) }))!;
     expect(v.questions).toHaveLength(1);
     expect(v.canApprove).toBe(false);
+  });
+
+  it("lets Growth answer yes: its consent promises the question", async () => {
+    const { view } = await setup("growth");
+    expect((await ownerControlsView(SLUG, view))!.canApprove).toBe(true);
   });
 
   it("is null with the flag off, before the store is read", async () => {

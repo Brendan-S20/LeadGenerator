@@ -4,7 +4,9 @@
 --
 -- One row per proposed profile change the owner has not yet decided. It holds
 -- our confirmed values only (INV-6), never Google's. `plan_id` is the sha256 of
--- the plan's patch, the id the owner approves by. Nothing here writes to Google.
+-- the plan's patch (with `changes[].seen` for a restore), the id the owner
+-- approves by. `seen` is a sha256 that covers what Google showed, never the
+-- value itself. Nothing here writes to Google.
 
 do $$
 begin

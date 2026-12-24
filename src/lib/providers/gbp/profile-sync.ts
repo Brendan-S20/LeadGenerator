@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { BusinessFacts } from "../../schemas/site";
 import type { GbpLocation, GbpProfilePatch } from "../types";
 import { normalizeHours } from "./hours";
@@ -13,8 +14,10 @@ import { normalizeHours } from "./hours";
  *   Profile APIs to automatically revert changes made by Google." So a field
  *   with a pending Google update is skipped (`google_update_pending`), and a
  *   field whose value on Google differs from what we last wrote was changed on
- *   Google, by Google or the owner, and is skipped (`changed_on_google`) for a
- *   person to see. INV-3, INV-5.
+ *   Google, by Google or the owner, and is skipped (`changed_on_google`). Only
+ *   the drift check passes `restore`: then the field is proposed as "restore our
+ *   confirmed value", which is written only if the owner approves that exact
+ *   plan. INV-3, INV-5.
  * - Write a field only when the confirmed value is new: never written, or
  *   different from what we last wrote. A sync is not a reconciliation.
  * - Google's current value never leaves this function: a change carries our
@@ -58,6 +61,21 @@ export interface ProfileChange {
   readonly label: string;
   /** Our value, as written. Never Google's. */
   readonly after: string;
+  /**
+   * Drift plans only: a sha256 of the field, our value and the value Google
+   * showed. It names one difference, so a dismissed one is not asked about
+   * again until Google's value moves. Google's value itself is not kept (INV-6).
+   */
+  readonly seen?: string;
+  /** Drift plans only: Google's value is not what we last wrote, so this puts our confirmed value back. */
+  readonly restores?: true;
+}
+
+export interface RestoreOptions {
+  /** `seen` of the differences the owner dismissed: left as they are on Google. */
+  readonly leave: ReadonlySet<string>;
+  /** Plan nothing but restores (the consent's question, for a plan without the drift check's other fields). */
+  readonly only?: boolean;
 }
 
 export interface ProfileSyncPlan {
@@ -115,6 +133,8 @@ export function planProfileSync(args: {
   pendingOnGoogle?: ReadonlySet<ProfileField>;
   /** What we last wrote per field, from our own action log (`after` values). */
   lastWritten?: Readonly<Partial<Record<ProfileField, string>>>;
+  /** The drift check only: also propose restoring a value changed on Google. */
+  restore?: RestoreOptions;
 }): ProfileSyncPlan {
   const { facts, confirmed, location } = args;
   const pending = args.pendingOnGoogle ?? new Set<ProfileField>();
@@ -163,18 +183,26 @@ export function planProfileSync(args: {
       skipped.push({ field: c.field, reason: "google_update_pending" });
       continue;
     }
-    if (lastOurs !== null && theirs !== lastOurs) {
+    const { restore } = args;
+    const changedThere = lastOurs !== null && theirs !== lastOurs;
+    if (changedThere && !restore) {
       skipped.push({ field: c.field, reason: "changed_on_google" });
       continue;
     }
-    if (ours === (lastOurs ?? theirs)) {
+    if (ours === (changedThere ? theirs : (lastOurs ?? theirs))) {
       skipped.push({ field: c.field, reason: "unchanged" });
+      continue;
+    }
+    if (restore?.only && !changedThere) continue;
+    const seen = restore && createHash("sha256").update(JSON.stringify([c.field, ours, theirs ?? c.theirs ?? ""])).digest("hex");
+    if (seen && restore.leave.has(seen)) {
+      skipped.push({ field: c.field, reason: "changed_on_google" });
       continue;
     }
     if (c.field === "phone") patch.phone = c.ours!.write as string;
     else if (c.field === "websiteUri") patch.websiteUri = c.ours!.write as string;
     else patch.hours = c.ours!.write as NonNullable<ReturnType<typeof normalizeHours>>;
-    changes.push({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.ours!.shown });
+    changes.push({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.ours!.shown, ...(seen ? { seen } : {}), ...(changedThere ? { restores: true as const } : {}) });
   }
 
   // Named so the owner and ops can see why these never move.

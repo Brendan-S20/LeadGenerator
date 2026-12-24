@@ -83,17 +83,20 @@ describe("buildGbpDriftDeps", () => {
     await expect(buildGbpDriftDeps(o)!.connections()).rejects.toThrow("read failed");
   });
 
-  it("runs Command only: a Growth tenant is skipped, and no Google write or log row happens", async () => {
+  it("skips a tenant with no paid tier; Growth and Command are checked, and no Google write or log row happens", async () => {
     const o = base();
     const invite = await o.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:x", invitedAt: new Date() });
     await o.store.updateInvite(invite.id, { state: "accepted", ref: REF, acceptedAt: new Date() });
     await o.store.saveConnection({ tenantSlug: SLUG, ref: REF, inviteId: invite.id, grantedAt: new Date() });
     await o.store.grant({ tenantSlug: SLUG, class: "profile_info", grantedBy: "owner:x", grantedAt: new Date(), method: "portal_toggle", evidence: "words" });
     const gbp = fakeGbpProvider({ locations: [LOCATION] });
-    const growth = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp, tierOf: async () => "growth" })!, enabled: true });
+    const growth = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp, tierOf: async () => null })!, enabled: true });
     expect(growth).toMatchObject({ status: "ran", skipped: 1, checked: 0 });
     const command = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp })!, enabled: true });
     expect(command).toMatchObject({ status: "ran", checked: 1 });
+    // Nothing on this profile was written by us, so Growth is asked nothing.
+    const paid = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, items: memoryDriftItemStore(), gbp: () => gbp, tierOf: async () => "growth" })!, enabled: true });
+    expect(paid).toMatchObject({ status: "ran", checked: 1, opened: 0 });
     expect(gbp.writes).toEqual([]);
     expect(await o.store.actions(SLUG)).toEqual([]);
   });

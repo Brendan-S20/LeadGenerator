@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan } from "@/lib/providers/gbp";
+import { pendingFieldsFrom, planProfileSync, type ProfileChange, type ProfileSyncPlan, type RestoreOptions } from "@/lib/providers/gbp";
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import { ConsentError, ConsentRecordError, withConsent, type ConsentStore } from "@/lib/consent";
@@ -99,6 +99,8 @@ export interface ProfileSyncArgs {
   readonly facts: Pick<BusinessFacts, "phone" | "hours" | "serviceArea" | "services">;
   readonly confirmed: ReadonlySet<string>;
   readonly publishedSiteUrl?: string;
+  /** The drift check and its approval only (`planProfileSync`). */
+  readonly restore?: RestoreOptions;
 }
 
 export type ProfileSyncPreview =
@@ -108,7 +110,8 @@ export type ProfileSyncPreview =
 
 /**
  * The id of one exact plan: a sha256 over the patch it would write, in a fixed
- * key order. The owner approves this id, not "whatever is current", so a fact
+ * key order. A plan that restores a value changed on Google also covers what
+ * Google showed (`seen`), so a later change there is a different plan. The owner approves this id, not "whatever is current", so a fact
  * or a profile that moves between the preview and the approval can never send
  * Google something the owner did not see (issue #64, slice 64-A; Terms §3).
  * It carries our values only, like the plan itself (INV-6).
@@ -118,7 +121,9 @@ export function planIdOf(plan: ProfileSyncPlan): string {
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]))
       : v;
-  return createHash("sha256").update(JSON.stringify(canonical(plan.patch))).digest("hex");
+  const restores = plan.changes.filter((c) => c.restores).map((c) => c.seen);
+  const named = restores.length > 0 ? { patch: plan.patch, restores } : plan.patch;
+  return createHash("sha256").update(JSON.stringify(canonical(named))).digest("hex");
 }
 
 async function planFor(args: ProfileSyncArgs, deps: SyncDeps): Promise<{ refused: "disabled" | "revoked" | "no_consent" } | { plan: ProfileSyncPlan }>;
@@ -143,6 +148,7 @@ async function planFor(args: ProfileSyncArgs, deps: SyncDeps, forWrite = false):
       publishedSiteUrl: args.publishedSiteUrl,
       pendingOnGoogle: pendingFieldsFrom(suggested),
       lastWritten,
+      restore: args.restore,
     }),
   };
 }

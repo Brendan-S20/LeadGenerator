@@ -80,7 +80,7 @@ describe("approveDriftItem", () => {
 
   it("refuses without writing when the tier, the inputs or the grant are missing, and leaves the item open", async () => {
     const growth = await setup();
-    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: growth.item.id }, { ...growth.deps, tierOf: async () => "growth" })).toEqual({ status: "refused", reason: "not_command" });
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: growth.item.id }, { ...growth.deps, tierOf: async () => null })).toEqual({ status: "refused", reason: "not_command" });
     const noInputs = await setup();
     expect(await approveDriftItem({ tenantSlug: SLUG, itemId: noInputs.item.id }, { ...noInputs.deps, inputsOf: async () => null })).toEqual({ status: "refused", reason: "no_inputs" });
     for (const s of [growth, noInputs]) {
