@@ -164,7 +164,7 @@ describe.skipIf(!config)("scratch Postgres: the review reply store (0053)", () =
     const c = await connected(stack(), "alpha-plumbing", "1000000001");
     await draft(c);
     await c.gbpStore.revokeGrants("alpha-plumbing", ["site_reviews"], NOW);
-    expect(await withdrawReplyContent("alpha-plumbing", { gbpStore: c.gbpStore, replies: c.replies, now: () => NOW })).toEqual({ status: "deleted", removed: 2, held: 0 });
+    expect(await withdrawReplyContent("alpha-plumbing", { gbpStore: c.gbpStore, replies: c.replies, now: () => NOW })).toEqual({ status: "deleted", removed: 2 });
     expect(await c.gbpStore.reviews(c.connection.id)).toEqual([]);
     expect(await c.replies.list("alpha-plumbing")).toEqual([]);
   });

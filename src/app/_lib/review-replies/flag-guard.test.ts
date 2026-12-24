@@ -53,7 +53,7 @@ describe("review replies stay dark", () => {
 
   it("inside the feature, overrides only fall back to the flags", () => {
     const dir = join(SRC, "app/_lib/review-replies");
-    for (const name of ["drafts.ts", "owner.ts", "ops.ts", "email.ts", "post-batch.ts"]) {
+    for (const name of ["drafts.ts", "owner.ts", "post.ts", "ops.ts", "email.ts", "post-batch.ts"]) {
       const text = readFileSync(join(dir, name), "utf8");
       for (const m of text.matchAll(/\?\? ?\(?([A-Z_]+(?: && [A-Z_]+)?)\)?/g)) {
         if (/LIVE|ENABLED/.test(m[1]!)) expect(m[1], name).toMatch(/^(REVIEW_REPLIES_LIVE|GBP_ENABLED && REVIEW_REPLIES_LIVE)$/);

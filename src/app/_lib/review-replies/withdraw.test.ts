@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { runGbpPurge } from "@/app/api/cron/gbp-purge/handler";
+import { turnOffPermission } from "@/app/_lib/gbp/permission-off";
 import { syncReviews } from "@/app/_lib/gbp/sync";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { turnOffReplies } from "./owner";
@@ -51,6 +52,25 @@ describe("what a drafting read stores", () => {
   it("the whole page with a live site_reviews grant", async () => {
     expect((await read([], true)).ids).toEqual(["answered", "at-grant", "new", "old"]);
   });
+
+  it("keeps the filter when site_reviews is turned on and then off around the read", async () => {
+    const e = await connected();
+    const base = (await e.gbpStore.reviews(e.connection.id))[0]!;
+    e.gbp.setReviews(e.connection.ref, { reviews: [{ ...base, id: "old", createdAt: before }, { ...base, id: "new", createdAt: after }] });
+    await e.gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
+    const list = e.gbp.listReviews;
+    vi.spyOn(e.gbp, "listReviews").mockImplementation(async (ref) => {
+      await siteGrant(e.gbpStore);
+      return list(ref);
+    });
+    const write = e.gbpStore.cacheReviews.bind(e.gbpStore);
+    vi.spyOn(e.gbpStore, "cacheReviews").mockImplementation(async (...args) => {
+      await e.gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
+      return write(...args);
+    });
+    await syncReviews(e.connection, { enabled: true, store: e.gbpStore, gbp: e.gbp, now: () => NOW }, { forDrafting: { answeredIds: async () => [] } });
+    expect((await e.gbpStore.reviews(e.connection.id)).map((r) => r.id)).toEqual(["new"]);
+  });
 });
 
 describe("turning replies off", () => {
@@ -91,17 +111,54 @@ describe("turning replies off", () => {
     expect(alert).toHaveBeenCalledWith({ event: "review_reply.delete_failed", tenant: SLUG });
     expect(await e.left()).toHaveLength(e.cached.length);
     del.mockRestore();
-    expect(await withdrawReplyContent(SLUG, { gbpStore: e.gbpStore, replies: e.replies })).toEqual({ status: "deleted", removed: e.cached.length, held: 0 });
+    expect(await withdrawReplyContent(SLUG, { gbpStore: e.gbpStore, replies: e.replies })).toEqual({ status: "deleted", removed: e.cached.length });
   });
 
-  it.each(["claimed", "given back"])("keeps the review of a %s post, whose answer is not known", async (kind) => {
+  it.each(["claimed", "given back"])("deletes the review of a %s post too: the attempt record stands on its own", async (kind) => {
     const e = await replyOnly();
     const approved: ReviewReplyRow = { ...e.row, status: "approved", approvedBy: OWNER, approvedAt: NOW.toISOString(), approvedTextHash: "a".repeat(64) };
     expect(await e.replies.swap(e.row, kind === "claimed" ? claimOf(approved, NOW) : releasedOf(approved))).toBe(true);
-    const alert = vi.fn();
-    await off(e, alert);
-    expect(await e.left()).toEqual([e.id]);
-    expect(alert).toHaveBeenCalledWith({ event: "review_reply.delete_held", tenant: SLUG, held: "1" });
+    await e.replies.attempts.open({ tenantSlug: SLUG, reviewId: e.id, connectionId: e.connection.id, grantId: "g1", textHash: "a".repeat(64), attemptedAt: NOW.toISOString(), sentAt: NOW.toISOString(), confirmedAt: null });
+    await off(e);
+    expect(await e.left()).toEqual([]);
+    expect(await e.replies.attempts.list(SLUG)).toHaveLength(1);
+  });
+});
+
+describe("site_reviews turned off", () => {
+  const before = new Date(REPLIES_GRANTED_AT.getTime() - DAY);
+  const siteOff = (e: Awaited<ReturnType<typeof replyOnly>>) => turnOffPermission(SLUG, "site_reviews", { enabled: true, store: e.gbpStore, replies: e.replies, now: () => NOW });
+
+  async function mixed() {
+    const e = await replyOnly();
+    await siteGrant(e.gbpStore);
+    const base = e.cached[0]!;
+    // `e.id` is older than the reply grant and has a draft.
+    await e.gbpStore.replaceReviews(e.connection.id, [{ ...base, createdAt: before }, { ...base, id: "old", createdAt: before }, { ...base, id: "at-grant", createdAt: REPLIES_GRANTED_AT }, { ...base, id: "new", createdAt: new Date(REPLIES_GRANTED_AT.getTime() + DAY) }]);
+    return e;
+  }
+
+  it("keeps what the reply grant covers and drops the rest at once", async () => {
+    const e = await mixed();
+    expect(await siteOff(e)).toBe("off");
+    expect((await e.left()).sort()).toEqual([e.id, "new"].sort());
+  });
+
+  it("drops everything when it was the last review permission", async () => {
+    const e = await mixed();
+    await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+    expect(await siteOff(e)).toBe("off");
+    expect(await e.left()).toEqual([]);
+  });
+
+  it("stays off and reports a delete that keeps failing", async () => {
+    const e = await mixed();
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(e.gbpStore, "deleteReviews").mockRejectedValue(new Error("db down"));
+    expect(await siteOff(e)).toBe("off");
+    expect(await e.gbpStore.activeGrant(SLUG, "site_reviews")).toBeNull();
+    expect(log).toHaveBeenCalledWith(JSON.stringify({ event: "review_reply.delete_failed", tenant: SLUG }));
+    log.mockRestore();
   });
 });
 
@@ -111,7 +168,7 @@ describe("the daily sweep", () => {
 
   it("leaves a reply-only Command customer alone", async () => {
     const e = await replyOnly();
-    expect(await sweep(e, true)).toEqual({ removed: 0, held: 0, failed: 0 });
+    expect(await sweep(e, true)).toEqual({ removed: 0, failed: 0 });
     expect(await e.left()).toHaveLength(e.cached.length);
   });
 
@@ -134,7 +191,7 @@ describe("the daily sweep", () => {
   it("a failed sweep fails the purge cron, so ops hears of it", async () => {
     const e = await replyOnly();
     const deps = { env: {}, backend: () => "postgres" as const, store: () => e.gbpStore, now: () => NOW };
-    expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 0, held: 0, failed: 1 }) })).toEqual({ status: "failed" });
-    expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 2, held: 0, failed: 0 }) })).toMatchObject({ status: "purged" });
+    expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 0, failed: 1 }) })).toEqual({ status: "failed" });
+    expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 2, failed: 0 }) })).toMatchObject({ status: "purged" });
   });
 });

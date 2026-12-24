@@ -1,6 +1,9 @@
 import { GBP_CONNECT_CLASSES, type GbpConnectClass } from "./consent";
 import type { GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
+import type { ReviewRepliesStore } from "@/app/_lib/review-replies/store";
+import { replyWiring } from "@/app/_lib/review-replies/wiring";
+import { removeAfterSiteReviewsOff } from "@/app/_lib/review-replies/withdraw";
 
 /**
  * Turns off one of the two connect permissions (issue #64) without
@@ -10,6 +13,9 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
  * What the revoke stops: `profile_info`, every later profile write
  * (`sync.ts` and `withConsent` read the live grant); `site_reviews`, the review
  * sync (`sync.ts`) and the reviews on the site (`live-proof.ts`).
+ *
+ * Turning `site_reviews` off also deletes, at once, the cached reviews that no
+ * remaining permission covers (#69, `review-replies/withdraw.ts`).
  */
 
 export type PermissionOffOutcome = "off" | "disabled" | "unavailable";
@@ -20,10 +26,11 @@ export const isConnectClass = (value: string): value is GbpConnectClass => (GBP_
 export async function turnOffPermission(
   slug: string,
   permission: string,
-  deps: { enabled?: boolean; store: GbpStore | null; now?: () => Date },
+  deps: { enabled?: boolean; store: GbpStore | null; now?: () => Date; replies?: ReviewRepliesStore },
 ): Promise<PermissionOffOutcome> {
   if (!(deps.enabled ?? gbpOn(slug))) return "disabled";
   if (!isConnectClass(permission) || !deps.store) return "unavailable";
   await deps.store.revokeGrants(slug, [permission], deps.now?.() ?? new Date());
+  if (permission === "site_reviews") await removeAfterSiteReviewsOff(slug, { gbpStore: deps.store, replies: deps.replies ?? replyWiring().replies });
   return "off";
 }

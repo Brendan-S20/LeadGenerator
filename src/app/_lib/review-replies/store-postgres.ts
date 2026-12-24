@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { DbError } from "@/lib/providers/db/errors";
 import type { PgHelpers } from "@/lib/providers/db/photos-postgres";
+import { postgresReplyAttemptStore } from "./attempts";
 import type { ReviewRepliesStore, ReviewReplyRow } from "./store";
 
 /**
@@ -96,6 +97,8 @@ export function postgresReviewRepliesStore(h: PgHelpers): ReviewRepliesStore {
   }
 
   return {
+    attempts: postgresReplyAttemptStore(h),
+
     insertIfAbsent: (row) =>
       run("reviewReplies.insertIfAbsent", async () => {
         const op = "reviewReplies.insertIfAbsent";

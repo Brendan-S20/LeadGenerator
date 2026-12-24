@@ -5,7 +5,7 @@ import { postgresGbpStore } from "./store-postgres";
 import { purgeExpired } from "./sync";
 
 /**
- * Migrations 0046, 0051 and 0062 (issue #64) on a scratch cluster, through
+ * Migrations 0046, 0051, 0062 and 0089 (issues #64, #69) on a scratch cluster, through
  * the real adapter and PostgREST: the review cache write is one transaction
  * that refuses for a revoked connection and without a live `site_reviews`
  * grant (the condition on PR #161); a revoke drops the cached Content with
@@ -127,6 +127,43 @@ describe.skipIf(!config)("scratch Postgres: the Business Profile store (0046, 00
     expect(await store.latestInvite("echo-plumbing")).toMatchObject({ state: "accepted", removeRequestedAt: null });
     expect((await store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: NOW, locationPosition: 2 })).state).toBe("invited");
     expect(await rejects(() => store.saveInvite({ tenantSlug: "echo-plumbing", invitedBy: "owner:acct_owner", invitedAt: NOW, locationPosition: 6 }))).toMatch(/./);
+  });
+
+  it("0089: on the reply grant alone nothing from before it is stored, unless a reply row holds it, also when site_reviews goes mid-read", async () => {
+    const s = stack();
+    await s.sqlAs("postgres", `insert into organizations (name) values ('Org F');`);
+    const tenantId = await tenant(s, "foxtrot-plumbing", "Org F");
+    const { store, connection } = await connected(s, "foxtrot-plumbing", "6666666666");
+    const granted = daysAgo(10);
+    await store.grant({ tenantSlug: "foxtrot-plumbing", class: "reviews", grantedBy: "owner:acct_owner", grantedAt: granted, method: "portal_toggle", evidence: "the words shown" });
+    const made = (id: string, createdAt: Date | null) => ({ ...review(id, connection.id, NOW), createdAt: createdAt as Date });
+    const page = [made("f_old", daysAgo(20)), made("f_replied", daysAgo(20)), made("f_at_grant", granted), made("f_new", daysAgo(1))];
+    const ids = async () => (await store.reviews(connection.id)).map((r) => r.id).sort();
+
+    // With site_reviews live the whole page is stored.
+    expect(await store.cacheReviews(connection.id, NOW, page, null)).toBe("cached");
+    expect(await ids()).toEqual(["f_at_grant", "f_new", "f_old", "f_replied"]);
+    await s.sqlAs("service_role", `insert into review_replies (review_id, tenant_id, connection_id, draft, status) values ('f_replied', '${tenantId}', '${connection.id}', 'Thank you kindly.', 'drafted');`);
+
+    // A revoke of site_reviews that is still open when the write starts: the write waits for it, then filters.
+    const revoke = s.sqlAs("postgres", `begin; update consent_grants set revoked_at = now() where tenant_id = '${tenantId}' and class = 'site_reviews' and revoked_at is null; select pg_sleep(3); commit;`);
+    await new Promise((done) => setTimeout(done, 1_000));
+    expect(await store.cacheReviews(connection.id, NOW, page, null)).toBe("cached");
+    await revoke;
+    // The cached pre-grant copies went; the replied one stayed with its draft.
+    expect(await ids()).toEqual(["f_new", "f_replied"]);
+    expect(await s.sql(`select review_id from review_replies where review_id = 'f_replied'`)).toHaveLength(1);
+
+    // On then off again around a read: the next unfiltered page stores nothing older either.
+    await store.grant({ tenantSlug: "foxtrot-plumbing", class: "site_reviews", grantedBy: "owner:acct_owner", grantedAt: NOW, method: "portal_toggle", evidence: "the words shown" });
+    await store.revokeGrants("foxtrot-plumbing", ["site_reviews"], NOW);
+    expect(await store.cacheReviews(connection.id, NOW, page, null)).toBe("cached");
+    expect(await ids()).toEqual(["f_new", "f_replied"]);
+
+    // An undated review (the adapter never sends one, so the function is called directly).
+    const rows = [{ id: "f_replied" }, { id: "f_undated" }, { id: "f_new", created_at_google: daysAgo(1).toISOString() }].map((r) => ({ author: "Lee", rating: 4, comment: "Fine.", ...r }));
+    await s.sqlAs("service_role", `select public.gbp_cache_reviews('${connection.id}', now(), '${JSON.stringify(rows)}'::jsonb, null);`);
+    expect(await ids()).toEqual(["f_new", "f_replied"]);
   });
 
   it("tenant isolation: neither anon nor an owner session reads or runs any of it", async () => {

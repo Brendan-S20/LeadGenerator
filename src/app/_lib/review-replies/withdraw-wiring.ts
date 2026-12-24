@@ -22,7 +22,7 @@ export async function withdrawRepliesOnPlanChange(slug: string): Promise<Withdra
 
 export async function sweepRepliesContent(): Promise<SweepOutcome> {
   const { gbpStore, replies } = replyWiring();
-  if (!gbpStore) return { removed: 0, held: 0, failed: 0 };
+  if (!gbpStore) return { removed: 0, failed: 0 };
   return sweepReplyContent({
     gbpStore,
     replies,

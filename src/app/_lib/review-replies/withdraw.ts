@@ -1,18 +1,20 @@
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { isHealthPack } from "./drafts";
-import { isClaimed, wasTried, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { beginLastRead } from "./last-read";
+import type { OwnerReplyDeps } from "./owner";
+import type { ReviewRepliesStore } from "./store";
 
 /**
  * Issue #69, compliance ruling on PR #945: reviews stored only to draft replies
  * go as soon as replies are off. The reply grant is revoked first, so a sync in
  * flight cannot store them again (`gbp_cache_reviews` checks the grant inside
  * its write), and then they are deleted. Their drafts go with them (the foreign
- * key cascades). With a live `site_reviews` grant the reviews stay. Nothing
- * here calls Google.
+ * key cascades). With a live `site_reviews` grant the reviews stay.
  *
- * One exception: a reply whose post may have reached Google without our knowing
- * the answer keeps its review until the 29-day purge. Settling it needs the
- * attempt record of PR #946.
+ * A reply whose post may have reached Google without our knowing the answer
+ * holds nothing back: its attempt record (`./attempts.ts`) has no key to the
+ * review and outlives it. The only call to Google from here is the one short
+ * read of `./last-read.ts`, asked before the revoke while the grant is live.
  */
 
 export interface WithdrawDeps {
@@ -20,19 +22,18 @@ export interface WithdrawDeps {
   readonly replies: ReviewRepliesStore;
   readonly alert?: (line: Record<string, string>) => void;
   readonly now?: () => Date;
+  /** What the last read asks Google through; production leaves it unset. */
+  readonly reading?: OwnerReplyDeps;
 }
 
 export type Withdrawal =
   | { readonly status: "kept_site" }
-  | { readonly status: "deleted"; readonly removed: number; readonly held: number }
+  | { readonly status: "deleted"; readonly removed: number }
   | { readonly status: "failed" };
 
 export const WITHDRAW_TRIES = 3;
 
 const alertOf = (deps: Pick<WithdrawDeps, "alert">) => deps.alert ?? ((l: Record<string, string>) => console.error(JSON.stringify(l)));
-
-/** A claim, or a claim given back: a call to Google may have been made for this approval. */
-const unsettled = (row: ReviewReplyRow) => isClaimed(row) || wasTried(row);
 
 async function cachedIds(gbpStore: GbpStore, slug: string): Promise<{ connectionId: string; ids: string[] }[]> {
   const out: { connectionId: string; ids: string[] }[] = [];
@@ -43,26 +44,32 @@ async function cachedIds(gbpStore: GbpStore, slug: string): Promise<{ connection
   return out;
 }
 
+const noRead = async () => {};
+
+/** The one read before a revoke, for a grant that is still live; after a revoke nothing is asked. */
+async function lastReadWhileGranted(slug: string, deps: WithdrawDeps): Promise<() => Promise<void>> {
+  const { gbpStore, replies, alert, now, reading } = deps;
+  const granted = await gbpStore.activeGrant(slug, "reviews").catch(() => null);
+  return granted ? beginLastRead(slug, { gbpStore, replies, deps: { ...reading, replies, alert, now } }) : noRead;
+}
+
 /** Revokes the reply grant and deletes what it alone allowed us to keep. Never throws; a failure is reported. */
 export async function withdrawReplyContent(slug: string, deps: WithdrawDeps): Promise<Withdrawal> {
-  const { gbpStore, replies } = deps;
+  const { gbpStore } = deps;
+  let finishRead = await lastReadWhileGranted(slug, deps);
   for (let attempt = 1; attempt <= WITHDRAW_TRIES; attempt += 1) {
     try {
       await gbpStore.revokeGrants(slug, ["reviews"], (deps.now ?? (() => new Date()))());
+      // Never throws, so a read that failed does not stop the delete.
+      await finishRead();
+      finishRead = noRead;
       if (await gbpStore.activeGrant(slug, "site_reviews")) return { status: "kept_site" };
-      const cached = await cachedIds(gbpStore, slug);
-      if (cached.length === 0) return { status: "deleted", removed: 0, held: 0 };
-      const keep = new Set((await replies.list(slug)).filter(unsettled).map((r) => r.reviewId));
       let removed = 0;
-      let held = 0;
-      for (const { connectionId, ids } of cached) {
-        const gone = ids.filter((id) => !keep.has(id));
-        held += ids.length - gone.length;
-        if (gone.length > 0) await gbpStore.deleteReviews(connectionId, gone);
-        removed += gone.length;
+      for (const { connectionId, ids } of await cachedIds(gbpStore, slug)) {
+        await gbpStore.deleteReviews(connectionId, ids);
+        removed += ids.length;
       }
-      if (held > 0) alertOf(deps)({ event: "review_reply.delete_held", tenant: slug, held: String(held) });
-      return { status: "deleted", removed, held };
+      return { status: "deleted", removed };
     } catch {
       // Every step repeats safely.
     }
@@ -80,8 +87,31 @@ export interface SweepDeps extends WithdrawDeps {
 
 export interface SweepOutcome {
   readonly removed: number;
-  readonly held: number;
   readonly failed: number;
+}
+
+/**
+ * `site_reviews` has just been turned off. With no `reviews` grant either, every
+ * cached review goes at once. With it, what only `site_reviews` allowed goes:
+ * reviews from before the reply grant (or undated) that hold no reply row.
+ * Never throws; a failure is reported.
+ */
+export async function removeAfterSiteReviewsOff(slug: string, deps: Pick<WithdrawDeps, "gbpStore" | "replies" | "alert">): Promise<void> {
+  const { gbpStore, replies } = deps;
+  for (let attempt = 1; attempt <= WITHDRAW_TRIES; attempt += 1) {
+    try {
+      const grant = await gbpStore.activeGrant(slug, "reviews");
+      const replied = new Set(grant ? (await replies.list(slug)).map((r) => r.reviewId) : []);
+      for (const c of await gbpStore.connections(slug)) {
+        const gone = (await gbpStore.reviews(c.id)).filter((r) => !grant || !(r.createdAt?.getTime() > grant.grantedAt.getTime() || replied.has(r.id))).map((r) => r.id);
+        if (gone.length > 0) await gbpStore.deleteReviews(c.id, gone);
+      }
+      return;
+    } catch {
+      // Every step repeats safely.
+    }
+  }
+  alertOf(deps)({ event: "review_reply.delete_failed", tenant: slug });
 }
 
 /**
@@ -91,7 +121,6 @@ export interface SweepOutcome {
 export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> {
   const { gbpStore } = deps;
   let removed = 0;
-  let held = 0;
   let failed = 0;
   // Every connection starts with an invitation, so this is every tenant that can hold reviews.
   for (const slug of new Set((await gbpStore.invites()).map((i) => i.tenantSlug))) {
@@ -103,14 +132,11 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
       }
       const out = await withdrawReplyContent(slug, deps);
       if (out.status === "failed") failed += 1;
-      else if (out.status === "deleted") {
-        removed += out.removed;
-        held += out.held;
-      }
+      else if (out.status === "deleted") removed += out.removed;
     } catch {
       failed += 1;
       alertOf(deps)({ event: "review_reply.delete_failed", tenant: slug });
     }
   }
-  return { removed, held, failed };
+  return { removed, failed };
 }

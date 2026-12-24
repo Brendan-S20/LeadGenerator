@@ -249,7 +249,9 @@ export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opt
   const still = await consentNow();
   if (!still) return { status: "refused", reason: "no_consent" };
   let reviews = page.reviews;
-  if (still === "drafting") {
+  // Either read saying drafting keeps the filter: `site_reviews` turned on and
+  // then off around the Google call must not store what was posted before the grant.
+  if (consent === "drafting" || still === "drafting") {
     const grant = await deps.store.activeGrant(connection.tenantSlug, "reviews");
     if (!grant) return { status: "refused", reason: "no_consent" };
     // The cache function deletes what is missing here, and a reply row goes with its review.

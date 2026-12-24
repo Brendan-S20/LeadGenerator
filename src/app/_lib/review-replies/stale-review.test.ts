@@ -34,7 +34,7 @@ async function env() {
   };
   const approve = (seen?: string) => approveReply(SLUG, COMMAND, { reviewId: R1, text, userId: OWNER, seen }, deps);
   /** A change at Google that no refresh has brought to the cache yet. */
-  const changesAtGoogle = async (change: { rating?: 1; comment?: string; ownerReply?: string } | "deleted") => {
+  const changesAtGoogle = async (change: { rating?: 1; comment?: string; ownerReply?: string; ownerReplyAt?: Date } | "deleted") => {
     const cached = await e.gbpStore.reviews(e.connection.id);
     const next = change === "deleted" ? cached.filter((r) => r.id !== R1) : cached.map((r) => (r.id === R1 ? { ...r, ...change } : r));
     e.gbp.setReviews(e.connection.ref, { reviews: next });
@@ -143,7 +143,8 @@ describe("Google is read just before posting", () => {
 
   it("posts once when two runs both read Google before either claims", async () => {
     const { gbp, deps, approve } = await env();
-    gbp.failNext("unavailable");
+    // Refused, so no attempt is left open: the row's claim alone decides.
+    gbp.failNext("rate_limited");
     expect(await approve()).toBe("post_failed");
     let waiting = 0;
     let release = () => {};
@@ -174,7 +175,7 @@ describe("Google already shows the reply the owner approved", () => {
     const alert = vi.fn();
     e.gbp.failNext("unavailable");
     expect(await e.approve()).toBe("post_failed");
-    await e.changesAtGoogle({ ownerReply: shown ? shown(e.text) : e.text });
+    await e.changesAtGoogle({ ownerReply: shown ? shown(e.text) : e.text, ownerReplyAt: NOW });
     const deps = { ...e.deps, notifyPosted, alert };
     return { ...e, deps, notifyPosted, alert, retry: () => postApprovedReplies(SLUG, COMMAND, deps), row: async () => (await e.replies.get(SLUG, R1))! };
   }
@@ -255,16 +256,25 @@ describe("Google already shows the reply the owner approved", () => {
     expect(e.gbp.writes).toEqual([]);
   });
 
-  it.each([
-    ["consent was turned off since", async (e: Awaited<ReturnType<typeof lost>>): Promise<void> => void (await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW))],
-    ["the customer edited the review since", (e: Awaited<ReturnType<typeof lost>>): Promise<void> => refresh(e, { comment: "It leaked again.", ownerReply: e.text })],
-  ] as const)("still marks it posted, tells the owner and alerts the operator when %s", async (_name, change) => {
+  it("still marks it posted and tells the owner when the customer edited the review since", async () => {
     const e = await lost();
-    await change(e);
+    await refresh(e, { comment: "It leaked again.", ownerReply: e.text });
     expect(await e.retry()).toEqual({ status: "ran", posted: 1, failed: 0 });
-    expect(await e.row()).toMatchObject({ status: "published", actionLogId: null });
+    expect(await e.row()).toMatchObject({ status: "published" });
     expect(e.notifyPosted).toHaveBeenCalledTimes(1);
-    expect(e.alert).toHaveBeenCalledWith({ event: "review_reply.unrecorded_post", tenant: SLUG, review: R1 });
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("asks Google nothing and tells the operator when consent was turned off since", async () => {
+    const e = await lost();
+    await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+    const read = vi.spyOn(e.gbp, "getReview");
+    e.deps.now = () => new Date(NOW.getTime() + 11 * 60_000);
+    expect(await e.retry()).toEqual({ status: "ran", posted: 0, failed: 1 });
+    expect(read).not.toHaveBeenCalled();
+    expect((await e.row()).status).toBe("approved");
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    expect(e.alert).toHaveBeenCalledWith({ event: "review_reply.attempt_unconfirmed", tenant: SLUG, review: R1 });
     expect(e.gbp.writes).toEqual([]);
   });
 });

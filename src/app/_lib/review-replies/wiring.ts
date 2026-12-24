@@ -49,14 +49,20 @@ function appPostgresReplies(): ReviewRepliesStore | null {
 }
 
 /** What posting a reply asks of Google: the one review as it is now, then the write. */
-export type ReviewReplyGbp = Pick<GbpProvider, "getReview" | "replyToReview">;
+export type ReviewReplyGbp = Pick<GbpProvider, "getReview" | "replyToReview"> & {
+  /** Throws when a posted reply's notice could not be queued. Asked before the attempt is recorded. */
+  readonly ready?: () => Promise<void>;
+  /** The read with no notice check first, so the request leaves at once (`./last-read.ts`). */
+  readonly readNow?: GbpProvider["getReview"];
+};
 
 /**
  * The live poster, as CustomerReady's manager account. INV-2: a reply is
  * posted only when its 48-hour notice can be sent. Throws when that notice is
  * not approved (so `owner.ts` has no poster and posts nothing) or the manager
  * credential is not configured. The outbox is checked before the first Google
- * call of each post (`getReview`), and again before the write.
+ * call of each post (`getReview`), and again (`ready`) before the attempt is
+ * recorded, so a notice that cannot be queued never leaves a record behind.
  */
 export function livePoster(): ReviewReplyGbp {
   if (!noticeApproved("reply_posted")) throw new Error("the reply posted notice is not approved to send");
@@ -65,14 +71,13 @@ export function livePoster(): ReviewReplyGbp {
     if (!(await noticeReady("reply_posted"))) throw new Error("the reply posted notice cannot be queued");
   };
   return {
+    ready,
+    readNow: (ref, reviewId, opts) => gbp.getReview(ref, reviewId, opts),
     getReview: async (ref, reviewId) => {
       await ready();
       return gbp.getReview(ref, reviewId);
     },
-    replyToReview: async (args) => {
-      await ready();
-      return gbp.replyToReview(args);
-    },
+    replyToReview: (args) => gbp.replyToReview(args),
   };
 }
 

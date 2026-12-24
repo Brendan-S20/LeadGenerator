@@ -5,6 +5,7 @@ import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDecli
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { liveManagerAdapters } from "./wiring";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
+import type { LastReadDeps } from "@/app/_lib/review-replies/last-read";
 
 /**
  * The Business Profile manager model (compliance finding 4 on PR #147).
@@ -72,7 +73,10 @@ export interface PollDeps extends BaseDeps {
   readonly log?: (event: ManagerLog) => void;
 }
 
-export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "planOf">;
+export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "planOf"> & {
+  /** Tests: what the last read of an unconfirmed review reply runs on (issue #69). */
+  readonly lastRead?: Omit<LastReadDeps, "gbpStore">;
+};
 
 const safeLog = (deps: { log?: (e: ManagerLog) => void }, event: ManagerLog) => {
   try {
@@ -463,6 +467,15 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const live = locationPosition === undefined ? connected : connected.filter((c) => ids.has(c.inviteId));
   if (open.length === 0 && live.length === 0) return { ok: false, reason: "not_connected" };
 
+  // Issue #69: one short look for a reply whose answer was lost, asked before
+  // anything is revoked. It never throws and never holds the revoke back.
+  let finishRead = async () => {};
+  try {
+    const { beginLastRead } = await import("@/app/_lib/review-replies/last-read");
+    finishRead = await beginLastRead(tenantSlug, { gbpStore: deps.store, ...deps.lastRead });
+  } catch {
+    console.error(JSON.stringify({ event: "review_reply.last_read_failed", tenant: tenantSlug }));
+  }
   const stillConnected = connected.some((c) => !live.includes(c));
   const staying = latest.some((i) => !named(i) && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) || stillConnected;
   if (!staying) await deps.store.revokeGrants(tenantSlug, GBP_CONNECT_CLASSES, now());
@@ -471,6 +484,7 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   for (const c of live) await deps.store.revokeConnection(c.id, now());
   if (open.length === 0) {
     await revokeIfNoneLeft(tenantSlug, deps, now, lastGrants);
+    await finishRead();
     return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
   }
 
@@ -484,6 +498,8 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
     else if ((i.state === "accepted" && i.ref) || (i.state === "pending" && i.googleInvitation)) requested.push(await patch(deps, i, { removeRequestedAt }, now));
     else requested.push(i);
   }
+  // Only now waited on: a stop from here on still finds the removal on record.
+  await finishRead();
 
   const adapters = lazyAdapters(deps.adapters);
   let state: ManagerInviteState = "removed";

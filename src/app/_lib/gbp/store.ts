@@ -322,7 +322,8 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       const row = connections.get(id);
       if (!row) return "not_found";
       if (row.revokedAt) return "revoked";
-      // As 0089: the reply grant alone may cache reviews, never a snapshot.
+      // As 0089: the reply grant alone may cache reviews, never a snapshot. 0089
+      // also drops pre-grant reviews with no reply row; here `syncReviews` does.
       if (!grants.some((g) => g.tenantSlug === row.tenantSlug && (g.class === "site_reviews" || (g.class === "reviews" && snapshot === null)) && !g.revokedAt)) return "no_consent";
       cache.set(id, [...rows]);
       if (snapshot) update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });

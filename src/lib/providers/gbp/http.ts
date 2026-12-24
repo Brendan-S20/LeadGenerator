@@ -83,7 +83,7 @@ const ReviewBody = z
     starRating: z.enum(["ONE", "TWO", "THREE", "FOUR", "FIVE", "STAR_RATING_UNSPECIFIED"]),
     comment: z.string().optional(),
     createTime: z.string(),
-    reviewReply: z.object({ comment: z.string() }).passthrough().optional(),
+    reviewReply: z.object({ comment: z.string(), updateTime: z.string().optional() }).passthrough().optional(),
   })
   .passthrough();
 const ReviewList = z
@@ -108,6 +108,7 @@ function reviewOf(r: z.infer<typeof ReviewBody>): GbpReview | null {
     comment: (r.comment ?? "").trim(),
     createdAt,
     ...(r.reviewReply?.comment ? { ownerReply: r.reviewReply.comment.trim() } : {}),
+    ...(r.reviewReply?.updateTime && !Number.isNaN(Date.parse(r.reviewReply.updateTime)) ? { ownerReplyAt: new Date(r.reviewReply.updateTime) } : {}),
   };
 }
 
@@ -134,11 +135,12 @@ export const ANONYMOUS_REVIEWER = "A Google user";
  */
 export function gbpJsonCaller(options: HttpGbpOptions) {
   const doFetch = options.fetchImpl ?? fetch;
-  return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown } = {}): Promise<z.output<S>> {
+  return async function call<S extends z.ZodTypeAny>(url: string, schema: S, init: { method?: string; body?: unknown; beforeSend?: () => boolean } = {}): Promise<z.output<S>> {
     const token = await options.accessToken();
     const method = init.method ?? "GET";
     // Reads only: a write cut off part way may still have landed at Google.
     const signal = method === "GET" ? AbortSignal.timeout(options.readTimeoutMs ?? READ_TIMEOUT_MS) : undefined;
+    if (init.beforeSend && !init.beforeSend()) throw new GbpError("unavailable", "the request was dropped before it was sent");
     let response: Response;
     try {
       response = await doFetch(url, {
@@ -201,10 +203,10 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       };
     },
 
-    async getReview(ref, reviewId): Promise<GbpReview> {
+    async getReview(ref, reviewId, opts): Promise<GbpReview> {
       checkRef(ref);
       checkReviewId(reviewId);
-      const review = reviewOf(await call(`${legacyUrl(ref)}/reviews/${reviewId}`, ReviewBody));
+      const review = reviewOf(await call(`${legacyUrl(ref)}/reviews/${reviewId}`, ReviewBody, { beforeSend: opts?.beforeSend }));
       if (!review || review.id !== reviewId) throw new GbpError("bad_response", "Google did not answer with the review that was asked for");
       return review;
     },

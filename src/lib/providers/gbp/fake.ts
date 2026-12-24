@@ -79,7 +79,8 @@ export function fakeGbpProvider(
       gate(ref);
       return reviews.get(key(ref)) ?? { reviews: [] };
     },
-    async getReview(ref, reviewId) {
+    async getReview(ref, reviewId, opts) {
+      if (opts?.beforeSend && !opts.beforeSend()) throw new GbpError("unavailable", "the request was dropped before it was sent");
       if (pendingRead) {
         const kind = pendingRead;
         pendingRead = null;

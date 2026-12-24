@@ -8,9 +8,12 @@
 -- WHY. An owner who turns on drafted replies (`reviews`) and not reviews on the
 -- site (`site_reviews`) got no drafts: the cache write required `site_reviews`.
 --
--- WHAT CHANGES. Only the consent check inside public.gbp_cache_reviews. The rest
--- of the body is 0071's. A live `reviews` grant is now enough when p_snapshot is
--- null, so the reviews are stored and nothing the site is built from is written.
+-- WHAT CHANGES. Only public.gbp_cache_reviews: its consent check, and one block
+-- after it. The rest of the body is 0071's. A live `reviews` grant is now enough
+-- when p_snapshot is null, so the reviews are stored and nothing the site is
+-- built from is written. With no live `site_reviews` grant, a review dated at or
+-- before the reply grant, or undated, is left out of the payload (so a cached
+-- copy goes too) unless it already has a reply row, which would cascade with it.
 -- The application also requires `site_reviews` before it shows a review.
 --
 -- Until this is applied a reply-only run answers 'no_consent' and stores nothing.
@@ -70,6 +73,23 @@ begin
     for share;
   if not found then
     return 'no_consent';
+  end if;
+
+  -- Only the reply grant: nothing posted before it, unless we hold a reply.
+  if not exists (
+    select 1 from public.consent_grants g
+     where g.tenant_id = conn.tenant_id and g.class = 'site_reviews' and g.revoked_at is null
+  ) and p_reviews is not null then
+    select coalesce(jsonb_agg(e.item), '[]'::jsonb) into p_reviews
+      from jsonb_array_elements(p_reviews) as e(item)
+     where (e.item->>'created_at_google')::timestamptz > (
+             select max(g.granted_at) from public.consent_grants g
+              where g.tenant_id = conn.tenant_id and g.class = 'reviews' and g.revoked_at is null
+           )
+        or exists (
+             select 1 from public.review_replies rr
+              where rr.tenant_id = conn.tenant_id and rr.review_id = e.item->>'id'
+           );
   end if;
 
   if p_reviews is not null then
