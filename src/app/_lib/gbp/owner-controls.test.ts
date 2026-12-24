@@ -30,6 +30,8 @@ async function setup(tier: "command" | "growth" = "command") {
     inputsOf: async () => ({ facts: { phone: "313-555-0142", hours, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) }),
     notify: async () => {},
   };
+  // The write guard in PR #943 asks whether the owner notice can be sent; here it can.
+  Object.assign(deps, { noticeReady: async () => true });
   await runDriftCheck(deps);
   const view: OwnerControlsDeps = { enabled: true, store, items: () => items, planOf: tier === "command" ? command : async () => ({ state: "active", tier }) };
   return { store, gbp, connection, items, deps, view, item: items.all()[0]! };
