@@ -28,7 +28,7 @@ create table if not exists public.review_reply_attempts (
   review_id text not null,
   connection_id uuid not null,
   -- The reply consent in force when we sent: a recovered post is logged against it.
-  consent_grant_id uuid not null references public.consent_grants (id) on delete cascade,
+  consent_grant_id uuid not null references public.consent_grants (id) on delete restrict,
   text_hash text not null check (text_hash ~ '^[0-9a-f]{64}$'),
   attempted_at timestamptz not null,
   -- The latest send of these words; Google's reply time is compared with it.

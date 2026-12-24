@@ -184,11 +184,16 @@ export interface GbpPostInput {
   readonly offer?: { readonly couponCode?: string; readonly redeemOnlineUrl?: string; readonly termsConditions?: string };
 }
 
+export interface GbpReadOptions {
+  /** Asked after the token is in hand, with nothing but the request left. False drops the read unsent. */
+  readonly beforeSend?: () => boolean;
+}
+
 export interface GbpProvider {
   getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
   listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
   /** One review as Google holds it now. Throws, never answers from a cache, when it cannot be read. */
-  getReview(ref: GbpLocationRef, reviewId: string): Promise<GbpReview>;
+  getReview(ref: GbpLocationRef, reviewId: string, opts?: GbpReadOptions): Promise<GbpReview>;
   replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }): Promise<void>;
   createPost(args: GbpPostInput): Promise<{ name: string }>;
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;

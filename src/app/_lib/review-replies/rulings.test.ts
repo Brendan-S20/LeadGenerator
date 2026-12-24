@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { disconnectManager } from "@/app/_lib/gbp/manager";
 import { expireAttempts } from "./attempt-retention";
-import { beginLastRead, LAST_READ_PREPARE_MS } from "./last-read";
+import { beginLastRead, LAST_READ_PREPARE_MS, LAST_READ_TOTAL_MS } from "./last-read";
 import { skipReply, turnOffReplies } from "./owner";
 import { runReviewPostBatch } from "./post-batch";
 import { act, LATER, R1, recoveryEnv } from "./recovery-testing";
@@ -189,7 +189,10 @@ describe("the last read before a revoke", () => {
     const e = await recoveryEnv();
     await e.lost();
     let answer = () => {};
-    const read = vi.spyOn(e.gbp, "getReview").mockImplementation(() => new Promise((_done, fail) => (answer = () => fail(new Error("slow")))));
+    const read = vi.spyOn(e.gbp, "getReview").mockImplementation((_ref, _reviewId, opts) => {
+      opts?.beforeSend?.();
+      return new Promise((_done, fail) => (answer = () => fail(new Error("slow"))));
+    });
     const revoke = vi.spyOn(e.gbpStore, "revokeGrants");
     const off = turnOffReplies(SLUG, e.deps);
     await vi.waitFor(() => expect(revoke).toHaveBeenCalled());
@@ -223,6 +226,75 @@ describe("the last read before a revoke", () => {
     await disconnectManager(SLUG, { store: e.gbpStore, adapters: () => ({ gbp: e.gbp, manager: { removeManager: async () => {} } }) as never, now: () => NOW, lastRead: { deps: e.deps } });
     expect(read.mock.invocationCallOrder[0]!).toBeLessThan(revoke.mock.invocationCallOrder[0]!);
     expect(await e.logged()).toHaveLength(1);
+    expect(await open(e)).toEqual([]);
+  });
+});
+
+describe("the last read never leaves after the revoke", () => {
+  it("drops a read whose token is not in hand when the revoke starts", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    let token = () => {};
+    let sent = false;
+    vi.spyOn(e.gbp, "getReview").mockImplementation(async (_ref, _reviewId, opts) => {
+      await new Promise<void>((done) => (token = done));
+      if (opts?.beforeSend && !opts.beforeSend()) throw new Error("dropped");
+      sent = true;
+      throw new Error("sent");
+    });
+    const revoke = vi.spyOn(e.gbpStore, "revokeGrants");
+    vi.useFakeTimers();
+    const off = turnOffReplies(SLUG, e.deps);
+    await vi.advanceTimersByTimeAsync(LAST_READ_PREPARE_MS);
+    await vi.waitFor(() => expect(revoke).toHaveBeenCalled());
+    token();
+    await vi.advanceTimersByTimeAsync(LAST_READ_TOTAL_MS);
+    await off;
+    vi.useRealTimers();
+    expect(sent).toBe(false);
+    expect(await open(e)).toHaveLength(1);
+    expect(events(e)).toContain("review_reply.attempt_unconfirmed");
+  });
+
+  it("records the removal request before waiting on a slow read, and caps the wait", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    vi.spyOn(e.gbp, "getReview").mockImplementation(async (_ref, _reviewId, opts) => {
+      opts?.beforeSend?.();
+      return new Promise(() => {});
+    });
+    // Recording never returns either: only the cap ends the wait.
+    vi.spyOn(e.replies.attempts, "claim").mockImplementation(() => new Promise(() => {}));
+    const removeManager = vi.fn(async () => {});
+    vi.useFakeTimers();
+    let ended = false;
+    const run = disconnectManager(SLUG, { store: e.gbpStore, adapters: () => ({ gbp: e.gbp, manager: { removeManager } }) as never, now: () => NOW, lastRead: { deps: e.deps } }).then(() => (ended = true));
+    await vi.advanceTimersByTimeAsync(100);
+    expect((await e.gbpStore.tenantInvites(SLUG)).every((i) => i.removeRequestedAt)).toBe(true);
+    expect(ended).toBe(false);
+    expect(removeManager).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(LAST_READ_TOTAL_MS);
+    await run;
+    vi.useRealTimers();
+    expect(removeManager).toHaveBeenCalled();
+  });
+});
+
+describe("an attempt is never cleared quietly (item 4)", () => {
+  it("alerts when the reply never showed", async () => {
+    const e = await unanswered();
+    e.clock.now = at(25 * HOUR);
+    await e.retry();
+    expect(events(e)).toContain("review_reply.attempt_not_found");
+  });
+
+  it("alerts when the same words are there from another time", async () => {
+    const e = await unanswered();
+    await e.googleShows(e.text, at(3 * HOUR));
+    e.clock.now = at(25 * HOUR);
+    await e.retry();
+    expect(events(e)).toContain("review_reply.attempt_outside_window");
+    expect(await e.logged()).toEqual([]);
     expect(await open(e)).toEqual([]);
   });
 });

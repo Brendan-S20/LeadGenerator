@@ -171,6 +171,20 @@ describe("review post batch logging", () => {
     err.mockRestore();
   });
 
+  it("an attempt alert names the review id ops needs to settle it, and nothing more", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    idFreeAlert({ event: "review_reply.attempt_unconfirmed", tenant: SLUG, review: "AbFvOqm1", grant: "g-1" });
+    expect(JSON.parse(String(err.mock.calls[0]![0]))).toEqual({ event: "review_reply.attempt_unconfirmed", tenant: SLUG, review: "AbFvOqm1" });
+    err.mockRestore();
+  });
+
+  it("with the switches off, a database error other than a missing table still fails the run", async () => {
+    const down = async () => {
+      throw new Error("connection refused");
+    };
+    await expect(runReviewPostBatch({ enabled: false, expire: down } as never)).rejects.toThrow("connection refused");
+  });
+
   it("the production deps pass only the id-free alert to the poster, no test switch", async () => {
     const { readFileSync } = await import("node:fs");
     const src = readFileSync(new URL("./post-batch.ts", import.meta.url), "utf8");

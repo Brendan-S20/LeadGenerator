@@ -72,7 +72,7 @@ export function livePoster(): ReviewReplyGbp {
   };
   return {
     ready,
-    readNow: (ref, reviewId) => gbp.getReview(ref, reviewId),
+    readNow: (ref, reviewId, opts) => gbp.getReview(ref, reviewId, opts),
     getReview: async (ref, reviewId) => {
       await ready();
       return gbp.getReview(ref, reviewId);

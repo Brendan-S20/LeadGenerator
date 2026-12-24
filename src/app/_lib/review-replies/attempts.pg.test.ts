@@ -78,6 +78,7 @@ describe.skipIf(!config)("scratch Postgres: review_reply_attempts (0090)", () =>
       "postgres",
       `do $$ begin
         if not exists (select 1 from pg_constraint where conrelid = 'public.review_reply_attempts'::regclass and confrelid = 'public.tenants'::regclass and confdeltype = 'r') then raise exception 'tenant key is not on delete restrict'; end if;
+        if not exists (select 1 from pg_constraint where conrelid = 'public.review_reply_attempts'::regclass and confrelid = 'public.consent_grants'::regclass and confdeltype = 'r') then raise exception 'consent grant key is not on delete restrict'; end if;
         if not (select relrowsecurity from pg_class where oid = 'public.review_reply_attempts'::regclass) then raise exception 'row security is off'; end if;
       end $$;`,
     );

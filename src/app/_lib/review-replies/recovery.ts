@@ -141,6 +141,9 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
         return "held";
       }
       if (ctx.now.getTime() - Date.parse(attempt.sentAt) < RECHECK_MS) return "pending";
+      // Never cleared quietly. The same words at another time may be ours or a copy.
+      const elsewhen = "review" in answer && sameWords(answer.review.ownerReply, attempt);
+      ctx.alert({ event: elsewhen ? "review_reply.attempt_outside_window" : "review_reply.attempt_not_found", tenant: slug, review: reviewId });
       await ctx.replies.attempts.close(slug, reviewId);
       return "cleared";
     });

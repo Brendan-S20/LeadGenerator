@@ -21,8 +21,9 @@ import { replyWiring } from "./wiring";
  * falls back to the flags; no production file may pass it.
  *
  * No email: the posted-reply notice is not sent here. The outcome is counts
- * only, never a tenant, a review, a reply, a Google id or an address, and the
- * poster's alerts are logged by `idFreeAlert` (event and tenant only).
+ * only, never a tenant, a review, a reply, a Google id or an address. The
+ * poster's alerts are logged by `idFreeAlert`: event and tenant, plus the
+ * review id where ops must settle an attempt.
  *
  * Time budget (`./batch-budget.ts`): after it no tenant is started and no
  * reply is claimed. `deferred` counts the tenants left unfinished; their
@@ -65,11 +66,14 @@ export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
 
 /**
  * The poster's operator alerts, as this cron logs them: the event and the
- * tenant only. A review id is Google's id, and grant and action-log ids are
- * not needed to act, so none reaches a log line from this job.
+ * tenant. An attempt alert also names its review id, which ops needs to settle
+ * it (`npm run review-attempts`). Grant and action-log ids are not needed to
+ * act, so none reaches a log line from this job.
  */
 export function idFreeAlert(line: Record<string, string>): void {
-  console.error(JSON.stringify({ event: line.event ?? "review_reply.alert", tenant: line.tenant ?? "" }));
+  const event = line.event ?? "review_reply.alert";
+  const review = event.startsWith("review_reply.attempt_") && line.review ? { review: line.review } : {};
+  console.error(JSON.stringify({ event, tenant: line.tenant ?? "", ...review }));
 }
 
 export async function runReviewPostBatch(deps: ReviewPostBatchDeps): Promise<ReviewPostBatchOutcome> {
