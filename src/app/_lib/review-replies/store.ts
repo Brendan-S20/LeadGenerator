@@ -84,6 +84,11 @@ export function releasedOf(free: ReviewReplyRow): ReviewReplyRow {
   return { ...free, updatedAt: new Date(Date.parse(free.updatedAt) - 1).toISOString() };
 }
 
+/** Whether a post of this approval was tried and given back (`releasedOf`), so its answer may have been lost. */
+export function wasTried(row: ReviewReplyRow): boolean {
+  return row.status === "approved" && row.approvedAt !== null && Date.parse(row.updatedAt) < Date.parse(row.approvedAt);
+}
+
 export function memoryReviewRepliesStore(): ReviewRepliesStore {
   const rows = new Map<string, ReviewReplyRow>();
   const key = (slug: string, reviewId: string) => `${slug}\u0000${reviewId}`;
