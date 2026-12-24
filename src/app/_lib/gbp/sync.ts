@@ -110,19 +110,21 @@ export type ProfileSyncPreview =
 
 /**
  * The id of one exact plan: a sha256 over the patch it would write, in a fixed
- * key order. A plan that restores a value changed on Google also covers what
- * Google showed (`seen`), so a later change there is a different plan. The owner approves this id, not "whatever is current", so a fact
- * or a profile that moves between the preview and the approval can never send
- * Google something the owner did not see (issue #64, slice 64-A; Terms §3).
- * It carries our values only, like the plan itself (INV-6).
+ * key order. A drift plan also covers every change's `seen`, the keyed hash of
+ * what Google showed, so a later change there is a different plan, whether or
+ * not we had ever written that field. The owner approves this id, not "whatever
+ * is current", so a fact or a profile that moves between the preview and the
+ * approval can never send Google something the owner did not see (issue #64,
+ * slice 64-A; Terms §3). Apart from the keyed `seen` it carries our values only
+ * (INV-6).
  */
 export function planIdOf(plan: ProfileSyncPlan): string {
   const canonical = (v: unknown): unknown =>
     v && typeof v === "object" && !Array.isArray(v)
       ? Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, canonical((v as Record<string, unknown>)[k])]))
       : v;
-  const restores = plan.changes.filter((c) => c.restores).map((c) => c.seen);
-  const named = restores.length > 0 ? { patch: plan.patch, restores } : plan.patch;
+  const seen = plan.changes.flatMap((c) => (c.seen ? [c.seen] : []));
+  const named = seen.length > 0 ? { patch: plan.patch, seen } : plan.patch;
   return createHash("sha256").update(JSON.stringify(canonical(named))).digest("hex");
 }
 

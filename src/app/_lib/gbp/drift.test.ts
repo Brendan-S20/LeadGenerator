@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import { approveDriftItem } from "./drift-decide";
 import { planIdOf, previewProfileSync } from "./sync";
@@ -19,6 +20,7 @@ async function setup(opts: { tier?: "command" | "growth" | null; inputs?: boolea
     gbp,
     now: () => NOW,
     items,
+    fingerprint: testFingerprint,
     connections: async () => store.connections(SLUG),
     tierOf: async () => (opts.tier === undefined ? "command" : opts.tier),
     inputsOf: async () => (opts.inputs === false ? null : { facts: facts(), confirmed }),
@@ -42,7 +44,9 @@ describe("Command drift check (issue #64, 64-B)", () => {
   it("the item's planId is 64-A's planIdOf, so syncProfile accepts it as the approved plan", async () => {
     const { connection, gbp, store, items, deps } = await setup();
     await runDriftCheck(deps);
-    const p = await previewProfileSync({ connection, facts: facts(), confirmed }, { enabled: true, store, gbp });
+    // The drift check asks with the keyed `seen`, so the approved plan is previewed with it too.
+    const restore = { fingerprint: testFingerprint, leave: new Set<string>() };
+    const p = await previewProfileSync({ connection, facts: facts(), confirmed, restore }, { enabled: true, store, gbp });
     if (p.status !== "preview") throw new Error(p.status);
     expect(items.all()[0]!.planId).toBe(p.planId);
     expect(p.planId).toBe(planIdOf(p.plan));
@@ -89,7 +93,7 @@ describe("Command drift check (issue #64, 64-B)", () => {
     const noGrant = await connectedManager({ now: NOW, classes: ["site_reviews"] });
     const items = memoryDriftItemStore();
     const r = await runDriftCheck({
-      enabled: true, store: noGrant.store, gbp: noGrant.gbp, items,
+      enabled: true, store: noGrant.store, gbp: noGrant.gbp, items, fingerprint: testFingerprint,
       connections: async () => noGrant.store.connections(SLUG), tierOf: async () => "command", inputsOf: async () => ({ facts: facts(), confirmed }),
     });
     expect(r).toMatchObject({ opened: 0, skipped: 1 });
@@ -143,7 +147,7 @@ describe("a value changed on Google (issue #64)", () => {
   it.each(["command", "growth"] as const)("asks a %s owner to restore our hours, and writes only on approval", async (tier) => {
     const e = await changed({ tier });
     expect(await runDriftCheck(e.deps)).toMatchObject({ opened: 1 });
-    expect(e.open()[0]!.changes).toEqual([{ field: "hours", after: e.ours, seen: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    expect(e.open()[0]!.changes).toEqual([{ field: "hours", after: e.ours, seen: expect.stringMatching(/^[0-9a-f]{64}$/), restores: true }]);
     expect(e.gbp.writes).toEqual([]);
     expect(await approveDriftItem({ tenantSlug: SLUG, itemId: e.open()[0]!.id }, e.decide)).toMatchObject({ status: "approved" });
     expect(e.gbp.writes).toHaveLength(1);

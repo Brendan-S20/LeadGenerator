@@ -39,7 +39,7 @@ export {
   pendingFieldsFrom,
   planProfileSync,
   type ProfileChange,
-  type RestoreOptions,
+  type Fingerprint, type RestoreOptions,
   type ProfileField,
   type ProfileSyncPlan,
   type SkipReason,

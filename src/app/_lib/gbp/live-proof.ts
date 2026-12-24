@@ -2,6 +2,7 @@ import type { ProofFeed } from "@/lib/schemas/site";
 import type { TierId } from "@/lib/providers/billing";
 import { SITE_REVIEWS_CLASS } from "./consent";
 import { liveProofFeed } from "./feed";
+import { siteReviewsRefused } from "./health";
 import type { GbpStore } from "./store";
 import { appGbpStore } from "./wiring";
 import { gbpOn } from "@/app/_lib/test-site/switch";
@@ -18,7 +19,7 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
 export async function liveProofFor(
   slug: string,
   tier: TierId | undefined,
-  deps: { enabled?: boolean; store?: GbpStore | null; now?: Date } = {},
+  deps: { enabled?: boolean; store?: GbpStore | null; now?: Date; packOf?: (slug: string) => Promise<string | null> } = {},
 ): Promise<ProofFeed | undefined> {
   const on = deps.enabled ?? gbpOn(slug);
   if (!on) return undefined;
@@ -28,6 +29,8 @@ export async function liveProofFor(
     if (!store) return undefined;
     // An owner who turned website reviews off sees them stop at once, cache or not.
     if (!(await store.activeGrant(slug, SITE_REVIEWS_CLASS))) return undefined;
+    // A grant recorded before the health rule, or a pack set after it, still shows nothing.
+    if (await siteReviewsRefused(slug, deps.packOf)) return undefined;
     const connection = (await store.connections(slug)).find((c) => !c.revokedAt) ?? null;
     if (!connection) return undefined;
     // The cache can also hold reviews read only to draft replies (#69): nothing shows without `site_reviews`.

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { GBP_POST_ACTION_TYPES, GBP_POST_TOPICS, type GbpLocation, type GbpLocationRef, type GbpPostInput, type GbpPostMoment, type GbpProfilePatch, type GbpProvider, type GbpReplyTarget, type GbpReview, type GbpReviewPage } from "../types";
 import { GbpError, kindForStatus } from "./errors";
-import { hoursToPeriods, normalizeHours, periodsToHours } from "./hours";
+import { hoursToPeriods, normalizeHours, periodsSignature, periodsToHours } from "./hours";
 
 /**
  * The live Business Profile adapter (issue #64), over `fetch`.
@@ -182,6 +182,7 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
         ...(body.phoneNumbers?.primaryPhone ? { primaryPhone: body.phoneNumbers.primaryPhone } : {}),
         ...(body.websiteUri ? { websiteUri: body.websiteUri } : {}),
         ...(hours ? { hours } : {}),
+        ...(body.regularHours && !hours ? { unreadableHours: periodsSignature(body.regularHours.periods) } : {}),
         ...(body.metadata?.newReviewUri ? { newReviewUri: body.metadata.newReviewUri } : {}),
         ...(body.metadata?.mapsUri ? { mapsUri: body.metadata.mapsUri } : {}),
       };

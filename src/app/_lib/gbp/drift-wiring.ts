@@ -1,13 +1,12 @@
 import { loadFactsGate, type FactsGateDeps } from "@/app/_lib/accounts/fact-confirm";
 import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
-import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { planTierFor } from "@/app/_lib/sites/plan-tier";
 import { loadProspect } from "@/app/_lib/sites/store";
-import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { DriftInputs, DriftItemStore, DriftRunDeps } from "./drift";
-import { postgresDriftItemStore } from "./drift-store-postgres";
+import { appDriftItemStoreOrNull } from "./drift-items";
+import { gbpSeenFingerprint } from "./seen-key";
 import type { GbpStore } from "./store";
 import { appGbpStore, liveManagerAdapters } from "./wiring";
 import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
@@ -41,16 +40,6 @@ export interface DriftWiringOverrides {
   readonly loadFacts?: (slug: string) => Promise<unknown>;
   readonly factsGate?: (slug: string) => Promise<FactsGate>;
   readonly websiteLink?: (slug: string) => Promise<string | null>;
-}
-
-function appDriftItemStoreOrNull(): DriftItemStore | null {
-  try {
-    if (selectDataBackend() !== "postgres") return null;
-    const helpers = pgHelpersOf(storeDb());
-    return helpers ? postgresDriftItemStore(helpers) : null;
-  } catch {
-    return null;
-  }
 }
 
 /** The inputs for one tenant, or null when anything is unconfirmed, unread or draft-only. */
@@ -91,6 +80,7 @@ export function buildGbpDriftDeps(overrides: DriftWiringOverrides = {}): DriftRu
       store,
       gbp,
       items,
+      fingerprint: gbpSeenFingerprint(),
       connections: async (unread) => {
         // Tenants that have an accepted invitation, then their live connections.
         const slugs = [...new Set((await store.invites()).filter((i) => i.state === "accepted").map((i) => i.tenantSlug))];
@@ -134,6 +124,7 @@ export function appDriftDecideDeps(overrides: DriftWiringOverrides = {}): DriftD
     store: run.store,
     gbp: run.gbp,
     items: run.items,
+    fingerprint: run.fingerprint,
     tierOf: run.tierOf,
     inputsOf: run.inputsOf,
     notify: async (written) => {

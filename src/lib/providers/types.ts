@@ -101,6 +101,13 @@ export interface GbpLocation {
   readonly primaryPhone?: string;
   readonly websiteUri?: string;
   readonly hours?: GbpHours;
+  /**
+   * Set only when Google holds hours that cannot be converted (split or
+   * overnight): the raw periods in a fixed order. Google Content: it is held in
+   * memory for one plan, where it goes into the keyed `seen`, and is never
+   * stored, logged or shown.
+   */
+  readonly unreadableHours?: string;
   /** Google's own review form for this location (`metadata.newReviewUri`). Used by review requests (#65). */
   readonly newReviewUri?: string;
   /** The location on Google Maps (`metadata.mapsUri`). The "Read them on Google" link. */

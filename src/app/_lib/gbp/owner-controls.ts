@@ -16,7 +16,7 @@ export interface OpenQuestion {
   readonly id: string;
   /** `business_locations.position` of the location the question is about. */
   readonly location: number;
-  readonly changes: ReadonlyArray<Pick<ProfileChange, "field" | "label" | "after">>;
+  readonly changes: ReadonlyArray<Pick<ProfileChange, "field" | "label" | "after" | "restores">>;
 }
 
 export interface OwnerControlsView {
@@ -46,7 +46,7 @@ async function openQuestions(slug: string, store: GbpStore, items: DriftItemStor
     out.push({
       id: item.id,
       location: invites.find((i) => i.id === connection.inviteId)?.locationPosition ?? 1,
-      changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after })),
+      changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after, ...(c.restores ? { restores: c.restores } : {}) })),
     });
   }
   return out.sort((a, b) => a.location - b.location);

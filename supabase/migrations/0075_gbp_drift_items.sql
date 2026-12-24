@@ -1,12 +1,16 @@
 -- 0075: owner-approval items for the Command drift check (issue #64, slice 64-B).
 --
 -- NOT APPLIED. Brendan applies migrations by hand after approval.
+-- Do not apply it until the drift item purge in `gbp-purge` is deployed.
 --
--- One row per proposed profile change the owner has not yet decided. It holds
--- our confirmed values only (INV-6), never Google's. `plan_id` is the sha256 of
--- the plan's patch (with `changes[].seen` for a restore), the id the owner
--- approves by. `seen` is a sha256 that covers what Google showed, never the
--- value itself. Nothing here writes to Google.
+-- One row per proposed profile change and the owner's decision on it. The
+-- values shown are our confirmed ones, never Google's. `changes[].seen` is a
+-- keyed HMAC (server secret) derived from what Google showed, and `plan_id` is
+-- the sha256 of the plan's patch with those, the id the owner approves by. A
+-- value derived from Google's is Content (INV-6, docs/03 ruling 2026-09-20), so
+-- the app deletes rows older than 29 days (nightly `gbp-purge`), a location's
+-- rows on disconnect, and a tenant's rows when `profile_info` is turned off.
+-- Nothing here writes to Google.
 
 do $$
 begin

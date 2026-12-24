@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { memoryDriftItemStore, runDriftCheck } from "./drift";
 import { buildGbpDriftDeps, driftInputsOf } from "./drift-wiring";
@@ -37,6 +37,10 @@ describe("driftInputsOf", () => {
 });
 
 describe("buildGbpDriftDeps", () => {
+  // The keyed `seen` reads the account link secret from the environment.
+  beforeEach(() => void vi.stubEnv("ACCOUNT_MAGIC_LINK_SECRET", "test-only-account-link-secret-0123456789"));
+  afterEach(() => void vi.unstubAllEnvs());
+
   const base = () => ({ store: memoryGbpStore(), items: memoryDriftItemStore(), gbp: () => fakeGbpProvider({}), tierOf: async () => "command" as const, ...read(confirmedGate(["phone"])) });
 
   it("is null when the store, the item store or the Google adapters are missing", () => {

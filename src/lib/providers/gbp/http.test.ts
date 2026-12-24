@@ -33,6 +33,19 @@ describe("httpGbpProvider (issue #64), mocked Google", () => {
     expect((await gbp.getLocation(REF)).hours).toBeUndefined();
   });
 
+  it("fingerprints hours it cannot read, so two different split schedules differ whatever the order", async () => {
+    const period = (open: number, close: number) => ({ openDay: "MONDAY", openTime: { hours: open }, closeDay: "MONDAY", closeTime: { hours: close } });
+    const read = async (periods: unknown[]) => {
+      const { gbp } = provider([() => ({ status: 200, body: locationBody({ regularHours: { periods } }) })]);
+      return (await gbp.getLocation(REF)).unreadableHours;
+    };
+    const split = await read([period(8, 12), period(13, 17)]);
+    expect(split).toBeTruthy();
+    expect(await read([period(13, 17), period(8, 12)])).toBe(split);
+    expect(await read([period(8, 12), period(14, 17)])).not.toBe(split);
+    expect(await read([period(9, 17)])).toBeUndefined();
+  });
+
   it("lists reviews newest first from v4, keeps rating-only reviews, names anonymous reviewers as Google does", async () => {
     const { gbp, calls } = provider([(c) => (c.url.includes(`/v4/accounts/${REF.accountId}/locations/${REF.locationId}/reviews`) ? { status: 200, body: reviewsBody() } : undefined)]);
     const page = await gbp.listReviews(REF);

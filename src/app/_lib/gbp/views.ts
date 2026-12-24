@@ -1,5 +1,6 @@
 import { PROFILE_FIELD_LABEL, type ProfileField } from "@/lib/providers/gbp";
-import { CONSENT_COPY_STATUS } from "./consent";
+import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, SITE_REVIEWS_CLASS, type GbpConnectClass } from "./consent";
+import { siteReviewsRefused } from "./health";
 import { removalDueBy } from "./manager";
 import type { OwnerManagerStatus } from "./manager-copy";
 import { PROFILE_SYNC_ACTION, type ActionLogRow, type GbpStore, ManagerDeclineReason, ManagerFailure, ManagerInvite, ManagerInviteState } from "./store";
@@ -27,6 +28,8 @@ export type OwnerManagerView =
       readonly since: Date | null;
       /** Whether the connect steps and consent form may show. */
       readonly canConnect: boolean;
+      /** Which boxes the consent form offers, when not all of `GBP_CONNECT_CLASSES`. */
+      readonly classes?: readonly GbpConnectClass[];
       /** An open invitation the plan does not allow us to accept. */
       readonly onHold?: true;
       /** A `removed` invitation never recorded as accepted: see `MANAGER_UNACCEPTED_LINE`. */
@@ -42,6 +45,7 @@ export interface OwnerManagerDeps {
   readonly connectAllowed: boolean;
   /** Tests only: show the connect form while the consent wording is a draft. */
   readonly allowDraftCopy?: boolean;
+  readonly packOf?: (slug: string) => Promise<string | null>;
 }
 
 export function ownerStatusOf(invite: ManagerInvite | null): OwnerManagerStatus {
@@ -82,7 +86,12 @@ export async function ownerManagerView(
     status === "removed" && !invite!.acceptedAt
       ? ({ unaccepted: invite!.googleInvitation === null && !invite!.ref ? "cancelled" : "unproven" } as const)
       : {};
-  return { kind: "ready", status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan, ...unaccepted };
+  // A health practice is not offered website reviews (INV-12). An unreadable pack hides the box too.
+  const classes =
+    canConnect && (await siteReviewsRefused(tenantSlug, deps.packOf).catch(() => true))
+      ? { classes: GBP_CONNECT_CLASSES.filter((c) => c !== SITE_REVIEWS_CLASS) }
+      : {};
+  return { kind: "ready", ...classes, status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan, ...unaccepted };
 }
 
 /**

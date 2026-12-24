@@ -81,9 +81,16 @@ export async function settleByHand(args: readonly string[], input: OpsSettleDeps
   }
   const ctx = { gbpStore, replies, gbp: null, now: input.now?.() ?? new Date(), deps, alert: alertOf(deps) };
   let refused: string | null = null;
-  const outcome = await asSettler(found, ctx, async (attempt) => {
+  const outcome = await asSettler(found, ctx, async (claimed) => {
+    // Read again now that the claim is held: Google's answer may have been recorded since the first read.
+    const attempt = await replies.attempts.get(slug, reviewId);
     const row = await replies.get(slug, reviewId);
-    if (row && isPosting(row, ctx.now)) refused = "a post is in progress; nothing changed";
+    if (!attempt || attempt.grantId !== claimed.grantId || attempt.sentAt !== claimed.sentAt) {
+      refused = "the attempt changed; nothing changed";
+      return "unresolved";
+    }
+    if (verb === "not-posted" && attempt.confirmedAt) refused = "Google accepted this write. Use posted.";
+    else if (row && isPosting(row, ctx.now)) refused = "a post is in progress; nothing changed";
     else if (verb === "not-posted" && ctx.now.getTime() - Date.parse(attempt.sentAt) < RECHECK_MS) refused = "not-posted is allowed 24 hours after the last send; nothing changed";
     if (refused) return "unresolved";
     // Before anything changes. A failed write throws, so nothing does.

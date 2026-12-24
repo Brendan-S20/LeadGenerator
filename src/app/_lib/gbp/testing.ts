@@ -3,6 +3,8 @@
  * file imports it. Every location and review is built in code, never read
  * from a committed fixture (INV-21, INV-22).
  */
+import { createHmac } from "node:crypto";
+import type { Fingerprint } from "@/lib/providers/gbp";
 import { fakeGbpManagerProvider, fakeGbpProvider, type FakeGbp, type FakeGbpManager } from "@/lib/providers/gbp";
 import type { GbpAdminRole } from "@/lib/providers/gbp";
 import type { GbpLocation, GbpReviewPage } from "@/lib/providers/types";
@@ -97,3 +99,6 @@ export async function connectedManager(opts: { store?: GbpStore; classes?: reado
   const [connection] = await store.connections(SLUG);
   return { store, connection: connection!, gbp: google.gbp, manager: google.manager, google };
 }
+
+/** The drift check's keyed `seen`, under a test-only key. */
+export const testFingerprint: Fingerprint = (payload) => createHmac("sha256", "test-only-drift-key").update(payload).digest("hex");

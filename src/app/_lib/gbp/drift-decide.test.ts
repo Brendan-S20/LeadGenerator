@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps } from "./drift-decide";
 import { connectedManager, SLUG, noticeReady } from "./testing";
@@ -21,6 +22,7 @@ async function setup(opts: { tier?: "command" | "growth" } = {}) {
     gbp,
     now: () => NOW,
     items,
+    fingerprint: testFingerprint,
     connections: async () => store.connections(SLUG),
     tierOf: async () => opts.tier ?? "command",
     inputsOf: async () => {

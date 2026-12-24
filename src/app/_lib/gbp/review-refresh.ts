@@ -1,5 +1,5 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
-import { isHealthPack } from "@/app/_lib/review-replies/drafts";
+import { siteReviewsRefused } from "./health";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { GbpConnection, GbpStore } from "./store";
@@ -89,7 +89,7 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
     try {
       const { state, tier } = await deps.subscription(slug);
       if (tier !== "growth" || (state !== "active" && state !== "past_due")) continue;
-      if (isHealthPack(await deps.packOf(slug))) continue;
+      if (await siteReviewsRefused(slug, deps.packOf)) continue;
       for (const connection of await store.connections(slug)) {
         if (!connection.revokedAt) due.push(connection);
       }

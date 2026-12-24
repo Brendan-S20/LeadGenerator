@@ -5,11 +5,12 @@ import type { DriftItem, DriftItemStore } from "./drift";
 
 /**
  * The approval-item store over `gbp_drift_items` (migration 0075, issue #64
- * slice 64-B). 0075 is written and NOT applied; nothing wires this store in
- * (`appDriftItemStore()` stays null), so no request reaches that table yet.
+ * slice 64-B). 0075 is written and NOT applied, so every call here fails as a
+ * missing table until it is.
  *
  * Service role only (0075 enables RLS and grants no client role). Rows hold
- * our confirmed values only (INV-6). The partial unique index
+ * our confirmed values and the keyed `seen`, which is Google-derived Content
+ * and is deleted on time (INV-6, `drift.ts`). The partial unique index
  * `gbp_drift_items_open_location` allows one open row per tenant and location:
  * an `open` that loses that race reads the winner back and returns it, so a
  * concurrent check never creates a second open row.
@@ -25,7 +26,7 @@ const RawItem = z.object({
   id: z.string(),
   location_id: z.string(),
   plan_id: z.string().regex(/^[0-9a-f]{64}$/),
-  changes: z.array(z.object({ field: z.string(), after: z.unknown(), seen: z.string().optional() })),
+  changes: z.array(z.object({ field: z.string(), after: z.unknown(), seen: z.string().optional(), restores: z.literal(true).optional() })),
   state: z.enum(["open", "approved", "dismissed", "superseded"]),
   opened_at: Timestamp,
 });
@@ -96,7 +97,7 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
                 tenant_id: tenantId,
                 location_id: item.locationId,
                 plan_id: item.planId,
-                changes: item.changes.map((c) => ({ field: c.field, after: c.after, seen: c.seen })),
+                changes: item.changes.map((c) => ({ field: c.field, after: c.after, seen: c.seen, restores: c.restores })),
                 state: "open",
                 opened_at: item.openedAt.toISOString(),
               })
@@ -148,5 +149,21 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
     },
 
     decide: (id, tenantSlug, state, at) => close("gbp.drift.decide", id, tenantSlug, state, at),
+
+    purgeOpenedBefore: (cutoff) =>
+      run("gbp.drift.purge", async () => {
+        const gone = await rows("gbp.drift.purge", z.object({ id: z.string() }), client.from(GBP_DRIFT_ITEMS_TABLE).delete().lt("opened_at", cutoff.toISOString()).select("id"));
+        return gone.length;
+      }),
+
+    deleteFor: (tenantSlug, locationId) =>
+      run("gbp.drift.deleteFor", async () => {
+        const op = "gbp.drift.deleteFor";
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null) return 0;
+        const all = client.from(GBP_DRIFT_ITEMS_TABLE).delete().eq("tenant_id", tenantId);
+        const gone = await rows(op, z.object({ id: z.string() }), (locationId === undefined ? all : all.eq("location_id", locationId)).select("id"));
+        return gone.length;
+      }),
   };
 }
