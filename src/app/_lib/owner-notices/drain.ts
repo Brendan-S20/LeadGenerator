@@ -9,7 +9,7 @@ import { renderChangeNotice } from "@/app/_lib/gbp/change-notice";
 import { digestMessage, renderPostedNotice } from "@/app/_lib/review-replies/email";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
-import { NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, type OutboxStore } from "./outbox";
+import { NOTICE_KINDS, NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, type OutboxStore } from "./outbox";
 
 /**
  * Sends the notices in the outbox (issues #64 and #69), retrying on every run
@@ -20,8 +20,13 @@ import { NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, type OutboxStore 
  * `REVIEW_REPLY_POSTED_NOTICE_APPROVED`. A kind whose constant is false is
  * HELD: its rows are left exactly as they are (no attempt is counted, no
  * address is read, no message is built, the sender is never asked for). The
+ * batch is read from approved kinds only, so held rows never crowd them out;
+ * `held` is a separate count. The
  * transactional provider refuses the same sends again with `notice_unapproved`
  * as a second lock. `approved` is a dep for tests only.
+ *
+ * After a send, the matching `action_log` row is stamped `notified_at`, so the
+ * 36-hour alert does not flag an owner who was told (`stamp.ts`).
  *
  * It reads no review and calls no Google API. Counts only come back, never a
  * tenant, an address or a value.
@@ -39,6 +44,8 @@ export interface DrainDeps {
   readonly now: () => Date;
   readonly log: (line: string) => void;
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Marks the write this notice reports as notified in `action_log`. Absent when there is no Business Profile store. */
+  readonly stampNotified?: (row: OutboxRow, at: Date) => Promise<void>;
   /** Rows per run. Default 200. */
   readonly limit?: number;
 }
@@ -85,17 +92,13 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
   const approved = approvedOf(deps);
   const now = deps.now();
   let sent = 0;
-  let held = 0;
+  const held = await deps.store.countUnsent(NOTICE_KINDS.filter((k) => !approved[k]));
   let failed = 0;
   let gaveUp = 0;
   let overdue = 0;
   let sender: TransactionalEmail | null | undefined;
-  for (const row of await deps.store.pending(deps.limit ?? 200)) {
-    if (!approved[row.kind]) {
-      // Held on purpose: waiting on an approval is not a missed promise, so it is not overdue.
-      held++;
-      continue;
-    }
+  // Held kinds are not read at all: waiting on an approval is not a missed promise, so they are never overdue.
+  for (const row of await deps.store.pending(deps.limit ?? 200, NOTICE_KINDS.filter((k) => approved[k]))) {
     if (row.dueBy.getTime() < now.getTime()) overdue++;
     if (isSampleSlug(row.tenantSlug)) {
       // A sample is never emailed (SG1); retrying cannot change that, so the row is closed.
@@ -113,6 +116,12 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
       refuseSampleTenant(row.tenantSlug, "transactional_email");
       await sender.send(message);
       sent++;
+      try {
+        await deps.stampNotified?.(row, deps.now());
+      } catch {
+        // The 36-hour alert then flags this write and a person checks it; better than hiding one.
+        deps.log(`[notices] ${row.kind} sent for ${row.tenantSlug} but action_log not stamped`);
+      }
       try {
         await deps.store.markSent(row.id, deps.now());
       } catch {
