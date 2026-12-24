@@ -1,18 +1,20 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { CONTROL_DOMAIN, defaultOwnerAccountAddress } from "@/app/_lib/leads/delivery";
+import { appGbpStore } from "@/app/_lib/gbp/wiring";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { DrainDeps } from "./drain";
 import type { OutboxStore } from "./outbox";
 import { postgresOutboxStore } from "./outbox-postgres";
+import { stampNotified } from "./stamp";
 
 /**
  * Production wiring for the owner notice outbox. The postgres store in
  * postgres mode when the `Db` in hand is the shared adapter, else null (files
  * mode, fakes): with null nothing is queued and the cron answers
- * `no_outbox`. Migration 0086 is NOT applied, so the store cannot work against
- * the live database yet. Building anything here reads nothing and sends nothing.
+ * `no_outbox`. Migration 0086 is applied in production (verified Dec 22,
+ * 2026). Building anything here reads nothing and sends nothing.
  */
 export function appOutboxStore(): OutboxStore | null {
   try {
@@ -25,6 +27,7 @@ export function appOutboxStore(): OutboxStore | null {
 }
 
 export function appDrainDeps(store: OutboxStore): DrainDeps {
+  const gbp = appGbpStore();
   return {
     store,
     sender: () => transactionalEmailFromEnv(),
@@ -33,5 +36,6 @@ export function appDrainDeps(store: OutboxStore): DrainDeps {
     accountUrl: () => `https://${CONTROL_DOMAIN}/account`,
     now: () => new Date(),
     log: (line) => console.warn(line),
+    ...(gbp ? { stampNotified: (row, at) => stampNotified(gbp, row, at) } : {}),
   };
 }

@@ -323,6 +323,18 @@ describe("postgresGbpStore: consent and the action log (INV-1)", () => {
     expect(actions.requests[1]!.params.get("order")).toContain("performed_at.asc");
   });
 
+  it("markNotified dates only an unstamped row of this tenant, and sends nothing for an id that is not one", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json([]));
+    await h.store.markNotified(SLUG, GRANT_ID, NOW);
+    const patch = h.requests[1]!;
+    expect(patch).toMatchObject({ method: "PATCH", table: "action_log", body: { notified_at: NOW.toISOString() } });
+    expect(patch.params.get("id")).toBe(`eq.${GRANT_ID}`);
+    expect(patch.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(patch.params.get("notified_at")).toBe("is.null");
+    await h.store.markNotified(SLUG, "unrecorded:abc", NOW);
+    expect(h.requests.filter((r) => r.method === "PATCH")).toHaveLength(1);
+  });
+
   it("recentWrites reads the newest profile writes across tenants, with each slug", async () => {
     const h = harness(() => json([{ id: "f".repeat(8) + "-ffff-4fff-8fff-ffffffffffff", consent_grant_id: GRANT_ID, class: "posts", action: "social.google.post", target: "p1", payload: null, performed_at: "2026-11-12T03:00:00+00:00", notified_at: null, tenants: { slug: SLUG } }]));
     expect(await h.store.recentWrites(50)).toMatchObject([{ tenantSlug: SLUG, action: "social.google.post", performedAt: NOW }]);
