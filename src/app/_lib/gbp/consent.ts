@@ -22,7 +22,7 @@ import type { ActionClass } from "@/lib/providers/types";
  * `GBP_CONSENT_WORDING` texts as written (docs/03, amendment 2026-12-15).
  * The status stays `draft_pending_compliance`. Both second sentences now have
  * code behind them, still dark: the change email is queued in the owner notice
- * outbox and retried hourly (`owner-notices/`, migration 0086 not applied), and
+ * outbox and retried hourly (`owner-notices/`, migration 0086), and
  * `approveDriftItem` has a caller (`control/account/gbp-drift-actions.ts`), with
  * no screen that lists a drift item yet. Compliance flips the status.
  */

@@ -171,10 +171,10 @@ describe("INV-8: no template crosses", () => {
       "quarterly_call",
       "quarterly_refresh",
       "receipt",
-      // Issue #69: the owner's digest of new review reply drafts. Pending this office's INV-8 amendment:
+      // Issue #69: the owner's digest of new review reply drafts. INV-8 amendment 2026-12-23 (docs/03):
       // every send refuses with notice_unapproved while REVIEW_REPLY_DIGEST_APPROVED is false.
       "review_reply_drafts",
-      // Issue #69: the owner's "we posted your reply" notice (INV-2). Pending this office's INV-8 amendment:
+      // Issue #69: the owner's "we posted your reply" notice (INV-2). INV-8 amendment 2026-12-23 (docs/03):
       // every send refuses with notice_unapproved while REVIEW_REPLY_POSTED_NOTICE_APPROVED is false.
       "review_reply_posted",
       // Issue #177: the owner's paid-order email. Pending this office's INV-8 amendment:

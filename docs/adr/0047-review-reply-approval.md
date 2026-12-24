@@ -57,7 +57,8 @@ Built dark behind `REVIEW_REPLIES_LIVE` (false) and `GBP_ENABLED` (false).
    0001's `tenant_scoped` policy on the table, so an owner session cannot write a row past the rules.
 7. **Email.** The digest of new drafts is a new transactional template, `review_reply_drafts`, gated
    by `REVIEW_REPLY_DIGEST_APPROVED` (false, refused as `notice_unapproved`). It carries a count and
-   the /account link only. The 48-hour posted notice is rendered and pinned, not a template yet.
+   the /account link only. The 48-hour posted notice is its own template,
+   `review_reply_posted`, gated the same way (docs/03, INV-8 amendment 2026-12-23).
 
 ### Compliance review of the follow-up (2026-11-10): PASS WITH CONDITIONS
 Nothing in it can post or send. Fixed in the same PR: C3 (no drafts, grant, approval or post for

@@ -14,4 +14,11 @@ If any of this is wrong, reply to this email and tell us what it should say. We 
 
 You agreed to these updates when you connected your profile. You can turn them off at any time from your account: https://customerready.test/account
 
-CustomerReady, a product of The North.
+-- 
+CustomerReady
+Websites for local businesses
+Email: support@customerready.app
+Web: https://customerready.app
+
+a product of The North Consulting
+2222 West Grand River Avenue STE A, Okemos, MI 48864
