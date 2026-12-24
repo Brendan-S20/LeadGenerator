@@ -1,0 +1,250 @@
+import { describe, expect, it, vi } from "vitest";
+import { disconnectManager } from "@/app/_lib/gbp/manager";
+import { expireAttempts } from "./attempt-retention";
+import { beginLastRead, LAST_READ_PREPARE_MS } from "./last-read";
+import { skipReply, turnOffReplies } from "./owner";
+import { runReviewPostBatch } from "./post-batch";
+import { act, LATER, R1, recoveryEnv } from "./recovery-testing";
+import { COMMAND, NOW, OWNER, SLUG } from "./testing";
+
+/**
+ * Issue #69: Sentry's S1 to S3 and the compliance ruling on PR #946. Google is
+ * the fake; no request leaves the process.
+ */
+
+type Env = Awaited<ReturnType<typeof recoveryEnv>>;
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const at = (ms: number) => new Date(NOW.getTime() + ms);
+
+/** A send whose answer is lost and which Google does not show (yet). */
+async function unanswered(opts: Parameters<typeof recoveryEnv>[0] = {}): Promise<Env> {
+  const e = await recoveryEnv(opts);
+  e.gbp.failNext("unavailable");
+  expect(await e.approve()).toBe("post_failed");
+  return e;
+}
+
+const open = (e: Env) => e.replies.attempts.list(SLUG);
+const events = (e: Env) => e.alert.mock.calls.map((c) => c[0].event);
+
+describe("S1: one post is logged once", () => {
+  it("when two settlers run at once", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    e.clock.now = LATER;
+    await Promise.all([e.retry(), e.retry(), skipReply(SLUG, COMMAND, act, e.deps)]);
+    expect(await e.logged()).toHaveLength(1);
+  });
+
+  it("when the run stops after the log write", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    e.clock.now = LATER;
+    vi.spyOn(e.replies.attempts, "close").mockRejectedValueOnce(new Error("stopped"));
+    await e.retry();
+    expect(await open(e)).toHaveLength(1);
+    await e.retry();
+    expect(await e.logged()).toHaveLength(1);
+    expect(await open(e)).toEqual([]);
+    expect((await e.row()).status).toBe("published");
+  });
+});
+
+describe("S2: skipping right after a lost answer", () => {
+  it("still logs and announces a reply that appears later", async () => {
+    const e = await unanswered();
+    expect(await skipReply(SLUG, COMMAND, act, e.deps)).toBe("skipped");
+    await e.googleShows(e.text, at(60_000));
+    e.clock.now = LATER;
+    await e.retry();
+    expect(await e.logged()).toHaveLength(1);
+    expect(e.notifyPosted).toHaveBeenCalledWith(SLUG, R1, NOW);
+    expect((await e.row()).status).toBe("rejected");
+    expect(await open(e)).toEqual([]);
+  });
+});
+
+describe("S3 and item 5: words the owner pasted are not ours", () => {
+  it("after consent is turned off, a pasted copy gets no read and no notice", async () => {
+    const e = await unanswered();
+    await turnOffReplies(SLUG, e.deps);
+    await e.googleShows(e.text, at(5 * HOUR));
+    const read = vi.spyOn(e.gbp, "getReview");
+    e.clock.now = at(6 * HOUR);
+    await e.retry();
+    expect(read).not.toHaveBeenCalled();
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    expect(await e.logged()).toEqual([]);
+    expect((await e.row()).status).not.toBe("published");
+  });
+
+  it("with consent live, a copy dated long after the send is not credited", async () => {
+    const e = await unanswered();
+    await e.googleShows(e.text, at(5 * HOUR));
+    e.clock.now = at(6 * HOUR);
+    await e.retry();
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    expect(await e.logged()).toEqual([]);
+    expect((await e.row()).status).toBe("rejected");
+  });
+
+  it("with no reply time from Google, ops confirms: no log row and no notice", async () => {
+    const e = await unanswered();
+    await e.googleShows(e.text, null);
+    e.clock.now = LATER;
+    await e.retry();
+    expect(events(e)).toContain("review_reply.attempt_needs_confirmation");
+    expect(e.notifyPosted).not.toHaveBeenCalled();
+    expect(await e.logged()).toEqual([]);
+    expect(await open(e)).toHaveLength(1);
+  });
+});
+
+describe("the record of a send", () => {
+  it("refuses to send over another send's record (item 1)", async () => {
+    const e = await unanswered();
+    const [first] = await open(e);
+    await e.replies.attempts.close(SLUG, R1);
+    await e.replies.attempts.open({ ...first!, textHash: "b".repeat(64) });
+    await e.retry();
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("logs a recovered post against the grant in force at the send (item 2)", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    const sent = (await open(e))[0]!.grantId;
+    await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+    await e.gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: OWNER, grantedAt: at(60_000), method: "portal_toggle", evidence: "again" });
+    e.clock.now = LATER;
+    await e.retry();
+    expect((await e.logged())[0]!.consentGrantId).toBe(sent);
+  });
+
+  it("is not written when the notice cannot be queued (switch-on item 2)", async () => {
+    const e = await recoveryEnv();
+    const ready = async () => {
+      throw new Error("outbox down");
+    };
+    e.deps.gbp = { getReview: e.gbp.getReview, replyToReview: e.gbp.replyToReview, ready } as unknown as Env["deps"]["gbp"];
+    expect(await e.approve()).toBe("post_failed");
+    expect(await open(e)).toEqual([]);
+    expect(e.gbp.writes).toEqual([]);
+  });
+
+  it("is removed and nothing sent when consent goes while it is written (item 3)", async () => {
+    const e = await recoveryEnv();
+    const write = e.replies.attempts.open.bind(e.replies.attempts);
+    vi.spyOn(e.replies.attempts, "open").mockImplementation(async (a) => {
+      const done = await write(a);
+      await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+      return done;
+    });
+    expect(await e.approve()).toBe("post_failed");
+    expect(e.gbp.writes).toEqual([]);
+    expect(await open(e)).toEqual([]);
+  });
+
+  it("is kept when the first post's log write fails, and logged later without a read (item 6)", async () => {
+    let failing = true;
+    const e = await recoveryEnv({ failLogAction: () => failing });
+    expect(await e.approve()).toBe("posted");
+    expect(await open(e)).toMatchObject([{ confirmedAt: NOW.toISOString() }]);
+    failing = false;
+    const read = vi.spyOn(e.gbp, "getReview");
+    e.clock.now = LATER;
+    await e.retry();
+    expect(read).not.toHaveBeenCalled();
+    expect(await e.logged()).toHaveLength(1);
+    expect((await e.row()).actionLogId).toBeTruthy();
+    expect(await open(e)).toEqual([]);
+    expect(e.gbp.writes).toHaveLength(1);
+  });
+
+  it("is kept until the notice is queued (item 7)", async () => {
+    const e = await recoveryEnv();
+    e.notifyPosted.mockResolvedValueOnce(false as never);
+    expect(await e.approve()).toBe("posted");
+    expect(await open(e)).toHaveLength(1);
+    e.clock.now = LATER;
+    await e.retry();
+    expect(e.notifyPosted).toHaveBeenCalledTimes(2);
+    expect(await e.logged()).toHaveLength(1);
+    expect(await open(e)).toEqual([]);
+  });
+});
+
+describe("the last read before a revoke", () => {
+  it("records a reply that landed, then revokes", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    expect(await turnOffReplies(SLUG, e.deps)).toBe("consent_off");
+    expect(await e.logged()).toHaveLength(1);
+    expect(e.notifyPosted).toHaveBeenCalledTimes(1);
+    expect(await open(e)).toEqual([]);
+  });
+
+  it("does not hold the revoke for Google's answer", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    let answer = () => {};
+    const read = vi.spyOn(e.gbp, "getReview").mockImplementation(() => new Promise((_done, fail) => (answer = () => fail(new Error("slow")))));
+    const revoke = vi.spyOn(e.gbpStore, "revokeGrants");
+    const off = turnOffReplies(SLUG, e.deps);
+    await vi.waitFor(() => expect(revoke).toHaveBeenCalled());
+    expect(read).toHaveBeenCalledTimes(1);
+    answer();
+    await off;
+    expect(await open(e)).toHaveLength(1);
+    expect(events(e)).toContain("review_reply.attempt_unconfirmed");
+  });
+
+  it("asks nothing when the lookup is too slow to finish before the revoke", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    vi.useFakeTimers();
+    let done = (_v: never[]) => {};
+    vi.spyOn(e.replies.attempts, "list").mockImplementationOnce(() => new Promise((r) => (done = r)));
+    const read = vi.spyOn(e.gbp, "getReview");
+    const started = beginLastRead(SLUG, { gbpStore: e.gbpStore, deps: e.deps });
+    await vi.advanceTimersByTimeAsync(LAST_READ_PREPARE_MS);
+    await (await started)();
+    done([]);
+    vi.useRealTimers();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it("runs on a disconnect, before the connection is revoked", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    const read = vi.spyOn(e.gbp, "getReview");
+    const revoke = vi.spyOn(e.gbpStore, "revokeConnection");
+    await disconnectManager(SLUG, { store: e.gbpStore, adapters: () => ({ gbp: e.gbp, manager: { removeManager: async () => {} } }) as never, now: () => NOW, lastRead: { deps: e.deps } });
+    expect(read.mock.invocationCallOrder[0]!).toBeLessThan(revoke.mock.invocationCallOrder[0]!);
+    expect(await e.logged()).toHaveLength(1);
+    expect(await open(e)).toEqual([]);
+  });
+});
+
+describe("the 30-day limit (item 3)", () => {
+  it("tells ops from day 23, removes at day 30, and keeps a row whose alert fails", async () => {
+    const e = await unanswered();
+    const alert = vi.fn();
+    expect(await expireAttempts(e.replies.attempts, at(22 * DAY), alert)).toBe(0);
+    expect(await expireAttempts(e.replies.attempts, at(23 * DAY), alert)).toBe(1);
+    expect(alert).toHaveBeenLastCalledWith({ event: "review_reply.attempt_expiring", tenant: SLUG, review: R1 });
+    const broken = () => {
+      throw new Error("alert down");
+    };
+    await expect(expireAttempts(e.replies.attempts, at(30 * DAY), broken)).rejects.toThrow("alert down");
+    expect(await open(e)).toHaveLength(1);
+    expect(await expireAttempts(e.replies.attempts, at(30 * DAY), alert)).toBe(1);
+    expect(alert).toHaveBeenLastCalledWith({ event: "review_reply.attempt_expired", tenant: SLUG, review: R1 });
+    expect(await open(e)).toEqual([]);
+  });
+
+  it("reaches ops with the switches off", async () => {
+    expect(await runReviewPostBatch({ enabled: false, expire: async () => 2 } as never)).toMatchObject({ status: "ran", posted: 0, failed: 2 });
+  });
+});

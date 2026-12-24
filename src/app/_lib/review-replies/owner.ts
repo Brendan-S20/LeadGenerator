@@ -8,6 +8,7 @@ import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } fr
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { approvalOutdated, isClaimed, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { cachedReviews, isPosting, liveConnections, nowOf, alertOf, posterOf, postOne, publishOf, recoveryOf, sweepAttempts } from "./post";
+import { beginLastRead } from "./last-read";
 import { resolveAttempt } from "./recovery";
 import { replyWiring, type ReviewReplyGbp } from "./wiring";
 
@@ -37,7 +38,7 @@ export { CLAIM_HOLD_MS } from "./post";
  * posted again by the retry; after `CLAIM_HOLD_MS` the owner may edit or skip.
  * Each call to Google is recorded just before it (`./attempts.ts`), and an open
  * record is settled by reading Google (`./recovery.ts`) before the reply is
- * edited, skipped or retired.
+ * edited or skipped; a send not showing yet keeps its record.
  */
 
 export interface OwnerReplyDeps {
@@ -162,7 +163,8 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (await healthOf(slug, deps)) return { ok: false as const, refused: "unavailable" as const };
   const row = typeof reviewId === "string" && reviewId.length > 0 && reviewId.length <= 200 ? await replies.get(slug, reviewId) : null;
   if (!row) return { ok: false as const, refused: "not_found" as const };
-  // A try that may have posted is settled before anything changes the reply.
+  // A try that may have posted is settled before anything changes the reply. One
+  // not showing yet, or that may not be read, stays on record and is not dropped.
   if (!isPosting(row, nowOf(deps))) {
     let outcome;
     try {
@@ -318,7 +320,10 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
   try {
     const { gbpStore } = stores(deps);
     if (!gbpStore) return "unavailable";
+    // One short look for a reply whose answer was lost, asked while we still may.
+    const finish = await beginLastRead(slug, { gbpStore, deps });
     await gbpStore.revokeGrants(slug, ["reviews"], nowOf(deps));
+    await finish();
     return "consent_off";
   } catch {
     return "failed";
@@ -344,11 +349,13 @@ export async function postApprovedReplies(
   if (!gbpStore || !poster) return { status: "refused" };
   // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
   const allowed = replyPlanAllows(subscription) && !(await healthOf(slug, deps));
-  let { posted, failed } = await sweepAttempts(slug, allowed, recoveryOf(gbpStore, replies, deps));
-  if (!allowed) return { status: "refused" };
+  const swept = await sweepAttempts(slug, allowed, recoveryOf(gbpStore, replies, deps));
+  let { posted, failed } = swept;
+  // A plan that posts nothing still reports what the sweep found.
+  if (!allowed) return failed > 0 ? { status: "ran", posted, failed } : { status: "refused" };
   const reviews = await cachedReviews(gbpStore, slug);
   for (const row of await replies.list(slug)) {
-    if (row.status !== "approved" || !reviews.has(row.reviewId)) continue;
+    if (row.status !== "approved" || !reviews.has(row.reviewId) || swept.settled.has(row.reviewId)) continue;
     if (isClaimed(row)) {
       // Another caller is posting it, or a claim was never settled: never posted again here.
       if (!isPosting(row, nowOf(deps))) {

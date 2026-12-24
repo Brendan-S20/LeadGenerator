@@ -1,6 +1,7 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
+import { expireAttempts } from "./attempt-retention";
 import { REVIEW_BATCH_BUDGET_MS, rotatedByDay } from "./batch-budget";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { postApprovedReplies } from "./owner";
@@ -36,6 +37,8 @@ export interface ReviewPostBatchDeps {
   readonly enabled?: boolean;
   /** Candidate slugs. Production: the ops loader (Command, active or past_due); the plan is checked again by the poster. */
   readonly tenants: () => Promise<readonly string[]>;
+  /** The retention limit on open attempts (`./attempt-retention.ts`). Runs with the switches off too. Returns how many ops must look at. */
+  readonly expire?: () => Promise<number>;
   /** Tenants with an open attempt, whatever their plan is now: theirs are still settled. */
   readonly attemptTenants?: () => Promise<readonly string[]>;
   readonly subscription: (slug: string) => Promise<Sub>;
@@ -54,6 +57,7 @@ export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
   return {
     tenants: () => loadReplyDraftTenantSlugs(),
     attemptTenants: () => replyWiring().replies.attempts.tenants(),
+    expire: () => expireAttempts(replyWiring().replies.attempts, new Date(), idFreeAlert),
     subscription: (slug) => loadSubscription(slug),
     post: (slug, subscription, outOfTime) => postApprovedReplies(slug, subscription, { alert: idFreeAlert, outOfTime }),
   };
@@ -69,14 +73,18 @@ export function idFreeAlert(line: Record<string, string>): void {
 }
 
 export async function runReviewPostBatch(deps: ReviewPostBatchDeps): Promise<ReviewPostBatchOutcome> {
-  if (!(deps.enabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE))) return { status: "off" };
+  const aged = (await deps.expire?.()) ?? 0;
+  if (!(deps.enabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE))) {
+    // A run that answers "failed" reaches ops through the cron alert.
+    return aged > 0 ? { status: "ran", tenants: 0, posted: 0, refused: 0, failed: aged, deferred: 0 } : { status: "off" };
+  }
   const clock = deps.clock ?? Date.now;
   const started = clock();
   const outOfTime = () => clock() - started >= REVIEW_BATCH_BUDGET_MS;
   let tenants = 0;
   let posted = 0;
   let refused = 0;
-  let failed = 0;
+  let failed = aged;
   let deferred = 0;
   const slugs = [...new Set([...(await deps.tenants()), ...((await deps.attemptTenants?.()) ?? [])])];
   for (const slug of rotatedByDay(slugs, (s) => s, deps.now?.() ?? new Date())) {

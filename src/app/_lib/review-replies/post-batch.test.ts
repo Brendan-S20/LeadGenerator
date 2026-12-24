@@ -42,9 +42,8 @@ async function productionWith(gbpEnabled: boolean, repliesLive: boolean) {
     livePoster: vi.fn(() => {
       throw new Error("poster built");
     }),
-    replyWiring: vi.fn(() => {
-      throw new Error("reply rows read");
-    }),
+    // The retention limit (30 days) runs with the switches off: it lists open attempts and nothing else.
+    replyWiring: vi.fn(() => ({ replies: { attempts: { tenants: async () => [] } } })),
     liveManagerAdapters: vi.fn(() => {
       throw new Error("Google adapter built");
     }),
@@ -67,7 +66,9 @@ describe("review post batch, flags off", () => {
   ])("%s: answers off; no tenant list, no subscription, no reply row, no poster, no Google call", async (_name, gbpEnabled, repliesLive) => {
     const { outcome, spies } = await productionWith(gbpEnabled, repliesLive);
     expect(outcome).toEqual({ status: "off" });
-    for (const spy of Object.values(spies)) expect(spy).not.toHaveBeenCalled();
+    const { replyWiring, ...others } = spies;
+    expect(replyWiring).toHaveBeenCalledTimes(1);
+    for (const spy of Object.values(others)) expect(spy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

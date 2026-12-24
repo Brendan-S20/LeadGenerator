@@ -83,7 +83,7 @@ const ReviewBody = z
     starRating: z.enum(["ONE", "TWO", "THREE", "FOUR", "FIVE", "STAR_RATING_UNSPECIFIED"]),
     comment: z.string().optional(),
     createTime: z.string(),
-    reviewReply: z.object({ comment: z.string() }).passthrough().optional(),
+    reviewReply: z.object({ comment: z.string(), updateTime: z.string().optional() }).passthrough().optional(),
   })
   .passthrough();
 const ReviewList = z
@@ -108,6 +108,7 @@ function reviewOf(r: z.infer<typeof ReviewBody>): GbpReview | null {
     comment: (r.comment ?? "").trim(),
     createdAt,
     ...(r.reviewReply?.comment ? { ownerReply: r.reviewReply.comment.trim() } : {}),
+    ...(r.reviewReply?.updateTime && !Number.isNaN(Date.parse(r.reviewReply.updateTime)) ? { ownerReplyAt: new Date(r.reviewReply.updateTime) } : {}),
   };
 }
 

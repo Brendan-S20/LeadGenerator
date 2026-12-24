@@ -116,6 +116,8 @@ export interface GbpReview {
   readonly comment: string;
   readonly createdAt: Date;
   readonly ownerReply?: string;
+  /** When the reply was last modified, as Google reports it (`reviewReply.updateTime`). */
+  readonly ownerReplyAt?: Date;
 }
 
 export interface GbpReviewPage {

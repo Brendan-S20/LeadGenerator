@@ -13,7 +13,7 @@ import { postgresReplyAttemptStore, REPLY_ATTEMPTS_TABLE } from "./attempts";
 const ENV = { SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
 const TENANT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const SLUG = "alpha-plumbing";
-const ATTEMPT = { reviewId: "r1", tenantSlug: SLUG, connectionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", textHash: "a".repeat(64), attemptedAt: "2026-11-12T03:00:00.000Z" };
+const ATTEMPT = { reviewId: "r1", tenantSlug: SLUG, connectionId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", grantId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", textHash: "a".repeat(64), attemptedAt: "2026-11-12T03:00:00.000Z", sentAt: "2026-11-12T03:00:00.000Z" };
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
@@ -33,7 +33,7 @@ describe("postgresReplyAttemptStore", () => {
   it("open never overwrites an earlier record", async () => {
     const h = harness(() => json([]));
     expect(await h.store.open(ATTEMPT)).toBe(false);
-    expect(h.requests[0]!.params.get("on_conflict")).toBe("review_id");
+    expect(h.requests[0]!.params.get("on_conflict")).toBe("tenant_id,review_id");
     expect(h.requests[0]!.prefer).toContain("resolution=ignore-duplicates");
   });
 
@@ -50,6 +50,14 @@ describe("postgresReplyAttemptStore", () => {
     const h = harness(() => json({ code: "42501", message: "permission denied" }, 403));
     await expect(h.store.get(SLUG, "r1")).rejects.toMatchObject({ name: "DbError" });
     await expect(h.store.tenants()).rejects.toMatchObject({ name: "DbError" });
+  });
+
+  it("claim is one conditional update of this tenant's record", async () => {
+    const h = harness(() => json([{ review_id: "r1" }]));
+    expect(await h.store.claim(SLUG, "r1", new Date("2026-11-12T04:00:00Z"), new Date("2026-11-12T04:10:00Z"))).toBe(true);
+    expect(h.requests[0]!.method).toBe("PATCH");
+    expect(h.requests[0]!.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(h.requests[0]!.params.get("or")).toBe("(settling_until.is.null,settling_until.lt.2026-11-12T04:00:00.000Z)");
   });
 
   it("close deletes the one tenant's record", async () => {
@@ -78,7 +86,7 @@ describe("0090_review_reply_attempts.sql", () => {
 
   it(`adds ${REPLY_ATTEMPTS_TABLE} only, service_role only, with no key to the review`, () => {
     expect(CODE).toContain(`create table if not exists public.${REPLY_ATTEMPTS_TABLE}`);
-    expect(CODE).not.toMatch(/\b(insert into|update |drop |truncate|create policy)/i);
+    expect(CODE).not.toMatch(/\b(insert into|update public|drop |truncate|create policy)/i);
     expect(CODE).not.toMatch(/references (public\.)?(reviews|review_replies)/);
     expect(CODE).toMatch(/enable row level security/);
     expect(CODE).toMatch(/revoke all on public\.review_reply_attempts from public, anon, authenticated, service_role;/);
