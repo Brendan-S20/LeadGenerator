@@ -1,7 +1,7 @@
 /**
  * New owner-facing lines for the change questions and the per-permission off
- * switches on /account (issue #64). Draft until Brendan approves the exact
- * words. Every other line on those two sections is reused from
+ * switches on /account (issue #64). Brendan approved these eight lines exactly
+ * as written on 2026-12-24; a change needs a new yes. Every other line on those two sections is reused from
  * `profile-panel.ts`, `manager-copy.ts`, `PROFILE_FIELD_LABEL` or the consent
  * words the owner agreed to. Nothing renders while `GBP_ENABLED` is false.
  */
