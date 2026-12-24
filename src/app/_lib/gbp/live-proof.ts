@@ -27,6 +27,8 @@ export async function liveProofFor(
     if (!store) return undefined;
     const connection = (await store.connections(slug)).find((c) => !c.revokedAt) ?? null;
     if (!connection) return undefined;
+    // The cache can also hold reviews read only to draft replies (#69): nothing shows without `site_reviews`.
+    if (!(await store.activeGrant(slug, "site_reviews"))) return undefined;
     const reviews = await store.reviews(connection.id);
     return liveProofFeed({ tier, connection, reviews, enabled: on, ...(deps.now ? { now: deps.now } : {}) });
   } catch {

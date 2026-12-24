@@ -180,30 +180,41 @@ export async function syncProfile(args: ProfileSyncArgs & { approvedPlanId: stri
 
 export type ReviewSyncResult = { status: "synced"; count: number } | { status: "refused"; reason: "disabled" | "revoked" | "no_consent" };
 
-export async function syncReviews(connection: GbpConnection, deps: SyncDeps): Promise<ReviewSyncResult> {
+export async function syncReviews(connection: GbpConnection, deps: SyncDeps, opts: { readonly forDrafting?: boolean } = {}): Promise<ReviewSyncResult> {
   if (!(deps.enabled ?? gbpOn(connection.tenantSlug))) return { status: "refused", reason: "disabled" };
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
-  if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
+  // `site_reviews` covers the cache and the site. The reply consent ("draft a reply
+  // to each new review") covers reading the reviews to draft, and nothing else (#69).
+  const consentNow = async (): Promise<"site" | "drafting" | null> => {
+    if (await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS)) return "site";
+    return opts.forDrafting && (await deps.store.activeGrant(connection.tenantSlug, "reviews")) ? "drafting" : null;
+  };
+  const consent = await consentNow();
+  if (!consent) return { status: "refused", reason: "no_consent" };
   const now = deps.now?.() ?? new Date();
-  const [page, location] = await Promise.all([deps.gbp.listReviews(connection.ref), deps.gbp.getLocation(connection.ref)]);
+  const [page, location] = await Promise.all([deps.gbp.listReviews(connection.ref), consent === "site" ? deps.gbp.getLocation(connection.ref) : null]);
   // A disconnect or a revoked grant can land while Google is answering. Read
   // both again before caching, so nothing comes back after disconnect deleted
   // it (compliance finding 10, INV-6).
   const live = await deps.store.liveConnectionForLocation(connection.ref.locationId);
   if (live?.id !== connection.id) return { status: "refused", reason: "revoked" };
-  if (!(await deps.store.activeGrant(connection.tenantSlug, SITE_REVIEWS_CLASS))) return { status: "refused", reason: "no_consent" };
+  const still = await consentNow();
+  if (!still) return { status: "refused", reason: "no_consent" };
   // Then the store checks both again inside the write itself (one database
-  // transaction in postgres, 0062): the condition on PR #161.
+  // transaction in postgres, 0062): the condition on PR #161. A run for drafting
+  // alone stores the reviews and no snapshot, which is what the site is built from.
   const outcome = await deps.store.cacheReviews(
     connection.id,
     now,
     page.reviews.map((r) => ({ ...r, connectionId: connection.id, fetchedAt: now })),
-    {
-      newReviewUri: location.newReviewUri ?? null,
-      mapsUri: location.mapsUri ?? null,
-      averageRating: page.averageRating ?? null,
-      totalReviewCount: page.totalReviewCount ?? null,
-    },
+    still === "site" && location
+      ? {
+          newReviewUri: location.newReviewUri ?? null,
+          mapsUri: location.mapsUri ?? null,
+          averageRating: page.averageRating ?? null,
+          totalReviewCount: page.totalReviewCount ?? null,
+        }
+      : null,
   );
   if (outcome === "no_consent") return { status: "refused", reason: "no_consent" };
   if (outcome !== "cached") return { status: "refused", reason: "revoked" };

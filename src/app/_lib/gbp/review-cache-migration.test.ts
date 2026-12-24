@@ -84,3 +84,18 @@ describe("0071_review_cache_keeps_replies.sql", () => {
     expect(CODE).not.toMatch(/grant [^;]* to [^;]*\b(anon|authenticated|public)\b/i);
   });
 });
+
+describe("0089_review_cache_reply_grant.sql", () => {
+  const next = readFileSync(join(DIR, "0089_review_cache_reply_grant.sql"), "utf8");
+  const code = next.split("\n").map((line) => line.replace(/--.*$/, "")).join("\n");
+
+  it("is 0071's function with only the consent check widened to the reply grant without a snapshot", () => {
+    expect(next).toMatch(/NOT APPLIED/);
+    const body = code.slice(code.indexOf("create or replace function public.gbp_cache_reviews("), code.indexOf("end $$;", code.indexOf("create or replace function")));
+    const widened = "(g.class = 'site_reviews' or (g.class = 'reviews' and p_snapshot is null))";
+    expect(body).toContain(widened);
+    expect(body.replace(widened, "g.class = 'site_reviews'").replace(/\s+/g, " ")).toBe(BODY.replace(/\s+/g, " "));
+    expect(code).toContain("revoke all on function public.gbp_cache_reviews(uuid, timestamptz, jsonb, jsonb) from public, anon, authenticated;");
+    expect(code).toContain("grant execute on function public.gbp_cache_reviews(uuid, timestamptz, jsonb, jsonb) to service_role;");
+  });
+});

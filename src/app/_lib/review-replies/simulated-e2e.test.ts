@@ -6,7 +6,7 @@ import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { pollManagerInvitations, retryManagerRemovals } from "@/app/_lib/gbp/manager";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
 import { postgresGbpStore } from "@/app/_lib/gbp/store-postgres";
-import { BUSINESS_NAME, managerGoogle, MANAGER_ACCOUNT, namesOf, REF, SLUG, growthPlan } from "@/app/_lib/gbp/testing";
+import { BUSINESS_NAME, managerGoogle, MANAGER_ACCOUNT, namesOf, REF, SLUG, growthPlan, reviewPage } from "@/app/_lib/gbp/testing";
 import { ownerManagerView } from "@/app/_lib/gbp/views";
 import { requireScratchOrAnnounceSkip, useScratchStack } from "@/app/_lib/testing/scratch-postgres";
 import { handleGbpManagerCron } from "@/app/api/cron/gbp-manager/handler";
@@ -224,7 +224,11 @@ async function toWaitingDrafts({ gbpStore, replies }: Stores) {
   expect(await repliesHtml(owner)).toContain("Turn on drafted replies");
   expect(await submit(turnOnRepliesAction, { consent: "yes" })).toBe("/account?replies=consent_on#replies");
 
-  // 4. The next run drafts one reply for each of the three reviews with no reply on Google.
+  // 4. Only reviews posted after the owner turned replies on are drafted, so these are dated after it.
+  const page = reviewPage();
+  const postedAt = new Date(Date.now() + 1_000);
+  google.gbp.setReviews(connections[0]!.ref, { ...page, reviews: page.reviews.map((r) => ({ ...r, createdAt: postedAt })) });
+  // The next run drafts one reply for each of the three reviews with no reply on Google.
   expect(await draftCron()).toMatchObject({ connections: 1, synced: 1, drafted: 3, refused: 0, failed: 0, deferred: 0 });
   const forms = pendingForms(await repliesHtml(owner));
   expect(forms.map((f) => f.reviewId).sort()).toEqual(["r2", "r3", "r4"]);

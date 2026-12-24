@@ -175,7 +175,7 @@ export interface GbpStore {
    * condition on PR #161: a disconnect landing mid-fetch leaves nothing
    * cached). Nothing is written on a refusal.
    */
-  cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot): Promise<CacheReviewsOutcome>;
+  cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot | null): Promise<CacheReviewsOutcome>;
   /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
   grant(row: Omit<ConsentGrant, "id" | "revokedAt">): Promise<ConsentGrant>;
@@ -318,9 +318,10 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       const row = connections.get(id);
       if (!row) return "not_found";
       if (row.revokedAt) return "revoked";
-      if (!grants.some((g) => g.tenantSlug === row.tenantSlug && g.class === "site_reviews" && !g.revokedAt)) return "no_consent";
+      // As 0089: the reply grant alone may cache reviews, never a snapshot.
+      if (!grants.some((g) => g.tenantSlug === row.tenantSlug && (g.class === "site_reviews" || (g.class === "reviews" && snapshot === null)) && !g.revokedAt)) return "no_consent";
       cache.set(id, [...rows]);
-      update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
+      if (snapshot) update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
       return "cached";
     },
     async revokeConnection(id, at) {

@@ -1,6 +1,8 @@
 import { syncReviews, type ReviewSyncResult, type SyncDeps } from "@/app/_lib/gbp/sync";
 import type { GbpConnection } from "@/app/_lib/gbp/store";
-import { draftNewReplies, type DraftRunDeps, type DraftRunResult } from "./drafts";
+import { tierGetsReplyDrafts } from "@/lib/reviews/reply-state";
+import { REVIEW_REPLIES_LIVE } from "./flag";
+import { draftNewReplies, isHealthPack, type DraftRunDeps, type DraftRunResult } from "./drafts";
 
 /**
  * Issue #69: one location's review sync, then its drafting run. `syncReviews`
@@ -29,7 +31,9 @@ export interface SyncThenDraftResult {
 }
 
 export async function syncReviewsThenDraft(connection: GbpConnection, args: DraftArgs, deps: SyncThenDraftDeps): Promise<SyncThenDraftResult> {
-  const sync = await syncReviews(connection, deps.sync);
+  // The reply grant refreshes the cache only when this run could draft from it.
+  const forDrafting = (deps.drafts.enabled ?? REVIEW_REPLIES_LIVE) && tierGetsReplyDrafts(args.tier) && !isHealthPack(args.pack);
+  const sync = await syncReviews(connection, deps.sync, { forDrafting });
   if (sync.status !== "synced") return { sync, drafts: null };
   const drafts = await draftNewReplies({ ...args, connection }, { ...deps.drafts, gbpStore: deps.sync.store });
   return { sync, drafts };

@@ -18,6 +18,8 @@ export { MANAGER_ACCOUNT, REF, SLUG };
 export const OWNER = "acct-owner-1";
 export const ACCOUNT_URL = "https://customerready.test/account#replies";
 export const NOW = new Date("2026-11-10T15:00:00Z");
+/** Before every fixture review: only reviews posted after the reply grant are drafted. */
+export const REPLIES_GRANTED_AT = new Date("2026-11-01T00:00:00Z");
 export const COMMAND = { state: "active", tier: "command" } as const;
 
 export async function connected(opts: { grantReviews?: boolean; failLogAction?: () => boolean } = {}): Promise<{
@@ -38,7 +40,7 @@ export async function connected(opts: { grantReviews?: boolean; failLogAction?: 
   // Google holds the same reviews the cache does, until a test says otherwise.
   gbp.setReviews(connection.ref, { reviews: held });
   if (opts.grantReviews !== false) {
-    await gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "test" });
+    await gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: OWNER, grantedAt: REPLIES_GRANTED_AT, method: "portal_toggle", evidence: "test" });
   }
   return { gbpStore, replies, connection, gbp };
 }
