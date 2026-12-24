@@ -2,7 +2,9 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
 import { pollManagerInvitations, removalDueBy, retryManagerRemovals, type PollResult } from "@/app/_lib/gbp/manager";
 import type { GbpStore, ManagerInvite } from "@/app/_lib/gbp/store";
-import { appGbpStore } from "@/app/_lib/gbp/wiring";
+import { appGbpStore, liveManagerAdapters } from "@/app/_lib/gbp/wiring";
+import { profileWriteAttemptsFor } from "@/app/_lib/gbp/write-attempts";
+import { settleProfileWrites, type WriteRecoveryResult } from "@/app/_lib/gbp/write-recovery";
 import { savedLocationName } from "@/app/_lib/locations/owner";
 import { cronAuthorized } from "@/app/_lib/ops/unnotified-alert";
 import { thrownKind } from "@/app/_lib/ops/write-audit";
@@ -20,7 +22,7 @@ import {
 /**
  * `GET /api/cron/gbp-manager`, daily (`vercel.json`): the Business Profile
  * manager job (issue #64, compliance finding 3 on PR #199, the PR #163 nit).
- * Three steps, each on its own so one failing never skips the next:
+ * Four steps, each on its own so one failing never skips the next:
  *
  *   POLL. `pollManagerInvitations`. While `GBP_ENABLED` is false it answers
  *   `disabled` before it reads a token or calls Google; this route passes no
@@ -36,6 +38,11 @@ import {
  *   business days (`removalDueBy`) are unchanged; this alert comes two
  *   business days before them. Ruled (SIC, Dec 2, 2026): an approved
  *   internal ops alert, ungated by `GBP_ENABLED`, OPS_ALERT_TO only.
+ *
+ *   WRITES. `settleProfileWrites`: a profile write whose answer was lost is
+ *   settled by reading Google, never by writing again. Google is read only
+ *   with the flag on. A record still unclear, or removed without ever showing,
+ *   answers 500. The outcome carries `writes` only when there was one.
  *
  * Same posture as `/api/cron/gbp-purge`: the bearer secret first, CRON_SECRET
  * unset refuses everything with the shared 404, and the body is status words
@@ -53,6 +60,7 @@ export const GBP_REMOVAL_ALERT_BUSINESS_DAYS = 5;
 
 export type GbpManagerPollStep = PollResult | { readonly status: "failed"; readonly error: string };
 export type GbpManagerRetryStep = { readonly status: "retried"; readonly removed: number; readonly failed: number } | { readonly status: "failed"; readonly error: string };
+export type GbpManagerWritesStep = WriteRecoveryResult | { readonly status: "failed"; readonly error: string };
 export type GbpManagerAlertStep =
   | { readonly status: "none_pending" }
   | { readonly status: "sent"; readonly count: number }
@@ -64,7 +72,7 @@ export type GbpManagerAlertStep =
 export type GbpManagerOutcome =
   | { readonly status: "files_backend" }
   | { readonly status: "no_store" }
-  | { readonly status: "ran"; readonly poll: GbpManagerPollStep; readonly retry: GbpManagerRetryStep; readonly alert: GbpManagerAlertStep };
+  | { readonly status: "ran"; readonly poll: GbpManagerPollStep; readonly retry: GbpManagerRetryStep; readonly alert: GbpManagerAlertStep; readonly writes?: GbpManagerWritesStep };
 
 export interface GbpManagerRouteDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
@@ -75,6 +83,8 @@ export interface GbpManagerRouteDeps {
   readonly poll: (store: GbpStore, now: () => Date) => Promise<PollResult>;
   /** One removal retry pass. Production: `retryManagerRemovals`, not behind the flag (INV-5). */
   readonly retry: (store: GbpStore, now: () => Date) => Promise<{ removed: number; failed: number }>;
+  /** Settles open profile write records (`settleProfileWrites`). */
+  readonly writes?: (store: GbpStore, now: () => Date) => Promise<WriteRecoveryResult>;
   /** The transactional sender, or null when none can deliver. */
   readonly sender: (env: Readonly<Record<string, string | undefined>>) => { send(message: EmailMessage): Promise<void> } | null;
   readonly log: (line: string) => void;
@@ -99,6 +109,7 @@ export function defaultGbpManagerRouteDeps(): GbpManagerRouteDeps {
     now: () => new Date(),
     poll: (store, now) => pollManagerInvitations({ store, now, businessNameOf, planOf: (slug) => loadSubscription(slug) }),
     retry: (store, now) => retryManagerRemovals({ store, now }),
+    writes: (store, now) => settleProfileWrites({ store, now, attempts: profileWriteAttemptsFor(store), gbp: () => liveManagerAdapters().gbp }),
     sender: (env) => transactionalEmailFromEnv(env),
     log: (line) => console.error(line),
   };
@@ -198,8 +209,17 @@ export async function runGbpManager(deps: GbpManagerRouteDeps): Promise<GbpManag
     deps.log(`[cron] gbp removal retry failed: ${retry.error}`);
   }
 
+  let writes: GbpManagerWritesStep | undefined;
+  try {
+    const w = await deps.writes?.(store, now);
+    if (w && w.recorded + w.dropped + w.unclear > 0) writes = w;
+  } catch (err) {
+    writes = { status: "failed", error: thrownKind(err) };
+    deps.log(`[cron] gbp profile write check failed: ${writes.error}`);
+  }
+
   const alert = await alertPendingRemovals(store, deps);
-  return { status: "ran", poll, retry, alert };
+  return { status: "ran", poll, retry, alert, ...(writes ? { writes } : {}) };
 }
 
 /** A run is a failure when a step threw, the store is missing, or a due alert did not reach ops. */
@@ -207,7 +227,9 @@ export function gbpManagerStatusOf(outcome: GbpManagerOutcome): number {
   if (outcome.status === "files_backend") return 200;
   if (outcome.status === "no_store") return 500;
   const alertOk = outcome.alert.status === "none_pending" || outcome.alert.status === "sent";
-  return outcome.poll.status !== "failed" && outcome.retry.status !== "failed" && alertOk ? 200 : 500;
+  const w = outcome.writes;
+  const writesOk = !w || (!("status" in w) && w.unclear === 0 && w.dropped === 0);
+  return outcome.poll.status !== "failed" && outcome.retry.status !== "failed" && alertOk && writesOk ? 200 : 500;
 }
 
 export async function handleGbpManagerCron(authorization: string | null, deps: GbpManagerRouteDeps): Promise<Response> {

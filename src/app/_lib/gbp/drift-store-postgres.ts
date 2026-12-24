@@ -150,6 +150,20 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
 
     decide: (id, tenantSlug, state, at) => close("gbp.drift.decide", id, tenantSlug, state, at),
 
+    reopen: (id, tenantSlug) =>
+      run("gbp.drift.reopen", async () => {
+        const op = "gbp.drift.reopen";
+        if (!isUuid(id)) return;
+        const tenantId = await tenantIdOrNull(op, tenantSlug);
+        if (tenantId === null) return;
+        try {
+          await rows(op, z.object({ id: z.string() }), client.from(GBP_DRIFT_ITEMS_TABLE).update({ state: "open", decided_at: null }).eq("id", id).eq("tenant_id", tenantId).eq("state", "approved").select("id"));
+        } catch (error) {
+          // Another item was opened for this location meanwhile: that one asks.
+          if (!(error instanceof DbError && error.kind === "conflict")) throw error;
+        }
+      }),
+
     purgeOpenedBefore: (cutoff) =>
       run("gbp.drift.purge", async () => {
         const gone = await rows("gbp.drift.purge", z.object({ id: z.string() }), client.from(GBP_DRIFT_ITEMS_TABLE).delete().lt("opened_at", cutoff.toISOString()).select("id"));

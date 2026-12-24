@@ -1,5 +1,5 @@
 import type { GbpStore } from "@/app/_lib/gbp/store";
-import { isHealthPack } from "./drafts";
+import { packRefusesReplies } from "./drafts";
 import { beginLastRead } from "./last-read";
 import type { OwnerReplyDeps } from "./owner";
 import type { ReviewRepliesStore } from "./store";
@@ -133,7 +133,7 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
       const replying = await gbpStore.activeGrant(slug, "reviews");
       const showing = await gbpStore.activeGrant(slug, "site_reviews");
       let out: Withdrawal;
-      if (replying && (await deps.planAllows(slug)) && !isHealthPack(await deps.packOf(slug))) {
+      if (replying && (await deps.planAllows(slug)) && !packRefusesReplies(await deps.packOf(slug))) {
         if (showing) continue;
         out = await removeAfterSiteReviewsOff(slug, deps);
       } else {

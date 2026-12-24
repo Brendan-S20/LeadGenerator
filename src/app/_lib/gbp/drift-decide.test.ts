@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps } from "./drift-decide";
@@ -116,5 +116,29 @@ describe("dismissDriftItem", () => {
     expect(items.all()[0]!.state).toBe("dismissed");
     expect(gbp.writes).toEqual([]);
     expect(await store.actions(SLUG)).toEqual([]);
+  });
+});
+
+describe("one decision per question", () => {
+  it("a dismiss that lands while an approval is writing changes nothing", async () => {
+    const { deps, gbp, items, item } = await setup();
+    const update = gbp.updateInfo.bind(gbp);
+    let dismissed: unknown;
+    gbp.updateInfo = async (input, opts) => {
+      dismissed = await dismissDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps);
+      return update(input, opts);
+    };
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps)).toMatchObject({ status: "approved" });
+    expect(dismissed).toEqual({ status: "not_open" });
+    expect(items.all()[0]!.state).toBe("approved");
+  });
+
+  it("queues the change notice even when the item store fails after the write", async () => {
+    const { deps, gbp, items, item } = await setup();
+    const notify = vi.fn(async () => {});
+    const decide = items.decide.bind(items);
+    const failing = { ...items, decide: async (...a: Parameters<typeof decide>) => (gbp.writes.length ? Promise.reject(new Error("db down")) : decide(...a)) };
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, { ...deps, items: failing, notify })).toMatchObject({ status: "approved" });
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 });

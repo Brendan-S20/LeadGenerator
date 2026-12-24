@@ -106,7 +106,7 @@ export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | 
     async createPost() {
       throw refuse("posts are not part of the test");
     },
-    async updateInfo(args) {
+    async updateInfo(args, send) {
       const { pin, before, test } = allowedWeeks(pinned);
       if (args.ref.locationId !== pin.locationId) throw refuse("this is not the pinned profile");
       if (Object.keys(args.patch).join() !== "hours") throw refuse("the write holds something other than hours");
@@ -116,7 +116,7 @@ export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | 
       if (now.title !== pin.title) throw refuse("the profile's name is not the pinned one");
       const current = week(now.hours, false);
       if (current !== before && current !== test) throw refuse("the hours on Google are not a pinned value");
-      return gbp.updateInfo(args);
+      return gbp.updateInfo(args, send);
     },
   };
 }

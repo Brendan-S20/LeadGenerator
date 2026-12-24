@@ -193,3 +193,14 @@ describe("the /account profile panel (issue #64, slice 64-A)", () => {
     });
   });
 });
+
+describe("the approval covers what Google showed", () => {
+  it("a field we never wrote that changed on Google after the owner looked is a moved plan", async () => {
+    const { deps, gbp } = await setup();
+    const v = await ownerProfileSyncView(SLUG, deps);
+    await gbp.updateInfo({ ref: REF, patch: { hours: { mon: "10:00-14:00" } }, consentGrantId: "00000000-0000-4000-8000-000000000000" });
+    expect(await approveOwnerProfileSync(SLUG, ...idsOf(v), deps)).toBe("plan_changed");
+    expect(gbp.writes).toHaveLength(1);
+    expect(JSON.stringify(v)).not.toContain("seen");
+  });
+});

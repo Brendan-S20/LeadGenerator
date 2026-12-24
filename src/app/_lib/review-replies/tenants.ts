@@ -2,7 +2,7 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
 import { loadProspect, loadProspectVertical, type ProspectRecord } from "@/app/_lib/sites/store";
 import type { BatchTenant } from "./batch";
-import { isHealthPack } from "./drafts";
+import { packRefusesReplies } from "./drafts";
 import { replyPlanAllows } from "./owner";
 
 /**
@@ -45,7 +45,7 @@ export async function listDraftTenants(deps: DraftTenantDeps): Promise<BatchTena
   for (const slug of await deps.slugs()) {
     const subscription = await deps.subscription(slug);
     if (!replyPlanAllows(subscription)) continue;
-    if (isHealthPack(await deps.packOf(slug))) continue;
+    if (packRefusesReplies(await deps.packOf(slug))) continue;
     const prospect = await deps.prospect(slug);
     if (!prospect) continue;
     out.push({

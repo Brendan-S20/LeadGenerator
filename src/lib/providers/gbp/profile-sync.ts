@@ -111,6 +111,20 @@ function safeHref(value: string): string | null {
   }
 }
 
+/** Whether the profile now shows a value we sent, compared the way the plan compares it. */
+export function showsOnProfile(field: ProfileField, after: string, location: GbpLocation): boolean {
+  const canon = CANON[field];
+  let shown: string | undefined;
+  if (field === "phone") shown = location.primaryPhone;
+  else if (field === "websiteUri") shown = location.websiteUri;
+  else {
+    const hours = location.hours ? normalizeHours(location.hours as Record<string, string>) : null;
+    shown = hours ? hoursLine(hours) : undefined;
+  }
+  const ours = canon(after);
+  return ours !== null && canon(shown) === ours;
+}
+
 /** Google's field names in a `diffMask`, to ours. */
 export function pendingFieldsFrom(diffMask: ReadonlyArray<{ field: string }>): Set<ProfileField> {
   const out = new Set<ProfileField>();
@@ -142,6 +156,8 @@ export function planProfileSync(args: {
   lastWritten?: Readonly<Partial<Record<ProfileField, string>>>;
   /** The drift check only: also propose restoring a value changed on Google. */
   restore?: RestoreOptions;
+  /** Puts `seen` on every change without proposing any restore, so a plan id covers what Google showed. */
+  fingerprint?: Fingerprint;
 }): ProfileSyncPlan {
   const { facts, confirmed, location } = args;
   const pending = args.pendingOnGoogle ?? new Set<ProfileField>();
@@ -205,7 +221,7 @@ export function planProfileSync(args: {
       continue;
     }
     if (restore?.only && !changedThere) continue;
-    const seen = restore?.fingerprint(JSON.stringify([c.field, ours, theirs ?? c.theirs ?? c.theirsUnread ?? ""]));
+    const seen = (restore?.fingerprint ?? args.fingerprint)?.(JSON.stringify([c.field, ours, theirs ?? c.theirs ?? c.theirsUnread ?? ""]));
     if (seen && restore?.leave.has(seen)) {
       skipped.push({ field: c.field, reason: "changed_on_google" });
       continue;

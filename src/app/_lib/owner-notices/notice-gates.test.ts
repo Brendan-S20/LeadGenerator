@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { postedKey } from "./posted-key";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -19,7 +19,7 @@ const at = (ms: number) => new Date(NOW.getTime() + ms);
 const ONLY_POSTED: Record<NoticeKind, boolean> = { gbp_change: false, reply_digest: false, reply_posted: true };
 const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true };
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
-const keyOf = (reviewId: string) => createHash("sha256").update(reviewId).digest("hex").slice(0, 32);
+const keyOf = (reviewId: string) => postedKey(reviewId, NOW);
 
 function drainDeps(store: OutboxStore, over: Partial<DrainDeps> = {}): DrainDeps {
   return {
@@ -91,14 +91,23 @@ describe("a sent notice stamps action_log.notified_at", () => {
 describe("noticeReady", () => {
   const store = () => memoryOutboxStore();
   const yes = () => true;
+  const reachable = () => drainDeps(store());
   it("needs the approval and an outbox that answers", async () => {
-    expect(await noticeReady("gbp_change", store, yes)).toBe(true);
-    expect(await noticeReady("gbp_change", store, () => false)).toBe(false);
-    expect(await noticeReady("gbp_change", () => null, yes)).toBe(false);
-    expect(await noticeReady("gbp_change", () => ({ ...store(), countUnsent: async () => { throw new Error("down"); } }), yes)).toBe(false);
+    expect(await noticeReady("gbp_change", SLUG, store, yes, reachable)).toBe(true);
+    expect(await noticeReady("gbp_change", SLUG, store, () => false, reachable)).toBe(false);
+    expect(await noticeReady("gbp_change", SLUG, () => null, yes, reachable)).toBe(false);
+    expect(await noticeReady("gbp_change", SLUG, () => ({ ...store(), countUnsent: async () => { throw new Error("down"); } }), yes, reachable)).toBe(false);
+  });
+  it.each([
+    ["no sender", { sender: () => null }],
+    ["no owner address", { ownerAddress: async () => null }],
+    ["no business name", { businessName: async () => null }],
+    ["an address lookup that fails", { ownerAddress: async () => Promise.reject(new Error("down")) }],
+  ] satisfies [string, Partial<DrainDeps>][])("is not ready with %s", async (_name, gap: Partial<DrainDeps>) => {
+    expect(await noticeReady("gbp_change", SLUG, store, yes, () => drainDeps(store(), gap))).toBe(false);
   });
   it("with the shipped constants, no kind is ready", async () => {
-    for (const kind of ["gbp_change", "reply_posted"] as const) expect(await noticeReady(kind, store)).toBe(false);
+    for (const kind of ["gbp_change", "reply_posted"] as const) expect(await noticeReady(kind, SLUG, store)).toBe(false);
   });
 });
 

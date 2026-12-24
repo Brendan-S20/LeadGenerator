@@ -50,6 +50,11 @@ export function isHealthPack(pack: string | null | undefined): boolean {
   return pack === "medical_dental";
 }
 
+/** No replies for a health practice, nor for a business with no type set: it may be one. */
+export function packRefusesReplies(pack: string | null | undefined): boolean {
+  return !pack || isHealthPack(pack);
+}
+
 export async function draftNewReplies(
   args: {
     readonly connection: GbpConnection;
@@ -67,7 +72,7 @@ export async function draftNewReplies(
   const enabled = deps.enabled ?? REVIEW_REPLIES_LIVE;
   if (!enabled) return { status: "refused", reason: "disabled" };
   if (!tierGetsReplyDrafts(args.tier)) return { status: "refused", reason: "tier" };
-  if (isHealthPack(args.pack)) return { status: "refused", reason: "health" };
+  if (packRefusesReplies(args.pack)) return { status: "refused", reason: "health" };
   const { connection } = args;
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
   const grant = await deps.gbpStore.activeGrant(connection.tenantSlug, "reviews");

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { ProfileChange, ProfileSyncPlan } from "@/lib/providers/gbp";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { WrittenProfile } from "./change-notice-send";
@@ -32,6 +33,13 @@ export const PROFILE_SYNC_MATCHES = "Your Google profile already matches the fac
 
 /** A plan id as `planIdOf` makes it: sha256 hex. Anything else is refused before any read. */
 export const PLAN_ID = /^[0-9a-f]{64}$/;
+
+/**
+ * Puts what Google showed into the plan id, so a change there between the view
+ * and the click is a different plan, whether or not we ever wrote that field.
+ * Unkeyed: the hash is never stored, and the view carries only the plan id.
+ */
+const seenOnGoogle = (payload: string) => createHash("sha256").update(payload).digest("hex");
 
 export type OwnerProfileSyncView =
   | { readonly kind: "hidden" }
@@ -97,14 +105,14 @@ export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps,
   const on = deps.enabled ?? gbpOn(slug);
   const a = await argsFor(slug, deps, on);
   if (!a) return { kind: "hidden" };
-  const p = await previewProfileSync({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl }, {
+  const p = await previewProfileSync({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, fingerprint: seenOnGoogle }, {
     enabled: on,
     store: a.store,
     gbp: deps.gbp(),
   });
   if (p.status === "nothing_to_write") return profileMatches(p.plan.skipped, a.confirmed) ? { kind: "matches" } : { kind: "hidden" };
   if (p.status !== "preview") return { kind: "hidden" };
-  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes, moved };
+  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes.map(({ seen: _seen, ...change }) => change), moved };
 }
 
 export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable";
@@ -120,9 +128,9 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
   if (!on || !PLAN_ID.test(planId)) return "unavailable";
   const a = await argsFor(slug, deps, on);
   if (!a) return "unavailable";
-  // The plan id covers the patch only; the approval also names the profile the owner saw. Another one is a moved plan.
+  // The plan id covers the patch and what Google showed; the approval also names the profile the owner saw. Another one is a moved plan.
   if (a.connection.id !== connectionId) return "plan_changed";
-  const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, approvedPlanId: planId }, {
+  const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, fingerprint: seenOnGoogle, approvedPlanId: planId }, {
     enabled: on,
     store: a.store,
     gbp: deps.gbp(),

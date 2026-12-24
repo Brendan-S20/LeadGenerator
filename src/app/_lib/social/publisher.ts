@@ -213,13 +213,26 @@ async function postToGoogleLocations(
           await hooks.beforeSend(grant.id);
           // Read again right before the send: this location may have been disconnected while others posted.
           if (!(await live()).some((c) => c.id === id)) throw new ChannelError("not_connected", false);
-          const sent = await google.createPost({
-            ref,
-            body: post.text,
-            consentGrantId: grant.id,
-            ...(photoUrl ? { photoUrl } : {}),
-            ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
-          });
+          // And with the token in hand: fetching it takes time, and the grant can go while we wait.
+          let dropped = false;
+          const beforeSend = async () => {
+            dropped = (await deps.gbp.activeGrant(post.tenantSlug, "posts"))?.id !== grant.id || !(await live()).some((c) => c.id === id);
+            return !dropped;
+          };
+          const sent = await google
+            .createPost(
+              {
+                ref,
+                body: post.text,
+                consentGrantId: grant.id,
+                ...(photoUrl ? { photoUrl } : {}),
+                ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
+              },
+              { beforeSend },
+            )
+            .catch((error: unknown) => {
+              throw dropped ? new ChannelError("not_connected", false) : error;
+            });
           hooks.onSent({ id: sent.name, url: null });
           return sent;
         },

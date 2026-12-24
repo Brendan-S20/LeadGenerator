@@ -333,3 +333,19 @@ describe("gbp manager cron: dates and schedule", () => {
     expect(route).toContain('withCronAlert("/api/cron/gbp-manager"');
   });
 });
+
+describe("gbp manager cron: open profile writes (issue #64)", () => {
+  const base = { store: () => memoryGbpStore() };
+
+  it("answers 500 while a write is unclear or was dropped, and 500 when the check fails", async () => {
+    for (const writes of [async () => ({ recorded: 0, dropped: 0, unclear: 1 }), async () => ({ recorded: 0, dropped: 1, unclear: 0 }), async () => Promise.reject(new Error("db"))]) {
+      expect((await handleGbpManagerCron(AUTH, deps({ ...base, writes }))).status).toBe(500);
+    }
+  });
+
+  it("reports a settled write with a 200", async () => {
+    const res = await handleGbpManagerCron(AUTH, deps({ ...base, writes: async () => ({ recorded: 1, dropped: 0, unclear: 0 }) }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ writes: { recorded: 1 } });
+  });
+});

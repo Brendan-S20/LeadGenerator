@@ -158,7 +158,7 @@ export function ReviewRepliesSection({
           <p>{message.line}</p>
         </div>
       ) : null}
-      {view.kind === "unavailable" ? <p className="rp-empty">{REPLY_UNAVAILABLE_LINE}</p> : null}
+      {view.kind === "unavailable" && !view.silent ? <p className="rp-empty">{REPLY_UNAVAILABLE_LINE}</p> : null}
       {view.kind === "health" ? <p className="rp-empty">{REPLY_HEALTH_LINE}</p> : null}
       {(view.kind === "unavailable" || view.kind === "health") && view.consentOn ? <TurnOff action={turnOffAction} /> : null}
       {view.kind === "not_connected" ? <p className="rp-empty">{REPLY_NOT_CONNECTED_LINE}</p> : null}

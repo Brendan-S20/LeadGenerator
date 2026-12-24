@@ -1,4 +1,5 @@
 import type { TierId } from "@/lib/billing/tier-caps";
+import { ConsentRecordError } from "@/lib/consent";
 import type { Fingerprint } from "@/lib/providers/gbp";
 import { restoreFor, type DriftDeps, type DriftInputs, type DriftItemStore } from "./drift";
 import type { GbpConnection } from "./store";
@@ -15,8 +16,9 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
  * `syncProfile` with `approvedPlanId` set to the item's own plan id (64-A), so
  * a profile or fact that moved since the item opened is never written. It
  * plans again first: a plan that no longer matches closes the item
- * (`plan_moved`) and writes nothing. The item is marked approved only after
- * the write succeeded; a write that throws leaves it open. Both acts are
+ * (`plan_moved`) and writes nothing. The item is claimed as approved before
+ * the write and given back when nothing was written, a write that throws
+ * included. Both acts are
  * tenant-scoped (a slug that does not own the item changes nothing) and answer
  * `disabled` before they read anything while `GBP_ENABLED` is false.
  */
@@ -48,7 +50,7 @@ export type DriftDecision =
   /** No open item of this tenant has that id (wrong tenant, already decided, or unknown). */
   | { status: "not_open" }
   /** The connection, tier or confirmed facts needed to plan are not there. Nothing changed. */
-  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" | "no_key" }
+  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" | "no_key" | "unsettled_write" | "no_record" }
   /** The plan is no longer the one the item named. The item is closed; nothing was written. */
   | { status: "plan_moved" }
   | { status: "approved"; actionId: string }
@@ -76,13 +78,27 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
     await deps.items.supersede(item.id, args.tenantSlug, now());
     return { status: "plan_moved" };
   }
-  const written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
-  if (written.status === "refused") return { status: "refused", reason: written.reason === "disabled" ? "no_consent" : written.reason };
+  // Claimed before the write, so a dismiss (or a second approval) cannot also succeed.
+  if (!(await deps.items.decide(item.id, args.tenantSlug, "approved", now()))) return { status: "not_open" };
+  // Nothing was written: the question is the owner's to answer again. Best effort; the next drift check asks anew.
+  const giveBack = () => deps.items.reopen(item.id, args.tenantSlug).catch(() => {});
+  let written;
+  try {
+    written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
+  } catch (error) {
+    // With `ConsentRecordError` Google has the write, so the claim stands.
+    if (!(error instanceof ConsentRecordError)) await giveBack();
+    throw error;
+  }
+  if (written.status === "refused") {
+    await giveBack();
+    return { status: "refused", reason: written.reason === "disabled" ? "no_consent" : written.reason };
+  }
   if (written.status !== "written") {
+    await giveBack();
     await deps.items.supersede(item.id, args.tenantSlug, now());
     return { status: "plan_moved" };
   }
-  await deps.items.decide(item.id, args.tenantSlug, "approved", now());
   try {
     await deps.notify?.({ slug: args.tenantSlug, actionId: written.actionId, changes: written.changes });
   } catch {
