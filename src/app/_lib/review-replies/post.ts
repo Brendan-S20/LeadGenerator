@@ -8,7 +8,7 @@ import type { ReplyAttempt } from "./attempts";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import type { OwnerReplyDeps } from "./owner";
 import { CLAIM_HOLD_MS, definitelyNotWritten, queuePosted, resolveAttempt, sameWords, wordsHash, type RecoveryContext } from "./recovery";
-import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, approvalLapsed, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, type ReviewReplyGbp } from "./wiring";
 
 /**
@@ -99,15 +99,11 @@ export async function postOne(
       alertOf(deps)({ event: "review_reply.attempt_not_closed", ...ids });
     }
   };
-  /** The owner approved after this grant was given, so no turn-off sits between the two. */
-  function approvedUnder(grant: { readonly grantedAt: Date }): boolean {
-    return row.approvedAt !== null && Date.parse(row.approvedAt) > grant.grantedAt.getTime();
-  }
   /** The connection still stands, and so does the grant the approval was given under. */
   async function stillAllowed(on: GbpConnection): Promise<boolean> {
     if ((await gbpStore.liveConnectionForLocation(on.ref.locationId))?.id !== on.id) return false;
     const grant = await gbpStore.activeGrant(slug, "reviews");
-    return grant !== null && approvedUnder(grant);
+    return grant !== null && !approvalLapsed(row, grant);
   }
   /** Clears an approval that no longer fits the review. Null: it still fits. */
   const retire = async (seen: Pick<CachedReview, "rating" | "comment" | "ownerReply">) => {
@@ -133,7 +129,7 @@ export async function postOne(
   // nothing changes until that is settled.
   const grant = await gbpStore.activeGrant(slug, "reviews").catch(() => null);
   if (!grant) return "failed";
-  if (!approvedUnder(grant)) {
+  if (approvalLapsed(row, grant)) {
     if (attempt) return "failed";
     return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
   }

@@ -157,6 +157,14 @@ describe("postgresGbpStore: invitations (0051)", () => {
   });
 });
 
+describe("postgresGbpStore: invitations past the row cap", () => {
+  it("invites reads every row", async () => {
+    const all = Array.from({ length: 1001 }, () => ({ ...inviteRow(), tenants: { slug: SLUG } }));
+    const h = harness((req) => json(all.slice(Number(req.params.get("offset") ?? 0), Number(req.params.get("offset") ?? 0) + 1000)));
+    expect(await h.store.invites()).toHaveLength(1001);
+  });
+});
+
 describe("postgresGbpStore: connections (0046, 0051)", () => {
   it("saveConnection inserts the location, the invitation and the grant time, never a token column; a token in the row is refused before any request", async () => {
     const h = harness((req) => tenantLookup(req) ?? json(connectionRow()));
@@ -321,6 +329,13 @@ describe("postgresGbpStore: consent and the action log (INV-1)", () => {
     const actions = harness((req) => tenantLookup(req) ?? json([]));
     expect(await actions.store.actions(SLUG)).toEqual([]);
     expect(actions.requests[1]!.params.get("order")).toContain("performed_at.asc");
+  });
+
+  it("actions reads past the row cap", async () => {
+    const action = (i: number) => ({ id: `ffffffff-ffff-4fff-8fff-${String(i).padStart(12, "0")}`, consent_grant_id: GRANT_ID, class: "reviews", action: "replyToReview", target: `r${i}`, payload: null, performed_at: "2026-11-12T03:00:00+00:00", notified_at: null });
+    const all = Array.from({ length: 1001 }, (_, i) => action(i));
+    const h = harness((req) => tenantLookup(req) ?? json(all.slice(Number(req.params.get("offset") ?? 0), Number(req.params.get("offset") ?? 0) + 1000)));
+    expect(await h.store.actions(SLUG)).toHaveLength(1001);
   });
 
   it("markNotified dates only an unstamped row of this tenant, and sends nothing for an id that is not one", async () => {

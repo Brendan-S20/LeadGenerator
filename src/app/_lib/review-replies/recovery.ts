@@ -130,7 +130,14 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
       if (!ctx.gbp) return "unresolved";
       let answer: ReadAnswer;
       try {
-        answer = { review: await ctx.gbp.getReview(connection.ref, reviewId) };
+        // The notice check can take a while: consent is asked again after it, with only the request left.
+        await ctx.gbp.ready?.();
+        const still = await readableConnection(ctx.gbpStore, attempt);
+        if (!still) {
+          ctx.alert({ event: "review_reply.attempt_unconfirmed", tenant: slug, review: reviewId });
+          return "held";
+        }
+        answer = { review: await (ctx.gbp.readNow ?? ctx.gbp.getReview)(still.ref, reviewId) };
       } catch (error) {
         answer = { error };
       }

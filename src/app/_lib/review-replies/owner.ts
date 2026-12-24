@@ -6,7 +6,7 @@ import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import type { CachedReview, GbpStore } from "@/app/_lib/gbp/store";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
-import { approvalOutdated, isClaimed, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { approvalLapsed, approvalOutdated, isClaimed, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { cachedReviews, isPosting, liveConnections, nowOf, alertOf, posterOf, postOne, publishOf, recoveryOf, sweepAttempts } from "./post";
 import { beginLastRead } from "./last-read";
 import { resolveAttempt } from "./recovery";
@@ -117,7 +117,8 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
     if (!replyPlanAllows(subscription)) return { kind: "unavailable", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
     if (await healthOf(slug, deps)) return { kind: "health", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
     if ((await liveConnections(gbpStore, slug)).length === 0) return { kind: "not_connected" };
-    if (!(await gbpStore.activeGrant(slug, "reviews"))) return { kind: "off", wording: REPLY_CONSENT_WORDING };
+    const grant = await gbpStore.activeGrant(slug, "reviews");
+    if (!grant) return { kind: "off", wording: REPLY_CONSENT_WORDING };
     const reviews = await cachedReviews(gbpStore, slug);
     const items: OwnerReplyItem[] = [];
     for (const row of await replies.list(slug)) {
@@ -126,7 +127,7 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
       if (!review) continue;
       const reply = replyOf(row, review);
       // Shown as a draft again; the next action or post clears the stored approval.
-      const outdated = approvalOutdated(row, review);
+      const outdated = approvalOutdated(row, review) || (approvalLapsed(row, grant) && !isPosting(row, nowOf(deps)));
       const status = outdated ? "drafted" : row.status;
       items.push({
         reviewId: row.reviewId,
@@ -160,7 +161,8 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (!enabledOf(deps) || !replyPlanAllows(subscription)) return { ok: false as const, refused: "unavailable" as const };
   const { gbpStore, replies } = stores(deps);
   if (!gbpStore) return { ok: false as const, refused: "unavailable" as const };
-  if (!(await gbpStore.activeGrant(slug, "reviews"))) return { ok: false as const, refused: "unavailable" as const };
+  const grant = await gbpStore.activeGrant(slug, "reviews");
+  if (!grant) return { ok: false as const, refused: "unavailable" as const };
   if (await healthOf(slug, deps)) return { ok: false as const, refused: "unavailable" as const };
   const row = typeof reviewId === "string" && reviewId.length > 0 && reviewId.length <= 200 ? await replies.get(slug, reviewId) : null;
   if (!row) return { ok: false as const, refused: "not_found" as const };
@@ -179,7 +181,8 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   }
   const review = (await cachedReviews(gbpStore, slug)).get(row.reviewId) ?? null;
   if (!review) return { ok: false as const, refused: "not_found" as const };
-  if (!approvalOutdated(row, review)) return { ok: true as const, gbpStore, replies, row, review };
+  const lapsed = approvalLapsed(row, grant) && !isPosting(row, nowOf(deps));
+  if (!lapsed && !approvalOutdated(row, review)) return { ok: true as const, gbpStore, replies, row, review };
   const withdrawn = withdrawnOf(row, nowOf(deps));
   if (!(await replies.swap(row, withdrawn))) return { ok: false as const, refused: "stale" as const };
   return { ok: true as const, gbpStore, replies, row: withdrawn, review };

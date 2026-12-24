@@ -19,7 +19,9 @@ import type { ReviewRepliesStore } from "./store";
  *
  * `posted` and `not-posted` take `--operator "First Last"` (a live ops
  * operator) and `--reason <code>`. One `ops_audit` row is written before
- * anything changes; with no row, nothing changes. The reason is a fixed code
+ * anything changes; with no row, nothing changes. The row records what the
+ * operator set out to do, not that it finished, and the operator name is typed,
+ * not verified. The reason is a fixed code that fits the verb
  * and the review is stored as a hash, so the row can hold no review text,
  * reviewer name or reply words.
  */
@@ -36,7 +38,13 @@ export interface OpsSettleDeps {
 
 export const OPS_SETTLE_REASONS = ["seen_on_profile", "not_on_profile", "owner_confirmed", "review_removed"] as const;
 
-export const OPS_SETTLE_USAGE = `usage: review-attempts list <tenant> | posted|not-posted <tenant> <reviewId> --operator "First Last" --reason ${OPS_SETTLE_REASONS.join("|")}`;
+/** The reasons that fit each verb. */
+const REASONS_FOR: Readonly<Record<"posted" | "not-posted", readonly (typeof OPS_SETTLE_REASONS)[number][]>> = {
+  posted: ["seen_on_profile", "owner_confirmed"],
+  "not-posted": ["not_on_profile", "owner_confirmed", "review_removed"],
+};
+
+export const OPS_SETTLE_USAGE = `usage: review-attempts list <tenant> | posted <tenant> <reviewId> --operator "First Last" --reason ${REASONS_FOR.posted.join("|")} | not-posted <tenant> <reviewId> --operator "First Last" --reason ${REASONS_FOR["not-posted"].join("|")}`;
 
 /** Returns the exit code. */
 export async function settleByHand(args: readonly string[], input: OpsSettleDeps): Promise<number> {
@@ -52,7 +60,7 @@ export async function settleByHand(args: readonly string[], input: OpsSettleDeps
   for (let i = 0; i < rest.length; i += 2) flags.set(rest[i]!, rest[i + 1] ?? "");
   const operatorName = flags.get("--operator")?.trim();
   const reason = OPS_SETTLE_REASONS.find((r) => r === flags.get("--reason"));
-  if ((verb !== "posted" && verb !== "not-posted") || !slug || !reviewId || rest.length !== 4 || !operatorName || !reason) {
+  if ((verb !== "posted" && verb !== "not-posted") || !slug || !reviewId || rest.length !== 4 || !operatorName || !reason || !REASONS_FOR[verb].includes(reason)) {
     out(OPS_SETTLE_USAGE);
     return 2;
   }
@@ -83,7 +91,7 @@ export async function settleByHand(args: readonly string[], input: OpsSettleDeps
       operatorId: operator.id,
       action: verb === "posted" ? "review_reply.settle_posted" : "review_reply.settle_not_posted",
       target: slug,
-      detail: { review: createHash("sha256").update(reviewId).digest("hex").slice(0, 32), reason, operator: operator.displayName },
+      detail: { review: createHash("sha256").update(reviewId).digest("hex").slice(0, 32), reason, operator: operator.displayName, sentAt: attempt.sentAt, grantId: attempt.grantId },
     });
     if (verb === "posted") return await record(attempt, ctx);
     await replies.attempts.close(slug, reviewId);
