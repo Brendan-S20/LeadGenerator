@@ -32,6 +32,8 @@ const change = (slug: string, key = "act-1"): EnqueueInput => ({
   now: NOW,
 });
 
+const KINDS = ["gbp_change", "reply_posted"] as const;
+
 describe.skipIf(!config)("owner notice outbox on scratch Postgres (migration 0086)", () => {
   const stack = useScratchStack(config);
   const store = (): OutboxStore => postgresOutboxStore(pgHelpersOf(stack().db)!);
@@ -77,9 +79,9 @@ describe.skipIf(!config)("owner notice outbox on scratch Postgres (migration 008
     const dead = await store().enqueue(posted("alpha-roofing", "p4", t(3)));
     expect(await store().markSent(done.id, t(10))).toBe(true);
     await store().markFailed(dead.id, t(10), "no_owner_address", true);
-    const rows = await store().pending(10);
+    const rows = await store().pending(10, KINDS);
     expect(rows.map((r) => [r.id, r.tenantSlug])).toEqual([[a.id, "alpha-roofing"], [b.id, "beta-plumbing"]]);
-    expect(await store().pending(1)).toHaveLength(1);
+    expect(await store().pending(1, KINDS)).toHaveLength(1);
   });
 
   it("markSent changes the row once; a second call changes nothing", async () => {
@@ -148,7 +150,7 @@ describe.skipIf(!config)("owner notice outbox on scratch Postgres (migration 008
     const row = await store().enqueue(posted("alpha-roofing"));
     expect(await store().markSent(row.id, NOW)).toBe(true);
     await store().markFailed((await store().enqueue(change("alpha-roofing"))).id, NOW, "boom", false);
-    expect(await store().pending(5)).toHaveLength(1);
+    expect(await store().pending(5, KINDS)).toHaveLength(1);
   });
 
   it("with table 0086 missing (local scratch only), pending fails with the code the cron excuses, and the cron answers 200 no_table", async () => {
@@ -156,7 +158,7 @@ describe.skipIf(!config)("owner notice outbox on scratch Postgres (migration 008
     // PostgREST caches its schema; give it a moment to see the drop, then ask.
     let err: unknown;
     for (let i = 0; i < 20 && !isMissingTable(err); i++) {
-      err = await store().pending(5).then(() => undefined, (e: unknown) => e);
+      err = await store().pending(5, KINDS).then(() => undefined, (e: unknown) => e);
       if (!isMissingTable(err)) await new Promise((r) => setTimeout(r, 250));
     }
     expect(isMissingTable(err), `got ${String(err)}`).toBe(true);

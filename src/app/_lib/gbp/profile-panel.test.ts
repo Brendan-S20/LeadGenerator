@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DriftInputs } from "./drift";
 import { approveOwnerProfileSync, ownerProfileSyncView, type ProfilePanelDeps } from "./profile-panel";
 import { memoryGbpStore } from "./store";
-import { REF, SLUG, connectedManager } from "./testing";
+import { REF, SLUG, connectedManager, noticeReady } from "./testing";
 
 const NOW = new Date("2026-11-09T15:00:00Z");
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
@@ -20,6 +20,7 @@ async function setup(over: Partial<ProfilePanelDeps> = {}, facts: () => DriftInp
   const deps: ProfilePanelDeps = {
     planOf: async () => ({ state: "active", tier: "growth" }),
     enabled: true,
+    noticeReady,
     store,
     gbp: () => {
       built++;

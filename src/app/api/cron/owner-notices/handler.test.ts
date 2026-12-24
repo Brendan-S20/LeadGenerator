@@ -37,7 +37,7 @@ describe("owner notices cron", () => {
     expect(drained).toBe(0);
   });
 
-  it("a missing outbox table (0086 not applied) is a 200 no_table, not an hourly 500 that floods ops-error:cron", async () => {
+  it("a missing outbox table (a database without 0086) is a 200 no_table, not an hourly 500 that floods ops-error:cron", async () => {
     for (const code of ["PGRST205", "42P01"]) {
       const res = await handleOwnerNoticesCron(AUTH, deps({ drain: async () => { throw new DbError("invalid_request", "ownerNotices.pending", { code, status: 404 }); } }));
       expect(res.status).toBe(200);

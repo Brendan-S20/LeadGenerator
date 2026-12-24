@@ -7,7 +7,7 @@ import { GBP_ENABLED } from "./flag";
 import { memoryGbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncArgs } from "./sync";
 import { GOOGLE_REPLY_TEST_PIN, GOOGLE_TEST_PIN, guardTestWrites, type GoogleTestPin } from "./test-write-guard";
-import { connectedManager, REF, SLUG } from "./testing";
+import { connectedManager, REF, SLUG, noticeReady } from "./testing";
 import { liveManagerAdapters } from "./wiring";
 
 /**
@@ -55,7 +55,7 @@ function google(over: { title?: string; hours?: Record<string, string> } = {}) {
 async function setup(pin: GoogleTestPin | null, over: Parameters<typeof google>[0] = {}) {
   const g = google(over);
   const { store, connection } = await connectedManager({ store: memoryGbpStore() });
-  const deps = { enabled: true, store, gbp: guardTestWrites(g.real, { pin, live: false }) };
+  const deps = { enabled: true, noticeReady, store, gbp: guardTestWrites(g.real, { pin, live: false }) };
   /** The owner sees the plan and approves exactly it. */
   const approve = async (args: Omit<ProfileSyncArgs, "connection">) => {
     const p = await previewProfileSync({ connection, ...args }, deps);
