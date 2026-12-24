@@ -1,0 +1,22 @@
+/**
+ * New owner-facing lines for the change questions and the per-permission off
+ * switches on /account (issue #64). Brendan approved these eight lines exactly
+ * as written on 2026-12-24; a change needs a new yes. Every other line on those two sections is reused from
+ * `profile-panel.ts`, `manager-copy.ts`, `PROFILE_FIELD_LABEL` or the consent
+ * words the owner agreed to. Nothing renders while `GBP_ENABLED` is false.
+ */
+export const OWNER_CONTROLS_COPY_STATUS = "draft_pending_compliance" as const;
+
+export const CHANGES_HEADING = "Changes waiting for your answer";
+export const CHANGES_DISMISS_BUTTON = "Leave Google as it is";
+export const CHANGES_SAVED_LINE = "Your answer is saved.";
+
+export const PERMISSIONS_HEADING = "What you have turned on";
+export const PERMISSION_OFF_BUTTON = {
+  profile_info: "Turn off profile changes",
+  site_reviews: "Turn off website reviews",
+} as const;
+export const PERMISSION_OFF_LINE = {
+  profile_info: "Profile changes are turned off.",
+  site_reviews: "Website reviews are turned off.",
+} as const;

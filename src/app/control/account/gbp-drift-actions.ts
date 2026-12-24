@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
+import { answerPath } from "@/app/_lib/gbp/answer-path";
 import { decideDriftForOwner } from "@/app/_lib/gbp/drift-owner";
 import { appDriftDecideDeps } from "@/app/_lib/gbp/drift-wiring";
 
@@ -15,6 +16,8 @@ import { appDriftDecideDeps } from "@/app/_lib/gbp/drift-wiring";
 export async function gbpDriftDecideAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
-  await decideDriftForOwner(session.slug, String(formData.get("itemId") ?? ""), String(formData.get("decision") ?? ""), appDriftDecideDeps).catch(() => undefined);
-  redirect("/account?tab=site#gbp-sync" as Parameters<typeof redirect>[0]);
+  const outcome = await decideDriftForOwner(session.slug, String(formData.get("itemId") ?? ""), String(formData.get("decision") ?? ""), appDriftDecideDeps).catch(
+    () => ({ status: "unavailable" }) as const,
+  );
+  redirect(answerPath(outcome.status) as Parameters<typeof redirect>[0]);
 }

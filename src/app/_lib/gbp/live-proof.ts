@@ -1,5 +1,6 @@
 import type { ProofFeed } from "@/lib/schemas/site";
 import type { TierId } from "@/lib/providers/billing";
+import { SITE_REVIEWS_CLASS } from "./consent";
 import { liveProofFeed } from "./feed";
 import type { GbpStore } from "./store";
 import { appGbpStore } from "./wiring";
@@ -25,6 +26,8 @@ export async function liveProofFor(
   try {
     const store = deps.store === undefined ? appGbpStore() : deps.store;
     if (!store) return undefined;
+    // An owner who turned website reviews off sees them stop at once, cache or not.
+    if (!(await store.activeGrant(slug, SITE_REVIEWS_CLASS))) return undefined;
     const connection = (await store.connections(slug)).find((c) => !c.revokedAt) ?? null;
     if (!connection) return undefined;
     // The cache can also hold reviews read only to draft replies (#69): nothing shows without `site_reviews`.
