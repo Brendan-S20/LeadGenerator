@@ -3,7 +3,7 @@ import type { BillingEvent } from "@/lib/providers/billing";
 import { IllegalTransitionError } from "./state";
 import * as store from "./store";
 import { emptySubscription, loadSubscription, saveSubscription, SubscriptionConflictError, overwriteSubscription, type StoreRoot } from "./store";
-import { handleBillingEvent } from "./webhook";
+import { ForeignSubscriptionEventError, handleBillingEvent } from "./webhook";
 
 /**
  * Issue #298: two billing events for one business at once. Shared by the
@@ -186,6 +186,64 @@ export function defineConcurrencyCases(root: () => StoreRoot | undefined, seed: 
       expect(await store.appendProcessedEventKey(SLUG, "receipt_sent:cs_live_1", root())).toBe(true);
       await expect(saveSubscription({ ...read, state: "past_due" }, root(), read)).rejects.toBeInstanceOf(SubscriptionConflictError);
       expect((await loadSubscription(SLUG, root())).processedEventKeys).toContain("receipt_sent:cs_live_1");
+    });
+  });
+
+  describe("the plan record (issue #62)", () => {
+    const bought = (session: string, tier: string, at: string): BillingEvent =>
+      ({ ...base, type: "checkout.completed", sessionId: session, tier, occurredAt: new Date(at), providerEventId: `evt_${session}` }) as BillingEvent;
+    /** Like the table: one row per time, a repeat adds nothing. */
+    function planTable() {
+      const rows = new Map<string, string>();
+      const write = async (_slug: string, change: { tier: string; at: Date }) => {
+        if (!rows.has(change.at.toISOString())) rows.set(change.at.toISOString(), change.tier);
+      };
+      return { rows, write: vi.fn(write) };
+    }
+    const claim = () => overwriteSubscription({ ...emptySubscription("other-hvac"), state: "claimed" }, root());
+    const onOther = (event: BillingEvent): BillingEvent => ({ ...event, tenantSlug: "other-hvac" });
+
+    it("two checkouts at once: one saved, one refused, and only the winner's plan row", async () => {
+      await claim();
+      const table = planTable();
+      const events = [bought("cs_a", "growth", "2026-11-25T10:00:00.000Z"), bought("cs_b", "command", "2026-11-25T10:00:01.000Z")].map(onOther);
+      const results = await Promise.allSettled(events.map((e) => handleBillingEvent(e, root(), { ...deps(), recordPlanChange: table.write })));
+      expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+      expect(results.find((r) => r.status === "rejected")).toMatchObject({ reason: expect.any(ForeignSubscriptionEventError) });
+      const winner = events[results.findIndex((r) => r.status === "fulfilled")] as Extract<BillingEvent, { type: "checkout.completed" }>;
+      expect((await loadSubscription("other-hvac", root())).activeSessionId).toBe(winner.sessionId);
+      expect([...table.rows]).toEqual([[winner.occurredAt.toISOString(), winner.tier]]);
+    });
+
+    it("a failed plan write leaves the plan active, and a late redelivery writes the row at the event's time", async () => {
+      await claim();
+      const table = planTable();
+      const publish = { ...deps(), recordPlanChange: table.write };
+      const checkout = onOther(bought("cs_a", "growth", "2026-11-25T10:00:00.000Z"));
+      table.write.mockRejectedValueOnce(new Error("down"));
+      await expect(handleBillingEvent(checkout, root(), publish)).rejects.toThrow("down");
+      expect((await loadSubscription("other-hvac", root())).state).toBe("active");
+      expect(table.rows.size).toBe(0);
+      // A newer change lands before the retry.
+      await handleBillingEvent(onOther({ ...updated("evt_u1", "2026-11-26T10:00:00.000Z", { tier: "command" }), sessionId: "cs_a" }), root(), publish);
+      expect((await handleBillingEvent(checkout, root(), publish)).applied).toBe(false);
+      await handleBillingEvent(checkout, root(), publish);
+      expect([...table.rows].sort()).toEqual([
+        ["2026-11-25T10:00:00.000Z", "growth"],
+        ["2026-11-26T10:00:00.000Z", "command"],
+      ]);
+      expect(table.write).toHaveBeenCalledTimes(3);
+      const record = await loadSubscription("other-hvac", root());
+      expect([record.state, record.tier]).toEqual(["active", "command"]);
+    });
+
+    it("off: nothing is owed or written, on the first delivery or a redelivery", async () => {
+      await claim();
+      const checkout = onOther(bought("cs_a", "growth", "2026-11-25T10:00:00.000Z"));
+      for (let i = 0; i < 2; i += 1) await handleBillingEvent(checkout, root(), { ...deps(), recordPlanChange: null });
+      const record = await loadSubscription("other-hvac", root());
+      expect(record.state).toBe("active");
+      expect(record.processedEventKeys.filter((k) => k.startsWith("plan_"))).toEqual([]);
     });
   });
 }

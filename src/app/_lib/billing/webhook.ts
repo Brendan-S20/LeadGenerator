@@ -17,6 +17,7 @@ import {
   type StoreRoot,
   type SubscriptionRecord,
 } from "./store";
+import { planChangeRecorder, type RecordPlanChange } from "./plan-record";
 import { recordTermsAcceptance, TERMS_VERSION } from "./terms-acceptance";
 
 /**
@@ -165,6 +166,15 @@ function unfinishedSteps(event: BillingEvent, record: SubscriptionRecord, key: s
   return protectsPlan(record) && newest === pendingEntry(kind, key) ? kind : "superseded";
 }
 
+/**
+ * Issue #62: the plan row is written only after the event is saved, so a
+ * refused or conflicting checkout leaves none. The save records it as pending
+ * (the same way as the steps above); a failed write throws, and the
+ * redelivery writes it from the event's own tier and time.
+ */
+const PLAN_PENDING = "plan_pending:";
+const PLAN_DONE = "plan_done:";
+
 /** What the handler may do to the published site. Each is defaulted; tests pass their own. */
 export interface BillingPublishDeps {
   readonly unpublish?: typeof unpublishTenant;
@@ -175,6 +185,8 @@ export interface BillingPublishDeps {
   readonly store?: PublishStore;
   /** Issue #251: how many take-down requests for this slug are still open. Absent, read from `takedownStore()`. */
   readonly openTakedowns?: (slug: string) => Promise<number>;
+  /** Issue #62: the plan record. Absent, `planChangeRecorder()`, which is null while off. */
+  readonly recordPlanChange?: RecordPlanChange | null;
 }
 
 /** Open take-down requests for one slug: a count, read per tenant (never the ops queue), with no requester detail. */
@@ -233,17 +245,22 @@ export async function handleBillingEvent(
   // reload throws instead of being marked done. Nothing below the save (the
   // unpublish, the GBP disconnect, the pause) runs until the save is known to
   // be stored.
+  const recordPlan = publish.recordPlanChange === undefined ? planChangeRecorder() : publish.recordPlanChange;
   for (let attempt = 1; ; attempt += 1) {
-    const outcome = await evaluateAndSave(event, root);
+    const outcome = await evaluateAndSave(event, root, recordPlan !== null);
     if (outcome.kind === "noop") {
       // Only a delivery that found the event already stored on its FIRST read
       // finishes steps. One that lost a race to it just now leaves them to the
       // writer that is running them.
       if (attempt === 1) await finishSteps(event, outcome.record, root, publish);
+      // Writing the plan row twice adds nothing, so a lost race writes it too.
+      await writePendingPlan(event, outcome.record, root, recordPlan);
       return { applied: false, record: outcome.record };
     }
     if (outcome.kind === "saved") {
       if (outcome.steps !== null) await runStepsAndMarkDone(event, outcome.steps, root, publish);
+      // After the steps: a failed plan write must not hold back a pause or resume.
+      await writePendingPlan(event, outcome.record, root, recordPlan);
       return { applied: true, record: outcome.record };
     }
     if (attempt >= MAX_EVENT_ATTEMPTS) throw outcome.error;
@@ -270,12 +287,26 @@ async function runStepsAndMarkDone(event: BillingEvent, steps: StepKind | "super
   }
 }
 
+/** Writes a saved event's pending plan row. Throws when the write fails, so the provider redelivers. */
+async function writePendingPlan(event: BillingEvent, record: SubscriptionRecord, root: StoreRoot, recordPlan: RecordPlanChange | null): Promise<void> {
+  if (recordPlan === null || (event.type !== "checkout.completed" && event.type !== "subscription.updated")) return;
+  const key = eventKey(event);
+  if (!record.processedEventKeys.includes(`${PLAN_PENDING}${key}`) || record.processedEventKeys.includes(`${PLAN_DONE}${key}`)) return;
+  await recordPlan(event.tenantSlug, { tier: event.tier, at: event.occurredAt });
+  try {
+    await appendProcessedEventKey(event.tenantSlug, `${PLAN_DONE}${key}`, root);
+  } catch (err) {
+    // The row is stored; writing it again on a redelivery adds nothing.
+    console.error(JSON.stringify({ event: "billing.plan_done_unrecorded", slug: event.tenantSlug, error: err instanceof Error ? err.name : "unknown" }));
+  }
+}
+
 type EvaluateOutcome =
   | { kind: "noop"; record: SubscriptionRecord }
   | { kind: "saved"; record: SubscriptionRecord; steps: StepKind | null }
   | { kind: "conflict"; error: SubscriptionConflictError };
 
-async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<EvaluateOutcome> {
+async function evaluateAndSave(event: BillingEvent, root: StoreRoot, planWanted: boolean): Promise<EvaluateOutcome> {
   const record = await loadSubscription(event.tenantSlug, root);
   const key = eventKey(event);
   const byId = providerEventKey(event);
@@ -356,6 +387,10 @@ async function evaluateAndSave(event: BillingEvent, root: StoreRoot): Promise<Ev
   if (byId !== null) record.processedEventKeys.push(byId);
   const steps = stepsFor(event, pauseState);
   if (steps !== null) record.processedEventKeys.push(pendingEntry(steps, key));
+  // Issue #62: a running plan's event owes a row, stored with the event itself.
+  if (planWanted && (event.type === "checkout.completed" || event.type === "subscription.updated") && protectsPlan(record)) {
+    record.processedEventKeys.push(`${PLAN_PENDING}${key}`);
+  }
   try {
     await saveSubscription(record, root);
   } catch (err) {
