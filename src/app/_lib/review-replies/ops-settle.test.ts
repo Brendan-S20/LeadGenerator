@@ -11,6 +11,8 @@ import { SLUG } from "./testing";
 const HOUR = 3_600_000;
 const WHO = ["--operator", "Sam Field", "--reason", "seen_on_profile"];
 
+const WHO_NOT = ["--operator", "Sam Field", "--reason", "not_on_profile"];
+
 async function held() {
   const e = await recoveryEnv();
   await e.lost();
@@ -21,7 +23,7 @@ async function held() {
   const audit = vi.spyOn(accounts, "appendAudit");
   const bare = (...args: string[]) => settleByHand(args, { gbpStore: e.gbpStore, replies: e.replies, deps: e.deps, now: e.deps.now, accounts, out: (l) => lines.push(l) });
   /** A settling verb carries the operator and the reason; `list` takes neither. */
-  const run = (...args: string[]) => bare(...args, ...(args[0] === "list" ? [] : WHO));
+  const run = (...args: string[]) => bare(...args, ...(args[0] === "list" ? [] : args[0] === "not-posted" ? WHO_NOT : WHO));
   const sentAt = e.clock.now.getTime();
   const after = (ms: number) => (e.clock.now = new Date(sentAt + ms));
   after(HOUR);
@@ -77,17 +79,30 @@ describe("review-attempts", () => {
     expect(await e.replies.attempts.list(SLUG)).toHaveLength(1);
   });
 
+  it.each([
+    ["posted", "not_on_profile"],
+    ["posted", "review_removed"],
+    ["not-posted", "seen_on_profile"],
+  ])("refuses %s with the reason %s", async (verb, reason) => {
+    const e = await held();
+    e.after(25 * HOUR);
+    expect(await e.bare(verb, SLUG, R1, "--operator", "Sam Field", "--reason", reason)).toBe(2);
+    expect(e.audit).not.toHaveBeenCalled();
+    expect(await e.replies.attempts.list(SLUG)).toHaveLength(1);
+  });
+
   it("writes the audit row before changing anything, with no words from the review or the reply", async () => {
     const e = await held();
     const openAtAudit: number[] = [];
     e.audit.mockImplementation(async () => void openAtAudit.push((await e.replies.attempts.list(SLUG)).length));
+    const attempt = await e.replies.attempts.get(SLUG, R1);
     expect(await e.run("posted", SLUG, R1)).toBe(0);
     expect(openAtAudit).toEqual([1]);
     expect(e.audit.mock.calls[0]![0]).toEqual({
       operatorId: e.operator.id,
       action: "review_reply.settle_posted",
       target: SLUG,
-      detail: { review: createHash("sha256").update(R1).digest("hex").slice(0, 32), reason: "seen_on_profile", operator: "Sam Field" },
+      detail: { review: createHash("sha256").update(R1).digest("hex").slice(0, 32), reason: "seen_on_profile", operator: "Sam Field", sentAt: attempt!.sentAt, grantId: attempt!.grantId },
     });
   });
 

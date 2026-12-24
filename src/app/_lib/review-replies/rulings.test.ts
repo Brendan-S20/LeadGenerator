@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { disconnectManager } from "@/app/_lib/gbp/manager";
 import { expireAttempts } from "./attempt-retention";
+import { resolveAttempt } from "./recovery";
 import { beginLastRead, LAST_READ_PREPARE_MS, LAST_READ_TOTAL_MS } from "./last-read";
-import { skipReply, turnOffReplies } from "./owner";
+import { editReply, ownerReplyView, skipReply, turnOffReplies } from "./owner";
 import { runReviewPostBatch } from "./post-batch";
 import { act, LATER, R1, recoveryEnv } from "./recovery-testing";
 import { sweepReplyContent } from "./withdraw";
@@ -423,5 +424,50 @@ describe("a turn-off and the next post", () => {
     expect(await e.row()).toMatchObject({ status: "drafted", approvedAt: null, approvedBy: null });
     expect(await e.approve()).toBe("posted");
     expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows an approval given before the current grant as an ordinary draft, and it can be edited", async () => {
+    const e = await approved();
+    await offAndOn(e, at(HOUR));
+    e.clock.now = at(2 * HOUR);
+    const view = await ownerReplyView(SLUG, COMMAND, e.deps);
+    expect(view.kind === "ready" && view.pending.find((i) => i.reviewId === R1)).toMatchObject({ status: "drafted", approvedAt: null });
+    expect(await editReply(SLUG, COMMAND, { ...act, text: e.text }, e.deps)).toBe("saved");
+    expect(await e.row()).toMatchObject({ status: "drafted", approvedAt: null });
+  });
+});
+
+describe("the recovery read asks for consent after the notice check", () => {
+  it.each([
+    ["turned off during the check", true],
+    ["still on", false],
+  ])("replies %s", async (_how, off) => {
+    const e = await unanswered();
+    e.clock.now = LATER;
+    const read = vi.spyOn(e.gbp, "getReview");
+    const ready = async () => void (off && (await e.gbpStore.revokeGrants(SLUG, ["reviews"], LATER)));
+    Object.assign(e.deps, { gbp: { ready, getReview: e.gbp.getReview.bind(e.gbp), replyToReview: e.gbp.replyToReview.bind(e.gbp) } });
+    const [attempt] = await open(e);
+    const ctx = { gbpStore: e.gbpStore, replies: e.replies, gbp: e.deps.gbp, now: LATER, deps: e.deps, alert: e.alert };
+    const outcome = await resolveAttempt(attempt!, ctx);
+    if (off) {
+      expect(outcome).toBe("held");
+      expect(read).not.toHaveBeenCalled();
+      expect(events(e)).toContain("review_reply.attempt_unconfirmed");
+    } else {
+      expect(read).toHaveBeenCalledTimes(1);
+    }
+    expect(await open(e)).toHaveLength(1);
+  });
+
+  it("reads with readNow where the poster has one, so the check is not run twice", async () => {
+    const e = await unanswered();
+    e.clock.now = LATER;
+    const getReview = vi.fn(e.gbp.getReview.bind(e.gbp));
+    const readNow = vi.fn(e.gbp.getReview.bind(e.gbp));
+    const [attempt] = await open(e);
+    await resolveAttempt(attempt!, { gbpStore: e.gbpStore, replies: e.replies, gbp: { getReview, readNow, replyToReview: e.gbp.replyToReview.bind(e.gbp) }, now: LATER, deps: e.deps, alert: e.alert });
+    expect(readNow).toHaveBeenCalledTimes(1);
+    expect(getReview).not.toHaveBeenCalled();
   });
 });
