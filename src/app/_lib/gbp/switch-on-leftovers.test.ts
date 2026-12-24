@@ -13,7 +13,9 @@ import { disconnectManager } from "./manager";
 import { settleWriteByHand } from "./ops-settle-writes";
 import { turnOffPermission } from "./permission-off";
 import { connectedManager, SLUG } from "./testing";
-import { memoryProfileWriteAttemptStore } from "./write-attempts";
+import { memoryProfileWriteAttemptStore, postgresProfileWriteAttemptStore } from "./write-attempts";
+import { postgresReplyAttemptStore } from "@/app/_lib/review-replies/attempts";
+import { unembeddable } from "./switch-on-leftovers-testing";
 
 /** Leftovers from the switch-on gaps (#64, #69). Fakes only; nothing here can reach Google. */
 
@@ -117,5 +119,51 @@ describe("profile-writes without migration 0091", () => {
     const code = await settleWriteByHand([verb, SLUG], { gbpStore: store, attempts, accounts: inMemoryOpsAccounts(), out: (l) => void lines.push(l) });
     expect(code).toBe(1);
     expect(lines).toEqual(["the profile write table is missing (migration 0091 is not applied); nothing changed"]);
+  });
+});
+
+describe("a missing table on PostgREST 12, which answers the embedded read with PGRST200", () => {
+  it("reads as no open profile write, and writes are still refused", async () => {
+    const attempts = postgresProfileWriteAttemptStore(unembeddable("missing"));
+    expect(await attempts.all()).toEqual([]);
+    expect(await attempts.check(SLUG, "1")).toBe("no_table");
+    await expect(attempts.open({ attemptId: "a", tenantSlug: SLUG, locationId: "1", connectionId: "c", grantId: "g", changes: [], attemptedAt: NOW.toISOString() })).rejects.toThrow("42P01");
+  });
+
+  it("reads as no tenant with an open reply", async () => {
+    expect(await postgresReplyAttemptStore(unembeddable("missing")).tenants()).toEqual([]);
+  });
+
+  it("still fails when the table is there and the relationship is broken", async () => {
+    await expect(postgresProfileWriteAttemptStore(unembeddable("present")).all()).rejects.toThrow("PGRST200");
+    await expect(postgresReplyAttemptStore(unembeddable("present")).tenants()).rejects.toThrow("PGRST200");
+  });
+});
+
+describe("items of a disconnected location while another location keeps the permission", () => {
+  const two = async () => {
+    const { store } = await connectedManager({ now: NOW });
+    const [first] = await store.connections(SLUG);
+    await store.saveConnection({ ...first!, ref: { ...first!.ref, locationId: "2" } });
+    await store.revokeConnection(first!.id, NOW);
+    const items = memoryDriftItemStore();
+    for (const locationId of [first!.ref.locationId, "2"]) await items.open({ tenantSlug: SLUG, locationId, planId: "a".repeat(64), changes: [], openedAt: NOW });
+    await items.open({ tenantSlug: "other-tenant", locationId: first!.ref.locationId, planId: "a".repeat(64), changes: [], openedAt: NOW });
+    return { store, items, gone: first!.ref.locationId };
+  };
+
+  it("are removed by the nightly purge, for that tenant and location only", async () => {
+    const { store, items, gone } = await two();
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, items, NOW))).toMatchObject({ status: "purged" });
+    expect(items.all().map((i) => `${i.tenantSlug}/${i.locationId}`)).toEqual([`${SLUG}/2`, `other-tenant/${gone}`]);
+  });
+
+  it("do not fail the run without migration 0075, and any other failure does", async () => {
+    const { store, items } = await two();
+    const failing = (code: string): DriftItemStore => ({ ...items, deleteFor: async () => Promise.reject(Object.assign(new Error(code), { code })) });
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, failing("42P01"), NOW))).toMatchObject({ status: "purged" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, failing("57014"), NOW))).toEqual({ status: "failed" });
+    log.mockRestore();
   });
 });

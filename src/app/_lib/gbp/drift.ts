@@ -206,15 +206,22 @@ export async function purgeDriftItems(items: DriftItemStore, now: Date): Promise
 }
 
 /**
- * INV-6: the items of a tenant with no live `profile_info` grant go on the next
- * nightly run, so a delete that failed at the turn-off is finished here. Returns
- * how many tenants could not be cleared.
+ * INV-6: the items of a tenant with no live `profile_info` grant, and those of
+ * a location with no live connection, go on the next nightly run, so a delete
+ * that failed at the turn-off or the disconnect is finished here. Returns how
+ * many tenants could not be cleared.
  */
-export async function purgeWithdrawnDriftItems(items: DriftItemStore, store: Pick<GbpStore, "invites" | "activeGrant">): Promise<number> {
+export async function purgeWithdrawnDriftItems(items: DriftItemStore, store: Pick<GbpStore, "invites" | "activeGrant" | "connections">): Promise<number> {
   let failed = 0;
   for (const slug of new Set((await store.invites()).map((i) => i.tenantSlug))) {
     try {
-      if (!(await store.activeGrant(slug, "profile_info"))) await forgetDriftItems(items, slug);
+      if (!(await store.activeGrant(slug, "profile_info"))) {
+        await forgetDriftItems(items, slug);
+        continue;
+      }
+      const all = await store.connections(slug);
+      const live = new Set(all.filter((c) => !c.revokedAt).map((c) => c.ref.locationId));
+      for (const gone of new Set(all.map((c) => c.ref.locationId).filter((id) => !live.has(id)))) await forgetDriftItems(items, slug, gone);
     } catch {
       failed++;
       console.error(JSON.stringify({ event: "gbp.drift.delete_failed", tenant: slug }));

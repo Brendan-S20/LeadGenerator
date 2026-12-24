@@ -108,6 +108,13 @@ const RawTenant = z.object({ tenants: z.union([Slug, z.array(Slug).min(1)]) });
 /** Postgres says 42P01, PostgREST PGRST205, when 0090 is not applied. */
 const tableMissing = (error: unknown) => error instanceof DbError && (error.code === "42P01" || error.code === "PGRST205");
 
+/**
+ * PostgREST 12 answers an embedded read of a missing table with PGRST200 (no
+ * relationship), which a broken relationship also gets. Only a plain read can
+ * tell them apart.
+ */
+const noRelationship = (error: unknown) => error instanceof DbError && error.code === "PGRST200";
+
 export function postgresReplyAttemptStore(h: PgHelpers): ReplyAttemptStore {
   const { client, run, exec, rows, pageAll, tenantIdFor } = h;
   const toAttempt = (raw: z.infer<typeof RawAttempt>, tenantSlug: string): ReplyAttempt => ({
@@ -125,7 +132,17 @@ export function postgresReplyAttemptStore(h: PgHelpers): ReplyAttemptStore {
     try {
       return await run(op, fn);
     } catch (error) {
-      if (tableMissing(error)) return none;
+      if (tableMissing(error) || (noRelationship(error) && !(await tableExists()))) return none;
+      throw error;
+    }
+  }
+  async function tableExists(): Promise<boolean> {
+    const op = "replyAttempts.tableExists";
+    try {
+      await run(op, () => rows(op, z.object({ review_id: z.string() }), client.from(REPLY_ATTEMPTS_TABLE).select("review_id").limit(1)));
+      return true;
+    } catch (error) {
+      if (tableMissing(error)) return false;
       throw error;
     }
   }

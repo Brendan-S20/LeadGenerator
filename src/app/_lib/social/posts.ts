@@ -326,13 +326,12 @@ export function unapproved(p: SocialPost, now: Date): SocialPost {
   return { ...p, status: "drafted", approvalKind: null, approvedBy: null, approvedAt: null, approvedHash: null, scheduledFor: null, updatedAt: now };
 }
 
-/** A live `posts` grant on any wording: the owner may always turn it off, switch or no switch (INV-5). */
+/**
+ * A live `posts` grant on any wording: the owner may always turn it off, switch
+ * or no switch (INV-5). A read that fails throws: it is not "no permission".
+ */
 export async function holdsPostsGrant(slug: string, deps: PostDeps): Promise<boolean> {
-  try {
-    return Boolean(await deps.gbp?.activeGrant(slug, "posts"));
-  } catch {
-    return false;
-  }
+  return Boolean(await deps.gbp?.activeGrant(slug, "posts"));
 }
 
 // ------------------------------------------------------------- the view

@@ -33,8 +33,11 @@ export default async function SocialPostsPage({ searchParams }: { searchParams: 
   const session = await currentSession();
   if (!(socialAnyOn() && (session ? socialOn(session.slug) : socialPostingLive()))) {
     // Posting is off. An owner whose permission is still live can still take it back.
-    if (!session || !(await holdsPostsGrant(session.slug, appPostDeps()))) notFound();
-    return <StopPostingPage stop={stopPostingAction} message={composerMessage(q.posts === "failed" ? q.posts : undefined, undefined)} />;
+    if (!session) notFound();
+    // null: the permission could not be read. That is a failure, shown with the control, not "no permission".
+    const held = await holdsPostsGrant(session.slug, appPostDeps()).catch(() => null);
+    if (held === false) notFound();
+    return <StopPostingPage stop={stopPostingAction} message={composerMessage(held === null || q.posts === "failed" ? "failed" : undefined, undefined)} />;
   }
   if (!session) {
     return (

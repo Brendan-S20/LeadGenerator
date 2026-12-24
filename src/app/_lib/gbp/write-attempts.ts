@@ -100,9 +100,26 @@ const RawAttempt = z.object({
 /** Postgres says 42P01, PostgREST PGRST205, when 0091 is not applied. */
 const tableMissing = (error: unknown) => error instanceof DbError && (error.code === "42P01" || error.code === "PGRST205");
 
+/**
+ * PostgREST 12 answers an embedded read of a missing table with PGRST200 (no
+ * relationship), which a broken relationship also gets. Only a plain read can
+ * tell them apart.
+ */
+const noRelationship = (error: unknown) => error instanceof DbError && error.code === "PGRST200";
+
 export function postgresProfileWriteAttemptStore(h: PgHelpers): ProfileWriteAttemptStore {
   const { client, run, exec, rows, pageAll, tenantIdFor } = h;
   const Id = z.object({ attempt_id: z.string() });
+  async function tableExists(): Promise<boolean> {
+    const op = "profileWriteAttempts.tableExists";
+    try {
+      await run(op, () => rows(op, Id, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).select("attempt_id").limit(1)));
+      return true;
+    } catch (error) {
+      if (tableMissing(error)) return false;
+      throw error;
+    }
+  }
   return {
     async check(slug, locationId) {
       const op = "profileWriteAttempts.check";
@@ -145,16 +162,7 @@ export function postgresProfileWriteAttemptStore(h: PgHelpers): ProfileWriteAtte
         const tenantId = await tenantIdFor(op, slug);
         await exec(op, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).delete().eq("tenant_id", tenantId).eq("attempt_id", attemptId));
       }),
-    async tableExists() {
-      const op = "profileWriteAttempts.tableExists";
-      try {
-        await run(op, () => rows(op, Id, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).select("attempt_id").limit(1)));
-        return true;
-      } catch (error) {
-        if (tableMissing(error)) return false;
-        throw error;
-      }
-    },
+    tableExists,
     async all() {
       const op = "profileWriteAttempts.all";
       try {
@@ -171,7 +179,7 @@ export function postgresProfileWriteAttemptStore(h: PgHelpers): ProfileWriteAtte
         }));
       } catch (error) {
         // No table: no attempt can have been written.
-        if (tableMissing(error)) return [];
+        if (tableMissing(error) || (noRelationship(error) && !(await tableExists()))) return [];
         throw error;
       }
     },

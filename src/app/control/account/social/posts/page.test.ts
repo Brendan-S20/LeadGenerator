@@ -97,6 +97,17 @@ describe("SOCIAL_POSTING_LIVE off", () => {
     await expect(render()).rejects.toThrow("NEXT_NOT_FOUND");
   });
 
+  it("a permission that cannot be read shows as a failure, not as no permission", async () => {
+    const h = await postsHarness();
+    setPostDepsForTests({ ...h.deps, enabled: undefined });
+    vi.spyOn(h.gbp, "activeGrant").mockRejectedValue(new Error("db down"));
+    const html = await render();
+    expect(html).toContain("data-posts-stop");
+    expect(html).toContain(COMPOSER_MESSAGES.failed!.line);
+    vi.spyOn(h.gbp, "revokeGrants").mockRejectedValueOnce(new Error("db down"));
+    expect(await act(() => stopPostingAction(), {})).toBe("/account/social/posts?posts=failed");
+  });
+
   it("is 404 for an owner with no permission", async () => {
     const h = await postsHarness({ consent: false });
     setPostDepsForTests({ ...h.deps, enabled: undefined });

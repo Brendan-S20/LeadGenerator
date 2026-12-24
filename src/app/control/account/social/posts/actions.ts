@@ -111,5 +111,5 @@ export async function stopPostingAction(): Promise<void> {
   }
   if (socialOn(session.slug)) redirect(to(`${BASE}?posts=${result.code}#consent`));
   // Switch off: a turn-off that did not land stays on the page, to be pressed again.
-  redirect(to(!result.ok && (await holdsPostsGrant(session.slug, appPostDeps())) ? `${BASE}?posts=failed` : "/account"));
+  redirect(to(!result.ok && (await holdsPostsGrant(session.slug, appPostDeps()).catch(() => true)) ? `${BASE}?posts=failed` : "/account"));
 }
