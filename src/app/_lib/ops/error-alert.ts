@@ -1,11 +1,13 @@
 import { buildProductionErrorAlert, transactionalEmailFromEnv, type EmailMessage, type ProductionErrorFailure } from "@/lib/providers/email";
-import { takeSlot, type ThrottleVerdict } from "@/app/_lib/accounts/throttle";
+import { takeSlot, takeSlots, type ThrottleVerdict } from "@/app/_lib/accounts/throttle";
 import { thrownKind } from "./write-audit";
 
 /**
  * Issue #57: nobody hears about a production error unless they read the
  * Vercel logs. Each failure below sends one ops alert to `OPS_ALERT_TO`, at
- * most once an hour per failure kind, so a loop cannot flood the inbox:
+ * most once an hour per failure kind, so a loop cannot flood the inbox. A
+ * caller that passes a `scope` (the refund alert: the shop) gets its own hour
+ * per kind, reason and scope, with a ceiling per kind and reason across scopes:
  *
  *   stripe_webhook    `/api/billing/stripe` answering 5xx after the signature check
  *   generation        a site generation recorded as failed
@@ -44,24 +46,39 @@ export interface ErrorAlertInput {
   readonly slug?: string | null;
   /** The thrown value, or a status like `http_500`; only its class is sent. */
   readonly error?: unknown;
+  /** Whose alert this is (a tenant slug or account id). Hashed into the throttle key, never sent. */
+  readonly scope?: string;
+  /** The Stripe event to resend. */
+  readonly eventId?: string;
+  /** Orders and shops the alert stands for. */
+  readonly orders?: number;
+  readonly shops?: number;
 }
 
 export interface ErrorAlertDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly now: () => Date;
-  readonly slot: (failure: ProductionErrorFailure, now: Date) => Promise<ThrottleVerdict>;
+  readonly slot: (failure: ProductionErrorFailure, now: Date, scoped?: { readonly reason: string; readonly scope: string }) => Promise<ThrottleVerdict>;
   readonly sender: (env: Readonly<Record<string, string | undefined>>) => { send(message: EmailMessage): Promise<void> } | null;
   readonly log: (line: string) => void;
 }
 
-/** One alert per failure kind per hour, across every instance. */
+/** One alert per failure kind (or per kind, reason and scope) per hour, across every instance. */
 export const ERROR_ALERT_WINDOW_SECONDS = 3600;
+/** The most scoped alerts of one kind and reason in an hour, so many scopes cannot flood the inbox. */
+export const ERROR_ALERT_SCOPED_CEILING = 10;
 
 export function defaultErrorAlertDeps(): ErrorAlertDeps {
   return {
     env: process.env,
     now: () => new Date(),
-    slot: (failure, now) => takeSlot({ key: `ops-error:${failure}`, limit: 1, windowSeconds: ERROR_ALERT_WINDOW_SECONDS }, { now }),
+    slot: (failure, now, scoped) => {
+      const windowSeconds = ERROR_ALERT_WINDOW_SECONDS;
+      if (!scoped) return takeSlot({ key: `ops-error:${failure}`, limit: 1, windowSeconds }, { now });
+      const reason = `ops-error:${failure}:${scoped.reason}`;
+      // The scope first: a scope already heard from this hour does not use up the ceiling.
+      return takeSlots([{ key: `${reason}:${scoped.scope}`, limit: 1, windowSeconds }, { key: reason, limit: ERROR_ALERT_SCOPED_CEILING, windowSeconds }], { now });
+    },
     sender: (env) => transactionalEmailFromEnv(env),
     log: (line) => console.error(line),
   };
@@ -82,8 +99,19 @@ export async function alertProductionError(input: ErrorAlertInput, deps: ErrorAl
     if (!deployed) return { status: "not_deployed" };
     const at = deps.now();
     const slug = typeof input.slug === "string" && SLUG.test(input.slug) ? input.slug : null;
+    const errorClass = errorClassOf(input.error);
     const message = buildProductionErrorAlert(
-      { kind: "production_error", failure: input.failure, route: input.route, slug, errorClass: errorClassOf(input.error), at },
+      {
+        kind: "production_error",
+        failure: input.failure,
+        route: input.route,
+        slug,
+        errorClass,
+        at,
+        ...(input.eventId === undefined ? {} : { eventId: input.eventId }),
+        ...(input.orders === undefined ? {} : { orders: input.orders }),
+        ...(input.shops === undefined ? {} : { shops: input.shops }),
+      },
       deps.env,
     );
     if (message === null) {
@@ -96,7 +124,8 @@ export async function alertProductionError(input: ErrorAlertInput, deps: ErrorAl
       return { status: "no_sender" };
     }
     // The slot last, so an alert that could never send does not spend the hour.
-    if (!(await deps.slot(input.failure, at)).ok) return { status: "throttled" };
+    const scoped = input.scope === undefined ? undefined : { reason: errorClass, scope: input.scope };
+    if (!(await deps.slot(input.failure, at, scoped)).ok) return { status: "throttled" };
     await sender.send(message);
     return { status: "sent" };
   } catch (err) {

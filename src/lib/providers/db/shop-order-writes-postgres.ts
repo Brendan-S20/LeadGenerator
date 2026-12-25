@@ -85,9 +85,9 @@ export async function noteUnmatchedRefund({ client, exec }: Pick<WriteAdapter, "
 
 const UnsentRows = z.array(z.object({ id: z.string(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) }));
 
-export async function unsentOwnerEmails({ client, exec, parse }: WriteAdapter, paidAfter: Date, paidBefore: Date): Promise<{ id: string; tenantSlug: string }[]> {
+export async function unsentOwnerEmails({ client, exec, parse }: WriteAdapter, recordedAfter: Date, recordedBefore: Date): Promise<{ id: string; tenantSlug: string }[]> {
   const op = "shopOrders.unsentOwnerEmails";
-  const query = client.from(SHOP_ORDERS_TABLE).select("id, tenants!inner(slug)").is("owner_notified_at", null).gt("paid_at", paidAfter.toISOString()).lte("paid_at", paidBefore.toISOString()).order("paid_at", { ascending: false }).limit(1000);
+  const query = client.from(SHOP_ORDERS_TABLE).select("id, tenants!inner(slug)").is("owner_notified_at", null).gt("created_at", recordedAfter.toISOString()).lte("created_at", recordedBefore.toISOString()).order("created_at", { ascending: false }).limit(1000);
   const { data } = await exec(op, query);
   return parse(op, UnsentRows, data ?? []).map((r) => ({ id: r.id, tenantSlug: Array.isArray(r.tenants) ? r.tenants[0]!.slug : r.tenants.slug }));
 }

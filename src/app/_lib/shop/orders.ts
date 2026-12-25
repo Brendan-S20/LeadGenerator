@@ -27,7 +27,8 @@ import { shopEnabled } from "./flag";
  * a checkout session of ours behind that payment, and only for
  * REFUND_RETRY_HOURS from the event. Otherwise it is answered 200, noted in
  * the event table and reported to the operator, so the shared endpoint does
- * not keep failing.
+ * not keep failing. If that alert is held by its hourly limit or fails to
+ * send, the event is answered 500 so Stripe's redelivery raises it again.
  *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
@@ -213,7 +214,16 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
   }
   await deps.orders!.noteUnmatchedRefund(event.eventId, event.accountId);
   deps.log(`[shop] refund not applied, no order for it (${ids}, ${ours ? "retries ended" : "not a checkout of ours"})`);
-  await deps.alert({ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: held ? slug : null, error: ours ? "retries_ended" : "not_our_checkout" });
+  const alerted = (await deps.alert({
+    failure: "shop_refund_unmatched",
+    route: "/api/shop/stripe-connect",
+    slug: held ? slug : null,
+    scope: held ? slug : event.accountId,
+    eventId: event.eventId,
+    error: ours ? "retries_ended" : "not_our_checkout",
+  })) as { status?: string } | undefined;
+  // Not told yet: keep the event with Stripe so its redelivery raises the alert again.
+  if (alerted?.status === "throttled" || alerted?.status === "send_failed") throw new Error("shop orders: refund alert held");
   return "refund_unmatched";
 }
 

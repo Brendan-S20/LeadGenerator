@@ -8,6 +8,18 @@ import { runShopOwnerEmailAlert, shopEmailStatusOf, type ShopEmailAlertDeps } fr
 const NOW = new Date("2026-11-11T15:00:00Z");
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000);
 
+/** A memory store that records each order at the time it was paid, unless told otherwise. */
+function clockedStore() {
+  const clock = { at: null as Date | null };
+  let paidAt = NOW;
+  const store = memoryOrderStore({ catalog: memoryCatalogStore(), now: () => clock.at ?? paidAt });
+  const record: ShopOrderStore["recordPaid"] = (eventId, input) => {
+    paidAt = input.paidAt;
+    return store.recordPaid(eventId, input);
+  };
+  return { clock, store: { ...store, recordPaid: record } };
+}
+
 const paid = (n: number, paidAt: Date): PaidOrderInput => ({
   tenantSlug: "alpha-apparel",
   checkoutSessionId: `cs_test_${n}`,
@@ -47,7 +59,7 @@ function harness(store: ShopOrderStore | null, over: Partial<ShopEmailAlertDeps>
 
 describe("unsent shop owner emails", () => {
   it("reports an order claimed and never marked sent, once it is past the grace, with no buyer detail", async () => {
-    const store = memoryOrderStore({ catalog: memoryCatalogStore() });
+    const { store } = clockedStore();
     const died = (await store.recordPaid("evt_1", paid(1, ago(120)))).order!;
     await store.claimNotify(died);
     const sent = (await store.recordPaid("evt_2", paid(2, ago(120)))).order!;
@@ -57,9 +69,20 @@ describe("unsent shop owner emails", () => {
     await store.recordPaid("evt_4", paid(4, ago(72 * 60)));
     const h = harness(store);
     expect(await runShopOwnerEmailAlert(h.deps)).toEqual({ status: "sent", count: 1 });
-    expect(h.alerts).toEqual([{ failure: "shop_owner_email", route: "/api/cron/unnotified", slug: "alpha-apparel", error: "unsent" }]);
+    expect(h.alerts).toEqual([{ failure: "shop_owner_email", route: "/api/cron/unnotified", slug: "alpha-apparel", error: "unsent", orders: 1, shops: 1 }]);
     expect(h.logs.join("\n")).toContain(died.id);
     expect(JSON.stringify([h.alerts, h.logs])).not.toMatch(/Pat|buyer\.test/);
+  });
+
+  it("reports an order recorded late, however long ago it was paid, and counts orders and shops", async () => {
+    const { clock, store } = clockedStore();
+    clock.at = ago(90);
+    await store.recordPaid("evt_late", paid(1, ago(72 * 60)));
+    await store.recordPaid("evt_2", paid(2, ago(120)));
+    await store.recordPaid("evt_3", { ...paid(3, ago(120)), tenantSlug: "beta-bakery" });
+    const h = harness(store);
+    expect(await runShopOwnerEmailAlert(h.deps)).toEqual({ status: "sent", count: 3 });
+    expect(h.alerts[0]).toMatchObject({ orders: 3, shops: 2 });
   });
 
   it("is quiet with nothing unsent or no store, and fails the run only when the shop is on and cannot be read", async () => {

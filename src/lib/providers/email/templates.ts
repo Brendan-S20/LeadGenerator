@@ -588,6 +588,11 @@ export interface ProductionErrorAlertData {
   /** The thrown value's class (and a billing error's kind), or a status like `http_500`. */
   readonly errorClass: string;
   readonly at: Date;
+  /** The Stripe event to resend (the unmatched refund). */
+  readonly eventId?: string;
+  /** Orders and shops the alert stands for (the unsent owner emails). */
+  readonly orders?: number;
+  readonly shops?: number;
 }
 
 /**

@@ -295,8 +295,8 @@ export interface ShopOrderStore {
   /** Take the next email attempt for this order as read; false when another delivery already has it. */
   claimNotify(order: Pick<Order, "id" | "accountId" | "notifyAttempts">): Promise<boolean>;
   recordNotify(tenantSlug: string, orderId: string, sent: boolean, at: Date): Promise<void>;
-  /** Across tenants, ids only: orders paid between the two times whose owner email has not been sent. */
-  unsentOwnerEmails(paidAfter: Date, paidBefore: Date): Promise<readonly { id: string; tenantSlug: string }[]>;
+  /** Across tenants, ids only: orders recorded between the two times whose owner email has not been sent. */
+  unsentOwnerEmails(recordedAfter: Date, recordedBefore: Date): Promise<readonly { id: string; tenantSlug: string }[]>;
   /** `fulfilled` for a shipped order, `picked_up` for a pickup order, from `paid` only. */
   setStatus(tenantSlug: string, orderId: string, status: "fulfilled" | "picked_up", act: OrderAct): Promise<Order>;
   /** Every order of the tenant, newest paid first. */
@@ -357,8 +357,9 @@ export function memorySettingsStore(): ShopSettingsStore {
  * whose stock `applyStock` lowers; the Postgres adapter does the same inside
  * one function (0066's `shop_apply_order_stock`).
  */
-export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string }): ShopOrderStore {
+export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string; readonly now?: () => Date }): ShopOrderStore {
   const orders = new Map<string, Order>();
+  const recordedAt = new Map<string, Date>();
   const seen = new Set<string>();
   const claims = new Set<string>();
   const newId = options.newId ?? (() => crypto.randomUUID());
@@ -393,6 +394,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         buyerPurgeAfter: new Date(input.paidAt.getTime() + BUYER_RETENTION_DAYS * DAY_MS),
         buyerScrubbedAt: null,
       };
+      recordedAt.set(order.id, options.now?.() ?? new Date());
       return { outcome: "created", order: put(order) };
     },
 
@@ -426,9 +428,9 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       claims.add(unmatchedRefundKey(eventId));
     },
 
-    async unsentOwnerEmails(paidAfter, paidBefore) {
+    async unsentOwnerEmails(after, before) {
       return [...orders.values()]
-        .filter((o) => o.ownerNotifiedAt === null && o.paidAt > paidAfter && o.paidAt <= paidBefore)
+        .filter((o) => o.ownerNotifiedAt === null && recordedAt.get(o.id)! > after && recordedAt.get(o.id)! <= before)
         .map((o) => ({ id: o.id, tenantSlug: o.tenantSlug }));
     },
 

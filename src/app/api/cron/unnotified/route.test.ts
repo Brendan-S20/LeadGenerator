@@ -202,7 +202,7 @@ describe("unsent shop owner emails", () => {
   afterEach(() => setOrderStoreForTests(undefined));
 
   it("are checked on the same run: named in the body and in an alert, and nothing is added when there are none", async () => {
-    const orders = memoryOrderStore({ catalog: memoryCatalogStore() });
+    const orders = memoryOrderStore({ catalog: memoryCatalogStore(), now: () => new Date(Date.now() - 2 * 3_600_000) });
     setOrderStoreForTests(orders);
     expect(await (await GET(get(`Bearer ${SECRET}`))).json()).not.toHaveProperty("shopOwnerEmail");
     const paidAt = new Date(Date.now() - 2 * 3_600_000);

@@ -237,9 +237,17 @@ describe("a marked refund with no order", () => {
     await expect(handleOrderEvent(refund, watched({ findSession, now: hoursLater(REFUND_RETRY_HOURS - 1) }))).rejects.toThrow("refund before order");
     expect(alerts).toEqual([]);
     expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(REFUND_RETRY_HOURS) }))).toBe("refund_unmatched");
-    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: A, error: "retries_ended" }]);
+    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: A, scope: A, eventId: "evt_early", error: "retries_ended" }]);
     expect(logs.join("\n")).toContain("event evt_early");
     expect(logs.join("\n")).not.toContain("buyer.test");
+  });
+
+  it("is not answered 200 while its alert is held or unsent, so Stripe brings it back", async () => {
+    const findSession = async () => sessionFor("pi_e1");
+    for (const status of ["throttled", "send_failed"]) {
+      await expect(handleOrderEvent(refund, watched({ findSession, now: hoursLater(48), alert: async () => ({ status }) }))).rejects.toThrow("alert held");
+    }
+    expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(49), alert: async () => ({ status: "sent" }) }))).toBe("refund_unmatched");
   });
 
   it("still applies if the order is recorded later and the refund is sent again", async () => {
@@ -267,7 +275,7 @@ describe("a marked refund with no order", () => {
     };
     expect(await handleOrderEvent({ ...refund, accountId: "acct_1OTHER" }, watched({ findSession }))).toBe("refund_unmatched");
     expect(looked).toBe(0);
-    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: null, error: "not_our_checkout" }]);
+    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: null, scope: "acct_1OTHER", eventId: "evt_early", error: "not_our_checkout" }]);
   });
 
   it("a lookup that fails is retried inside the window and closed after it", async () => {

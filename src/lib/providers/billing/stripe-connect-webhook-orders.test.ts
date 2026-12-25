@@ -106,6 +106,20 @@ describe("checkout.session.completed", () => {
   });
 });
 
+describe("buyer fields longer than the order row holds", () => {
+  it("records the sale with each one shortened, and no address at all rather than a cut email", () => {
+    const long = "x".repeat(300);
+    const address = { line1: long, line2: long, city: long, state: long, postal_code: long, country: long };
+    const out = read(completed({ customer_details: { name: `${"n".repeat(199)}\u{1F600}`, email: `${"a".repeat(250)}@buyer.test` }, collected_information: { shipping_details: { name: long, address } } }));
+    expect(out.outcome).toBe("event");
+    const { session } = (out as { event: Extract<ConnectEvent, { type: "order.paid" }> }).event;
+    expect(session.buyerName).toBe("n".repeat(199));
+    expect(session.buyerEmail).toBeNull();
+    const cut = "x".repeat(200);
+    expect(session.shipping).toEqual({ name: cut, line1: cut, line2: cut, city: cut, state: cut, postalCode: cut, country: cut });
+  });
+});
+
 describe("checkout.session.async_payment_succeeded", () => {
   it("records a delayed payment that arrives anyway: unpaid at completion, paid later", () => {
     const later = { type: "checkout.session.async_payment_succeeded", id: "evt_async1" };

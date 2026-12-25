@@ -2,8 +2,9 @@
  * Paid orders whose owner email is still unsent: a send that failed, was
  * refused, or whose process died after claiming it. Nothing is resent, so an
  * email cannot go twice; the operator is told. Runs with `/api/cron/unnotified`.
- * The alert names a tenant at most; order ids go to the log. No buyer detail
- * is read.
+ * The alert names one tenant at most, with how many orders and shops are
+ * affected; order ids go to the log. No buyer detail is read. The window runs
+ * from when the order was recorded, so a late delivery is still reported.
  */
 
 import { appStandingOrderStore } from "@/app/_lib/shop/orders-wiring";
@@ -47,7 +48,8 @@ export async function runShopOwnerEmailAlert(deps: ShopEmailAlertDeps = defaultS
   }
   if (rows.length === 0) return { status: "none_unsent" };
   deps.log(`[ops] shop owner email unsent for ${rows.length} order(s): ${rows.slice(0, 20).map((r) => r.id).join(", ")}`);
-  const sent = await deps.alert({ failure: "shop_owner_email", route: "/api/cron/unnotified", slug: rows[0]!.tenantSlug, error: "unsent" });
+  const shops = new Set(rows.map((r) => r.tenantSlug)).size;
+  const sent = await deps.alert({ failure: "shop_owner_email", route: "/api/cron/unnotified", slug: rows[0]!.tenantSlug, error: "unsent", orders: rows.length, shops });
   return { status: sent.status, count: rows.length };
 }
 

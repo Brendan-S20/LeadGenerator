@@ -377,8 +377,13 @@ function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: 
     `Tenant: ${data.slug ?? "none"}`,
     `Error: ${data.errorClass}`,
     `When: ${eastern}`,
+    ...(data.eventId === undefined ? [] : [`Stripe event: ${data.eventId}`]),
+    ...(data.orders === undefined ? [] : [`Orders affected: ${data.orders}`]),
+    ...(data.shops === undefined ? [] : [`Shops affected: ${data.shops}`]),
     "",
-    "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
+    data.failure === "shop_refund_unmatched"
+      ? "This alert sends at most once an hour for each shop and reason, and ten an hour for each reason. A held one is sent when Stripe redelivers its event. The Vercel logs have the rest."
+      : "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
   ];
   return { subject: `CustomerReady ops alert: ${label}`, text: lines.join("\n") };
 }

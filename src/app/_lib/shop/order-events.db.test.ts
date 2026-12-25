@@ -254,6 +254,21 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     expect(ids).toEqual([sql(`select id from shop_orders where checkout_session_id = '${unsent.session}'`)]);
   });
 
+  it("3: an order recorded long after payment is still reported, by when it was recorded", async () => {
+    const o = order(s);
+    await handleOrderEvent(parsed({ ...o.paid(), created: Math.floor(Date.now() / 1000) - 72 * 3600 }), { ...deps(), sender: () => null });
+    const rows = await appOrderStore()!.unsentOwnerEmails(new Date(Date.now() - 3_600_000), new Date(Date.now() + 60_000));
+    expect(rows.filter((r) => r.tenantSlug === s.slug)).toHaveLength(1);
+  });
+
+  it("2: buyer text longer than a column holds is shortened and the sale recorded", async () => {
+    const o = order(s);
+    const event = o.paid();
+    Object.assign(event.data.object as object, { customer_details: { name: "n".repeat(201), email: "pat@buyer.test" } });
+    expect(await deliver(event)).toBe(200);
+    expect(sql(`select length(buyer_name) from shop_orders where checkout_session_id = '${o.session}'`)).toBe("200");
+  });
+
   it("2: an option deleted during checkout keeps the sale with its lines", async () => {
     const o = order(s);
     sql(`delete from shop_product_variants where id = '${small(s.hoodie).id}'`);

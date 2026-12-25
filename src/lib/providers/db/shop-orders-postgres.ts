@@ -405,7 +405,7 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
     },
 
     noteUnmatchedRefund: (eventId, accountId) => noteUnmatchedRefund({ client, exec }, eventId, accountId),
-    unsentOwnerEmails: (paidAfter, paidBefore) => unsentOwnerEmails({ client, exec, parse }, paidAfter, paidBefore),
+    unsentOwnerEmails: (after, before) => unsentOwnerEmails({ client, exec, parse }, after, before),
 
     claimNotify: (order) => claimOwnerEmail({ client, exec }, order),
 
