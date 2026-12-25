@@ -61,7 +61,7 @@ describe("turnOnPermission", () => {
   it.each([
     ["the box not ticked", "unticked", {}, { agreed: false }],
     ["the switch off", "disabled", { enabled: false }, {}],
-    ["draft consent words", "copy_not_approved", { allowDraftCopy: false }, {}],
+    ["an unapproved change email", "copy_not_approved", { allowDraftCopy: false }, {}],
     ["a plan without Google", "plan", { planOf: async () => ({ state: "active" as const, tier: null }) }, {}],
     ["a class that is not a connect permission", "unavailable", {}, { permission: "reviews" }],
     ["no store", "unavailable", { store: null }, {}],
@@ -119,7 +119,6 @@ describe("permissionOnView", () => {
 
   it.each([
     ["the switch off", { enabled: false }],
-    ["draft consent words", { allowDraftCopy: false }],
     ["a plan without Google", { planOf: async () => ({ state: "active" as const, tier: null }) }],
   ])("is null with %s", async (_name, patch) => {
     const { store, deps } = setup();

@@ -5,8 +5,8 @@ import type { ManagerDeclineReason } from "./store";
  * The owner-facing words for the Business Profile manager steps on /account
  * (finding 4 on PR #147, PRD 5.2 consent moment one).
  *
- * Status: `draft_pending_compliance`, like the consent wording in
- * `consent.ts`, which this section reuses unchanged. Nothing here renders
+ * Status: `draft_pending_compliance`. The consent wording in `consent.ts`,
+ * which this section reuses unchanged, is approved. Nothing here renders
  * while `GBP_ENABLED` is false.
  *
  * The two INV-5 sentences are approved copy reused verbatim: the profile

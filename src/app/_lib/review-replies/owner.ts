@@ -1,3 +1,4 @@
+import { noticeApproved } from "@/app/_lib/owner-notices/gate";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
@@ -54,7 +55,7 @@ export interface OwnerReplyDeps {
   readonly now?: () => Date;
   /** Whether an earlier reply grant was revoked. Defaults to `./past-grant.ts`. */
   readonly grantEnded?: (slug: string) => Promise<boolean>;
-  /** Tests only: record a grant while the consent wording is still a draft. */
+  /** Tests only: offer and record a grant while the wording or the reply-posted email is unapproved. */
   readonly allowDraftCopy?: boolean;
   /** The tenant's industry pack id. Defaults to the prospect store's vertical. */
   readonly packOf?: (slug: string) => Promise<string | null>;
@@ -86,6 +87,10 @@ const refusedByType = async (slug: string, deps: OwnerReplyDeps): Promise<"healt
   if (!packRefusesReplies(pack)) return null;
   return isHealthPack(pack) ? "health" : "no_type";
 };
+
+/** A new grant needs approved words and, since they promise it, an approved reply-posted email (INV-2). */
+const consentOfferable = (deps: OwnerReplyDeps) =>
+  deps.allowDraftCopy === true || (REPLY_CONSENT_STATUS === ("approved" as string) && noticeApproved("reply_posted"));
 
 export interface OwnerReplyItem {
   readonly reviewId: string;
@@ -138,7 +143,8 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
     }
     if ((await liveConnections(gbpStore, slug)).length === 0) return { kind: "not_connected" };
     const grant = await gbpStore.activeGrant(slug, "reviews");
-    if (!grant) return { kind: "off", wording: REPLY_CONSENT_WORDING };
+    // No box the server would refuse.
+    if (!grant) return consentOfferable(deps) ? { kind: "off", wording: REPLY_CONSENT_WORDING } : { kind: "hidden" };
     const reviews = await cachedReviews(gbpStore, slug);
     const items: OwnerReplyItem[] = [];
     const sent = new Set((await replies.attempts.list(slug)).map((a) => a.reviewId));
@@ -330,7 +336,7 @@ export async function turnOnReplies(
   deps: OwnerReplyDeps = {},
 ): Promise<ReplyMessageCode> {
   if (!enabledOf(deps) || !replyPlanAllows(subscription)) return "unavailable";
-  if (REPLY_CONSENT_STATUS !== ("approved" as string) && !deps.allowDraftCopy) return "unavailable";
+  if (!consentOfferable(deps)) return "unavailable";
   if (!input.checked) return "consent_box";
   const refusal = await refusedByType(slug, deps);
   if (refusal) return refusal === "health" ? "unavailable" : "failed";

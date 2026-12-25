@@ -37,7 +37,7 @@ describe("review replies stay dark", () => {
     expect(REVIEW_REPLIES_LIVE).toBe(false);
     expect(GBP_ENABLED).toBe(false);
     expect(REVIEW_REPLY_DIGEST_APPROVED).toBe(false);
-    expect(REPLY_CONSENT_STATUS).toBe("draft_pending_compliance");
+    expect(REPLY_CONSENT_STATUS).toBe("approved");
   });
 
   it("no production caller passes an override", () => {

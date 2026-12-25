@@ -3,7 +3,7 @@ import { recordOwnerInvite } from "./manager";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { approveOwnerProfileSync, ownerProfileSyncView, type ProfilePanelDeps } from "./profile-panel";
 import { memoryGbpStore } from "./store";
-import { SLUG, connectedManager, noticeReady } from "./testing";
+import { SLUG, connectedManager, noticeReady, tradesPack } from "./testing";
 import { ownerManagerView, ownerSecondManagerView } from "./views";
 
 /**
@@ -55,11 +55,9 @@ describe("the connect entry on /account", () => {
     expect(await ownerSecondManagerView(SLUG, viewDeps(memoryGbpStore(), false), true)).toEqual({ kind: "hidden", planRefused: true });
   });
 
-  it("is hidden on every plan while the consent wording is a draft", async () => {
-    const deps = { ...viewDeps(), allowDraftCopy: false };
-    expect(await ownerManagerView(SLUG, deps)).toEqual({ kind: "hidden" });
-    expect(await ownerManagerView(SLUG, { ...deps, store: null })).toEqual({ kind: "hidden" });
-    expect(await ownerSecondManagerView(SLUG, deps, true)).toBeNull();
+  it("offers no profile changes box while the change email is unapproved", async () => {
+    const deps = { ...viewDeps(), allowDraftCopy: false, packOf: tradesPack };
+    expect(await ownerManagerView(SLUG, deps)).toMatchObject({ canConnect: true, classes: ["site_reviews"] });
   });
 
   it("an owner who drops to Foundation still sees the connection, to disconnect it", async () => {
