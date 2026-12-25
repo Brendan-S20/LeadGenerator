@@ -7,12 +7,15 @@ import {
   CHANGES_SAVED_LINE,
   PERMISSION_OFF_BUTTON,
   PERMISSION_OFF_LINE,
+  PERMISSION_ON_BUTTON,
+  PERMISSION_ON_HEADING,
+  PERMISSION_ON_LINE,
   PERMISSIONS_HEADING,
+  PUT_BACK_LINE,
 } from "@/app/_lib/gbp/owner-controls-copy";
 import type { GbpConnectClass } from "@/app/_lib/gbp/consent";
 import { isConnectClass } from "@/app/_lib/gbp/permission-off";
 import type { PermissionOnView } from "@/app/_lib/gbp/permission-on";
-import { BUTTON_SAVE } from "@/app/_lib/social/post-copy";
 import { PROFILE_SYNC_BUTTON, PROFILE_SYNC_LEAD } from "@/app/_lib/gbp/profile-panel";
 
 type Action = (formData: FormData) => Promise<void>;
@@ -26,6 +29,7 @@ const CSS = `
 .gbp-ctl dl{margin:0 0 12px}
 .gbp-ctl dt{font-weight:800;margin:10px 0 2px}
 .gbp-ctl dd{margin:0;overflow-wrap:anywhere}
+.gbp-ctl dd.gbp-ctl-back{margin-top:6px}
 .gbp-ctl form{display:flex;flex-wrap:wrap;gap:10px;margin:0}
 .gbp-ctl button{min-height:44px;padding:10px 18px;text-align:center}
 .gbp-ctl-words{margin:0 0 10px;padding:12px 14px;border:1px solid var(--np-line);border-radius:var(--np-radius-s)}
@@ -80,6 +84,8 @@ export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerC
                     <div key={c.field}>
                       <dt>{c.label}</dt>
                       <dd>{c.after}</dd>
+                      {/* The line asks for an approval, so it goes only where there is a button for one. */}
+                      {c.putsBack && view.canApprove ? <dd className="gbp-ctl-back">{PUT_BACK_LINE}</dd> : null}
                     </div>
                   ))}
                 </dl>
@@ -158,16 +164,16 @@ export function GbpPermissionsSection({ view, offAction, off }: { view: OwnerCon
 export function GbpPermissionOnSection({ view, onAction, on }: { view: PermissionOnView | null; onAction: Action; on?: string }): ReactElement | null {
   if (view === null) return null;
   const failed = on === "failed";
-  // Never say it is saved while the permission is still off.
-  const saved = on !== undefined && isConnectClass(on) && view.on.includes(on);
+  // Never say it is turned on while the permission is still off.
+  const saved = on !== undefined && isConnectClass(on) && view.on.includes(on) ? on : null;
   if (view.off.length === 0 && !failed && !saved) return null;
   return (
     <section className="gbp-ctl np-card" id="gbp-turn-on" aria-labelledby="gbp-turn-on-h">
       <style>{CSS}</style>
       <h2 className="np-h2" id="gbp-turn-on-h">
-        {MANAGER_HEADING}
+        {PERMISSION_ON_HEADING}
       </h2>
-      {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : saved ? <Message line={CHANGES_SAVED_LINE} /> : null}
+      {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : saved ? <Message line={PERMISSION_ON_LINE[saved]} /> : null}
       <ul>
         {view.off.map((p) => (
           <li key={p.permission}>
@@ -178,7 +184,7 @@ export function GbpPermissionOnSection({ view, onAction, on }: { view: Permissio
                 <span id={`gbp-on-${p.permission}`}>{p.words}</span>
               </label>
               <button type="submit" className="np-btn np-btn-primary" aria-describedby={`gbp-on-${p.permission}`}>
-                {BUTTON_SAVE}
+                {PERMISSION_ON_BUTTON[p.permission]}
               </button>
             </form>
           </li>
