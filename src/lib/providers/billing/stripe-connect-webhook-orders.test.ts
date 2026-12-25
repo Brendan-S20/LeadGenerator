@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CheckoutSessionObject, readConnectWebhook, type ConnectEvent } from "./stripe-connect-webhook";
+import { CheckoutSessionObject, HANDLED_CONNECT_EVENT_TYPES, readConnectWebhook, type ConnectEvent } from "./stripe-connect-webhook";
 import { stripeSignatureHeader } from "./webhook-signature";
 
 /**
@@ -103,6 +103,16 @@ describe("checkout.session.completed", () => {
     expect(read(completed({}, { livemode: true }))).toMatchObject({ outcome: "refused", problem: "live_mode" });
     expect(read(completed({}, { account: undefined }))).toMatchObject({ outcome: "refused", problem: "not_an_event" });
     expect(read(completed({ id: "not_a_session" }))).toMatchObject({ outcome: "refused", problem: "not_an_event" });
+  });
+});
+
+describe("checkout.session.async_payment_succeeded", () => {
+  it("records a delayed payment that arrives anyway: unpaid at completion, paid later", () => {
+    const later = { type: "checkout.session.async_payment_succeeded", id: "evt_async1" };
+    expect(read(completed({ payment_status: "unpaid" }))).toMatchObject({ outcome: "ignored" });
+    expect(read(completed({}, later))).toMatchObject({ outcome: "event", event: { type: "order.paid", eventId: "evt_async1", session: { sessionId: "cs_test_a1", totalCents: 13108 } } });
+    expect(read(completed({ livemode: true }, later))).toMatchObject({ outcome: "refused", problem: "live_mode" });
+    expect(HANDLED_CONNECT_EVENT_TYPES).toContain("checkout.session.async_payment_succeeded");
   });
 });
 

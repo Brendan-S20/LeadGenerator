@@ -9,6 +9,7 @@ import {
   statusOf,
   takedownOverdueStatusOf,
 } from "@/app/_lib/ops/unnotified-alert";
+import { runShopOwnerEmailAlert, shopEmailStatusOf } from "@/app/_lib/ops/shop-email-alert";
 import { refusalBody } from "@/app/_lib/preview-gate";
 import { withCronAlert } from "@/app/_lib/ops/error-alert";
 
@@ -23,7 +24,8 @@ import { withCronAlert } from "@/app/_lib/ops/error-alert";
  * check (served versions whose owner-photo change has no action_log row 36
  * hours after it, `runOwnerLedgerAlert`), and issue #41's check (take-down
  * requests open past the 1 business day the prospect notice promises,
- * `runTakedownOverdueAlert`); any check failing to reach the operator fails
+ * `runTakedownOverdueAlert`) and for paid shop orders whose owner email is
+ * unsent (`runShopOwnerEmailAlert`); any check failing to reach the operator fails
  * the run. The FIRST thing it
  * does is check the bearer secret; CRON_SECRET unset refuses every call (fail
  * closed), with the same 404 every other gate answers, before any read.
@@ -59,12 +61,15 @@ async function run(req: NextRequest): Promise<Response> {
   const outcome = await runUnnotifiedAlert(deps);
   const ledger = await runOwnerLedgerAlert(deps);
   const takedowns = await runTakedownOverdueAlert(deps);
+  const shopEmail = await runShopOwnerEmailAlert();
   const body = {
     status: outcome.status,
     ...("count" in outcome ? { count: outcome.count } : {}),
     ownerLedger: { status: ledger.status, ...("count" in ledger ? { count: ledger.count } : {}) },
     takedowns: { status: takedowns.status, ...("count" in takedowns ? { count: takedowns.count } : {}) },
   };
-  const status = Math.max(statusOf(outcome), ownerLedgerStatusOf(ledger), takedownOverdueStatusOf(takedowns));
+  // Reported only when there is something to say.
+  if (shopEmail.status !== "none_unsent") Object.assign(body, { shopOwnerEmail: { status: shopEmail.status, ...("count" in shopEmail ? { count: shopEmail.count } : {}) } });
+  const status = Math.max(statusOf(outcome), ownerLedgerStatusOf(ledger), takedownOverdueStatusOf(takedowns), shopEmailStatusOf(shopEmail));
   return Response.json(body, { status, headers: { "cache-control": "no-store, private" } });
 }

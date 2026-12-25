@@ -155,9 +155,17 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     vi.stubEnv("STRIPE_CONNECT_WEBHOOK_SECRET", SECRET);
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_platform_endpoint_secret");
     vi.stubEnv("SHOP_ENABLED", "true");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_local_stub");
     s = await shop();
     sends = 0;
   });
+  /** Stripe's answer to the session lookup: the session behind `o`, or none. No request leaves the process. */
+  const stripeHas = (o: ReturnType<typeof order> | null) =>
+    intercept(
+      (url) => url.startsWith("https://api.stripe.com/"),
+      async () => new Response(JSON.stringify({ object: "list", data: o ? [(o.paid() as { data: { object: unknown } }).data.object] : [] }), { status: 200 }),
+    );
+  const notes = (eventId: string) => Number(sql(`select count(*) from shop_order_events where event_id = 'evt_unmatched_${eventId.slice(4)}'`));
   afterEach(() => {
     hook = null;
     vi.unstubAllEnvs();
@@ -166,6 +174,7 @@ describe.skipIf(!local)("shop order events on a real database", () => {
   for (const [name, cents, status] of [["partial", 1000, "paid"], ["full", 7600, "refunded"]] as const) {
     it(`1: a ${name} refund before the paid event is asked for again and lands`, async () => {
       const o = order(s);
+      stripeHas(o);
       expect(await deliver(o.refund(cents))).toBe(500);
       expect(await deliver(o.paid())).toBe(200);
       expect(await deliver(o.refund(cents))).toBe(200);
@@ -175,6 +184,7 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     it(`1: a ${name} refund at the same moment as the paid event ends right after one redelivery`, async () => {
       for (let i = 0; i < 4; i++) {
         const o = order(s);
+        stripeHas(o);
         const [paid, first] = await Promise.all([deliver(o.paid()), deliver(o.refund(cents))]);
         expect(paid).toBe(200);
         if (first !== 200) expect(await deliver(o.refund(cents))).toBe(200);
@@ -208,6 +218,36 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     const event = order(s).refund(500);
     delete (event.data.object as { metadata?: unknown }).metadata;
     expect(await deliver(event)).toBe(200);
+  });
+
+  it("1: a marked charge with no checkout of ours is noted once and answered 200", async () => {
+    const o = order(s);
+    stripeHas(null);
+    const event = o.refund(500);
+    expect(await deliver(event)).toBe(200);
+    expect(await deliver(event)).toBe(200);
+    expect(notes(event.id)).toBe(1);
+    // The note does not use up the event: once there is an order, the same refund sent again applies.
+    expect(await deliver(o.paid())).toBe(200);
+    expect(await deliver(event)).toBe(200);
+    expect(row(o.session)).toMatchObject({ status: "paid", refund: 500 });
+  });
+
+  it("1: a real early refund is given up after the retry window, with a note", async () => {
+    const o = order(s);
+    stripeHas(o);
+    const old = { ...o.refund(500), created: Math.floor(Date.now() / 1000) - 25 * 3600 };
+    expect(await deliver(old)).toBe(200);
+    expect(notes(old.id)).toBe(1);
+  });
+
+  it("3: an unsent owner email is read back, a sent one is not", async () => {
+    const store = appOrderStore()!;
+    const [unsent, sent] = [order(s), order(s)];
+    await handleOrderEvent(parsed(unsent.paid()), { ...deps(), sender: () => null });
+    await handleOrderEvent(parsed(sent.paid()), deps());
+    const ids = (await store.unsentOwnerEmails(new Date(Date.now() - 3_600_000), new Date(Date.now() + 60_000))).filter((r) => r.tenantSlug === s.slug).map((r) => r.id);
+    expect(ids).toEqual([sql(`select id from shop_orders where checkout_session_id = '${unsent.session}'`)]);
   });
 
   it("2: an option deleted during checkout keeps the sale with its lines", async () => {

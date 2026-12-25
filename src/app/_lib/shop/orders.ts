@@ -1,9 +1,11 @@
 import { findAccountById } from "@/app/_lib/accounts/store";
 import { loadSubscription } from "@/app/_lib/billing/store";
+import { alertProductionError, type ErrorAlertInput } from "@/app/_lib/ops/error-alert";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { sendShopOrderEmail, transactionalEmailFromEnv } from "@/lib/providers/email";
-import type { OrderEvent } from "@/lib/providers/billing/stripe-connect-webhook";
+import type { OrderEvent, PaidSession } from "@/lib/providers/billing/stripe-connect-webhook";
+import { findGoodsSession } from "@/lib/providers/billing/stripe-goods-lookup";
 import type { ConnectStore } from "@/lib/providers/db/stripe-connect";
 import { isOrderError, orderReference, type Order, type OrderAct, type OrderProblem, type PaidOrderInput, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
 import type { TransactionalEmail } from "@/lib/providers/types";
@@ -19,6 +21,13 @@ import { shopEnabled } from "./flag";
  * business's account, so the record must exist (the INV-5 posture for a
  * disconnect, for the same reason). With no store wired the route answers
  * 500 and Stripe retries until one exists.
+ *
+ * AN EARLY REFUND. Stripe does not order its events, so a refund of a shop
+ * charge can arrive before its order. It is retried only when the account has
+ * a checkout session of ours behind that payment, and only for
+ * REFUND_RETRY_HOURS from the event. Otherwise it is answered 200, noted in
+ * the event table and reported to the operator, so the shared endpoint does
+ * not keep failing.
  *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
@@ -44,7 +53,11 @@ export interface OrderDeps {
   /** `https://<control host>` */
   controlOrigin(): string;
   now(): Date;
-  /** Kinds and counts only. */
+  /** The paid checkout session behind a payment on that account, or null. */
+  findSession(accountId: string, paymentIntentId: string): Promise<PaidSession | null>;
+  /** The operator alert. It never throws. */
+  alert(input: ErrorAlertInput): Promise<unknown>;
+  /** Kinds, counts and ids only. */
   log(line: string): void;
 }
 
@@ -65,6 +78,8 @@ export function defaultOrderDeps(stores: { readonly orders: ShopOrderStore | nul
     sender: () => transactionalEmailFromEnv(),
     controlOrigin: () => `https://${CONTROL_DOMAIN}`,
     now: () => new Date(),
+    findSession: (accountId, paymentIntentId) => findGoodsSession(accountId, paymentIntentId),
+    alert: (input) => alertProductionError(input),
     log: (line) => console.warn(line),
   };
 }
@@ -77,7 +92,10 @@ export type OrderEventOutcome =
   | "unknown_account"
   | "refund_applied"
   | "refund_unknown_order"
+  | "refund_unmatched"
   | "refund_duplicate";
+
+export const REFUND_RETRY_HOURS = 24;
 
 export class OrderStoreMissing extends Error {
   constructor() {
@@ -104,29 +122,28 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
     });
     if (outcome === "applied") return "refund_applied";
     if (outcome === "duplicate") return "refund_duplicate";
-    // Stripe does not order its events. Our charge with no order yet: ask for it again.
-    if (event.shopSlug !== null && (await deps.connect.forTenant(event.shopSlug))?.accountId === event.accountId) {
-      deps.log(`[shop] order.refunded before its order for ${event.shopSlug}; asking Stripe to retry`);
-      throw new Error("shop orders: refund before order");
-    }
-    return "refund_unknown_order";
+    if (event.shopSlug === null) return "refund_unknown_order";
+    return unmatchedRefund(event, event.shopSlug, event.paymentIntentId, deps);
   }
 
   const s = event.session;
-  const decoded = decodeCheckoutMetadata(s.metadata);
-  // A session our checkout did not make (no metadata of ours, or a slug that
-  // disagrees with the session's reference) is not an order here. Answered
-  // 200 with a log line; the money is on the business's own account either way.
-  if (decoded === null || s.tenantSlug !== decoded.tenantSlug || s.currency !== "usd") {
+  const read = orderSession(s);
+  if (read.problem === "not_ours") {
+    // Answered 200 with a log line; the money is on the business's own account either way.
     deps.log(`[shop] order.paid not ours (session ${s.sessionId.slice(0, 12)})`);
     return "not_ours";
   }
+  const { decoded } = read;
   const slug = decoded.tenantSlug;
   // The account the event is for must be the one we hold for this tenant.
   const connect = await deps.connect.forTenant(slug);
   if (!connect || connect.accountId !== event.accountId) {
     deps.log(`[shop] order.paid for an account we do not hold for ${slug}`);
     return "unknown_account";
+  }
+  if (read.problem === "amounts") {
+    deps.log(`[shop] order.paid amounts disagree with the lines for ${slug} (session ${s.sessionId.slice(0, 12)})`);
+    return "not_ours";
   }
   const input: PaidOrderInput = {
     tenantSlug: slug,
@@ -149,14 +166,6 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
     lines: decoded.lines,
     paidAt: event.occurredAt,
   };
-  const ours = decoded.lines.reduce((n, l) => n + l.totalCents, 0);
-  if (ours !== s.subtotalCents || s.totalCents !== s.subtotalCents + s.shippingCents + s.taxCents) {
-    // Stripe's arithmetic must hold on what we store (0066 checks it) and the
-    // lines must be what was paid for. A session that disagrees was not made
-    // by our checkout as it stands; it is not recorded here. Logged by id only.
-    deps.log(`[shop] order.paid amounts disagree with the lines for ${slug} (session ${s.sessionId.slice(0, 12)})`);
-    return "not_ours";
-  }
   const recorded = await deps.orders.recordPaid(event.eventId, input);
   const order = recorded.order;
   if (!order) return "duplicate";
@@ -165,6 +174,47 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
   if (order.stockAppliedAt === null) await deps.orders.applyStock(slug, order.id, deps.now());
   if (order.ownerNotifiedAt === null && order.notifyAttempts < NOTIFY_MAX_ATTEMPTS) await notifyOwner(order, deps);
   return recorded.outcome === "duplicate_event" ? "duplicate" : recorded.outcome === "created" ? "recorded" : "already_recorded";
+}
+
+/**
+ * Whether a paid session is an order here. `not_ours`: our checkout did not
+ * make it (no metadata of ours, or a slug that disagrees with the session's
+ * reference). `amounts`: Stripe's arithmetic must hold on what we store (0066
+ * checks it) and the lines must be what was paid for.
+ */
+function orderSession(s: PaidSession) {
+  const decoded = decodeCheckoutMetadata(s.metadata);
+  if (decoded === null || s.tenantSlug !== decoded.tenantSlug || s.currency !== "usd") return { problem: "not_ours" as const, decoded: null };
+  const ours = decoded.lines.reduce((n, l) => n + l.totalCents, 0);
+  const agrees = ours === s.subtotalCents && s.totalCents === s.subtotalCents + s.shippingCents + s.taxCents;
+  return { problem: agrees ? null : ("amounts" as const), decoded };
+}
+
+type Refunded = Extract<OrderEvent, { type: "order.refunded" }>;
+
+/** A marked refund with no order: retry it while it can still be early, else leave a trace and tell the operator. */
+async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: string, deps: OrderDeps): Promise<OrderEventOutcome> {
+  const ids = `event ${event.eventId}, account ${event.accountId}, payment ${paymentIntentId}`;
+  const held = (await deps.connect!.forTenant(slug))?.accountId === event.accountId;
+  let ours = held;
+  if (held) {
+    try {
+      const session = await deps.findSession(event.accountId, paymentIntentId);
+      const read = session === null ? null : orderSession(session);
+      ours = read !== null && read.problem === null && read.decoded.tenantSlug === slug;
+    } catch (error) {
+      // Not able to tell: treat it as ours until the retry window closes.
+      deps.log(`[shop] refund session lookup failed: ${error instanceof Error ? error.name : "unknown"} (${ids})`);
+    }
+  }
+  if (ours && deps.now().getTime() - event.occurredAt.getTime() < REFUND_RETRY_HOURS * 3_600_000) {
+    deps.log(`[shop] order.refunded before its order; asking Stripe to retry (${ids})`);
+    throw new Error("shop orders: refund before order");
+  }
+  await deps.orders!.noteUnmatchedRefund(event.eventId, event.accountId);
+  deps.log(`[shop] refund not applied, no order for it (${ids}, ${ours ? "retries ended" : "not a checkout of ours"})`);
+  await deps.alert({ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: held ? slug : null, error: ours ? "retries_ended" : "not_our_checkout" });
+  return "refund_unmatched";
 }
 
 export const NOTIFY_MAX_ATTEMPTS = 4;

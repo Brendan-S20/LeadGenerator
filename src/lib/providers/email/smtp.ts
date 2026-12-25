@@ -358,6 +358,8 @@ const PRODUCTION_FAILURE_LABELS: Readonly<Record<ProductionErrorAlertData["failu
   magic_link_email: "a sign-in email did not send",
   receipt_email: "a receipt email did not send",
   cron: "a scheduled job did not answer 200",
+  shop_refund_unmatched: "a shop refund could not be matched to an order",
+  shop_owner_email: "a shop order's owner email has not been sent",
 };
 
 /** Issue #57. Identifiers only: the failure, the route, the tenant slug if any, the error class, the time in Eastern. */

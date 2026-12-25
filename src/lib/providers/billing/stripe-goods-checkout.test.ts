@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { STRIPE_API_VERSION } from "./stripe";
 import { assertTenantReturnUrl, goodsCheckoutParams, stripeGoodsCheckoutProvider, type GoodsCheckoutArgs } from "./stripe-goods-checkout";
 
 /**
@@ -64,6 +65,13 @@ describe("the form body", () => {
     expect(p.get("line_items[1][quantity]")).toBe("1");
     expect(p.has("line_items[2][quantity]")).toBe(false);
     expect([...p.keys()].some((k) => /application_fee|fee_percent|transfer_data|on_behalf_of|subscription/i.test(k))).toBe(false);
+  });
+
+  it("cards only, set on the session so the account's own payment method settings cannot add a delayed one", () => {
+    const p = goodsCheckoutParams(args());
+    expect([...p.entries()].filter(([k]) => k.startsWith("payment_method"))).toEqual([["payment_method_types[0]", "card"]]);
+    // From 2026-09-30 Stripe refuses payment_method_types on a session; a version bump must move to allowed_payment_method_types.
+    expect(STRIPE_API_VERSION.slice(0, 10) < "2026-09-30").toBe(true);
   });
 
   it("shipping: US address collection and the flat rates only when shipping was chosen; none for pickup", () => {

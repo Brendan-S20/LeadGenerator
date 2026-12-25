@@ -108,8 +108,8 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
 
 ## Not done here
 Charging $79 for the add-on (#181); custom order requests (#178); an /ops view of orders; the live
-test-mode run on a connected account; applying 0066; registering `checkout.session.completed` and
-`charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
+test-mode run on a connected account; applying 0066; registering `checkout.session.completed`,
+`checkout.session.async_payment_succeeded` and `charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
 (ADR-0051's draft wording, pending legal).
 
 ## Addendum 2026-11-12: the compliance ruling and buyer-detail retention

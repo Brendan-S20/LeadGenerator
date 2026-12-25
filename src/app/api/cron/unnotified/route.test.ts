@@ -23,6 +23,9 @@ import { TAKEDOWN_ALERT_INTERVAL_HOURS } from "@/app/_lib/ops/unnotified-alert";
 import { config as middlewareConfig } from "@/middleware";
 import { setProviders } from "@/lib/providers";
 import { fakeModelProvider } from "@/lib/providers/models/fake";
+import { setOrderStoreForTests } from "@/app/_lib/shop/orders-wiring";
+import { memoryCatalogStore } from "@/lib/providers/db/shop-catalog";
+import { memoryOrderStore } from "@/lib/providers/db/shop-orders";
 import { BusinessFacts } from "@/lib/schemas/site";
 import { parseFixtureProof } from "@/lib/pipeline/fixture-proof";
 import { requestSite } from "@/app/_lib/sites/generate";
@@ -193,4 +196,24 @@ describe("GP5 over HTTP: a late unfinished owner-photo version sends the alert",
     },
     SLOW,
   );
+});
+
+describe("unsent shop owner emails", () => {
+  afterEach(() => setOrderStoreForTests(undefined));
+
+  it("are checked on the same run: named in the body and in an alert, and nothing is added when there are none", async () => {
+    const orders = memoryOrderStore({ catalog: memoryCatalogStore() });
+    setOrderStoreForTests(orders);
+    expect(await (await GET(get(`Bearer ${SECRET}`))).json()).not.toHaveProperty("shopOwnerEmail");
+    const paidAt = new Date(Date.now() - 2 * 3_600_000);
+    await orders.recordPaid("evt_1", {
+      tenantSlug: "alpha-apparel", checkoutSessionId: "cs_test_1", paymentIntentId: "pi_1", accountId: "acct_1TESTalpha",
+      fulfillment: "pickup", shippingLabel: null, shippingCents: 0, subtotalCents: 100, taxCents: 0, totalCents: 100, taxChoice: "off",
+      buyerName: "Pat Buyer", buyerEmail: "pat@buyer.test", address: null, pickupInstructions: "Side door.", lines: [], paidAt,
+    });
+    const res = await GET(get(`Bearer ${SECRET}`));
+    const body = await res.json();
+    expect(body.shopOwnerEmail).toMatchObject({ count: 1 });
+    expect(JSON.stringify(body)).not.toMatch(/Pat|buyer\.test/);
+  });
 });

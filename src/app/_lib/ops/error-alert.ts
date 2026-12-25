@@ -14,6 +14,8 @@ import { thrownKind } from "./write-audit";
  *   magic_link_email  a sign-in email that did not send
  *   receipt_email     a receipt email that did not send
  *   cron              a scheduled job answering anything but 200 (its 404 refusal aside)
+ *   shop_refund_unmatched  a shop refund answered 200 with no order to apply it to
+ *   shop_owner_email  a paid shop order whose owner email is still unsent
  *
  * The alert carries identifiers only: the failure, the route, the tenant slug
  * when there is one, the error's class (never its message) and the time,

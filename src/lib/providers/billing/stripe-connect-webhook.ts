@@ -21,6 +21,10 @@
  *                                                           name and email, the
  *                                                           shipping address when one
  *                                                           was collected
+ *   checkout.session.async_     order.paid          the same session, for a delayed
+ *     payment_succeeded                             payment method that has since
+ *                                                   paid. Checkout asks for cards
+ *                                                   only, so none is expected.
  *   charge.refunded                     order.refunded      (issue #177) the charge's
  *                                                           payment intent, amount
  *                                                           refunded, whether fully
@@ -40,7 +44,7 @@ import type { BillingEnv } from "./lifecycle";
 
 export const STRIPE_CONNECT_WEBHOOK_SECRET_ENV = "STRIPE_CONNECT_WEBHOOK_SECRET";
 
-export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized", "checkout.session.completed", "charge.refunded"] as const);
+export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized", "checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded"] as const);
 
 const CHECKOUT_SESSION_ID = /^cs_(test|live)_[A-Za-z0-9_]{1,200}$/;
 const PAYMENT_INTENT_ID = /^pi_[A-Za-z0-9_]{1,200}$/;
@@ -214,11 +218,12 @@ export function readConnectWebhook(args: { readonly rawBody: Uint8Array | string
     if (!account.success || !e.account || account.data.id !== e.account) return { outcome: "refused", problem: "not_an_event" };
     return { outcome: "event", event: { type: "account.updated", eventId: e.id, accountId: e.account, occurredAt, snapshot: snapshotOf(account.data, e.livemode) } };
   }
-  if (e.type === "checkout.session.completed") {
+  if (e.type === "checkout.session.completed" || e.type === "checkout.session.async_payment_succeeded") {
     const session = CheckoutSessionObject.safeParse(e.data.object);
     if (!session.success || !e.account) return { outcome: "refused", problem: "not_an_event" };
     // A subscription checkout, or a session not yet paid (a delayed payment
-    // method), is not an order: answered 200, nothing written.
+    // method, recorded when its later event says it paid), is not an order yet:
+    // answered 200, nothing written.
     if (session.data.mode !== "payment" || session.data.payment_status !== "paid") return { outcome: "ignored", eventId: e.id, type: e.type };
     if (session.data.livemode === true) return { outcome: "refused", problem: "live_mode" };
     return { outcome: "event", event: { type: "order.paid", eventId: e.id, accountId: e.account, occurredAt, session: paidSessionOf(session.data) } };

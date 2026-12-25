@@ -573,6 +573,8 @@ export const PRODUCTION_ERROR_FAILURES = [
   "magic_link_email",
   "receipt_email",
   "cron",
+  "shop_refund_unmatched",
+  "shop_owner_email",
 ] as const;
 export type ProductionErrorFailure = (typeof PRODUCTION_ERROR_FAILURES)[number];
 
