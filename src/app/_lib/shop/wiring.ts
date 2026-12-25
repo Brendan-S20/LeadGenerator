@@ -7,10 +7,11 @@ import { shopEnabled } from "./flag";
 /**
  * The connected-account store for this process. In postgres mode it exists
  * only while SHOP_ENABLED is on (tables: migration 0055); otherwise null, and
- * nothing reads or writes them. Files mode gets an in-memory store, for local
+ * nothing reads or writes them. The one exception is the signed webhook
+ * (`appWebhookConnectStore`). Files mode gets an in-memory store, for local
  * runs only. With no store, /account shows its unavailable line, /ops says
- * so, and the webhook answers 500 to a deauthorization so Stripe keeps
- * retrying it until a store exists.
+ * so, and the webhook answers 500 so Stripe keeps retrying until a store
+ * exists.
  */
 
 let shared: ConnectStore | undefined;
@@ -21,6 +22,12 @@ export function appConnectStore(): ConnectStore | null {
   if (override !== undefined) return override;
   if (selectDataBackend() === "postgres") return shopEnabled() ? (database ??= postgresConnectStore()) : null;
   return (shared ??= memoryConnectStore());
+}
+
+/** For the signed webhook only: in postgres mode, the store whatever SHOP_ENABLED says. A shop in use still moves money. */
+export function appWebhookConnectStore(): ConnectStore | null {
+  if (override === undefined && selectDataBackend() === "postgres") return (database ??= postgresConnectStore());
+  return appConnectStore();
 }
 
 export function appConnectProvider(): StripeConnectProvider {

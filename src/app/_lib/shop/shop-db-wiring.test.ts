@@ -13,8 +13,8 @@ import { appConnectStore } from "./wiring";
 
 /**
  * The shop's database stores exist only with SHOP_ENABLED on. With it off no
- * page or webhook request names a shop table. The buyer scrub is the one
- * exception: stored buyer details still come out. Every request is recorded;
+ * page request names a shop table. Two exceptions: the buyer scrub, so stored
+ * buyer details still come out, and a signed webhook, so money is recorded. Every request is recorded;
  * none leaves the process.
  */
 
@@ -54,11 +54,18 @@ describe("shop database wiring", () => {
       vi.stubEnv("SHOP_ENABLED", value);
       for (const store of STORES) expect(store()).toBeNull();
       expect(await ownerFilesByLead("maple-court-tees")).toBeNull();
-      const res = await CONNECT_WEBHOOK(signed("account.application.deauthorized", { id: "ca_1TEST", object: "application" }));
-      expect(res.status).toBe(500);
+      const unsigned = await CONNECT_WEBHOOK(new NextRequest("http://localhost/api/shop/stripe-connect", { method: "POST", body: "{}" }));
+      expect(unsigned.status).toBe(400);
       expect(requests.filter((url) => SHOP_TABLES.test(url))).toEqual([]);
     });
   }
+
+  it("records a signed webhook event with SHOP_ENABLED off", async () => {
+    vi.stubEnv("SHOP_ENABLED", undefined);
+    const res = await CONNECT_WEBHOOK(signed("account.application.deauthorized", { id: "ca_1TEST", object: "application" }));
+    expect(res.status).toBe(200);
+    expect(requests.some((url) => url.includes("stripe_connect"))).toBe(true);
+  });
 
   const scrubCron = () => SCRUB_CRON(new NextRequest("http://localhost/api/cron/shop-buyer-scrub", { headers: { authorization: "Bearer cron_test_secret" } }));
 

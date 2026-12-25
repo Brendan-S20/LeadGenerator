@@ -32,6 +32,7 @@
  */
 
 import { z } from "zod";
+import { SHOP_CHARGE_METADATA_KEY } from "./stripe-goods-checkout";
 import { CONNECTED_ACCOUNT_ID, StripeAccountObject, snapshotOf, type ConnectedAccountSnapshot } from "./stripe-connect";
 import { STRIPE_EVENT_ID } from "./stripe-webhook";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeSignature, type WebhookSignatureProblem } from "./webhook-signature";
@@ -87,6 +88,7 @@ export const ChargeObject = z.object({
   payment_intent: idRef(PAYMENT_INTENT_ID).nullable().optional(),
   amount_refunded: z.number().int().nonnegative(),
   refunded: z.boolean(),
+  metadata: z.record(z.string(), z.string()).nullable().optional(),
 });
 
 export interface PaidSession {
@@ -158,6 +160,8 @@ export type OrderEvent =
       readonly paymentIntentId: string | null;
       readonly refundCents: number;
       readonly fully: boolean;
+      /** The shop our checkout marked on the charge, or null for any other charge on the account. */
+      readonly shopSlug: string | null;
     };
 
 export type ConnectEvent = AccountEvent | OrderEvent;
@@ -234,6 +238,7 @@ export function readConnectWebhook(args: { readonly rawBody: Uint8Array | string
         paymentIntentId: idOf(charge.data.payment_intent),
         refundCents: charge.data.amount_refunded,
         fully: charge.data.refunded,
+        shopSlug: charge.data.metadata?.[SHOP_CHARGE_METADATA_KEY] ?? null,
       },
     };
   }
