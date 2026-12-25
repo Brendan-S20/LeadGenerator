@@ -79,6 +79,17 @@ export function isDbError(value: unknown): value is DbError {
 }
 
 /**
+ * The database answered, and refused the values themselves: SQLSTATE class 22
+ * (data) or 23 (integrity), or PostgREST could not read the body they made
+ * (PGRST102, a surrogate without its pair), so the same write fails the same
+ * way again. A unique conflict is a race, not a refusal, and everything else (an outage, a
+ * timeout, a permission) may pass later.
+ */
+export function isValueRefusal(value: unknown): value is DbError {
+  return isDbError(value) && value.code !== null && /^(2[23]|PGRST102$)/.test(value.code) && value.code !== "23505";
+}
+
+/**
  * The names the fetch wrapper in `client.ts` gives the errors it throws.
  * postgrest-js catches a thrown fetch error and reports it as
  * `{ message: "<name>: <message>", code: "" }`, so the name is the only

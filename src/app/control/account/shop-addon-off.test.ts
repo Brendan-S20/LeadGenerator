@@ -91,3 +91,11 @@ describe("the add-on with the shop off", () => {
     expect(Date.now() - started).toBeLessThan(1000);
   });
 });
+
+describe("two removals at once with the shop off", () => {
+  it("neither says nothing changed", async () => {
+    const landed = await Promise.all([submit("remove"), submit("remove")]);
+    for (const at of landed) expect(["/account?addon=removed", "/account?addon=unsure"]).toContain(at);
+    expect(s.items()).toEqual([PRICES.growth]);
+  });
+});

@@ -317,7 +317,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       }
       if (args.on === (session.shopAddon === true)) return null;
       // Half a month: the fake keeps no billing period.
-      return { on: args.on, amountCents: (SHOP_ADDON_UNIT_AMOUNT_CENTS / 2) | 0, currency: "usd", prorationDate: new Date(Math.floor(now().getTime() / 1000) * 1000), test: true };
+      return { on: args.on, amountCents: (SHOP_ADDON_UNIT_AMOUNT_CENTS / 2) | 0, ...(args.on ? { due: "card" as const } : {}), currency: "usd", prorationDate: new Date(Math.floor(now().getTime() / 1000) * 1000), test: true };
     },
 
     async setShopAddon(args): Promise<{ readonly on: boolean }> {

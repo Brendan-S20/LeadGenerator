@@ -641,11 +641,16 @@ const InvoicePreview = z.object({
  * amount and whether it is a proration. Only the proration lines are summed;
  * no customer field is kept.
  */
+/** Stripe charges no card for less than this (USD); the invoice carries it to the next bill. */
+const STRIPE_MIN_CHARGE_CENTS = 50;
+
 const ShopAddonPreviewBody = z.object({
   livemode: z.boolean(),
   currency: z.string().regex(/^[a-z]{3}$/),
   total: z.number().int(),
   amount_due: z.number().int(),
+  /** The customer's balance before this invoice: negative is credit, positive is owed. */
+  starting_balance: z.number().int(),
   lines: z.object({
     data: z.array(z.object({ parent: z.object({ subscription_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional() }).nullable().optional() })),
     has_more: z.boolean().optional(),
@@ -962,6 +967,18 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   function nothingSent(error: unknown): never {
     if (error instanceof BillingError) markNothingChanged(error);
     throw error;
+  }
+
+  /** Refusals that a second request for the same change causes while it is charging. */
+  const moneyMoving = new WeakSet<BillingError>();
+  function whileMoneyMoves(error: unknown): never {
+    if (error instanceof BillingError) moneyMoving.add(error);
+    throw error;
+  }
+
+  /** Whether another request could be making this very change while this one failed. */
+  function mayBeParallel(error: BillingError): boolean {
+    return moneyMoving.has(error) || ["rate_limited", "upstream", "timeout", "transport", "malformed_response"].includes(error.kind);
   }
 
   function dateOf(unix: number | null | undefined): Date | null {
@@ -1696,7 +1713,13 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (sub.status !== "active") return notChangeable("The subscription is not active.");
     if (sub.pause_collection) return notChangeable("The subscription's collection is paused.");
     if (cancelScheduledOf(sub)) return notChangeable("The subscription is set to cancel.");
-    if (sub.pending_update) return notChangeable("A plan change is already waiting on its payment.");
+    if (sub.pending_update) {
+      try {
+        notChangeable("A plan change is already waiting on its payment.");
+      } catch (error) {
+        whileMoneyMoves(error);
+      }
+    }
     const items = sub.items?.data ?? [];
     const addons = addonPrice === "" ? [] : items.filter((i) => priceIdOf(i.price) === addonPrice);
     const plans = items.filter((i) => !addons.includes(i));
@@ -1790,10 +1813,14 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (preview.lines.has_more || preview.lines.data.length === 0 || preview.lines.data.some((line) => line.parent?.subscription_item_details?.proration !== true)) {
       throw unusable("Stripe's preview holds more than the add-on's proration. Nothing was changed.");
     }
-    // Adding: `amount_due` is what reaches the card, after any credit. Removing: the credit is the negative total.
+    // Adding: `amount_due` is the proration after any credit. Removing: the credit is the negative total.
     const amountCents = args.on ? preview.amount_due : -preview.total;
-    if (amountCents < 0) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
-    return { on: args.on, amountCents, currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
+    if (amountCents < 0 || (args.on && preview.total <= 0)) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
+    // An amount already owed is inside `amount_due`, so no line about Shop alone would be true.
+    if (args.on && preview.starting_balance > 0) throw unusable("The customer owes a balance, so the preview is not the add-on's amount alone. Nothing was changed.");
+    // The preview does not apply Stripe's minimum charge: the invoice itself carries a smaller amount to the next bill.
+    const due = !args.on ? undefined : amountCents === 0 ? "credit" : amountCents < STRIPE_MIN_CHARGE_CENTS ? "next_bill" : "card";
+    return { on: args.on, amountCents, ...(due ? { due } : {}), currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
   }
 
   /** Whether a fresh read, sent once, shows the add-on. Null: the read cannot say. */
@@ -1808,6 +1835,29 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     }
   }
 
+  /** The same single read, for a failure that happened before the subscription was in hand. */
+  async function addonCarriedBySession(sessionIdArg: string): Promise<boolean | null> {
+    try {
+      const sessionId = assertSessionId(sessionIdArg);
+      const addonPrice = configuredAddonPrice(env());
+      if (addonPrice === "") return null;
+      const { key, mode } = gatedSecretKey(env(), options.secretKey);
+      const { subscription } = await request(
+        key,
+        mode,
+        { op: "retrieveSession", method: "GET", path: `/v1/checkout/sessions/${encodeURIComponent(sessionId)}`, params: new URLSearchParams([["expand[]", "subscription"]]), sessionId, once: true },
+        SessionBody,
+      );
+      if (subscription === null) return null;
+      if (typeof subscription === "string") return addonCarriedNow(key, mode, sessionId, subscription, addonPrice);
+      if (subscription.items === undefined || subscription.items === null || subscription.items.has_more) return null;
+      return subscription.items.data.some((i) => priceIdOf(i.price) === addonPrice);
+    } catch (error) {
+      if (error instanceof BillingError) return null;
+      throw error;
+    }
+  }
+
   /**
    * Adds or removes the store add-on on a running plan (ADR-0060), prorated at
    * once like a plan change. A failed charge leaves the subscription as it was
@@ -1816,7 +1866,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
    * the proof: Stripe replays a saved answer to a resent form, so success comes
    * from a read made after it. A failure that cannot be told apart from a
    * change that landed (a timeout, a 5xx, an unreadable answer) is read once
-   * too, and only the state asked for settles it.
+   * too, and only the state asked for settles it. So is anything a second,
+   * parallel request could have caused: unsettled, it is never "nothing changed".
    */
   async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date }): Promise<{ readonly on: boolean }> {
     const op: Op = "changePlan";
@@ -1828,10 +1879,14 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       if (addonPrice === "") return running.notChangeable("The store add-on is not sold here.");
       if (args.on === (running.addonItemId !== null)) return null;
       if (args.on) await shopAddonPrice(running.e, running.key, running.mode);
-      await assertSettled(running, op);
+      await assertSettled(running, op).catch(whileMoneyMoves);
       return { running, addonPrice, prorationDate };
-    })().catch(nothingSent);
-    // Already as asked, by the read just made.
+    })().catch(async (error: unknown) => {
+      if (!(error instanceof BillingError) || !mayBeParallel(error)) return nothingSent(error);
+      if ((await addonCarriedBySession(args.sessionId)) === args.on) return null;
+      throw error;
+    });
+    // Already as asked, by a read just made.
     if (ready === null) return { on: args.on };
     const { running, addonPrice, prorationDate } = ready;
     const { key, mode, sessionId, sub, addonItemId } = running;
@@ -1860,11 +1915,14 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       const replayedFirst = error.attempts === 1 && (error as { replayed?: boolean }).replayed === true;
       // 402 is the key's own saved result, whichever attempt read it: the card was declined and nothing applied.
       if (error.status === 402) {
+        if ((await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice)) === args.on) return { on: args.on };
         if (replayedFirst) throw markNothingChanged(outOfDate());
         throw markNothingChanged(new BillingError("invalid_request", "The charge for the add-on did not go through. Nothing was changed.", { sessionId, status: 402, code: "payment_failed" }));
       }
-      if (refusedOutright(error)) throw markNothingChanged(error);
-      if ((await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice)) === args.on) return { on: args.on };
+      // A refusal can be a second request arriving after the first one's change, so it is read too.
+      const after = await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice);
+      if (after === args.on) return { on: args.on };
+      if (after !== null && refusedOutright(error)) markNothingChanged(error);
       throw error;
     }
     const carried = await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice);

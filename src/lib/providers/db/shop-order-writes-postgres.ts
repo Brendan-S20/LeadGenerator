@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { DbClient } from "./client";
 import { DbError } from "./errors";
 import { SHOP_PRODUCT_VARIANTS_TABLE } from "./shop-catalog";
-import { SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, type Order, type PaidOrderInput } from "./shop-orders";
+import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, refusedOrderEventId, refusedOrderKey, unmatchedRefundEventId, unmatchedRefundKey, type Order, type PaidOrderInput } from "./shop-orders";
 
 /** The order store's own request helpers. */
 export interface WriteAdapter {
@@ -72,4 +72,53 @@ export async function claimOwnerEmail({ client, exec }: Pick<WriteAdapter, "clie
     if (error instanceof DbError && error.kind === "conflict") return false;
     throw error;
   }
+}
+
+/** A note in the event table. Its key is not the event's own, so a resend of the event still applies. */
+async function note({ client, exec }: Pick<WriteAdapter, "client" | "exec">, op: string, key: string, accountId: string, type: "checkout.session.completed" | "charge.refunded"): Promise<void> {
+  try {
+    await exec(op, client.from(SHOP_ORDER_EVENTS_TABLE).insert({ event_id: key, account_id: accountId, type }));
+  } catch (error) {
+    if (!(error instanceof DbError) || error.kind !== "conflict") throw error;
+  }
+}
+
+export const noteUnmatchedRefund = (adapter: Pick<WriteAdapter, "client" | "exec">, eventId: string, accountId: string) =>
+  note(adapter, "shopOrders.noteUnmatchedRefund", unmatchedRefundKey(eventId), accountId, "charge.refunded");
+
+export const noteRefusedOrder = (adapter: Pick<WriteAdapter, "client" | "exec">, eventId: string, accountId: string) =>
+  note(adapter, "shopOrders.noteRefusedOrder", refusedOrderKey(eventId), accountId, "checkout.session.completed");
+
+const NoteRows = z.array(z.object({ event_id: z.string(), account_id: z.string() }));
+
+/** Paged by key until a page comes back empty: the server caps a page, and the counts must be whole. */
+async function notes({ client, exec, parse }: WriteAdapter, op: string, prefix: "evt_unmatched_" | "evt_refused_", receivedAfter: Date): Promise<{ key: string; accountId: string }[]> {
+  const found: { key: string; accountId: string }[] = [];
+  let last: string = prefix;
+  for (;;) {
+    const query = client.from(SHOP_ORDER_EVENTS_TABLE).select("event_id, account_id").like("event_id", `${prefix.replace(/_/g, "\\_")}%`).gt("received_at", receivedAfter.toISOString()).gt("event_id", last).order("event_id").limit(1000);
+    const rows = parse(op, NoteRows, (await exec(op, query)).data ?? []);
+    if (rows.length === 0) return found;
+    for (const r of rows) found.push({ key: r.event_id, accountId: r.account_id });
+    last = rows[rows.length - 1]!.event_id;
+  }
+}
+
+export async function unmatchedRefunds(adapter: WriteAdapter, receivedAfter: Date): Promise<{ eventId: string; accountId: string }[]> {
+  const found = await notes(adapter, "shopOrders.unmatchedRefunds", "evt_unmatched_", receivedAfter);
+  return found.map((n) => ({ eventId: unmatchedRefundEventId(n.key), accountId: n.accountId }));
+}
+
+export async function refusedOrders(adapter: WriteAdapter, receivedAfter: Date): Promise<{ eventId: string; accountId: string }[]> {
+  const found = await notes(adapter, "shopOrders.refusedOrders", "evt_refused_", receivedAfter);
+  return found.map((n) => ({ eventId: refusedOrderEventId(n.key), accountId: n.accountId }));
+}
+
+const UnsentRows = z.array(z.object({ id: z.string(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) }));
+
+export async function unsentOwnerEmails({ client, exec, parse }: WriteAdapter, recordedAfter: Date, recordedBefore: Date): Promise<{ id: string; tenantSlug: string }[]> {
+  const op = "shopOrders.unsentOwnerEmails";
+  const query = client.from(SHOP_ORDERS_TABLE).select("id, tenants!inner(slug)").is("owner_notified_at", null).gt("created_at", recordedAfter.toISOString()).lte("created_at", recordedBefore.toISOString()).order("created_at", { ascending: false }).limit(1000);
+  const { data } = await exec(op, query);
+  return parse(op, UnsentRows, data ?? []).map((r) => ({ id: r.id, tenantSlug: Array.isArray(r.tenants) ? r.tenants[0]!.slug : r.tenants.slug }));
 }

@@ -89,6 +89,13 @@ describe("the add-on submit", () => {
     expect(s.writes).toEqual([]);
   });
 
+  it.each(["add", "remove"] as const)("two simultaneous %ss: neither says nothing changed", async (addon) => {
+    use(addon === "add" ? [PRICES.growth] : [PRICES.growth, ADDON]);
+    const data = form(addon);
+    const landed = await Promise.all([to(() => shopAddonAction(data)), to(() => shopAddonAction(data))]);
+    for (const at of landed) expect([`/account?addon=${addon === "add" ? "added" : "removed"}`, "/account?addon=unsure"]).toContain(at);
+  });
+
   it("an unticked box adds nothing", async () => {
     const data = form("add");
     data.delete("shop_addon");
@@ -121,7 +128,8 @@ describe("the add-on confirm page", () => {
     s.readFails = true;
     const html = await open({ do: "add" });
     expect(html).not.toContain("<button");
-    expect(html).toContain("Nothing changed and nothing was charged.");
+    expect(html).toContain("We can't show the details of this change right now.");
+    expect(html).not.toContain("Nothing changed");
   });
 
   it("sends the signed out, the already done and a bare address to /account", async () => {

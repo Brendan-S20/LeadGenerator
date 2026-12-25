@@ -175,7 +175,7 @@ describe("site_reviews turned off", () => {
 
 describe("the daily sweep", () => {
   const sweep = (e: Awaited<ReturnType<typeof replyOnly>>, plan: boolean, pack = "trades_replacement") =>
-    sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, planAllows: async () => plan, packOf: async () => pack, alert: vi.fn(), now: () => NOW });
+    sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, subscription: async () => ({ state: "active", tier: "growth" }), planAllows: async () => plan, packOf: async () => pack, alert: vi.fn(), now: () => NOW });
 
   it("leaves a reply-only Command customer alone", async () => {
     const e = await replyOnly();

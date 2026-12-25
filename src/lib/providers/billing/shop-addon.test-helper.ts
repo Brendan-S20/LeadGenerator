@@ -37,6 +37,7 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
   let items = start.map((price, i) => ({ id: price === ADDON ? "si_shop" : `si_plan${i}`, price: { id: price } }));
   let added = 0;
   const saved = new Map<string, { status: number; body: unknown }>();
+  let busy: string | null = null;
   const script = {
     fault: "none" as Fault,
     /** Reads of the subscription fail once a change has been sent. */
@@ -46,6 +47,8 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
     preview: null as null | Record<string, unknown>,
     writes: [] as URLSearchParams[],
     requests: [] as string[],
+    /** While set, a change waits on it: until then it holds Stripe's lock and its invoice is open. */
+    hold: null as null | Promise<void>,
     items: () => items.map((i) => i.price.id),
     fetch: undefined as unknown as typeof fetch,
   };
@@ -71,11 +74,15 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
           currency: "usd",
           total: amount,
           amount_due: removing ? 0 : 3000,
+          starting_balance: 0,
           lines: { data: [{ amount, parent: { subscription_item_details: { proration: true } } }], has_more: false },
         },
       );
     }
-    if (url.pathname === "/v1/invoices" || url.pathname === "/v1/invoiceitems") return json({ object: "list", data: [], has_more: false });
+    if (url.pathname === "/v1/invoices" || url.pathname === "/v1/invoiceitems") {
+      const open = busy !== null && url.pathname === "/v1/invoices" && url.searchParams.get("status") === "open";
+      return json({ object: "list", data: open ? [{ id: "in_moving", object: "invoice", status: "open" }] : [], has_more: false });
+    }
     if (url.pathname === `/v1/subscriptions/${SUB}` && method === "GET") {
       if (script.readFailsAfterWrite && script.writes.length > 0) throw new TypeError("fetch failed");
       return json(sub());
@@ -84,6 +91,13 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
       const body = new URLSearchParams(String(init!.body));
       const key = (init!.headers as Record<string, string>)["Idempotency-Key"] ?? "";
       script.writes.push(body);
+      if (script.hold !== null) {
+        // As Stripe answers a second request while the first is still charging.
+        if (busy !== null) return json({ error: { type: "invalid_request_error", code: busy === key ? "idempotency_key_in_use" : "lock_timeout" } }, busy === key ? 409 : 429);
+        busy = key;
+        await script.hold;
+        busy = null;
+      }
       const { fault } = script;
       if (fault === "dropped") throw new TypeError("fetch failed");
       if (fault === "unapplied500") return json({ error: { type: "api_error" } }, 500);

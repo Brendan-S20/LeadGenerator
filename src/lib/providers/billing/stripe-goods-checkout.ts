@@ -15,6 +15,13 @@
  * its own account. `client_reference_id` is the tenant slug, and the metadata
  * carries what the webhook needs to write the order without a second read.
  *
+ * CARDS ONLY. An order is recorded when the money is confirmed, so checkout
+ * offers only a method that confirms at once. `payment_method_types` is a
+ * fixed list set here: what the business switches on in its own Stripe
+ * settings does not add to it. Stripe removes this parameter from API version
+ * 2026-09-30.endive; a newer STRIPE_API_VERSION needs
+ * `allowed_payment_method_types` instead (a test holds the version).
+ *
  * WHAT IS NEVER SENT. No `application_fee_amount`, no fee percent, no
  * `transfer_data`: CustomerReady takes no cut of a sale (Brendan, 2:28 PM ET,
  * "no sales cut"; ADR-0051 decision 3). A test reads this file to keep it so.
@@ -126,6 +133,7 @@ export function goodsCheckoutParams(args: GoodsCheckoutArgs): URLSearchParams {
   if (!/^[A-Za-z0-9:_-]{8,200}$/.test(args.idempotencyKey)) invalid("needs a stable idempotency key");
   const params = new URLSearchParams();
   params.append("mode", "payment");
+  params.append("payment_method_types[0]", "card");
   params.append("client_reference_id", args.tenantSlug);
   args.lines.forEach((line, i) => {
     if (!oneLine(line.name, GOODS_CHECKOUT_LIMITS.name)) invalid("needs a one-line name on every line");
