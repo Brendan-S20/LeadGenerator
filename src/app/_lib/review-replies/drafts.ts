@@ -10,8 +10,9 @@ import { sendReplyDigest, type DigestResult } from "./email";
 
 /**
  * Issue #69: one drafting run for one connected location, after its review
- * sync (`syncReviews`, #147) refreshed the cache. Each cached review with no
- * owner reply on Google and no row of ours gets one draft, checked by the
+ * sync (`syncReviews`, #147) refreshed the cache. Each cached review posted
+ * after the reply grant, with no owner reply on Google and no row of ours,
+ * gets one draft, checked by the
  * draft rules before it is stored. Then one digest email for the run's new
  * drafts.
  *
@@ -69,12 +70,15 @@ export async function draftNewReplies(
   if (isHealthPack(args.pack)) return { status: "refused", reason: "health" };
   const { connection } = args;
   if (connection.revokedAt) return { status: "refused", reason: "revoked" };
-  if (!(await deps.gbpStore.activeGrant(connection.tenantSlug, "reviews"))) return { status: "refused", reason: "no_consent" };
+  const grant = await deps.gbpStore.activeGrant(connection.tenantSlug, "reviews");
+  if (!grant) return { status: "refused", reason: "no_consent" };
 
   const now = (deps.now ?? (() => new Date()))();
   const drafter = deps.drafter ?? templateDrafter();
   const created: string[] = [];
   for (const review of await deps.gbpStore.reviews(connection.id)) {
+    // The consent says "each new review": posted after the live grant. `createdAt` is Google's create time, so an edit does not make an old review new.
+    if (review.createdAt.getTime() <= grant.grantedAt.getTime()) continue;
     if (review.ownerReply && review.ownerReply.trim().length > 0) continue;
     if (await deps.replies.get(connection.tenantSlug, review.id)) continue;
     const reviewerDisplayName = reviewerNameOf(review);

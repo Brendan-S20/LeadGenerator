@@ -41,7 +41,7 @@ describe("syncReviewsThenDraft", () => {
   });
 
   it("a refused sync starts no drafting run, even with drafting on", async () => {
-    const { gbpStore, replies, connection, gbp } = await connected();
+    const { gbpStore, replies, connection, gbp } = await connected({ grantReviews: false });
     await gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
     const email = mockEmail();
     const run = await syncReviewsThenDraft(connection, ARGS, { sync: { enabled: true, store: gbpStore, gbp }, drafts: { enabled: true, replies, email } });
@@ -64,5 +64,43 @@ describe("syncReviewsThenDraft", () => {
     expect(stored.map((r) => r.reviewId).sort()).toEqual(cachedIds);
     expect(stored.every((r) => r.source === "template" && r.publishedAt === null)).toBe(true);
     expect(gbp.writes.length).toBe(writesBefore);
+  });
+
+  it("the reply grant alone refreshes the cache and drafts, reading no profile and keeping no snapshot", async () => {
+    const { gbpStore, replies, connection, gbp } = await connected();
+    await gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
+    const profile = vi.spyOn(gbp, "getLocation");
+    const cache = vi.spyOn(gbpStore, "cacheReviews");
+    const run = await syncReviewsThenDraft(connection, ARGS, { sync: { enabled: true, store: gbpStore, gbp, now: () => NOW }, drafts: { enabled: true, replies, now: () => NOW } });
+    expect(run.sync.status).toBe("synced");
+    expect(run.drafts).toMatchObject({ status: "drafted" });
+    expect((await replies.list(SLUG)).length).toBeGreaterThan(0);
+    expect(profile).not.toHaveBeenCalled();
+    expect(cache.mock.calls[0]![3]).toBeNull();
+  });
+
+  it.each([
+    ["drafting is off", undefined, ARGS],
+    ["the plan gets no drafts", true, { ...ARGS, tier: "growth" as const }],
+    ["the business is a health practice", true, { ...ARGS, pack: "medical_dental" as const }],
+  ])("the reply grant alone caches nothing when %s", async (_why, enabled, args) => {
+    const { gbpStore, replies, connection, gbp } = await connected();
+    await gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
+    const reads = vi.spyOn(gbp, "listReviews");
+    const run = await syncReviewsThenDraft(connection, args, { sync: { enabled: true, store: gbpStore, gbp }, drafts: { enabled, replies } });
+    expect(run).toEqual({ sync: { status: "refused", reason: "no_consent" }, drafts: null });
+    expect(reads).not.toHaveBeenCalled();
+  });
+});
+
+describe("only reviews posted after the reply grant are drafted (#69)", () => {
+  it("skips a review posted before or at the grant, and drafts the one posted after", async () => {
+    const { gbpStore, replies, connection, gbp } = await connected({ grantReviews: false });
+    const [first] = await gbpStore.reviews(connection.id);
+    const review = (id: string, createdAt: string) => ({ ...first!, id, createdAt: new Date(createdAt) });
+    gbp.setReviews(connection.ref, { reviews: [review("before", "2026-11-08T11:59:59Z"), review("at", "2026-11-08T12:00:00Z"), review("after", "2026-11-08T12:00:01Z")] });
+    await gbpStore.grant({ tenantSlug: SLUG, class: "reviews", grantedBy: "owner", grantedAt: new Date("2026-11-08T12:00:00Z"), method: "portal_toggle", evidence: "test" });
+    const run = await syncReviewsThenDraft(connection, ARGS, { sync: { enabled: true, store: gbpStore, gbp, now: () => NOW }, drafts: { enabled: true, replies, now: () => NOW } });
+    expect(run.drafts).toMatchObject({ status: "drafted", created: ["after"] });
   });
 });

@@ -13,6 +13,7 @@ import { resolveAttempt } from "./recovery";
 import { replyWiring, type ReviewReplyGbp } from "./wiring";
 
 import { isHealthPack } from "./drafts";
+import { withdrawReplyContent } from "./withdraw";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
 export { CLAIM_HOLD_MS } from "./post";
@@ -314,16 +315,22 @@ export async function turnOnReplies(
   }
 }
 
-/** Consent is withdrawable on any plan, with the flag on. Approved replies that have not posted will not post. */
+/**
+ * Consent is withdrawable on any plan, with the flag on. Approved replies that
+ * have not posted will not post. Reviews held only for drafting are deleted at
+ * once (`./withdraw.ts`); a failed delete is reported and swept daily.
+ */
 export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): Promise<ReplyMessageCode> {
   if (!enabledOf(deps)) return "unavailable";
   try {
-    const { gbpStore } = stores(deps);
+    const { gbpStore, replies } = stores(deps);
     if (!gbpStore) return "unavailable";
     // One short look for a reply whose answer was lost, asked while we still may.
     const finish = await beginLastRead(slug, { gbpStore, deps });
     await gbpStore.revokeGrants(slug, ["reviews"], nowOf(deps));
     await finish();
+    // Runs whatever the read showed, and after it so a confirmed post is recorded first.
+    await withdrawReplyContent(slug, { gbpStore, replies, alert: alertOf(deps), now: deps.now });
     return "consent_off";
   } catch {
     return "failed";

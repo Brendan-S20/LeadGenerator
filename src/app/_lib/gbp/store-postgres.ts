@@ -563,6 +563,14 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         return raws.map(toReview);
       }),
 
+    // A plain delete: `gbp_cache_reviews` refuses a write once the grant is gone. 0046 grants it to service_role.
+    deleteReviews: (connectionId, reviewIds) =>
+      run("gbp.deleteReviews", async () => {
+        for (let i = 0; i < reviewIds.length; i += 100) {
+          await exec("gbp.deleteReviews", client.from(REVIEWS_TABLE).delete().eq("connection_id", connectionId).in("id", reviewIds.slice(i, i + 100)));
+        }
+      }),
+
     purgeBefore: (cutoff) =>
       run("gbp.purgeBefore", async () => {
         const op = "gbp.purgeBefore";

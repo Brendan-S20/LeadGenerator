@@ -175,7 +175,7 @@ export interface GbpStore {
    * condition on PR #161: a disconnect landing mid-fetch leaves nothing
    * cached). Nothing is written on a refusal.
    */
-  cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot): Promise<CacheReviewsOutcome>;
+  cacheReviews(connectionId: string, at: Date, rows: readonly CachedReview[], snapshot: GbpSyncSnapshot | null): Promise<CacheReviewsOutcome>;
   /** Revokes the connection, and at once deletes its cached reviews and nulls its snapshot (compliance finding 10). */
   revokeConnection(connectionId: string, at: Date): Promise<void>;
   grant(row: Omit<ConsentGrant, "id" | "revokedAt">): Promise<ConsentGrant>;
@@ -187,6 +187,8 @@ export interface GbpStore {
   markNotified(tenantSlug: string, actionId: string, at: Date): Promise<void>;
   /** The newest `limit` profile writes (`PROFILE_WRITE_ACTIONS`) across every tenant, newest first, for /ops. */
   recentWrites(limit: number): Promise<ActionLogRow[]>;
+  /** Deletes these cached reviews of one connection, and with them their reply rows. Needs no grant: deleting is always allowed (#69). */
+  deleteReviews(connectionId: string, reviewIds: readonly string[]): Promise<void>;
   /** Replaces the cached reviews for one live connection. A revoked connection is left empty. */
   replaceReviews(connectionId: string, rows: readonly CachedReview[]): Promise<void>;
   reviews(connectionId: string): Promise<CachedReview[]>;
@@ -320,9 +322,11 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
       const row = connections.get(id);
       if (!row) return "not_found";
       if (row.revokedAt) return "revoked";
-      if (!grants.some((g) => g.tenantSlug === row.tenantSlug && g.class === "site_reviews" && !g.revokedAt)) return "no_consent";
+      // As 0089: the reply grant alone may cache reviews, never a snapshot. 0089
+      // also drops pre-grant reviews with no reply row; here `syncReviews` does.
+      if (!grants.some((g) => g.tenantSlug === row.tenantSlug && (g.class === "site_reviews" || (g.class === "reviews" && snapshot === null)) && !g.revokedAt)) return "no_consent";
       cache.set(id, [...rows]);
-      update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
+      if (snapshot) update(id, { lastSyncedAt: at, snapshotFetchedAt: at, ...snapshot });
       return "cached";
     },
     async revokeConnection(id, at) {
@@ -372,6 +376,10 @@ export function memoryGbpStore(options: { failLogAction?: () => boolean } = {}):
     },
     async reviews(id) {
       return [...(cache.get(id) ?? [])];
+    },
+    async deleteReviews(connectionId, reviewIds) {
+      const rows = cache.get(connectionId);
+      if (rows) cache.set(connectionId, rows.filter((r) => !reviewIds.includes(r.id)));
     },
     async purgeBefore(cutoff) {
       let removed = 0;

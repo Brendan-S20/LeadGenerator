@@ -5,6 +5,7 @@ import { beginLastRead, LAST_READ_PREPARE_MS, LAST_READ_TOTAL_MS } from "./last-
 import { skipReply, turnOffReplies } from "./owner";
 import { runReviewPostBatch } from "./post-batch";
 import { act, LATER, R1, recoveryEnv } from "./recovery-testing";
+import { sweepReplyContent } from "./withdraw";
 import { COMMAND, NOW, OWNER, SLUG } from "./testing";
 
 /**
@@ -318,5 +319,62 @@ describe("the 30-day limit (item 3)", () => {
 
   it("reaches ops with the switches off", async () => {
     expect(await runReviewPostBatch({ enabled: false, expire: async () => 2 } as never)).toMatchObject({ status: "ran", posted: 0, failed: 2 });
+  });
+});
+
+describe("the last read and the delete (switch-on item 3 on PR #945)", () => {
+  /** A lost answer on the reply grant alone, and what each step did, in order. */
+  async function ordered() {
+    const e = await unanswered();
+    await e.gbpStore.revokeGrants(SLUG, ["site_reviews"], NOW);
+    const steps: string[] = [];
+    const get = e.gbp.getReview;
+    vi.spyOn(e.gbp, "getReview").mockImplementation((ref, id, opts) => {
+      const answer = get(ref, id, opts);
+      steps.push("read");
+      return answer;
+    });
+    const revoke = e.gbpStore.revokeGrants.bind(e.gbpStore);
+    vi.spyOn(e.gbpStore, "revokeGrants").mockImplementation(async (...args) => {
+      steps.push("revoke");
+      await revoke(...args);
+    });
+    const close = e.replies.attempts.close.bind(e.replies.attempts);
+    vi.spyOn(e.replies.attempts, "close").mockImplementation(async (...args) => {
+      steps.push("recorded");
+      await close(...args);
+    });
+    const remove = e.gbpStore.deleteReviews.bind(e.gbpStore);
+    vi.spyOn(e.gbpStore, "deleteReviews").mockImplementation(async (...args) => {
+      steps.push("delete");
+      await remove(...args);
+    });
+    const left = async () => (await e.gbpStore.reviews((await e.gbpStore.connections(SLUG))[0]!.id)).length;
+    return { e, steps, left };
+  }
+
+  const leftPlan = (e: Env) => sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, planAllows: async () => false, packOf: async () => null, alert: e.alert, now: () => e.clock.now, reading: e.deps });
+
+  it.each([
+    ["the turn-off", (e: Env) => turnOffReplies(SLUG, e.deps)],
+    ["the daily sweep", leftPlan],
+  ])("on %s: read, revoke, record, delete", async (_name, run) => {
+    const { e, steps, left } = await ordered();
+    await e.googleShows(e.text, at(60_000));
+    e.clock.now = LATER;
+    await run(e);
+    expect(steps.filter((s, i) => steps.indexOf(s) === i)).toEqual(["read", "revoke", "recorded", "delete"]);
+    expect(steps.lastIndexOf("read")).toBeLessThan(steps.indexOf("revoke"));
+    expect(await e.logged()).toHaveLength(1);
+    expect(await left()).toBe(0);
+  });
+
+  it("deletes even when the read fails, and keeps the record of the try", async () => {
+    const { e, left } = await ordered();
+    e.gbp.failNext("unavailable");
+    expect(await turnOffReplies(SLUG, e.deps)).toBe("consent_off");
+    expect(await left()).toBe(0);
+    expect(await open(e)).toHaveLength(1);
+    expect(events(e)).toContain("review_reply.attempt_unconfirmed");
   });
 });
