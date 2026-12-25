@@ -9,6 +9,8 @@ import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
 import { MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerControlsView } from "@/app/_lib/gbp/owner-controls";
 import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_BUTTON, PERMISSION_OFF_LINE, PERMISSION_ON_BUTTON, PERMISSION_ON_HEADING, PERMISSION_ON_LINE, PERMISSIONS_HEADING, PUT_BACK_LINE } from "@/app/_lib/gbp/owner-controls-copy";
+import { PROFILE_SYNC_LEAD } from "@/app/_lib/gbp/profile-panel";
+import { PROFILE_CHANGE_UNCONFIRMED_LINE } from "@/app/_lib/gbp/unconfirmed-copy";
 import { GbpChangesSection, GbpPermissionOnSection, GbpPermissionsSection } from "./gbp-controls";
 
 /**
@@ -52,6 +54,11 @@ const CASES: Record<string, Case> = {
   "profile-off": { view: view({ on: [words("site_reviews")] }), off: "profile_info", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.profile_info, buttons: 1 },
   "all-off": { view: view({}), off: "site_reviews", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.site_reviews, buttons: 0 },
   failed: { view: both, answer: "failed", off: "failed", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: MANAGER_UNAVAILABLE_LINE, buttons: 6 },
+  // Location 1 has a change we could not confirm; location 2 keeps its button.
+  "one-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true, unconfirmed: true }, question("q2", 2)] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 5 },
+  "all-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true, unconfirmed: true }] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 3 },
+  // A send still in flight, or one Google accepted: no button and no words about it.
+  "open-quiet": { view: { ...both, questions: [{ ...question("q1", 1), checking: true }] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PERMISSIONS_HEADING, buttons: 3 },
 };
 
 const markup = (c: Case) =>
@@ -85,6 +92,22 @@ describe("markup", () => {
     expect(one.split(PUT_BACK_LINE)).toHaveLength(2);
     expect(one.indexOf(PUT_BACK_LINE)).toBeLessThan(one.indexOf("<dt>Website</dt>"));
     expect(markup(CASES["dismiss-only"]!)).not.toContain(PUT_BACK_LINE);
+  });
+
+  it("an unconfirmed change shows the message and no approve button for that location only", () => {
+    const html = markup(CASES["one-unconfirmed"]!).replace(/&#x27;/g, "'");
+    const [first, second] = [html.slice(html.indexOf('id="gbp-v-q1"'), html.indexOf('id="gbp-v-q2"')), html.slice(html.indexOf('id="gbp-v-q2"'), html.indexOf('id="gbp-permissions"'))];
+    expect(first).not.toContain('value="approve"');
+    expect(first).toContain('value="dismiss"');
+    expect(second).toContain('value="approve"');
+    expect(html.split(PROFILE_CHANGE_UNCONFIRMED_LINE)).toHaveLength(2);
+    expect(html).toContain(PROFILE_SYNC_LEAD);
+    const alone = markup(CASES["all-unconfirmed"]!);
+    expect(alone).not.toContain(PROFILE_SYNC_LEAD);
+    expect(alone).not.toContain('value="approve"');
+    expect(alone).not.toContain(PUT_BACK_LINE);
+    const quiet = markup(CASES["open-quiet"]!);
+    for (const gone of [PROFILE_CHANGE_UNCONFIRMED_LINE, PROFILE_SYNC_LEAD, PUT_BACK_LINE, 'value="approve"']) expect(quiet).not.toContain(gone);
   });
 
   it.each(["profile_info", "site_reviews"] as const)("turning %s on has its own heading, button and message", (p) => {

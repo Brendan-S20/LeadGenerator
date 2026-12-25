@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { OwnerProfileSyncView } from "@/app/_lib/gbp/profile-panel";
+import { PROFILE_CHANGE_UNCONFIRMED_LINE } from "@/app/_lib/gbp/unconfirmed-copy";
 import { GbpProfileSyncSection } from "./gbp-profile-sync";
 
 const noop = async () => undefined;
@@ -41,6 +42,20 @@ describe("the /account profile panel section", () => {
 
   it("a moved plan adds line 4 before the list", () => {
     expect(text(render(preview(true)))).toBe(`${L1} ${L4} ${L2} Phone number (313) 555-0142 Hours Mon 8:00-17:00 ${L3}`);
+  });
+
+  it("an open record with no message: heading and values only", () => {
+    const html = render({ ...preview(true), checking: true } as OwnerProfileSyncView);
+    expect(text(html)).toBe(`${L1} Phone number (313) 555-0142 Hours Mon 8:00-17:00`);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<button");
+  });
+
+  it("while a change is unconfirmed: heading, the approved message and the values, with no button and no lead", () => {
+    const html = render({ ...preview(true), checking: true, unconfirmed: true } as OwnerProfileSyncView);
+    expect(text(html)).toBe(`${L1} ${PROFILE_CHANGE_UNCONFIRMED_LINE} Phone number (313) 555-0142 Hours Mon 8:00-17:00`);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<button");
   });
 
   it("nothing to change is heading and line 5 only, with no button", () => {

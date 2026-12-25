@@ -7,6 +7,8 @@ import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncResult } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
+import { openRecordFlags, ownSend } from "./unconfirmed";
+import type { ProfileWriteAttemptStore } from "./write-attempts";
 
 /**
  * The /account profile panel (issue #64, slice 64-A), on the merged engine
@@ -44,7 +46,7 @@ const seenOnGoogle = (payload: string) => createHash("sha256").update(payload).d
 export type OwnerProfileSyncView =
   | { readonly kind: "hidden" }
   | { readonly kind: "matches" }
-  | { readonly kind: "preview"; readonly planId: string; readonly connectionId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean };
+  | { readonly kind: "preview"; readonly planId: string; readonly connectionId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean; readonly checking?: true; readonly unconfirmed?: true };
 
 /**
  * Line 5 claims the profile matches. True only when phone or hours was
@@ -70,6 +72,9 @@ export function profileMatches(skipped: ProfileSyncPlan["skipped"], confirmed: R
 export interface ProfilePanelDeps {
   readonly enabled?: boolean;
   readonly store: GbpStore | null;
+  /** Tests only. Otherwise the app's record of open writes. */
+  readonly attempts?: ProfileWriteAttemptStore;
+  readonly now?: () => Date;
   /** Built only once the flag is on and a connection exists. */
   readonly gbp: () => GbpProvider;
   /** The signed-in tenant's plan. Foundation is refused before any Google call. */
@@ -100,8 +105,12 @@ async function argsFor(slug: string, deps: ProfilePanelDeps, on: boolean) {
   return { connection, facts: inputs.facts, confirmed: inputs.confirmed, publishedSiteUrl: inputs.publishedSiteUrl, store: deps.store };
 }
 
-/** What /account shows. `moved` is true when the owner just approved a plan that is no longer current. */
-export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps, moved = false): Promise<OwnerProfileSyncView> {
+/**
+ * What /account shows. `moved` is true when the owner just approved a plan that
+ * is no longer current, `lostAnswer` when they are back from an approval that
+ * got no answer.
+ */
+export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps, moved = false, lostAnswer = false): Promise<OwnerProfileSyncView> {
   const on = deps.enabled ?? gbpOn(slug);
   const a = await argsFor(slug, deps, on);
   if (!a) return { kind: "hidden" };
@@ -112,10 +121,11 @@ export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps,
   });
   if (p.status === "nothing_to_write") return profileMatches(p.plan.skipped, a.confirmed) ? { kind: "matches" } : { kind: "hidden" };
   if (p.status !== "preview") return { kind: "hidden" };
-  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes.map(({ seen: _seen, ...change }) => change), moved };
+  const record = await openRecordFlags({ store: a.store, attempts: deps.attempts }, slug, a.connection.ref.locationId, { lostAnswer, now: deps.now });
+  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes.map(({ seen: _seen, ...change }) => change), moved, ...record };
 }
 
-export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable";
+export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable" | "lost_answer";
 
 /**
  * The owner's approve click. The connection and the facts are the signed-in
@@ -130,12 +140,20 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
   if (!a) return "unavailable";
   // The plan id covers the patch and what Google showed; the approval also names the profile the owner saw. Another one is a moved plan.
   if (a.connection.id !== connectionId) return "plan_changed";
-  const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, fingerprint: seenOnGoogle, approvedPlanId: planId }, {
-    enabled: on,
-    store: a.store,
-    gbp: deps.gbp(),
-    noticeReady: deps.noticeReady,
-  });
+  const send = ownSend({ store: a.store, attempts: deps.attempts });
+  let r: ProfileSyncResult;
+  try {
+    r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, fingerprint: seenOnGoogle, approvedPlanId: planId }, {
+      enabled: on,
+      store: a.store,
+      attempts: send.attempts,
+      gbp: deps.gbp(),
+      noticeReady: deps.noticeReady,
+    });
+  } catch (error) {
+    if (await send.lostAnswer(slug)) return "lost_answer";
+    throw error;
+  }
   if (r.status === "written") await deps.notify({ slug, actionId: r.actionId, changes: r.changes });
   return r.status;
 }
