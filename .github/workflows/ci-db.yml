@@ -76,6 +76,29 @@ jobs:
           docker cp "$id:/bin/postgrest" "$NORTHLIGHT_POSTGREST_BIN"
           docker rm "$id" >/dev/null
           "$NORTHLIGHT_POSTGREST_BIN" --version
+      - name: psql
+        # The suites run `psql`. GitHub's machines have it; a self-hosted one may
+        # not, so it is copied out of this job's Postgres container. No sudo, and
+        # nothing is installed on the machine.
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          if ! command -v psql >/dev/null; then
+            dir="$GITHUB_WORKSPACE/../psql-bin"
+            rm -rf "$dir" && mkdir -p "$dir/lib"
+            bin=/usr/lib/postgresql/16/bin/psql
+            docker cp -L "$POSTGRES_CONTAINER:$bin" "$dir/psql.bin"
+            docker exec "$POSTGRES_CONTAINER" ldd "$bin" | grep -oE '/[^ ]+' > "$dir/libs"
+            while IFS= read -r lib; do docker cp -L "$POSTGRES_CONTAINER:$lib" "$dir/lib/"; done < "$dir/libs"
+            # Its own loader and libraries, so the machine's versions do not matter.
+            printf '#!/bin/sh\nexec "%s/lib/ld-linux-x86-64.so.2" --library-path "%s/lib" "%s/psql.bin" "$@"\n' "$dir" "$dir" "$dir" > "$dir/psql"
+            chmod +x "$dir/psql"
+            echo "$dir" >> "$GITHUB_PATH"
+            PATH="$dir:$PATH"
+          fi
+          psql --version
+          psql -X -At -v ON_ERROR_STOP=1 "$NORTHLIGHT_SCRATCH_PG_URL" -c 'select 1' >/dev/null || { echo "::error::psql cannot reach the scratch Postgres"; exit 1; }
       - run: npm ci
       - name: Database suites
         # Two workers: the runner has 2 CPUs, and each suite owns its database.
