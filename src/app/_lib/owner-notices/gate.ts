@@ -41,11 +41,12 @@ export async function noticeReady(
 }
 
 /**
- * INV-2 for Google posts: there is no 48-hour notice for a post yet, approved
- * or not, so no post may go out. The change that adds the notice replaces
- * this; no flag alone opens it.
+ * INV-2 for social posts, Google, Facebook and Instagram alike (the posting
+ * consent promises a notice on every channel): there is no 48-hour notice for a
+ * post yet, approved or not, so no post may go out. The change that adds the
+ * notice replaces this; no flag alone opens it.
  */
-export async function googlePostNoticeReady(tenantSlug: string): Promise<boolean> {
+export async function socialPostNoticeReady(tenantSlug: string): Promise<boolean> {
   void tenantSlug;
   return false;
 }

@@ -61,4 +61,18 @@ describe.skipIf(!config)("scratch Postgres: profile write attempts (0091)", () =
     await items.reopen(first.id, OTHER);
     expect((await items.openFor(OTHER, item.locationId))!.id).toBe(second.id);
   });
+
+  // Last: it drops the table the tests above use.
+  it("says when the table is not there, where the list reads empty", async () => {
+    const s = stack();
+    const attempts = postgresProfileWriteAttemptStore(await helpers("gamma-plumbing", "Org C"));
+    expect(await attempts.tableExists()).toBe(true);
+    await s.sqlAs("postgres", "drop table profile_write_attempts;");
+    // As where the migration was never applied: PostgREST's schema cache does not have the table either.
+    await s.sqlAs("postgres", "notify pgrst, 'reload schema';");
+    await new Promise((r) => setTimeout(r, 3_000));
+    expect(await attempts.tableExists()).toBe(false);
+    expect(await attempts.all()).toEqual([]);
+    expect(await attempts.check("gamma-plumbing", "1")).toBe("no_table");
+  });
 });

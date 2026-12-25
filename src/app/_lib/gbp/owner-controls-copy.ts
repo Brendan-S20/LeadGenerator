@@ -3,7 +3,9 @@
  * switches on /account (issue #64). Brendan approved these eight lines exactly
  * as written on 2026-12-24; a change needs a new yes. Every other line on those two sections is reused from
  * `profile-panel.ts`, `manager-copy.ts`, `PROFILE_FIELD_LABEL` or the consent
- * words the owner agreed to. Nothing renders while `GBP_ENABLED` is false.
+ * words the owner agreed to. With `GBP_ENABLED` off the changes section is not drawn, but
+ * an owner with a permission on still sees it listed with its off switch, and
+ * the turned-off line (`owner-controls.ts`).
  */
 export const OWNER_CONTROLS_COPY_STATUS = "draft_pending_compliance" as const;
 

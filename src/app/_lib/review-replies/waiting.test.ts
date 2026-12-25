@@ -33,10 +33,18 @@ describe("countWaitingDrafts", () => {
     expect(await countWaitingDrafts(SLUG, e.deps)).toBe(0);
   });
 
+  it("says the type is missing rather than zero, so a held digest is kept; zero once nothing waits", async () => {
+    const e = await drafted();
+    const untyped = { ...e.deps, packOf: async () => null };
+    expect(await countWaitingDrafts(SLUG, untyped)).toBe("no_type");
+    await e.gbpStore.replaceReviews(e.connection.id, []);
+    expect(await countWaitingDrafts(SLUG, untyped)).toBe(0);
+  });
+
   it("is zero when the owner can no longer approve: plan, business type or consent", async () => {
     const e = await drafted();
     expect(await countWaitingDrafts(SLUG, { ...e.deps, planAllows: async () => false })).toBe(0);
-    expect(await countWaitingDrafts(SLUG, { ...e.deps, packOf: async () => null })).toBe(0);
+    expect(await countWaitingDrafts(SLUG, { ...e.deps, packOf: async () => "medical_dental" })).toBe(0);
     await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
     expect(await countWaitingDrafts(SLUG, e.deps)).toBe(0);
   });

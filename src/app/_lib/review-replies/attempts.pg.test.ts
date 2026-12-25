@@ -87,4 +87,15 @@ describe.skipIf(!config)("scratch Postgres: review_reply_attempts (0090)", () =>
     }
     expect(await rejects(() => s.sqlAs("service_role", "update review_reply_attempts set text_hash = repeat('c', 64);"))).toMatch(/permission denied/);
   });
+
+  // Last: it drops the table the tests above use. PostgREST 12 and 14 answer the embedded read differently.
+  it("lists no tenant when the table is not there", async () => {
+    const s = stack();
+    const store = postgresReplyAttemptStore(pgHelpersOf(s.db)!);
+    await s.sqlAs("postgres", "drop table review_reply_attempts;");
+    // As where the migration was never applied: PostgREST's schema cache does not have the table either.
+    await s.sqlAs("postgres", "notify pgrst, 'reload schema';");
+    await new Promise((r) => setTimeout(r, 3_000));
+    expect(await store.tenants()).toEqual([]);
+  });
 });

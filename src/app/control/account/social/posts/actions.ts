@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { loadProspect } from "@/app/_lib/sites/store";
 import { RETRYABLE_FAILURES } from "@/app/_lib/social/post-copy";
-import { ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode, type OwnerPostResult } from "@/app/_lib/social/posts";
+import { holdsPostsGrant, ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode, type OwnerPostResult } from "@/app/_lib/social/posts";
 import { appPostDeps } from "@/app/_lib/social/posts-wiring";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { isPostingMode } from "@/lib/social/posting-mode";
@@ -109,5 +109,7 @@ export async function stopPostingAction(): Promise<void> {
   } catch {
     result = { ok: false, code: "failed" };
   }
-  redirect(to(socialOn(session.slug) ? `${BASE}?posts=${result.code}#consent` : "/account"));
+  if (socialOn(session.slug)) redirect(to(`${BASE}?posts=${result.code}#consent`));
+  // Switch off: a turn-off that did not land stays on the page, to be pressed again.
+  redirect(to(!result.ok && (await holdsPostsGrant(session.slug, appPostDeps()).catch(() => true)) ? `${BASE}?posts=failed` : "/account"));
 }

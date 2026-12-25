@@ -20,6 +20,7 @@ import {
 } from "@/lib/social/post-state";
 import type { PostingMode, PostingModeChange, PostingModeState } from "@/lib/social/posting-mode";
 import { POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_STATUS } from "./post-copy";
+import { socialPostNoticeReady } from "@/app/_lib/owner-notices/gate";
 import { gbpOn, socialOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -49,6 +50,8 @@ export interface PostDeps {
   readonly enabled?: boolean;
   /** Whether the publishing job can post to Meta. Unset in the app: `META_POSTING_WIRED`. */
   readonly metaWired?: boolean;
+  /** Tests only. Whether a post's owner notice can be sent. Falls back to `socialPostNoticeReady`. */
+  readonly postNoticeReady?: (tenantSlug: string) => Promise<boolean>;
   readonly now?: () => Date;
   /** The confirmed record and pack, for the content checks. Null when the tenant has none. */
   record(slug: string): Promise<{ facts: BusinessFacts; packId?: PackId } | null>;
@@ -142,10 +145,13 @@ export async function createDrafts(slug: string, request: DraftRequest, deps: Po
   return { kind: "drafted", created, autoApproved };
 }
 
+/** INV-2: the publisher holds every post while this is false, so no approval is offered or taken. */
+const noticeReady = (slug: string, deps: PostDeps) => (deps.postNoticeReady ?? socialPostNoticeReady)(slug);
+
 /** With auto-post on and posting allowed, approves and queues a draft that passes every check. */
 async function tryAutoApprove(post: SocialPost, mode: PostingModeState, record: Awaited<ReturnType<PostDeps["record"]>>, deps: PostDeps, now: Date): Promise<boolean> {
   // No confirmed record means the INV-9 check cannot run, so the post waits for the owner (F5 on PR #189).
-  if (mode.mode !== "auto" || !canQueue(post.channel, deps) || !deps.posts || !record || !(await postsConsentLive(post.tenantSlug, deps))) return false;
+  if (mode.mode !== "auto" || !canQueue(post.channel, deps) || !deps.posts || !record || !(await noticeReady(post.tenantSlug, deps)) || !(await postsConsentLive(post.tenantSlug, deps))) return false;
   try {
     const approved = autoApprovePost(post, mode, { facts: record.facts, ...(record.packId ? { packId: record.packId } : {}), now });
     await deps.posts.save(approved);
@@ -197,6 +203,7 @@ export async function ownerApprovePost(slug: string, args: { postId: string; use
   const post = await ownerPost(slug, args.postId, deps);
   if (!isPost(post)) return post;
   if (!canQueue(post.channel, deps)) return refusal("unavailable");
+  if (!(await noticeReady(slug, deps))) return refusal("invalid");
   if (post.photoMediaId && !(await deps.photoUsable(slug, post.photoMediaId))) return refusal("photo");
   const now = nowOf(deps);
   const record = await deps.record(slug);
@@ -225,7 +232,7 @@ export async function ownerRetryPost(slug: string, args: { postId: string; userI
   const post = await ownerPost(slug, args.postId, deps);
   if (!isPost(post)) return post;
   if (!canQueue(post.channel, deps)) return refusal("unavailable");
-  if (post.status !== "failed" || !post.failure || !retryable.includes(post.failure)) return refusal("invalid");
+  if (post.status !== "failed" || !post.failure || !retryable.includes(post.failure) || !(await noticeReady(slug, deps))) return refusal("invalid");
   const now = nowOf(deps);
   try {
     await deps.posts!.save(retryPost(post, { kind: "owner", userId: args.userId }, now));
@@ -319,6 +326,14 @@ export function unapproved(p: SocialPost, now: Date): SocialPost {
   return { ...p, status: "drafted", approvalKind: null, approvedBy: null, approvedAt: null, approvedHash: null, scheduledFor: null, updatedAt: now };
 }
 
+/**
+ * A live `posts` grant on any wording: the owner may always turn it off, switch
+ * or no switch (INV-5). A read that fails throws: it is not "no permission".
+ */
+export async function holdsPostsGrant(slug: string, deps: PostDeps): Promise<boolean> {
+  return Boolean(await deps.gbp?.activeGrant(slug, "posts"));
+}
+
 // ------------------------------------------------------------- the view
 
 export interface ComposerPostView {
@@ -346,6 +361,8 @@ export type ComposerView =
       readonly kind: "ready";
       readonly channels: readonly SocialChannel[];
       readonly consent: boolean;
+      /** False while no post can go out (INV-2): approve, schedule and retry are not offered. */
+      readonly approvable: boolean;
       readonly mode: PostingModeState;
       readonly drafts: readonly ComposerPostView[];
       readonly queued: readonly ComposerPostView[];
@@ -355,7 +372,7 @@ export type ComposerView =
 export async function composerView(slug: string, deps: PostDeps): Promise<ComposerView> {
   if (!live(deps, slug)) return { kind: "hidden" };
   if (!deps.posts) return { kind: "unavailable" };
-  const [channels, consent, mode, rows, record] = await Promise.all([connectedChannels(slug, deps), postsConsentLive(slug, deps), deps.posts.postingMode(slug), deps.posts.list(slug), deps.record(slug)]);
+  const [channels, consent, mode, rows, record, approvable] = await Promise.all([connectedChannels(slug, deps), postsConsentLive(slug, deps), deps.posts.postingMode(slug), deps.posts.list(slug), deps.record(slug), noticeReady(slug, deps)]);
   const ctx = { facts: record?.facts ?? null, ...(record?.packId ? { packId: record.packId } : {}), now: nowOf(deps) };
   const view = (p: SocialPost): ComposerPostView => ({
     id: p.id,
@@ -377,6 +394,7 @@ export async function composerView(slug: string, deps: PostDeps): Promise<Compos
     kind: "ready",
     channels,
     consent,
+    approvable,
     mode,
     drafts: rows.filter((p) => p.status === "drafted").map(view),
     queued: rows.filter((p) => p.status === "approved" || p.status === "publishing").map(view),

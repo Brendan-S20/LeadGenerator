@@ -41,8 +41,11 @@ export interface DrainDeps {
   readonly ownerAddress: (slug: string) => Promise<string | null>;
   readonly businessName: (slug: string) => Promise<string | null>;
   readonly accountUrl: () => string;
-  /** Drafts waiting for this owner now. Without it no digest is sent: its queued count may be stale. */
-  readonly waitingDrafts?: (slug: string) => Promise<number>;
+  /**
+   * Drafts waiting for this owner now. Without it no digest is sent: its queued count may be stale.
+   * "no_type" keeps the digest queued, within the same attempt cap as any other unsent notice.
+   */
+  readonly waitingDrafts?: (slug: string) => Promise<number | "no_type">;
   readonly now: () => Date;
   readonly log: (line: string) => void;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -122,6 +125,7 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
       if (row.payload.kind === "reply_digest") {
         if (!deps.waitingDrafts) throw new Unsendable("no_count");
         const count = await deps.waitingDrafts(row.tenantSlug);
+        if (count === "no_type") throw new Unsendable("no_type");
         if (count < 1) {
           overdue -= late;
           await close(row.id, "nothing_waiting");

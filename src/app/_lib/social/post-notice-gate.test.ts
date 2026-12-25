@@ -6,21 +6,23 @@ import { onProductCreated } from "./triggers";
 import { postsHarness, OWNER, PRODUCT, SLUG } from "./posts-testing";
 import { runSocialPublishing } from "./publisher";
 
-/** INV-2: no Google post goes out while there is no approved 48-hour notice for one. */
+/** INV-2: no post goes out, on any channel, while there is no approved 48-hour notice for one. */
 
-describe("a Google post behind the owner-notice gate", () => {
-  it("is not sent: it goes back to the owner as a draft, ops is told, and the other channels post", async () => {
+describe("a post behind the owner-notice gate", () => {
+  it("is not sent on any channel: each goes back to the owner as a draft and ops is told", async () => {
     const h = await postsHarness();
     const alert = vi.fn();
     const createPost = vi.spyOn(h.google, "createPost");
     await onProductCreated(SLUG, PRODUCT, h.deps);
     for (const p of await h.posts.list(SLUG)) await ownerApprovePost(SLUG, { postId: p.id, userId: OWNER, scheduledFor: null }, h.deps);
     const out = await runSocialPublishing({ ...h.publisher, postNoticeReady: undefined, alert });
-    expect(out).toMatchObject({ published: 2, failed: 0, skipped: 1 });
+    expect(out).toMatchObject({ published: 0, failed: 0, skipped: 3 });
     expect(createPost).not.toHaveBeenCalled();
-    const google = (await h.posts.list(SLUG)).find((p) => p.channel === "google")!;
-    expect(google.status).toBe("drafted");
-    expect(google.approvedBy).toBeFalsy();
+    expect(h.meta.posts).toEqual([]);
+    for (const p of await h.posts.list(SLUG)) {
+      expect(p.status).toBe("drafted");
+      expect(p.approvedBy).toBeFalsy();
+    }
     expect(JSON.stringify(alert.mock.calls)).toContain("social.post.held_no_notice");
   });
 
@@ -29,7 +31,7 @@ describe("a Google post behind the owner-notice gate", () => {
     const offenders = (readdirSync(src, { recursive: true }) as string[])
       .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$|testing/.test(f))
       .filter((f) => !f.endsWith(join("social", "publisher.ts")))
-      .filter((f) => /postNoticeReady/.test(readFileSync(join(src, f), "utf8")));
+      .filter((f) => /postNoticeReady\b(?!\?| \?\?)/.test(readFileSync(join(src, f), "utf8")));
     expect(offenders).toEqual([]);
   });
 });

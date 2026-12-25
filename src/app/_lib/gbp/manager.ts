@@ -7,6 +7,7 @@ import { liveManagerAdapters } from "./wiring";
 import { forgetDriftItems, type DriftItemStore } from "./drift";
 import { appDriftItemStoreOrNull } from "./drift-items";
 import { siteReviewsRefused } from "./health";
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 import type { LastReadDeps } from "@/app/_lib/review-replies/last-read";
 
@@ -81,6 +82,8 @@ export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "plan
   readonly lastRead?: Omit<LastReadDeps, "gbpStore">;
   /** Where the drift items go from (INV-6). Omitted: the app's store. */
   readonly items?: DriftItemStore | null;
+  /** Tests: the edge cache purge. */
+  readonly purgeTag?: (tag: string) => Promise<void>;
 };
 
 const safeLog = (deps: { log?: (e: ManagerLog) => void }, event: ManagerLog) => {
@@ -514,6 +517,8 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const lastGrants = live.length > 0 ? LAST_CONNECTION_GRANTS : (["reviews"] as const);
   if (!stillConnected) await deps.store.revokeGrants(tenantSlug, lastGrants, now());
   for (const c of live) await deps.store.revokeConnection(c.id, now());
+  // Published pages are cached at the edge and may show this profile's reviews. A failed purge is logged and never undoes the disconnect.
+  await purgeTenantCache(tenantSlug, deps.purgeTag);
   // Drift items go with the location (INV-6). A failure is thrown at the end, after
   // every removal is on record and asked of Google; the nightly purge still applies.
   let itemsFailed: { error: unknown } | null = null;

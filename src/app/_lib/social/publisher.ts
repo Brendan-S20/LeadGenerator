@@ -7,7 +7,7 @@ import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } fro
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
 import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
-import { googlePostNoticeReady } from "@/app/_lib/owner-notices/gate";
+import { socialPostNoticeReady } from "@/app/_lib/owner-notices/gate";
 import { postsConsentLive, unapproved, type PostDeps } from "./posts";
 import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
@@ -36,7 +36,7 @@ import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
  * Meta and Google; nothing reaches either.
  */
 
-export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now" | "enabled"> {
+export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now" | "enabled" | "postNoticeReady"> {
   readonly posts: SocialPostsStore | null;
   readonly social: SocialStore | null;
   readonly gbp: GbpStore | null;
@@ -46,8 +46,6 @@ export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now
   /** The Page token sealing key, or null while unset. */
   readonly key: Buffer | null;
   readonly batch?: number;
-  /** Tests only. Whether a Google post's owner notice can be sent. Falls back to `googlePostNoticeReady`. */
-  readonly postNoticeReady?: (tenantSlug: string) => Promise<boolean>;
   /** Milliseconds, for the run's time budget. `now` is the run's one timestamp; this one moves. */
   readonly clock?: () => number;
   readonly alert?: (line: Record<string, string>) => void;
@@ -263,9 +261,9 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
     await deps.posts.finishJob(job.id, { status: "done" });
     return "skipped";
   }
-  // INV-2: no Google post goes out while its owner notice cannot be sent. The post goes back to the owner
+  // INV-2: no post goes out, on any channel, while its owner notice cannot be sent. The post goes back to the owner
   // as a draft, so it is never shown as sent or failed, and nothing goes out by itself once the notice exists.
-  if (post.channel === "google" && !(await (deps.postNoticeReady ?? googlePostNoticeReady)(post.tenantSlug))) {
+  if (!(await (deps.postNoticeReady ?? socialPostNoticeReady)(post.tenantSlug))) {
     await deps.posts.save(unapproved(post, now));
     await deps.posts.finishJob(job.id, { status: "done" });
     (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({ event: "social.post.held_no_notice", tenantSlug: post.tenantSlug, postId: post.id });

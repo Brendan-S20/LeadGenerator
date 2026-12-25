@@ -3,7 +3,7 @@ import type { Fingerprint, ProfileChange, RestoreOptions } from "@/lib/providers
 import type { BusinessFacts } from "@/lib/schemas/site";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { TierId } from "@/lib/billing/tier-caps";
-import type { GbpConnection } from "./store";
+import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, REVIEW_CACHE_DAYS, type ProfileSyncPreview, type SyncDeps } from "./sync";
 import { gbpPlanAllows } from "./plan";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
@@ -203,6 +203,31 @@ export async function purgeDriftItems(items: DriftItemStore, now: Date): Promise
     if (itemTableMissing(error)) return 0;
     throw error;
   }
+}
+
+/**
+ * INV-6: the items of a tenant with no live `profile_info` grant, and those of
+ * a location with no live connection, go on the next nightly run, so a delete
+ * that failed at the turn-off or the disconnect is finished here. Returns how
+ * many tenants could not be cleared.
+ */
+export async function purgeWithdrawnDriftItems(items: DriftItemStore, store: Pick<GbpStore, "invites" | "activeGrant" | "connections">): Promise<number> {
+  let failed = 0;
+  for (const slug of new Set((await store.invites()).map((i) => i.tenantSlug))) {
+    try {
+      if (!(await store.activeGrant(slug, "profile_info"))) {
+        await forgetDriftItems(items, slug);
+        continue;
+      }
+      const all = await store.connections(slug);
+      const live = new Set(all.filter((c) => !c.revokedAt).map((c) => c.ref.locationId));
+      for (const gone of new Set(all.map((c) => c.ref.locationId).filter((id) => !live.has(id)))) await forgetDriftItems(items, slug, gone);
+    } catch {
+      failed++;
+      console.error(JSON.stringify({ event: "gbp.drift.delete_failed", tenant: slug }));
+    }
+  }
+  return failed;
 }
 
 /** INV-6: a disconnect or a `profile_info` turned off takes its items. Same rule on errors. */
