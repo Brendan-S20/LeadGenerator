@@ -575,6 +575,7 @@ export const PRODUCTION_ERROR_FAILURES = [
   "cron",
   "shop_refund_unmatched",
   "shop_owner_email",
+  "shop_refund_summary",
 ] as const;
 export type ProductionErrorFailure = (typeof PRODUCTION_ERROR_FAILURES)[number];
 
@@ -593,6 +594,9 @@ export interface ProductionErrorAlertData {
   /** Orders and shops the alert stands for (the unsent owner emails). */
   readonly orders?: number;
   readonly shops?: number;
+  /** Refunds and connected accounts the alert stands for (the refund summary). */
+  readonly refunds?: number;
+  readonly accounts?: number;
 }
 
 /**

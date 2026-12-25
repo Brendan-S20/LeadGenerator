@@ -77,6 +77,8 @@ export const SHOP_APPLY_ORDER_STOCK_RPC = "shop_apply_order_stock";
 export const SHOP_SCRUB_ORDER_BUYER_RPC = "shop_scrub_order_buyer";
 
 export const unmatchedRefundKey = (eventId: string) => `evt_unmatched_${eventId.replace(/^evt_/, "")}`;
+/** The Stripe event a note's key stands for. */
+export const unmatchedRefundEventId = (key: string) => key.replace(/^evt_unmatched_/, "evt_");
 
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
@@ -290,6 +292,8 @@ export interface ShopOrderStore {
   applyRefund(eventId: string, refund: RefundInput): Promise<"applied" | "duplicate" | "unknown_order">;
   /** Keep a durable note of a refund event that found no order. It is stored under its own key, so a resend of the event still applies. */
   noteUnmatchedRefund(eventId: string, accountId: string): Promise<void>;
+  /** Across tenants, ids only: every such note received after the time, never a partial list. */
+  unmatchedRefunds(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
   /** Take the next email attempt for this order as read; false when another delivery already has it. */
@@ -362,6 +366,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
   const recordedAt = new Map<string, Date>();
   const seen = new Set<string>();
   const claims = new Set<string>();
+  const unmatched = new Map<string, { accountId: string; receivedAt: Date }>();
   const newId = options.newId ?? (() => crypto.randomUUID());
   const find = (slug: string, id: string): Order | null => {
     const o = isOrderId(id) ? orders.get(id) : undefined;
@@ -424,8 +429,12 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       return "applied";
     },
 
-    async noteUnmatchedRefund(eventId) {
-      claims.add(unmatchedRefundKey(eventId));
+    async noteUnmatchedRefund(eventId, accountId) {
+      if (!unmatched.has(eventId)) unmatched.set(eventId, { accountId, receivedAt: options.now?.() ?? new Date() });
+    },
+
+    async unmatchedRefunds(after) {
+      return [...unmatched].filter(([, n]) => n.receivedAt > after).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
     },
 
     async unsentOwnerEmails(after, before) {

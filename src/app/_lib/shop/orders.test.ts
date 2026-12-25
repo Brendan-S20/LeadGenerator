@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { alertProductionError, defaultErrorAlertDeps, type ErrorAlertDeps, type ErrorAlertInput } from "@/app/_lib/ops/error-alert";
 import type { OrderEvent, PaidSession } from "@/lib/providers/billing/stripe-connect-webhook";
 import { memoryCatalogStore, type CatalogProduct, type CatalogStore } from "@/lib/providers/db/shop-catalog";
 import { memoryOrderStore, memorySettingsStore, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
@@ -7,7 +8,7 @@ import { fakeTransactionalEmailProvider, silentEmailLogger, type EmailMessage } 
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { cartView, encodeCart, type Cart } from "./cart";
 import { decodeCheckoutMetadata, parseCheckoutForm, planCheckout } from "./checkout";
-import { handleOrderEvent, REFUND_RETRY_HOURS, type OrderDeps } from "./orders";
+import { handleOrderEvent, REFUND_ALERT_WAIT_MS, REFUND_RETRY_HOURS, type OrderDeps } from "./orders";
 import { checkoutReadiness, type CheckoutOffer } from "./settings";
 import { hoodieDraft } from "./testing";
 
@@ -242,12 +243,37 @@ describe("a marked refund with no order", () => {
     expect(logs.join("\n")).not.toContain("buyer.test");
   });
 
-  it("is not answered 200 while its alert is held or unsent, so Stripe brings it back", async () => {
+  it("is answered 200 once noted, whatever happens to its alert", async () => {
     const findSession = async () => sessionFor("pi_e1");
-    for (const status of ["throttled", "send_failed"]) {
-      await expect(handleOrderEvent(refund, watched({ findSession, now: hoursLater(48), alert: async () => ({ status }) }))).rejects.toThrow("alert held");
+    for (const status of ["throttled", "send_failed", "no_sender"]) {
+      expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(48), alert: async () => ({ status }) }))).toBe("refund_unmatched");
     }
-    expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(49), alert: async () => ({ status: "sent" }) }))).toBe("refund_unmatched");
+    expect(await orders.unmatchedRefunds(new Date(0))).toEqual([{ eventId: "evt_early", accountId: ACCT }]);
+  });
+
+  it("two marked charges from one account in the same hour are both answered, the second with its alert held", async () => {
+    const statuses: string[] = [];
+    const real: ErrorAlertDeps = { ...defaultErrorAlertDeps(), env: { VERCEL_ENV: "production", OPS_ALERT_TO: "alerts@thenorth.example" }, sender: () => ({ send: async () => undefined }), log: () => undefined };
+    const alert = async (input: ErrorAlertInput) => {
+      const outcome = await alertProductionError(input, real);
+      statuses.push(outcome.status);
+      return outcome;
+    };
+    for (const eventId of ["evt_two_a", "evt_two_b"]) {
+      expect(await handleOrderEvent({ ...refund, eventId, accountId: "acct_1TWICE" }, watched({ alert }))).toBe("refund_unmatched");
+    }
+    expect(statuses).toEqual(["sent", "throttled"]);
+  });
+
+  it("does not wait on an alert that hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const run = handleOrderEvent(refund, watched({ alert: () => new Promise(() => undefined) }));
+      await vi.advanceTimersByTimeAsync(REFUND_ALERT_WAIT_MS);
+      expect(await run).toBe("refund_unmatched");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("still applies if the order is recorded later and the refund is sent again", async () => {

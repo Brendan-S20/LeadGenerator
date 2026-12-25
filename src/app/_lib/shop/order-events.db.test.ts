@@ -269,6 +269,33 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     expect(sql(`select length(buyer_name) from shop_orders where checkout_session_id = '${o.session}'`)).toBe("200");
   });
 
+  it("2: an order from a delayed payment's later event is stored under the event type rule", async () => {
+    const o = order(s);
+    const event = { ...o.paid(), type: "checkout.session.async_payment_succeeded" };
+    expect(await deliver(event)).toBe(200);
+    expect(row(o.session)).toMatchObject({ status: "paid", lines: 1, stocked: true });
+    expect(sql(`select type from shop_order_events where event_id = '${event.id}'`)).toBe("checkout.session.completed");
+    // The rule is in force here: the delayed event's own name would be refused.
+    expect(() => sql(`insert into shop_order_events (event_id, account_id, type) values ('evt_${rand()}', '${s.account}', '${event.type}')`)).toThrow();
+  });
+
+  it("1: the summary read counts every note, past the server's page, and only notes in the window", async () => {
+    const read = async () => {
+      const rows = await appOrderStore()!.unmatchedRefunds(new Date(Date.now() - 3_600_000));
+      return { refunds: rows.length, accounts: new Set(rows.map((r) => r.accountId)).size, ids: new Set(rows.map((r) => r.eventId)) };
+    };
+    const before = await read();
+    const id = rand();
+    sql(`insert into shop_order_events (event_id, account_id, type) select 'evt_unmatched_m${id}' || n, 'acct_1M${id}', 'charge.refunded' from generate_series(1, 2500) n;
+      insert into shop_order_events (event_id, account_id, type, received_at) values ('evt_unmatched_old${id}', 'acct_1O${id}', 'charge.refunded', now() - interval '2 hours'), ('evt_notify_${id}_0', 'acct_1N${id}', 'checkout.session.completed', now())`);
+    await appOrderStore()!.noteUnmatchedRefund(`evt_real${id}`, s.account);
+    const after = await read();
+    expect(after.refunds - before.refunds).toBe(2501);
+    expect(after.accounts - before.accounts).toBe(2);
+    expect(after.ids.has(`evt_real${id}`)).toBe(true);
+    expect(after.ids.has(`evt_old${id}`)).toBe(false);
+  });
+
   it("2: an option deleted during checkout keeps the sale with its lines", async () => {
     const o = order(s);
     sql(`delete from shop_product_variants where id = '${small(s.hoodie).id}'`);

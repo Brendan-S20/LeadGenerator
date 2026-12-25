@@ -217,3 +217,17 @@ describe("unsent shop owner emails", () => {
     expect(JSON.stringify(body)).not.toMatch(/Pat|buyer\.test/);
   });
 });
+
+describe("shop refunds with no order", () => {
+  afterEach(() => setOrderStoreForTests(undefined));
+
+  it("the run reports how many are waiting and from how many accounts, with no id in the body", async () => {
+    const store = memoryOrderStore({ catalog: memoryCatalogStore() });
+    await store.noteUnmatchedRefund("evt_held_a", "acct_1HELD");
+    await store.noteUnmatchedRefund("evt_held_b", "acct_1HELD");
+    setOrderStoreForTests(store);
+    const body = await (await GET(get(`Bearer ${SECRET}`))).text();
+    expect(JSON.parse(body).shopUnmatchedRefunds).toEqual({ status: "not_deployed", count: 2, accounts: 1 });
+    expect(body).not.toMatch(/evt_|acct_/);
+  });
+});

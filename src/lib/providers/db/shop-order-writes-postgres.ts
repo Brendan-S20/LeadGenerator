@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { DbClient } from "./client";
 import { DbError } from "./errors";
 import { SHOP_PRODUCT_VARIANTS_TABLE } from "./shop-catalog";
-import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, unmatchedRefundKey, type Order, type PaidOrderInput } from "./shop-orders";
+import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, unmatchedRefundEventId, unmatchedRefundKey, type Order, type PaidOrderInput } from "./shop-orders";
 
 /** The order store's own request helpers. */
 export interface WriteAdapter {
@@ -80,6 +80,22 @@ export async function noteUnmatchedRefund({ client, exec }: Pick<WriteAdapter, "
     await exec("shopOrders.noteUnmatchedRefund", client.from(SHOP_ORDER_EVENTS_TABLE).insert({ event_id: unmatchedRefundKey(eventId), account_id: accountId, type: "charge.refunded" }));
   } catch (error) {
     if (!(error instanceof DbError) || error.kind !== "conflict") throw error;
+  }
+}
+
+const NoteRows = z.array(z.object({ event_id: z.string(), account_id: z.string() }));
+
+/** Paged by key until a page comes back empty: the server caps a page, and the counts must be whole. */
+export async function unmatchedRefunds({ client, exec, parse }: WriteAdapter, receivedAfter: Date): Promise<{ eventId: string; accountId: string }[]> {
+  const op = "shopOrders.unmatchedRefunds";
+  const found: { eventId: string; accountId: string }[] = [];
+  let last = "evt_unmatched_";
+  for (;;) {
+    const query = client.from(SHOP_ORDER_EVENTS_TABLE).select("event_id, account_id").like("event_id", "evt\\_unmatched\\_%").gt("received_at", receivedAfter.toISOString()).gt("event_id", last).order("event_id").limit(1000);
+    const rows = parse(op, NoteRows, (await exec(op, query)).data ?? []);
+    if (rows.length === 0) return found;
+    for (const r of rows) found.push({ eventId: unmatchedRefundEventId(r.event_id), accountId: r.account_id });
+    last = rows[rows.length - 1]!.event_id;
   }
 }
 

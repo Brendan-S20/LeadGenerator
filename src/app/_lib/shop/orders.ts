@@ -27,8 +27,9 @@ import { shopEnabled } from "./flag";
  * a checkout session of ours behind that payment, and only for
  * REFUND_RETRY_HOURS from the event. Otherwise it is answered 200, noted in
  * the event table and reported to the operator, so the shared endpoint does
- * not keep failing. If that alert is held by its hourly limit or fails to
- * send, the event is answered 500 so Stripe's redelivery raises it again.
+ * not keep failing. Once the note is stored the answer is 200 whatever
+ * happens to that alert: one held by its limit, unsent or slow is still
+ * counted by the 6-hourly summary (`ops/shop-refund-summary.ts`).
  *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
@@ -97,6 +98,8 @@ export type OrderEventOutcome =
   | "refund_duplicate";
 
 export const REFUND_RETRY_HOURS = 24;
+/** The longest the webhook waits on the refund alert, so a slow mail server cannot time the delivery out. */
+export const REFUND_ALERT_WAIT_MS = 5_000;
 
 export class OrderStoreMissing extends Error {
   constructor() {
@@ -214,16 +217,18 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
   }
   await deps.orders!.noteUnmatchedRefund(event.eventId, event.accountId);
   deps.log(`[shop] refund not applied, no order for it (${ids}, ${ours ? "retries ended" : "not a checkout of ours"})`);
-  const alerted = (await deps.alert({
+  // The note is stored, so nothing about the alert changes the answer.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, REFUND_ALERT_WAIT_MS)));
+  const alerted = deps.alert({
     failure: "shop_refund_unmatched",
     route: "/api/shop/stripe-connect",
     slug: held ? slug : null,
     scope: held ? slug : event.accountId,
     eventId: event.eventId,
     error: ours ? "retries_ended" : "not_our_checkout",
-  })) as { status?: string } | undefined;
-  // Not told yet: keep the event with Stripe so its redelivery raises the alert again.
-  if (alerted?.status === "throttled" || alerted?.status === "send_failed") throw new Error("shop orders: refund alert held");
+  });
+  await Promise.race([alerted, waited]).finally(() => clearTimeout(timer));
   return "refund_unmatched";
 }
 

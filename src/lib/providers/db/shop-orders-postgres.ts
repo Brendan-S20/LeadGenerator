@@ -23,7 +23,7 @@ import {
   type ShopSettings,
   type ShopSettingsStore,
 } from "./shop-orders";
-import { claimOwnerEmail, noteUnmatchedRefund, saveOrderLines, unsentOwnerEmails } from "./shop-order-writes-postgres";
+import { claimOwnerEmail, noteUnmatchedRefund, saveOrderLines, unmatchedRefunds, unsentOwnerEmails } from "./shop-order-writes-postgres";
 
 /**
  * `ShopSettingsStore` and `ShopOrderStore` over migration 0066 (issue #177).
@@ -405,6 +405,7 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
     },
 
     noteUnmatchedRefund: (eventId, accountId) => noteUnmatchedRefund({ client, exec }, eventId, accountId),
+    unmatchedRefunds: (after) => unmatchedRefunds({ client, exec, parse }, after),
     unsentOwnerEmails: (after, before) => unsentOwnerEmails({ client, exec, parse }, after, before),
 
     claimNotify: (order) => claimOwnerEmail({ client, exec }, order),

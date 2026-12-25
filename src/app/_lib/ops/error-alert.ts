@@ -18,6 +18,7 @@ import { thrownKind } from "./write-audit";
  *   cron              a scheduled job answering anything but 200 (its 404 refusal aside)
  *   shop_refund_unmatched  a shop refund answered 200 with no order to apply it to
  *   shop_owner_email  a paid shop order whose owner email is still unsent
+ *   shop_refund_summary  the 6-hourly count of shop refunds noted with no order
  *
  * The alert carries identifiers only: the failure, the route, the tenant slug
  * when there is one, the error's class (never its message) and the time,
@@ -53,6 +54,9 @@ export interface ErrorAlertInput {
   /** Orders and shops the alert stands for. */
   readonly orders?: number;
   readonly shops?: number;
+  /** Refunds and connected accounts the alert stands for. */
+  readonly refunds?: number;
+  readonly accounts?: number;
 }
 
 export interface ErrorAlertDeps {
@@ -111,6 +115,8 @@ export async function alertProductionError(input: ErrorAlertInput, deps: ErrorAl
         ...(input.eventId === undefined ? {} : { eventId: input.eventId }),
         ...(input.orders === undefined ? {} : { orders: input.orders }),
         ...(input.shops === undefined ? {} : { shops: input.shops }),
+        ...(input.refunds === undefined ? {} : { refunds: input.refunds }),
+        ...(input.accounts === undefined ? {} : { accounts: input.accounts }),
       },
       deps.env,
     );
