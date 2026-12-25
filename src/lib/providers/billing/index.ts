@@ -95,6 +95,7 @@ export {
   type PlanChangePreview,
   type PlanChangeResult,
   type SubscriptionPlanChange,
+  type SubscriptionShopAddon,
 } from "./plan-change";
 
 export { billingPlanChangeFromEnv, checkoutTierSale, planChangeTierSale, billingPortalFromEnv, checkoutFakeAllowed, checkoutUsesStripe, sessionOpenedByFake, subscriptionLifecycleFromEnv } from "./select";

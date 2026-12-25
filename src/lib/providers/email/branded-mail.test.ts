@@ -362,6 +362,15 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
       },
     ],
     [
+      "review_reply_unconfirmed",
+      {
+        to: "owner@example.com",
+        replyTo: "help@customerready.example",
+        template: "review_reply_unconfirmed",
+        data: { subject: `We couldn't confirm your Google reply posted for ${BIZ}`, text: `Hi,\n\nFixture body.\n\n${EMAIL_FOOTER}\n` },
+      },
+    ],
+    [
       "ops_alert:gbp_removal_pending",
       opsOrThrow(
         buildGbpRemovalPendingAlert(
@@ -398,6 +407,7 @@ const TEMPLATES: Record<Exclude<EmailMessage["template"], "ops_alert">, true> = 
   shop_order_paid: true,
   gbp_profile_changed: true,
   review_reply_posted: true,
+  review_reply_unconfirmed: true,
 };
 const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   action_log_unnotified: true,

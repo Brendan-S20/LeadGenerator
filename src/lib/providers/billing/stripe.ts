@@ -228,7 +228,7 @@ import {
   SubscriptionUpdatedObject,
   type StripeEvent,
 } from "./stripe-webhook";
-import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange } from "./plan-change";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
 import {
   SHOP_ADDON_PLAN,
   SHOP_ADDON_UNIT_AMOUNT_CENTS,
@@ -287,7 +287,7 @@ export interface StripeBillingOptions {
 
 /** The Stripe adapter's own type: `subscriptions` is always present here, with its read and the card update portal. */
 export interface StripeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon;
   /** The checkout session's status now. Gated as the lifecycle is. */
   checkoutSessionStatus(sessionId: string): Promise<CheckoutSessionStatus>;
   /**
@@ -1649,20 +1649,53 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
    * item on a price of ours, no open or draft invoice, no pending item, a
    * different tier, and one this subscription's mode sells with its price set.
    */
-  async function openPlanChange(args: { readonly sessionId: string; readonly tier: TierId }, op: Op) {
-    const { key, mode, sessionId, sub } = await open(args.sessionId, op);
+  /** The add-on's Price id while the shop is on, else "": with the switch off no item is ever set aside. */
+  function runningAddonPrice(e: BillingEnv): string {
+    const id = e[SHOP_ENABLED_ENV_NAME] === "true" ? (e[STRIPE_PRICE_SHOP_ADDON_ENV]?.trim() ?? "") : "";
+    return PRICE_ID.test(id) ? id : "";
+  }
+
+  const priceIdOf = (price: string | { id: string } | null | undefined): string | undefined => (typeof price === "string" ? price : price?.id);
+
+  /** A running plan that may be changed: its one plan item, and the store add-on's item when it carries one. */
+  async function openRunningPlan(sessionIdArg: string, op: Op) {
+    const { key, mode, sessionId, sub } = await open(sessionIdArg, op);
     const e = env();
     const notChangeable = (why: string): never => planRefusal(sessionId, op, mode, "plan_not_changeable", `${why} The plan was not changed.`);
     if (sub.status !== "active") return notChangeable("The subscription is not active.");
     if (sub.pause_collection) return notChangeable("The subscription's collection is paused.");
     if (cancelScheduledOf(sub)) return notChangeable("The subscription is set to cancel.");
     if (sub.pending_update) return notChangeable("A plan change is already waiting on its payment.");
+    const addonPrice = runningAddonPrice(e);
     const items = sub.items?.data ?? [];
-    const item = items[0];
-    if (sub.items?.has_more || items.length !== 1 || !item?.id || !item.price) return notChangeable("The subscription does not have exactly one priced item.");
-    const fromPrice = typeof item.price === "string" ? item.price : item.price.id;
+    const addons = addonPrice === "" ? [] : items.filter((i) => priceIdOf(i.price) === addonPrice);
+    const plans = items.filter((i) => !addons.includes(i));
+    const item = plans[0];
+    if (sub.items?.has_more || plans.length !== 1 || addons.length > 1 || !item?.id || !item.price) return notChangeable("The subscription does not have exactly one priced item.");
+    const fromPrice = priceIdOf(item.price)!;
     const fromTier = tierOfPrice(fromPrice, e);
     if (fromTier === null) return notChangeable("The subscription's price is none of the three plan prices.");
+    return { key, mode, sessionId, sub, e, itemId: item.id, fromTier, addonItemId: addons[0]?.id ?? null, notChangeable };
+  }
+
+  /** No money still moving on this subscription, so a change bills only what it says. */
+  async function assertSettled({ key, mode, sessionId, sub, notChangeable }: Awaited<ReturnType<typeof openRunningPlan>>, op: Op): Promise<void> {
+    if ((await openInvoices(key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has an unpaid invoice.");
+    if ((await invoicesIn("draft", key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has a draft invoice.");
+    if (await hasPendingItems(key, mode, sessionId, sub, op)) return notChangeable("The customer has pending charges.");
+  }
+
+  /**
+   * The gate, the session and its subscription, then every condition a plan
+   * change needs (`./plan-change`), each refused by name before any write:
+   * active, not paused, no cancel scheduled, no change already waiting, one
+   * plan item on a price of ours, no open or draft invoice, no pending item, a
+   * different tier, and one this subscription's mode sells with its price set.
+   * The store add-on's item (ADR-0060), while SHOP_ENABLED is on, is left as it is.
+   */
+  async function openPlanChange(args: { readonly sessionId: string; readonly tier: TierId }, op: Op) {
+    const running = await openRunningPlan(args.sessionId, op);
+    const { key, mode, sessionId, sub, e, itemId, fromTier } = running;
     const toTier = args.tier;
     if (typeof toTier !== "string" || !tierSellable(toTier, sub.livemode ? "available_only" : tierSaleOf(e, mode))) {
       return planRefusal(sessionId, op, mode, "tier_not_for_sale", "That plan cannot be bought today. The plan was not changed.");
@@ -1671,10 +1704,55 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     const toPriceEnv = STRIPE_PRICE_ENV[toTier];
     const toPrice = e[toPriceEnv]?.trim() ?? "";
     if (!PRICE_ID.test(toPrice)) throw new BillingError("not_configured", `${toPriceEnv} is not set to a Stripe Price id (price_). The plan was not changed.`, { sessionId });
-    if ((await openInvoices(key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has an unpaid invoice.");
-    if ((await invoicesIn("draft", key, mode, sessionId, sub.id, op, 1)).data.length > 0) return notChangeable("The subscription has a draft invoice.");
-    if (await hasPendingItems(key, mode, sessionId, sub, op)) return notChangeable("The customer has pending charges.");
-    return { key, mode, sessionId, sub, itemId: item.id, fromTier, toTier, toPrice };
+    await assertSettled(running, op);
+    return { key, mode, sessionId, sub, itemId, fromTier, toTier, toPrice };
+  }
+
+  async function shopAddonState(args: { readonly sessionId: string }): Promise<boolean | null> {
+    if (runningAddonPrice(env()) === "") return null;
+    const { sub } = await open(args.sessionId, "inspectSubscription");
+    if (sub.status !== "active" || sub.items?.has_more) return null;
+    return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === runningAddonPrice(env()));
+  }
+
+  /**
+   * Adds or removes the store add-on on a running plan (ADR-0060), prorated at
+   * once like a plan change. A failed charge leaves the subscription as it was
+   * (`error_if_incomplete`). Adding needs the same sale rule and Price check as
+   * checkout; removing needs only the switch.
+   */
+  async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly requestedAt: Date }): Promise<{ readonly on: boolean }> {
+    const op: Op = "changePlan";
+    const requestedAt = assertProrationDate(args.requestedAt, now());
+    const running = await openRunningPlan(args.sessionId, op);
+    const { key, mode, sessionId, sub, e, addonItemId, notChangeable } = running;
+    const addonPrice = runningAddonPrice(e);
+    if (addonPrice === "") return notChangeable("The store add-on is not sold here.");
+    if (args.on === (addonItemId !== null)) return { on: args.on };
+    if (args.on) await shopAddonPrice(e, key, mode);
+    await assertSettled(running, op);
+    const unix = String(Math.floor(requestedAt.getTime() / 1000));
+    const item: [string, string][] = args.on
+      ? [["items[0][price]", addonPrice], ["items[0][quantity]", "1"], ["payment_behavior", "error_if_incomplete"]]
+      : [["items[0][id]", addonItemId!], ["items[0][deleted]", "true"]];
+    const updated = await request(
+      key,
+      mode,
+      {
+        op,
+        method: "POST",
+        path: `/v1/subscriptions/${sub.id}`,
+        params: new URLSearchParams([...item, ["proration_behavior", "always_invoice"], ["proration_date", unix]]),
+        sessionId,
+        idempotencyKey: `cr_addon_${createHash("sha256").update(["addon.v1", sub.id, String(args.on), unix].join("\n"), "utf8").digest("hex")}`,
+      },
+      SubscriptionBody,
+    );
+    if (updated.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe changed the add-on in a mode other than the subscription's.", { sessionId });
+    if ((updated.items?.data ?? []).some((i) => priceIdOf(i.price) === addonPrice) !== args.on) {
+      throw new BillingError("malformed_response", "Stripe did not confirm the add-on change.", { sessionId });
+    }
+    return { on: args.on };
   }
 
   async function previewPlanChange(args: { readonly sessionId: string; readonly tier: TierId }): Promise<PlanChangePreview> {
@@ -1745,12 +1823,15 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     );
     if (updated.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe changed the plan in a mode other than the subscription's.", { sessionId });
     if (updated.pending_update) return planRefusal(sessionId, op, mode, "payment_failed", "The charge for the plan change did not go through. The plan was not changed.");
-    const price = updated.items?.data[0]?.price;
+    const items = updated.items?.data ?? [];
+    const price = (items.find((i) => i.id === itemId) ?? items[0])?.price;
     if ((typeof price === "string" ? price : price?.id) !== toPrice) throw new BillingError("malformed_response", "Stripe did not confirm the new plan's price.", { sessionId });
     return { sessionId, tier: toTier, test: mode === "test" && !updated.livemode };
   }
 
-  const subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange = {
+  const subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon = {
+    shopAddonState,
+    setShopAddon,
     portalSession,
     previewPlanChange,
     changePlan,

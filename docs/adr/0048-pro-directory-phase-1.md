@@ -57,3 +57,21 @@ accounts are later phases.
   applied after a dry run, and the directory terms and review policy (Phase 3).
 - Trade and city pages are not in the sitemap yet: listing them needs a data read the sitemap
   does not make today.
+
+## Amendment 2026-12-24: v1 rules, and serving on the directory's own domain
+Brendan's decision, 2026-12-24: v1 lists only paying customers who opt in, the listing is free, and
+the directory serves on its own domain. Decision 2 already holds the first rule and nothing charges
+for a listing. The third replaces the "self-canonical on the control host" part of decisions 6 and 7:
+
+- `DIRECTORY_DOMAIN` serves `/`, `/<trade>`, `/<trade>/<city>` and `/b/<slug>`, rewritten to the
+  same `/pros` routes. Nothing else of ours is reachable on it. www and `/pros/...` there redirect.
+- Every directory page is canonical on that domain. While live, `/pros` on the control domain
+  redirects to it, so `/pros` no longer joins the control host's sitemap. Deployment hosts and
+  localhost keep `/pros` for previews.
+- The domain is one of our own (`ownDomains`), so no customer can claim it.
+- `DIRECTORY_LIVE` and `DIRECTORY_INDEXABLE` moved to `src/app/_lib/directory/flag.ts` so the Edge
+  middleware can read them. Both are still false, and while they are, the domain is refused.
+
+Order for going live: attach the domain (apex, and www) to the deployment, check it, then turn on
+`DIRECTORY_LIVE`. Before `DIRECTORY_INDEXABLE`, the domain needs its own robots.txt and sitemap.xml;
+both answer 404 there today.

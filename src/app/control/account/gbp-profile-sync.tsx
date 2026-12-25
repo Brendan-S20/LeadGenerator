@@ -7,6 +7,7 @@ import {
   PROFILE_SYNC_MOVED,
   type OwnerProfileSyncView,
 } from "@/app/_lib/gbp/profile-panel";
+import { PROFILE_CHANGE_UNCONFIRMED_LINE } from "@/app/_lib/gbp/unconfirmed-copy";
 
 type Action = (formData: FormData) => Promise<void>;
 
@@ -40,12 +41,17 @@ export function GbpProfileSyncSection({ view, approveAction }: { view: OwnerProf
         </p>
       ) : (
         <>
-          {view.moved ? (
+          {view.unconfirmed ? (
+            <div className="gbp-msg" role="status">
+              <p>{PROFILE_CHANGE_UNCONFIRMED_LINE}</p>
+            </div>
+          ) : null}
+          {view.moved && !view.checking ? (
             <div className="gbp-msg" role="alert">
               <p>{PROFILE_SYNC_MOVED}</p>
             </div>
           ) : null}
-          <p className="np-body">{PROFILE_SYNC_LEAD}</p>
+          {view.checking ? null : <p className="np-body">{PROFILE_SYNC_LEAD}</p>}
           <dl>
             {view.changes.map((c) => (
               <div key={c.field}>
@@ -54,13 +60,15 @@ export function GbpProfileSyncSection({ view, approveAction }: { view: OwnerProf
               </div>
             ))}
           </dl>
-          <form action={approveAction}>
-            <input type="hidden" name="planId" value={view.planId} />
-            <input type="hidden" name="connectionId" value={view.connectionId} />
-            <button type="submit" className="np-btn np-btn-primary">
-              {PROFILE_SYNC_BUTTON}
-            </button>
-          </form>
+          {view.checking ? null : (
+            <form action={approveAction}>
+              <input type="hidden" name="planId" value={view.planId} />
+              <input type="hidden" name="connectionId" value={view.connectionId} />
+              <button type="submit" className="np-btn np-btn-primary">
+                {PROFILE_SYNC_BUTTON}
+              </button>
+            </form>
+          )}
         </>
       )}
     </section>

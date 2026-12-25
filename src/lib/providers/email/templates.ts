@@ -28,6 +28,7 @@
 import type { GbpChangeNoticeEmailData } from "./gbp-change-notice";
 import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ReviewReplyPostedEmailData } from "./review-reply-posted";
+import type { ReviewReplyUnconfirmedEmailData } from "./review-reply-unconfirmed";
 import type { ShopOrderPaidEmailData } from "./shop-order";
 import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
 
@@ -925,6 +926,10 @@ export type EmailMessage =
   // support inbox. Gated: every send refuses while
   // REVIEW_REPLY_POSTED_NOTICE_APPROVED is false (`./review-reply-posted.ts`).
   | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_posted"; readonly data: ReviewReplyPostedEmailData }
+  // Issue #69: the "we couldn't confirm your Google reply posted" email. Reply-To
+  // is the support inbox. Gated: every send refuses while
+  // REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED is false (`./review-reply-unconfirmed.ts`).
+  | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_unconfirmed"; readonly data: ReviewReplyUnconfirmedEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -951,6 +956,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "shop_order_paid",
   "gbp_profile_changed",
   "review_reply_posted",
+  "review_reply_unconfirmed",
   "ops_alert",
 ]);
 
@@ -972,6 +978,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "shop_order_paid",
   "gbp_profile_changed",
   "review_reply_posted",
+  "review_reply_unconfirmed",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

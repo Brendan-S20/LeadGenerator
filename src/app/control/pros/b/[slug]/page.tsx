@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DIRECTORY_BRAND } from "@/app/_lib/directory/brand";
 import { buildProfile, profileJsonLd, profilePath } from "@/app/_lib/directory/profile";
 import { DIRECTORY_LIVE } from "../../../_components/launch-flags";
-import { loadListedOne } from "../../_components/data";
+import { loadListedOne, onDirectoryHost } from "../../_components/data";
 import { directoryMetadata } from "../../_components/meta";
 import { DirectoryShell, ProfileView } from "../../_components/view";
 
@@ -39,8 +39,9 @@ export default async function DirectoryProfilePage({ params }: { params: Params 
   const candidate = await loadListedOne(slug);
   const profile = candidate ? buildProfile(candidate) : null;
   if (!candidate || !profile) notFound();
+  const own = await onDirectoryHost();
   return (
-    <DirectoryShell>
+    <DirectoryShell own={own}>
       <ProfileView profile={profile} jsonLd={profileJsonLd(profile, candidate)} />
     </DirectoryShell>
   );

@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDirectoryStoreForTests } from "@/app/_lib/directory/wiring";
 import { factsFor, seededStore } from "@/app/_lib/directory/testing";
-import { DIRECTORY_DISCLOSURE } from "@/app/_lib/directory/brand";
+import { DIRECTORY_DISCLOSURE, DIRECTORY_DOMAIN } from "@/app/_lib/directory/brand";
 
 vi.mock("../_components/launch-flags", async (orig) => ({
   ...(await orig<typeof import("../_components/launch-flags")>()),
@@ -13,6 +13,9 @@ vi.mock("@/lib/domains/published", async (orig) => ({
   ...(await orig<typeof import("@/lib/domains/published")>()),
   isPublicTenant: async (slug: string) => slug !== "hidden-roofing",
 }));
+
+let requestHost = "localhost:3000";
+vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: requestHost }) }));
 
 const { default: SearchPage } = await import("./page");
 const { default: TradePage } = await import("./[trade]/page");
@@ -35,6 +38,7 @@ async function digestOf(run: () => Promise<unknown>): Promise<string> {
 let store: Awaited<ReturnType<typeof seededStore>>;
 
 beforeEach(async () => {
+  requestHost = "localhost:3000";
   store = await seededStore({
     "oak-roofing": factsFor("Oak Roofing"),
     "hidden-roofing": factsFor("Hidden Roofing"),
@@ -56,6 +60,23 @@ describe("the directory with DIRECTORY_LIVE mocked on (issue #125)", () => {
     expect(metadata.robots).toEqual({ index: false, follow: false });
   });
 
+  it("links carry /pros on a preview host and drop it on the directory's own domain; product links are absolute on both", async () => {
+    const render = async () =>
+      html(await SearchPage({ searchParams: Promise.resolve({ trade: "roofing" }) })) +
+      html(await SearchPage({ searchParams: Promise.resolve({}) })) +
+      html(await TradePage({ params: Promise.resolve({ trade: "roofing" }) }));
+    const preview = await render();
+    for (const s of ['action="/pros"', 'href="/pros/b/oak-roofing"', 'href="/pros/roofing"', 'href="/pros/roofing/ann-arbor"']) expect(preview).toContain(s);
+    requestHost = DIRECTORY_DOMAIN;
+    const own = await render();
+    for (const s of ['action="/"', 'href="/b/oak-roofing"', 'href="/roofing"', 'href="/roofing/ann-arbor"']) expect(own).toContain(s);
+    expect(own).not.toContain("/pros");
+    for (const page of [preview, own]) {
+      expect(page).toContain('href="https://customerready.app/account"');
+      expect(page).not.toMatch(/href="\/(account|samples|privacy|terms|#)/);
+    }
+  });
+
   it("the trade and trade/city pages list, and an unknown trade or city is 404", async () => {
     expect(html(await TradePage({ params: Promise.resolve({ trade: "roofing" }) }))).toContain("Oak Roofing");
     expect(html(await TradeCityPage({ params: Promise.resolve({ trade: "roofing", city: "ann-arbor" }) }))).toContain("Oak Roofing");
@@ -68,7 +89,7 @@ describe("the directory with DIRECTORY_LIVE mocked on (issue #125)", () => {
     expect(page).toContain('href="https://oak-roofing.customerready.app/"');
     expect(page).toContain("application/ld+json");
     const meta = await generateMetadata({ params: Promise.resolve({ slug: "oak-roofing" }) });
-    expect(meta.alternates?.canonical).toBe("https://customerready.app/pros/b/oak-roofing");
+    expect(meta.alternates?.canonical).toBe(`https://${DIRECTORY_DOMAIN}/b/oak-roofing`);
     expect(meta.robots).toEqual({ index: false, follow: false });
     for (const slug of ["hidden-roofing", "late-roofing", "ghost", "BAD SLUG"]) {
       expect(await digestOf(() => ProfilePage({ params: Promise.resolve({ slug }) })), slug).toMatch(/404/);
