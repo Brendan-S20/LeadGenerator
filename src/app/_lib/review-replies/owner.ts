@@ -111,9 +111,10 @@ export interface OwnerReplyItem {
   /**
    * `unconfirmed`: a send is on record and not settled. `lapsed`: approved
    * before the current reply grant, so drafted replies were turned off since.
-   * Gone once the old approval is cleared.
+   * Gone once the old approval is cleared. `silent`: being posted now, or
+   * Google accepted the send and we have not recorded it, so no line is shown.
    */
-  readonly held?: "unconfirmed" | "lapsed";
+  readonly held?: "unconfirmed" | "lapsed" | "silent";
 }
 
 export type OwnerReplyView =
@@ -147,7 +148,7 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
     if (!grant) return consentOfferable(deps) ? { kind: "off", wording: REPLY_CONSENT_WORDING } : { kind: "hidden" };
     const reviews = await cachedReviews(gbpStore, slug);
     const items: OwnerReplyItem[] = [];
-    const sent = new Set((await replies.attempts.list(slug)).map((a) => a.reviewId));
+    const sends = new Map((await replies.attempts.list(slug)).map((a) => [a.reviewId, a]));
     for (const row of await replies.list(slug)) {
       // INV-6: a reply whose review left the cache is not shown (in postgres it cascades away).
       const review = reviews.get(row.reviewId);
@@ -156,7 +157,9 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
       // Shown as a draft again; the next action or post clears the stored approval.
       const lapsed = approvalLapsed(row, grant) && !isPosting(row, nowOf(deps));
       const outdated = approvalOutdated(row, review) || lapsed;
-      const held = sent.has(row.reviewId) ? "unconfirmed" : lapsed ? "lapsed" : undefined;
+      const send = sends.get(row.reviewId);
+      const silent = isPosting(row, nowOf(deps)) || Boolean(send?.confirmedAt);
+      const held = silent ? "silent" : send ? "unconfirmed" : lapsed ? "lapsed" : undefined;
       const status = outdated ? "drafted" : row.status;
       items.push({
         reviewId: row.reviewId,

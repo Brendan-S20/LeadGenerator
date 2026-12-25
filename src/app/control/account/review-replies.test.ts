@@ -52,6 +52,12 @@ describe("ReviewRepliesSection", () => {
     expect(one({ status: "approved" })).toContain(OLD);
   });
 
+  it("draws no status line on a reply being posted or already accepted", () => {
+    const out = one({ status: "approved", held: "silent" });
+    expect(out).not.toContain('class="rp-status"');
+    expect(out).not.toContain(OLD);
+  });
+
   it("has the longer turn-on message beside the first-time one", () => {
     expect(replyMessage("consent_on")?.line).toBe("Drafted replies are on.");
     expect(replyMessage("consent_on_again")).toEqual({ tone: "ok", line: AGAIN });
