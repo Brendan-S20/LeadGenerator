@@ -3,7 +3,7 @@ import { GBP_CONNECT_CLASSES, type GbpConnectClass } from "./consent";
 import type { DriftItemStore } from "./drift";
 import { siteReviewsRefused } from "./health";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
-import type { GbpStore } from "./store";
+import { lastWrittenValues, type GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -17,7 +17,12 @@ export interface OpenQuestion {
   readonly id: string;
   /** `business_locations.position` of the location the question is about. */
   readonly location: number;
-  readonly changes: ReadonlyArray<Pick<ProfileChange, "field" | "label" | "after" | "restores">>;
+  readonly changes: ReadonlyArray<
+    Pick<ProfileChange, "field" | "label" | "after" | "restores"> & {
+      /** Changed on Google, and approving writes the very value we had written there. */
+      readonly putsBack?: true;
+    }
+  >;
 }
 
 export interface OwnerControlsView {
@@ -49,10 +54,13 @@ async function openQuestions(slug: string, store: GbpStore, items: DriftItemStor
     if (connection.revokedAt) continue;
     const item = await items.openFor(slug, connection.ref.locationId);
     if (!item) continue;
+    // `restores` also covers a fact confirmed again since our write; approving that one puts nothing back.
+    // An unreadable log marks nothing and keeps the question.
+    const written = item.changes.some((c) => c.restores) ? await lastWrittenValues(store, slug, connection.ref.locationId).catch(() => null) : null;
     out.push({
       id: item.id,
       location: invites.find((i) => i.id === connection.inviteId)?.locationPosition ?? 1,
-      changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after, ...(c.restores ? { restores: c.restores } : {}) })),
+      changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after, ...(c.restores ? { restores: c.restores } : {}), ...(c.restores && written?.[c.field] === c.after ? { putsBack: true as const } : {}) })),
     });
   }
   return out.sort((a, b) => a.location - b.location);
