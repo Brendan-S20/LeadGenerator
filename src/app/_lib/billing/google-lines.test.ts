@@ -59,11 +59,10 @@ describe("today", () => {
 });
 
 describe("each condition on", () => {
-  it("profile changes: the Growth line, its row, the profile line, and the question drops profile updates", () => {
+  it("profile changes: the Growth line, the profile line, and the question drops profile updates", () => {
     const c = with_("gbp_profile_changes");
     expect(cardTexts("growth", c)).toContain(PROFILE_CARD);
     expect(cardTexts("growth", c)).not.toContain(REVIEWS_CARD);
-    expect(rows(c).find((r) => r.label === PROFILE_CARD)!.cells).toEqual({ foundation: false, growth: true, command: true });
     expect(building(c)).toBe(WITHOUT_PROFILE);
     const home = homePage(c);
     expect(home).toContain(`${LISTING_PROFILE.label}`);
@@ -76,7 +75,6 @@ describe("each condition on", () => {
     const c = with_("gbp_site_reviews");
     expect(cardTexts("growth", c)).toContain(REVIEWS_CARD);
     expect(cardTexts("growth", c)).not.toContain(PROFILE_CARD);
-    expect(rows(c).find((r) => r.label === REVIEWS_CARD)!.cells).toEqual({ foundation: false, growth: true, command: true });
     expect(building(c)).toBe(BUILDING);
     expect(homePage(c)).toContain(NO_WORK);
     expect(homePage(c)).not.toContain(PROFILE_LINE);
@@ -86,7 +84,6 @@ describe("each condition on", () => {
     const c = with_("gbp_reply_drafts");
     expect(cardTexts("command", c)).toContain(DRAFTS_CARD);
     expect(cardTexts("growth", c)).not.toContain(DRAFTS_CARD);
-    expect(rows(c).find((r) => r.label === DRAFTS_CARD)!.cells).toEqual({ foundation: false, growth: false, command: true });
     expect(building(c)).toBe(WITHOUT_DRAFTS);
     expect(homePage(c)).toContain(NO_WORK);
   });
@@ -106,6 +103,11 @@ describe("each condition on", () => {
       expect(table.split(TIER_NOT_FOR_SALE)).toHaveLength(3);
     },
   );
+
+  // The approved words name the cards, the answer and the profile line, not the comparison table.
+  it("adds nothing to the comparison table", () => {
+    expect(rows(with_(...KEYS))).toEqual(rows(FEATURE_CONDITIONS));
+  });
 
   it("says the approved profile line", () => {
     expect(listingProfileLine(true)).toBe(PROFILE_LINE);

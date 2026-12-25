@@ -415,7 +415,7 @@ describe("item 7: the tier ladder", () => {
       for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${tagMarkup(feature.tag)}</span>`);
     }
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
-    const labels = compareGroups().flatMap((g) => g.rows.map((r) => r.label));
+    const labels = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
     for (const label of labels) expect(table).toContain(label);
     expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation, plus");
     expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth, plus");

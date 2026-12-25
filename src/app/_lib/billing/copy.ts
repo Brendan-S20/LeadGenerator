@@ -555,8 +555,6 @@ export interface CompareRow {
   readonly notBuilt?: boolean;
   /** As `TierFeature.needsPairs`: the row is left out for a known pack that takes no pairs. */
   readonly needsPairs?: boolean;
-  /** As `TierFeature.onlyWhen`: the row is left out while unmet. */
-  readonly onlyWhen?: FeatureCondition;
 }
 
 /** A trust row item. One with `liveWhen` is left out, not tagged, while its condition is unmet. */
@@ -572,13 +570,6 @@ export interface CompareGroup {
 
 const all = { foundation: true, growth: true, command: true } as const;
 
-/**
- * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
- * K3-P5). Every comparison row restates a TIER_LINEUPS item; nothing here is
- * a new claim. Planned items stay Planned. A row carries its item's
- * `liveWhen`, and surfaces read rows through `compareGroups`, so the table
- * never marks included what the card tags Coming soon (PS6).
- */
 const STILL_BUILDING_QUESTION = "What are you still building?";
 
 /** The unbuilt list, less each Google item once it works. */
@@ -598,6 +589,13 @@ function stillBuildingAnswer(conditions: FeatureConditions): string {
   return `${list.charAt(0).toUpperCase()}${list.slice(1)}. None of these is included in any plan today. We add an item to a plan only once it works.`;
 }
 
+/**
+ * The landing band's copy around the cards (docs/03 section 12.7, K3-P2 to
+ * K3-P5). Every comparison row restates a TIER_LINEUPS item; nothing here is
+ * a new claim. Planned items stay Planned. A row carries its item's
+ * `liveWhen`, and surfaces read rows through `compareGroups`, so the table
+ * never marks included what the card tags Coming soon (PS6).
+ */
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
@@ -664,9 +662,6 @@ export const PRICING_PAGE = {
         },
         // Issue #129: the offer banner came off with its card line.
         // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
-        { label: PROFILE_CHANGES_ITEM, cells: { foundation: false, growth: true, command: true }, onlyWhen: "gbp_profile_changes" },
-        { label: SITE_REVIEWS_ITEM, cells: { foundation: false, growth: true, command: true }, onlyWhen: "gbp_site_reviews" },
-        { label: REPLY_DRAFTS_ITEM, cells: { foundation: false, growth: false, command: true }, onlyWhen: "gbp_reply_drafts" },
       ],
     },
     // Issue #129: "Requests and calls" and "Reviews and Google" held only unbuilt or planned rows, so both groups came off.
@@ -700,7 +695,7 @@ export function compareGroups(
   const groups = extra === null ? PRICING_PAGE.groups : [...PRICING_PAGE.groups.slice(0, -1), extra, ...PRICING_PAGE.groups.slice(-1)];
   return groups.map((group) => ({
     title: group.title,
-    rows: group.rows.filter((row) => (pairs || row.needsPairs !== true) && offered(row, conditions)).map((row): CompareRow => {
+    rows: group.rows.filter((row) => pairs || row.needsPairs !== true).map((row): CompareRow => {
       if (!waiting(row, conditions)) return row;
       const cells: Record<TierId, CompareCell> = { ...row.cells };
       // A waiting row's value cells wait too (issue #66: the gallery cell rides `photo_links` with the pair).
