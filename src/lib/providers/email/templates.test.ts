@@ -204,6 +204,7 @@ describe("EmailMessage template union", () => {
       "shop_order_paid",
       "gbp_profile_changed",
       "review_reply_posted",
+      "review_reply_unconfirmed",
       "ops_alert",
     ]) {
       expect(isEmailTemplateName(name), name).toBe(true);

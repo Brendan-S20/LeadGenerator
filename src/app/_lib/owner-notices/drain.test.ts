@@ -18,7 +18,7 @@ import { enqueueNotice, memoryOutboxStore, NOTICE_MAX_ATTEMPTS, type EnqueueInpu
 const NOW = new Date("2026-12-19T15:00:00Z");
 const SLUG = "example-roofing";
 const ENV = { NORTHLIGHT_REPLY_TO: "watched@customerready.test" };
-const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true };
+const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true, reply_unconfirmed: true };
 
 const change = (key = "act-1"): EnqueueInput => ({
   tenantSlug: SLUG,

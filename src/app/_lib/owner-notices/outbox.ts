@@ -5,7 +5,10 @@ import { randomUUID } from "node:crypto";
  *
  * Three notices are owed within 48 hours of something we did for the owner:
  * the profile change email (`gbp_change`), the review reply digest
- * (`reply_digest`) and the reply posted email (`reply_posted`). A row is
+ * (`reply_digest`) and the reply posted email (`reply_posted`). A fourth,
+ * `reply_unconfirmed`, tells an owner who disconnected or turned drafted
+ * replies off that we could not confirm a reply posted (migration 0092, NOT
+ * APPLIED: until it is, the database refuses the kind). A row is
  * written when the notice becomes due, and `drain.ts` sends it, retrying on
  * every run until it goes out. The table is migration 0086 (applied in
  * production, verified Dec 22, 2026).
@@ -14,8 +17,8 @@ import { randomUUID } from "node:crypto";
  * name, a reply or anything Google returned. Nothing here sends mail.
  */
 
-export type NoticeKind = "gbp_change" | "reply_digest" | "reply_posted";
-export const NOTICE_KINDS: readonly NoticeKind[] = ["gbp_change", "reply_digest", "reply_posted"];
+export type NoticeKind = "gbp_change" | "reply_digest" | "reply_posted" | "reply_unconfirmed";
+export const NOTICE_KINDS: readonly NoticeKind[] = ["gbp_change", "reply_digest", "reply_posted", "reply_unconfirmed"];
 
 /** The promise: 48 hours from the change. */
 export const NOTICE_WINDOW_MS = 48 * 60 * 60 * 1000;
@@ -31,7 +34,9 @@ export interface ChangeLine {
 export type NoticePayload =
   | { readonly kind: "gbp_change"; readonly actionId: string; readonly changes: readonly ChangeLine[]; readonly changedAt: string }
   | { readonly kind: "reply_digest"; readonly count: number }
-  | { readonly kind: "reply_posted"; readonly postedAt: string };
+  | { readonly kind: "reply_posted"; readonly postedAt: string }
+  /** When we first sent the reply. No review, name or reply words. */
+  | { readonly kind: "reply_unconfirmed"; readonly sentAt: string };
 
 export interface OutboxRow {
   readonly id: string;

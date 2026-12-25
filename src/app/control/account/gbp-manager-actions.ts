@@ -50,6 +50,6 @@ export async function gbpDisconnectAction(formData: FormData): Promise<void> {
   if (!session) redirect(to("/account?error=signed_out"));
   const location = locationOf(formData);
   const store = appGbpStore();
-  const outcome = store && location !== null ? await disconnectManager(session.slug, { store }, location).then((r) => (r.ok ? "removed" : r.reason)) : "not_connected";
+  const outcome = store && location !== null ? await disconnectManager(session.slug, { store, byOwner: true }, location).then((r) => (r.ok ? "removed" : r.reason)) : "not_connected";
   redirect(back(outcome, location));
 }
