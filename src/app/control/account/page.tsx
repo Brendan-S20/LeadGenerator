@@ -63,6 +63,7 @@ import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/prov
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
 import { shopAddonCode } from "@/app/_lib/billing/shop-addon-copy";
+import { shopAddonLeftOn } from "@/app/_lib/billing/shop-addon-off";
 import { accountPlanTargets, planChangeControlsFor } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
@@ -284,11 +285,18 @@ export default async function AccountPage({
   // Issue #178: custom order artwork, listed under its request (null while 0063 is unapplied: no links).
   const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
-  // ADR-0060: the store add-on on a running plan. With SHOP_ENABLED off the provider is never asked.
-  const addonSession = shopEnabled() && !embeddedOpen && subscription.state === "active" ? subscription.activeSessionId : null;
-  const addonOn = addonSession ? await planChangeControlsFor(addonSession)?.shopAddonState({ sessionId: addonSession }).catch(() => null) : null;
+  // ADR-0060: the store add-on on a running plan. With SHOP_ENABLED off it is only asked about on the tab that
+  // would draw the removal, briefly (`shopAddonLeftOn`), and nothing draws unless the add-on is there.
+  const shopOn = shopEnabled();
+  const addonAsked = shopOn || (tabFor(q) === "plan" && !cancelScheduledLine);
+  const addonSession = addonAsked && !embeddedOpen && subscription.state === "active" ? subscription.activeSessionId : null;
+  const addonOn = !addonSession
+    ? null
+    : shopOn
+      ? await planChangeControlsFor(addonSession)?.shopAddonState({ sessionId: addonSession }).catch(() => null)
+      : await shopAddonLeftOn(addonSession);
   const shopAddonControl =
-    typeof addonOn === "boolean" && (addonOn || shopAddonOffered(process.env)) ? { on: addonOn } : undefined;
+    typeof addonOn === "boolean" && (addonOn || (shopOn && shopAddonOffered(process.env))) ? { on: addonOn, shopOff: !shopOn } : undefined;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   // Issue #172: the offer banner (#67) is not drawn in the portal: the public
   // pricing says it is in no plan today, and the portal shows only what the plan

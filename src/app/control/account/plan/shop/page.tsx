@@ -4,7 +4,6 @@ import { currentSession } from "@/app/_lib/accounts/current-session";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { planChangeControlsFor } from "@/app/_lib/billing/plan-change";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
-import { shopEnabled } from "@/app/_lib/shop/flag";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonAction } from "../../actions";
@@ -26,7 +25,8 @@ export default async function ShopAddonPage({ searchParams }: { searchParams: Pr
   if (!session) return to("/account");
   if (embeddedGate(session.slug).open) return to("/account/billing");
   const on = q.do === "add";
-  if ((!on && q.do !== "remove") || isSampleSlug(session.slug) || !shopEnabled() || (on && !shopAddonOffered(process.env))) return to("/account");
+  // Removing stays open with the shop off; adding needs the offer, SHOP_ENABLED included.
+  if ((!on && q.do !== "remove") || isSampleSlug(session.slug) || (on && !shopAddonOffered(process.env))) return to("/account");
 
   const subscription = await loadSubscription(session.slug);
   const sessionId = subscription.state === "active" ? subscription.activeSessionId : null;
