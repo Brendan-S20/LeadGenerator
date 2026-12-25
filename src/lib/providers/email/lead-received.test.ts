@@ -308,3 +308,63 @@ describe("the dev outbox never writes the request to disk", () => {
     expect(leadReceivedCopy(facts)).toEqual({ subject, text });
   });
 });
+
+// Issue #954: 。 ends a Chinese or Japanese sentence, and browsers also read it
+// as a dot in a web address. Only the second is defanged.
+describe("the ideographic full stop: sentences left alone, addresses still broken", () => {
+  const bodyOf = (message: string) => renderMail(buildLeadReceivedEmail(input({ message }))).text;
+
+  it("leaves ordinary Chinese and Japanese sentences as typed", () => {
+    for (const sentence of [
+      "漏。漏",
+      "屋顶漏水了。请尽快来修。",
+      "屋根が漏れています。できるだけ早く来てください。",
+      "修理｡お願いします",
+      "我们用Google。然后打电话",
+      "漏水了。2天了",
+      "很急。公司很忙，中国人。",
+    ]) {
+      expect(bodyOf(sentence), sentence).toContain(`> ${sentence}`);
+    }
+  });
+
+  it("still breaks a web address written with a dot look-alike", () => {
+    for (const [typedAs, shown] of [
+      ["evil。com", "evil[.]com"],
+      ["evil｡com/login", "evil[.]com/login"],
+      ["evil．com", "evil[.]com"],
+      ["www。evil。com", "www[.]evil[.]com"],
+      ["www。漏", "www[.]漏"],
+      ["https://evil。example", "hxxps://evil[.]example"],
+      ["登录evil。com领取", "登录evil[.]com领取"],
+      ["evil。ｃｏｍ", "evil[.]ｃｏｍ"],
+      ["evil。рф", "evil[.]рф"],
+      ["例子。中国", "例子[.]中国"],
+      ["例子。中国/login", "例子[.]中国/login"],
+      ["请访问 例子。公司。", "请访问 例子[.]公司。"],
+      ["evil。コム", "evil[.]コム"],
+      ["evil。한국", "evil[.]한국"],
+    ]) {
+      const body = bodyOf(typedAs!);
+      expect(body, typedAs).toContain(`> ${shown}`);
+      expect(body, typedAs).not.toContain(typedAs);
+    }
+  });
+
+  it("reads the ending as a browser does: look-alike letters, other forms, invisible characters", () => {
+    for (const ending of [
+      "\u217dom",
+      "\u217dom/login",
+      "\uff7a\uff91",
+      "\u30b3\u32f0",
+      "\ud55c\uad6d".normalize("NFD"),
+      "\u4e2d\u00ad\u56fd",
+      "\u4e2d\u56fd\ufe0f/login",
+      "\u4e2d\u200b\u56fd",
+    ]) {
+      for (const dot of ["\u3002", "\uff61"]) {
+        expect(defang(`evil${dot}${ending}`), JSON.stringify(ending)).toBe(`evil[.]${ending}`);
+      }
+    }
+  });
+});

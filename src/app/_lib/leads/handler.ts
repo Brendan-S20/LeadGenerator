@@ -25,7 +25,7 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
  *      this request (`eligibility.ts`). That covers every preview, sample,
  *      unpaid, past_due, canceled, test-mode and unpublished tenant (LF5);
  *   2. same Origin, else 404;
- *   3. urlencoded only, 8 KB cap, else "not sent";
+ *   3. urlencoded only, 16 KB cap, else "not sent";
  *   4. the honeypot: filled is a bot;
  *   5. the time trap: missing, forged or under 3 seconds is a bot; over 24
  *      hours is "not sent" (a real visitor with an old tab, told honestly);
@@ -59,7 +59,11 @@ import { visitorBusiness } from "@/app/_lib/sites/published-facts";
  * visitor.
  */
 
-export const LEAD_MAX_BODY_BYTES = 8192;
+/**
+ * Room for every field at its `maxLength` in characters the browser encodes as
+ * nine bytes each, such as Chinese, Korean or Hindi (issue #941).
+ */
+export const LEAD_MAX_BODY_BYTES = 16_384;
 export const LEAD_VISITOR_LIMIT_PER_HOUR = 3;
 /**
  * Issue #908. Sends the field check refuses, counted apart from the 3 above.
