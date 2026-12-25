@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { composerView, createDrafts, ownerAllowPosting, ownerApprovePost, ownerEditPost, ownerRetryPost, ownerSkipPost, ownerStopPosting, setPostingMode } from "./posts";
 import { RETRYABLE_FAILURES, POSTS_CONSENT_EVIDENCE, POSTS_CONSENT_WORDING } from "./post-copy";
 import { recoverStuckPosts, runSocialPublishing, STUCK_AFTER_MS } from "./publisher";
@@ -130,6 +130,22 @@ describe("approve or auto-post, per business", () => {
     expect(ig.status).toBe("drafted");
     const view = await composerView(SLUG, h.deps);
     expect(view.kind === "ready" && view.drafts[0]!.violations).toEqual(["photo_required"]);
+  });
+
+  it("says posting is off when the grant is revoked but the switch back to approve-first fails, and auto-post does not resume", async () => {
+    const h = await postsHarness();
+    await setPostingMode(SLUG, { mode: "auto", by: { id: OWNER, kind: "owner" } }, h.deps);
+    const posts = { ...h.posts, setPostingMode: async () => Promise.reject(new Error("db away")) };
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await ownerStopPosting(SLUG, { userId: OWNER }, { ...h.deps, posts })).toEqual({ ok: true, code: "consent_off" });
+    expect(log.mock.calls.join()).toContain("social.posts.approve_first_failed");
+    log.mockRestore();
+    expect(await h.gbp.activeGrant(SLUG, "posts")).toBeNull();
+    // Turning posting on again cannot grant until the switch back lands.
+    await expect(ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, { ...h.deps, posts })).rejects.toThrow("db away");
+    expect(await h.gbp.activeGrant(SLUG, "posts")).toBeNull();
+    expect(await ownerAllowPosting(SLUG, { userId: OWNER, agreed: true }, h.deps)).toEqual({ ok: true, code: "consent_on" });
+    expect((await h.posts.postingMode(SLUG)).mode).toBe("approve");
   });
 
   it("turning posting off revokes the grant and puts an auto-post business back on approve-first, with its audit row", async () => {

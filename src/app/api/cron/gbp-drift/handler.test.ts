@@ -70,7 +70,7 @@ describe("GET /api/cron/gbp-drift (issue #64, 64-B)", () => {
     expect(calls).toBe(1);
   });
 
-  it("a missing gbp_drift_items table (0075 not applied) is one failed 500 run, not a per-tenant count or a quiet success", async () => {
+  it("a missing gbp_drift_items table (a database without 0075) is one failed 500 run, not a per-tenant count or a quiet success", async () => {
     const { store, gbp } = await connectedManager({ now: NOW });
     const missing = new DbError("invalid_request", "gbp.drift.openFor", { code: "PGRST205", status: 404 });
     const items = { ...memoryDriftItemStore(), openFor: async () => { throw missing; } };

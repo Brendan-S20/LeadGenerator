@@ -63,9 +63,9 @@ export interface DriftItem {
 }
 
 /**
- * Where approval items live. The Postgres table is migration 0075 (written,
- * NOT applied; waits for Brendan). Until it is, every call fails as a missing
- * table (`itemTableMissing`).
+ * Where approval items live. The Postgres table is migration 0075 (applied in
+ * production, checked read-only 2026-12-24). A database without it fails every
+ * call as a missing table (`itemTableMissing`).
  */
 export interface DriftItemStore {
   /** The open item for a location, if any. */
@@ -87,6 +87,8 @@ export interface DriftItemStore {
   purgeOpenedBefore(cutoff: Date): Promise<number>;
   /** INV-6: deletes a tenant's items in any state, of one location when named. Returns the count. */
   deleteFor(tenantSlug: string, locationId?: string): Promise<number>;
+  /** Each tenant and location that holds an item in any state, once. */
+  held(): Promise<Array<{ readonly tenantSlug: string; readonly locationId: string }>>;
 }
 
 export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[] } {
@@ -135,6 +137,9 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
     },
     async deleteFor(tenantSlug, locationId) {
       return drop((r) => r.tenantSlug === tenantSlug && (locationId === undefined || r.locationId === locationId));
+    },
+    async held() {
+      return [...new Map(rows.map((r) => [JSON.stringify([r.tenantSlug, r.locationId]), { tenantSlug: r.tenantSlug, locationId: r.locationId }])).values()];
     },
   };
 }
@@ -207,36 +212,46 @@ export async function purgeDriftItems(items: DriftItemStore, now: Date): Promise
 
 /**
  * INV-6: the items of a tenant with no live `profile_info` grant, and those of
- * a location with no live connection, go on the next nightly run, so a delete
- * that failed at the turn-off or the disconnect is finished here. Returns how
- * many tenants could not be cleared.
+ * a location with no live connection (revoked, or no record at all), go on the
+ * next nightly run, so a delete that failed at the turn-off or the disconnect
+ * is finished here. It works from the items held, not from the invitations.
+ * Returns how many items went and how many tenants could not be cleared.
  */
-export async function purgeWithdrawnDriftItems(items: DriftItemStore, store: Pick<GbpStore, "invites" | "activeGrant" | "connections">): Promise<number> {
+export async function purgeWithdrawnDriftItems(items: DriftItemStore, store: Pick<GbpStore, "activeGrant" | "connections">): Promise<{ removed: number; failed: number }> {
+  let held: Awaited<ReturnType<DriftItemStore["held"]>>;
+  try {
+    held = await items.held();
+  } catch (error) {
+    if (itemTableMissing(error)) return { removed: 0, failed: 0 };
+    console.error(JSON.stringify({ event: "gbp.drift.delete_failed" }));
+    return { removed: 0, failed: 1 };
+  }
+  let removed = 0;
   let failed = 0;
-  for (const slug of new Set((await store.invites()).map((i) => i.tenantSlug))) {
+  for (const slug of new Set(held.map((h) => h.tenantSlug))) {
     try {
       if (!(await store.activeGrant(slug, "profile_info"))) {
-        await forgetDriftItems(items, slug);
+        removed += await forgetDriftItems(items, slug);
         continue;
       }
-      const all = await store.connections(slug);
-      const live = new Set(all.filter((c) => !c.revokedAt).map((c) => c.ref.locationId));
-      for (const gone of new Set(all.map((c) => c.ref.locationId).filter((id) => !live.has(id)))) await forgetDriftItems(items, slug, gone);
+      const live = new Set((await store.connections(slug)).filter((c) => !c.revokedAt).map((c) => c.ref.locationId));
+      for (const h of held) if (h.tenantSlug === slug && !live.has(h.locationId)) removed += await forgetDriftItems(items, slug, h.locationId);
     } catch {
       failed++;
       console.error(JSON.stringify({ event: "gbp.drift.delete_failed", tenant: slug }));
     }
   }
-  return failed;
+  return { removed, failed };
 }
 
-/** INV-6: a disconnect or a `profile_info` turned off takes its items. Same rule on errors. */
-export async function forgetDriftItems(items: DriftItemStore | null, tenantSlug: string, locationId?: string): Promise<void> {
-  if (!items) return;
+/** INV-6: a disconnect or a `profile_info` turned off takes its items. Same rule on errors. Returns the count. */
+export async function forgetDriftItems(items: DriftItemStore | null, tenantSlug: string, locationId?: string): Promise<number> {
+  if (!items) return 0;
   try {
-    await items.deleteFor(tenantSlug, locationId);
+    return await items.deleteFor(tenantSlug, locationId);
   } catch (error) {
     if (!itemTableMissing(error)) throw error;
+    return 0;
   }
 }
 
@@ -317,7 +332,7 @@ export async function runDriftCheck(deps: DriftRunDeps): Promise<DriftRunResult>
       });
       out.opened++;
     } catch (error) {
-      // 0075 not applied: every tenant would fail the same way. End the run as one
+      // No item table (0075): every tenant would fail the same way. End the run as one
       // failure for the cron to report, not a count per tenant (and never a quiet success).
       if (itemTableMissing(error)) throw error;
       out.failed++;

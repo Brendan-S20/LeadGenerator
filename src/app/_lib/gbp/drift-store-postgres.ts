@@ -5,8 +5,8 @@ import type { DriftItem, DriftItemStore } from "./drift";
 
 /**
  * The approval-item store over `gbp_drift_items` (migration 0075, issue #64
- * slice 64-B). 0075 is written and NOT applied, so every call here fails as a
- * missing table until it is.
+ * slice 64-B). 0075 is applied in production (checked read-only 2026-12-24); a
+ * database without it fails every call here as a missing table.
  *
  * Service role only (0075 enables RLS and grants no client role). Rows hold
  * our confirmed values and the keyed `seen`, which is Google-derived Content
@@ -44,7 +44,7 @@ function toItem(raw: z.infer<typeof RawItem>, tenantSlug: string): DriftItem {
 }
 
 export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
-  const { client, run, rows, one, tenantIdFor } = h;
+  const { client, run, rows, one, pageAll, tenantIdFor } = h;
 
   async function openRow(op: string, tenantId: string, tenantSlug: string, locationId: string): Promise<DriftItem | null> {
     const raw = await one(op, RawItem, client.from(GBP_DRIFT_ITEMS_TABLE).select(COLS).eq("tenant_id", tenantId).eq("location_id", locationId).eq("state", "open").maybeSingle());
@@ -76,6 +76,27 @@ export function postgresDriftItemStore(h: PgHelpers): DriftItemStore {
   }
 
   return {
+    // 0075 has no foreign key to `tenants`, so the slugs are a second read.
+    held: () =>
+      run("gbp.drift.held", async () => {
+        const op = "gbp.drift.held";
+        const raws = await pageAll(op, z.object({ tenant_id: z.string(), location_id: z.string() }), (from, to) =>
+          client.from(GBP_DRIFT_ITEMS_TABLE).select("tenant_id, location_id").order("id", { ascending: true }).range(from, to),
+        );
+        const ids = [...new Set(raws.map((r) => r.tenant_id))];
+        const slugs = new Map<string, string>();
+        for (let i = 0; i < ids.length; i += 100) {
+          const found = await rows(op, z.object({ id: z.string(), slug: z.string() }), client.from("tenants").select("id, slug").in("id", ids.slice(i, i + 100)));
+          for (const t of found) slugs.set(t.id, t.slug);
+        }
+        const out = new Map<string, { tenantSlug: string; locationId: string }>();
+        for (const r of raws) {
+          const tenantSlug = slugs.get(r.tenant_id);
+          if (tenantSlug !== undefined) out.set(JSON.stringify([tenantSlug, r.location_id]), { tenantSlug, locationId: r.location_id });
+        }
+        return [...out.values()];
+      }),
+
     openFor: (tenantSlug, locationId) =>
       run("gbp.drift.openFor", async () => {
         const op = "gbp.drift.openFor";

@@ -6,7 +6,7 @@ import { itemTableMissing } from "./drift";
 import { postgresDriftItemStore } from "./drift-store-postgres";
 import { SLUG } from "./testing";
 
-/** Issue #64 slice 64-B: the drift item store against a scripted PostgREST. 0075 is not applied; no request leaves the process. */
+/** Issue #64 slice 64-B: the drift item store against a scripted PostgREST. No request leaves the process. */
 
 const ENV = { SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co", SUPABASE_SERVICE_ROLE_KEY: "sb_secret_test_only_0123456789" };
 const TENANT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -47,7 +47,20 @@ const row = (patch: Record<string, unknown> = {}) => ({ id: ITEM_ID, location_id
 const input = { tenantSlug: SLUG, locationId: "loc-1", planId: PLAN, changes: CHANGES, openedAt: NOW };
 
 describe("postgresDriftItemStore (0075)", () => {
-  it("a missing table (0075 not applied) reads as a DbError whose code the drift run treats as fatal", async () => {
+  it("held pages the items and names each tenant and location once, leaving out an id with no tenant", async () => {
+    const orphan = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const raw = [
+      { tenant_id: TENANT_ID, location_id: "loc-1" },
+      { tenant_id: TENANT_ID, location_id: "loc-1" },
+      { tenant_id: orphan, location_id: "loc-2" },
+    ];
+    const h = harness((req) => (req.table === "tenants" ? json([{ id: TENANT_ID, slug: SLUG }]) : json(raw)));
+    expect(await h.store.held()).toEqual([{ tenantSlug: SLUG, locationId: "loc-1" }]);
+    expect(h.requests[0]!.params.get("select")).toBe("tenant_id,location_id");
+    expect(h.requests[1]!.params.get("id")).toBe(`in.(${TENANT_ID},${orphan})`);
+  });
+
+  it("a missing table (a database without 0075) reads as a DbError whose code the drift run treats as fatal", async () => {
     const h = harness((req) => tenantLookup(req) ?? json({ code: "PGRST205", message: "Could not find the table 'public.gbp_drift_items' in the schema cache" }, 404));
     const error = await h.store.openFor(SLUG, "loc-1").catch((e: unknown) => e);
     expect(error).toBeInstanceOf(DbError);

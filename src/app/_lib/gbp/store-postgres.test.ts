@@ -13,7 +13,7 @@ import { fakeGbpProvider } from "@/lib/providers/gbp";
  * Issue #64: the postgres Business Profile store against a scripted
  * PostgREST, the way every other adapter's request shapes are proven. The
  * real tables are 0046's and 0051's (applied) and the two functions 0062's
- * (not applied); `store.pg.test.ts` proves them on a scratch cluster. No
+ * (applied since); `store.pg.test.ts` proves them on a scratch cluster. No
  * request leaves the process, and nothing here reaches Google.
  */
 

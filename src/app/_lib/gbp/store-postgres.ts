@@ -424,7 +424,7 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         } catch (error) {
           if (!missingFunction(error)) throw error;
         }
-        // Before 0062 is applied (compliance finding 4 on PR #199): the same
+        // Without 0062 (compliance finding 4 on PR #199): the same
         // two writes, in order, so a disconnect still revokes and drops the
         // cached Content rather than leaving the row live. Not one
         // transaction; 0062 is a condition of the flag.

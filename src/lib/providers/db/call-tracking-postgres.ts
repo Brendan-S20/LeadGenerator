@@ -45,7 +45,7 @@ const RpcDone = z.object({ grant_id: z.string(), action_id: z.string() });
  *
  * ONE TRANSACTION, WITH A FALLBACK. Migration 0088 adds `set_call_recording`,
  * which does the grant, the log line and the number in one transaction; the
- * toggle calls it over RPC. If the function is missing (0088 not applied) the
+ * toggle calls it over RPC. If the function is missing (a database without 0088) the
  * store falls back to the older ordered path, which fails safe but is not one
  * transaction:
  *   - on: grant, then its action_log row, then the number. A failure after the
@@ -318,7 +318,7 @@ export function postgresCallTracking(h: PgHelpers): CallTrackingStore {
         if (done) {
           return { number: await readLive(op, slug, id), grant: await grantById(op, tenantId, done.grantId), action: await actionById(op, tenantId, done.actionId) };
         }
-        // 0088 is not applied: the ordered path.
+        // No 0088 function: the ordered path.
         const granted = await rows(
           op,
           GrantRaw,
@@ -363,7 +363,7 @@ export function postgresCallTracking(h: PgHelpers): CallTrackingStore {
         const tenantId = await tenantIdFor(op, slug);
         const done = await toggleInOneTransaction(op, tenantId, id, false, by, null, at, "Recording is already off, or the number was released.");
         if (done) return { number: await readLive(op, slug, id), action: await actionById(op, tenantId, done.actionId) };
-        // 0088 is not applied: the ordered path.
+        // No 0088 function: the ordered path.
         // Recording stops first. Filtered on the grant just read, so a concurrent change matches nothing.
         const updated = await rows(
           op,

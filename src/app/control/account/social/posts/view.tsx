@@ -215,7 +215,7 @@ function Ready({ view, photos, thumb, timeZone, actions }: { view: Extract<Compo
             <legend className="vh">{MODE_HEADING}</legend>
             {POSTING_MODES.map((m) => (
               <label className="cmp-mode" key={m}>
-                <input type="radio" name="mode" value={m} defaultChecked={view.mode.mode === m} disabled={m === "auto" && !view.consent && view.mode.mode !== "auto"} data-mode={m} />
+                <input type="radio" name="mode" value={m} defaultChecked={(view.consent ? view.mode.mode : "approve") === m} disabled={m === "auto" && !view.consent} data-mode={m} />
                 <strong>{MODE_LABEL[m]}</strong>
                 <span className="social-note">{MODE_HELP[m]}</span>
               </label>

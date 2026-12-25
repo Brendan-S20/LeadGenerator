@@ -149,13 +149,13 @@ describe("items of a disconnected location while another location keeps the perm
     const items = memoryDriftItemStore();
     for (const locationId of [first!.ref.locationId, "2"]) await items.open({ tenantSlug: SLUG, locationId, planId: "a".repeat(64), changes: [], openedAt: NOW });
     await items.open({ tenantSlug: "other-tenant", locationId: first!.ref.locationId, planId: "a".repeat(64), changes: [], openedAt: NOW });
-    return { store, items, gone: first!.ref.locationId };
+    return { store, items };
   };
 
-  it("are removed by the nightly purge, for that tenant and location only", async () => {
-    const { store, items, gone } = await two();
+  it("are removed by the nightly purge, with those of a tenant that has no permission", async () => {
+    const { store, items } = await two();
     expect(await runGbpPurge(GBP_PURGE_DEPS(store, items, NOW))).toMatchObject({ status: "purged" });
-    expect(items.all().map((i) => `${i.tenantSlug}/${i.locationId}`)).toEqual([`${SLUG}/2`, `other-tenant/${gone}`]);
+    expect(items.all().map((i) => `${i.tenantSlug}/${i.locationId}`)).toEqual([`${SLUG}/2`]);
   });
 
   it("do not fail the run without migration 0075, and any other failure does", async () => {
@@ -164,6 +164,32 @@ describe("items of a disconnected location while another location keeps the perm
     expect(await runGbpPurge(GBP_PURGE_DEPS(store, failing("42P01"), NOW))).toMatchObject({ status: "purged" });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await runGbpPurge(GBP_PURGE_DEPS(store, failing("57014"), NOW))).toEqual({ status: "failed" });
+    log.mockRestore();
+  });
+});
+
+describe("items the nightly purge finds without an invitation or a connection", () => {
+  const item = (items: ReturnType<typeof memoryDriftItemStore>, tenantSlug: string, locationId: string) =>
+    items.open({ tenantSlug, locationId, planId: "a".repeat(64), changes: [], openedAt: NOW });
+
+  it("removes a location with no connection record and a tenant with no permission, keeps the live one, and counts them", async () => {
+    const { store } = await connectedManager({ now: NOW });
+    const [live] = await store.connections(SLUG);
+    const items = memoryDriftItemStore();
+    await item(items, SLUG, live!.ref.locationId);
+    await item(items, SLUG, "never-connected");
+    await item(items, "never-invited", live!.ref.locationId);
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, items, NOW))).toMatchObject({ status: "purged", driftItems: 2 });
+    expect(items.all().map((i) => `${i.tenantSlug}/${i.locationId}`)).toEqual([`${SLUG}/${live!.ref.locationId}`]);
+  });
+
+  it("fails the run when the held items cannot be listed, and not for a missing table", async () => {
+    const { store } = await connectedManager({ now: NOW });
+    const items = memoryDriftItemStore();
+    const listing = (code: string): DriftItemStore => ({ ...items, held: async () => Promise.reject(Object.assign(new Error(code), { code })) });
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, listing("42P01"), NOW))).toMatchObject({ status: "purged" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await runGbpPurge(GBP_PURGE_DEPS(store, listing("57014"), NOW))).toEqual({ status: "failed" });
     log.mockRestore();
   });
 });

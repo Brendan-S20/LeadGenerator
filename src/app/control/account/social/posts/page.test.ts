@@ -120,6 +120,16 @@ describe("SOCIAL_POSTING_LIVE on", () => {
     process.env.SOCIAL_POSTING_LIVE = "true";
   });
 
+  it("with no permission, shows approve-first as the choice even while auto-post is still stored", async () => {
+    const h = await postsHarness({ consent: false });
+    setPostDepsForTests(h.deps);
+    await h.posts.setPostingMode(SLUG, "auto", { id: "owner-1", kind: "owner" }, new Date("2026-11-11T15:00:00Z"));
+    const html = await render({ posts: "consent_off" });
+    expect(html).toContain(COMPOSER_MESSAGES.consent_off!.line);
+    expect(html).toMatch(/<input type="radio" data-mode="approve"[^>]* checked=""/);
+    expect(html).toMatch(/<input type="radio" disabled="" data-mode="auto"/);
+  });
+
   it("shows a draft per channel, the Instagram photo rule, and the consent wording until posting is allowed", async () => {
     const h = await postsHarness({ consent: false });
     setPostDepsForTests(h.deps);
