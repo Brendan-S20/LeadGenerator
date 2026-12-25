@@ -1,3 +1,4 @@
+import { planGetsReviewRefresh, type GbpPlanOf } from "@/app/_lib/gbp/plan";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { isHealthPack } from "./drafts";
 import { beginLastRead } from "./last-read";
@@ -78,7 +79,35 @@ export async function withdrawReplyContent(slug: string, deps: WithdrawDeps): Pr
   return { status: "failed" };
 }
 
+/**
+ * The plan gets no daily refresh, so no stored copy stays: every cached review
+ * (its reply draft goes with it) and the rating snapshot. The connection, the
+ * grants and the attempt records stay, so moving back up refills at the next
+ * sync. Safe to run again. Never throws; a failure is reported.
+ */
+export async function removeUnrefreshedContent(slug: string, deps: Pick<WithdrawDeps, "gbpStore" | "alert">): Promise<Withdrawal> {
+  const { gbpStore } = deps;
+  let removed = 0;
+  for (let attempt = 1; attempt <= WITHDRAW_TRIES; attempt += 1) {
+    try {
+      for (const c of await gbpStore.connections(slug)) {
+        if (c.snapshotFetchedAt) await gbpStore.clearSnapshot(c.id);
+        const ids = (await gbpStore.reviews(c.id)).map((r) => r.id);
+        if (ids.length > 0) await gbpStore.deleteReviews(c.id, ids);
+        removed += ids.length;
+      }
+      return { status: "deleted", removed };
+    } catch {
+      // Every step repeats safely.
+    }
+  }
+  alertOf(deps)({ event: "review_reply.delete_failed", tenant: slug });
+  return { status: "failed" };
+}
+
 export interface SweepDeps extends WithdrawDeps {
+  /** Read to decide whether the plan gets a daily refresh. A read that fails deletes nothing. */
+  readonly subscription: GbpPlanOf;
   /** Whether the plan still includes drafted replies (`replyPlanAllows`). */
   readonly planAllows: (slug: string) => Promise<boolean>;
   /** The tenant's industry pack id. */
@@ -119,8 +148,8 @@ export async function removeAfterSiteReviewsOff(slug: string, deps: Pick<Withdra
 }
 
 /**
- * The daily catch-up: a reply-only customer who left Command or became a health
- * practice, and a delete that failed earlier, the one after `site_reviews` was
+ * The daily catch-up: a plan with no daily review refresh, a reply-only
+ * customer who left Command or became a health practice, and a delete that failed earlier, the one after `site_reviews` was
  * turned off included.
  */
 export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> {
@@ -132,6 +161,15 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
     try {
       const replying = await gbpStore.activeGrant(slug, "reviews");
       const showing = await gbpStore.activeGrant(slug, "site_reviews");
+      // Read first: if it fails, nothing below runs for this tenant.
+      if (!planGetsReviewRefresh(await deps.subscription(slug))) {
+        // The reply grant goes as before; then whatever `site_reviews` had kept.
+        const withdrawn = replying ? await withdrawReplyContent(slug, deps) : null;
+        const dropped = await removeUnrefreshedContent(slug, deps);
+        for (const step of [withdrawn, dropped]) if (step?.status === "deleted") removed += step.removed;
+        if (withdrawn?.status === "failed" || dropped.status === "failed") failed += 1;
+        continue;
+      }
       let out: Withdrawal;
       const pack = replying && (await deps.planAllows(slug)) ? await deps.packOf(slug) : undefined;
       if (pack !== undefined && !isHealthPack(pack)) {

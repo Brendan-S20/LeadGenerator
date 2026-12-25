@@ -28,7 +28,8 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * off go at once, whatever their age.
  *
  * It then sweeps reviews held only to draft replies for a customer who can no
- * longer get them (#69, `review-replies/withdraw.ts`). That sweep runs even
+ * longer get them (#69, `review-replies/withdraw.ts`), and every stored review
+ * and rating snapshot of a plan that gets no daily refresh. That sweep runs even
  * when a purge above failed. A delete that fails there answers 500 `failed` too.
  *
  * NOT behind `GBP_ENABLED`, by the compliance officer's finding 1 on this
