@@ -55,8 +55,10 @@ const CASES: Record<string, Case> = {
   "all-off": { view: view({}), off: "site_reviews", headings: [PERMISSIONS_HEADING], expect: PERMISSION_OFF_LINE.site_reviews, buttons: 0 },
   failed: { view: both, answer: "failed", off: "failed", headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: MANAGER_UNAVAILABLE_LINE, buttons: 6 },
   // Location 1 has a change we could not confirm; location 2 keeps its button.
-  "one-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true }, question("q2", 2)] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 5 },
-  "all-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true }] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 3 },
+  "one-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true, unconfirmed: true }, question("q2", 2)] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 5 },
+  "all-unconfirmed": { view: { ...both, questions: [{ ...question("q1", 1), checking: true, unconfirmed: true }] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PROFILE_CHANGE_UNCONFIRMED_LINE, buttons: 3 },
+  // A send still in flight, or one Google accepted: no button and no words about it.
+  "open-quiet": { view: { ...both, questions: [{ ...question("q1", 1), checking: true }] }, headings: [CHANGES_HEADING, PERMISSIONS_HEADING], expect: PERMISSIONS_HEADING, buttons: 3 },
 };
 
 const markup = (c: Case) =>
@@ -104,6 +106,8 @@ describe("markup", () => {
     expect(alone).not.toContain(PROFILE_SYNC_LEAD);
     expect(alone).not.toContain('value="approve"');
     expect(alone).not.toContain(PUT_BACK_LINE);
+    const quiet = markup(CASES["open-quiet"]!);
+    for (const gone of [PROFILE_CHANGE_UNCONFIRMED_LINE, PROFILE_SYNC_LEAD, PUT_BACK_LINE, 'value="approve"']) expect(quiet).not.toContain(gone);
   });
 
   it.each(["profile_info", "site_reviews"] as const)("turning %s on has its own heading, button and message", (p) => {

@@ -5,7 +5,7 @@ import { siteReviewsRefused } from "./health";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { lastWrittenValues, type GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
-import { stillChecking } from "./unconfirmed";
+import { openRecordFlags } from "./unconfirmed";
 import type { ProfileWriteAttemptStore } from "./write-attempts";
 
 /**
@@ -25,8 +25,10 @@ export interface OpenQuestion {
       readonly putsBack?: true;
     }
   >;
-  /** A write to this location is unconfirmed: the message, and no approve button. */
+  /** A write to this location is open: no approve button. */
   readonly checking?: true;
+  /** That write is over and unconfirmed: the approved message. */
+  readonly unconfirmed?: true;
 }
 
 export interface OwnerControlsView {
@@ -51,9 +53,11 @@ export interface OwnerControlsDeps {
   readonly packOf?: (slug: string) => Promise<string | null>;
   /** Tests only. Otherwise the app's record of open writes. */
   readonly attempts?: ProfileWriteAttemptStore;
+  readonly now?: () => Date;
 }
 
-async function openQuestions(slug: string, store: GbpStore, items: DriftItemStore, attempts?: ProfileWriteAttemptStore): Promise<OpenQuestion[]> {
+async function openQuestions(slug: string, deps: OwnerControlsDeps & { readonly store: GbpStore }, items: DriftItemStore, lostItemId?: string): Promise<OpenQuestion[]> {
+  const { store } = deps;
   const invites = await store.tenantInvites(slug);
   const out: OpenQuestion[] = [];
   for (const connection of await store.connections(slug)) {
@@ -63,9 +67,9 @@ async function openQuestions(slug: string, store: GbpStore, items: DriftItemStor
     // `restores` also covers a fact confirmed again since our write; approving that one puts nothing back.
     // An unreadable log marks nothing and keeps the question.
     const written = item.changes.some((c) => c.restores) ? await lastWrittenValues(store, slug, connection.ref.locationId).catch(() => null) : null;
-    const checking = await stillChecking({ store, attempts }, slug, connection.ref.locationId);
+    const record = await openRecordFlags({ store, attempts: deps.attempts }, slug, connection.ref.locationId, { lostAnswer: item.id === lostItemId, now: deps.now });
     out.push({
-      ...(checking ? { checking: true as const } : {}),
+      ...record,
       id: item.id,
       location: invites.find((i) => i.id === connection.inviteId)?.locationPosition ?? 1,
       changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after, ...(c.restores ? { restores: c.restores } : {}), ...(c.restores && written?.[c.field] === c.after ? { putsBack: true as const } : {}) })),
@@ -87,7 +91,7 @@ async function wasAnswered(slug: string, store: GbpStore, items: DriftItemStore,
  * turned off; null for an owner who never connected. `answeredItemId` is the
  * question the address says was just answered.
  */
-export async function ownerControlsView(slug: string, deps: OwnerControlsDeps, answeredItemId?: string): Promise<OwnerControlsView | null> {
+export async function ownerControlsView(slug: string, deps: OwnerControlsDeps, answeredItemId?: string, lostItemId?: string): Promise<OwnerControlsView | null> {
   const enabled = deps.enabled ?? gbpOn(slug);
   if (!deps.store) return null;
   const on: Array<OwnerControlsView["on"][number]> = [];
@@ -108,7 +112,7 @@ export async function ownerControlsView(slug: string, deps: OwnerControlsDeps, a
     const items = deps.items();
     // A failed read of the questions never hides the off switches.
     if (items) {
-      questions = await openQuestions(slug, deps.store, items, deps.attempts).catch(() => []);
+      questions = await openQuestions(slug, { ...deps, store: deps.store }, items, lostItemId).catch(() => []);
       if (answeredItemId) answered = await wasAnswered(slug, deps.store, items, answeredItemId).catch(() => false);
     }
     if (questions.length > 0) {

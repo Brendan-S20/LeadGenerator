@@ -1,9 +1,10 @@
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps, type DriftDecision } from "./drift-decide";
-import { stillChecking } from "./unconfirmed";
+import { ownSend } from "./unconfirmed";
 
 const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type OwnerDriftOutcome = DriftDecision | { status: "unavailable" };
+/** `lost_answer`: this approval was sent and no answer came back. */
+export type OwnerDriftOutcome = DriftDecision | { status: "unavailable" } | { status: "lost_answer" };
 
 /**
  * The server action's logic, kept out of the "use server" file so tests can
@@ -16,12 +17,11 @@ export async function decideDriftForOwner(slug: string, itemId: string, decision
   const built = deps();
   if (!built) return { status: "unavailable" };
   if (decision === "dismiss") return dismissDriftItem({ tenantSlug: slug, itemId }, built);
+  const send = ownSend(built);
   try {
-    return await approveDriftItem({ tenantSlug: slug, itemId }, built);
+    return await approveDriftItem({ tenantSlug: slug, itemId }, { ...built, attempts: send.attempts });
   } catch (error) {
-    // A lost answer: the question is back with its own message, so it is not "try again later".
-    const item = await built.items.openItem(itemId, slug).catch(() => null);
-    if (item && (await stillChecking(built, slug, item.locationId))) return { status: "refused", reason: "unsettled_write" };
+    if (await send.lostAnswer(slug)) return { status: "lost_answer" };
     throw error;
   }
 }

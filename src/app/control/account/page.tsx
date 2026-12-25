@@ -342,9 +342,9 @@ export default async function AccountPage({
   const offerSecond = locationsView?.kind === "command" && locationsView.locations.some((l) => l.position === 2);
   const gbpSecondView = await ownerSecondManagerView(session.slug, { store: appGbpStore(), inviteEmail: appManagerInviteEmail(), connectAllowed: gbpPlanAllows(subscription) }, offerSecond).catch(() => null);
   // Issue #64, slice 64-A: the proposed profile changes, location 1. Hidden while GBP_ENABLED is false; reads nothing then.
-  const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved").catch(() => null);
+  const gbpSyncView = await ownerProfileSyncView(session.slug, appProfilePanelDeps(), q.gbp_sync === "moved", q.gbp_sync === "checking").catch(() => null);
   // Issue #64: open change questions and the per-permission off switches. While GBP_ENABLED is false, only what is on, to turn it off.
-  const gbpControls = await ownerControlsView(session.slug, appOwnerControlsDeps(), q.gbp_q === "saved" ? q.gbp_item : undefined).catch(() => null);
+  const gbpControls = await ownerControlsView(session.slug, appOwnerControlsDeps(), q.gbp_q === "saved" ? q.gbp_item : undefined, q.gbp_q === "checking" ? q.gbp_item : undefined).catch(() => null);
   // Issue #64: permissions that are off, to be agreed to again. Null while GBP_ENABLED is false; reads nothing then.
   const gbpTurnOn = await permissionOnView(session.slug, appPermissionOnDeps(appGbpStore())).catch(() => null);
   // Issue #174: Stripe Connect, hidden while SHOP_ENABLED is off; reads nothing then.

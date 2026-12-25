@@ -44,8 +44,15 @@ describe("the /account profile panel section", () => {
     expect(text(render(preview(true)))).toBe(`${L1} ${L4} ${L2} Phone number (313) 555-0142 Hours Mon 8:00-17:00 ${L3}`);
   });
 
-  it("while a change is unconfirmed: heading, the approved message and the values, with no button and no lead", () => {
+  it("an open record with no message: heading and values only", () => {
     const html = render({ ...preview(true), checking: true } as OwnerProfileSyncView);
+    expect(text(html)).toBe(`${L1} Phone number (313) 555-0142 Hours Mon 8:00-17:00`);
+    expect(html).not.toContain("<form");
+    expect(html).not.toContain("<button");
+  });
+
+  it("while a change is unconfirmed: heading, the approved message and the values, with no button and no lead", () => {
+    const html = render({ ...preview(true), checking: true, unconfirmed: true } as OwnerProfileSyncView);
     expect(text(html)).toBe(`${L1} ${PROFILE_CHANGE_UNCONFIRMED_LINE} Phone number (313) 555-0142 Hours Mon 8:00-17:00`);
     expect(html).not.toContain("<form");
     expect(html).not.toContain("<button");

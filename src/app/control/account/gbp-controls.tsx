@@ -80,7 +80,7 @@ export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerC
                     {q.location === 1 ? MANAGER_HEADING : MANAGER_SECOND_HEADING}
                   </h3>
                 ) : null}
-                {q.checking ? <Message line={PROFILE_CHANGE_UNCONFIRMED_LINE} /> : null}
+                {q.unconfirmed ? <Message line={PROFILE_CHANGE_UNCONFIRMED_LINE} /> : null}
                 <dl id={`gbp-v-${q.id}`}>
                   {q.changes.map((c) => (
                     <div key={c.field}>

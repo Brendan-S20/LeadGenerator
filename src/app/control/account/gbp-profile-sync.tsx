@@ -41,7 +41,7 @@ export function GbpProfileSyncSection({ view, approveAction }: { view: OwnerProf
         </p>
       ) : (
         <>
-          {view.checking ? (
+          {view.unconfirmed ? (
             <div className="gbp-msg" role="status">
               <p>{PROFILE_CHANGE_UNCONFIRMED_LINE}</p>
             </div>
