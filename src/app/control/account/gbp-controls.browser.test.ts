@@ -8,7 +8,7 @@ import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { GBP_CONSENT_WORDING } from "@/app/_lib/gbp/consent";
 import { MANAGER_UNAVAILABLE_LINE } from "@/app/_lib/gbp/manager-copy";
 import type { OwnerControlsView } from "@/app/_lib/gbp/owner-controls";
-import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_BUTTON, PERMISSION_OFF_LINE, PERMISSIONS_HEADING } from "@/app/_lib/gbp/owner-controls-copy";
+import { CHANGES_HEADING, CHANGES_SAVED_LINE, PERMISSION_OFF_BUTTON, PERMISSION_OFF_LINE, PERMISSION_ON_BUTTON, PERMISSION_ON_HEADING, PERMISSION_ON_LINE, PERMISSIONS_HEADING, PUT_BACK_LINE } from "@/app/_lib/gbp/owner-controls-copy";
 import { GbpChangesSection, GbpPermissionOnSection, GbpPermissionsSection } from "./gbp-controls";
 
 /**
@@ -24,7 +24,7 @@ const question = (id: string, location: number) => ({
   id,
   location,
   changes: [
-    { field: "phone" as const, label: "Phone", after: "(555) 010-0123" },
+    { field: "phone" as const, label: "Phone", after: "(555) 010-0123", putsBack: true as const },
     { field: "websiteUri" as const, label: "Website", after: `https://www.${"a-long-business-name-".repeat(4)}example.com/` },
   ],
 });
@@ -76,6 +76,30 @@ describe("markup", () => {
     // An edited address: nothing was answered.
     expect(markup({ ...CASES.open!, answer: "saved" })).not.toContain(CHANGES_SAVED_LINE);
     expect(markup({ view: view({ offOnly: ["site_reviews"] }), off: "site_reviews", headings: [], expect: "", buttons: 1 })).not.toContain(PERMISSION_OFF_LINE.site_reviews);
+  });
+
+  it("says a value was changed on Google only beside a change that puts it back, and only with an approve button", () => {
+    expect(PUT_BACK_LINE).toBe("This was changed on Google. Approve to put back what you confirmed, or leave Google as it is.");
+    const one = markup(CASES["dismiss-only"]!.view.canApprove ? CASES["dismiss-only"]! : { ...CASES.open!, view: { ...both, questions: [question("q1", 1)] } });
+    // Two changes, one of them put back: the line appears once, with the phone.
+    expect(one.split(PUT_BACK_LINE)).toHaveLength(2);
+    expect(one.indexOf(PUT_BACK_LINE)).toBeLessThan(one.indexOf("<dt>Website</dt>"));
+    expect(markup(CASES["dismiss-only"]!)).not.toContain(PUT_BACK_LINE);
+  });
+
+  it.each(["profile_info", "site_reviews"] as const)("turning %s on has its own heading, button and message", (p) => {
+    const before = renderToStaticMarkup(createElement(GbpPermissionOnSection, { view: { on: [], off: [words(p)] }, onAction: noop }));
+    expect(before).toContain(`id="gbp-turn-on-h">${PERMISSION_ON_HEADING}</h2>`);
+    expect(before).toContain(`>${PERMISSION_ON_BUTTON[p]}</button>`);
+    const after = renderToStaticMarkup(createElement(GbpPermissionOnSection, { view: { on: [p], off: [] }, onAction: noop, on: p }));
+    expect(after).toContain(PERMISSION_ON_LINE[p]);
+    expect(after).not.toContain(CHANGES_SAVED_LINE);
+  });
+
+  it("uses the approved words", () => {
+    expect(PERMISSION_ON_HEADING).toBe("What you can turn on");
+    expect(PERMISSION_ON_BUTTON).toEqual({ profile_info: "Turn on profile changes", site_reviews: "Turn on website reviews" });
+    expect(PERMISSION_ON_LINE).toEqual({ profile_info: "Profile changes are turned on.", site_reviews: "Website reviews are turned on." });
   });
 
   it("never lists website reviews that are not shown under what is on", () => {
@@ -139,6 +163,7 @@ describe.each([320, 390, 1280])("change questions and off switches at %i px", (w
 const TURN_ON: Record<string, { off: Array<"profile_info" | "site_reviews">; on?: string; buttons: number }> = {
   "turn-on": { off: ["profile_info", "site_reviews"], buttons: 2 },
   "turn-on-saved": { off: ["site_reviews"], on: "profile_info", buttons: 1 },
+  "turn-on-saved-reviews": { off: ["profile_info"], on: "site_reviews", buttons: 1 },
   "turn-on-failed": { off: ["profile_info"], on: "failed", buttons: 1 },
 };
 
@@ -152,6 +177,10 @@ describe.each([320, 390, 1280])("turning a permission back on at %i px", (width)
     await page.screenshot({ path: join(OUT, `${name}-${width}.png`), fullPage: true });
     const r = await page.evaluate(() => ({
       text: document.body.textContent ?? "",
+      h2: Array.from(document.querySelectorAll("h2")).map((h) => h.textContent),
+      named: document.getElementById(document.querySelector("section")!.getAttribute("aria-labelledby")!)?.textContent,
+      buttons: Array.from(document.querySelectorAll("button")).map((b) => b.textContent),
+      clipped: Array.from(document.querySelectorAll("button")).filter((b) => b.scrollWidth > b.clientWidth || b.getBoundingClientRect().right > window.innerWidth).length,
       docOver: document.documentElement.scrollWidth - window.innerWidth,
       short: Array.from(document.querySelectorAll("button")).filter((b) => b.getBoundingClientRect().height < 44).length,
       ticked: document.querySelectorAll("input[type=checkbox]:checked").length,
@@ -159,6 +188,10 @@ describe.each([320, 390, 1280])("turning a permission back on at %i px", (width)
       validUnticked: Array.from(document.querySelectorAll("form")).filter((f) => f.checkValidity()).length,
     }));
     for (const p of c.off) expect(r.text).toContain(GBP_CONSENT_WORDING[p]);
+    expect(r.h2).toEqual([PERMISSION_ON_HEADING]);
+    expect(r.named).toBe(PERMISSION_ON_HEADING);
+    expect(r.buttons).toEqual(c.off.map((p) => PERMISSION_ON_BUTTON[p]));
+    expect(r.clipped, "button labels that do not fit").toBe(0);
     expect(r.docOver, "page scrolls sideways (px)").toBeLessThanOrEqual(0);
     expect(r.short).toBe(0);
     expect(r.ticked).toBe(0);

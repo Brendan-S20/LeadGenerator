@@ -22,3 +22,19 @@ export const PERMISSION_OFF_LINE = {
   profile_info: "Profile changes are turned off.",
   site_reviews: "Website reviews are turned off.",
 } as const;
+
+/**
+ * Brendan approved these words for the change questions and the turn-on card
+ * on 2026-12-24; a change needs a new yes. The shared heading, button and saved
+ * line they replace here are unchanged and still used elsewhere.
+ */
+export const PUT_BACK_LINE = "This was changed on Google. Approve to put back what you confirmed, or leave Google as it is.";
+export const PERMISSION_ON_HEADING = "What you can turn on";
+export const PERMISSION_ON_BUTTON = {
+  profile_info: "Turn on profile changes",
+  site_reviews: "Turn on website reviews",
+} as const;
+export const PERMISSION_ON_LINE = {
+  profile_info: "Profile changes are turned on.",
+  site_reviews: "Website reviews are turned on.",
+} as const;
