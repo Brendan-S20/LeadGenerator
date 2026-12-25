@@ -155,7 +155,7 @@ describe.skipIf(!local)("shop order events on a real database", () => {
     vi.stubEnv("STRIPE_CONNECT_WEBHOOK_SECRET", SECRET);
     vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_platform_endpoint_secret");
     vi.stubEnv("SHOP_ENABLED", "true");
-    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_local_stub");
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_localstub123");
     s = await shop();
     sends = 0;
   });
@@ -236,9 +236,13 @@ describe.skipIf(!local)("shop order events on a real database", () => {
   it("1: a real early refund is given up after the retry window, with a note", async () => {
     const o = order(s);
     stripeHas(o);
+    const logged = vi.spyOn(console, "warn");
     const old = { ...o.refund(500), created: Math.floor(Date.now() / 1000) - 25 * 3600 };
     expect(await deliver(old)).toBe(200);
     expect(notes(old.id)).toBe(1);
+    expect(logged.mock.calls.join("\n")).toContain("retries ended");
+    expect(logged.mock.calls.join("\n")).not.toContain("lookup failed");
+    logged.mockRestore();
   });
 
   it("3: an unsent owner email is read back, a sent one is not", async () => {
