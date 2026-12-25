@@ -23,7 +23,8 @@ permissions:
 
 jobs:
   fake-smtp:
-    runs-on: ubuntu-latest
+    # The CI_RUNNER repository variable names the runner label. Unset or empty: GitHub's.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
