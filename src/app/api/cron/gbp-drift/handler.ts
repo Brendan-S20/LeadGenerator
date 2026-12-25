@@ -61,6 +61,8 @@ export async function handleGbpDriftCron(authorization: string | null, deps: Gbp
   }
   try {
     const outcome = await runGbpDrift(deps);
+    // With GBP on and no key for `seen`, the check cannot run: a 500 so ops hears.
+    if (outcome.status === "no_key") return Response.json(outcome, { status: 500, headers: NO_STORE });
     if (outcome.status !== "ran") return Response.json(outcome, { status: 200, headers: NO_STORE });
     // A run with failed or unread tenants is a 500 so withCronAlert reaches ops.
     const status = outcome.failed > 0 || outcome.unread.length > 0 ? 500 : 200;

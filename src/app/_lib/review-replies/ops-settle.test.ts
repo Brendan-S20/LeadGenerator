@@ -67,6 +67,21 @@ describe("review-attempts", () => {
     expect(e.lines.at(-1)).toBe(OPS_SETTLE_USAGE);
   });
 
+  it("not-posted: reads the attempt again after the claim, so an acceptance recorded meanwhile is kept", async () => {
+    const e = await held();
+    e.after(25 * HOUR);
+    const claim = e.replies.attempts.claim.bind(e.replies.attempts);
+    vi.spyOn(e.replies.attempts, "claim").mockImplementation(async (slug, reviewId, now, until) => {
+      const claimed = await claim(slug, reviewId, now, until);
+      await e.replies.attempts.mark(slug, reviewId, { confirmedAt: e.clock.now.toISOString() });
+      return claimed;
+    });
+    expect(await e.run("not-posted", SLUG, R1)).toBe(1);
+    expect(e.lines).toContain("Google accepted this write. Use posted.");
+    expect(await e.replies.attempts.list(SLUG)).toHaveLength(1);
+    expect(e.audit).not.toHaveBeenCalled();
+  });
+
   it("needs a live named operator and a listed reason", async () => {
     const e = await held();
     for (const flags of [[], ["--operator", "Sam Field"], ["--reason", "seen_on_profile"], ["--operator", "Sam Field", "--reason", "Dana says it is fine"]]) {

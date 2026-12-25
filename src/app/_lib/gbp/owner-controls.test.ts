@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { answerPath } from "./answer-path";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import type { DriftDecideDeps } from "./drift-decide";
@@ -25,6 +26,7 @@ async function setup(tier: "command" | "growth" = "command") {
     gbp,
     now: () => NOW,
     items,
+    fingerprint: testFingerprint,
     connections: async () => store.connections(SLUG),
     tierOf: async () => "command",
     inputsOf: async () => ({ facts: { phone: "313-555-0142", hours, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) }),
@@ -57,10 +59,15 @@ describe("ownerControlsView", () => {
   });
 
   it("a plan that cannot write lists the question without approve", async () => {
-    const { view } = await setup("growth");
-    const v = (await ownerControlsView(SLUG, view))!;
+    const { view } = await setup();
+    const v = (await ownerControlsView(SLUG, { ...view, planOf: async () => ({ state: "active", tier: "foundation" }) }))!;
     expect(v.questions).toHaveLength(1);
     expect(v.canApprove).toBe(false);
+  });
+
+  it("lets Growth answer yes: its consent promises the question", async () => {
+    const { view } = await setup("growth");
+    expect((await ownerControlsView(SLUG, view))!.canApprove).toBe(true);
   });
 
   it("is null with the flag off, before the store is read", async () => {

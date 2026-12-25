@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { memoryDriftItemStore, type DriftItemStore } from "@/app/_lib/gbp/drift";
+import { DbError } from "@/lib/providers/db/errors";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { memoryGbpStore, type GbpStore } from "@/app/_lib/gbp/store";
 import { REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
@@ -27,6 +29,7 @@ function deps(patch: Partial<GbpPurgeRouteDeps> = {}): GbpPurgeRouteDeps & { sto
     env: ENV,
     backend: () => "postgres" as const,
     now: () => NOW,
+    driftItems: (): DriftItemStore | null => null,
     ...patch,
     stores: 0,
     // Counts every build, whichever store the test gave.
@@ -136,5 +139,25 @@ describe("gbp purge cron", () => {
     expect(entry?.schedule).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/);
     const route = readFileSync(join(process.cwd(), "src/app/api/cron/gbp-purge/route.ts"), "utf8");
     expect(route).toContain('withCronAlert("/api/cron/gbp-purge"');
+  });
+});
+
+describe("gbp purge cron: drift items (0075)", () => {
+  const failing = (error: Error) => () => ({ ...memoryDriftItemStore(), purgeOpenedBefore: async () => Promise.reject(error) });
+  const run = (driftItems: () => DriftItemStore | null) => runGbpPurge(deps({ store: () => memoryGbpStore(), driftItems }));
+
+  it("deletes items older than the review cache limit, with the switches off", async () => {
+    const items = memoryDriftItemStore();
+    const item = (locationId: string, age: number) => items.open({ tenantSlug: SLUG, locationId, planId: "a".repeat(64), changes: [], openedAt: daysAgo(age) });
+    await item("1", REVIEW_CACHE_DAYS + 1);
+    const kept = await item("2", REVIEW_CACHE_DAYS);
+    expect(GBP_ENABLED).toBe(false);
+    expect(await run(() => items)).toMatchObject({ status: "purged" });
+    expect(items.all().map((i) => i.id)).toEqual([kept.id]);
+  });
+
+  it("a missing table is not a failure; any other error is", async () => {
+    expect(await run(failing(new DbError("not_found", "no table", { code: "PGRST205" })))).toMatchObject({ status: "purged" });
+    expect(await run(failing(new Error("down")))).toEqual({ status: "failed" });
   });
 });

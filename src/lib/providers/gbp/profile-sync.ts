@@ -13,13 +13,18 @@ import { normalizeHours } from "./hours";
  *   Profile APIs to automatically revert changes made by Google." So a field
  *   with a pending Google update is skipped (`google_update_pending`), and a
  *   field whose value on Google differs from what we last wrote was changed on
- *   Google, by Google or the owner, and is skipped (`changed_on_google`) for a
- *   person to see. INV-3, INV-5.
+ *   Google, by Google or the owner, and is skipped (`changed_on_google`). Only
+ *   the drift check passes `restore`: then the field is proposed as "restore our
+ *   confirmed value", which is written only if the owner approves that exact
+ *   plan. INV-3, INV-5.
  * - Write a field only when the confirmed value is new: never written, or
  *   different from what we last wrote. A sync is not a reconciliation.
  * - Google's current value never leaves this function: a change carries our
  *   value only (INV-6, finding 5), since a copy of Google's would outlive the
- *   30-day cap in the append-only `action_log` and in the owner's inbox.
+ *   30-day cap in the append-only `action_log` and in the owner's inbox. A
+ *   drift change also carries `seen`, a keyed hash of what Google showed. A
+ *   value derived from Content is Content (docs/03, ruling 2026-09-20), so
+ *   `seen` may be kept only in the drift items, which are deleted on time.
  *
  * The website link is ours, not a fact: the caller passes the published site's
  * URL, or nothing, and a preview link is never written to a public profile.
@@ -58,6 +63,26 @@ export interface ProfileChange {
   readonly label: string;
   /** Our value, as written. Never Google's. */
   readonly after: string;
+  /**
+   * Drift plans only: a keyed hash of the field, our value and the value Google
+   * showed. It names one difference, so a dismissed one is not asked about
+   * again while its item is held. It is derived from Google's value, so it is
+   * Content (INV-6): kept only in a drift item, never in `action_log`.
+   */
+  readonly seen?: string;
+  /** Drift plans only: Google's value is not what we last wrote, so this puts our confirmed value back. */
+  readonly restores?: true;
+}
+
+/** A keyed hash (HMAC) under a server secret. There is no unkeyed fallback. */
+export type Fingerprint = (payload: string) => string;
+
+export interface RestoreOptions {
+  readonly fingerprint: Fingerprint;
+  /** `seen` of the differences the owner dismissed: left as they are on Google. */
+  readonly leave: ReadonlySet<string>;
+  /** Plan nothing but restores (the consent's question, for a plan without the drift check's other fields). */
+  readonly only?: boolean;
 }
 
 export interface ProfileSyncPlan {
@@ -115,6 +140,8 @@ export function planProfileSync(args: {
   pendingOnGoogle?: ReadonlySet<ProfileField>;
   /** What we last wrote per field, from our own action log (`after` values). */
   lastWritten?: Readonly<Partial<Record<ProfileField, string>>>;
+  /** The drift check only: also propose restoring a value changed on Google. */
+  restore?: RestoreOptions;
 }): ProfileSyncPlan {
   const { facts, confirmed, location } = args;
   const pending = args.pendingOnGoogle ?? new Set<ProfileField>();
@@ -124,7 +151,7 @@ export function planProfileSync(args: {
   const skipped: Array<ProfileSyncPlan["skipped"][number]> = [];
 
   /** Our candidate per field: the value to write and its owner-readable form, or a skip. */
-  const candidates: Array<{ field: ProfileField; ours?: { write: string | ReturnType<typeof normalizeHours>; shown: string }; skip?: SkipReason; theirs: string | undefined }> = [];
+  const candidates: Array<{ field: ProfileField; ours?: { write: string | ReturnType<typeof normalizeHours>; shown: string }; skip?: SkipReason; theirs: string | undefined; theirsUnread?: string }> = [];
 
   // Phone.
   if (!confirmed.has("phone")) candidates.push({ field: "phone", skip: "not_confirmed", theirs: undefined });
@@ -139,7 +166,11 @@ export function planProfileSync(args: {
     const ours = normalizeHours(facts.hours);
     const theirs = location.hours ? normalizeHours(location.hours as Record<string, string>) : null;
     if (!ours) candidates.push({ field: "hours", skip: "not_convertible", theirs: undefined });
-    else candidates.push({ field: "hours", ours: { write: ours, shown: hoursLine(ours) }, theirs: theirs ? hoursLine(theirs) : undefined });
+    else {
+      // Hours that cannot be read compare as none, but still tell one schedule from another in `seen`.
+      const theirsUnread = theirs ? undefined : (location.unreadableHours ?? (location.hours ? JSON.stringify(location.hours) : undefined));
+      candidates.push({ field: "hours", ours: { write: ours, shown: hoursLine(ours) }, theirs: theirs ? hoursLine(theirs) : undefined, theirsUnread });
+    }
   }
 
   // Website: ours, only once published.
@@ -163,18 +194,26 @@ export function planProfileSync(args: {
       skipped.push({ field: c.field, reason: "google_update_pending" });
       continue;
     }
-    if (lastOurs !== null && theirs !== lastOurs) {
+    const { restore } = args;
+    const changedThere = lastOurs !== null && theirs !== lastOurs;
+    if (changedThere && !restore) {
       skipped.push({ field: c.field, reason: "changed_on_google" });
       continue;
     }
-    if (ours === (lastOurs ?? theirs)) {
+    if (ours === (changedThere ? theirs : (lastOurs ?? theirs))) {
       skipped.push({ field: c.field, reason: "unchanged" });
+      continue;
+    }
+    if (restore?.only && !changedThere) continue;
+    const seen = restore?.fingerprint(JSON.stringify([c.field, ours, theirs ?? c.theirs ?? c.theirsUnread ?? ""]));
+    if (seen && restore?.leave.has(seen)) {
+      skipped.push({ field: c.field, reason: "changed_on_google" });
       continue;
     }
     if (c.field === "phone") patch.phone = c.ours!.write as string;
     else if (c.field === "websiteUri") patch.websiteUri = c.ours!.write as string;
     else patch.hours = c.ours!.write as NonNullable<ReturnType<typeof normalizeHours>>;
-    changes.push({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.ours!.shown });
+    changes.push({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.ours!.shown, ...(seen ? { seen } : {}), ...(changedThere ? { restores: true as const } : {}) });
   }
 
   // Named so the owner and ops can see why these never move.

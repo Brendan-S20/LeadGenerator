@@ -171,7 +171,10 @@ export function approvalOutdated(row: ReviewReplyRow, review: Pick<CachedReview,
 
 /** Approved, but not after this grant was given: a turn-off may sit between the two, so it does not carry over. */
 export function approvalLapsed(row: ReviewReplyRow, grant: { readonly grantedAt: Date }): boolean {
-  return row.status === "approved" && row.approvedAt !== null && Date.parse(row.approvedAt) <= grant.grantedAt.getTime();
+  if (row.status !== "approved") return false;
+  // No time, or one that cannot be read, is not shown to be newer than the grant: lapsed.
+  const approvedAt = row.approvedAt === null ? NaN : Date.parse(row.approvedAt);
+  return !(approvedAt > grant.grantedAt.getTime());
 }
 
 /** The row back as a draft with the approval cleared, so the owner has to look again. */

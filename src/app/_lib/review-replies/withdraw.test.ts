@@ -229,7 +229,7 @@ describe("the daily sweep", () => {
 
   it("a failed sweep fails the purge cron, so ops hears of it", async () => {
     const e = await replyOnly();
-    const deps = { env: {}, backend: () => "postgres" as const, store: () => e.gbpStore, now: () => NOW };
+    const deps = { env: {}, backend: () => "postgres" as const, store: () => e.gbpStore, driftItems: () => null, now: () => NOW };
     expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 0, failed: 1 }) })).toEqual({ status: "failed" });
     expect(await runGbpPurge({ ...deps, sweepReplies: async () => ({ removed: 2, failed: 0 }) })).toMatchObject({ status: "purged" });
   });

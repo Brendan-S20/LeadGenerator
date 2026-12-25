@@ -97,6 +97,12 @@ export function hoursToPeriods(hours: Required<GbpHours>): GooglePeriod[] {
   return periods;
 }
 
+/** The periods as one string that two different schedules never share, whatever order Google lists them in. */
+export function periodsSignature(periods: readonly GooglePeriod[]): string {
+  const at = (t: GoogleTime | undefined) => (t?.hours ?? 0) * 60 + (t?.minutes ?? 0);
+  return JSON.stringify(periods.map((p) => `${p.openDay} ${at(p.openTime)} ${p.closeDay} ${at(p.closeTime)}`).sort());
+}
+
 /** Google's periods to the canonical map. Null for split or overnight hours, which a sync leaves alone. */
 export function periodsToHours(periods: readonly GooglePeriod[]): Required<GbpHours> | null {
   const out: Partial<Record<GbpWeekDay, string>> = {};

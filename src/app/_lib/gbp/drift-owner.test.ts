@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import type { DriftDecideDeps } from "./drift-decide";
 import { decideDriftForOwner } from "./drift-owner";
@@ -19,6 +20,7 @@ async function setup(enabled: boolean) {
     gbp,
     now: () => NOW,
     items,
+    fingerprint: testFingerprint,
     connections: async () => store.connections(SLUG),
     tierOf: async () => "command",
     inputsOf: async () => ({ facts: { phone: "313-555-0142", hours, serviceArea: [], services: [] }, confirmed: new Set(["phone", "hours"]) }),

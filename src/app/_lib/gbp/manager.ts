@@ -1,9 +1,12 @@
 import { GbpError, type GbpManagerProvider } from "@/lib/providers/gbp";
 import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
-import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass } from "./consent";
+import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass, SITE_REVIEWS_CLASS } from "./consent";
 import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { liveManagerAdapters } from "./wiring";
+import { forgetDriftItems, type DriftItemStore } from "./drift";
+import { appDriftItemStoreOrNull } from "./drift-items";
+import { siteReviewsRefused } from "./health";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 import type { LastReadDeps } from "@/app/_lib/review-replies/last-read";
 
@@ -76,6 +79,8 @@ export interface PollDeps extends BaseDeps {
 export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "planOf"> & {
   /** Tests: what the last read of an unconfirmed review reply runs on (issue #69). */
   readonly lastRead?: Omit<LastReadDeps, "gbpStore">;
+  /** Where the drift items go from (INV-6). Omitted: the app's store. */
+  readonly items?: DriftItemStore | null;
 };
 
 const safeLog = (deps: { log?: (e: ManagerLog) => void }, event: ManagerLog) => {
@@ -112,13 +117,17 @@ export type InviteSentResult =
  * shown (INV-1, compliance finding 3). Nothing is granted for none ticked.
  * No call to Google: the invitation is Google's, sent by the owner.
  *
+ * A health practice's `site_reviews` is not accepted (`health.ts`). A grant
+ * left from an earlier attempt, for a box not ticked now, is revoked, unless
+ * another location is still connected or invited and holds it.
+ *
  * `allowDraftCopy` is for the tests only: while the consent wording is a
  * draft, a real submission refuses, because a grant's evidence must be words
  * the compliance officer approved.
  */
 export async function recordInviteSent(
   args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; locationPosition?: number; allowDraftCopy?: boolean },
-  deps: BaseDeps,
+  deps: BaseDeps & { readonly packOf?: (slug: string) => Promise<string | null>; readonly items?: DriftItemStore | null },
 ): Promise<InviteSentResult> {
   if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
@@ -132,9 +141,18 @@ export async function recordInviteSent(
   // Google's invitation names a title only, and two locations often share one:
   // one invitation per tenant waits for acceptance at a time, so it is never guessed.
   if (latest.some((i) => i.state === "invited" || i.state === "pending")) return { ok: false, reason: "other_pending" };
+  const health = await siteReviewsRefused(args.tenantSlug, deps.packOf);
+  const ticked = GBP_CONNECT_CLASSES.filter((c) => args.classes.includes(c) && !(health && c === SITE_REVIEWS_CLASS));
+  const elsewhere =
+    latest.some((i) => i.locationPosition !== locationPosition && OPEN_INVITE_STATES.includes(i.state) && !i.removeRequestedAt) ||
+    (await deps.store.connections(args.tenantSlug)).some((c) => !c.revokedAt);
+  const leftover = GBP_CONNECT_CLASSES.filter((c) => !ticked.includes(c) && (!elsewhere || (health && c === SITE_REVIEWS_CLASS)));
+  // Revoked before anything is recorded, so a failure here leaves no new invitation.
+  if (leftover.length > 0) await deps.store.revokeGrants(args.tenantSlug, leftover, now);
+  if (leftover.includes("profile_info")) await forgetDriftItems(itemsOf(deps.items), args.tenantSlug);
   const invite = await deps.store.saveInvite({ tenantSlug: args.tenantSlug, invitedBy: args.invitedBy, invitedAt: now, locationPosition });
   const grantIds: string[] = [];
-  for (const cls of GBP_CONNECT_CLASSES.filter((c) => args.classes.includes(c))) {
+  for (const cls of ticked) {
     const g = await deps.store.grant({ tenantSlug: args.tenantSlug, class: cls, grantedBy: args.invitedBy, grantedAt: now, method: "portal_toggle", evidence: GBP_CONSENT_WORDING[cls] });
     grantIds.push(g.id);
   }
@@ -421,6 +439,8 @@ export type ManagerDisconnectResult =
   | { ok: true; state: ManagerInviteState; googleAnswered: boolean }
   | { ok: false; reason: "not_connected" };
 
+const itemsOf = (items: DriftItemStore | null | undefined) => (items === undefined ? appDriftItemStoreOrNull() : items);
+
 /** Grants that go with the last connected location. `posts` also covers Facebook and Instagram (post-copy.ts). */
 const LAST_CONNECTION_GRANTS = ["reviews", "posts"] as const;
 
@@ -482,9 +502,20 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const lastGrants = live.length > 0 ? LAST_CONNECTION_GRANTS : (["reviews"] as const);
   if (!stillConnected) await deps.store.revokeGrants(tenantSlug, lastGrants, now());
   for (const c of live) await deps.store.revokeConnection(c.id, now());
+  // Drift items go with the location (INV-6). A failure is thrown at the end, after
+  // every removal is on record and asked of Google; the nightly purge still applies.
+  let itemsFailed: { error: unknown } | null = null;
+  try {
+    const items = itemsOf(deps.items);
+    if (locationPosition === undefined) await forgetDriftItems(items, tenantSlug);
+    else for (const c of live) await forgetDriftItems(items, tenantSlug, c.ref.locationId);
+  } catch (error) {
+    itemsFailed = { error };
+  }
   if (open.length === 0) {
     await revokeIfNoneLeft(tenantSlug, deps, now, lastGrants);
     await finishRead();
+    if (itemsFailed) throw itemsFailed.error;
     return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
   }
 
@@ -527,6 +558,7 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
     await patch(deps, invite, { state: "removed", removeRequestedAt: invite.removeRequestedAt ?? now(), removedAt: now() }, now);
   }
   await revokeIfNoneLeft(tenantSlug, deps, now, lastGrants);
+  if (itemsFailed) throw itemsFailed.error;
   return { ok: true, state, googleAnswered };
 }
 

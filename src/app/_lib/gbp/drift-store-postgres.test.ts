@@ -125,6 +125,17 @@ describe("postgresDriftItemStore (0075)", () => {
     expect(read.params.get("limit")).toBe("1");
   });
 
+  it("history reads this tenant's rows for the location in any state, newest first, with each restore's seen", async () => {
+    const changes = [{ field: "hours", after: "Mon closed", seen: "c".repeat(64) }];
+    const h = harness((req) => tenantLookup(req) ?? json([row({ state: "dismissed", changes })]));
+    expect(await h.store.history(SLUG, "loc-1")).toMatchObject([{ id: ITEM_ID, state: "dismissed", changes }]);
+    const read = h.requests.at(-1)!;
+    expect(read.params.get("tenant_id")).toBe(`eq.${TENANT_ID}`);
+    expect(read.params.get("location_id")).toBe("eq.loc-1");
+    expect(read.params.get("state")).toBeNull();
+    expect(read.params.get("order")).toBe("opened_at.desc");
+  });
+
   it("openItem reads one open row by id and tenant", async () => {
     const h = harness((req) => tenantLookup(req) ?? json(row()));
     expect(await h.store.openItem(ITEM_ID, SLUG)).toMatchObject({ id: ITEM_ID, state: "open" });
@@ -144,5 +155,32 @@ describe("postgresDriftItemStore (0075)", () => {
     expect(patch.params.get("state")).toBe("eq.open");
     // A row already decided matches nothing: no error, nothing changed.
     await expect(harness((req) => tenantLookup(req) ?? json(null)).store.supersede(ITEM_ID, SLUG, NOW)).resolves.toBeUndefined();
+  });
+});
+
+describe("postgresDriftItemStore deletes (INV-6)", () => {
+  it("purges by opened_at, strictly older than the cutoff, and counts the rows", async () => {
+    const h = harness(() => json([{ id: ITEM_ID }]));
+    expect(await h.store.purgeOpenedBefore(NOW)).toBe(1);
+    expect(h.requests[0]).toMatchObject({ method: "DELETE", table: "gbp_drift_items" });
+    expect(h.requests[0]!.params.get("opened_at")).toBe(`lt.${NOW.toISOString()}`);
+  });
+
+  it("deletes one tenant's items, or one location's, never without the tenant", async () => {
+    const h = harness((req) => tenantLookup(req) ?? json([{ id: ITEM_ID }]));
+    await h.store.deleteFor(SLUG, "loc-1");
+    await h.store.deleteFor(SLUG);
+    const deletes = h.requests.filter((r) => r.method === "DELETE");
+    expect(deletes.map((r) => [r.params.get("tenant_id"), r.params.get("location_id")])).toEqual([
+      [`eq.${TENANT_ID}`, "eq.loc-1"],
+      [`eq.${TENANT_ID}`, null],
+    ]);
+  });
+
+  it("keeps `restores` through the row", async () => {
+    const changes = [{ field: "phone" as const, after: "+13135550100", restores: true as const }];
+    const h = harness((req) => tenantLookup(req) ?? json(row({ changes })));
+    expect((await h.store.open({ ...input, changes })).changes).toEqual(changes);
+    expect((h.requests.find((r) => r.method === "POST")!.body as { changes: unknown }).changes).toEqual(changes);
   });
 });

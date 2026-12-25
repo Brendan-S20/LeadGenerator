@@ -176,7 +176,7 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
         {which}
         <fieldset>
           <legend>{MANAGER_CLASSES_LEAD}</legend>
-          {GBP_CONNECT_CLASSES.map((cls) => (
+          {(view.classes ?? GBP_CONNECT_CLASSES).map((cls) => (
             <label className="gbp-class" key={cls}>
               <input type="checkbox" name="class" value={cls} />
               <span>{GBP_CONSENT_WORDING[cls]}</span>

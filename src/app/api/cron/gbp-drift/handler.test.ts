@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { join } from "node:path";
 import { DbError } from "@/lib/providers/db/errors";
 import { describe, expect, it } from "vitest";
@@ -79,6 +80,7 @@ describe("GET /api/cron/gbp-drift (issue #64, 64-B)", () => {
       gbp,
       now: () => NOW,
       items,
+      fingerprint: testFingerprint,
       connections: async () => store.connections(SLUG),
       tierOf: async () => "command",
       inputsOf: async () => ({ facts: { phone: "313-555-0142", hours: { mon: "8:00-17:00" }, serviceArea: [], services: [] }, confirmed: new Set(["hours"]) }),
@@ -99,6 +101,7 @@ describe("GET /api/cron/gbp-drift (issue #64, 64-B)", () => {
       gbp,
       now: () => NOW,
       items: memoryDriftItemStore(),
+      fingerprint: testFingerprint,
       connections: async (unread) => {
         unread?.(SLUG);
         return [];

@@ -1,4 +1,6 @@
 import { selectDataBackend, type DataBackend } from "@/app/_lib/data-backend";
+import { purgeDriftItems, type DriftItemStore } from "@/app/_lib/gbp/drift";
+import { appDriftItemStoreOrNull } from "@/app/_lib/gbp/drift-items";
 import type { GbpStore } from "@/app/_lib/gbp/store";
 import { purgeExpired, REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
@@ -18,6 +20,10 @@ import { refusalBody } from "@/app/_lib/preview-gate";
  * Same posture as the other purges: the bearer secret first, CRON_SECRET
  * unset refuses everything with the shared 404, and the body is a status word
  * and a count, never a tenant, an id or a review.
+ *
+ * It also deletes drift items older than the same 29 days (`drift.ts`): their
+ * `seen` is derived from Google's value. Without migration 0075 there are none,
+ * and that alone is not a failure; any other error there answers 500 `failed`.
  *
  * It then sweeps reviews held only to draft replies for a customer who can no
  * longer get them (#69, `review-replies/withdraw.ts`). A delete that fails there
@@ -45,12 +51,14 @@ export interface GbpPurgeRouteDeps {
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly backend: () => DataBackend;
   readonly store: () => GbpStore | null;
+  /** Null only outside postgres mode. */
+  readonly driftItems: () => DriftItemStore | null;
   readonly now: () => Date;
   readonly sweepReplies?: typeof sweepRepliesContent;
 }
 
 export function defaultGbpPurgeRouteDeps(): GbpPurgeRouteDeps {
-  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), now: () => new Date(), sweepReplies: sweepRepliesContent };
+  return { env: process.env, backend: () => selectDataBackend(), store: () => appGbpStore(), driftItems: appDriftItemStoreOrNull, now: () => new Date(), sweepReplies: sweepRepliesContent };
 }
 
 export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutcome> {
@@ -58,7 +66,16 @@ export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutc
   const store = deps.store();
   if (!store) return { status: "no_store" };
   try {
-    const removed = await purgeExpired(store, deps.now());
+    // Each runs even when the other fails; either failure is the run's.
+    const [reviews, drift] = await Promise.allSettled([
+      purgeExpired(store, deps.now()),
+      (async () => {
+        const items = deps.driftItems();
+        if (items) await purgeDriftItems(items, deps.now());
+      })(),
+    ]);
+    if (reviews.status === "rejected" || drift.status === "rejected") return { status: "failed" };
+    const removed = reviews.value;
     const replies = await deps.sweepReplies?.();
     if (replies && replies.failed > 0) return { status: "failed" };
     return { status: "purged", removed, olderThanDays: REVIEW_CACHE_DAYS };

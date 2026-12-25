@@ -1,5 +1,6 @@
 import type { TierId } from "@/lib/billing/tier-caps";
-import type { DriftDeps, DriftInputs, DriftItemStore } from "./drift";
+import type { Fingerprint } from "@/lib/providers/gbp";
+import { restoreFor, type DriftDeps, type DriftInputs, type DriftItemStore } from "./drift";
 import type { GbpConnection } from "./store";
 import type { WrittenProfile } from "./change-notice-send";
 import { previewProfileSync, syncProfile } from "./sync";
@@ -22,6 +23,8 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
 
 export interface DriftDecideDeps extends DriftDeps {
   readonly items: DriftItemStore;
+  /** As `DriftRunDeps.fingerprint`: without it nothing is compared or written. */
+  readonly fingerprint: Fingerprint | null;
   readonly tierOf: (tenantSlug: string) => Promise<TierId | null>;
   readonly inputsOf: (tenantSlug: string) => Promise<DriftInputs | null>;
   /**
@@ -45,7 +48,7 @@ export type DriftDecision =
   /** No open item of this tenant has that id (wrong tenant, already decided, or unknown). */
   | { status: "not_open" }
   /** The connection, tier or confirmed facts needed to plan are not there. Nothing changed. */
-  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" }
+  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" | "no_key" }
   /** The plan is no longer the one the item named. The item is closed; nothing was written. */
   | { status: "plan_moved" }
   | { status: "approved"; actionId: string }
@@ -58,11 +61,15 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
   if (!item) return { status: "not_open" };
   const connection: GbpConnection | undefined = (await deps.store.connections(args.tenantSlug)).find((c) => c.ref.locationId === item.locationId && !c.revokedAt);
   if (!connection) return { status: "refused", reason: "no_connection" };
-  if ((await deps.tierOf(args.tenantSlug)) !== "command") return { status: "refused", reason: "not_command" };
+  if (!deps.fingerprint) return { status: "refused", reason: "no_key" };
+  const tier = await deps.tierOf(args.tenantSlug);
+  const restore = await restoreFor(tier, deps.items, args.tenantSlug, item.locationId, deps.fingerprint);
+  // The name is older than Growth's question; it means no plan that may answer.
+  if (!restore) return { status: "refused", reason: "not_command" };
   const inputs = await deps.inputsOf(args.tenantSlug);
   if (!inputs) return { status: "refused", reason: "no_inputs" };
 
-  const planArgs = { connection, ...inputs };
+  const planArgs = { connection, ...inputs, restore };
   const preview = await previewProfileSync(planArgs, deps);
   if (preview.status === "refused") return { status: "refused", reason: preview.reason === "disabled" ? "no_consent" : preview.reason };
   if (preview.status === "nothing_to_write" || preview.planId !== item.planId) {

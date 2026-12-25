@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FactsGate } from "@/app/_lib/accounts/fact-confirm-gate";
 import { memoryDriftItemStore, runDriftCheck } from "./drift";
 import { buildGbpDriftDeps, driftInputsOf } from "./drift-wiring";
@@ -37,6 +37,10 @@ describe("driftInputsOf", () => {
 });
 
 describe("buildGbpDriftDeps", () => {
+  // The keyed `seen` reads the account link secret from the environment.
+  beforeEach(() => void vi.stubEnv("ACCOUNT_MAGIC_LINK_SECRET", "test-only-account-link-secret-0123456789"));
+  afterEach(() => void vi.unstubAllEnvs());
+
   const base = () => ({ store: memoryGbpStore(), items: memoryDriftItemStore(), gbp: () => fakeGbpProvider({}), tierOf: async () => "command" as const, ...read(confirmedGate(["phone"])) });
 
   it("is null when the store, the item store or the Google adapters are missing", () => {
@@ -83,17 +87,20 @@ describe("buildGbpDriftDeps", () => {
     await expect(buildGbpDriftDeps(o)!.connections()).rejects.toThrow("read failed");
   });
 
-  it("runs Command only: a Growth tenant is skipped, and no Google write or log row happens", async () => {
+  it("skips a tenant with no paid tier; Growth and Command are checked, and no Google write or log row happens", async () => {
     const o = base();
     const invite = await o.store.saveInvite({ tenantSlug: SLUG, invitedBy: "owner:x", invitedAt: new Date() });
     await o.store.updateInvite(invite.id, { state: "accepted", ref: REF, acceptedAt: new Date() });
     await o.store.saveConnection({ tenantSlug: SLUG, ref: REF, inviteId: invite.id, grantedAt: new Date() });
     await o.store.grant({ tenantSlug: SLUG, class: "profile_info", grantedBy: "owner:x", grantedAt: new Date(), method: "portal_toggle", evidence: "words" });
     const gbp = fakeGbpProvider({ locations: [LOCATION] });
-    const growth = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp, tierOf: async () => "growth" })!, enabled: true });
+    const growth = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp, tierOf: async () => null })!, enabled: true });
     expect(growth).toMatchObject({ status: "ran", skipped: 1, checked: 0 });
     const command = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, gbp: () => gbp })!, enabled: true });
     expect(command).toMatchObject({ status: "ran", checked: 1 });
+    // Nothing on this profile was written by us, so Growth is asked nothing.
+    const paid = await runDriftCheck({ ...buildGbpDriftDeps({ ...o, items: memoryDriftItemStore(), gbp: () => gbp, tierOf: async () => "growth" })!, enabled: true });
+    expect(paid).toMatchObject({ status: "ran", checked: 1, opened: 0 });
     expect(gbp.writes).toEqual([]);
     expect(await o.store.actions(SLUG)).toEqual([]);
   });
