@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { stripeSignatureHeader } from "@/lib/providers/billing";
 import { POST as CONNECT_WEBHOOK } from "@/app/api/shop/stripe-connect/route";
-import { defaultBuyerScrubDeps, runBuyerScrub } from "./buyer-scrub";
+import { GET as SCRUB_CRON } from "@/app/api/cron/shop-buyer-scrub/route";
 import { appCatalogStore } from "./catalog-wiring";
 import { ownerFilesByLead } from "./custom-order-owner";
 import { appCustomOrderFileStore } from "./custom-order-wiring";
@@ -13,9 +13,9 @@ import { appConnectStore } from "./wiring";
 
 /**
  * The shop's database stores exist only with SHOP_ENABLED on. With it off no
- * request names a shop table, so a deployment whose database does not have
- * them yet behaves as before. Every request is recorded; none leaves the
- * process.
+ * page or webhook request names a shop table. The buyer scrub is the one
+ * exception: stored buyer details still come out. Every request is recorded;
+ * none leaves the process.
  */
 
 const SECRET = "whsec_test_connect_endpoint_secret";
@@ -53,13 +53,42 @@ describe("shop database wiring", () => {
     it(`has no store and names no shop table with SHOP_ENABLED ${name}`, async () => {
       vi.stubEnv("SHOP_ENABLED", value);
       for (const store of STORES) expect(store()).toBeNull();
-      expect(await runBuyerScrub(defaultBuyerScrubDeps())).toEqual({ status: "no_store" });
       expect(await ownerFilesByLead("maple-court-tees")).toBeNull();
       const res = await CONNECT_WEBHOOK(signed("account.application.deauthorized", { id: "ca_1TEST", object: "application" }));
       expect(res.status).toBe(500);
       expect(requests.filter((url) => SHOP_TABLES.test(url))).toEqual([]);
     });
   }
+
+  const scrubCron = () => SCRUB_CRON(new NextRequest("http://localhost/api/cron/shop-buyer-scrub", { headers: { authorization: "Bearer cron_test_secret" } }));
+
+  it("still scrubs a stored order past its date with SHOP_ENABLED off", async () => {
+    vi.stubEnv("SHOP_ENABLED", undefined);
+    vi.stubEnv("CRON_SECRET", "cron_test_secret");
+    let due = [{ id: "22222222-2222-4222-8222-222222222222" }];
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      requests.push(url);
+      let body: unknown = [];
+      if (url.includes("/rpc/shop_scrub_order_buyer")) {
+        body = "scrubbed";
+        due = [];
+      } else if (url.includes("/shop_orders")) body = due;
+      return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+    });
+    const res = await scrubCron();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "scrubbed", scrubbed: 1, shortened: 0, pastPurge: 0, overdue: 0 });
+    expect(requests.some((url) => url.includes("/rpc/shop_scrub_order_buyer"))).toBe(true);
+  });
+
+  it("is a clean 200 with SHOP_ENABLED off and no orders", async () => {
+    vi.stubEnv("SHOP_ENABLED", undefined);
+    vi.stubEnv("CRON_SECRET", "cron_test_secret");
+    const res = await scrubCron();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ status: "scrubbed", scrubbed: 0, shortened: 0, pastPurge: 0, overdue: 0 });
+  });
 
   it("has all five database stores with SHOP_ENABLED on, and they read the shop tables", async () => {
     vi.stubEnv("SHOP_ENABLED", "true");

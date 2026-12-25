@@ -6,12 +6,12 @@
  *
  *   npm run shop:buyer-delete -- --slug <tenant> --order <uuid> [--order <uuid> ...]
  *
- * Runs against whatever DATA_BACKEND names. In postgres mode it needs
- * migration 0066 applied and the postgres order store wired; until then it
- * reports no_store and changes nothing.
+ * Runs against whatever DATA_BACKEND names, whatever SHOP_ENABLED says. In
+ * postgres mode it needs migration 0066 applied; without it the run fails
+ * and changes nothing.
  */
 import { scrubNamedOrders } from "../src/app/_lib/shop/buyer-scrub";
-import { appOrderStore } from "../src/app/_lib/shop/orders-wiring";
+import { appScrubOrderStore } from "../src/app/_lib/shop/orders-wiring";
 import { isOrderId } from "../src/lib/providers/db/shop-orders";
 
 function parse(argv: readonly string[]): { slug: string; orders: string[] } | null {
@@ -33,7 +33,7 @@ async function main(): Promise<number> {
     process.stderr.write("usage: npm run shop:buyer-delete -- --slug <tenant> --order <uuid> [--order <uuid> ...]\n");
     return 2;
   }
-  const result = await scrubNamedOrders(args.slug, args.orders, { store: appOrderStore(), now: () => new Date() });
+  const result = await scrubNamedOrders(args.slug, args.orders, { store: appScrubOrderStore(), now: () => new Date() });
   if (result.status === "no_store") {
     process.stdout.write("no_store: no order store is wired in this backend; nothing changed\n");
     return 1;

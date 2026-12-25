@@ -1,6 +1,6 @@
 import { loadEndedSubscriptions } from "@/app/_lib/ops/ended-subscriptions";
 import { BUYER_RETENTION_AFTER_PLAN_END_DAYS, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
-import { appOrderStore } from "./orders-wiring";
+import { appScrubOrderStore } from "./orders-wiring";
 
 /**
  * The buyer-detail scrub (compliance ruling 2026-11-12, issue #177, S1 to
@@ -13,8 +13,9 @@ import { appOrderStore } from "./orders-wiring";
  *      it, or any step failing, is a 500, which `withCronAlert` turns into
  *      the operator's production_error alert (E5's pattern, counts only).
  *
- * No store (postgres before 0066 is applied) means nothing can have been
- * stored, so the run is a clean no-op, not a failure.
+ * No store means nothing can have been stored, so the run is a clean no-op.
+ * In postgres mode there is always a store, so migration 0066 has to be
+ * applied: without its tables the run fails and alerts.
  */
 
 /** S2: rows past their date by more than this are a failure, not a backlog. */
@@ -35,7 +36,7 @@ export interface BuyerScrubDeps {
 }
 
 export function defaultBuyerScrubDeps(): BuyerScrubDeps {
-  return { store: appOrderStore(), now: () => new Date(), ended: () => loadEndedSubscriptions() };
+  return { store: appScrubOrderStore(), now: () => new Date(), ended: () => loadEndedSubscriptions() };
 }
 
 export async function runBuyerScrub(deps: BuyerScrubDeps): Promise<BuyerScrubOutcome> {
