@@ -14,7 +14,8 @@ const UNRECORDED = "unrecorded:";
  * its dedupe key is `postedKey(review id, when it was sent)`, the key
  * `review-replies/recovery.ts` queues it under, and the review id is the
  * action's target. Only actions performed no later than the notice was queued are
- * stamped. A digest reports no write.
+ * stamped. A digest reports no write, and `reply_unconfirmed` reports one we
+ * could not confirm, so neither stamps anything.
  */
 export async function stampNotified(store: GbpStore, row: OutboxRow, at: Date): Promise<void> {
   if (row.payload.kind === "gbp_change") {

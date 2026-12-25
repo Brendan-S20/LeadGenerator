@@ -15,6 +15,8 @@ import { resolveAttempt } from "./recovery";
 import { replyWiring, type ReviewReplyGbp } from "./wiring";
 
 import { isHealthPack, packRefusesReplies } from "./drafts";
+import { queueUnconfirmed } from "./unconfirmed";
+import type { OutboxStore } from "@/app/_lib/owner-notices/outbox";
 import { withdrawReplyContent } from "./withdraw";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
@@ -65,6 +67,8 @@ export interface OwnerReplyDeps {
   readonly outOfTime?: () => boolean;
   /** Queues the 48-hour "reply posted" notice (INV-2). Defaults to the owner notice outbox. Never throws; the post has already happened. */
   readonly notifyPosted?: (slug: string, reviewId: string, at: Date) => Promise<unknown>;
+  /** Tests: where turning replies off queues the unconfirmed-reply notice. Defaults to the owner notice outbox. */
+  readonly outbox?: OutboxStore | null;
 }
 
 type Sub = Pick<SubscriptionRecord, "state" | "tier">;
@@ -366,12 +370,15 @@ export async function turnOffReplies(slug: string, deps: OwnerReplyDeps = {}): P
   try {
     const { gbpStore, replies } = stores(deps);
     if (!gbpStore) return "unavailable";
+    // Already off means something else ended it (or an earlier turn-off, which queued its own).
+    const wasOn = await gbpStore.activeGrant(slug, "reviews").then(Boolean, () => false);
     // One short look for a reply whose answer was lost, asked while we still may.
     const finish = await beginLastRead(slug, { gbpStore, deps });
     await gbpStore.revokeGrants(slug, ["reviews"], nowOf(deps));
     await finish();
     // Runs whatever the read showed, and after it so a confirmed post is recorded first.
     await withdrawReplyContent(slug, { gbpStore, replies, alert: alertOf(deps), now: deps.now });
+    if (wasOn) await queueUnconfirmed(slug, { replies, outbox: deps.outbox, now: nowOf(deps) });
     return "consent_off";
   } catch {
     return "failed";

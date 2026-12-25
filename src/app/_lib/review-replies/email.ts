@@ -4,11 +4,12 @@ import { REVIEW_REPLY_DIGEST_MAX } from "@/lib/providers/email/review-reply-draf
 import { EMAIL_FOOTER } from "../photos/copy";
 import { escapeHtml } from "../photos/html";
 import { noticeDate } from "../sites/rebuilt-notice";
+import { DEFAULT_TIME_ZONE } from "@/lib/geo/us-states";
 import { refuseSampleTenant } from "../samples/refuse";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 
 /**
- * Issue #69: the two owner emails of the reply feature. Brendan approved the
+ * Issue #69: the owner emails of the reply feature. Brendan approved the
  * digest's subject and first line, and the posted notice's turn-off line, on
  * 2026-12-23 (docs/03, same date). Approval of words is not approval to send.
  *
@@ -21,7 +22,11 @@ import { REVIEW_REPLIES_LIVE } from "./flag";
  *    whose send refuses with `notice_unapproved` while
  *    `REVIEW_REPLY_POSTED_NOTICE_APPROVED` is false.
  *
- * Neither email carries a review's text, a reviewer's name or the reply: the
+ * 3. The unconfirmed notice, for an owner who disconnected or turned drafted
+ *    replies off while a send was unconfirmed. Words approved 2026-12-25, used
+ *    exactly. Held by `REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED`, false.
+ *
+ * No email carries a review's text, a reviewer's name or the reply: the
  * owner reads those in /account. Mailing them would copy Business Profile
  * Content outside the purge (INV-6).
  */
@@ -132,6 +137,37 @@ export function renderPostedNotice(input: PostedNoticeInput): { subject: string;
     `<p>Hi,</p>`,
     `<p>${escapeHtml(body)}</p>`,
     `<p>${escapeHtml(off)} <a href="${escapeHtml(link)}">${escapeHtml(link)}</a></p>`,
+    `<p style="color:#555;font-size:14px">${escapeHtml(EMAIL_FOOTER)}</p>`,
+    `</body></html>`,
+    "",
+  ].join("\n");
+  return { subject, text, html };
+}
+
+export interface UnconfirmedNoticeInput {
+  readonly businessName: string;
+  readonly sentAt: Date;
+  readonly now?: Date;
+  readonly timeZone?: string;
+}
+
+/** Approved words: change none of them without a new approval. Sent only through the gated template. */
+export function renderUnconfirmedNotice(input: UnconfirmedNoticeInput): { subject: string; text: string; html: string } {
+  const name = plainName(input.businessName);
+  const timeZone = input.timeZone ?? DEFAULT_TIME_ZONE;
+  const day = noticeDate(input.sentAt, input.now ?? input.sentAt, timeZone);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone, hour: "numeric", minute: "2-digit", timeZoneName: "short" }).format(input.sentAt);
+  const subject = `We couldn't confirm your Google reply posted for ${name}`;
+  const paragraphs = [
+    "Hi,",
+    `You approved a reply to a review on the Google Business Profile for ${name}. We sent it to Google on ${day} at ${time} and did not get a clear answer, so your reply may or may not be there.`,
+    "Please look at your reviews on Google. If the reply is there, you don't need to do anything. If it isn't, you can post it yourself on Google.",
+    "Because you disconnected your profile or turned drafted replies off, we will not check again or send it again.",
+  ];
+  const text = [...paragraphs, EMAIL_FOOTER].join("\n\n") + "\n";
+  const html = [
+    `<!doctype html><html lang="en"><body style="font-family:system-ui,sans-serif;font-size:16px;line-height:1.5;color:#1a1a1a">`,
+    ...paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`),
     `<p style="color:#555;font-size:14px">${escapeHtml(EMAIL_FOOTER)}</p>`,
     `</body></html>`,
     "",

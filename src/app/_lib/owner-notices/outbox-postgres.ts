@@ -23,10 +23,11 @@ const Payload = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("gbp_change"), actionId: z.string(), changes: z.array(Line).min(1), changedAt: Timestamp }),
   z.object({ kind: z.literal("reply_digest"), count: z.number().int().min(1) }),
   z.object({ kind: z.literal("reply_posted"), postedAt: Timestamp }),
+  z.object({ kind: z.literal("reply_unconfirmed"), sentAt: Timestamp }),
 ]);
 const Raw = z.object({
   id: z.string(),
-  kind: z.enum(["gbp_change", "reply_digest", "reply_posted"]),
+  kind: z.enum(["gbp_change", "reply_digest", "reply_posted", "reply_unconfirmed"]),
   dedupe_key: z.string(),
   payload: Payload,
   created_at: Timestamp,

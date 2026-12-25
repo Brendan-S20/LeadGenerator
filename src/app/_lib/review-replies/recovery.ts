@@ -210,6 +210,8 @@ export async function record(attempt: ReplyAttempt, ctx: RecoveryContext): Promi
   const { tenantSlug: slug, reviewId } = attempt;
   const { gbpStore, replies, now, deps } = ctx;
   const ids = { tenant: slug, review: reviewId };
+  // Posted is known by now, so it stays on record as confirmed even if a step below fails.
+  if (!attempt.confirmedAt) await replies.attempts.mark(slug, reviewId, { confirmedAt: now.toISOString() }).catch(() => {});
   const row = await replies.get(slug, reviewId);
   // A post in flight finishes first.
   if (row && isClaimed(row) && now.getTime() - Date.parse(row.updatedAt) < CLAIM_HOLD_MS) return "unresolved";
