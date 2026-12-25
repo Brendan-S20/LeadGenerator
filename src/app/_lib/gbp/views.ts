@@ -1,4 +1,5 @@
 import { PROFILE_FIELD_LABEL, type ProfileField } from "@/lib/providers/gbp";
+import { noticeApproved } from "@/app/_lib/owner-notices/gate";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, SITE_REVIEWS_CLASS, type GbpConnectClass } from "./consent";
 import { siteReviewsRefused } from "./health";
 import { holdsAnotherLocation, removalDueBy } from "./manager";
@@ -43,7 +44,7 @@ export interface OwnerManagerDeps {
   readonly inviteEmail: string | null;
   /** The plan check (`gbpPlanAllows`). False still shows, and lets go of, what is already connected. */
   readonly connectAllowed: boolean;
-  /** Tests only: show the connect form while the consent wording is a draft. */
+  /** Tests only: offer what the unapproved wording or change email would hide. */
   readonly allowDraftCopy?: boolean;
   readonly packOf?: (slug: string) => Promise<string | null>;
   /** For tests of locations connected before a second one was refused; no production caller passes it. */
@@ -92,9 +93,12 @@ export async function ownerManagerView(
       ? ({ unaccepted: invite!.googleInvitation === null && !invite!.ref ? "cancelled" : "unproven" } as const)
       : {};
   // A health practice is not offered website reviews (INV-12). An unreadable pack hides the box too.
+  // Profile changes are not offered while their change email is unapproved (INV-2).
+  const noReviews = canConnect && (await siteReviewsRefused(tenantSlug, deps.packOf).catch(() => true));
+  const noProfile = canConnect && !deps.allowDraftCopy && !noticeApproved("gbp_change");
   const classes =
-    canConnect && (await siteReviewsRefused(tenantSlug, deps.packOf).catch(() => true))
-      ? { classes: GBP_CONNECT_CLASSES.filter((c) => c !== SITE_REVIEWS_CLASS) }
+    noReviews || noProfile
+      ? { classes: GBP_CONNECT_CLASSES.filter((c) => !(noReviews && c === SITE_REVIEWS_CLASS) && !(noProfile && c === "profile_info")) }
       : {};
   return { kind: "ready", ...classes, status, inviteEmail: deps.inviteEmail, declineReason: status === "declined" ? invite!.declineReason : null, since, canConnect, ...plan, ...unaccepted };
 }

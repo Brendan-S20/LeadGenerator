@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { noticeApproved } from "@/app/_lib/owner-notices/gate";
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
@@ -28,7 +29,11 @@ import { CONSENT_GRANTS_TABLE } from "./store-postgres";
  * `site_reviews` is neither offered nor accepted for a health practice, or
  * when the business type cannot be read. `profile_info` is not affected.
  *
- * `enabled` and `allowDraftCopy` are for tests only.
+ * `profile_info` is also neither offered nor accepted while the change email
+ * its words promise is unapproved (INV-2).
+ *
+ * `enabled` and `allowDraftCopy` are for tests only; `allowDraftCopy` skips the
+ * wording and email refusals.
  */
 
 export type NewGrant = Omit<ConsentGrant, "id" | "revokedAt">;
@@ -50,6 +55,9 @@ export interface PermissionOnDeps {
 export type PermissionOnOutcome = "on" | "disabled" | "plan" | "copy_not_approved" | "health" | "unticked" | "not_connected" | "unavailable";
 
 const copyApproved = (allowDraftCopy?: boolean) => CONSENT_COPY_STATUS === ("approved" as string) || allowDraftCopy === true;
+
+/** `profile_info` promises a change email, so it waits for that email's approval. */
+const noticeAllows = (permission: GbpConnectClass, allowDraftCopy?: boolean) => permission !== "profile_info" || allowDraftCopy === true || noticeApproved("gbp_change");
 
 /** An accepted invitation with no removal asked for, and its connection live. */
 async function liveConnection(slug: string, store: GbpStore): Promise<boolean> {
@@ -78,7 +86,7 @@ export async function permissionOnView(slug: string, deps: Omit<PermissionOnDeps
   const on: GbpConnectClass[] = [];
   for (const permission of GBP_CONNECT_CLASSES) {
     if (await deps.store.activeGrant(slug, permission)) on.push(permission);
-    else if (permission !== "site_reviews" || (await reviewsAllowed(slug, deps.packOf))) off.push({ permission, words: GBP_CONSENT_WORDING[permission] });
+    else if (noticeAllows(permission, deps.allowDraftCopy) && (permission !== "site_reviews" || (await reviewsAllowed(slug, deps.packOf)))) off.push({ permission, words: GBP_CONSENT_WORDING[permission] });
   }
   return { on, off };
 }
@@ -89,7 +97,7 @@ export async function turnOnPermission(args: { slug: string; grantedBy: string; 
   if (!(deps.enabled ?? gbpOn(slug))) return "disabled";
   if (!isConnectClass(permission) || !deps.store || !deps.record) return "unavailable";
   if (!args.agreed) return "unticked";
-  if (!copyApproved(deps.allowDraftCopy)) return "copy_not_approved";
+  if (!copyApproved(deps.allowDraftCopy) || !noticeAllows(permission, deps.allowDraftCopy)) return "copy_not_approved";
   if (!gbpPlanAllows(await deps.planOf(slug))) return "plan";
   if (permission === "site_reviews" && !(await reviewsAllowed(slug, deps.packOf))) return "health";
   if (!(await liveConnection(slug, deps.store))) return "not_connected";

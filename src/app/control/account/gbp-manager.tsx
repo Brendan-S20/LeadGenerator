@@ -174,15 +174,17 @@ function Body({ view, location, sentAction, removeAction }: { view: Extract<Owne
       </p>
       <form action={sentAction}>
         {which}
-        <fieldset>
-          <legend>{MANAGER_CLASSES_LEAD}</legend>
-          {(view.classes ?? GBP_CONNECT_CLASSES).map((cls) => (
-            <label className="gbp-class" key={cls}>
-              <input type="checkbox" name="class" value={cls} />
-              <span>{GBP_CONSENT_WORDING[cls]}</span>
-            </label>
-          ))}
-        </fieldset>
+        {view.classes?.length === 0 ? null : (
+          <fieldset>
+            <legend>{MANAGER_CLASSES_LEAD}</legend>
+            {(view.classes ?? GBP_CONNECT_CLASSES).map((cls) => (
+              <label className="gbp-class" key={cls}>
+                <input type="checkbox" name="class" value={cls} />
+                <span>{GBP_CONSENT_WORDING[cls]}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <button type="submit" className="np-btn np-btn-primary">
           {MANAGER_SENT_BUTTON}
         </button>

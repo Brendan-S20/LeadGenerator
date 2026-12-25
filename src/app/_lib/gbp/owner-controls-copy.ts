@@ -7,7 +7,7 @@
  * an owner with a permission on still sees it listed with its off switch, and
  * the turned-off line (`owner-controls.ts`).
  */
-export const OWNER_CONTROLS_COPY_STATUS = "draft_pending_compliance" as const;
+export const OWNER_CONTROLS_COPY_STATUS = "approved" as const;
 
 export const CHANGES_HEADING = "Changes waiting for your answer";
 export const CHANGES_DISMISS_BUTTON = "Leave Google as it is";

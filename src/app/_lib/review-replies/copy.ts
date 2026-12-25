@@ -3,12 +3,12 @@
  * sentence lives here, so the compliance and visual reviews read one file.
  *
  * Brendan approved `REPLY_CONSENT_WORDING` and the `post_failed` line as
- * written on 2026-12-23 (docs/03, same date). `REPLY_CONSENT_STATUS` stays
- * `draft_pending_compliance` until the compliance officer flips it with the
- * launch; while it does, a real grant refuses (`owner.ts`), as the Business
- * Profile connect does (#147).
+ * written on 2026-12-23 (docs/03, same date). `REPLY_CONSENT_STATUS`
+ * was marked `approved` 2026-12-24 on that approval (docs/03). That is not
+ * approval to switch on or send: a new grant is still refused while the
+ * reply-posted email is unapproved (`owner.ts`).
  */
-export const REPLY_CONSENT_STATUS = "draft_pending_compliance" as const;
+export const REPLY_CONSENT_STATUS = "approved" as const;
 
 /**
  * INV-1: the exact words the owner agrees to, stored on the `reviews` grant as

@@ -44,6 +44,12 @@ describe("the /account Business Profile manager section", () => {
     expect(html.includes(String.fromCharCode(0x2014))).toBe(false);
   });
 
+  it("draws no empty list when no permission is offered", () => {
+    const html = render(ready({ classes: [] }));
+    expect(html).not.toContain("<fieldset");
+    expect(text(html)).toContain("I sent the invitation");
+  });
+
   it("shows each status, and a way to take access back", () => {
     expect(text(render(ready({ status: "invited" })))).toContain(MANAGER_STATUS_LINE.invited);
     expect(text(render(ready({ status: "invited" })))).toContain("Cancel my invitation");

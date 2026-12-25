@@ -1,5 +1,6 @@
 import { GbpError, type GbpManagerProvider } from "@/lib/providers/gbp";
 import type { GbpLocationRef, GbpProvider } from "@/lib/providers/types";
+import { noticeApproved } from "@/app/_lib/owner-notices/gate";
 import { CONSENT_COPY_STATUS, GBP_CONNECT_CLASSES, GBP_CONSENT_WORDING, type GbpConnectClass, SITE_REVIEWS_CLASS } from "./consent";
 import { latestPerLocation, OPEN_INVITE_STATES, type GbpStore, type ManagerDeclineReason, type ManagerInvite, type ManagerInvitePatch, type ManagerInviteState } from "./store";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
@@ -129,9 +130,11 @@ export function holdsAnotherLocation(latest: readonly ManagerInvite[], locationP
  * left from an earlier attempt, for a box not ticked now, is revoked, unless
  * another location is still connected or invited and holds it.
  *
- * `allowDraftCopy` is for the tests only: while the consent wording is a
- * draft, a real submission refuses, because a grant's evidence must be words
- * the compliance officer approved.
+ * A real submission refuses while the consent wording is a draft, because a
+ * grant's evidence must be approved words. It also refuses a ticked
+ * `profile_info` while the change email it promises is unapproved (INV-2); a
+ * grant already on file is left as it is. `allowDraftCopy` is for the tests
+ * only and skips both refusals.
  */
 export async function recordInviteSent(
   args: { tenantSlug: string; invitedBy: string; classes: readonly GbpConnectClass[]; locationPosition?: number; allowDraftCopy?: boolean },
@@ -144,6 +147,8 @@ export async function recordInviteSent(
 ): Promise<InviteSentResult> {
   if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { ok: false, reason: "disabled" };
   if (CONSENT_COPY_STATUS !== ("approved" as string) && !args.allowDraftCopy) return { ok: false, reason: "copy_not_approved" };
+  const noNotice = !args.allowDraftCopy && !noticeApproved("gbp_change");
+  if (noNotice && args.classes.includes("profile_info")) return { ok: false, reason: "copy_not_approved" };
   const now = deps.now?.() ?? new Date();
   const locationPosition = args.locationPosition ?? 1;
   if (!Number.isInteger(locationPosition) || locationPosition < 1 || locationPosition > 5) return { ok: false, reason: "bad_location" };
@@ -161,7 +166,8 @@ export async function recordInviteSent(
   const elsewhere =
     holdsAnotherLocation(latest, locationPosition) ||
     (await deps.store.connections(args.tenantSlug)).some((c) => !c.revokedAt);
-  const leftover = GBP_CONNECT_CLASSES.filter((c) => !ticked.includes(c) && (!elsewhere || (health && c === SITE_REVIEWS_CLASS)));
+  // A box that was not offered is no answer, so a grant for it stays.
+  const leftover = GBP_CONNECT_CLASSES.filter((c) => !ticked.includes(c) && !(noNotice && c === "profile_info") && (!elsewhere || (health && c === SITE_REVIEWS_CLASS)));
   // Revoked before anything is recorded, so a failure here leaves no new invitation.
   if (leftover.length > 0) await deps.store.revokeGrants(args.tenantSlug, leftover, now);
   if (leftover.includes("profile_info")) await forgetDriftItems(itemsOf(deps.items), args.tenantSlug);

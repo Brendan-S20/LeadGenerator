@@ -46,7 +46,7 @@ describe("ownerReplyView", () => {
 
   it("asks for consent first, with the exact wording", async () => {
     const { gbpStore, replies } = await connected({ grantReviews: false });
-    expect(await ownerReplyView(SLUG, COMMAND, { ...ON, gbpStore, replies })).toEqual({ kind: "off", wording: REPLY_CONSENT_WORDING });
+    expect(await ownerReplyView(SLUG, COMMAND, { ...ON, gbpStore, replies, allowDraftCopy: true })).toEqual({ kind: "off", wording: REPLY_CONSENT_WORDING });
   });
 
   it("lists pending drafts with the review, newest review first", async () => {
@@ -269,7 +269,7 @@ describe("the reviews consent toggle", () => {
   it("site_reviews never stands in for reviews", async () => {
     const { gbpStore, replies } = await connected({ grantReviews: false });
     await gbpStore.grant({ tenantSlug: SLUG, class: "site_reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "x" });
-    expect((await ownerReplyView(SLUG, COMMAND, { ...ON, gbpStore, replies })).kind).toBe("off");
+    expect((await ownerReplyView(SLUG, COMMAND, { ...ON, gbpStore, replies, allowDraftCopy: true })).kind).toBe("off");
   });
 });
 

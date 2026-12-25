@@ -13,22 +13,23 @@ import type { ActionClass } from "@/lib/providers/types";
  *                   never authorize a reply on Google, and the reverse.
  *
  * The words are the compliance officer's replacement text of 2026-11-09
- * (PR #147, ruling b). They stay `draft_pending_compliance` until the flag
- * commit: the status flips in the same commit as the code that makes each
- * second sentence true, and any change to the words is a new version for
- * that office to approve.
+ * (PR #147, ruling b). Any change to the words is a new version to approve.
  *
  * Wording approved by Brendan via SIC, 2026-12-15 10:11 AM ET, for both
  * `GBP_CONSENT_WORDING` texts as written (docs/03, amendment 2026-12-15).
- * The status stays `draft_pending_compliance`. Both second sentences now have
- * code behind them, still dark: the change email is queued in the owner notice
+ * Both second sentences have code behind them, still dark: the change email is queued in the owner notice
  * outbox and retried hourly (`owner-notices/`, migration 0086, applied in production by 2026-12-22), and
  * `approveDriftItem` has a caller (`control/account/gbp-drift-actions.ts`), and
  * /account lists open drift items (`control/account/gbp-controls.tsx`). A value
  * changed on Google is put to the owner as a drift item (`drift.ts`), and is
- * written only if they approve it. Compliance flips the status.
+ * written only if they approve it.
+ *
+ * Marked `approved` 2026-12-24 on that wording approval (docs/03, same date).
+ * That is not approval to switch on or send: a new `profile_info` grant is
+ * still refused while the change email is unapproved (`manager.ts`,
+ * `permission-on.ts`).
  */
-export const CONSENT_COPY_STATUS = "draft_pending_compliance" as const;
+export const CONSENT_COPY_STATUS = "approved" as const;
 
 export const SITE_REVIEWS_CLASS = "site_reviews" as const;
 

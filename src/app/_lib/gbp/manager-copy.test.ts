@@ -14,9 +14,9 @@ describe("the manager steps copy", () => {
     expect(copy.MANAGER_FREE_LINE).toBe(DISCLOSURE_GBP);
   });
 
-  it("is a draft, and the consent wording it reuses is still a draft", () => {
+  it("is a draft, while the consent wording it reuses is approved", () => {
     expect(copy.MANAGER_COPY_STATUS).toBe("draft_pending_compliance");
-    expect(CONSENT_COPY_STATUS).toBe("draft_pending_compliance");
+    expect(CONSENT_COPY_STATUS).toBe("approved");
   });
 
   it("asks for Manager and never Owner, and makes no partnership or certification claim", () => {

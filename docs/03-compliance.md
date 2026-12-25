@@ -8344,3 +8344,17 @@ Appends to the slice 6d L8 record and the #85 `/account` record above; the old t
   24 hours counts every `account.signin_link` row, `send_failed` included, beside the sent-only quota.
   Over it, the request is refused `rate_limited` with the same wait, and the banner names the ceiling.
   No override. The postgres ledger read pages through every row, so no row cap sits under 30.
+
+**Amendment 2026-12-24, approved wording marked in code (issues #64 and #69).** Three markers now read `approved`:
+
+| Marker | Words | Brendan's recorded approval |
+| --- | --- | --- |
+| `CONSENT_COPY_STATUS` | both `GBP_CONSENT_WORDING` texts | 2026-12-15 (above) |
+| `REPLY_CONSENT_STATUS` | `REPLY_CONSENT_WORDING` | 2026-12-23 (above) |
+| `OWNER_CONTROLS_COPY_STATUS` | the eight lines of 2026-12-24 (PR #940), and the put-back line and turn-on card lines | 2026-12-24; the second set at 9:29 PM ET |
+
+`POSTS_CONSENT_STATUS`, `MANAGER_COPY_STATUS` and `CHANGE_NOTICE_COPY_STATUS` are unchanged.
+
+Approval of words is not approval to switch on or send: `GBP_ENABLED`, `REVIEW_REPLIES_LIVE`, `LOCATIONS_LIVE`, `GBP_TEST_SITES`, `SOCIAL_POSTING_LIVE` and the email approval gates all stay as they are. Because two consent texts promise an email within 48 hours, the code still records no new `profile_info` grant while `GBP_CHANGE_NOTICE_APPROVED` is false, and no new `reviews` grant while `REVIEW_REPLY_POSTED_NOTICE_APPROVED` is false, and offers no box for either. `site_reviews` promises no email. Grants already on file are not touched, and every turn-off works as before.
+
+Still owed: approval of both emails before those permissions can be given; approval of the manager steps words and the posting consent; and each switch, which is its own decision. The list under 2026-12-23 still applies to posting replies. The marker flip did not wait for it; the refusal above covers its first item.
