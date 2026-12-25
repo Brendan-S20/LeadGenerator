@@ -235,7 +235,7 @@ describe("the words", () => {
       "Hi,\n\n" +
         "You approved a reply to a review on the Google Business Profile for Woodward Plumbing. We sent it to Google on Friday, December 25 at 4:05 PM EST and did not get a clear answer, so your reply may or may not be there.\n\n" +
         "Please look at your reviews on Google. If the reply is there, you don't need to do anything. If it isn't, you can post it yourself on Google.\n\n" +
-        "Because you disconnected your profile or turned drafted replies off, we will not check again or send it again.\n\n" +
+        "Because you disconnected your profile or turned drafted replies off, we will not check again while they are off. We will not send it again unless you approve it again.\n\n" +
         `${EMAIL_FOOTER}\n`,
     );
   });

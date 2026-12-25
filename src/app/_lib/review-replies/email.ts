@@ -162,7 +162,7 @@ export function renderUnconfirmedNotice(input: UnconfirmedNoticeInput): { subjec
     "Hi,",
     `You approved a reply to a review on the Google Business Profile for ${name}. We sent it to Google on ${day} at ${time} and did not get a clear answer, so your reply may or may not be there.`,
     "Please look at your reviews on Google. If the reply is there, you don't need to do anything. If it isn't, you can post it yourself on Google.",
-    "Because you disconnected your profile or turned drafted replies off, we will not check again or send it again.",
+    "Because you disconnected your profile or turned drafted replies off, we will not check again while they are off. We will not send it again unless you approve it again.",
   ];
   const text = [...paragraphs, EMAIL_FOOTER].join("\n\n") + "\n";
   const html = [
