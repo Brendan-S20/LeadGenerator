@@ -60,6 +60,7 @@ describe.skipIf(!local)("what the order tables refuse", () => {
     await appSettingsStore()!.chooseTax(s.slug, tax, act);
     await appSettingsStore()!.saveDelivery(s.slug, { shipping: [{ label: "Ground", cents: 1 }], pickup: { instructions: "Side door." } }, act);
     const asked: unknown[] = [];
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const host = `${s.slug}.customerready.app`;
     const cookie = encodeCart(s.slug, { lines: [{ productId: product.id, variantId: small(product).id, qty, personalization: null }] }, CART_SECRET);
     const res = await handleCheckoutPost(
@@ -79,7 +80,9 @@ describe.skipIf(!local)("what the order tables refuse", () => {
         },
       },
     );
-    return { to: res.headers.get("location"), asked: asked.length };
+    const logged = warn.mock.calls.map((c) => c.join(" "));
+    warn.mockRestore();
+    return { to: res.headers.get("location"), asked: asked.length, logged, slug: s.slug };
   }
 
   for (const [qty, choice, tax, allowed] of [
@@ -91,7 +94,8 @@ describe.skipIf(!local)("what the order tables refuse", () => {
   ] as const) {
     it(`1: ${qty} at $100,000, ${choice}, tax ${tax} is ${allowed ? "sent to Stripe" : "refused before Stripe"}`, async () => {
       const got = await checkout(qty, choice, tax);
-      expect(got).toEqual(allowed ? { to: "https://checkout.stripe.test/x", asked: 1 } : { to: "/cart?cart=checkout_closed", asked: 0 });
+      expect(got).toMatchObject(allowed ? { to: "https://checkout.stripe.test/x", asked: 1 } : { to: "/cart?cart=checkout_closed", asked: 0 });
+      expect(got.logged).toEqual(allowed ? [] : [`[shop] checkout refused (shop ${got.slug}, reason total_over_limit)`]);
     });
   }
 

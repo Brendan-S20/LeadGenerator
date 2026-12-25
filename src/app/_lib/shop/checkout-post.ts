@@ -23,7 +23,8 @@ import { visibleProducts } from "./storefront";
  *     catalog; only buyable lines go to Stripe. No price travels in the form
  *     or the cookie, so none can be changed there.
  *   - A total that could be more than an order row holds is answered with
- *     `checkout_closed`, before any session is made.
+ *     `checkout_closed`, before any session is made. It is logged with the
+ *     shop and the reason, so it can be told from a checkout that is closed.
  *   - Nothing is written here. The order exists only once Stripe's signed
  *     webhook says the session was paid.
  */
@@ -78,7 +79,10 @@ export async function handleCheckoutPost(req: Request, deps: StorefrontDeps = st
   const plan = planCheckout({ tenantSlug: slug, origin, view, offer: readiness.offer, choice, idempotencyKey: `cr-checkout:${slug}:${deps.checkout.newKey()}` });
   if (plan === null) return seeOther(CART_PAGE_PATH, "nothing_buyable");
   // A sale the order row could not hold is never started.
-  if (exceedsStorableTotal(plan.args)) return seeOther(CART_PAGE_PATH, "checkout_closed");
+  if (exceedsStorableTotal(plan.args)) {
+    console.warn(`[shop] checkout refused (shop ${slug}, reason total_over_limit)`);
+    return seeOther(CART_PAGE_PATH, "checkout_closed");
+  }
 
   try {
     const session = await deps.checkout.provider.createSession(plan.args);
