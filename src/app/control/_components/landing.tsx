@@ -65,6 +65,7 @@ import {
   GET_CHECKED_HOME,
   LISTING_HEADING,
   LISTING_PROFILE,
+  listingProfileLine,
   LISTING_SITE,
   TURNS_AWAY,
   TURNS_AWAY_CLOSE,
@@ -103,6 +104,7 @@ import {
   LISTING_EYEBROW,
 } from "./landing-copy";
 import { LANDING_PROOF_RUN, offHostRow, proofDateLabel, speedFigure, speedRow } from "./landing-proof";
+import { FEATURE_CONDITIONS } from "@/app/_lib/billing/copy";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
 import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
@@ -365,7 +367,7 @@ export function Landing({ state }: { state: LandingState }) {
         <CheckedBeforeYouSee />
 
         {/* Band 12 (13.4, kept), with V6-L1 over it. */}
-        <ListingAndSite />
+        <ListingAndSite profileChanges={(state.conditions ?? FEATURE_CONDITIONS).gbp_profile_changes} />
 
         {/* Band 13 (12.7): the one line above the ladder, then the ladder as approved. */}
         <section className="np-section tone-alt" id="pricing">
@@ -374,8 +376,8 @@ export function Landing({ state }: { state: LandingState }) {
               <h2 className="np-h1 sec-title">Pricing</h2>
               <p className="np-lead sec-lead">{PRICING_LINE}</p>
             </div>
-            <TierLadder anchorTo={WAITLIST_HREF} gate={state.gate} compact />
-            <PricingCompare gate={state.gate} />
+            <TierLadder anchorTo={WAITLIST_HREF} gate={state.gate} compact conditions={state.conditions} />
+            <PricingCompare gate={state.gate} conditions={state.conditions} />
           </div>
         </section>
 
@@ -1195,7 +1197,7 @@ function CheckedBeforeYouSee() {
 }
 
 /** Band 12 (13.4, kept) with V6-L1 over it, and only over it. Two halves on a rule. */
-function ListingAndSite() {
+function ListingAndSite({ profileChanges }: { profileChanges: boolean }) {
   return (
     <section className="np-section" id="listing">
       <div className="np-container">
@@ -1208,7 +1210,7 @@ function ListingAndSite() {
             <Icon name="pin" />
             <h3 className="np-h3">{LISTING_PROFILE.label}</h3>
             <p>{FAQ_RANKINGS.first}</p>
-            <p className="ls-strong">{LISTING_PROFILE.noWork}</p>
+            <p className="ls-strong">{listingProfileLine(profileChanges)}</p>
           </div>
           <div className="ls-card">
             <Icon name="site" />
