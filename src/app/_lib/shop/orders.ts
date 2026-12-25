@@ -6,6 +6,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { sendShopOrderEmail, transactionalEmailFromEnv } from "@/lib/providers/email";
 import type { OrderEvent, PaidSession } from "@/lib/providers/billing/stripe-connect-webhook";
 import { findGoodsSession } from "@/lib/providers/billing/stripe-goods-lookup";
+import { isValueRefusal, type DbError } from "@/lib/providers/db/errors";
 import type { ConnectStore } from "@/lib/providers/db/stripe-connect";
 import { isOrderError, orderReference, type Order, type OrderAct, type OrderProblem, type PaidOrderInput, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
 import type { TransactionalEmail } from "@/lib/providers/types";
@@ -30,6 +31,14 @@ import { shopEnabled } from "./flag";
  * not keep failing. Once the note is stored the answer is 200 whatever
  * happens to that alert: one held by its limit, unsent or slow is still
  * counted by the 6-hourly summary (`ops/shop-refund-summary.ts`).
+ *
+ * A REFUSED ORDER. When the database refuses the order's values themselves
+ * (`isValueRefusal`), a retry would fail the same way for as long as Stripe
+ * kept sending, on an endpoint every shop shares. So the event is noted under
+ * its own key, the operator is told the event and the shop, and the answer is
+ * 200; resending the event after a fix records the order. The 6-hourly summary
+ * counts the notes too, so a held or unsent alert loses nothing. An outage, or
+ * a note that cannot be written, still throws.
  *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
@@ -91,6 +100,7 @@ export type OrderEventOutcome =
   | "duplicate"
   | "already_recorded"
   | "not_ours"
+  | "refused"
   | "unknown_account"
   | "refund_applied"
   | "refund_unknown_order"
@@ -98,7 +108,7 @@ export type OrderEventOutcome =
   | "refund_duplicate";
 
 export const REFUND_RETRY_HOURS = 24;
-/** The longest the webhook waits on the refund alert, so a slow mail server cannot time the delivery out. */
+/** The longest the webhook waits on an operator alert, so a slow mail server cannot time the delivery out. */
 export const REFUND_ALERT_WAIT_MS = 5_000;
 
 export class OrderStoreMissing extends Error {
@@ -170,7 +180,13 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
     lines: decoded.lines,
     paidAt: event.occurredAt,
   };
-  const recorded = await deps.orders.recordPaid(event.eventId, input);
+  let recorded;
+  try {
+    recorded = await deps.orders.recordPaid(event.eventId, input);
+  } catch (error) {
+    if (!isValueRefusal(error)) throw error;
+    return refusedOrder(event, slug, error, deps);
+  }
   const order = recorded.order;
   if (!order) return "duplicate";
   // A replay runs these too: an earlier delivery may have failed after saving the order.
@@ -218,9 +234,7 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
   await deps.orders!.noteUnmatchedRefund(event.eventId, event.accountId);
   deps.log(`[shop] refund not applied, no order for it (${ids}, ${ours ? "retries ended" : "not a checkout of ours"})`);
   // The note is stored, so nothing about the alert changes the answer.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, REFUND_ALERT_WAIT_MS)));
-  const alerted = deps.alert({
+  await alertBriefly(deps, {
     failure: "shop_refund_unmatched",
     route: "/api/shop/stripe-connect",
     slug: held ? slug : null,
@@ -228,8 +242,23 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
     eventId: event.eventId,
     error: ours ? "retries_ended" : "not_our_checkout",
   });
-  await Promise.race([alerted, waited]).finally(() => clearTimeout(timer));
   return "refund_unmatched";
+}
+
+/** A paid order the database will not take: note it, tell the operator, stop the retries. No buyer detail goes anywhere. */
+async function refusedOrder(event: Extract<OrderEvent, { type: "order.paid" }>, slug: string, error: DbError, deps: OrderDeps): Promise<OrderEventOutcome> {
+  await deps.orders!.noteRefusedOrder(event.eventId, event.accountId);
+  deps.log(`[shop] paid order refused by the database (event ${event.eventId}, shop ${slug}, code ${error.code})`);
+  // Scoped by event, so one refused order does not hold back the alert for another.
+  await alertBriefly(deps, { failure: "shop_order_refused", route: "/api/shop/stripe-connect", slug, scope: event.eventId, eventId: event.eventId, error });
+  return "refused";
+}
+
+/** Send the alert, waiting no longer than `REFUND_ALERT_WAIT_MS` for it. */
+async function alertBriefly(deps: OrderDeps, input: ErrorAlertInput): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, REFUND_ALERT_WAIT_MS)));
+  await Promise.race([deps.alert(input), waited]).finally(() => clearTimeout(timer));
 }
 
 export const NOTIFY_MAX_ATTEMPTS = 4;

@@ -5,6 +5,9 @@
  * `/api/cron/unnotified`. The counts are whole; only the event ids written to
  * the log are capped, taken an account at a time so that one account with many
  * cannot push the others off the list.
+ *
+ * Paid orders the database refused (`evt_refused_` rows) are counted the same
+ * way by `runShopRefusedOrderAlert`.
  */
 
 import { appStandingOrderStore } from "@/app/_lib/shop/orders-wiring";
@@ -44,14 +47,20 @@ function listed(byAccount: ReadonlyMap<string, readonly string[]>): string[] {
   return out;
 }
 
-export async function runShopRefundSummaryAlert(deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> {
+interface NoteCheck {
+  readonly read: (store: ShopOrderStore, since: Date) => Promise<readonly { eventId: string; accountId: string }[]>;
+  readonly what: string;
+  readonly alert: (count: number, accounts: number) => ErrorAlertInput;
+}
+
+async function summarize(check: NoteCheck, deps: ShopRefundSummaryDeps): Promise<ShopRefundSummaryOutcome> {
   let rows: readonly { eventId: string; accountId: string }[];
   try {
     const store = deps.store();
     if (!store) return { status: "none_unmatched" };
-    rows = await store.unmatchedRefunds(new Date(deps.now().getTime() - SHOP_REFUND_REPORT_HOURS * 3_600_000));
+    rows = await check.read(store, new Date(deps.now().getTime() - SHOP_REFUND_REPORT_HOURS * 3_600_000));
   } catch (error) {
-    deps.log(`[ops] shop unmatched refund check could not read: ${error instanceof Error ? error.name : "unknown"}`);
+    deps.log(`[ops] shop ${check.what} check could not read: ${error instanceof Error ? error.name : "unknown"}`);
     // With the shop off, its tables may not be there; that must not fail the other checks in this run.
     return { status: deps.enabled() ? "read_failed" : "unavailable" };
   }
@@ -63,10 +72,25 @@ export async function runShopRefundSummaryAlert(deps: ShopRefundSummaryDeps = de
     else byAccount.set(r.accountId, [r.eventId]);
   }
   const ids = listed(byAccount);
-  deps.log(`[ops] shop refunds with no order: ${rows.length} from ${byAccount.size} account(s); ${ids.length} listed: ${ids.join(", ")}`);
-  const sent = await deps.alert({ failure: "shop_refund_summary", route: "/api/cron/unnotified", slug: null, error: "unmatched", refunds: rows.length, accounts: byAccount.size });
+  deps.log(`[ops] shop ${check.what}: ${rows.length} from ${byAccount.size} account(s); ${ids.length} listed: ${ids.join(", ")}`);
+  const sent = await deps.alert(check.alert(rows.length, byAccount.size));
   return { status: sent.status, count: rows.length, accounts: byAccount.size };
 }
+
+const summaryAlert = { route: "/api/cron/unnotified", slug: null } as const;
+
+export const runShopRefundSummaryAlert = (deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> =>
+  summarize(
+    { read: (store, since) => store.unmatchedRefunds(since), what: "refunds with no order", alert: (refunds, accounts) => ({ ...summaryAlert, failure: "shop_refund_summary", error: "unmatched", refunds, accounts }) },
+    deps,
+  );
+
+/** The same check for paid orders the database refused. `none_unmatched` here means none were noted. */
+export const runShopRefusedOrderAlert = (deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> =>
+  summarize(
+    { read: (store, since) => store.refusedOrders(since), what: "paid orders refused", alert: (orders, accounts) => ({ ...summaryAlert, failure: "shop_order_refused", error: "refused", orders, accounts }) },
+    deps,
+  );
 
 export function shopRefundSummaryStatusOf(outcome: ShopRefundSummaryOutcome): number {
   return ["read_failed", "no_recipient", "no_sender", "send_failed"].includes(outcome.status) ? 500 : 200;

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildProductionErrorAlert } from "@/lib/providers/email";
+import { renderMail } from "@/lib/providers/email/smtp";
 import { memoryCatalogStore } from "@/lib/providers/db/shop-catalog";
 import { memoryOrderStore, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
 import type { ErrorAlertInput, ErrorAlertOutcome } from "./error-alert";
-import { runShopRefundSummaryAlert, SHOP_REFUND_LISTED_IDS, shopRefundSummaryStatusOf, type ShopRefundSummaryDeps } from "./shop-refund-summary";
+import { runShopRefundSummaryAlert, runShopRefusedOrderAlert, SHOP_REFUND_LISTED_IDS, shopRefundSummaryStatusOf, type ShopRefundSummaryDeps } from "./shop-refund-summary";
 
 const NOW = new Date("2026-11-11T15:00:00Z");
 const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
@@ -88,5 +89,27 @@ describe("the unmatched refund summary", () => {
     )!;
     expect(message).not.toBeNull();
     expect(JSON.stringify(message)).toContain("1502");
+  });
+});
+
+describe("the refused order summary", () => {
+  it("counts the noted orders and accounts, and says nothing when there are none", async () => {
+    const { store } = noted();
+    expect(await runShopRefusedOrderAlert(harness(store).deps)).toEqual({ status: "none_unmatched" });
+    await store.noteRefusedOrder("evt_1", "acct_1A");
+    await store.noteRefusedOrder("evt_1", "acct_1A");
+    await store.noteRefusedOrder("evt_2", "acct_1B");
+    await store.noteUnmatchedRefund("evt_refund", "acct_1C");
+    const h = harness(store);
+    expect(await runShopRefusedOrderAlert(h.deps)).toEqual({ status: "sent", count: 2, accounts: 2 });
+    expect(h.alerts).toEqual([{ failure: "shop_order_refused", route: "/api/cron/unnotified", slug: null, error: "refused", orders: 2, accounts: 2 }]);
+    expect(h.logs[0]).toContain("evt_2");
+  });
+
+  it("is an email the sender accepts, at once and in the summary", () => {
+    const build = (extra: object) =>
+      renderMail(buildProductionErrorAlert({ kind: "production_error", failure: "shop_order_refused", route: "/api/shop/stripe-connect", slug: null, errorClass: "refused", at: NOW, ...extra }, { OPS_ALERT_TO: "alerts@thenorth.example" })!).text;
+    expect(build({ eventId: "evt_1ABC", slug: "alpha-shirts" })).toContain("resend this event");
+    expect(build({ orders: 2, accounts: 2 })).toContain("Orders affected: 2");
   });
 });

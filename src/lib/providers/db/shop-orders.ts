@@ -79,6 +79,9 @@ export const SHOP_SCRUB_ORDER_BUYER_RPC = "shop_scrub_order_buyer";
 export const unmatchedRefundKey = (eventId: string) => `evt_unmatched_${eventId.replace(/^evt_/, "")}`;
 /** The Stripe event a note's key stands for. */
 export const unmatchedRefundEventId = (key: string) => key.replace(/^evt_unmatched_/, "evt_");
+/** The note of a paid order the database refused, in the same table. Not the event's own key either. */
+export const refusedOrderKey = (eventId: string) => `evt_refused_${eventId.replace(/^evt_/, "")}`;
+export const refusedOrderEventId = (key: string) => key.replace(/^evt_refused_/, "evt_");
 
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
@@ -93,7 +96,7 @@ export const ORDER_LIMITS = Object.freeze({
   productName: 120,
   variantLabel: 100,
   personalization: 100,
-  /** 12 lines of 20 at $100,000 each, plus shipping and tax, is under this. */
+  /** $1,000,000.00, the most 0066 stores. A cart can add up to more, so checkout refuses it (`exceedsStorableTotal`). */
   maxAmountCents: 100_000_000,
   buyerName: 200,
   buyerEmail: 254,
@@ -294,6 +297,10 @@ export interface ShopOrderStore {
   noteUnmatchedRefund(eventId: string, accountId: string): Promise<void>;
   /** Across tenants, ids only: every such note received after the time, never a partial list. */
   unmatchedRefunds(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
+  /** Note a paid event whose order the database refused. Written once per event; the event can still be applied later. */
+  noteRefusedOrder(eventId: string, accountId: string): Promise<void>;
+  /** Every such note received after `receivedAfter`, as the Stripe event and account. */
+  refusedOrders(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
   /** Take the next email attempt for this order as read; false when another delivery already has it. */
@@ -367,6 +374,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
   const seen = new Set<string>();
   const claims = new Set<string>();
   const unmatched = new Map<string, { accountId: string; receivedAt: Date }>();
+  const refused = new Map<string, { accountId: string; receivedAt: Date }>();
   const newId = options.newId ?? (() => crypto.randomUUID());
   const find = (slug: string, id: string): Order | null => {
     const o = isOrderId(id) ? orders.get(id) : undefined;
@@ -435,6 +443,12 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
 
     async unmatchedRefunds(after) {
       return [...unmatched].filter(([, n]) => n.receivedAt > after).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
+    },
+    async noteRefusedOrder(eventId, accountId) {
+      if (!refused.has(eventId)) refused.set(eventId, { accountId, receivedAt: options.now?.() ?? new Date() });
+    },
+    async refusedOrders(after) {
+      return [...refused].filter(([, n]) => n.receivedAt > after).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
     },
 
     async unsentOwnerEmails(after, before) {

@@ -19,6 +19,7 @@ import { thrownKind } from "./write-audit";
  *   shop_refund_unmatched  a shop refund answered 200 with no order to apply it to
  *   shop_owner_email  a paid shop order whose owner email is still unsent
  *   shop_refund_summary  the 6-hourly count of shop refunds noted with no order
+ *   shop_order_refused  a paid shop order the database refused, at once and in the 6-hourly count
  *
  * The alert carries identifiers only: the failure, the route, the tenant slug
  * when there is one, the error's class (never its message) and the time,

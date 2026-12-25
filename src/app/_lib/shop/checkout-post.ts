@@ -1,7 +1,7 @@
 import { isBillingError } from "@/lib/providers/billing/errors";
 import { CART_PAGE_PATH, cartView, decodeCart } from "./cart";
 import { cookieValue, notFound, sameOrigin, seeOther } from "./cart-post";
-import { parseCheckoutForm, planCheckout } from "./checkout";
+import { exceedsStorableTotal, parseCheckoutForm, planCheckout } from "./checkout";
 import { checkoutReadiness } from "./settings";
 import { storefrontDeps, type StorefrontDeps } from "./storefront-serve";
 import { visibleProducts } from "./storefront";
@@ -22,6 +22,8 @@ import { visibleProducts } from "./storefront";
  *   - The cart is read with this tenant's key and priced against the live
  *     catalog; only buyable lines go to Stripe. No price travels in the form
  *     or the cookie, so none can be changed there.
+ *   - A total that could be more than an order row holds is answered with
+ *     `checkout_closed`, before any session is made.
  *   - Nothing is written here. The order exists only once Stripe's signed
  *     webhook says the session was paid.
  */
@@ -75,6 +77,8 @@ export async function handleCheckoutPost(req: Request, deps: StorefrontDeps = st
   const origin = deps.checkout.originFor(req, host);
   const plan = planCheckout({ tenantSlug: slug, origin, view, offer: readiness.offer, choice, idempotencyKey: `cr-checkout:${slug}:${deps.checkout.newKey()}` });
   if (plan === null) return seeOther(CART_PAGE_PATH, "nothing_buyable");
+  // A sale the order row could not hold is never started.
+  if (exceedsStorableTotal(plan.args)) return seeOther(CART_PAGE_PATH, "checkout_closed");
 
   try {
     const session = await deps.checkout.provider.createSession(plan.args);
