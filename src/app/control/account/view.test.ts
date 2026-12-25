@@ -96,7 +96,7 @@ const noop = async () => undefined;
 function render(
   subscription: SubscriptionRecord,
   read: BillingRead | null,
-  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry; cancelScheduledLine?: string | null } = {},
+  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry; cancelScheduledLine?: string | null; shopAddonOn?: boolean } = {},
 ): string {
   const model = accountModel(subscription, read, NOW, opts.afterLastRetry);
   const html = renderToStaticMarkup(
@@ -113,6 +113,7 @@ function render(
       cancelAction: noop,
       chooseTierAction: noop,
       updateCardAction: noop,
+      ...(opts.shopAddonOn === undefined ? {} : { shopAddon: { on: opts.shopAddonOn, requestedAt: NOW.toISOString(), action: noop } }),
     }),
   );
   return html.replace(/&#x27;/g, "'");
@@ -388,5 +389,26 @@ describe("issue #52: a cancel scheduled for the end of the paid period", () => {
   it("a pending charges refusal gets its own plain line", () => {
     const html = render(record(false), inspection(), { query: { error: "cancel_pending_charges" } });
     expect(html).toContain(CANCEL_PENDING_CHARGES_LINE.replace(/'/g, "'"));
+  });
+});
+
+describe("the store add-on on a running plan (ADR-0060)", () => {
+  const section = 'id="shop-addon"';
+
+  it("draws nothing when the page passes no control, as with SHOP_ENABLED off", () => {
+    expect(render(record(false), inspection())).not.toContain(section);
+  });
+
+  it("offers an unticked, required box to add it, and a button to remove it", () => {
+    const add = render(record(false), inspection(), { shopAddonOn: false });
+    expect(add).toContain(section);
+    const box = add.match(/<input[^>]*name="shop_addon"[^>]*>/)?.[0] ?? "";
+    expect(box).toContain('type="checkbox"');
+    expect(box).toContain('required=""');
+    expect(box).not.toContain("checked");
+    expect(add).toContain('value="add"');
+    const remove = render(record(false), inspection(), { shopAddonOn: true });
+    expect(remove).toContain('value="remove"');
+    expect(remove).not.toContain('type="checkbox"');
   });
 });
