@@ -62,11 +62,12 @@ export function headerNavItems(flags = { samples: SAMPLES_GALLERY_APPROVED }): N
  */
 export const MAIN_ID = "main";
 
-export function SiteHeader({ skipTo }: { readonly skipTo?: string } = {}) {
+/** `origin` goes before every link, for a page served on another host (the directory, issue #125). Omitted, links stay relative. */
+export function SiteHeader({ skipTo, origin = "" }: { readonly skipTo?: string; readonly origin?: string } = {}) {
   const items = headerNavItems();
   const links = items.map((item) => (
     <li key={item.href}>
-      <a href={item.href}>{item.label}</a>
+      <a href={`${origin}${item.href}`}>{item.label}</a>
     </li>
   ));
   return (
@@ -77,7 +78,7 @@ export function SiteHeader({ skipTo }: { readonly skipTo?: string } = {}) {
         </a>
       ) : null}
       <div className="np-header-row">
-        <a href="/" className="np-wordmark" aria-label="CustomerReady, home">
+        <a href={`${origin}/`} className="np-wordmark" aria-label="CustomerReady, home">
           <img
             src={logoLockup.src}
             alt="CustomerReady"
@@ -98,7 +99,7 @@ export function SiteHeader({ skipTo }: { readonly skipTo?: string } = {}) {
               <ul>{links}</ul>
             </nav>
           </PhoneMenu>
-          <a href="/account" className="np-signin">
+          <a href={`${origin}/account`} className="np-signin">
             Sign in
           </a>
         </div>
@@ -140,10 +141,12 @@ export function SiteFooter({
   inbox = contactInbox(),
   dbaFiled = ASSUMED_NAME_FILING_RECORDED,
   flags,
+  origin = "",
 }: {
   inbox?: string | null;
   dbaFiled?: boolean;
   flags?: { samples: boolean; terms: boolean; privacy: boolean };
+  origin?: string;
 } = {}) {
   const [first, ...rest] = footerEntityLines(dbaFiled);
   return (
@@ -176,7 +179,7 @@ export function SiteFooter({
           <ul className="np-footer-links">
             {footerLinks(flags).map((item) => (
               <li key={item.href}>
-                <a href={item.href}>{item.label}</a>
+                <a href={`${origin}${item.href}`}>{item.label}</a>
               </li>
             ))}
           </ul>

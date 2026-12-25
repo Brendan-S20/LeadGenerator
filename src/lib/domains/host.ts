@@ -1,3 +1,5 @@
+import { DIRECTORY_DOMAIN } from "@/app/_lib/directory/brand";
+
 /**
  * Custom domain host rules (ADR-0030). Pure and edge-safe: the middleware and
  * the owner's domain form both use these, so a host the form would refuse can
@@ -11,11 +13,11 @@
 const LABEL = /^(?!-)[a-z0-9-]{1,63}(?<!-)$/;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
-/** Domains we serve ourselves. A custom domain may not equal or sit under any of them. */
+/** Domains we serve ourselves, the directory's included (issue #125). A custom domain may not equal or sit under any of them. */
 export function ownDomains(env: Readonly<Record<string, string | undefined>> = process.env): string[] {
   const control = env.CONTROL_DOMAIN?.trim().toLowerCase() || "customerready.app";
   const root = env.TENANT_ROOT_DOMAIN?.trim().toLowerCase() || "customerready.app";
-  return [...new Set([control, root, "vercel.app", "localhost"])];
+  return [...new Set([control, root, DIRECTORY_DOMAIN, "vercel.app", "localhost"])];
 }
 
 /**

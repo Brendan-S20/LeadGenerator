@@ -9,14 +9,14 @@
 export const DIRECTORY_BRAND = "HireLocalPros";
 
 /**
- * The directory's own domain, bare (no scheme, no path). Phase 1 reads it
- * nowhere else yet: the routes serve on the control host at `/pros` and are
- * self-canonical there. Attaching the domain to the deployment, and then
- * serving and canonicalizing the directory on it, is a post-merge step.
+ * The directory's own domain, bare (no scheme, no path). Every directory page
+ * is canonical here (`./host`), and the middleware serves the pages on it only
+ * while `DIRECTORY_LIVE` is true. No customer can claim it as a custom domain
+ * (`ownDomains`). Attaching it to the deployment is a separate, manual step.
  */
 export const DIRECTORY_DOMAIN = "hirelocalpros.app";
 
-/** The control-host path the directory serves under (`src/app/control/pros`). */
+/** The path the directory's app routes live under (`src/app/control/pros`). Its own domain serves them without it. */
 export const DIRECTORY_BASE_PATH = "/pros";
 
 /**

@@ -2,8 +2,8 @@ import { unsupportedOffers } from "@/lib/industry/offers";
 import { localBusinessJsonLd } from "@/lib/pipeline/dress";
 import type { DirectoryCandidate, DirectoryFacts } from "@/lib/providers/db/directory";
 import { BusinessFacts } from "@/lib/schemas/site";
-import { canonicalUrl } from "@/app/_lib/page-meta";
 import { DIRECTORY_BASE_PATH } from "./brand";
+import { directoryUrl } from "./host";
 import { citySlug, directoryTrade } from "./trades";
 
 /**
@@ -132,7 +132,7 @@ export function buildProfile(candidate: DirectoryCandidate, now: Date = new Date
     licenses: facts.licenses.filter((l) => l.kind.trim() !== "").map((l) => (l.number ? `${l.kind} ${l.number}` : l.kind)),
     yearFounded: facts.yearFounded,
     siteUrl: tenantSiteUrl(slug),
-    canonical: canonicalUrl(path),
+    canonical: directoryUrl(path),
     path,
   };
 }
