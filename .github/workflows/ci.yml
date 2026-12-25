@@ -62,6 +62,9 @@ jobs:
         run: npm run typecheck
       - name: Tests, database and browser suites left out
         if: ${{ !cancelled() }}
+        # store-await.test.ts type-checks the whole repo in one worker, about 2.5 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
         # The runner has 2 CPUs, where vitest would default to a single worker.
         run: |
           excludes=()
