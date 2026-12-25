@@ -32,6 +32,8 @@ const overLimit = (x: Session) => {
   x.metadata = { ...x.metadata, line_0: JSON.stringify(line) };
   Object.assign(x, { amount_subtotal: 110_000_000, amount_total: 110_000_000 });
 };
+/** The event as it reads once the retry window for a schema rule has closed. */
+const old = <E extends { created: number }>(event: E): E => ({ ...event, created: event.created - 25 * 3600 });
 const noted = (eventId: string) => Number(sql(`select count(*) from shop_order_events where event_id = 'evt_refused_${eventId.slice(4)}'`));
 const orders = (session: string) => Number(sql(`select count(*) from shop_orders where checkout_session_id = '${session}'`));
 
@@ -130,8 +132,10 @@ describe.skipIf(!local)("what the order tables refuse", () => {
     for (const i of [0, 55296, 57343]) expect(() => sql(`select chr(${i})`)).toThrow();
   });
 
-  it("3: a paid total over the limit is noted, alerted with no buyer detail, answered 200 and counted", async () => {
+  it("3: a paid total over the limit is noted, alerted with no buyer detail, then answered 200 and counted", async () => {
     const o = paid(s, overLimit);
+    expect(await deliver(o.event)).toBe(500);
+    o.event = old(o.event);
     const alerts: ErrorAlertInput[] = [];
     const deps = { ...defaultOrderDeps({ orders: appOrderStore(), connect: appConnectStore() }), alert: async (i: ErrorAlertInput) => void alerts.push(i), log: () => undefined };
     expect(await handleOrderEvent(parsed(o.event), deps)).toBe("refused");
@@ -149,14 +153,14 @@ describe.skipIf(!local)("what the order tables refuse", () => {
     ["shop_orders", "buyer_name", "Pat Buyer", 0],
     ["shop_order_lines", "product_name", "Club hoodie", 1],
   ] as const) {
-    it(`3: a rule on ${table} that refuses the sale is noted, and a resend after the fix records it`, async () => {
+    it(`3: a rule on ${table} that refuses the sale is noted, and a retry after the fix records it`, async () => {
       const o = paid(s, () => undefined);
       // Only rows written while the rule stands are checked, and only this test's tenant.
       const rule = `ledger_${s.slug.replace(/-/g, "_")}`;
       const tenant = sql(`select id from tenants where slug = '${s.slug}'`);
       sql(`alter table ${table} add constraint ${rule} check (tenant_id <> '${tenant}' or ${column} is distinct from '${value}') not valid; notify pgrst, 'reload schema'`);
       try {
-        expect(await deliver(o.event)).toBe(200);
+        expect(await deliver(o.event)).toBe(500);
       } finally {
         sql(`alter table ${table} drop constraint ${rule}`);
       }
@@ -179,6 +183,7 @@ describe.skipIf(!local)("what the order tables refuse", () => {
 
   it("3: a refused order whose note cannot be written is asked for again", async () => {
     const o = paid(s, overLimit);
+    o.event = old(o.event);
     intercept((url, method) => method === "POST" && url.includes("/shop_order_events"), down(503));
     expect(await deliver(o.event)).toBe(500);
     clearHook();

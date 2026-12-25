@@ -7,7 +7,8 @@
  * cannot push the others off the list.
  *
  * Paid orders the database refused (`evt_refused_` rows) are counted the same
- * way by `runShopRefusedOrderAlert`.
+ * way by `runShopRefusedOrderAlert`, except that each stays listed until its
+ * order is recorded, for up to SHOP_REFUSED_REPORT_DAYS.
  */
 
 import { appStandingOrderStore } from "@/app/_lib/shop/orders-wiring";
@@ -18,6 +19,8 @@ import { alertProductionError, type ErrorAlertInput, type ErrorAlertOutcome } fr
 /** The run is every 6 hours, so a day covers three runs that failed before it. */
 export const SHOP_REFUND_REPORT_HOURS = 24;
 export const SHOP_REFUND_LISTED_IDS = 100;
+/** Stripe keeps an event this long, so after it there is nothing left to resend. */
+export const SHOP_REFUSED_REPORT_DAYS = 30;
 
 export interface ShopRefundSummaryDeps {
   readonly store: () => ShopOrderStore | null;
@@ -50,6 +53,8 @@ function listed(byAccount: ReadonlyMap<string, readonly string[]>): string[] {
 interface NoteCheck {
   readonly read: (store: ShopOrderStore, since: Date) => Promise<readonly { eventId: string; accountId: string }[]>;
   readonly what: string;
+  /** How far back the notes are read. */
+  readonly hours: number;
   readonly alert: (count: number, accounts: number) => ErrorAlertInput;
 }
 
@@ -58,7 +63,7 @@ async function summarize(check: NoteCheck, deps: ShopRefundSummaryDeps): Promise
   try {
     const store = deps.store();
     if (!store) return { status: "none_unmatched" };
-    rows = await check.read(store, new Date(deps.now().getTime() - SHOP_REFUND_REPORT_HOURS * 3_600_000));
+    rows = await check.read(store, new Date(deps.now().getTime() - check.hours * 3_600_000));
   } catch (error) {
     deps.log(`[ops] shop ${check.what} check could not read: ${error instanceof Error ? error.name : "unknown"}`);
     // With the shop off, its tables may not be there; that must not fail the other checks in this run.
@@ -81,14 +86,14 @@ const summaryAlert = { route: "/api/cron/unnotified", slug: null } as const;
 
 export const runShopRefundSummaryAlert = (deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> =>
   summarize(
-    { read: (store, since) => store.unmatchedRefunds(since), what: "refunds with no order", alert: (refunds, accounts) => ({ ...summaryAlert, failure: "shop_refund_summary", error: "unmatched", refunds, accounts }) },
+    { read: (store, since) => store.unmatchedRefunds(since), what: "refunds with no order", hours: SHOP_REFUND_REPORT_HOURS, alert: (refunds, accounts) => ({ ...summaryAlert, failure: "shop_refund_summary", error: "unmatched", refunds, accounts }) },
     deps,
   );
 
 /** The same check for paid orders the database refused. `none_unmatched` here means none were noted. */
 export const runShopRefusedOrderAlert = (deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> =>
   summarize(
-    { read: (store, since) => store.refusedOrders(since), what: "paid orders refused", alert: (orders, accounts) => ({ ...summaryAlert, failure: "shop_order_refused", error: "refused", orders, accounts }) },
+    { read: (store, since) => store.refusedOrders(since), what: "paid orders refused", hours: SHOP_REFUSED_REPORT_DAYS * 24, alert: (orders, accounts) => ({ ...summaryAlert, failure: "shop_order_refused", error: "refused", orders, accounts }) },
     deps,
   );
 

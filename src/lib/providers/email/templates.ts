@@ -596,6 +596,9 @@ export interface ProductionErrorAlertData {
   /** Orders and shops the alert stands for (the unsent owner emails, the refused orders). */
   readonly orders?: number;
   readonly shops?: number;
+  /** A refused order Stripe is still sending; one whose order row is stored but unfinished. */
+  readonly retrying?: boolean;
+  readonly incomplete?: boolean;
   /** Refunds and connected accounts the alert stands for (the 6-hourly summaries). */
   readonly refunds?: number;
   readonly accounts?: number;

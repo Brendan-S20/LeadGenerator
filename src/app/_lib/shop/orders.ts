@@ -32,13 +32,18 @@ import { shopEnabled } from "./flag";
  * happens to that alert: one held by its limit, unsent or slow is still
  * counted by the 6-hourly summary (`ops/shop-refund-summary.ts`).
  *
- * A REFUSED ORDER. When the database refuses the order's values themselves
- * (`isValueRefusal`), a retry would fail the same way for as long as Stripe
- * kept sending, on an endpoint every shop shares. So the event is noted under
- * its own key, the operator is told the event and the shop, and the answer is
- * 200; resending the event after a fix records the order. The 6-hourly summary
- * counts the notes too, so a held or unsent alert loses nothing. An outage, or
- * a note that cannot be written, still throws.
+ * A REFUSED ORDER. When the database will not take the order, it is noted
+ * under its own event key and the operator is told the event and the shop.
+ * A refusal of the values themselves (SQLSTATE class 22, PGRST102) would fail
+ * the same way for as long as Stripe kept sending, so it is answered 200 at
+ * once. A schema rule (class 23: foreign key, NOT NULL, CHECK) may be ours to
+ * fix, and the code cannot tell which CHECKs never could pass, so those answer
+ * 500 for REFUSED_ORDER_RETRY_HOURS from the event and 200 after that; the
+ * bound keeps one account from failing the shared endpoint without limit. A
+ * refusal after the order row was stored (its lines, or the event id) is
+ * reported as incomplete: no stock is lowered and no owner email goes. The
+ * 6-hourly summary lists the notes until the order is recorded, so a held or
+ * unsent alert loses nothing. An outage still throws.
  *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
@@ -108,6 +113,8 @@ export type OrderEventOutcome =
   | "refund_duplicate";
 
 export const REFUND_RETRY_HOURS = 24;
+/** How long a paid order refused by a schema rule is asked for again, from the event. */
+export const REFUSED_ORDER_RETRY_HOURS = 24;
 /** The longest the webhook waits on an operator alert, so a slow mail server cannot time the delivery out. */
 export const REFUND_ALERT_WAIT_MS = 5_000;
 
@@ -185,7 +192,7 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
     recorded = await deps.orders.recordPaid(event.eventId, input);
   } catch (error) {
     if (!isValueRefusal(error)) throw error;
-    return refusedOrder(event, slug, error, deps);
+    return refusedOrder(event, input, error, deps);
   }
   const order = recorded.order;
   if (!order) return "duplicate";
@@ -245,12 +252,38 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
   return "refund_unmatched";
 }
 
-/** A paid order the database will not take: note it, tell the operator, stop the retries. No buyer detail goes anywhere. */
-async function refusedOrder(event: Extract<OrderEvent, { type: "order.paid" }>, slug: string, error: DbError, deps: OrderDeps): Promise<OrderEventOutcome> {
-  await deps.orders!.noteRefusedOrder(event.eventId, event.accountId);
-  deps.log(`[shop] paid order refused by the database (event ${event.eventId}, shop ${slug}, code ${error.code})`);
-  // Scoped by event, so one refused order does not hold back the alert for another.
-  await alertBriefly(deps, { failure: "shop_order_refused", route: "/api/shop/stripe-connect", slug, scope: event.eventId, eventId: event.eventId, error });
+/** A paid order the database will not take: note it, tell the operator, and retry only what may pass. No buyer detail goes anywhere. */
+async function refusedOrder(event: Extract<OrderEvent, { type: "order.paid" }>, input: PaidOrderInput, error: DbError, deps: OrderDeps): Promise<OrderEventOutcome> {
+  const slug = input.tenantSlug;
+  const retry = error.code!.startsWith("23") && deps.now().getTime() - event.occurredAt.getTime() < REFUSED_ORDER_RETRY_HOURS * 3_600_000;
+  // Whether the order row was stored before the refusal.
+  const incomplete = await deps.orders!.bySession(slug, input.checkoutSessionId).then(
+    (order) => order !== null,
+    () => false,
+  );
+  let unnoted: unknown = null;
+  try {
+    await deps.orders!.noteRefusedOrder(event.eventId, event.accountId);
+  } catch (failure) {
+    unnoted = failure;
+  }
+  deps.log(
+    `[shop] paid order refused by the database (event ${event.eventId}, shop ${slug}, code ${error.code}${incomplete ? ", order incomplete" : ""}${retry ? ", asking Stripe to retry" : ""}${unnoted ? ", not noted" : ""})`,
+  );
+  // One an hour for each shop, so one shop cannot use up the ceiling every shop shares. An incomplete order has its own.
+  await alertBriefly(deps, {
+    failure: "shop_order_refused",
+    route: "/api/shop/stripe-connect",
+    slug,
+    scope: incomplete ? `incomplete:${slug}` : slug,
+    eventId: event.eventId,
+    error,
+    retrying: retry,
+    incomplete,
+  });
+  // A note the database itself refuses would be refused for ever; the alert and the log line are its trace.
+  if (unnoted !== null && !isValueRefusal(unnoted)) throw unnoted;
+  if (retry) throw error;
   return "refused";
 }
 
