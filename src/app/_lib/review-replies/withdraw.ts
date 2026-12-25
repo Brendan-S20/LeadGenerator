@@ -80,7 +80,7 @@ export async function withdrawReplyContent(slug: string, deps: WithdrawDeps): Pr
 }
 
 /**
- * The plan gets no daily refresh, so no stored copy stays: every cached review
+ * Nothing refreshes these (the plan, or a health practice), so no stored copy stays: every cached review
  * (its reply draft goes with it) and the rating snapshot. The connection, the
  * grants and the attempt records stay, so moving back up refills at the next
  * sync. Safe to run again. Never throws; a failure is reported.
@@ -148,8 +148,8 @@ export async function removeAfterSiteReviewsOff(slug: string, deps: Pick<Withdra
 }
 
 /**
- * The daily catch-up: a plan with no daily review refresh, a reply-only
- * customer who left Command or became a health practice, and a delete that failed earlier, the one after `site_reviews` was
+ * The daily catch-up: a plan with no daily review refresh, a health practice,
+ * a reply-only customer who left Command, and a delete that failed earlier, the one after `site_reviews` was
  * turned off included.
  */
 export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> {
@@ -161,8 +161,9 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
     try {
       const replying = await gbpStore.activeGrant(slug, "reviews");
       const showing = await gbpStore.activeGrant(slug, "site_reviews");
-      // Read first: if it fails, nothing below runs for this tenant.
-      if (!planGetsReviewRefresh(await deps.subscription(slug))) {
+      // Read first: if either fails, nothing below runs for this tenant. A health practice is never
+      // refreshed or shown, whatever its plan; no type set is not one.
+      if (!planGetsReviewRefresh(await deps.subscription(slug)) || isHealthPack(await deps.packOf(slug))) {
         // The reply grant goes as before; then whatever `site_reviews` had kept.
         const withdrawn = replying ? await withdrawReplyContent(slug, deps) : null;
         const dropped = await removeUnrefreshedContent(slug, deps);
@@ -172,7 +173,7 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
       }
       let out: Withdrawal;
       const pack = replying && (await deps.planAllows(slug)) ? await deps.packOf(slug) : undefined;
-      if (pack !== undefined && !isHealthPack(pack)) {
+      if (pack !== undefined) {
         // No type set is our data gap, not a withdrawn consent: drafting and posting already pause on it
         // (`packRefusesReplies`), the grant stays, and ops is asked to set the type.
         if (!pack) alertOf(deps)({ event: "review_reply.no_type", tenant: slug });

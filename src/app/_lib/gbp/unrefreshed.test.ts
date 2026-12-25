@@ -31,7 +31,7 @@ async function tenant(replying: boolean) {
   return { ...e, left, row };
 }
 
-const sweep = (e: Awaited<ReturnType<typeof tenant>>, subscription: (slug: string) => Promise<Sub>, gbpStore: GbpStore = e.gbpStore) =>
+const sweep = (e: Awaited<ReturnType<typeof tenant>>, subscription: (slug: string) => Promise<Sub>, gbpStore: GbpStore = e.gbpStore, packOf: (slug: string) => Promise<string | null> = async () => "trades_replacement") =>
   sweepReplyContent({
     gbpStore,
     replies: e.replies,
@@ -40,7 +40,7 @@ const sweep = (e: Awaited<ReturnType<typeof tenant>>, subscription: (slug: strin
       const s = await subscription(slug);
       return s.tier === "command" && (s.state === "active" || s.state === "past_due");
     },
-    packOf: async () => "trades_replacement",
+    packOf,
     alert: vi.fn(),
     now: () => NOW,
   });
@@ -108,6 +108,48 @@ describe("the nightly sweep and a plan with no daily refresh", () => {
     const mine = (await e.gbpStore.reviews(e.connection.id))[0]!;
     await e.gbpStore.replaceReviews(c.id, [{ ...mine, id: "theirs", connectionId: c.id }]);
     await sweep(e, async (slug) => ({ state: "active", tier: slug === SLUG ? "foundation" : "growth" }));
+    expect(await e.left()).toBe(0);
+    expect((await e.gbpStore.reviews(c.id)).map((r) => r.id)).toEqual(["theirs"]);
+  });
+});
+
+describe("the nightly sweep and the business type, on a plan with a daily refresh", () => {
+  const run = (e: Awaited<ReturnType<typeof tenant>>, packOf: (slug: string) => Promise<string | null>) => sweep(e, on("active", "command"), e.gbpStore, packOf);
+
+  it.each([false, true])("a health practice keeps no reviews or snapshot, site_reviews on (replying: %s)", async (replying) => {
+    const e = await tenant(replying);
+    expect(await run(e, async () => "medical_dental")).toEqual({ removed: 3, failed: 0 });
+    expect(await e.left()).toBe(0);
+    expect(await e.row()).toMatchObject({ ...NO_SNAPSHOT, revokedAt: null });
+    expect(await e.gbpStore.activeGrant(SLUG, "site_reviews")).not.toBeNull();
+  });
+
+  it.each([false, true])("a failed type read deletes nothing and counts as a failure (replying: %s)", async (replying) => {
+    const e = await tenant(replying);
+    const boom = async (): Promise<never> => {
+      throw new Error("db down");
+    };
+    expect(await run(e, boom)).toEqual({ removed: 0, failed: 1 });
+    expect(await e.left()).toBe(3);
+    expect((await e.row()).snapshotFetchedAt).toEqual(NOW);
+  });
+
+  it.each([false, true])("no type set is not a health practice (replying: %s)", async (replying) => {
+    const e = await tenant(replying);
+    expect(await run(e, async () => null)).toEqual({ removed: 0, failed: 0 });
+    expect(await e.left()).toBe(3);
+    expect((await e.row()).snapshotFetchedAt).toEqual(NOW);
+  });
+
+  it("leaves another tenant's reviews alone", async () => {
+    const e = await tenant(false);
+    const other = "other-roofing";
+    const invite = await e.gbpStore.saveInvite({ tenantSlug: other, invitedBy: OWNER, invitedAt: NOW });
+    const c = await e.gbpStore.saveConnection({ tenantSlug: other, ref: { accountId: e.connection.ref.accountId, locationId: "2222222222" }, inviteId: invite.id, grantedAt: NOW });
+    await e.gbpStore.grant({ tenantSlug: other, class: "site_reviews", grantedBy: OWNER, grantedAt: NOW, method: "portal_toggle", evidence: "test" });
+    const mine = (await e.gbpStore.reviews(e.connection.id))[0]!;
+    await e.gbpStore.replaceReviews(c.id, [{ ...mine, id: "theirs", connectionId: c.id }]);
+    await run(e, async (slug) => (slug === SLUG ? "medical_dental" : "trades_replacement"));
     expect(await e.left()).toBe(0);
     expect((await e.gbpStore.reviews(c.id)).map((r) => r.id)).toEqual(["theirs"]);
   });
