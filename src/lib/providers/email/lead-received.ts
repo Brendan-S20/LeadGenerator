@@ -112,8 +112,9 @@ const CJK_ENDINGS = new Set(
   ).split(" "),
 );
 
-/** The label that starts here. */
-const LABEL = /[\p{L}\p{M}\p{N}-]*/uy;
+/** The label that starts here, with the invisible characters a browser drops from an address. */
+const LABEL = /[\p{L}\p{M}\p{N}\p{So}\p{Default_Ignorable_Code_Point}-]*/uy;
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
 const CJK_OR_DIGIT_START = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{N}]/u;
 
 /**
@@ -126,7 +127,8 @@ function isFullStop(text: string, at: number): boolean {
   if (text[at] !== "\u3002" && text[at] !== "\uff61") return false;
   if (/[w\uff57]{3}$/i.test(text.slice(Math.max(0, at - 3), at))) return false;
   LABEL.lastIndex = at + 1;
-  const label = LABEL.exec(text)?.[0] ?? "";
+  // Read the label as a browser does: look-alike letters folded, invisible characters dropped.
+  const label = (LABEL.exec(text)?.[0] ?? "").replace(INVISIBLE, "").normalize("NFKC");
   return CJK_OR_DIGIT_START.test(label) && !CJK_ENDINGS.has(label);
 }
 
