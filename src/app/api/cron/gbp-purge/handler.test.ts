@@ -155,11 +155,12 @@ describe("gbp purge cron: drift items (0075)", () => {
 
   it("deletes items older than the review cache limit, with the switches off", async () => {
     const items = memoryDriftItemStore();
-    const item = (locationId: string, age: number) => items.open({ tenantSlug: SLUG, locationId, planId: "a".repeat(64), changes: [], openedAt: daysAgo(age) });
-    await item("1", REVIEW_CACHE_DAYS + 1);
-    const kept = await item("2", REVIEW_CACHE_DAYS);
+    const item = (age: number) => items.open({ tenantSlug: SLUG, locationId: REF.locationId, planId: "a".repeat(64), changes: [], openedAt: daysAgo(age) });
+    await item(REVIEW_CACHE_DAYS + 1);
+    const kept = await item(REVIEW_CACHE_DAYS);
+    const { store } = await connectedManager({ now: daysAgo(1) });
     expect(GBP_ENABLED).toBe(false);
-    expect(await run(() => items)).toMatchObject({ status: "purged" });
+    expect(await runGbpPurge(deps({ store: () => store, driftItems: () => items }))).toMatchObject({ status: "purged", driftItems: 1 });
     expect(items.all().map((i) => i.id)).toEqual([kept.id]);
   });
 

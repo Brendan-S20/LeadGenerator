@@ -75,8 +75,9 @@ export async function runGbpPurge(deps: GbpPurgeRouteDeps): Promise<GbpPurgeOutc
         const items = deps.driftItems();
         if (!items) return 0;
         const removed = await purgeDriftItems(items, deps.now());
-        if ((await purgeWithdrawnDriftItems(items, store)) > 0) throw new Error("drift items not deleted");
-        return removed;
+        const withdrawn = await purgeWithdrawnDriftItems(items, store);
+        if (withdrawn.failed > 0) throw new Error("drift items not deleted");
+        return removed + withdrawn.removed;
       })(),
     ]);
     // The reply content has its own cap, so a failed purge above does not hold it back.

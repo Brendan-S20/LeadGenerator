@@ -269,12 +269,22 @@ export async function ownerAllowPosting(slug: string, args: { userId: string; ag
  * The owner turns posting off. Not behind the flag. Revokes the grant, and a
  * business on auto-post goes back to approve-first, with its audit row, so
  * turning posting on again never quietly resumes auto-posting.
+ *
+ * Once the grant is revoked posting is off, and the answer says so even when
+ * the switch back to approve-first then fails: nothing posts without a grant,
+ * and `ownerAllowPosting` switches back before it grants again.
  */
 export async function ownerStopPosting(slug: string, args: { userId: string }, deps: PostDeps): Promise<OwnerPostResult> {
   if (!deps.gbp) return refusal("unavailable");
   const now = nowOf(deps);
   await deps.gbp.revokeGrants(slug, ["posts"], now);
-  if (deps.posts) await backToApproveFirst(slug, args.userId, deps.posts, now);
+  if (deps.posts) {
+    try {
+      await backToApproveFirst(slug, args.userId, deps.posts, now);
+    } catch {
+      console.error(JSON.stringify({ event: "social.posts.approve_first_failed", tenant: slug }));
+    }
+  }
   return { ok: true, code: "consent_off" };
 }
 

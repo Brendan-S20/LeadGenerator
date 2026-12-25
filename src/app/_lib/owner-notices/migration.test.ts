@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-/** Migration 0086 is written, not applied: pin its shape so a later edit cannot loosen it. */
+/** Migration 0086: pin its shape so a later edit cannot loosen it. */
 const sql = readFileSync(join(process.cwd(), "supabase/migrations/0086_owner_notice_outbox.sql"), "utf8");
 
 describe("0086 owner notice outbox", () => {

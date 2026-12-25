@@ -7,7 +7,7 @@ import { pgHelpersOf } from "@/lib/providers/db/postgres";
 
 /**
  * `GET /api/cron/review-message-purge` (issue #65). Scheduled once a day in
- * `vercel.json` (05:25 UTC). Until migration 0087 is applied it answers
+ * `vercel.json` (05:25 UTC). Without migration 0087 (applied in production, checked 2026-12-24) it answers
  * `no_table` and deletes nothing.
  *
  * Deletes review email Message-ID records (0087) older than

@@ -10,7 +10,7 @@
   offer and event kinds in ADR-0056; nothing calls it.
 - Follow-up note 2026-11-12 (issue #64, the acceptance audit of 2026-11-10): **the postgres store, the
   disconnect on cancellation and the purge job exist, dark.** `src/app/_lib/gbp/store-postgres.ts` is
-  `GbpStore` over 0046 and 0051 (both applied) and migration **0062 (NOT applied)**, which adds two
+  `GbpStore` over 0046 and 0051 (both applied) and migration **0062 (applied in production, checked read-only 2026-12-24)**, which adds two
   SECURITY DEFINER functions: `gbp_cache_reviews` locks the connection row and refuses a revoked row or
   a missing live `site_reviews` grant inside the one transaction that writes the reviews and the
   snapshot (the compliance officer's condition on PR #161), and `gbp_revoke_connection` revokes, nulls
