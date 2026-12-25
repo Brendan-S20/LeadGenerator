@@ -1,4 +1,5 @@
 import { noticeApproved } from "@/app/_lib/owner-notices/gate";
+import { planGetsReviewRefresh } from "@/app/_lib/gbp/plan";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import { checkDraft, type DraftViolation } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
@@ -75,7 +76,7 @@ type Sub = Pick<SubscriptionRecord, "state" | "tier">;
 
 /** Command, on an active or past-due plan. */
 export function replyPlanAllows(subscription: Sub): boolean {
-  return (subscription.state === "active" || subscription.state === "past_due") && tierGetsReplyDrafts(subscription.tier);
+  return planGetsReviewRefresh(subscription) && tierGetsReplyDrafts(subscription.tier);
 }
 
 /** The stores; `gbpStore` is null while #160's postgres store is not wired (`appGbpStore`). */

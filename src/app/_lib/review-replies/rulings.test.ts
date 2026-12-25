@@ -369,7 +369,7 @@ describe("the last read and the delete (switch-on item 3 on PR #945)", () => {
     return { e, steps, left };
   }
 
-  const leftPlan = (e: Env) => sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, planAllows: async () => false, packOf: async () => null, alert: e.alert, now: () => e.clock.now, reading: e.deps });
+  const leftPlan = (e: Env) => sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, subscription: async () => ({ state: "active", tier: "growth" }), planAllows: async () => false, packOf: async () => null, alert: e.alert, now: () => e.clock.now, reading: e.deps });
 
   it.each([
     ["the turn-off", (e: Env) => turnOffReplies(SLUG, e.deps)],

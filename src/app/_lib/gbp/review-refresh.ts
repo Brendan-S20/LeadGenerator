@@ -1,5 +1,6 @@
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { siteReviewsRefused } from "./health";
+import { planGetsReviewRefresh } from "./plan";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 import type { GbpProvider } from "@/lib/providers/types";
 import type { GbpConnection, GbpStore } from "./store";
@@ -98,8 +99,9 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
         alert({ event: "gbp.review_sync.no_business_type", tenant: slug });
         continue;
       }
-      const { state, tier } = await deps.subscription(slug);
-      if (tier !== "growth" || (state !== "active" && state !== "past_due")) continue;
+      const subscription = await deps.subscription(slug);
+      // Command is refreshed by the review-drafts batch.
+      if (subscription.tier !== "growth" || !planGetsReviewRefresh(subscription)) continue;
       if (await siteReviewsRefused(slug, deps.packOf)) continue;
       for (const connection of await store.connections(slug)) {
         if (!connection.revokedAt) due.push(connection);
