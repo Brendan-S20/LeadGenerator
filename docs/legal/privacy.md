@@ -1,6 +1,6 @@
 # Privacy
 
-**Effective date: December 9, 2026**
+**Effective date: December 25, 2026**
 
 This page says what CustomerReady collects, why, who else handles it, how long we keep it, and how to ask us to delete it.
 
@@ -58,6 +58,22 @@ We keep the facts you confirm, and a record of who confirmed each one and when. 
 If you tell us a fact is wrong, we keep your report: which facts you picked, your note, the account that sent it, and when. We use it only to check and correct the facts about your business. Your note itself is never shown on your site.
 
 If you look your business up by name in our confirm step, we send the name you type to Google to find your listing. We keep only the ID Google gives the listing, not the rest of what Google shows you. Google's privacy policy covers that lookup.
+
+### If you connect your Google Business Profile
+
+You add CustomerReady as a manager on your profile. We never ask to own it. You can disconnect from your account, or remove us on Google, at any time.
+
+**What we do with it.** Only what you turn on. We can change your phone number, hours and website link to match facts you confirmed, and you approve each change first. We can show your Google reviews on your site. We can draft replies to reviews, and you approve each one before it posts. Drafted replies are on the Command plan. Health practices do not get reviews on their site or drafted replies.
+
+**What we store.** The ID of your profile and location, links to your reviews and map listing, your average rating and review count, and your reviews: the reviewer's name, the rating, the text, the date and any reply. We also store our drafts, the record of the permissions you gave, and a record of the changes we made.
+
+**How long.** While you are connected, we refresh stored reviews once a day. We delete any copy we have not refreshed within 30 days. A draft is deleted with its review. If you disconnect, we delete the stored reviews and totals at once. Turning a feature off deletes the reviews that no other permission still covers. If Google shows something different from what we have for you, we keep a coded fingerprint of it, not the value, for under 30 days. If we could not confirm that a change or reply reached Google, we keep a record of the attempt for up to 30 days. We keep the record of your permissions and of the changes we made, and do not delete it on a schedule.
+
+**Emails about it** do not include review text or reviewer names.
+
+**AI.** Reply drafts come from a fixed template. We do not send your reviews to an AI company.
+
+A published page can go on showing reviews for a few minutes after you turn them off.
 
 ### When you pay
 
@@ -139,7 +155,7 @@ We use companies that help us run CustomerReady. Each gets only what it needs to
 | Vercel Web Analytics | Counts page views and referring sites on our own pages, in aggregate and with no cookies. Never on your site |
 | Card payment company | Takes card payments |
 | Anthropic | Runs the AI that writes your site from confirmed facts |
-| Google | Finds your business listing when you look it up |
+| Google | Finds your business listing when you look it up. If you connect your Google Business Profile, holds that profile and receives the changes and replies you approve |
 <!-- if resend_live -->
 | Google | Hosts our support mailbox, where replies to our email arrive |
 | Resend | Sends our account email, including sign-in links |
