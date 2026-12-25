@@ -11,7 +11,7 @@
  * and changes nothing.
  */
 import { scrubNamedOrders } from "../src/app/_lib/shop/buyer-scrub";
-import { appScrubOrderStore } from "../src/app/_lib/shop/orders-wiring";
+import { appStandingOrderStore } from "../src/app/_lib/shop/orders-wiring";
 import { isOrderId } from "../src/lib/providers/db/shop-orders";
 
 function parse(argv: readonly string[]): { slug: string; orders: string[] } | null {
@@ -33,7 +33,7 @@ async function main(): Promise<number> {
     process.stderr.write("usage: npm run shop:buyer-delete -- --slug <tenant> --order <uuid> [--order <uuid> ...]\n");
     return 2;
   }
-  const result = await scrubNamedOrders(args.slug, args.orders, { store: appScrubOrderStore(), now: () => new Date() });
+  const result = await scrubNamedOrders(args.slug, args.orders, { store: appStandingOrderStore(), now: () => new Date() });
   if (result.status === "no_store") {
     process.stdout.write("no_store: no order store is wired in this backend; nothing changed\n");
     return 1;

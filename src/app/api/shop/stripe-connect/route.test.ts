@@ -166,10 +166,10 @@ describe("POST /api/shop/stripe-connect applies signed events once, in order", (
     expect(await status()).toBe("disconnected");
   });
 
-  it("with SHOP_ENABLED off a signed update is answered 200 and changes nothing", async () => {
+  it("with SHOP_ENABLED off a signed update is still recorded", async () => {
     delete process.env.SHOP_ENABLED;
     expect((await POST(signed(updated("evt_off", { charges: true, payouts: true })))).status).toBe(200);
-    expect(await status()).toBe("onboarding_incomplete");
+    expect(await status()).toBe("payouts_enabled");
   });
 
   it("an event type this phase does not act on is 200 and changes nothing", async () => {

@@ -8,8 +8,8 @@ import { shopEnabled } from "./flag";
 /**
  * The settings and order stores for this process (issue #177). In postgres
  * mode they exist only while SHOP_ENABLED is on (tables: migration 0066);
- * otherwise null, and nothing reads or writes them. The one exception is the
- * buyer scrub (`appScrubOrderStore`): retention does not stop with the shop.
+ * otherwise null. The exceptions are the buyer scrub and the signed webhook
+ * (`appStandingOrderStore`): retention and money do not stop with the shop.
  * Files mode gets one in-memory store per process, for local runs
  * only; its order store lowers stock on the same in-memory catalog. With no
  * store, the cart says checkout is not open, `/_checkout` refuses, and the
@@ -44,8 +44,8 @@ export function appOrderStore(): ShopOrderStore | null {
   return holder[ORDERS_KEY];
 }
 
-/** For the buyer scrub only: in postgres mode, the order store whatever SHOP_ENABLED says. */
-export function appScrubOrderStore(): ShopOrderStore | null {
+/** For the buyer scrub and the signed webhook only: in postgres mode, the order store whatever SHOP_ENABLED says. */
+export function appStandingOrderStore(): ShopOrderStore | null {
   if (ordersOverride === undefined && selectDataBackend() === "postgres") return (ordersDatabase ??= postgresOrderStore());
   return appOrderStore();
 }

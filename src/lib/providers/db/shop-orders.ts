@@ -288,6 +288,8 @@ export interface ShopOrderStore {
   applyRefund(eventId: string, refund: RefundInput): Promise<"applied" | "duplicate" | "unknown_order">;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
+  /** Take the next email attempt for this order as read; false when another delivery already has it. */
+  claimNotify(order: Pick<Order, "id" | "accountId" | "notifyAttempts">): Promise<boolean>;
   recordNotify(tenantSlug: string, orderId: string, sent: boolean, at: Date): Promise<void>;
   /** `fulfilled` for a shipped order, `picked_up` for a pickup order, from `paid` only. */
   setStatus(tenantSlug: string, orderId: string, status: "fulfilled" | "picked_up", act: OrderAct): Promise<Order>;
@@ -352,6 +354,7 @@ export function memorySettingsStore(): ShopSettingsStore {
 export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string }): ShopOrderStore {
   const orders = new Map<string, Order>();
   const seen = new Set<string>();
+  const claims = new Set<string>();
   const newId = options.newId ?? (() => crypto.randomUUID());
   const find = (slug: string, id: string): Order | null => {
     const o = isOrderId(id) ? orders.get(id) : undefined;
@@ -389,9 +392,9 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
 
     async applyRefund(eventId, refund) {
       if (seen.has(eventId)) return "duplicate";
-      seen.add(eventId);
       const order = [...orders.values()].find((o) => o.accountId === refund.accountId && o.paymentIntentId === refund.paymentIntentId);
       if (!order) return "unknown_order";
+      seen.add(eventId);
       const next: Order = {
         ...order,
         refundCents: Math.max(order.refundCents, refund.refundCents),
@@ -411,6 +414,13 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         order.lines.filter((l): l is OrderLine & { variantId: string } => l.variantId !== null).map((l) => ({ variantId: l.variantId, qty: l.qty })),
       );
       return "applied";
+    },
+
+    async claimNotify(order) {
+      const key = `${order.id}:${order.notifyAttempts}`;
+      if (claims.has(key)) return false;
+      claims.add(key);
+      return true;
     },
 
     async recordNotify(slug, orderId, sent, at) {

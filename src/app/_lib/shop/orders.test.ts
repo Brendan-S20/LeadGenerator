@@ -181,7 +181,7 @@ describe("a test-mode order with two items, flat shipping and tax, end to end", 
 
   it("a refund from Stripe shows as refunded; a partial one keeps the status and shows the amount", async () => {
     await handleOrderEvent(paidEvent("evt_1", "ship"), deps());
-    const refund = (id: string, cents: number, fully: boolean, paymentIntentId = "pi_a1"): OrderEvent => ({ type: "order.refunded", eventId: id, accountId: ACCT, occurredAt: NOW, chargeId: "ch_a1", paymentIntentId, refundCents: cents, fully });
+    const refund = (id: string, cents: number, fully: boolean, paymentIntentId = "pi_a1"): OrderEvent => ({ type: "order.refunded", eventId: id, accountId: ACCT, occurredAt: NOW, chargeId: "ch_a1", paymentIntentId, refundCents: cents, fully, shopSlug: A });
     expect(await handleOrderEvent(refund("evt_r1", 1000, false), deps())).toBe("refund_applied");
     let [order] = await orders.forTenant(A);
     expect(order!.status).toBe("paid");
@@ -190,7 +190,8 @@ describe("a test-mode order with two items, flat shipping and tax, end to end", 
     [order] = await orders.forTenant(A);
     expect(order!.status).toBe("refunded");
     expect(await handleOrderEvent(refund("evt_r2", 13108, true), deps())).toBe("refund_duplicate");
-    expect(await handleOrderEvent(refund("evt_r3", 1, true, "pi_other"), deps())).toBe("refund_unknown_order");
+    expect(await handleOrderEvent({ ...(refund("evt_r3", 1, true, "pi_other") as Extract<OrderEvent, { type: "order.refunded" }>), shopSlug: null }, deps())).toBe("refund_unknown_order");
+    await expect(handleOrderEvent(refund("evt_r4", 1, true, "pi_later"), deps())).rejects.toThrow("refund before order");
   });
 
   it("is applied with SHOP_ENABLED off (money moved), refuses a session that is not ours, and throws with no store so the route answers 500", async () => {

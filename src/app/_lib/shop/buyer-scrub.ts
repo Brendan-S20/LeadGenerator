@@ -1,6 +1,6 @@
 import { loadEndedSubscriptions } from "@/app/_lib/ops/ended-subscriptions";
 import { BUYER_RETENTION_AFTER_PLAN_END_DAYS, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
-import { appScrubOrderStore } from "./orders-wiring";
+import { appStandingOrderStore } from "./orders-wiring";
 
 /**
  * The buyer-detail scrub (compliance ruling 2026-11-12, issue #177, S1 to
@@ -36,7 +36,7 @@ export interface BuyerScrubDeps {
 }
 
 export function defaultBuyerScrubDeps(): BuyerScrubDeps {
-  return { store: appScrubOrderStore(), now: () => new Date(), ended: () => loadEndedSubscriptions() };
+  return { store: appStandingOrderStore(), now: () => new Date(), ended: () => loadEndedSubscriptions() };
 }
 
 export async function runBuyerScrub(deps: BuyerScrubDeps): Promise<BuyerScrubOutcome> {
