@@ -36,7 +36,8 @@ jobs:
   # Two jobs, not more: each one is billed rounded up and repeats the setup.
   checks:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci'
-    runs-on: ubuntu-latest
+    # The CI_RUNNER repository variable names the runner label. Unset or empty: GitHub's.
+    runs-on: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
