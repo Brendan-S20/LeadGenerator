@@ -21,6 +21,10 @@
  *                                                           name and email, the
  *                                                           shipping address when one
  *                                                           was collected
+ *   checkout.session.async_     order.paid          the same session, for a delayed
+ *     payment_succeeded                             payment method that has since
+ *                                                   paid. Checkout asks for cards
+ *                                                   only, so none is expected.
  *   charge.refunded                     order.refunded      (issue #177) the charge's
  *                                                           payment intent, amount
  *                                                           refunded, whether fully
@@ -32,6 +36,7 @@
  */
 
 import { z } from "zod";
+import { ORDER_LIMITS } from "@/lib/providers/db/shop-orders";
 import { SHOP_CHARGE_METADATA_KEY } from "./stripe-goods-checkout";
 import { CONNECTED_ACCOUNT_ID, StripeAccountObject, snapshotOf, type ConnectedAccountSnapshot } from "./stripe-connect";
 import { STRIPE_EVENT_ID } from "./stripe-webhook";
@@ -40,7 +45,7 @@ import type { BillingEnv } from "./lifecycle";
 
 export const STRIPE_CONNECT_WEBHOOK_SECRET_ENV = "STRIPE_CONNECT_WEBHOOK_SECRET";
 
-export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized", "checkout.session.completed", "charge.refunded"] as const);
+export const HANDLED_CONNECT_EVENT_TYPES = Object.freeze(["account.updated", "account.application.deauthorized", "checkout.session.completed", "checkout.session.async_payment_succeeded", "charge.refunded"] as const);
 
 const CHECKOUT_SESSION_ID = /^cs_(test|live)_[A-Za-z0-9_]{1,200}$/;
 const PAYMENT_INTENT_ID = /^pi_[A-Za-z0-9_]{1,200}$/;
@@ -48,18 +53,20 @@ const CHARGE_ID = /^ch_[A-Za-z0-9_]{1,200}$/;
 const idRef = (pattern: RegExp) => z.union([z.string().regex(pattern), z.object({ id: z.string().regex(pattern) })]);
 const idOf = (v: string | { id: string } | null | undefined): string | null => (v === null || v === undefined ? null : typeof v === "string" ? v : v.id);
 
+// Buyer text longer than the order row holds is shortened, not refused: the
+// money has moved, so the order must be recorded. An email over its limit is
+// dropped instead, since a shortened address could reach someone else.
+const shortened = (max: number) =>
+  z.string().transform((v) => (v.length <= max ? v : v.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")));
+const BuyerText = shortened(ORDER_LIMITS.addressLine).nullable().optional();
+const BuyerName = shortened(ORDER_LIMITS.buyerName).nullable().optional();
+const BuyerEmail = z.string().transform((v) => (v.length <= ORDER_LIMITS.buyerEmail ? v : null)).nullable().optional();
+
 // Strict on purpose (compliance ruling 2026-11-12, S11): zod strips every
 // undeclared field, so the buyer's phone, billing address and tax ids never
 // reach the parsed object, and a future spread cannot carry them anywhere.
-const Address = z.object({
-  line1: z.string().max(200).nullable().optional(),
-  line2: z.string().max(200).nullable().optional(),
-  city: z.string().max(200).nullable().optional(),
-  state: z.string().max(200).nullable().optional(),
-  postal_code: z.string().max(200).nullable().optional(),
-  country: z.string().max(200).nullable().optional(),
-});
-const ShippingDetails = z.object({ name: z.string().max(200).nullable().optional(), address: Address.nullable().optional() });
+const Address = z.object({ line1: BuyerText, line2: BuyerText, city: BuyerText, state: BuyerText, postal_code: BuyerText, country: BuyerText });
+const ShippingDetails = z.object({ name: BuyerName, address: Address.nullable().optional() });
 
 /** Only what the order needs. Everything else on the session (payment method, customer, card) is dropped here. */
 export const CheckoutSessionObject = z.object({
@@ -76,7 +83,7 @@ export const CheckoutSessionObject = z.object({
   amount_total: z.number().int().nonnegative().nullable().optional(),
   total_details: z.object({ amount_shipping: z.number().int().nonnegative().nullable().optional(), amount_tax: z.number().int().nonnegative().nullable().optional() }).nullable().optional(),
   metadata: z.record(z.string(), z.string()).nullable().optional(),
-  customer_details: z.object({ name: z.string().max(200).nullable().optional(), email: z.string().max(254).nullable().optional() }).nullable().optional(),
+  customer_details: z.object({ name: BuyerName, email: BuyerEmail }).nullable().optional(),
   collected_information: z.object({ shipping_details: ShippingDetails.nullable().optional() }).nullable().optional(),
   shipping_details: ShippingDetails.nullable().optional(),
 });
@@ -214,11 +221,12 @@ export function readConnectWebhook(args: { readonly rawBody: Uint8Array | string
     if (!account.success || !e.account || account.data.id !== e.account) return { outcome: "refused", problem: "not_an_event" };
     return { outcome: "event", event: { type: "account.updated", eventId: e.id, accountId: e.account, occurredAt, snapshot: snapshotOf(account.data, e.livemode) } };
   }
-  if (e.type === "checkout.session.completed") {
+  if (e.type === "checkout.session.completed" || e.type === "checkout.session.async_payment_succeeded") {
     const session = CheckoutSessionObject.safeParse(e.data.object);
     if (!session.success || !e.account) return { outcome: "refused", problem: "not_an_event" };
     // A subscription checkout, or a session not yet paid (a delayed payment
-    // method), is not an order: answered 200, nothing written.
+    // method, recorded when its later event says it paid), is not an order yet:
+    // answered 200, nothing written.
     if (session.data.mode !== "payment" || session.data.payment_status !== "paid") return { outcome: "ignored", eventId: e.id, type: e.type };
     if (session.data.livemode === true) return { outcome: "refused", problem: "live_mode" };
     return { outcome: "event", event: { type: "order.paid", eventId: e.id, accountId: e.account, occurredAt, session: paidSessionOf(session.data) } };

@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { alertProductionError, defaultErrorAlertDeps, type ErrorAlertDeps, type ErrorAlertInput } from "@/app/_lib/ops/error-alert";
 import type { OrderEvent, PaidSession } from "@/lib/providers/billing/stripe-connect-webhook";
 import { memoryCatalogStore, type CatalogProduct, type CatalogStore } from "@/lib/providers/db/shop-catalog";
 import { memoryOrderStore, memorySettingsStore, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
@@ -7,7 +8,7 @@ import { fakeTransactionalEmailProvider, silentEmailLogger, type EmailMessage } 
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { cartView, encodeCart, type Cart } from "./cart";
 import { decodeCheckoutMetadata, parseCheckoutForm, planCheckout } from "./checkout";
-import { handleOrderEvent, type OrderDeps } from "./orders";
+import { handleOrderEvent, REFUND_ALERT_WAIT_MS, REFUND_RETRY_HOURS, type OrderDeps } from "./orders";
 import { checkoutReadiness, type CheckoutOffer } from "./settings";
 import { hoodieDraft } from "./testing";
 
@@ -57,6 +58,8 @@ function deps(over: Partial<OrderDeps> = {}): OrderDeps {
     sender: () => capture,
     controlOrigin: () => "https://customerready.app",
     now: () => NOW,
+    findSession: async () => null,
+    alert: async () => undefined,
     log: () => undefined,
     ...over,
   };
@@ -191,7 +194,7 @@ describe("a test-mode order with two items, flat shipping and tax, end to end", 
     expect(order!.status).toBe("refunded");
     expect(await handleOrderEvent(refund("evt_r2", 13108, true), deps())).toBe("refund_duplicate");
     expect(await handleOrderEvent({ ...(refund("evt_r3", 1, true, "pi_other") as Extract<OrderEvent, { type: "order.refunded" }>), shopSlug: null }, deps())).toBe("refund_unknown_order");
-    await expect(handleOrderEvent(refund("evt_r4", 1, true, "pi_later"), deps())).rejects.toThrow("refund before order");
+    await expect(handleOrderEvent(refund("evt_r4", 1, true, "pi_later"), deps({ findSession: async () => sessionFor("pi_later") }))).rejects.toThrow("refund before order");
   });
 
   it("is applied with SHOP_ENABLED off (money moved), refuses a session that is not ours, and throws with no store so the route answers 500", async () => {
@@ -213,6 +216,101 @@ describe("a test-mode order with two items, flat shipping and tax, end to end", 
     const [order] = await orders.forTenant(A);
     expect(order!.ownerNotifiedAt).toBeNull();
     expect(order!.notifyAttempts).toBe(1);
+  });
+});
+
+/** The paid session our checkout made, as Stripe would answer the lookup. */
+const sessionFor = (paymentIntentId: string): PaidSession => (paidEvent("evt_s", "ship", { paymentIntentId }) as Extract<OrderEvent, { type: "order.paid" }>).session;
+
+describe("a marked refund with no order", () => {
+  const refund: OrderEvent = { type: "order.refunded", eventId: "evt_early", accountId: ACCT, occurredAt: NOW, chargeId: "ch_e1", paymentIntentId: "pi_e1", refundCents: 500, fully: false, shopSlug: A };
+  const hoursLater = (h: number) => () => new Date(NOW.getTime() + h * 3_600_000);
+  let alerts: unknown[];
+  let logs: string[];
+  const watched = (over: Partial<OrderDeps> = {}) => deps({ alert: async (input) => alerts.push(input), log: (line) => logs.push(line), ...over });
+  beforeEach(() => {
+    alerts = [];
+    logs = [];
+  });
+
+  it("is retried while our checkout stands behind it, then answered once the window closes, with an alert", async () => {
+    const findSession = async () => sessionFor("pi_e1");
+    await expect(handleOrderEvent(refund, watched({ findSession, now: hoursLater(REFUND_RETRY_HOURS - 1) }))).rejects.toThrow("refund before order");
+    expect(alerts).toEqual([]);
+    expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(REFUND_RETRY_HOURS) }))).toBe("refund_unmatched");
+    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: A, scope: A, eventId: "evt_early", error: "retries_ended" }]);
+    expect(logs.join("\n")).toContain("event evt_early");
+    expect(logs.join("\n")).not.toContain("buyer.test");
+  });
+
+  it("is answered 200 once noted, whatever happens to its alert", async () => {
+    const findSession = async () => sessionFor("pi_e1");
+    for (const status of ["throttled", "send_failed", "no_sender"]) {
+      expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(48), alert: async () => ({ status }) }))).toBe("refund_unmatched");
+    }
+    expect(await orders.unmatchedRefunds(new Date(0))).toEqual([{ eventId: "evt_early", accountId: ACCT }]);
+  });
+
+  it("two marked charges from one account in the same hour are both answered, the second with its alert held", async () => {
+    const statuses: string[] = [];
+    const real: ErrorAlertDeps = { ...defaultErrorAlertDeps(), env: { VERCEL_ENV: "production", OPS_ALERT_TO: "alerts@thenorth.example" }, sender: () => ({ send: async () => undefined }), log: () => undefined };
+    const alert = async (input: ErrorAlertInput) => {
+      const outcome = await alertProductionError(input, real);
+      statuses.push(outcome.status);
+      return outcome;
+    };
+    for (const eventId of ["evt_two_a", "evt_two_b"]) {
+      expect(await handleOrderEvent({ ...refund, eventId, accountId: "acct_1TWICE" }, watched({ alert }))).toBe("refund_unmatched");
+    }
+    expect(statuses).toEqual(["sent", "throttled"]);
+  });
+
+  it("does not wait on an alert that hangs", async () => {
+    vi.useFakeTimers();
+    try {
+      const run = handleOrderEvent(refund, watched({ alert: () => new Promise(() => undefined) }));
+      await vi.advanceTimersByTimeAsync(REFUND_ALERT_WAIT_MS);
+      expect(await run).toBe("refund_unmatched");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still applies if the order is recorded later and the refund is sent again", async () => {
+    const findSession = async () => sessionFor("pi_e1");
+    await handleOrderEvent(refund, watched({ findSession, now: hoursLater(48) }));
+    await handleOrderEvent(paidEvent("evt_paid_late", "ship", { paymentIntentId: "pi_e1" }), watched());
+    expect(await handleOrderEvent(refund, watched())).toBe("refund_applied");
+    expect((await orders.forTenant(A))[0]!.refundCents).toBe(500);
+  });
+
+  it("is never retried for a charge our checkout did not make, whatever the mark says", async () => {
+    for (const findSession of [async () => null, async () => ({ ...sessionFor("pi_e1"), metadata: {} }), async () => ({ ...sessionFor("pi_e1"), subtotalCents: 1 })]) {
+      expect(await handleOrderEvent(refund, watched({ findSession }))).toBe("refund_unmatched");
+    }
+    expect(alerts).toHaveLength(3);
+    expect(alerts[0]).toMatchObject({ error: "not_our_checkout" });
+    expect(logs.join("\n")).toContain("not a checkout of ours");
+  });
+
+  it("is not looked up or retried for an account we do not hold for the marked tenant, and names no tenant", async () => {
+    let looked = 0;
+    const findSession = async () => {
+      looked++;
+      return sessionFor("pi_e1");
+    };
+    expect(await handleOrderEvent({ ...refund, accountId: "acct_1OTHER" }, watched({ findSession }))).toBe("refund_unmatched");
+    expect(looked).toBe(0);
+    expect(alerts).toEqual([{ failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: null, scope: "acct_1OTHER", eventId: "evt_early", error: "not_our_checkout" }]);
+  });
+
+  it("a lookup that fails is retried inside the window and closed after it", async () => {
+    const findSession = async (): Promise<PaidSession> => {
+      throw new Error("down");
+    };
+    await expect(handleOrderEvent(refund, watched({ findSession }))).rejects.toThrow("refund before order");
+    expect(await handleOrderEvent(refund, watched({ findSession, now: hoursLater(REFUND_RETRY_HOURS) }))).toBe("refund_unmatched");
+    expect(alerts).toHaveLength(1);
   });
 });
 

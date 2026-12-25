@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import type { EmailMessage } from "@/lib/providers/email";
 import { renderMail } from "@/lib/providers/email/smtp";
 import { sendProblemOf } from "@/lib/providers/email/validate";
-import { alertProductionError, withCronAlert, type ErrorAlertDeps, type ErrorAlertInput } from "./error-alert";
+import { alertProductionError, defaultErrorAlertDeps, ERROR_ALERT_SCOPED_CEILING, withCronAlert, type ErrorAlertDeps, type ErrorAlertInput } from "./error-alert";
 
 /**
  * Issue #57: one ops alert per failure kind per hour, on a Vercel deployment
@@ -84,6 +87,46 @@ describe("alertProductionError", () => {
     await alertProductionError({ failure: "unpublish", route: "/publish/unpublish" }, deps);
     expect(sent).toHaveLength(1);
   });
+});
+
+describe("scoped alerts (the unmatched refund), on the real throttle", () => {
+  async function onDisk(run: (send: (scope: string, reason: string, at?: Date) => Promise<string>, sent: EmailMessage[]) => Promise<void>) {
+    const dir = await mkdtemp(join(tmpdir(), "throttle-"));
+    vi.stubEnv("NORTHLIGHT_THROTTLE_DIR", dir);
+    try {
+      const { deps, sent } = harness();
+      await run(async (scope, reason, at = AT) => (await alertProductionError(
+        { failure: "shop_refund_unmatched", route: "/api/shop/stripe-connect", slug: scope, scope, eventId: `evt_${scope.replace("-", "_")}`, error: reason },
+        { ...deps, now: () => at, slot: defaultErrorAlertDeps().slot },
+      )).status, sent);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("one shop or reason does not silence another, and a repeat waits for the next hour", () =>
+    onDisk(async (send) => {
+      expect(await send("alpha-roofing", "not_our_checkout")).toBe("sent");
+      expect(await send("alpha-roofing", "not_our_checkout")).toBe("throttled");
+      expect(await send("alpha-roofing", "retries_ended")).toBe("sent");
+      expect(await send("beta-bakery", "not_our_checkout")).toBe("sent");
+      expect(await send("alpha-roofing", "not_our_checkout", new Date(AT.getTime() + 3_600_000))).toBe("sent");
+    }));
+
+  it("stops at the ceiling for one reason however many shops there are", () =>
+    onDisk(async (send, sent) => {
+      for (let i = 0; i < ERROR_ALERT_SCOPED_CEILING + 5; i += 1) await send(`shop-${i}`, "not_our_checkout");
+      expect(sent).toHaveLength(ERROR_ALERT_SCOPED_CEILING);
+      expect(await send("alpha-roofing", "retries_ended")).toBe("sent");
+    }));
+
+  it("names the Stripe event to resend, and passes the send gate", () =>
+    onDisk(async (send, sent) => {
+      await send("alpha-roofing", "retries_ended");
+      expect(renderMail(sent[0]!).text).toContain("Stripe event: evt_alpha_roofing");
+      expect(sendProblemOf(sent[0]!, ENV)).toBeNull();
+    }));
 });
 
 describe("withCronAlert", () => {

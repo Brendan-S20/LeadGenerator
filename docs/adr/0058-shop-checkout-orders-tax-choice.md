@@ -87,8 +87,10 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
   waits on that run, which is Brendan's.
 - With no store wired (postgres mode before 0066) the cart says checkout is not open, `/_checkout`
   refuses, and the paid webhook answers 500 so Stripe retries until a store exists.
-- Delayed payment methods are not offered, so `checkout.session.async_payment_succeeded` is not
-  handled; a session that completes unpaid is ignored and never becomes an order.
+- Checkout asks for cards only, so no delayed payment is expected. A session that completes unpaid
+  is ignored; `checkout.session.async_payment_succeeded` is handled and records the order if one
+  is paid later.
+- Link can still appear at checkout. It confirms immediately, so it is allowed.
 - A product removed from the catalog leaves its order lines named, with both ids cleared together
   (one composite key for product and variant), so an order reads the same after the shop changes.
 - Reversing decision 3 (a default tax choice) or decision 2 (a price from the cookie or the form)
@@ -108,8 +110,8 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
 
 ## Not done here
 Charging $79 for the add-on (#181); custom order requests (#178); an /ops view of orders; the live
-test-mode run on a connected account; applying 0066; registering `checkout.session.completed` and
-`charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
+test-mode run on a connected account; applying 0066; registering `checkout.session.completed`,
+`checkout.session.async_payment_succeeded` and `charge.refunded` on the Connect endpoint in the Stripe Dashboard; the Terms store section
 (ADR-0051's draft wording, pending legal).
 
 ## Addendum 2026-11-12: the compliance ruling and buyer-detail retention

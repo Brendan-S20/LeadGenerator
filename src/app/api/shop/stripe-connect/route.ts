@@ -21,8 +21,10 @@ import { appWebhookConnectStore } from "@/app/_lib/shop/wiring";
  *   200               a verified event: applied, a replay (by event id), an
  *                     older status than the one stored, an account we do not
  *                     hold, or a type this phase does not act on.
- *   500, empty body   no store wired, a write that failed, or a refund of a
- *                     shop charge whose order is not stored yet. Stripe retries.
+ *   500, empty body   no store wired, a database read or write that failed, or a
+ *                     refund of a shop charge whose order is not stored yet (for
+ *                     24 hours from the event). Stripe retries. An operator
+ *                     alert never changes the answer.
  *
  * Event types acted on: account.updated and account.application.deauthorized
  * (issue #174), and checkout.session.completed and charge.refunded on a

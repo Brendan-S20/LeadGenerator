@@ -76,6 +76,10 @@ export const SHOP_APPLY_ORDER_STOCK_RPC = "shop_apply_order_stock";
 /** The Postgres function that removes one order's buyer details once (0066, ruling 2026-11-12 S1). */
 export const SHOP_SCRUB_ORDER_BUYER_RPC = "shop_scrub_order_buyer";
 
+export const unmatchedRefundKey = (eventId: string) => `evt_unmatched_${eventId.replace(/^evt_/, "")}`;
+/** The Stripe event a note's key stands for. */
+export const unmatchedRefundEventId = (key: string) => key.replace(/^evt_unmatched_/, "evt_");
+
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
   shippingLabel: 60,
@@ -286,11 +290,17 @@ export interface ShopOrderStore {
   recordPaid(eventId: string, input: PaidOrderInput): Promise<RecordPaidOutcome>;
   /** From the signed `charge.refunded`. Finds the order by connected account and payment intent. */
   applyRefund(eventId: string, refund: RefundInput): Promise<"applied" | "duplicate" | "unknown_order">;
+  /** Keep a durable note of a refund event that found no order. It is stored under its own key, so a resend of the event still applies. */
+  noteUnmatchedRefund(eventId: string, accountId: string): Promise<void>;
+  /** Across tenants, ids only: every such note received after the time, never a partial list. */
+  unmatchedRefunds(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
   /** Take the next email attempt for this order as read; false when another delivery already has it. */
   claimNotify(order: Pick<Order, "id" | "accountId" | "notifyAttempts">): Promise<boolean>;
   recordNotify(tenantSlug: string, orderId: string, sent: boolean, at: Date): Promise<void>;
+  /** Across tenants, ids only: orders recorded between the two times whose owner email has not been sent. */
+  unsentOwnerEmails(recordedAfter: Date, recordedBefore: Date): Promise<readonly { id: string; tenantSlug: string }[]>;
   /** `fulfilled` for a shipped order, `picked_up` for a pickup order, from `paid` only. */
   setStatus(tenantSlug: string, orderId: string, status: "fulfilled" | "picked_up", act: OrderAct): Promise<Order>;
   /** Every order of the tenant, newest paid first. */
@@ -351,10 +361,12 @@ export function memorySettingsStore(): ShopSettingsStore {
  * whose stock `applyStock` lowers; the Postgres adapter does the same inside
  * one function (0066's `shop_apply_order_stock`).
  */
-export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string }): ShopOrderStore {
+export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore, "lowerStock">; readonly newId?: () => string; readonly now?: () => Date }): ShopOrderStore {
   const orders = new Map<string, Order>();
+  const recordedAt = new Map<string, Date>();
   const seen = new Set<string>();
   const claims = new Set<string>();
+  const unmatched = new Map<string, { accountId: string; receivedAt: Date }>();
   const newId = options.newId ?? (() => crypto.randomUUID());
   const find = (slug: string, id: string): Order | null => {
     const o = isOrderId(id) ? orders.get(id) : undefined;
@@ -387,6 +399,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         buyerPurgeAfter: new Date(input.paidAt.getTime() + BUYER_RETENTION_DAYS * DAY_MS),
         buyerScrubbedAt: null,
       };
+      recordedAt.set(order.id, options.now?.() ?? new Date());
       return { outcome: "created", order: put(order) };
     },
 
@@ -414,6 +427,20 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         order.lines.filter((l): l is OrderLine & { variantId: string } => l.variantId !== null).map((l) => ({ variantId: l.variantId, qty: l.qty })),
       );
       return "applied";
+    },
+
+    async noteUnmatchedRefund(eventId, accountId) {
+      if (!unmatched.has(eventId)) unmatched.set(eventId, { accountId, receivedAt: options.now?.() ?? new Date() });
+    },
+
+    async unmatchedRefunds(after) {
+      return [...unmatched].filter(([, n]) => n.receivedAt > after).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
+    },
+
+    async unsentOwnerEmails(after, before) {
+      return [...orders.values()]
+        .filter((o) => o.ownerNotifiedAt === null && recordedAt.get(o.id)! > after && recordedAt.get(o.id)! <= before)
+        .map((o) => ({ id: o.id, tenantSlug: o.tenantSlug }));
     },
 
     async claimNotify(order) {
