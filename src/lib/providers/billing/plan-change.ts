@@ -65,6 +65,14 @@ export interface SubscriptionPlanChange {
   changePlan(args: PlanChangeArgs & { readonly prorationDate: Date }): Promise<PlanChangeResult>;
 }
 
+/** Issue #181, ADR-0060: the store add-on on a running plan. A second item on the same subscription. */
+export interface SubscriptionShopAddon {
+  /** Whether the running plan carries the add-on. Null: this deployment cannot tell, so nothing is offered. */
+  shopAddonState(args: { readonly sessionId: string }): Promise<boolean | null>;
+  /** `requestedAt` is when the form was drawn: one form sends one change, however often it is pressed. */
+  setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly requestedAt: Date }): Promise<{ readonly on: boolean }>;
+}
+
 /** How far back a preview's proration date may be when the change runs. Older, the owner sees a fresh preview. */
 export const PLAN_CHANGE_PREVIEW_TTL_MS = 30 * 60 * 1000;
 

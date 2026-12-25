@@ -39,7 +39,7 @@ import { defaultTownPhotoTables, townPhotoChoices } from "@/app/_lib/accounts/to
 import { TownPagesSection } from "./town-pages";
 import { townEvidenceAction } from "./town-actions";
 import { saveOwnerAddressAction } from "./address-actions";
-import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
+import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, shopAddonAction, updateCardAction } from "./actions";
 import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
 import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
@@ -62,7 +62,7 @@ import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibil
 import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/providers/billing";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
-import { accountPlanTargets } from "@/app/_lib/billing/plan-change";
+import { accountPlanTargets, planChangeControlsFor } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
 import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
@@ -283,6 +283,11 @@ export default async function AccountPage({
   // Issue #178: custom order artwork, listed under its request (null while 0063 is unapplied: no links).
   const leadFiles = leadRows !== null ? await ownerFilesByLead(session.slug).catch(() => null) : null;
   const notRequestControl = leadsVisible && ownerControlsAvailable() && leadRows !== null;
+  // ADR-0060: the store add-on on a running plan. With SHOP_ENABLED off the provider is never asked.
+  const addonSession = shopEnabled() && !embeddedOpen && subscription.state === "active" ? subscription.activeSessionId : null;
+  const addonOn = addonSession ? await planChangeControlsFor(addonSession)?.shopAddonState({ sessionId: addonSession }).catch(() => null) : null;
+  const shopAddonControl =
+    typeof addonOn === "boolean" && (addonOn || shopAddonOffered(process.env)) ? { on: addonOn, requestedAt: new Date().toISOString(), action: shopAddonAction } : undefined;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   // Issue #172: the offer banner (#67) is not drawn in the portal: the public
   // pricing says it is in no plan today, and the portal shows only what the plan
@@ -456,6 +461,7 @@ export default async function AccountPage({
       embeddedBilling={embeddedOpen}
       embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
       planTargets={accountPlanTargets(subscription, model.displayState === "active", embeddedOpen)}
+      shopAddon={shopAddonControl}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={

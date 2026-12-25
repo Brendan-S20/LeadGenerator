@@ -64,7 +64,7 @@ import {
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
-import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange } from "./plan-change";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
 import { isTierId, tierById, tierRank, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
@@ -95,6 +95,8 @@ interface StoredSession {
   readonly tenantSlug: string;
   /** Moves on a plan change (issue #62), as the Stripe subscription's price does. */
   tier: TierId;
+  /** ADR-0060: the store add-on on the running plan. */
+  shopAddon?: boolean;
   status: CheckoutSessionStatus;
   completedAt: Date | null;
   subscription: StoredSubscription | null;
@@ -110,7 +112,7 @@ export interface FakeBillingOptions {
 }
 
 export interface FakeBillingProvider extends BillingProvider {
-  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange;
+  readonly subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon;
   /** The "Extra location" quantity (issue #62). The fake only: no Stripe call exists yet. */
   readonly extraLocations: ExtraLocationBilling;
   /** Test-only: the quantity now on the subscription. */
@@ -296,7 +298,23 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
     return Math.round((tierById(toTier).priceUsd - tierById(fromTier).priceUsd) * 100 * left);
   }
 
-  const lifecycle: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange = {
+  const lifecycle: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon = {
+    async shopAddonState(args): Promise<boolean | null> {
+      const session = requireSession(assertSessionId(args.sessionId));
+      return session.subscription?.state === "active" ? session.shopAddon === true : null;
+    },
+
+    async setShopAddon(args): Promise<{ readonly on: boolean }> {
+      assertProrationDate(args.requestedAt, now());
+      const session = requireSession(assertSessionId(args.sessionId));
+      const sub = session.subscription;
+      if (session.status !== "complete" || !sub || sub.state !== "active" || sub.paused !== null || sub.openInvoices > 0 || sub.draftInvoices > 0 || sub.pendingItems > 0) {
+        throw new BillingError("invalid_request", "The subscription cannot change plans right now. The plan was not changed.", { sessionId: session.sessionId, code: "plan_not_changeable" });
+      }
+      session.shopAddon = args.on;
+      return { on: args.on };
+    },
+
     async previewPlanChange(args): Promise<PlanChangePreview> {
       const { session, fromTier, toTier } = openPlanChange(args, "previewPlanChange");
       const prorationDate = new Date(Math.floor(now().getTime() / 1000) * 1000);
