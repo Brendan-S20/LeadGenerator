@@ -15,7 +15,9 @@ describe("the migration files, read as text", () => {
     expect(checkOrder(files, LEGACY_TABLES).filter((p) => p.kind === "duplicate_number")).toEqual([]);
     // 0088 can merge before 0087 (separate approvals); 87 is then a pending gap, not a new one.
     const pending87 = files.some((f) => f.number === 88) && !files.some((f) => f.number === 87) ? [87] : [];
-    expect(gapsIn(files)).toEqual([...KNOWN_GAPS, ...pending87]);
+    // 0089 is on another open branch (#945); 0090 may merge first.
+    const pending89 = files.some((f) => f.number === 90) && !files.some((f) => f.number === 89) ? [89] : [];
+    expect(gapsIn(files)).toEqual([...KNOWN_GAPS, ...pending87, ...pending89]);
   });
 
   it("never needs a table that no earlier file creates", () => {

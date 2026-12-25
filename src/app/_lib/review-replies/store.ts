@@ -3,6 +3,7 @@ import { REPLY_MAX_CHARS, REPLY_MIN_CHARS } from "@/lib/reviews/draft-rules";
 import type { DraftSource } from "@/lib/reviews/drafter";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import type { CachedReview } from "@/app/_lib/gbp/store";
+import { memoryReplyAttemptStore, type ReplyAttemptStore } from "./attempts";
 
 /**
  * Storage for owner replies to Google reviews (issue #69), shaped on
@@ -49,6 +50,8 @@ export interface ReviewRepliesStore {
    */
   swap(expected: ReviewReplyRow, next: ReviewReplyRow): Promise<boolean>;
   list(tenantSlug: string): Promise<ReviewReplyRow[]>;
+  /** The durable record of each call to Google (`./attempts.ts`). */
+  readonly attempts: ReplyAttemptStore;
 }
 
 /**
@@ -84,11 +87,6 @@ export function releasedOf(free: ReviewReplyRow): ReviewReplyRow {
   return { ...free, updatedAt: new Date(Date.parse(free.updatedAt) - 1).toISOString() };
 }
 
-/** Whether a post of this approval was tried and given back (`releasedOf`), so its answer may have been lost. */
-export function wasTried(row: ReviewReplyRow): boolean {
-  return row.status === "approved" && row.approvedAt !== null && Date.parse(row.updatedAt) < Date.parse(row.approvedAt);
-}
-
 export function memoryReviewRepliesStore(): ReviewRepliesStore {
   const rows = new Map<string, ReviewReplyRow>();
   const key = (slug: string, reviewId: string) => `${slug}\u0000${reviewId}`;
@@ -96,6 +94,7 @@ export function memoryReviewRepliesStore(): ReviewRepliesStore {
     if (!storableReplyText(row.text)) throw new Error('violates check constraint "review_replies_draft_length"');
   };
   return {
+    attempts: memoryReplyAttemptStore(),
     async insertIfAbsent(row) {
       check(row);
       // review_replies.review_id is the primary key: one reply per review.

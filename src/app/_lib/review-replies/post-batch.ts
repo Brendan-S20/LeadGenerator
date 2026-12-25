@@ -1,9 +1,11 @@
 import { loadSubscription } from "@/app/_lib/billing/store";
 import { GBP_ENABLED } from "@/app/_lib/gbp/flag";
 import { loadReplyDraftTenantSlugs } from "@/app/_lib/ops/reply-draft-tenants";
+import { expireAttempts } from "./attempt-retention";
 import { REVIEW_BATCH_BUDGET_MS, rotatedByDay } from "./batch-budget";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { postApprovedReplies } from "./owner";
+import { replyWiring } from "./wiring";
 
 /**
  * Issue #69: the daily job that posts owner-approved review replies to
@@ -19,8 +21,9 @@ import { postApprovedReplies } from "./owner";
  * falls back to the flags; no production file may pass it.
  *
  * No email: the posted-reply notice is not sent here. The outcome is counts
- * only, never a tenant, a review, a reply, a Google id or an address, and the
- * poster's alerts are logged by `idFreeAlert` (event and tenant only).
+ * only, never a tenant, a review, a reply, a Google id or an address. The
+ * poster's alerts are logged by `idFreeAlert`: event and tenant, plus the
+ * review id where ops must settle an attempt.
  *
  * Time budget (`./batch-budget.ts`): after it no tenant is started and no
  * reply is claimed. `deferred` counts the tenants left unfinished; their
@@ -35,6 +38,10 @@ export interface ReviewPostBatchDeps {
   readonly enabled?: boolean;
   /** Candidate slugs. Production: the ops loader (Command, active or past_due); the plan is checked again by the poster. */
   readonly tenants: () => Promise<readonly string[]>;
+  /** The retention limit on open attempts (`./attempt-retention.ts`). Runs with the switches off too. Returns how many ops must look at. */
+  readonly expire?: () => Promise<number>;
+  /** Tenants with an open attempt, whatever their plan is now: theirs are still settled. */
+  readonly attemptTenants?: () => Promise<readonly string[]>;
   readonly subscription: (slug: string) => Promise<Sub>;
   /** Production: `postApprovedReplies` with no overrides (flags, wiring, manager-account poster). */
   readonly post: (slug: string, subscription: Sub, outOfTime: () => boolean) => Promise<PostOutcome>;
@@ -50,6 +57,8 @@ export type ReviewPostBatchOutcome =
 export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
   return {
     tenants: () => loadReplyDraftTenantSlugs(),
+    attemptTenants: () => replyWiring().replies.attempts.tenants(),
+    expire: () => expireAttempts(replyWiring().replies.attempts, new Date(), idFreeAlert),
     subscription: (slug) => loadSubscription(slug),
     post: (slug, subscription, outOfTime) => postApprovedReplies(slug, subscription, { alert: idFreeAlert, outOfTime }),
   };
@@ -57,24 +66,32 @@ export function defaultReviewPostBatchDeps(): ReviewPostBatchDeps {
 
 /**
  * The poster's operator alerts, as this cron logs them: the event and the
- * tenant only. A review id is Google's id, and grant and action-log ids are
- * not needed to act, so none reaches a log line from this job.
+ * tenant. An attempt alert also names its review id, which ops needs to settle
+ * it (`npm run review-attempts`). Grant and action-log ids are not needed to
+ * act, so none reaches a log line from this job.
  */
 export function idFreeAlert(line: Record<string, string>): void {
-  console.error(JSON.stringify({ event: line.event ?? "review_reply.alert", tenant: line.tenant ?? "" }));
+  const event = line.event ?? "review_reply.alert";
+  const review = event.startsWith("review_reply.attempt_") && line.review ? { review: line.review } : {};
+  console.error(JSON.stringify({ event, tenant: line.tenant ?? "", ...review }));
 }
 
 export async function runReviewPostBatch(deps: ReviewPostBatchDeps): Promise<ReviewPostBatchOutcome> {
-  if (!(deps.enabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE))) return { status: "off" };
+  const aged = (await deps.expire?.()) ?? 0;
+  if (!(deps.enabled ?? (GBP_ENABLED && REVIEW_REPLIES_LIVE))) {
+    // A run that answers "failed" reaches ops through the cron alert.
+    return aged > 0 ? { status: "ran", tenants: 0, posted: 0, refused: 0, failed: aged, deferred: 0 } : { status: "off" };
+  }
   const clock = deps.clock ?? Date.now;
   const started = clock();
   const outOfTime = () => clock() - started >= REVIEW_BATCH_BUDGET_MS;
   let tenants = 0;
   let posted = 0;
   let refused = 0;
-  let failed = 0;
+  let failed = aged;
   let deferred = 0;
-  for (const slug of rotatedByDay(await deps.tenants(), (s) => s, deps.now?.() ?? new Date())) {
+  const slugs = [...new Set([...(await deps.tenants()), ...((await deps.attemptTenants?.()) ?? [])])];
+  for (const slug of rotatedByDay(slugs, (s) => s, deps.now?.() ?? new Date())) {
     tenants++;
     if (outOfTime()) {
       deferred++;

@@ -42,9 +42,8 @@ async function productionWith(gbpEnabled: boolean, repliesLive: boolean) {
     livePoster: vi.fn(() => {
       throw new Error("poster built");
     }),
-    replyWiring: vi.fn(() => {
-      throw new Error("reply rows read");
-    }),
+    // The retention limit (30 days) runs with the switches off: it lists open attempts and nothing else.
+    replyWiring: vi.fn(() => ({ replies: { attempts: { tenants: async () => [] } } })),
     liveManagerAdapters: vi.fn(() => {
       throw new Error("Google adapter built");
     }),
@@ -67,7 +66,9 @@ describe("review post batch, flags off", () => {
   ])("%s: answers off; no tenant list, no subscription, no reply row, no poster, no Google call", async (_name, gbpEnabled, repliesLive) => {
     const { outcome, spies } = await productionWith(gbpEnabled, repliesLive);
     expect(outcome).toEqual({ status: "off" });
-    for (const spy of Object.values(spies)) expect(spy).not.toHaveBeenCalled();
+    const { replyWiring, ...others } = spies;
+    expect(replyWiring).toHaveBeenCalledTimes(1);
+    for (const spy of Object.values(others)) expect(spy).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
@@ -168,6 +169,20 @@ describe("review post batch logging", () => {
     expect(JSON.parse(line)).toEqual({ event: "review_reply.unrecorded_post", tenant: SLUG });
     expect(line).not.toMatch(/AbFvOqm1|g-1|log-1|@/);
     err.mockRestore();
+  });
+
+  it("an attempt alert names the review id ops needs to settle it, and nothing more", () => {
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    idFreeAlert({ event: "review_reply.attempt_unconfirmed", tenant: SLUG, review: "AbFvOqm1", grant: "g-1" });
+    expect(JSON.parse(String(err.mock.calls[0]![0]))).toEqual({ event: "review_reply.attempt_unconfirmed", tenant: SLUG, review: "AbFvOqm1" });
+    err.mockRestore();
+  });
+
+  it("with the switches off, a database error other than a missing table still fails the run", async () => {
+    const down = async () => {
+      throw new Error("connection refused");
+    };
+    await expect(runReviewPostBatch({ enabled: false, expire: down } as never)).rejects.toThrow("connection refused");
   });
 
   it("the production deps pass only the id-free alert to the poster, no test switch", async () => {
