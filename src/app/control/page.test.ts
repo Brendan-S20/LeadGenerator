@@ -415,7 +415,7 @@ describe("item 7: the tier ladder", () => {
       for (const feature of keys) expect(html).toContain(`<span class="feature-text">${feature.text}${tagMarkup(feature.tag)}</span>`);
     }
     const table = html.slice(html.indexOf('class="pc-table"'), html.indexOf("</table>"));
-    const labels = PRICING_PAGE.groups.flatMap((g) => g.rows.map((r) => r.label));
+    const labels = compareGroups().flatMap((g) => g.rows.map((r) => r.label));
     for (const label of labels) expect(table).toContain(label);
     expect(TIER_LINEUPS.growth.leadIn).toBe("Everything in Foundation, plus");
     expect(TIER_LINEUPS.command.leadIn).toBe("Everything in Growth, plus");
@@ -505,12 +505,14 @@ describe("item 7: the tier ladder", () => {
  * flag flips.
  */
 const CONDITION_NAMES = ["leads_reach_owner", "domain_flow", "photo_links", "fact_confirm", "phone_every_page", "command_service"] as const;
+/** The Google lines are left out until they work, so they stay off here: google-lines.test.ts turns each one on. */
+const GOOGLE_OFF = { gbp_profile_changes: false, gbp_site_reviews: false, gbp_reply_drafts: false };
 /** Every combination of the six conditions. */
 const CONDITION_SETS: FeatureConditions[] = Array.from({ length: 1 << CONDITION_NAMES.length }, (_, mask) =>
-  Object.fromEntries(CONDITION_NAMES.map((name, bit) => [name, (mask & (1 << bit)) !== 0])) as unknown as FeatureConditions,
+  ({ ...GOOGLE_OFF, ...Object.fromEntries(CONDITION_NAMES.map((name, bit) => [name, (mask & (1 << bit)) !== 0])) }) as unknown as FeatureConditions,
 );
-const ALL_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, true])) as unknown as FeatureConditions;
-const NO_CONDITIONS_MET: FeatureConditions = Object.fromEntries(CONDITION_NAMES.map((n) => [n, false])) as unknown as FeatureConditions;
+const ALL_CONDITIONS_MET: FeatureConditions = { ...GOOGLE_OFF, ...Object.fromEntries(CONDITION_NAMES.map((n) => [n, true])) } as unknown as FeatureConditions;
+const NO_CONDITIONS_MET: FeatureConditions = { ...GOOGLE_OFF, ...Object.fromEntries(CONDITION_NAMES.map((n) => [n, false])) } as unknown as FeatureConditions;
 /** Issue #70: Command's three service lines, each waiting on COMMAND_SERVICE_ENABLED. */
 const COMMAND_SERVICE_ITEMS = ["Seasonal refresh of your pages each quarter", "Landing pages for your ad campaigns", "A quarterly call with your named contact"];
 /** Each Foundation line that waits on a switch, and the switch. */
@@ -567,6 +569,9 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       fact_confirm: FACT_CONFIRM_STEP_ENABLED,
       phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
       command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
+      gbp_profile_changes: false,
+      gbp_site_reviews: false,
+      gbp_reply_drafts: false,
     });
     // Issue #129: the card reads the owner side's own switch, so it cannot claim what owners cannot get.
     expect(FEATURE_CONDITIONS.command_service).toBe(commandServiceOn());
@@ -794,7 +799,8 @@ describe("PS1 and PS6: the Foundation card and table tag what is not true today"
       expect(tierLineup(id).promise).toBe(TIER_LINEUPS[id].promise);
       // Issue #26: only the unbuilt items read Coming soon, whatever the conditions.
       // Issue #66: the gallery is built, and reads Coming soon while the photo link cannot reach a real owner.
-      TIER_LINEUPS[id].features.forEach((source, i) => {
+      // The Google lines are left out until proven (google-lines.test.ts); they come last, so the indexes hold.
+      TIER_LINEUPS[id].features.filter((source) => !source.onlyWhen).forEach((source, i) => {
         const tag = tierLineup(id).features[i]!.tag;
         if (source.text === GROWTH_GALLERY_ITEM) {
           expect(source.liveWhen, source.text).toBe("photo_links");
@@ -1659,6 +1665,8 @@ const CORPUS = [
   ...K10_LINES,
   ...OPERATOR_LINES,
   ...K4_LINES,
+  // Approved Dec 24, 2026: shown only once profile changes work.
+  COPY.LISTING_PROFILE.onPlans,
   ...K3_LINES,
   ...IMPORTED.flatMap(([, values]) => values),
   ...GG_LINES,

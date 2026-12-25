@@ -30,7 +30,7 @@ import { packTakesPairs as galleryPackTakesPairs } from "@/app/_lib/owner-galler
  */
 const PAIR_PACKS = PACK_IDS.filter((pack) => slotsFor(pack).some((s) => s.kind === "job_before") && slotsFor(pack).some((s) => s.kind === "job_after"));
 const NO_PAIR_PACKS = PACK_IDS.filter((pack) => !PAIR_PACKS.includes(pack));
-const OFF: FeatureConditions = { leads_reach_owner: false, domain_flow: false, photo_links: false, fact_confirm: false, phone_every_page: false, command_service: false };
+const OFF: FeatureConditions = { leads_reach_owner: false, domain_flow: false, photo_links: false, fact_confirm: false, phone_every_page: false, command_service: false, gbp_profile_changes: false, gbp_site_reviews: false, gbp_reply_drafts: false };
 const pairRow = (pack?: Parameters<typeof compareGroups>[2], conditions: FeatureConditions = FEATURE_CONDITIONS) =>
   compareGroups(conditions, undefined, pack)
     .flatMap((g) => g.rows)

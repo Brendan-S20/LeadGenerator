@@ -136,8 +136,22 @@ export interface TierSummary {
  *     built; owners see them, and the emails send, only once both are on.
  *     Read from the two flags here because store.ts loads the database layer.
  */
-export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page" | "command_service";
+export type FeatureCondition = "leads_reach_owner" | "domain_flow" | "photo_links" | "fact_confirm" | "phone_every_page" | "command_service" | GoogleCondition;
 export type FeatureConditions = Readonly<Record<FeatureCondition, boolean>>;
+
+/**
+ * The Google lines' conditions (approved Dec 24, 2026). Each turns true only in
+ * a reviewed commit, once that feature works on a real profile. They are code
+ * constants and read no switch: turning Google on for a test publishes nothing.
+ */
+export type GoogleCondition = "gbp_profile_changes" | "gbp_site_reviews" | "gbp_reply_drafts";
+export const GBP_PROFILE_CHANGES_PROVEN = false as boolean;
+export const GBP_SITE_REVIEWS_PROVEN = false as boolean;
+export const GBP_REPLY_DRAFTS_PROVEN = false as boolean;
+
+const PROFILE_CHANGES_ITEM = "Phone, hours and website link on your Google Business Profile, updated when you approve";
+const SITE_REVIEWS_ITEM = "Your Google reviews on your site (not for health practices)";
+const REPLY_DRAFTS_ITEM = "Drafted replies to your Google reviews. You approve each one (not for health practices)";
 
 /** Today's values. Tests pass their own to `tierLineup` and `compareGroups`. */
 export const FEATURE_CONDITIONS: FeatureConditions = {
@@ -147,6 +161,9 @@ export const FEATURE_CONDITIONS: FeatureConditions = {
   fact_confirm: FACT_CONFIRM_STEP_ENABLED,
   phone_every_page: PHONE_EVERY_PAGE_CONFIRMED,
   command_service: COMMAND_SERVICE_ENABLED && CONTACT_INBOX_LIVE,
+  gbp_profile_changes: GBP_PROFILE_CHANGES_PROVEN,
+  gbp_site_reviews: GBP_SITE_REVIEWS_PROVEN,
+  gbp_reply_drafts: GBP_REPLY_DRAFTS_PROVEN,
 };
 
 /** The tag beside an item that is not included today. Same place, same visibly secondary style. */
@@ -163,6 +180,8 @@ export interface TierFeature {
   readonly key?: boolean;
   /** Included only while this condition holds; tagged Coming soon otherwise. */
   readonly liveWhen?: FeatureCondition;
+  /** Left out altogether, not tagged, while this condition is unmet. */
+  readonly onlyWhen?: FeatureCondition;
   /**
    * Not built, and no switch exists that would make it true: tagged Coming
    * soon whatever the conditions. Comes off in the commit that ships it,
@@ -263,6 +282,8 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       // Issue #66: the gallery is built and `photo_links` holds; its pair reaches Growth through "Everything in Foundation".
       { text: pageCapFeature("growth"), key: true },
       { text: "Two changes a month within 3 business days", key: true },
+      { text: PROFILE_CHANGES_ITEM, key: true, onlyWhen: "gbp_profile_changes" },
+      { text: SITE_REVIEWS_ITEM, key: true, onlyWhen: "gbp_site_reviews" },
     ],
   },
   command: {
@@ -277,6 +298,7 @@ export const TIER_LINEUPS: Readonly<Record<TierId, TierLineup>> = {
       // in the commit that flips that flag.
       { text: pageCapFeature("command"), key: true },
       { text: "Four changes a month within 2 business days", key: true },
+      { text: REPLY_DRAFTS_ITEM, key: true, onlyWhen: "gbp_reply_drafts" },
     ],
   },
 };
@@ -296,7 +318,7 @@ export function tierLineup(
   const lineup = TIER_LINEUPS[id];
   const until = lineup.promiseUntil;
   const pairs = pairsShownFor(pack);
-  const features = lineup.features.filter((feature) => pairs || feature.needsPairs !== true).map((feature): LineupItem => ({
+  const features = lineup.features.filter((feature) => (pairs || feature.needsPairs !== true) && offered(feature, conditions)).map((feature): LineupItem => ({
     text: feature.text,
     key: feature.key === true,
     tag: feature.planned ? "planned" : waiting(feature, conditions) ? "coming_soon" : null,
@@ -369,6 +391,10 @@ function extraFaq(extras: PlanExtras): readonly { readonly q: string; readonly a
 /** The note under the cards while SHOP_ENABLED is on, or null. */
 export function shopAddonNote(extras: PlanExtras = planExtrasOf()): string | null {
   return extras.shop && SHOP_ADDON_PLAN.onAnyTier ? PLAN_EXTRAS_COPY.shopNote : null;
+}
+
+function offered(item: { readonly onlyWhen?: FeatureCondition }, conditions: FeatureConditions): boolean {
+  return item.onlyWhen === undefined || conditions[item.onlyWhen];
 }
 
 function waiting(item: { readonly liveWhen?: FeatureCondition; readonly notBuilt?: boolean }, conditions: FeatureConditions): boolean {
@@ -529,6 +555,8 @@ export interface CompareRow {
   readonly notBuilt?: boolean;
   /** As `TierFeature.needsPairs`: the row is left out for a known pack that takes no pairs. */
   readonly needsPairs?: boolean;
+  /** As `TierFeature.onlyWhen`: the row is left out while unmet. */
+  readonly onlyWhen?: FeatureCondition;
 }
 
 /** A trust row item. One with `liveWhen` is left out, not tagged, while its condition is unmet. */
@@ -551,6 +579,25 @@ const all = { foundation: true, growth: true, command: true } as const;
  * `liveWhen`, and surfaces read rows through `compareGroups`, so the table
  * never marks included what the card tags Coming soon (PS6).
  */
+const STILL_BUILDING_QUESTION = "What are you still building?";
+
+/** The unbuilt list, less each Google item once it works. */
+function stillBuildingAnswer(conditions: FeatureConditions): string {
+  const items = [
+    ...(conditions.gbp_profile_changes ? [] : ["Google Business Profile updates"]),
+    "review request emails",
+    "an instant reply to quote requests",
+    "a seasonal offer banner",
+    "texts for new requests",
+    "call tracking",
+    "a text back to missed callers",
+    "two-way texting",
+    ...(conditions.gbp_reply_drafts ? [] : ["drafted review replies"]),
+  ];
+  const list = `${items.join(", ")} and sites for more than one location`;
+  return `${list.charAt(0).toUpperCase()}${list.slice(1)}. None of these is included in any plan today. We add an item to a plan only once it works.`;
+}
+
 export const PRICING_PAGE = {
   compareHeading: "Compare every feature",
   compareFirstColumn: "Feature",
@@ -579,8 +626,8 @@ export const PRICING_PAGE = {
       // Whether they return to the Command card is Brendan's call (the #129 test keeps them off it).
       // Issue #66: the before and after gallery is built (Growth and Command, drawn at serve), so it is no longer listed.
       // Issue #66 (Brendan, 2026-11-16): one pair is on every plan (FOUNDATION_PAIR_ITEM), so no answer may call it unbuilt.
-      q: "What are you still building?",
-      a: "Google Business Profile updates, review request emails, an instant reply to quote requests, a seasonal offer banner, texts for new requests, call tracking, a text back to missed callers, two-way texting, drafted review replies and sites for more than one location. None of these is included in any plan today. We add an item to a plan only once it works.",
+      q: STILL_BUILDING_QUESTION,
+      a: stillBuildingAnswer(FEATURE_CONDITIONS),
     },
     {
       q: "Do I see the site before I pay?",
@@ -617,6 +664,9 @@ export const PRICING_PAGE = {
         },
         // Issue #129: the offer banner came off with its card line.
         // Issue #129: the two #70 rows came off with their card lines until `command_service` holds.
+        { label: PROFILE_CHANGES_ITEM, cells: { foundation: false, growth: true, command: true }, onlyWhen: "gbp_profile_changes" },
+        { label: SITE_REVIEWS_ITEM, cells: { foundation: false, growth: true, command: true }, onlyWhen: "gbp_site_reviews" },
+        { label: REPLY_DRAFTS_ITEM, cells: { foundation: false, growth: false, command: true }, onlyWhen: "gbp_reply_drafts" },
       ],
     },
     // Issue #129: "Requests and calls" and "Reviews and Google" held only unbuilt or planned rows, so both groups came off.
@@ -650,7 +700,7 @@ export function compareGroups(
   const groups = extra === null ? PRICING_PAGE.groups : [...PRICING_PAGE.groups.slice(0, -1), extra, ...PRICING_PAGE.groups.slice(-1)];
   return groups.map((group) => ({
     title: group.title,
-    rows: group.rows.filter((row) => pairs || row.needsPairs !== true).map((row): CompareRow => {
+    rows: group.rows.filter((row) => (pairs || row.needsPairs !== true) && offered(row, conditions)).map((row): CompareRow => {
       if (!waiting(row, conditions)) return row;
       const cells: Record<TierId, CompareCell> = { ...row.cells };
       // A waiting row's value cells wait too (issue #66: the gallery cell rides `photo_links` with the pair).
@@ -682,8 +732,8 @@ export function pricingFaq(
     const tag = tagQuestion.get(item.q);
     return tag === undefined || shown.has(tag);
   });
-  const added = extraFaq(extras);
-  return added.length === 0 ? base : [...base, ...added];
+  const current = base.map((item) => (item.q === STILL_BUILDING_QUESTION ? { q: item.q, a: stillBuildingAnswer(conditions) } : item));
+  return [...current, ...extraFaq(extras)];
 }
 
 /**

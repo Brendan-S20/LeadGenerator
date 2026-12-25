@@ -1,5 +1,5 @@
 import { billingGateOf, type BillingEnv, type BillingGate } from "@/lib/providers/billing";
-import { FEATURE_CONDITIONS, FOUNDATION_PHOTO_SENTENCE, tierSummary } from "@/app/_lib/billing/copy";
+import { FEATURE_CONDITIONS, FOUNDATION_PHOTO_SENTENCE, tierSummary, type FeatureConditions } from "@/app/_lib/billing/copy";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import {
   ASSUMED_NAME_FILING_RECORDED,
@@ -106,6 +106,8 @@ export interface LandingState {
   readonly leadsReachOwner: boolean;
   /** Whether profile management is active enough to render the 7 business day handback line. */
   readonly profileManagement: boolean;
+  /** Tests only: the plan page's conditions. Today's when absent. */
+  readonly conditions?: FeatureConditions;
   /** The pricing lineup's `photo_links`: K3-D6 and the photo sentence render only while it holds. */
   readonly photoLinks: boolean;
 }

@@ -416,8 +416,15 @@ export const WHO_ANY_CTA = HERO_BUTTON;
 
 /** 13.4. The imported lines (DISCLOSURE_GBP's first sentence, FAQ_RANKINGS.first and .before, RANKINGS_NOTHING_MOVES, K3-N1) are not retyped here. */
 export const LISTING_HEADING = "Your Google listing and your website are two different things";
-/** Comes off in the commit that ships profile work. */
-export const LISTING_PROFILE = { label: "Your Google Business Profile.", noWork: "No plan includes work on your profile today." } as const;
+/** `noWork` until profile changes work on a real profile (`GBP_PROFILE_CHANGES_PROVEN`), then `onPlans`. */
+export const LISTING_PROFILE = {
+  label: "Your Google Business Profile.",
+  noWork: "No plan includes work on your profile today.",
+  onPlans: "On Growth and Command we update its phone, hours and website link when you approve.",
+} as const;
+export function listingProfileLine(profileChanges: boolean): string {
+  return profileChanges ? LISTING_PROFILE.onPlans : LISTING_PROFILE.noWork;
+}
 export const LISTING_SITE = { label: "Your website.", build: "We build the site and host it." } as const;
 
 /** 13.5. Row 1 refused (INV-16). Rows 2 and 3 retired with 13.3 (ll1). Row 5 stays off: it shipped off with the bookkeeping row, and turning it on is its own review. */
