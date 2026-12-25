@@ -159,7 +159,7 @@ describe("postgresGbpStore: invitations (0051)", () => {
 
 describe("postgresGbpStore: invitations past the row cap", () => {
   it("invites reads every row", async () => {
-    const all = Array.from({ length: 1001 }, () => ({ ...inviteRow(), tenants: { slug: SLUG } }));
+    const all = Array.from({ length: 1001 }, (_, i) => ({ ...inviteRow({ id: `00000000-0000-4000-8000-${String(i).padStart(12, "0")}` }), tenants: { slug: SLUG } }));
     const h = harness((req) => json(all.slice(Number(req.params.get("offset") ?? 0), Number(req.params.get("offset") ?? 0) + 1000)));
     expect(await h.store.invites()).toHaveLength(1001);
   });
@@ -372,5 +372,27 @@ describe("everything refuses while GBP_ENABLED is false", () => {
     const gbp = fakeGbpProvider({ locations: [LOCATION], reviews: { [`${REF.accountId}/${REF.locationId}`]: reviewPage() } });
     expect(await syncReviews(connection, { store: h.store, gbp })).toEqual({ status: "refused", reason: "disabled" });
     expect(h.requests).toHaveLength(0);
+  });
+});
+
+describe("postgresGbpStore: a row added mid-read", () => {
+  const id = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+  it("is not repeated by invites", async () => {
+    const all = Array.from({ length: 1001 }, (_, i) => ({ ...inviteRow({ id: id(i) }), tenants: { slug: SLUG } }));
+    // Newest first: an insert after page one pushes its last row onto page two.
+    const h = harness((req) => json(Number(req.params.get("offset") ?? 0) === 0 ? all.slice(0, 1000) : all.slice(999)));
+    const found = await h.store.invites();
+    expect(found).toHaveLength(1001);
+    expect(new Set(found.map((i) => i.id)).size).toBe(1001);
+  });
+});
+
+describe("postgresGbpStore: an action added mid-read", () => {
+  it("is not repeated by actions", async () => {
+    const all = Array.from({ length: 1001 }, (_, i) => ({ id: `ffffffff-ffff-4fff-8fff-${String(i).padStart(12, "0")}`, consent_grant_id: GRANT_ID, class: "reviews", action: "replyToReview", target: `r${i}`, payload: null, performed_at: "2026-11-12T03:00:00+00:00", notified_at: null }));
+    const h = harness((req) => tenantLookup(req) ?? json(Number(req.params.get("offset") ?? 0) === 0 ? all.slice(0, 1000) : all.slice(999)));
+    const found = await h.store.actions(SLUG);
+    expect(found).toHaveLength(1001);
+    expect(new Set(found.map((a) => a.id)).size).toBe(1001);
   });
 });

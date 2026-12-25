@@ -26,3 +26,22 @@ describe("Business Profile reads (#64)", () => {
     expect(signal).toBeUndefined();
   });
 });
+
+describe("the last check, with the token in hand", () => {
+  it.each(["getReview", "replyToReview"] as const)("%s is not sent when the check says no after the token arrives", async (call) => {
+    let allowed = true;
+    let sent = 0;
+    const gbp = httpGbpProvider({
+      // Turned off while the token is being fetched.
+      accessToken: async () => ((allowed = false), "t"),
+      fetchImpl: async () => (sent++, new Response("{}", { status: 200 })),
+    });
+    const beforeSend = async () => allowed;
+    const asked =
+      call === "getReview"
+        ? gbp.getReview(ref, "r1", { beforeSend })
+        : gbp.replyToReview({ ref, reviewId: "r1", body: "Thanks.", consentGrantId: "00000000-0000-0000-0000-000000000000" }, { beforeSend });
+    await expect(asked).rejects.toMatchObject({ kind: "unavailable" });
+    expect(sent).toBe(0);
+  });
+});

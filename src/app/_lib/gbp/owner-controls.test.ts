@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { testFingerprint } from "@/app/_lib/gbp/testing";
+import { testFingerprint, tradesPack } from "@/app/_lib/gbp/testing";
 import { answerPath } from "./answer-path";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import type { DriftDecideDeps } from "./drift-decide";
@@ -122,7 +122,7 @@ describe("turnOffPermission", () => {
     const { store, gbp, view } = await setup();
     const [c] = await store.connections(SLUG);
     await syncReviews(c!, { enabled: true, store, gbp, now: () => NOW });
-    const deps = { enabled: true, store, now: NOW };
+    const deps = { enabled: true, store, now: NOW, packOf: tradesPack };
     expect(await liveProofFor(SLUG, "growth", deps)).toBeDefined();
     expect(await turnOffPermission(SLUG, "site_reviews", { enabled: true, store, now: () => NOW })).toBe("off");
     expect(await liveProofFor(SLUG, "growth", deps)).toBeUndefined();

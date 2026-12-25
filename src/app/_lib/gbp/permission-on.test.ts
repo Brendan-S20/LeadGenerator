@@ -33,7 +33,7 @@ const on = (deps: PermissionOnDeps, patch: Partial<Parameters<typeof turnOnPermi
 describe("turnOnPermission", () => {
   it.each(["profile_info", "site_reviews"] as const)("records a fresh %s grant with the connect flow's words and fields, never reviving the old one", async (permission) => {
     const { store, deps } = setup();
-    const invited = await recordInviteSent({ tenantSlug: SLUG, invitedBy: OWNER, classes: [permission], allowDraftCopy: true }, { enabled: true, store, now: () => NOW });
+    const invited = await recordInviteSent({ tenantSlug: SLUG, invitedBy: OWNER, classes: [permission], allowDraftCopy: true }, { enabled: true, store, now: () => NOW, packOf: deps.packOf });
     if (!invited.ok) throw new Error(invited.reason);
     const ref = { ...REF };
     await store.saveConnection({ tenantSlug: SLUG, ref, inviteId: invited.invite.id, grantedAt: NOW });

@@ -77,7 +77,7 @@ export function livePoster(): ReviewReplyGbp {
       await ready();
       return gbp.getReview(ref, reviewId);
     },
-    replyToReview: (args) => gbp.replyToReview(args),
+    replyToReview: (args, opts) => gbp.replyToReview(args, opts),
   };
 }
 

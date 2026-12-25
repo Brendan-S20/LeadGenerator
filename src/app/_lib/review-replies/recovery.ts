@@ -129,6 +129,7 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
       }
       if (!ctx.gbp) return "unresolved";
       let answer: ReadAnswer;
+      let withdrawn = false;
       try {
         // The notice check can take a while: consent is asked again after it, with only the request left.
         await ctx.gbp.ready?.();
@@ -137,13 +138,26 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
           ctx.alert({ event: "review_reply.attempt_unconfirmed", tenant: slug, review: reviewId });
           return "held";
         }
-        answer = { review: await (ctx.gbp.readNow ?? ctx.gbp.getReview)(still.ref, reviewId) };
+        // Asked again with the token in hand: fetching it takes time.
+        const beforeSend = async () => {
+          withdrawn = !(await readableConnection(ctx.gbpStore, attempt));
+          return !withdrawn;
+        };
+        answer = { review: await (ctx.gbp.readNow ?? ctx.gbp.getReview)(still.ref, reviewId, { beforeSend }) };
       } catch (error) {
         answer = { error };
       }
+      if (withdrawn) {
+        ctx.alert({ event: "review_reply.attempt_unconfirmed", tenant: slug, review: reviewId });
+        return "held";
+      }
       const verdict = judge(attempt, answer);
       if (verdict === "ours") return await record(attempt, ctx);
-      if (verdict === "unread") return "unresolved";
+      if (verdict === "unread") {
+        // Still unreadable after the wait: ops is told, identifiers only.
+        if (ctx.now.getTime() - Date.parse(attempt.sentAt) >= RECHECK_MS) ctx.alert({ event: "review_reply.attempt_unreadable", tenant: slug, review: reviewId });
+        return "unresolved";
+      }
       if (verdict === "unknown_time") {
         ctx.alert({ event: "review_reply.attempt_needs_confirmation", tenant: slug, review: reviewId });
         return "held";

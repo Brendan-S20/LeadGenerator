@@ -226,8 +226,10 @@ describe("issue #470: multi-location end to end on fakes", () => {
       const store = memoryGbpStore();
       const google = fakeGoogle();
       const deps = { enabled: true, store, now: NOW };
+      // Connected before a second location was refused.
+      const invite = { ...deps, allowSecondLocation: true, packOf: async () => "roofing" };
       const adapters = () => google;
-      const send = (locationPosition: number) => recordInviteSent({ tenantSlug: SLUG, invitedBy: `owner:${ACCOUNT}`, classes: ["site_reviews"], locationPosition, allowDraftCopy: true }, deps);
+      const send = (locationPosition: number) => recordInviteSent({ tenantSlug: SLUG, invitedBy: `owner:${ACCOUNT}`, classes: ["site_reviews"], locationPosition, allowDraftCopy: true }, invite);
       // The cron's own name lookup: the facts for location 1, the saved row for location 2.
       const poll = () => pollManagerInvitations({ ...deps, adapters, businessNameOf, planOf: growthPlan });
       const live = async () => (await store.connections(SLUG)).filter((c) => !c.revokedAt).map((c) => c.ref.locationId);

@@ -88,7 +88,7 @@ export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | 
   const pinned = opts.pin === undefined ? GOOGLE_TEST_PIN : opts.pin;
   return {
     ...gbp,
-    async replyToReview(args) {
+    async replyToReview(args, send) {
       const rp = opts.replyPin === undefined ? GOOGLE_REPLY_TEST_PIN : opts.replyPin;
       if (!rp || !rp.locationId || !rp.title || !rp.reviewId || !rp.body.trim()) throw refuse("review replies are not part of the test");
       const ref = "ref" in args ? args.ref : null;
@@ -101,7 +101,7 @@ export function guardTestWrites(gbp: GbpProvider, opts: { pin?: GoogleTestPin | 
       const review = page.reviews.find((r) => r.id === rp.reviewId);
       if (!review) throw refuse("the pinned review is not on the profile");
       if (review.ownerReply) throw refuse("the review already has a reply");
-      return gbp.replyToReview(args);
+      return gbp.replyToReview(args, send);
     },
     async createPost() {
       throw refuse("posts are not part of the test");

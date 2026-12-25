@@ -269,6 +269,9 @@ function reviewJson(r: CachedReview) {
 
 const CacheOutcome = z.enum(["cached", "revoked", "no_consent", "not_found"]);
 
+/** A row added mid-read shifts the pages under `range`, so one can come back twice. */
+const uniqueById = <T extends { readonly id: string }>(rows: readonly T[]): T[] => [...new Map(rows.map((r) => [r.id, r])).values()];
+
 /** PostgREST's answer for a function that is not there: 404 with PGRST202. */
 const missingFunction = (error: unknown): boolean => error instanceof DbError && error.status === 404 && error.code === "PGRST202";
 
@@ -352,7 +355,7 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         const raws = await pageAll("gbp.invites", RawInviteWithSlug, (from, to) =>
           client.from(GBP_MANAGER_INVITES_TABLE).select(INVITE_COLS_WITH_SLUG).order("invited_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
         );
-        return raws.map((r) => toInvite(r, slugOf(r.tenants)));
+        return uniqueById(raws).map((r) => toInvite(r, slugOf(r.tenants)));
       }),
 
     updateInvite: (id, patch) =>
@@ -525,7 +528,7 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         const raws = await pageAll(op, RawAction, (from, to) =>
           client.from(ACTION_LOG_TABLE).select(ACTION_COLS).eq("tenant_id", tenantId).order("performed_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
         );
-        return raws.map((r) => toAction(r, tenantSlug));
+        return uniqueById(raws).map((r) => toAction(r, tenantSlug));
       }),
 
     markNotified: (tenantSlug, actionId, at) =>

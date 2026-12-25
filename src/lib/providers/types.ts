@@ -192,8 +192,8 @@ export interface GbpPostInput {
 }
 
 export interface GbpReadOptions {
-  /** Asked after the token is in hand, with nothing but the request left. False drops the read unsent. */
-  readonly beforeSend?: () => boolean;
+  /** Asked after the token is in hand, with nothing but the request left. False drops the request unsent. */
+  readonly beforeSend?: () => boolean | Promise<boolean>;
 }
 
 export interface GbpProvider {
@@ -201,7 +201,7 @@ export interface GbpProvider {
   listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
   /** One review as Google holds it now. Throws, never answers from a cache, when it cannot be read. */
   getReview(ref: GbpLocationRef, reviewId: string, opts?: GbpReadOptions): Promise<GbpReview>;
-  replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }): Promise<void>;
+  replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }, opts?: GbpReadOptions): Promise<void>;
   createPost(args: GbpPostInput): Promise<{ name: string }>;
   updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */

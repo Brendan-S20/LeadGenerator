@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DbError } from "@/lib/providers/db/errors";
 import { fakeGbpProvider } from "@/lib/providers/gbp";
 import type { GbpLocation } from "@/lib/providers/types";
+import { siteReviewsRefused } from "./health";
 import { memoryDriftItemStore, purgeDriftItems, runDriftCheck, type DriftItemStore, type DriftRunDeps } from "./drift";
 import { approveDriftItem, type DriftDecideDeps } from "./drift-decide";
 import { disconnectManager, recordInviteSent } from "./manager";
@@ -23,7 +24,7 @@ const facts = { phone: "313-555-0142", hours, serviceArea: [], services: [] };
 const confirmed = new Set(["phone", "hours"]);
 const missingTable = () => new DbError("not_found", "no table", { code: "PGRST205" });
 const health = async () => "medical_dental";
-const notHealth = async () => null;
+const notHealth = async () => "trades_replacement";
 
 async function setup() {
   const { store, connection, gbp } = await connectedManager({ now: NOW });
@@ -173,5 +174,11 @@ describe("connect: a health practice and unticked boxes", () => {
     expect(await liveProofFor(SLUG, "growth", { ...deps, packOf: notHealth })).toBeDefined();
     expect(await liveProofFor(SLUG, "growth", { ...deps, packOf: health })).toBeUndefined();
     expect(await liveProofFor(SLUG, "growth", { ...deps, packOf: async () => Promise.reject(new Error("unreadable")) })).toBeUndefined();
+  });
+});
+
+describe("a business with no recorded type gets no website reviews (INV-12)", () => {
+  it.each([[null], [""]])("refuses %j everywhere the one check is asked", async (pack) => {
+    expect(await siteReviewsRefused(SLUG, async () => pack)).toBe(true);
   });
 });
