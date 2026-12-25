@@ -37,6 +37,7 @@
 
 import { z } from "zod";
 import { ORDER_LIMITS } from "@/lib/providers/db/shop-orders";
+import { storableText } from "@/lib/providers/db/storable-text";
 import { SHOP_CHARGE_METADATA_KEY } from "./stripe-goods-checkout";
 import { CONNECTED_ACCOUNT_ID, StripeAccountObject, snapshotOf, type ConnectedAccountSnapshot } from "./stripe-connect";
 import { STRIPE_EVENT_ID } from "./stripe-webhook";
@@ -56,11 +57,13 @@ const idOf = (v: string | { id: string } | null | undefined): string | null => (
 // Buyer text longer than the order row holds is shortened, not refused: the
 // money has moved, so the order must be recorded. An email over its limit is
 // dropped instead, since a shortened address could reach someone else.
+// Characters the database cannot hold are removed first, for the same reason.
+const storable = z.string().transform(storableText);
 const shortened = (max: number) =>
-  z.string().transform((v) => (v.length <= max ? v : v.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")));
+  storable.transform((v) => (v.length <= max ? v : v.slice(0, max).replace(/[\uD800-\uDBFF]$/, "")));
 const BuyerText = shortened(ORDER_LIMITS.addressLine).nullable().optional();
 const BuyerName = shortened(ORDER_LIMITS.buyerName).nullable().optional();
-const BuyerEmail = z.string().transform((v) => (v.length <= ORDER_LIMITS.buyerEmail ? v : null)).nullable().optional();
+const BuyerEmail = storable.transform((v) => (v.length <= ORDER_LIMITS.buyerEmail ? v : null)).nullable().optional();
 
 // Strict on purpose (compliance ruling 2026-11-12, S11): zod strips every
 // undeclared field, so the buyer's phone, billing address and tax ids never
