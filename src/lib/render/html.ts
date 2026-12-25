@@ -2242,41 +2242,10 @@ header{background:var(--surface);border-bottom:${t.shape.rule === "double" ? "3p
 .hbar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"brand call" "nav nav";align-items:center;gap:6px 12px;padding:9px 20px}
 .brand{grid-area:brand}
 .hcall{grid-area:call}
-nav{grid-area:nav;min-width:0;display:flex;gap:18px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
-nav::-webkit-scrollbar{display:none}
-/* The scroll signal (Brendan's ruling 2026-09-26, audit item 11). The scroller
-   hides its scrollbar, so a link cut at the edge was the only hint there was
-   more, and it read as a clipping fault. The nav's own right edge now fades
-   out over 32px. It is a mask, not an overlay, so it fades to whatever the
-   header paints underneath, the page surface or the rail's ink, and it takes
-   no colour pair. Nothing here has height, so the header's two rows and the
-   fold guarantee (docs/05 6.1) do not move.
-   Where scroll driven animation exists, the fade is tied to the nav's own
-   scroll: full at the start, gone at the end so the last link reads whole,
-   and absent when the links fit, because a nav that does not scroll has an
-   inactive timeline and the animation never applies. Elsewhere the fade is
-   always on, and a trailing spacer, 14px plus the 18px gap, lets the last
-   link scroll clear of it; the cost there is a nav that fits sitting 16px
-   off a centred header's axis. Scroll padding keeps a link that takes
-   keyboard focus clear of the fade in both. No JavaScript in either. */
-@property --nav-fade{syntax:"<length>";inherits:false;initial-value:0px}
-nav{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--nav-fade)),transparent);mask-image:linear-gradient(to right,#000 calc(100% - var(--nav-fade)),transparent);scroll-padding-inline-end:32px}
-@supports (animation-timeline:scroll()){
-  nav{animation:nav-fade linear both;animation-timeline:scroll(self inline)}
-  @keyframes nav-fade{0%,85%{--nav-fade:32px}100%{--nav-fade:0px}}
-}
-@supports not (animation-timeline:scroll()){
-  nav{--nav-fade:32px}
-  nav::after{content:"";flex:0 0 14px}
-}
-/* Keyboard focus in the nav (issue #433). Chrome scrolls a fully hidden link
-   into view when it takes focus but leaves one that is already partly visible
-   where it is, so a link cut at the edge stayed cut, under the fade, with half
-   its focus ring. While a key has put focus inside the nav it wraps the way it
-   does on a wide screen, so every link is whole. Touch, mouse and the page at
-   rest keep the scroller and the two row header. No JavaScript. */
-nav:has(:focus-visible){overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}
-nav:has(:focus-visible)::after{display:none}
+/* The menu wraps; it never scrolls sideways. A hidden scroller left Shop off
+   screen and Contact cut off at 390, and reaching them meant guessing that the
+   row swipes. Every link is now on the page at every width. No JavaScript. */
+nav{grid-area:nav;min-width:0;display:flex;flex-wrap:wrap;gap:18px;padding-bottom:2px}
 nav a{white-space:nowrap;text-decoration:none;color:var(--ink-muted);font-size:15px;padding:4px 0}
 nav a[aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
 /* The brand is a mark, not a text node: a monogram plate, the name, and the
@@ -2318,17 +2287,36 @@ ${brandCss}
   body:not([data-header="stacked"]) nav{order:1;flex:0 0 100%}
   .bname{overflow-wrap:break-word;-webkit-line-clamp:4;max-width:100%}
   .bsub{white-space:normal;overflow-wrap:break-word;max-width:100%}
+  /* Taller links for a thumb; the rows sit flush so the header stays short. */
+  header nav{row-gap:0}
+  header nav a{padding:8px 0}
+  /* A wrapped menu makes the header taller than a phone can spare to pin. Where
+     the page carries the call bar, the bar is what follows the scroll and the
+     header leaves with the page. */
+  body:has(.callbar) header{position:static}
+  :root:has(.callbar){scroll-padding-top:0}
   /* Issue #714: a one-word 34-letter name must wrap rather than widen the page. */
   body{overflow-wrap:break-word}
   .wrap>*,.band-body>*,.fgrid>*,.tb-item,.nl-lead fieldset>*{min-width:0}
   .hm-name{max-width:100%}
 }
+/* Shop, blog, legal, location and form result pages carry no call bar, so their header stays pinned
+   for its call button, and a jump there has to clear the taller header. Under
+   390px a long name takes the header past any clearance worth reserving, on a
+   screen 500px tall or less (a phone held sideways) it takes too much of the
+   height, and on a page with a field it would sit over the field being typed in
+   once the keyboard is up, so in each case it leaves with the page instead. */
+@media (min-width:390px) and (max-width:759px) and (min-height:501px){:root:not(:has(.callbar)){scroll-padding-top:260px}}
+@media (max-width:389px),(max-width:759px) and (max-height:500px){header{position:static}:root{scroll-padding-top:0}}
+@media (max-width:759px){
+  body:has(main :is(input:not([type=hidden]),select,textarea)) header{position:static}
+  :root:has(main :is(input:not([type=hidden]),select,textarea)){scroll-padding-top:0}
+}
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
-   the widest item's max-content width, so the scrolling nav stopped being
-   scrollable and pushed the document to 556px at a 390px viewport. Column
-   headers never wrap: nowrap, an explicit 100 percent nav, and min-width:0 so
-   the overflow lands inside the nav where it belongs. */
+   the widest item's max-content width, which pushed the document to 556px at
+   a 390px viewport. Column headers never wrap: nowrap, an explicit 100 percent
+   nav, and min-width:0 so the links wrap inside the nav. */
 body[data-header="stacked"] .hbar{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "call" "nav";justify-items:center;gap:8px;text-align:center}
 /* The mark sits beside the name rather than above it, even in a column header.
    Stacking them cost 36px of a sticky header and put a second copy of the mark
@@ -2339,12 +2327,8 @@ body[data-header="stacked"] .btext{align-items:center}
    on a phone rather than spending a line on it twice. */
 body[data-header="stacked"] .bsub{display:none}
 body[data-header="stacked"] .hcall{justify-self:center}
-/* Centered when the links fit, flush left when they overflow, which keeps the
-   first link reachable in the scroller. The plain flex-start declaration is the
+/* Every row of the menu is centred. The plain flex-start declaration is the
    fallback where the safe keyword is not understood. */
-/* No leading spacer to match the trailing one. It would re-centre a nav that
-   fits, which sits 16px left of the axis, but it indents the first link 32px
-   on every nav that overflows, and the overflowing nav is the common case. */
 body[data-header="stacked"] nav{width:100%;max-width:100%;min-width:0;justify-content:flex-start;justify-content:safe center}
 body[data-header="split"] nav{border-top:1px solid var(--line);padding-top:10px;margin-top:2px}
 /* The rail inverts the whole header onto ink. The call button goes to the page
@@ -2968,8 +2952,6 @@ body[data-pack="medical_dental"] .callbar{order:99}
   .callbar{display:none}
   .hero{min-height:0}
   .hbar{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand nav call";gap:0 28px;padding:11px 20px}
-  nav{overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}
-  nav::after{display:none}
   .bname{font-size:19px}
   .bmark{width:42px;height:42px;font-size:17px}
   .bsub{font-size:11px}
@@ -3007,9 +2989,7 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
   body[data-header="stacked"] .brand{flex-direction:row;gap:12px}
   body[data-header="stacked"] .bsub{display:block}
   body[data-header="stacked"] .btext{align-items:center}
-  /* Centered only where the nav fits. Centering an overflowing scroller puts
-     the first link out of reach on a phone. */
-  body[data-header="stacked"] nav{justify-content:center;flex-wrap:wrap}
+  body[data-header="stacked"] nav{justify-content:center}
 }
 @media (min-width:1040px){
   .items.cards{grid-template-columns:repeat(3,1fr)}
