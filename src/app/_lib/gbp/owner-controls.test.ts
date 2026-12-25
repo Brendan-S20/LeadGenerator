@@ -8,7 +8,8 @@ import { liveProofFor } from "./live-proof";
 import { ownerControlsView, type OwnerControlsDeps } from "./owner-controls";
 import { turnOffPermission } from "./permission-off";
 import { syncReviews } from "./sync";
-import { connectedManager, SLUG } from "./testing";
+import { PROFILE_SYNC_ACTION } from "./store";
+import { connectedManager, REF, SLUG } from "./testing";
 
 /** Issue #64: the change questions list and the off switches. Fakes only; nothing reaches Google. */
 
@@ -234,5 +235,39 @@ describe("website reviews that are not shown are not listed as on", () => {
     const packOf = async () => "medical_dental";
     await turnOffPermission(SLUG, "site_reviews", { enabled: true, store });
     expect((await ownerControlsView(SLUG, { ...view, packOf }))!.offOnly).toEqual([]);
+  });
+});
+
+describe("a change that puts back what was confirmed", () => {
+  /** Opens the question again after we had written `wrote` to Google and the fake still shows another Friday close. */
+  async function after(wrote: (ours: string) => string) {
+    const e = await setup();
+    const ours = e.item.changes[0]!.after;
+    const grant = (await e.store.activeGrant(SLUG, "profile_info"))!;
+    await e.store.logAction({ tenantSlug: SLUG, consentGrantId: grant.id, class: "profile_info", action: PROFILE_SYNC_ACTION, target: `locations/${REF.locationId}`, payload: { changes: [{ field: "hours", after: wrote(String(ours)) }] }, performedAt: NOW });
+    await e.items.deleteFor(SLUG);
+    await runDriftCheck(e.deps);
+    return (await ownerControlsView(SLUG, e.view))!.questions[0]!.changes[0]!;
+  }
+
+  it("is marked when the value approved is the one we had written there", async () => {
+    expect((await after((ours) => ours)).putsBack).toBe(true);
+  });
+
+  it("is not marked when the confirmed value has changed since we wrote", async () => {
+    const change = await after(() => "Mon 9:00-10:00");
+    expect(change.restores).toBe(true);
+    expect(change.putsBack).toBeUndefined();
+  });
+
+  it("is not marked for a difference we never wrote", async () => {
+    const { view } = await setup();
+    expect((await ownerControlsView(SLUG, view))!.questions[0]!.changes[0]!.putsBack).toBeUndefined();
+  });
+
+  it("keeps the question, unmarked, when what we wrote cannot be read", async () => {
+    const { view, store } = await setup();
+    vi.spyOn(store, "actions").mockRejectedValue(new Error("db"));
+    expect((await ownerControlsView(SLUG, view))!.questions).toHaveLength(1);
   });
 });
