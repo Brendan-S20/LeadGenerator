@@ -68,3 +68,9 @@ jobs:
           path: out/screenshots
           retention-days: 3
           if-no-files-found: ignore
+      - name: Give the files back to the runner's user
+        # This container is root and a self-hosted runner keeps its folder, so
+        # root-owned files left here break the next job's checkout. The folder
+        # above belongs to the runner's user.
+        if: always()
+        run: chown -R --reference="$GITHUB_WORKSPACE/.." "$GITHUB_WORKSPACE"
