@@ -114,7 +114,7 @@ describe("cases that queue nothing", () => {
   it("leaving Command, then an owner disconnect or turn-off", async () => {
     const e = await env();
     await unanswered(e);
-    await sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, now: () => NOW, planAllows: async () => false, packOf: async () => "trades_replacement" });
+    await sweepReplyContent({ gbpStore: e.gbpStore, replies: e.replies, subscription: async () => ({ state: "active", tier: "growth" }), now: () => NOW, planAllows: async () => false, packOf: async () => "trades_replacement" });
     expect(await e.gbpStore.activeGrant(SLUG, "reviews")).toBeNull();
     await turnOffReplies(SLUG, e.deps);
     await disconnect(e);
