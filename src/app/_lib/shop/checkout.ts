@@ -1,5 +1,6 @@
 import type { GoodsCheckoutArgs, GoodsCheckoutLine } from "@/lib/providers/billing/stripe-goods-checkout";
 import { isCatalogId, type CatalogProduct } from "@/lib/providers/db/shop-catalog";
+import { storableText } from "@/lib/providers/db/storable-text";
 import { ORDER_LIMITS, isFulfillment, isTaxChoice, type Fulfillment, type OrderLine, type ShippingOption, type TaxChoice } from "@/lib/providers/db/shop-orders";
 import { CART_PAGE_PATH, type CartLineView, type CartView } from "./cart";
 import type { CheckoutOffer } from "./settings";
@@ -117,6 +118,24 @@ export function planCheckout(input: {
   return { args, lines };
 }
 
+/**
+ * Room left under the stored limit for the tax Stripe adds on its own page:
+ * above any standard sales tax or VAT rate.
+ */
+export const TAX_HEADROOM_PERCENT = 30;
+
+/**
+ * Whether what this checkout could charge is more than an order row holds:
+ * the lines, the dearest shipping offered (the buyer picks on Stripe's page)
+ * and, with tax on, the headroom above.
+ */
+export function exceedsStorableTotal(args: GoodsCheckoutArgs): boolean {
+  const lines = args.lines.reduce((n, l) => n + l.unitCents * l.qty, 0);
+  const shipping = args.shipping.kind === "ship" ? Math.max(0, ...args.shipping.options.map((o) => o.cents)) : 0;
+  const percent = args.automaticTax ? 100 + TAX_HEADROOM_PERCENT : 100;
+  return (lines + shipping) * percent > ORDER_LIMITS.maxAmountCents * 100;
+}
+
 // ------------------------------------------------------------- from metadata
 
 export interface DecodedCheckout {
@@ -154,7 +173,11 @@ export function decodeCheckoutMetadata(metadata: Readonly<Record<string, string>
       return null;
     }
     if (!Array.isArray(parsed) || parsed.length !== 7) return null;
-    const [productId, variantId, qty, personalization, name, label, unitCents] = parsed as unknown[];
+    const [productId, variantId, qty, rawPersonalization, rawName, rawLabel, unitCents] = parsed as unknown[];
+    const clean = (v: unknown) => (typeof v === "string" ? storableText(v) : v);
+    const personalization = clean(rawPersonalization) || null;
+    const name = clean(rawName);
+    const label = clean(rawLabel);
     if (!isCatalogId(productId) || !isCatalogId(variantId)) return null;
     if (!Number.isInteger(qty) || (qty as number) < 1 || (qty as number) > ORDER_LIMITS.qtyPerLine) return null;
     if (personalization !== null && !oneLine(personalization, ORDER_LIMITS.personalization)) return null;
@@ -175,12 +198,13 @@ export function decodeCheckoutMetadata(metadata: Readonly<Record<string, string>
       return null;
     }
     if (!Array.isArray(parsed) || parsed.length !== 2) return null;
-    const [label, cents] = parsed as unknown[];
+    const [rawLabel, cents] = parsed as unknown[];
+    const label = typeof rawLabel === "string" ? storableText(rawLabel) : rawLabel;
     if (!oneLine(label, ORDER_LIMITS.shippingLabel) || !Number.isInteger(cents) || (cents as number) < 0 || (cents as number) > ORDER_LIMITS.maxShippingCents) return null;
     shipping.push({ label, cents: cents as number });
   }
-  const pickup = metadata.pickup;
-  const pickupInstructions = fulfillment === "pickup" && typeof pickup === "string" && pickup.trim().length > 0 ? pickup.slice(0, ORDER_LIMITS.pickupInstructions) : null;
+  const pickup = storableText((metadata.pickup ?? "").slice(0, ORDER_LIMITS.pickupInstructions));
+  const pickupInstructions = fulfillment === "pickup" && pickup.trim().length > 0 ? pickup : null;
   return { tenantSlug: slug, fulfillment, tax, lines, shipping, pickupInstructions };
 }
 

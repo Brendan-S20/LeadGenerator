@@ -52,7 +52,7 @@ describe("a business with no type set", () => {
   it("keeps the reply grant in the daily sweep, and ops is told the type is missing", async () => {
     const { gbpStore, replies } = await drafted();
     const alerts: Record<string, string>[] = [];
-    const out = await sweepReplyContent({ gbpStore, replies, planAllows: async () => true, packOf: async () => null, alert: (l) => alerts.push(l), now: () => NOW });
+    const out = await sweepReplyContent({ gbpStore, replies, subscription: async () => ({ state: "active", tier: "growth" }), planAllows: async () => true, packOf: async () => null, alert: (l) => alerts.push(l), now: () => NOW });
     expect(out).toMatchObject({ failed: 0 });
     expect(await gbpStore.activeGrant(SLUG, "reviews")).not.toBeNull();
     expect(alerts).toContainEqual({ event: "review_reply.no_type", tenant: SLUG });
@@ -61,7 +61,7 @@ describe("a business with no type set", () => {
   it("is told apart from a confirmed health practice, whose grant the sweep revokes", async () => {
     const { gbpStore, replies } = await drafted();
     const alerts: Record<string, string>[] = [];
-    await sweepReplyContent({ gbpStore, replies, planAllows: async () => true, packOf: async () => "medical_dental", alert: (l) => alerts.push(l), now: () => NOW });
+    await sweepReplyContent({ gbpStore, replies, subscription: async () => ({ state: "active", tier: "growth" }), planAllows: async () => true, packOf: async () => "medical_dental", alert: (l) => alerts.push(l), now: () => NOW });
     expect(await gbpStore.activeGrant(SLUG, "reviews")).toBeNull();
     expect(alerts.map((l) => l.event)).not.toContain("review_reply.no_type");
   });

@@ -574,6 +574,10 @@ export const PRODUCTION_ERROR_FAILURES = [
   "magic_link_email",
   "receipt_email",
   "cron",
+  "shop_refund_unmatched",
+  "shop_owner_email",
+  "shop_refund_summary",
+  "shop_order_refused",
 ] as const;
 export type ProductionErrorFailure = (typeof PRODUCTION_ERROR_FAILURES)[number];
 
@@ -587,6 +591,14 @@ export interface ProductionErrorAlertData {
   /** The thrown value's class (and a billing error's kind), or a status like `http_500`. */
   readonly errorClass: string;
   readonly at: Date;
+  /** The Stripe event to resend (the unmatched refund, the refused order). */
+  readonly eventId?: string;
+  /** Orders and shops the alert stands for (the unsent owner emails, the refused orders). */
+  readonly orders?: number;
+  readonly shops?: number;
+  /** Refunds and connected accounts the alert stands for (the 6-hourly summaries). */
+  readonly refunds?: number;
+  readonly accounts?: number;
 }
 
 /**

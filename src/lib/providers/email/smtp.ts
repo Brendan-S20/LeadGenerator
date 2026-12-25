@@ -359,6 +359,10 @@ const PRODUCTION_FAILURE_LABELS: Readonly<Record<ProductionErrorAlertData["failu
   magic_link_email: "a sign-in email did not send",
   receipt_email: "a receipt email did not send",
   cron: "a scheduled job did not answer 200",
+  shop_refund_unmatched: "a shop refund could not be matched to an order",
+  shop_owner_email: "a shop order's owner email has not been sent",
+  shop_refund_summary: "shop refunds with no matching order need checking",
+  shop_order_refused: "a paid shop order could not be saved",
 };
 
 /** Issue #57. Identifiers only: the failure, the route, the tenant slug if any, the error class, the time in Eastern. */
@@ -376,8 +380,21 @@ function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: 
     `Tenant: ${data.slug ?? "none"}`,
     `Error: ${data.errorClass}`,
     `When: ${eastern}`,
+    ...(data.eventId === undefined ? [] : [`Stripe event: ${data.eventId}`]),
+    ...(data.orders === undefined ? [] : [`Orders affected: ${data.orders}`]),
+    ...(data.shops === undefined ? [] : [`Shops affected: ${data.shops}`]),
+    ...(data.refunds === undefined ? [] : [`Refunds with no order: ${data.refunds}`]),
+    ...(data.accounts === undefined ? [] : [`Accounts affected: ${data.accounts}`]),
     "",
-    "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
+    data.failure === "shop_refund_unmatched"
+      ? "This alert sends at most once an hour for each shop and reason, and ten an hour for each reason. Ones held back are counted in the 6-hourly summary. The Vercel logs have the rest."
+      : data.failure === "shop_refund_summary"
+        ? "Sent by the 6-hourly check, for refunds received in the last 24 hours. The Vercel logs list up to 100 of their Stripe event IDs."
+        : data.failure === "shop_order_refused"
+          ? data.eventId === undefined
+            ? "Sent by the 6-hourly check, for orders refused in the last 24 hours. The Vercel logs list up to 100 of their Stripe event IDs."
+            : "Stripe will not send it again by itself: resend this event once the cause is fixed. At most ten of these send an hour; the 6-hourly summary counts them all."
+          : "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
   ];
   return { subject: `CustomerReady ops alert: ${label}`, text: lines.join("\n") };
 }

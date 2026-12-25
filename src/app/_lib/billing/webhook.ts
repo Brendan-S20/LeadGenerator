@@ -5,7 +5,8 @@ import { publishSite, unpublishTenant, type PublishOutcome } from "@/app/_lib/pu
 import { publishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { disconnectOnCancel } from "@/app/_lib/gbp/cancel";
 import { replyPlanAllows } from "@/app/_lib/review-replies/owner";
-import { withdrawRepliesOnPlanChange } from "@/app/_lib/review-replies/withdraw-wiring";
+import { planGetsReviewRefresh } from "@/app/_lib/gbp/plan";
+import { dropUnrefreshedOnPlanChange, withdrawRepliesOnPlanChange } from "@/app/_lib/review-replies/withdraw-wiring";
 import { takedownStore } from "@/app/_lib/takedown/store";
 import { assertTransition, IllegalTransitionError } from "./state";
 import {
@@ -173,6 +174,8 @@ export interface BillingPublishDeps {
   readonly disconnectGbp?: typeof disconnectOnCancel;
   /** Issue #69: deletes reviews held only for drafting once the plan no longer includes replies. */
   readonly withdrawReplies?: typeof withdrawRepliesOnPlanChange;
+  /** Deletes stored reviews once the plan gets no daily refresh. */
+  readonly dropUnrefreshed?: typeof dropUnrefreshedOnPlanChange;
   /** Issue #251: the one publish step, for a resume. Absent, `publishSite`. */
   readonly republish?: (slug: string, actor: string) => Promise<PublishOutcome>;
   /** Issue #251: read to decide whether a resume has a site to bring back. Absent, `publishStore()`. */
@@ -250,6 +253,8 @@ export async function handleBillingEvent(
       if (outcome.steps !== null) await runStepsAndMarkDone(event, outcome.steps, root, publish);
       // Issue #69: a customer who left Command keeps no reviews held only for drafting. Never throws.
       if (event.type === "subscription.updated" && !replyPlanAllows(outcome.record)) await (publish.withdrawReplies ?? withdrawRepliesOnPlanChange)(event.tenantSlug);
+      // After the reply withdrawal, whose last read needs the reviews. Never throws.
+      if (event.type === "subscription.updated" && !planGetsReviewRefresh(outcome.record)) await (publish.dropUnrefreshed ?? dropUnrefreshedOnPlanChange)(event.tenantSlug);
       return { applied: true, record: outcome.record };
     }
     if (attempt >= MAX_EVENT_ATTEMPTS) throw outcome.error;
