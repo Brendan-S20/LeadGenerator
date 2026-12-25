@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { DIRECTORY_BRAND, DIRECTORY_BASE_PATH, DIRECTORY_DISCLOSURE, DIRECTORY_ORDER_NOTE } from "@/app/_lib/directory/brand";
+import { directoryHref } from "@/app/_lib/directory/host";
 import {
   NO_RESULTS,
   PROFILE_AREA,
@@ -15,6 +16,7 @@ import {
   SEARCH_TRADE_ANY,
   SEARCH_TRADE_LABEL,
 } from "@/app/_lib/directory/copy";
+import { MARKETING_ORIGIN } from "@/app/_lib/crawl";
 import { jsonLdScript, type DirectoryProfile } from "@/app/_lib/directory/profile";
 import type { DirectoryTrade } from "@/app/_lib/directory/trades";
 import { SITE_CHROME_CSS, SiteFooter, SiteHeader, minifyCss } from "../../_components/site-chrome";
@@ -56,29 +58,30 @@ export const DIRECTORY_CSS = minifyCss(`
 @media (min-width:900px){.dir-search{grid-template-columns:1fr 1fr auto}.dir-results{grid-template-columns:repeat(2,minmax(0,1fr))}}
 `);
 
-export function DirectoryShell({ children }: { children: ReactNode }) {
+/** `own`: the page is served on the directory's own domain. Product links are absolute, so they work on both hosts. */
+export function DirectoryShell({ own, children }: { own: boolean; children: ReactNode }) {
   return (
     <>
       <style>{SITE_CHROME_CSS}</style>
       <style>{DIRECTORY_CSS}</style>
-      <SiteHeader />
+      <SiteHeader origin={MARKETING_ORIGIN} />
       <main className="dir-wrap">
         <div className="np-container">
           <p className="dir-eyebrow">
-            <a href={DIRECTORY_BASE_PATH}>{DIRECTORY_BRAND}</a>
+            <a href={directoryHref(DIRECTORY_BASE_PATH, own)}>{DIRECTORY_BRAND}</a>
           </p>
           <p className="dir-disclosure">{DIRECTORY_DISCLOSURE}</p>
           {children}
         </div>
       </main>
-      <SiteFooter />
+      <SiteFooter origin={MARKETING_ORIGIN} />
     </>
   );
 }
 
-export function SearchForm({ trades, trade, place }: { trades: readonly DirectoryTrade[]; trade: string | null; place: string }) {
+export function SearchForm({ own, trades, trade, place }: { own: boolean; trades: readonly DirectoryTrade[]; trade: string | null; place: string }) {
   return (
-    <form className="dir-search" action={DIRECTORY_BASE_PATH} method="get" role="search">
+    <form className="dir-search" action={directoryHref(DIRECTORY_BASE_PATH, own)} method="get" role="search">
       <div>
         <label htmlFor="dir-trade">{SEARCH_TRADE_LABEL}</label>
         <select id="dir-trade" name="trade" defaultValue={trade ?? ""}>
@@ -101,7 +104,7 @@ export function SearchForm({ trades, trade, place }: { trades: readonly Director
   );
 }
 
-export function Results({ profiles }: { profiles: readonly DirectoryProfile[] }) {
+export function Results({ own, profiles }: { own: boolean; profiles: readonly DirectoryProfile[] }) {
   if (profiles.length === 0) return <p className="dir-empty">{NO_RESULTS}</p>;
   return (
     <>
@@ -110,7 +113,7 @@ export function Results({ profiles }: { profiles: readonly DirectoryProfile[] })
         {profiles.map((p) => (
           <li key={p.slug} className="dir-card">
             <h2>
-              <a href={p.path}>{p.name}</a>
+              <a href={directoryHref(p.path, own)}>{p.name}</a>
             </h2>
             <p className="dir-meta">
               {p.trade.label}

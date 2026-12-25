@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { DIRECTORY_DOMAIN } from "./brand";
 import { ProfileView } from "@/app/control/pros/_components/view";
 import { buildProfile, jsonLdScript, passesClaimsGate, gateFacts, profileJsonLd } from "./profile";
 import { factsFor, seededStore } from "./testing";
@@ -18,7 +19,7 @@ describe("directory profile (issue #125)", () => {
       trade: { id: "roofing", label: "Roofing" },
       place: "Ann Arbor, MI",
       path: "/pros/b/oak-roofing",
-      canonical: "https://customerready.app/pros/b/oak-roofing",
+      canonical: `https://${DIRECTORY_DOMAIN}/b/oak-roofing`,
       siteUrl: "https://oak-roofing.customerready.app/",
       yearFounded: 2004,
     });
@@ -46,7 +47,7 @@ describe("directory profile (issue #125)", () => {
     const json = profileJsonLd(buildProfile(candidate)!, candidate)!;
     expect(json["@type"]).toBe("RoofingContractor");
     expect(json.url).toBe("https://oak-roofing.customerready.app/");
-    expect(json.mainEntityOfPage).toBe("https://customerready.app/pros/b/oak-roofing");
+    expect(json.mainEntityOfPage).toBe(`https://${DIRECTORY_DOMAIN}/b/oak-roofing`);
     expect(json).not.toHaveProperty("aggregateRating");
     expect(json).not.toHaveProperty("review");
     expect(json).not.toHaveProperty("legalName");

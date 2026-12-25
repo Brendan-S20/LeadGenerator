@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DIRECTORY_BASE_PATH, DIRECTORY_BRAND } from "@/app/_lib/directory/brand";
 import { BROWSE_TRADES_HEADING, SEARCH_HEADING, SEARCH_LEAD, resultsHeading } from "@/app/_lib/directory/copy";
+import { directoryHref } from "@/app/_lib/directory/host";
 import { tradePath } from "@/app/_lib/directory/profile";
 import { cityName, parseQuery, search } from "@/app/_lib/directory/search";
 import { DIRECTORY_TRADES, directoryTrade } from "@/app/_lib/directory/trades";
 import { DIRECTORY_LIVE } from "../_components/launch-flags";
-import { loadListed } from "./_components/data";
+import { loadListed, onDirectoryHost } from "./_components/data";
 import { directoryMetadata } from "./_components/meta";
 import { DirectoryShell, Results, SearchForm } from "./_components/view";
 
@@ -27,15 +28,16 @@ export default async function DirectorySearchPage({ searchParams }: { searchPara
   const listed = searched ? await loadListed() : [];
   const profiles = searched ? search(listed, query) : [];
   const placeName = query.place ? (/^\d{5}$/.test(query.place) ? query.place : (cityName(listed, query.place) ?? query.place)) : null;
+  const own = await onDirectoryHost();
   return (
-    <DirectoryShell>
+    <DirectoryShell own={own}>
       <h1 className="np-h1">{SEARCH_HEADING}</h1>
       <p className="np-lead">{SEARCH_LEAD}</p>
-      <SearchForm trades={DIRECTORY_TRADES} trade={query.trade} place={typeof raw.place === "string" ? raw.place.slice(0, 80) : ""} />
+      <SearchForm own={own} trades={DIRECTORY_TRADES} trade={query.trade} place={typeof raw.place === "string" ? raw.place.slice(0, 80) : ""} />
       {searched ? (
         <>
           <h2 className="np-h2">{resultsHeading(query.trade ? (directoryTrade(query.trade)?.label ?? null) : null, placeName)}</h2>
-          <Results profiles={profiles} />
+          <Results own={own} profiles={profiles} />
         </>
       ) : (
         <>
@@ -43,7 +45,7 @@ export default async function DirectorySearchPage({ searchParams }: { searchPara
           <ul className="dir-links">
             {DIRECTORY_TRADES.map((t) => (
               <li key={t.id}>
-                <a href={tradePath(t.id)}>{t.label}</a>
+                <a href={directoryHref(tradePath(t.id), own)}>{t.label}</a>
               </li>
             ))}
           </ul>

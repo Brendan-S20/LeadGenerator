@@ -1,6 +1,4 @@
 import {
-  DIRECTORY_INDEXABLE,
-  DIRECTORY_LIVE,
   PRIVACY_PAGE_APPROVED,
   SAMPLES_GALLERY_APPROVED,
   TERMS_PAGE_APPROVED,
@@ -30,17 +28,15 @@ export const MARKETING_ORIGIN = `https://${DEFAULT_CONTROL_DOMAIN}`;
 export const DISALLOWED_PATHS: readonly string[] = ["/account", "/ops", "/checkout", "/claim", "/api", "/confirm/receipt"];
 
 /**
- * `directory` is issue #125's `/pros`: true only while both `DIRECTORY_LIVE`
- * and `DIRECTORY_INDEXABLE` are on. Optional so callers that predate it read
- * it as off.
+ * The directory (issue #125) is never here: its pages are canonical on its own
+ * domain, so `/pros` on this host is a redirect while it is live.
  */
-export type SitemapFlags = { samples: boolean; privacy: boolean; terms: boolean; directory?: boolean; start?: boolean };
+export type SitemapFlags = { samples: boolean; privacy: boolean; terms: boolean; start?: boolean };
 
 const LIVE_FLAGS: SitemapFlags = {
   samples: SAMPLES_GALLERY_APPROVED,
   privacy: PRIVACY_PAGE_APPROVED,
   terms: TERMS_PAGE_APPROVED,
-  directory: DIRECTORY_LIVE && DIRECTORY_INDEXABLE,
   start: START_FORM_LIVE,
 };
 
@@ -60,7 +56,6 @@ export function sitemapPaths(flags: SitemapFlags = LIVE_FLAGS): string[] {
     ...(flags.privacy ? ["/privacy"] : []),
     ...(flags.terms ? ["/terms"] : []),
     ...(flags.samples ? ["/samples"] : []),
-    ...(flags.directory === true ? ["/pros"] : []),
     ...TRADE_PATHS,
   ];
 }
