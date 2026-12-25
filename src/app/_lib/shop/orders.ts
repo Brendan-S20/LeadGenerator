@@ -20,9 +20,10 @@ import { shopEnabled } from "./flag";
  * disconnect, for the same reason). With no store wired the route answers
  * 500 and Stripe retries until one exists.
  *
- * ORDER OF WORK. Record the order (one row per session; a replay by event id
- * or by session id writes nothing), then lower stock once (`applyStock`,
- * idempotent in the store), then the owner's email. An email that fails or
+ * ORDER OF WORK. Record the order and its lines (one row per session; a replay
+ * finishes anything missing and adds nothing), then lower stock once
+ * (`applyStock`, idempotent in the store), then the owner's email, claimed so
+ * that simultaneous deliveries send it once. An email that fails or
  * is refused (the template is gated until compliance admits it) is counted
  * on the order and never fails the webhook: the order and the money are
  * already real, and /account shows it either way.
@@ -85,7 +86,11 @@ export class OrderStoreMissing extends Error {
   }
 }
 
-/** One verified order event. Throws (so the route answers 500 and Stripe retries) only when a store is missing or a write failed. */
+/**
+ * One verified order event. Throws (so the route answers 500 and Stripe retries)
+ * when a store is missing, a write failed, or a refund of a shop charge came
+ * before its order.
+ */
 export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Promise<OrderEventOutcome> {
   if (!deps.orders || !deps.connect) throw new OrderStoreMissing();
   if (event.type === "order.refunded") {
@@ -97,7 +102,14 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
       fully: event.fully,
       at: event.occurredAt,
     });
-    return outcome === "applied" ? "refund_applied" : outcome === "duplicate" ? "refund_duplicate" : "refund_unknown_order";
+    if (outcome === "applied") return "refund_applied";
+    if (outcome === "duplicate") return "refund_duplicate";
+    // Stripe does not order its events. Our charge with no order yet: ask for it again.
+    if (event.shopSlug !== null && (await deps.connect.forTenant(event.shopSlug))?.accountId === event.accountId) {
+      deps.log(`[shop] order.refunded before its order for ${event.shopSlug}; asking Stripe to retry`);
+      throw new Error("shop orders: refund before order");
+    }
+    return "refund_unknown_order";
   }
 
   const s = event.session;
@@ -146,26 +158,24 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
     return "not_ours";
   }
   const recorded = await deps.orders.recordPaid(event.eventId, input);
-  if (recorded.outcome === "duplicate_event") return "duplicate";
   const order = recorded.order;
+  if (!order) return "duplicate";
+  // A replay runs these too: an earlier delivery may have failed after saving the order.
   // Stock once, whichever delivery got here first; the store refuses a second time.
   if (order.stockAppliedAt === null) await deps.orders.applyStock(slug, order.id, deps.now());
-  if (recorded.outcome === "already_recorded") {
-    if (order.ownerNotifiedAt === null && order.notifyAttempts < NOTIFY_MAX_ATTEMPTS) await notifyOwner(order, deps);
-    return "already_recorded";
-  }
-  await notifyOwner(order, deps);
-  return "recorded";
+  if (order.ownerNotifiedAt === null && order.notifyAttempts < NOTIFY_MAX_ATTEMPTS) await notifyOwner(order, deps);
+  return recorded.outcome === "duplicate_event" ? "duplicate" : recorded.outcome === "created" ? "recorded" : "already_recorded";
 }
 
 export const NOTIFY_MAX_ATTEMPTS = 4;
 
-export type NotifyResult = "sent" | "no_owner" | "no_business" | "no_sender" | "failed" | "refused";
+export type NotifyResult = "sent" | "claimed" | "no_owner" | "no_business" | "no_sender" | "failed" | "refused";
 
-/** One attempt at the owner's email for one order. Never throws; the attempt is counted on the order. */
+/** One attempt at the owner's email for one order. A failed send does not throw; the attempt is counted on the order. */
 export async function notifyOwner(order: Order, deps: OrderDeps): Promise<NotifyResult> {
   const store = deps.orders;
   if (!store) return "failed";
+  if (!(await store.claimNotify(order))) return "claimed";
   const now = deps.now();
   const miss = async (result: NotifyResult): Promise<NotifyResult> => {
     await store.recordNotify(order.tenantSlug, order.id, false, now).catch(() => undefined);

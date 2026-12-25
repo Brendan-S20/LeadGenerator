@@ -1,10 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isOrderEvent, readConnectWebhook } from "@/lib/providers/billing/stripe-connect-webhook";
 import { handleConnectEvent } from "@/app/_lib/shop/connect";
-import { shopEnabled } from "@/app/_lib/shop/flag";
 import { defaultOrderDeps, handleOrderEvent } from "@/app/_lib/shop/orders";
-import { appOrderStore } from "@/app/_lib/shop/orders-wiring";
-import { appConnectStore } from "@/app/_lib/shop/wiring";
+import { appStandingOrderStore } from "@/app/_lib/shop/orders-wiring";
+import { appWebhookConnectStore } from "@/app/_lib/shop/wiring";
 
 /**
  * The signed Stripe Connect webhook (issue #174, ADR-0051). A separate
@@ -21,14 +20,14 @@ import { appConnectStore } from "@/app/_lib/shop/wiring";
  *                     Nothing is read or written.
  *   200               a verified event: applied, a replay (by event id), an
  *                     older status than the one stored, an account we do not
- *                     hold, an update while SHOP_ENABLED is off, or a type
- *                     this phase does not act on.
- *   500, empty body   no store wired, or a write that failed. Stripe retries.
+ *                     hold, or a type this phase does not act on.
+ *   500, empty body   no store wired, a write that failed, or a refund of a
+ *                     shop charge whose order is not stored yet. Stripe retries.
  *
  * Event types acted on: account.updated and account.application.deauthorized
  * (issue #174), and checkout.session.completed and charge.refunded on a
- * connected account (issue #177: the paid order and the refund mirror). A
- * paid order is applied whatever SHOP_ENABLED says: money moved.
+ * connected account (issue #177: the paid order and the refund mirror). All
+ * are recorded whatever SHOP_ENABLED says: money moved, and accounts change.
  */
 
 export const runtime = "nodejs";
@@ -53,20 +52,19 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   if (read.outcome === "refused") return refused();
   if (read.outcome === "ignored") return NextResponse.json({ received: true });
 
-  const store = appConnectStore();
+  const store = appWebhookConnectStore();
   if (!store) return new NextResponse(null, { status: 500 });
   if (isOrderEvent(read.event)) {
     try {
-      await handleOrderEvent(read.event, defaultOrderDeps({ orders: appOrderStore(), connect: store }));
+      await handleOrderEvent(read.event, defaultOrderDeps({ orders: appStandingOrderStore(), connect: store }));
     } catch {
       return new NextResponse(null, { status: 500 });
     }
     return NextResponse.json({ received: true });
   }
-  // With the shop off no account was made, so an update has nothing to change.
-  if (read.event.type === "account.updated" && !shopEnabled()) return NextResponse.json({ received: true });
+  // Recorded with the shop off too: an account connected while it was on still changes.
   try {
-    await handleConnectEvent(read.event, { store });
+    await handleConnectEvent(read.event, { store, enabled: true });
   } catch {
     return new NextResponse(null, { status: 500 });
   }

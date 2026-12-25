@@ -29,6 +29,8 @@ import { BillingError } from "./errors";
 import { CONNECTED_ACCOUNT_ID, assertAccountId, connectRequest, type StripeConnectOptions } from "./stripe-connect";
 
 export const CHECKOUT_SESSION_ID_PATTERN = /^cs_test_[A-Za-z0-9_]{1,200}$/;
+/** On the PaymentIntent, which Stripe copies to its charge: a refund event can then be told from the business's other charges. */
+export const SHOP_CHARGE_METADATA_KEY = "cr_shop";
 /** The hosted page's origin. The cart page's CSP lets its form redirect here and nowhere else off the tenant's origin. */
 export const STRIPE_CHECKOUT_ORIGIN = "https://checkout.stripe.com";
 
@@ -157,6 +159,7 @@ export function goodsCheckoutParams(args: GoodsCheckoutArgs): URLSearchParams {
     if (!/^[A-Za-z0-9_]{1,40}$/.test(key) || value.length > GOODS_CHECKOUT_LIMITS.metadataValue) invalid("carries metadata outside Stripe's limits");
     params.append(`metadata[${key}]`, value);
   }
+  params.append(`payment_intent_data[metadata][${SHOP_CHARGE_METADATA_KEY}]`, args.tenantSlug);
   params.append("success_url", assertTenantReturnUrl(args.successUrl, "success"));
   params.append("cancel_url", assertTenantReturnUrl(args.cancelUrl, "cancel"));
   return params;
