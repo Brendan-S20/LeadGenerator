@@ -15,6 +15,9 @@ import { LegalPage } from "./legal-page";
 import PrivacyPage from "../privacy/page";
 import TermsPage from "../terms/page";
 import { SMS_LINES } from "@/app/_lib/legal/tenant";
+import { REVIEW_CACHE_DAYS } from "@/app/_lib/gbp/sync";
+import { WRITE_RETENTION_MS } from "@/app/_lib/gbp/write-recovery";
+import { ATTEMPT_RETENTION_DAYS } from "@/app/_lib/review-replies/attempt-retention";
 
 /**
  * docs/03, ruling 2026-09-29 (sprint kk), PV1 to PV10 and TM1 to TM11: the
@@ -54,7 +57,8 @@ describe("the legal pages are published from final files", () => {
     // Privacy moved alone on 2026-11-18: issue #257 added that a single disputed photo is swapped for a plain placeholder while we look into it.
     // Privacy moved alone on 2026-11-19: issue #259 switched on the quote form, so the section for people who send a request now shows.
     // Both moved on 2026-12-09: Brendan approved the texting, STOP, quote-request (present tense) and domain lines (assignment 8b81c30e).
-    expect(privacy).toContain(`Effective date: December 9, 2026`);
+    // Privacy moved alone on 2026-12-25: issue #64 added the section for a connected Google Business Profile and the changed Google row.
+    expect(privacy).toContain(`Effective date: December 25, 2026`);
     expect(privacy).toContain("When you pay, we keep a record that you agreed to our Terms");
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
@@ -71,7 +75,9 @@ describe("the legal pages are published from final files", () => {
       expect(html).toContain(OPERATOR_EMAIL);
       expect(html).toContain(OPERATOR_PHONE);
       expect(html).not.toMatch(/\[[A-Z][A-Z0-9 ,.'&/-]*\]/);
-      expect(html).not.toMatch(/\(draft\)|Draft|this draft/i);
+      // The Google section's approved words speak of drafted replies; it is pinned word for word below.
+      const outsideGoogle = html.replace(/If you connect your Google Business Profile<[\s\S]*?When you pay</, "");
+      expect(outsideGoogle).not.toMatch(/\(draft\)|Draft|this draft/i);
       expect(html).not.toMatch(new RegExp("law" + "yer|legal " + "review", "i"));
       expect(html).not.toContain("7 business days");
     }
@@ -378,7 +384,7 @@ describe("issue #53: the legal pages' conditional blocks", () => {
       expect(before).not.toContain(row);
       expect(after).toContain(row);
     }
-    for (const page of [before, after]) expect(page).toContain("| Google | Finds your business listing when you look it up |");
+    for (const page of [before, after]) expect(page).toContain("| Google | Finds your business listing when you look it up. If you connect your Google Business Profile, holds that profile and receives the changes and replies you approve |");
     expect(after).not.toMatch(/\| Google \| Sends/);
     expect(legalProblems(DRAFTS.privacy)).toEqual([]);
     // Each side still parses as one table: no row is dropped or orphaned.
@@ -478,5 +484,29 @@ describe("headings and tables grow with the reader's browser text size", () => {
     const sizes = LEGAL_CSS.match(/--np-h[123]:[^;}]+/g) ?? [];
     expect(sizes).toHaveLength(3);
     for (const size of sizes) expect(size).toMatch(/^--np-h[123]:clamp\([\d.]+rem, [\d.]+rem \+ [\d.]+vw, [\d.]+rem\)$/);
+  });
+});
+
+/** Issue #64, words approved by Brendan 2026-12-24 and 2026-12-25 (docs/03, amendment 2026-12-25). */
+describe("the connected Google Business Profile section", () => {
+  const APPROVED = [
+    "### If you connect your Google Business Profile",
+    "You add CustomerReady as a manager on your profile. We never ask to own it. You can disconnect from your account, or remove us on Google, at any time.",
+    "**What we do with it.** Only what you turn on. We can change your phone number, hours and website link to match facts you confirmed, and you approve each change first. We can show your Google reviews on your site. We can draft replies to reviews, and you approve each one before it posts. Drafted replies are on the Command plan. Health practices do not get reviews on their site or drafted replies.",
+    "**What we store.** The ID of your profile and location, links to your reviews and map listing, your average rating and review count, and your reviews: the reviewer's name, the rating, the text, the date and any reply. We also store our drafts, the record of the permissions you gave, and a record of the changes we made.",
+    "**How long.** While you are connected, we refresh stored reviews once a day. We delete any copy we have not refreshed within 30 days. A draft is deleted with its review. If you disconnect, we delete the stored reviews and totals at once. Turning a feature off deletes the reviews that no other permission still covers. If Google shows something different from what we have for you, we keep a coded fingerprint of it, not the value, for under 30 days. If we could not confirm that a change or reply reached Google, we keep a record of the attempt for up to 30 days. We keep the record of your permissions and of the changes we made, and do not delete it on a schedule.",
+    "**Emails about it** do not include review text or reviewer names.",
+    "**AI.** Reply drafts come from a fixed template. We do not send your reviews to an AI company.",
+    "A published page can go on showing reviews for a few minutes after you turn them off.",
+  ].join("\n\n");
+
+  it("is the approved text, word for word, and is on the page", () => {
+    const start = DRAFTS.privacy.indexOf("### If you connect your Google Business Profile");
+    expect(DRAFTS.privacy.slice(start, DRAFTS.privacy.indexOf("### When you pay")).trim()).toBe(APPROVED);
+    expect(renderToStaticMarkup(createElement(PrivacyPage))).toContain("If you connect your Google Business Profile");
+  });
+
+  it("its 30 days hold in code: each limit, plus the day until the next daily run, is within them", () => {
+    for (const days of [REVIEW_CACHE_DAYS, ATTEMPT_RETENTION_DAYS, WRITE_RETENTION_MS / 86_400_000]) expect(days + 1).toBeLessThanOrEqual(30);
   });
 });
