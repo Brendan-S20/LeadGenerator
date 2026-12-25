@@ -100,12 +100,49 @@ export function oneLine(value: string): string {
 const DOMAIN_DOT = /(?<=[\p{L}\p{N}-])[.\u3002\uff0e\uff61](?=[\p{L}\p{N}-]*\p{L})/gu;
 
 /**
+ * Domain endings written in Chinese, Japanese or Korean, from IANA's list
+ * (https://data.iana.org/TLD/tlds-alpha-by-domain.txt, version 2026122400,
+ * the XN-- entries decoded).
+ */
+const CJK_ENDINGS = new Set(
+  (
+    "セール 佛山 慈善 集团 在线 한국 点看 八卦 公益 公司 香格里拉 网站 移动 我爱你 联通 时尚 微博 淡马锡 ファッション ストア アマゾン 삼성 商标 商店 商城 " +
+    "ポイント 新闻 家電 中文网 中信 中国 中國 娱乐 谷歌 電訊盈科 购物 クラウド 通販 网店 餐厅 网络 香港 亚马逊 食品 飞利浦 台湾 台灣 手机 澳門 닷컴 " +
+    "政府 机构 组织机构 健康 招聘 大拿 みんな グーグル 世界 書籍 网址 닷넷 コム 天主教 游戏 企业 信息 嘉里大酒店 嘉里 广东 新加坡 政务"
+  ).split(" "),
+);
+
+/** The label that starts here, with the invisible characters a browser drops from an address. */
+const LABEL = /[\p{L}\p{M}\p{N}\p{So}\p{Default_Ignorable_Code_Point}-]*/uy;
+const INVISIBLE = /\p{Default_Ignorable_Code_Point}/gu;
+const CJK_OR_DIGIT_START = /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\p{N}]/u;
+
+/**
+ * 。 and ｡ are dots to a browser and full stops in Chinese and Japanese. One is
+ * left as typed only between sentences: the text after it starts in Chinese,
+ * Japanese, Korean or with a digit, is not a domain ending, and it does not
+ * follow "www". Anything else stays a dot in an address.
+ */
+function isFullStop(text: string, at: number): boolean {
+  if (text[at] !== "\u3002" && text[at] !== "\uff61") return false;
+  if (/[w\uff57]{3}$/i.test(text.slice(Math.max(0, at - 3), at))) return false;
+  LABEL.lastIndex = at + 1;
+  // Read the label as a browser does: look-alike letters folded, invisible characters dropped.
+  const label = (LABEL.exec(text)?.[0] ?? "").replace(INVISIBLE, "").normalize("NFKC");
+  return CJK_OR_DIGIT_START.test(label) && !CJK_ENDINGS.has(label);
+}
+
+/**
  * ll3's defanging, for text the requester typed: `https://` to `hxxps://`,
  * `http://` to `hxxp://` (any case), and each dot in a domain to `[.]`. A
- * decimal such as "3.5" is not a domain and is left alone.
+ * decimal such as "3.5" is not a domain and is left alone, and so is a Chinese
+ * or Japanese full stop between sentences (issue #954).
  */
 export function defang(value: string): string {
-  return value.replace(/https:\/\//gi, "hxxps://").replace(/http:\/\//gi, "hxxp://").replace(DOMAIN_DOT, "[.]");
+  return value
+    .replace(/https:\/\//gi, "hxxps://")
+    .replace(/http:\/\//gi, "hxxp://")
+    .replace(DOMAIN_DOT, (dot: string, at: number, text: string) => (isFullStop(text, at) ? dot : "[.]"));
 }
 
 /** A visitor's block of text: line breaks kept, every other unsafe character a space, each line quoted. */
