@@ -7,12 +7,14 @@ import {
   REPLY_ERROR_LINE,
   REPLY_HEALTH_LINE,
   REPLY_INTRO,
+  REPLY_LAPSED_LINE,
   REPLY_NOT_CONNECTED_LINE,
   REPLY_RULE_LABELS,
   REPLY_RULES_LINE,
   REPLY_SECTION_TITLE,
   REPLY_TURN_OFF_LINE,
   REPLY_UNAVAILABLE_LINE,
+  REPLY_UNCONFIRMED_LINE,
 } from "@/app/_lib/review-replies/copy";
 
 /**
@@ -85,7 +87,11 @@ function Pending({ item, saveAction, approveAction, skipAction, timeZone }: { it
           <span>Your reply</span>
           <textarea id={fieldId} name="text" defaultValue={item.text} maxLength={REPLY_MAX_CHARS} required />
         </label>
-        {item.status === "approved" ? <p className="rp-status">Approved. Not posted to Google yet. Change it to approve it again.</p> : null}
+        {item.held ? (
+          <p className="rp-status">{item.held === "unconfirmed" ? REPLY_UNCONFIRMED_LINE : REPLY_LAPSED_LINE}</p>
+        ) : item.status === "approved" ? (
+          <p className="rp-status">Approved. Not posted to Google yet. Change it to approve it again.</p>
+        ) : null}
         {item.violations.length > 0 ? (
           <ul className="rp-problems" role="alert">
             {item.violations.map((v) => (

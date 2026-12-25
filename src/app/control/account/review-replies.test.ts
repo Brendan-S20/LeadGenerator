@@ -33,6 +33,30 @@ const ITEM: OwnerReplyItem = {
 };
 
 describe("ReviewRepliesSection", () => {
+  const OLD = "Approved. Not posted to Google yet. Change it to approve it again.";
+  const UNCONFIRMED = "We may have posted your reply to a Google review, but we couldn't confirm it. Please check your Google Business Profile.";
+  const LAPSED = "Drafted replies were turned off after you approved this, so it wasn't posted. Read it again, then approve it if you still want it posted.";
+  const AGAIN = "Drafted replies are on. If you approved a reply before turning them off and it wasn't posted, you'll need to approve it again.";
+  const escaped = (line: string) => line.replace(/'/g, "&#x27;");
+  const one = (item: Partial<OwnerReplyItem>) => html({ kind: "ready", pending: [{ ...ITEM, ...item }], done: [] });
+
+  it("shows the can't-be-confirmed line instead of the approved line", () => {
+    const out = one({ status: "approved", held: "unconfirmed" });
+    expect(out).toContain(escaped(UNCONFIRMED));
+    expect(out).not.toContain(OLD);
+  });
+
+  it("shows the lapsed line on a lapsed reply only", () => {
+    expect(one({ held: "lapsed" })).toContain(escaped(LAPSED));
+    expect(one({})).not.toContain('class="rp-status"');
+    expect(one({ status: "approved" })).toContain(OLD);
+  });
+
+  it("has the longer turn-on message beside the first-time one", () => {
+    expect(replyMessage("consent_on")?.line).toBe("Drafted replies are on.");
+    expect(replyMessage("consent_on_again")).toEqual({ tone: "ok", line: AGAIN });
+  });
+
   it("renders nothing when hidden or unread", () => {
     expect(html({ kind: "hidden" })).toBe("");
     expect(html(null)).toBe("");
@@ -124,6 +148,7 @@ describe("ReviewRepliesSection", () => {
       html({ kind: "error" }),
       html({ kind: "off", wording: REPLY_CONSENT_WORDING }),
       html({ kind: "ready", pending: [ITEM], done: [] }),
+      html({ kind: "ready", pending: [{ ...ITEM, held: "unconfirmed" }, { ...ITEM, reviewId: "r2", held: "lapsed" }], done: [] }),
       ...Object.values(REPLY_MESSAGES).map((m) => m.line),
     ].join("\n");
     expect(all).not.toMatch(new RegExp(`[${String.fromCharCode(0x2013, 0x2014)}]`));

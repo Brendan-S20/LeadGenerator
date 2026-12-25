@@ -33,7 +33,7 @@ export interface DigestInput {
   readonly accountUrl: string;
 }
 
-function plainName(name: string): string {
+export function plainName(name: string): string {
   const n = name.trim();
   if (n.length < 1 || n.length > 80 || /[\r\n<>]/.test(n)) throw new Error("businessName must be one plain line");
   return n;
