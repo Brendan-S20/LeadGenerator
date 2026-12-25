@@ -8,6 +8,7 @@ import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { DrainDeps } from "./drain";
 import type { OutboxStore } from "./outbox";
 import { postgresOutboxStore } from "./outbox-postgres";
+import { postedKey } from "./posted-key";
 import { stampNotified } from "./stamp";
 
 /**
@@ -41,6 +42,11 @@ export function appDrainDeps(store: OutboxStore): DrainDeps {
             // Loaded here: the reply wiring imports the gate, which imports this file.
             const [{ replyWiring }, { replyPlanAllows }, { countWaitingDrafts }] = await Promise.all([import("@/app/_lib/review-replies/wiring"), import("@/app/_lib/review-replies/owner"), import("@/app/_lib/review-replies/waiting")]);
             return countWaitingDrafts(slug, { gbpStore: gbp, replies: replyWiring().replies, planAllows: async (s) => replyPlanAllows(await loadSubscription(s)), packOf: (s) => loadProspectVertical(s) });
+          },
+          stillUnconfirmed: async (slug: string, dedupeKey: string) => {
+            const { replyWiring } = await import("@/app/_lib/review-replies/wiring");
+            const open = await replyWiring().replies.attempts.list(slug);
+            return open.some((a) => !a.confirmedAt && postedKey(a.reviewId, new Date(a.attemptedAt)) === dedupeKey);
           },
         }
       : {}),

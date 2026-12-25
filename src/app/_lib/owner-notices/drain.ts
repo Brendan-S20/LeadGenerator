@@ -1,12 +1,13 @@
 import { REVIEW_REPLY_DIGEST_APPROVED } from "@/lib/providers/email/review-reply-drafts";
 import { REVIEW_REPLY_POSTED_NOTICE_APPROVED } from "@/lib/providers/email/review-reply-posted";
+import { REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED } from "@/lib/providers/email/review-reply-unconfirmed";
 import { GBP_CHANGE_NOTICE_APPROVED } from "@/lib/providers/email/gbp-change-notice";
 import { supportReplyToOf } from "@/lib/providers/email/support-inbox";
 import { watchedReplyToOf, type EmailMessage } from "@/lib/providers/email/templates";
 import type { ProfileChange } from "@/lib/providers/gbp";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { renderChangeNotice } from "@/app/_lib/gbp/change-notice";
-import { digestMessage, renderPostedNotice } from "@/app/_lib/review-replies/email";
+import { digestMessage, renderPostedNotice, renderUnconfirmedNotice } from "@/app/_lib/review-replies/email";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { NOTICE_KINDS, NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, type OutboxStore } from "./outbox";
@@ -17,7 +18,8 @@ import { NOTICE_KINDS, NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, typ
  *
  * THE GATES. Each kind has its own approval constant, all false in code:
  * `GBP_CHANGE_NOTICE_APPROVED`, `REVIEW_REPLY_DIGEST_APPROVED`,
- * `REVIEW_REPLY_POSTED_NOTICE_APPROVED`. A kind whose constant is false is
+ * `REVIEW_REPLY_POSTED_NOTICE_APPROVED`,
+ * `REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED`. A kind whose constant is false is
  * HELD: its rows are left exactly as they are (no attempt is counted, no
  * address is read, no message is built, the sender is never asked for). The
  * batch is read from approved kinds only, so held rows never crowd them out;
@@ -28,13 +30,18 @@ import { NOTICE_KINDS, NOTICE_MAX_ATTEMPTS, type NoticeKind, type OutboxRow, typ
  * After a send, the matching `action_log` row is stamped `notified_at`, so the
  * 36-hour alert does not flag an owner who was told (`stamp.ts`).
  *
+ * `reply_unconfirmed` never goes out late: past its `due_by` the row is closed
+ * unsent, so rows held while its constant was false are not sent in a burst.
+ * It is also closed when the reply has since been confirmed or recorded, or
+ * turns out never to have been sent.
+ *
  * It reads no review and calls no Google API. Counts only come back, never a
  * tenant, an address or a value.
  */
 
 export interface DrainDeps {
   readonly store: OutboxStore;
-  /** Tests only. Falls back to the three constants. */
+  /** Tests only. Falls back to the four constants. */
   readonly approved?: Readonly<Record<NoticeKind, boolean>>;
   /** Built at most once, and only when a row is actually going to be sent. */
   readonly sender: () => TransactionalEmail | null;
@@ -46,6 +53,11 @@ export interface DrainDeps {
    * "no_type" keeps the digest queued, within the same attempt cap as any other unsent notice.
    */
   readonly waitingDrafts?: (slug: string) => Promise<number | "no_type">;
+  /**
+   * Whether the send behind a `reply_unconfirmed` row is still on record and
+   * unconfirmed. Without it none is sent.
+   */
+  readonly stillUnconfirmed?: (slug: string, dedupeKey: string) => Promise<boolean>;
   readonly now: () => Date;
   readonly log: (line: string) => void;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -68,7 +80,7 @@ export interface DrainResult {
 }
 
 function approvedOf(deps: DrainDeps): Readonly<Record<NoticeKind, boolean>> {
-  return deps.approved ?? { gbp_change: GBP_CHANGE_NOTICE_APPROVED, reply_digest: REVIEW_REPLY_DIGEST_APPROVED, reply_posted: REVIEW_REPLY_POSTED_NOTICE_APPROVED };
+  return deps.approved ?? { gbp_change: GBP_CHANGE_NOTICE_APPROVED, reply_digest: REVIEW_REPLY_DIGEST_APPROVED, reply_posted: REVIEW_REPLY_POSTED_NOTICE_APPROVED, reply_unconfirmed: REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED };
 }
 
 class Unsendable extends Error {}
@@ -89,6 +101,10 @@ async function messageFor(row: OutboxRow, to: string, businessName: string, deps
     case "reply_posted": {
       const { subject, text } = renderPostedNotice({ businessName, postedAt: new Date(p.postedAt), accountUrl, now: deps.now() });
       return { to, replyTo: supportReplyToOf(), template: "review_reply_posted", data: { subject, text } };
+    }
+    case "reply_unconfirmed": {
+      const { subject, text } = renderUnconfirmedNotice({ businessName, sentAt: new Date(p.sentAt), now: deps.now() });
+      return { to, replyTo: supportReplyToOf(), template: "review_reply_unconfirmed", data: { subject, text } };
     }
   }
 }
@@ -121,7 +137,20 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
       await close(row.id, "covered");
       continue;
     }
+    if (row.payload.kind === "reply_unconfirmed" && late) {
+      gaveUp++;
+      deps.log(`[notices] ${row.kind} not sent for ${row.tenantSlug} (expired)`);
+      await close(row.id, "expired");
+      continue;
+    }
     try {
+      if (row.payload.kind === "reply_unconfirmed") {
+        if (!deps.stillUnconfirmed) throw new Unsendable("no_attempts");
+        if (!(await deps.stillUnconfirmed(row.tenantSlug, row.dedupeKey))) {
+          await close(row.id, "settled");
+          continue;
+        }
+      }
       if (row.payload.kind === "reply_digest") {
         if (!deps.waitingDrafts) throw new Unsendable("no_count");
         const count = await deps.waitingDrafts(row.tenantSlug);

@@ -38,9 +38,13 @@ tier's price", and nothing in the plans said anything about a store or social po
   byte-identical to main (tests and a render diff on the PR).
 - Done in the follow-up: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`
   and `.deleted` read the plan's price and set aside the add-on's (`onePlanPrice`, only when
-  `STRIPE_PRICE_SHOP_ADDON` is set). Not done, each needed before the flag flips: plan switching
-  (`openPlanChange`) still wants exactly one priced item and must skip the add-on's; the subscription record does not store that the store
-  was bought; adding or removing the add-on on a running plan (portal or our own action); the
+  `STRIPE_PRICE_SHOP_ADDON` is set). Not done, needed before the flag flips: the subscription
+  record does not store that the store was bought; the
   checkout summary page's add-on line, which INV-28 ROSCA (2) (b) says compliance reviews first.
+- Running plans (SHOP_ENABLED on only): the owner adds or removes the add-on on /account, and a
+  plan switch keeps it. Stripe is read for whether it is on; the record still does not store it.
+  An add is charged pro rata at once (`error_if_incomplete`); a removal leaves a prorated credit,
+  as a plan downgrade does. Still not done: the embedded billing page (ADR-0067) has no add-on
+  control, and the checkout summary line above.
 - PR #193 carries the same $79 in `addons.ts`; whichever merges second makes one re-export the
   other.

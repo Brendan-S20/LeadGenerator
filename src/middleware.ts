@@ -6,6 +6,8 @@ import { isOwnDomain, normalizeRequestHost, splitWww } from "@/lib/domains/host"
 import { resolveCustomDomain } from "@/lib/domains/resolve";
 import { isPublicTenant } from "@/lib/domains/published";
 import { OPS_HOME, OPS_RETURN_HEADER, safeOpsReturnPath } from "@/app/_lib/ops/return-path";
+import { DIRECTORY_INDEXABLE, DIRECTORY_LIVE } from "@/app/_lib/directory/flag";
+import { belowBase, directoryRoute, directoryUrl, isDirectoryHost, isDirectoryWwwHost, isProductPath } from "@/app/_lib/directory/host";
 import { START_INTERNAL_HEADER } from "@/app/_lib/analytics/funnel";
 
 /**
@@ -280,6 +282,13 @@ export async function middleware(req: NextRequest): Promise<NextResponse> {
     return isIconFilePath(url.pathname) ? NextResponse.next() : refuse(false);
   }
 
+  // Issue #125: the directory's own domain. While `DIRECTORY_LIVE` is false it
+  // falls through and is refused below like any unknown host; `isOwnDomain`
+  // keeps it from ever being looked up as a customer's domain.
+  if (DIRECTORY_LIVE && (isDirectoryHost(host) || isDirectoryWwwHost(host))) {
+    return withControlSecurityHeaders(directoryHost(req, url, host));
+  }
+
   if (isControlHost(host)) return withControlSecurityHeaders(controlHost(req, url, host));
 
   return tenantOrDomain(req, url, host);
@@ -307,6 +316,34 @@ export const CONTROL_SECURITY_HEADERS: Readonly<Record<string, string>> = Object
 
 export function withControlSecurityHeaders(res: NextResponse): NextResponse {
   for (const [name, value] of Object.entries(CONTROL_SECURITY_HEADERS)) res.headers.set(name, value);
+  return res;
+}
+
+/** A 308 to a fixed address of ours: only the query is the visitor's. */
+function movedTo(address: string, search: string): NextResponse {
+  const target = new URL(address);
+  target.search = search;
+  return NextResponse.redirect(target, 308);
+}
+
+/**
+ * Issue #125: the directory on its own domain, reached only while
+ * `DIRECTORY_LIVE` is true. It answers GET and HEAD for the directory's pages
+ * and nothing else of ours: no /account, /ops, /checkout, /claim or tenant
+ * page can be reached here, because every admitted path is rewritten under
+ * `/control/pros`. www and the `/pros` form each redirect to the one address.
+ */
+function directoryHost(req: NextRequest, url: URL, host: string): NextResponse {
+  if (req.method !== "GET" && req.method !== "HEAD") return refuse(false);
+  if (url.pathname === PRODUCT_ICON_PATH) return NextResponse.next();
+  if (isProductPath(url.pathname)) return movedTo(`https://${CONTROL_DOMAIN}${url.pathname}`, "");
+  const below = belowBase(url.pathname);
+  const route = directoryRoute(below ?? url.pathname);
+  if (route === null) return refuse(false);
+  if (below !== null || isDirectoryWwwHost(host)) return movedTo(directoryUrl(route), url.search);
+  url.pathname = `/control${route}`;
+  const res = NextResponse.rewrite(url);
+  if (!DIRECTORY_INDEXABLE) res.headers.set("X-Robots-Tag", "noindex, nofollow");
   return res;
 }
 
@@ -345,6 +382,13 @@ function controlHost(req: NextRequest, url: URL, host: string): NextResponse {
     return res;
   }
   if (isVariantPath(url.pathname)) return refuse(false);
+  // Issue #125: a live directory has one address, its own domain. Deployment
+  // hosts and localhost keep serving `/pros`, which is how it is previewed.
+  if (DIRECTORY_LIVE && host === CONTROL_DOMAIN) {
+    const below = belowBase(url.pathname);
+    const route = below === null ? null : directoryRoute(below);
+    if (route !== null) return movedTo(directoryUrl(route), url.search);
+  }
   const startInternal = isStartInternalPost(req, url);
   const claimFormPost = isOwnClaimFormPost(req, url.pathname);
   const variant = sentVariantPath(url.pathname, url.searchParams);

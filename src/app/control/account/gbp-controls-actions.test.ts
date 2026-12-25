@@ -65,6 +65,13 @@ describe("account actions for the change questions and off switches", () => {
     expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "dismiss" })))).toBe("/account?tab=site&gbp_q=failed#gbp-changes");
   });
 
+  it("only a lost answer names the question it came back from", async () => {
+    h.decide.mockResolvedValueOnce({ status: "lost_answer" });
+    expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "approve" })))).toBe("/account?tab=site&gbp_q=checking&gbp_item=x#gbp-changes");
+    h.decide.mockResolvedValueOnce({ status: "refused", reason: "unsettled_write" });
+    expect(await to(() => gbpDriftDecideAction(form({ itemId: "x", decision: "approve" })))).toBe("/account?tab=site#gbp-changes");
+  });
+
   it("turning on: session tenant and actor only, the tick read from the box, and a lost connection goes to reconnect", async () => {
     h.session = null;
     expect(await to(() => gbpPermissionOnAction(form({ permission: "profile_info", agree: "yes" })))).toBe("/account?error=signed_out");

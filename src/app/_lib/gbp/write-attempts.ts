@@ -40,6 +40,8 @@ export interface ProfileWriteAttempt {
 export interface ProfileWriteAttemptStore {
   /** "held": an earlier write to this location is not settled. "no_table": 0091 is not applied. */
   check(tenantSlug: string, locationId: string): Promise<"free" | "held" | "no_table">;
+  /** When the open write to this location was sent and accepted, for the owner's screen. Null with none, or with no table. */
+  read(tenantSlug: string, locationId: string): Promise<Pick<ProfileWriteAttempt, "attemptedAt" | "confirmedAt"> | null>;
   /** False, and nothing recorded, when the location already holds one. */
   open(attempt: ProfileWriteAttempt): Promise<boolean>;
   confirm(tenantSlug: string, attemptId: string, at: string): Promise<void>;
@@ -57,6 +59,10 @@ export function memoryProfileWriteAttemptStore(): ProfileWriteAttemptStore {
   return {
     async check(slug, locationId) {
       return open.has(key(slug, locationId)) ? "held" : "free";
+    },
+    async read(slug, locationId) {
+      const found = open.get(key(slug, locationId));
+      return found ? { attemptedAt: found.attemptedAt, confirmedAt: found.confirmedAt ?? null } : null;
     },
     async open(attempt) {
       const k = key(attempt.tenantSlug, attempt.locationId);
@@ -131,6 +137,20 @@ export function postgresProfileWriteAttemptStore(h: PgHelpers): ProfileWriteAtte
         });
       } catch (error) {
         if (tableMissing(error)) return "no_table";
+        throw error;
+      }
+    },
+    async read(slug, locationId) {
+      const op = "profileWriteAttempts.read";
+      const Times = z.object({ attempted_at: stamp, confirmed_at: stamp.nullable() });
+      try {
+        return await run(op, async () => {
+          const tenantId = await tenantIdFor(op, slug);
+          const [found] = await rows(op, Times, client.from(PROFILE_WRITE_ATTEMPTS_TABLE).select("attempted_at, confirmed_at").eq("tenant_id", tenantId).eq("location_id", locationId));
+          return found ? { attemptedAt: new Date(found.attempted_at).toISOString(), confirmedAt: found.confirmed_at === null ? null : new Date(found.confirmed_at).toISOString() } : null;
+        });
+      } catch (error) {
+        if (tableMissing(error)) return null;
         throw error;
       }
     },

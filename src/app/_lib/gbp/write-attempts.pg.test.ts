@@ -45,8 +45,10 @@ describe.skipIf(!config)("scratch Postgres: profile write attempts (0091)", () =
     expect(await attempts.check(SLUG, attempt.locationId)).toBe("held");
     await attempts.confirm(SLUG, attempt.attemptId, NOW.toISOString());
     expect(await attempts.all()).toEqual([{ ...attempt, confirmedAt: NOW.toISOString() }]);
+    expect(await attempts.read(SLUG, attempt.locationId)).toEqual({ attemptedAt: NOW.toISOString(), confirmedAt: NOW.toISOString() });
     await attempts.close(SLUG, attempt.attemptId);
     expect(await attempts.all()).toEqual([]);
+    expect(await attempts.read(SLUG, attempt.locationId)).toBeNull();
   });
 
   it("gives a claimed approval back, unless another item opened for the location meanwhile", async () => {
@@ -74,5 +76,6 @@ describe.skipIf(!config)("scratch Postgres: profile write attempts (0091)", () =
     expect(await attempts.tableExists()).toBe(false);
     expect(await attempts.all()).toEqual([]);
     expect(await attempts.check("gamma-plumbing", "1")).toBe("no_table");
+    expect(await attempts.read("gamma-plumbing", "1")).toBeNull();
   });
 });
