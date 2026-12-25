@@ -328,6 +328,18 @@ CustomerReady, a product of The North.
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > review_reply_unconfirmed: subject and text unchanged 1`] = `
+{
+  "subject": "We couldn't confirm your Google reply posted for Alpha Roofing & Sons <Est. 1998>",
+  "text": "Hi,
+
+Fixture body.
+
+CustomerReady, a product of The North.
+",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > shop_order_paid: subject and text unchanged 1`] = `
 {
   "subject": "New order 0A1B2C3D from your store",

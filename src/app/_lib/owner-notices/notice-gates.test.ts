@@ -16,8 +16,8 @@ import { stampNotified } from "./stamp";
 
 const NOW = new Date("2026-12-20T15:00:00Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms);
-const ONLY_POSTED: Record<NoticeKind, boolean> = { gbp_change: false, reply_digest: false, reply_posted: true };
-const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true };
+const ONLY_POSTED: Record<NoticeKind, boolean> = { gbp_change: false, reply_digest: false, reply_posted: true, reply_unconfirmed: false };
+const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true, reply_unconfirmed: true };
 const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8:00-17:00", fri: "8:00-18:00", sat: "closed", sun: "closed" };
 const keyOf = (reviewId: string) => postedKey(reviewId, NOW);
 

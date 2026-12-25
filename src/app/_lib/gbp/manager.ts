@@ -11,6 +11,7 @@ import { siteReviewsRefused } from "./health";
 import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
 import type { LastReadDeps } from "@/app/_lib/review-replies/last-read";
+import type { OutboxStore } from "@/app/_lib/owner-notices/outbox";
 
 /**
  * The Business Profile manager model (compliance finding 4 on PR #147).
@@ -85,6 +86,13 @@ export type DisconnectDeps = Omit<PollDeps, "enabled" | "businessNameOf" | "plan
   readonly items?: DriftItemStore | null;
   /** Tests: the edge cache purge. */
   readonly purgeTag?: (tag: string) => Promise<void>;
+  /**
+   * True only when the owner asked for this disconnect themselves. It alone may
+   * tell them a reply was left unconfirmed (issue #69); the end of a plan does not.
+   */
+  readonly byOwner?: boolean;
+  /** Tests: where that notice is queued. */
+  readonly outbox?: OutboxStore | null;
 };
 
 const safeLog = (deps: { log?: (e: ManagerLog) => void }, event: ManagerLog) => {
@@ -508,6 +516,8 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   const live = locationPosition === undefined ? connected : connected.filter((c) => ids.has(c.inviteId));
   if (open.length === 0 && live.length === 0) return { ok: false, reason: "not_connected" };
 
+  // Read before the revoke: with replies already off, this disconnect is not what stopped us checking.
+  const tellOwner = Boolean(deps.byOwner) && live.length > 0 && (await deps.store.activeGrant(tenantSlug, "reviews").then(Boolean, () => false));
   // Issue #69: one short look for a reply whose answer was lost, asked before
   // anything is revoked. It never throws and never holds the revoke back.
   let finishRead = async () => {};
@@ -535,9 +545,26 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   } catch (error) {
     itemsFailed = { error };
   }
+  /** After the last read. Never throws. */
+  const queueNotice = async () => {
+    if (!tellOwner) return;
+    try {
+      const { queueUnconfirmed } = await import("@/app/_lib/review-replies/unconfirmed");
+      const gone = new Set(live.map((c) => c.ref.locationId));
+      await queueUnconfirmed(tenantSlug, {
+        replies: deps.lastRead?.replies ?? deps.lastRead?.deps?.replies,
+        outbox: deps.outbox,
+        connectionIds: new Set(connections.filter((c) => gone.has(c.ref.locationId)).map((c) => c.id)),
+        now: now(),
+      });
+    } catch {
+      console.warn(`[notices] reply_unconfirmed not queued for ${tenantSlug}`);
+    }
+  };
   if (open.length === 0) {
     await revokeIfNoneLeft(tenantSlug, deps, now, lastGrants);
     await finishRead();
+    await queueNotice();
     if (itemsFailed) throw itemsFailed.error;
     return { ok: true, state: targets[0]?.state ?? "removed", googleAnswered: true };
   }
@@ -554,6 +581,7 @@ export async function disconnectManager(tenantSlug: string, deps: DisconnectDeps
   }
   // Only now waited on: a stop from here on still finds the removal on record.
   await finishRead();
+  await queueNotice();
 
   const adapters = lazyAdapters(deps.adapters);
   let state: ManagerInviteState = "removed";
