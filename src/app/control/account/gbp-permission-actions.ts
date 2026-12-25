@@ -15,8 +15,8 @@ export async function gbpPermissionOffAction(formData: FormData): Promise<void> 
   if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
   const permission = String(formData.get("permission") ?? "");
   const outcome = await turnOffPermission(session.slug, permission, { store: appGbpStore() }).catch(() => "unavailable" as const);
-  const result = outcome === "off" ? permission : outcome === "unavailable" ? "failed" : null;
-  redirect(`/account?tab=site${result ? `&gbp_off=${result}` : ""}#gbp-permissions` as Parameters<typeof redirect>[0]);
+  const result = outcome === "off" ? permission : "failed";
+  redirect(`/account?tab=site&gbp_off=${result}#gbp-permissions` as Parameters<typeof redirect>[0]);
 }
 
 /**

@@ -9,6 +9,7 @@ import {
   PERMISSION_OFF_LINE,
   PERMISSIONS_HEADING,
 } from "@/app/_lib/gbp/owner-controls-copy";
+import type { GbpConnectClass } from "@/app/_lib/gbp/consent";
 import { isConnectClass } from "@/app/_lib/gbp/permission-off";
 import type { PermissionOnView } from "@/app/_lib/gbp/permission-on";
 import { BUTTON_SAVE } from "@/app/_lib/social/post-copy";
@@ -49,18 +50,21 @@ function Message({ line, error }: { line: string; error?: boolean }) {
 export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerControlsView | null; answerAction: Action; answer?: string }): ReactElement | null {
   if (view === null) return null;
   const failed = answer === "failed";
-  // "Saved" is claimed only while profile changes are on, which is when an answer can be given.
-  const saved = answer === "saved" && view.on.some((p) => p.permission === "profile_info");
-  if (view.questions.length === 0 && !failed && !saved) return null;
+  // "Saved" is claimed only for a question this owner did answer, not for an edited address.
+  const saved = answer === "saved" && view.answered;
+  const open = view.questions.length > 0;
+  if (!open && !failed && !saved) return null;
   const several = view.questions.some((q) => q.location !== 1);
   return (
-    <section className="gbp-ctl np-card" id="gbp-changes" aria-labelledby="gbp-changes-h">
+    <section className="gbp-ctl np-card" id="gbp-changes" aria-labelledby={open ? "gbp-changes-h" : undefined}>
       <style>{CSS}</style>
-      <h2 className="np-h2" id="gbp-changes-h">
-        {CHANGES_HEADING}
-      </h2>
+      {open ? (
+        <h2 className="np-h2" id="gbp-changes-h">
+          {CHANGES_HEADING}
+        </h2>
+      ) : null}
       {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : saved ? <Message line={CHANGES_SAVED_LINE} /> : null}
-      {view.questions.length > 0 ? (
+      {open ? (
         <>
           <p className="np-body">{PROFILE_SYNC_LEAD}</p>
           <ul>
@@ -99,36 +103,51 @@ export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerC
   );
 }
 
-/** Issue #64: one off switch per permission that is on. `off` is `?gbp_off=` from the address bar. */
+/**
+ * Issue #64: one off switch per live permission. One that is not listed as on
+ * (website reviews that are not shown) gets its button alone, outside the
+ * "what you have turned on" list. `off` is `?gbp_off=` from the address bar.
+ */
 export function GbpPermissionsSection({ view, offAction, off }: { view: OwnerControlsView | null; offAction: Action; off?: string }): ReactElement | null {
   if (view === null) return null;
   const failed = off === "failed";
   // Never say a permission is off while it is still on.
-  const done = off !== undefined && isConnectClass(off) && !view.on.some((p) => p.permission === off) ? PERMISSION_OFF_LINE[off] : null;
-  if (view.on.length === 0 && !failed && !done) return null;
+  const done = off !== undefined && isConnectClass(off) && !view.offOnly.includes(off) && !view.on.some((p) => p.permission === off) ? PERMISSION_OFF_LINE[off] : null;
+  if (view.on.length === 0 && view.offOnly.length === 0 && !failed && !done) return null;
+  const headed = view.on.length > 0 || view.offOnly.length === 0;
+  const offForm = (permission: GbpConnectClass, describedBy?: string) => (
+    <form action={offAction}>
+      <input type="hidden" name="permission" value={permission} />
+      <button type="submit" className="np-btn np-btn-ghost" aria-describedby={describedBy}>
+        {PERMISSION_OFF_BUTTON[permission]}
+      </button>
+    </form>
+  );
+  const alone = view.offOnly.map((p) => <div key={p}>{offForm(p)}</div>);
   return (
-    <section className="gbp-ctl np-card" id="gbp-permissions" aria-labelledby="gbp-permissions-h">
-      <style>{CSS}</style>
-      <h2 className="np-h2" id="gbp-permissions-h">
-        {PERMISSIONS_HEADING}
-      </h2>
-      {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : done ? <Message line={done} /> : null}
-      <ul>
-        {view.on.map((p) => (
-          <li key={p.permission}>
-            <p className="gbp-ctl-words" id={`gbp-p-${p.permission}`}>
-              {p.words}
-            </p>
-            <form action={offAction}>
-              <input type="hidden" name="permission" value={p.permission} />
-              <button type="submit" className="np-btn np-btn-ghost" aria-describedby={`gbp-p-${p.permission}`}>
-                {PERMISSION_OFF_BUTTON[p.permission]}
-              </button>
-            </form>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <section className="gbp-ctl np-card" id="gbp-permissions" aria-labelledby={headed ? "gbp-permissions-h" : undefined}>
+        <style>{CSS}</style>
+        {headed ? (
+          <h2 className="np-h2" id="gbp-permissions-h">
+            {PERMISSIONS_HEADING}
+          </h2>
+        ) : null}
+        {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : done ? <Message line={done} /> : null}
+        <ul>
+          {view.on.map((p) => (
+            <li key={p.permission}>
+              <p className="gbp-ctl-words" id={`gbp-p-${p.permission}`}>
+                {p.words}
+              </p>
+              {offForm(p.permission, `gbp-p-${p.permission}`)}
+            </li>
+          ))}
+        </ul>
+        {headed ? null : alone}
+      </section>
+      {headed && alone.length > 0 ? <div className="gbp-ctl np-card">{alone}</div> : null}
+    </>
   );
 }
 

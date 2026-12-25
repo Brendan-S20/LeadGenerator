@@ -16,8 +16,11 @@ import { appDriftDecideDeps } from "@/app/_lib/gbp/drift-wiring";
 export async function gbpDriftDecideAction(formData: FormData): Promise<void> {
   const session = await currentSession();
   if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
-  const outcome = await decideDriftForOwner(session.slug, String(formData.get("itemId") ?? ""), String(formData.get("decision") ?? ""), appDriftDecideDeps).catch(
+  const itemId = String(formData.get("itemId") ?? "");
+  const outcome = await decideDriftForOwner(session.slug, itemId, String(formData.get("decision") ?? ""), appDriftDecideDeps).catch(
     () => ({ status: "unavailable" }) as const,
   );
-  redirect(answerPath(outcome.status) as Parameters<typeof redirect>[0]);
+  // The address names the question, so "saved" is shown only for one that was answered.
+  const path = answerPath(outcome.status).replace("gbp_q=saved", `gbp_q=saved&gbp_item=${encodeURIComponent(itemId)}`);
+  redirect(path as Parameters<typeof redirect>[0]);
 }
