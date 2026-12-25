@@ -6,6 +6,7 @@ import {
   tierSellable,
   TIERS,
   type SubscriptionPlanChange,
+  type SubscriptionShopAddon,
   type Tier,
 } from "@/lib/providers/billing";
 import { currentFakeBilling } from "./bootstrap";
@@ -17,7 +18,7 @@ import type { SubscriptionRecord } from "./store";
  * session through the fake, and only where the fake is allowed; any other
  * through the Stripe adapter and its gate. Null: no provider may change it.
  */
-export function planChangeControlsFor(sessionId: string): SubscriptionPlanChange | null {
+export function planChangeControlsFor(sessionId: string): (SubscriptionPlanChange & SubscriptionShopAddon) | null {
   if (sessionOpenedByFake(sessionId)) return checkoutFakeAllowed(process.env) ? currentFakeBilling().subscriptions : null;
   return stripeBillingProvider().subscriptions;
 }
