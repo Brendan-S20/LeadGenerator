@@ -6,6 +6,7 @@ import {
   SHOP_ADDON_ADD_BUTTON,
   SHOP_ADDON_BACK,
   SHOP_ADDON_LINES,
+  SHOP_ADDON_NO_PREVIEW_LINE,
   SHOP_ADDON_REMOVE_BUTTON,
   shopAddonAddLine,
   shopAddonRemoveLine,
@@ -43,7 +44,7 @@ export function ShopAddonView({ preview, action, expired = false }: { preview: S
               <span className="test-marker">TEST</span> {PLAN_CHANGE_TEST_LINE}
             </p>
           ) : null}
-          <p className="np-body shop-amount">{preview.on ? shopAddonAddLine(preview.amountCents) : shopAddonRemoveLine(preview.amountCents)}</p>
+          <p className="np-body shop-amount">{preview.on ? shopAddonAddLine(preview.amountCents, preview.due) : shopAddonRemoveLine(preview.amountCents)}</p>
           <form action={action} className="shop-actions">
             <input type="hidden" name="addon" value={preview.on ? "add" : "remove"} />
             <input type="hidden" name="prorationDate" value={preview.prorationDate.toISOString()} />
@@ -62,7 +63,7 @@ export function ShopAddonView({ preview, action, expired = false }: { preview: S
         </section>
       ) : (
         <section className="np-card shop-addon">
-          <p className="np-body">{SHOP_ADDON_LINES.failed}</p>
+          <p className="np-body">{SHOP_ADDON_NO_PREVIEW_LINE}</p>
           <a href="/account?tab=plan#shop-addon" className="np-btn np-btn-ghost">
             {SHOP_ADDON_BACK}
           </a>

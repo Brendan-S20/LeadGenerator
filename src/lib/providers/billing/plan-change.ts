@@ -68,8 +68,10 @@ export interface SubscriptionPlanChange {
 /** What adding or removing the store add-on moves today, from the provider's own preview. */
 export interface ShopAddonPreview {
   readonly on: boolean;
-  /** Adding: what is charged to the card today, after any account credit. Removing: the credit made. Integer minor units. */
+  /** Adding: the amount for the rest of the month, after any account credit. Removing: the credit made. Integer minor units. */
   readonly amountCents: number;
+  /** Adding only: charged to the card today, covered by account credit, or too small to charge and put on the next bill. */
+  readonly due?: "card" | "credit" | "next_bill";
   /** Lowercase ISO 4217. */
   readonly currency: string;
   /** The change sends this back, so the proration is the one shown. */
