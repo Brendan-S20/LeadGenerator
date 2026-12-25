@@ -1,8 +1,10 @@
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps, type DriftDecision } from "./drift-decide";
+import { ownSend } from "./unconfirmed";
 
 const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type OwnerDriftOutcome = DriftDecision | { status: "unavailable" };
+/** `lost_answer`: this approval was sent and no answer came back. */
+export type OwnerDriftOutcome = DriftDecision | { status: "unavailable" } | { status: "lost_answer" };
 
 /**
  * The server action's logic, kept out of the "use server" file so tests can
@@ -14,5 +16,12 @@ export async function decideDriftForOwner(slug: string, itemId: string, decision
   if (!ITEM_ID.test(itemId) || (decision !== "approve" && decision !== "dismiss")) return { status: "unavailable" };
   const built = deps();
   if (!built) return { status: "unavailable" };
-  return decision === "approve" ? approveDriftItem({ tenantSlug: slug, itemId }, built) : dismissDriftItem({ tenantSlug: slug, itemId }, built);
+  if (decision === "dismiss") return dismissDriftItem({ tenantSlug: slug, itemId }, built);
+  const send = ownSend(built);
+  try {
+    return await approveDriftItem({ tenantSlug: slug, itemId }, { ...built, attempts: send.attempts });
+  } catch (error) {
+    if (await send.lostAnswer(slug)) return { status: "lost_answer" };
+    throw error;
+  }
 }

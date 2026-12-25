@@ -1,5 +1,6 @@
 import { REVIEW_REPLY_DIGEST_APPROVED } from "@/lib/providers/email/review-reply-drafts";
 import { REVIEW_REPLY_POSTED_NOTICE_APPROVED } from "@/lib/providers/email/review-reply-posted";
+import { REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED } from "@/lib/providers/email/review-reply-unconfirmed";
 import { GBP_CHANGE_NOTICE_APPROVED } from "@/lib/providers/email/gbp-change-notice";
 import type { NoticeKind, OutboxStore } from "./outbox";
 import type { DrainDeps } from "./drain";
@@ -14,7 +15,7 @@ import { appDrainDeps, appOutboxStore } from "./wiring";
  */
 
 export function noticeApproved(kind: NoticeKind): boolean {
-  return { gbp_change: GBP_CHANGE_NOTICE_APPROVED, reply_digest: REVIEW_REPLY_DIGEST_APPROVED, reply_posted: REVIEW_REPLY_POSTED_NOTICE_APPROVED }[kind];
+  return { gbp_change: GBP_CHANGE_NOTICE_APPROVED, reply_digest: REVIEW_REPLY_DIGEST_APPROVED, reply_posted: REVIEW_REPLY_POSTED_NOTICE_APPROVED, reply_unconfirmed: REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED }[kind];
 }
 
 /** What the drain needs to send to one owner: without all three the notice waits unsent. */

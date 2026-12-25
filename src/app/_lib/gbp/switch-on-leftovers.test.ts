@@ -22,7 +22,7 @@ import { unembeddable } from "./switch-on-leftovers-testing";
 const outbox = vi.hoisted(() => ({ store: null as unknown }));
 vi.mock("@/app/_lib/owner-notices/wiring", async (original) => ({ ...(await original<object>()), appOutboxStore: () => outbox.store }));
 
-const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true };
+const ALL_ON: Record<NoticeKind, boolean> = { gbp_change: true, reply_digest: true, reply_posted: true, reply_unconfirmed: true };
 
 describe("a reply logged after its notice had already gone", () => {
   it("is stamped as notified by recovery, at the time the notice was sent", async () => {

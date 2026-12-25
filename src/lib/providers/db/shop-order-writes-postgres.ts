@@ -1,0 +1,75 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import type { DbClient } from "./client";
+import { DbError } from "./errors";
+import { SHOP_PRODUCT_VARIANTS_TABLE } from "./shop-catalog";
+import { SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, type Order, type PaidOrderInput } from "./shop-orders";
+
+/** The order store's own request helpers. */
+export interface WriteAdapter {
+  readonly client: DbClient;
+  exec(op: string, query: PromiseLike<unknown>): Promise<{ data: unknown }>;
+  parse<S extends z.ZodTypeAny>(op: string, schema: S, value: unknown): z.output<S>;
+}
+
+const IdRows = z.array(z.object({ id: z.string() }));
+
+/** The same order and position always give the same line id, so a second writer adds nothing. */
+function lineId(orderId: string, position: number): string {
+  const h = createHash("sha256").update(`${orderId}:${position}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+/**
+ * Store the lines of an order that has none, as one insert. A product or option
+ * deleted since checkout cannot be referenced, so that line keeps its names and
+ * prices and drops both ids, which is what deleting it later would have done.
+ */
+export async function saveOrderLines({ client, exec, parse }: WriteAdapter, op: string, order: Order, tenant: string, lines: PaidOrderInput["lines"]): Promise<void> {
+  const rows = lines.map((l, position) => ({
+    id: lineId(order.id, position),
+    tenant_id: tenant,
+    order_id: order.id,
+    product_id: l.productId,
+    product_name: l.productName,
+    variant_id: l.variantId,
+    variant_label: l.variantLabel,
+    personalization: order.buyerScrubbedAt === null ? l.personalization : null,
+    qty: l.qty,
+    unit_cents: l.unitCents,
+    total_cents: l.totalCents,
+    position,
+  }));
+  const save = (values: typeof rows) => exec(op, client.from(SHOP_ORDER_LINES_TABLE).upsert(values, { onConflict: "id", ignoreDuplicates: true }));
+  try {
+    await save(rows);
+  } catch (error) {
+    if (!(error instanceof DbError) || error.kind !== "constraint") throw error;
+    const ids = rows.flatMap((r) => (r.variant_id === null ? [] : [r.variant_id]));
+    const { data } = await exec(op, client.from(SHOP_PRODUCT_VARIANTS_TABLE).select("id").eq("tenant_id", tenant).in("id", ids));
+    const live = new Set(parse(op, IdRows, data ?? []).map((v) => v.id));
+    try {
+      await save(rows.map((r) => (r.variant_id !== null && live.has(r.variant_id) ? r : { ...r, product_id: null, variant_id: null })));
+    } catch (again) {
+      if (!(again instanceof DbError) || again.kind !== "constraint") throw again;
+      // Another option went while we looked: keep the sale, reference nothing.
+      await save(rows.map((r) => ({ ...r, product_id: null, variant_id: null })));
+    }
+  }
+}
+
+/**
+ * Claim one owner email attempt by inserting its key into the event table: one
+ * delivery wins. A process that dies mid-send leaves the attempt claimed, so
+ * that email is not resent; the order still shows on /account.
+ */
+export async function claimOwnerEmail({ client, exec }: Pick<WriteAdapter, "client" | "exec">, order: Pick<Order, "id" | "accountId" | "notifyAttempts">): Promise<boolean> {
+  const key = `evt_notify_${order.id.replace(/-/g, "")}_${order.notifyAttempts}`;
+  try {
+    await exec("shopOrders.claimNotify", client.from(SHOP_ORDER_EVENTS_TABLE).insert({ event_id: key, account_id: order.accountId, type: "checkout.session.completed" }));
+    return true;
+  } catch (error) {
+    if (error instanceof DbError && error.kind === "conflict") return false;
+    throw error;
+  }
+}

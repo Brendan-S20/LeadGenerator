@@ -23,6 +23,7 @@ import {
   type ShopSettings,
   type ShopSettingsStore,
 } from "./shop-orders";
+import { claimOwnerEmail, saveOrderLines } from "./shop-order-writes-postgres";
 
 /**
  * `ShopSettingsStore` and `ShopOrderStore` over migration 0066 (issue #177).
@@ -34,11 +35,12 @@ import {
  *
  * Not wired while 0066 is unapplied (`src/app/_lib/shop/orders-wiring.ts`).
  *
- * Dedupe. An order is one row per Checkout Session (unique), and every applied
- * event id is recorded after the change it carries. A crash between the two
- * leaves the id unrecorded; Stripe's retry then finds the session already
- * recorded and changes nothing. Stock is lowered by 0066's function, which
- * stamps `stock_applied_at` in the same statement.
+ * Dedupe. An order is one row per Checkout Session (unique). Its lines are one
+ * insert with ids derived from the order and position, so any delivery can
+ * finish a half-saved order and two cannot double it. The event id is recorded
+ * only once both are stored. Stock is lowered by 0066's function, which stamps
+ * `stock_applied_at` in the same statement. `shop-order-writes-postgres.ts`
+ * holds the line insert and the owner email claim.
  */
 
 const Timestamp = z.string().refine((s) => !Number.isNaN(new Date(s).getTime()), "timestamp");
@@ -301,6 +303,15 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
     await exec(op, client.from(SHOP_ORDER_EVENTS_TABLE).upsert({ event_id: eventId, account_id: accountId, type }, { onConflict: "event_id", ignoreDuplicates: true }));
   }
 
+  /** Finish an order that has no lines yet. */
+  async function complete(op: string, order: Order, input: PaidOrderInput): Promise<Order> {
+    if (order.lines.length > 0 || input.lines.length === 0) return order;
+    await saveOrderLines({ client, exec, parse }, op, order, await mustTenant(op, order.tenantSlug), input.lines);
+    const saved = await one(op, (q) => q.eq("id", order.id).single());
+    if (!saved || saved.lines.length === 0) throw new DbError("malformed_response", op, {}, "The order lines written could not be read back.");
+    return saved;
+  }
+
   async function mine(op: string, slug: string, orderId: string): Promise<Order | null> {
     if (!isOrderId(orderId)) return null;
     const tenant = await mustTenant(op, slug);
@@ -310,12 +321,18 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
   return {
     async recordPaid(eventId, input): Promise<RecordPaidOutcome> {
       const op = "shopOrders.recordPaid";
-      if (await seen(op, eventId)) return { outcome: "duplicate_event", order: await bySession(op, input.checkoutSessionId) };
-      const existing = await bySession(op, input.checkoutSessionId);
-      if (existing) {
+      // Whichever way this delivery found the order, it leaves with the lines saved.
+      const found = async (order: Order): Promise<RecordPaidOutcome> => {
+        const whole = await complete(op, order, input);
         await record(op, eventId, input.accountId, "checkout.session.completed");
-        return { outcome: "already_recorded", order: existing };
+        return { outcome: "already_recorded", order: whole };
+      };
+      if (await seen(op, eventId)) {
+        const order = await bySession(op, input.checkoutSessionId);
+        return { outcome: "duplicate_event", order: order ? await complete(op, order, input) : null };
       }
+      const existing = await bySession(op, input.checkoutSessionId);
+      if (existing) return found(existing);
       const tenant = await mustTenant(op, input.tenantSlug);
       const columns = {
         tenant_id: tenant,
@@ -351,37 +368,15 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
         // Two deliveries racing on the same session: the unique key keeps one, and the other reads it back.
         if (error instanceof DbError && error.kind === "conflict") {
           const raced = await bySession(op, input.checkoutSessionId);
-          if (raced) {
-            await record(op, eventId, input.accountId, "checkout.session.completed");
-            return { outcome: "already_recorded", order: raced };
-          }
+          if (raced) return found(raced);
         }
         throw error;
       }
       const orderId = parse(op, IdRow, inserted).id;
-      if (input.lines.length > 0) {
-        await exec(
-          op,
-          client.from(SHOP_ORDER_LINES_TABLE).insert(
-            input.lines.map((l, position) => ({
-              tenant_id: tenant,
-              order_id: orderId,
-              product_id: l.productId,
-              product_name: l.productName,
-              variant_id: l.variantId,
-              variant_label: l.variantLabel,
-              personalization: l.personalization,
-              qty: l.qty,
-              unit_cents: l.unitCents,
-              total_cents: l.totalCents,
-              position,
-            })),
-          ),
-        );
-      }
+      const written = await one(op, (q) => q.eq("id", orderId).single());
+      if (!written) throw new DbError("malformed_response", op, {}, "The order written could not be read back.");
+      const order = await complete(op, written, input);
       await record(op, eventId, input.accountId, "checkout.session.completed");
-      const order = await one(op, (q) => q.eq("id", orderId).single());
-      if (!order) throw new DbError("malformed_response", op, {}, "The order written could not be read back.");
       return { outcome: "created", order };
     },
 
@@ -389,16 +384,13 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       const op = "shopOrders.applyRefund";
       if (await seen(op, eventId)) return "duplicate";
       const order = await one(op, (q) => q.eq("account_id", refund.accountId).eq("payment_intent_id", refund.paymentIntentId).maybeSingle());
-      if (!order) {
-        await record(op, eventId, refund.accountId, "charge.refunded");
-        return "unknown_order";
-      }
-      const patch: Record<string, unknown> = { refund_cents: Math.max(order.refundCents, refund.refundCents) };
+      // Not recorded: the paid event may still be on its way, and a redelivery must apply then.
+      if (!order) return "unknown_order";
+      // Two conditional writes, so refunds landing together cannot lower the amount or undo "refunded".
+      await exec(op, client.from(SHOP_ORDERS_TABLE).update({ refund_cents: refund.refundCents }).eq("id", order.id).lt("refund_cents", refund.refundCents));
       if (refund.fully) {
-        patch.status = "refunded";
-        patch.refunded_at = (order.refundedAt ?? refund.at).toISOString();
+        await exec(op, client.from(SHOP_ORDERS_TABLE).update({ status: "refunded", refunded_at: refund.at.toISOString() }).eq("id", order.id).neq("status", "refunded"));
       }
-      await exec(op, client.from(SHOP_ORDERS_TABLE).update(patch).eq("id", order.id));
       await record(op, eventId, refund.accountId, "charge.refunded");
       return "applied";
     },
@@ -411,6 +403,8 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       const outcome = parse(op, z.enum(["applied", "already", "not_found"]), data);
       return outcome;
     },
+
+    claimNotify: (order) => claimOwnerEmail({ client, exec }, order),
 
     async recordNotify(slug, orderId, sent, at) {
       const op = "shopOrders.recordNotify";
