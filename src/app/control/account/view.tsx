@@ -1,9 +1,8 @@
 import type { ReactNode } from "react";
 import type { PackId } from "@/lib/industry/packs";
 import { ownerTimeZone } from "@/lib/geo/us-states";
+import { SHOP_ADDON_LINES, SHOP_ADDON_REMOVE_BUTTON, SHOP_ADDON_SEE_PRICE_BUTTON, type ShopAddonCode } from "@/app/_lib/billing/shop-addon-copy";
 import { shopAddonPriceLine, tierById, type Tier, type TierSale } from "@/lib/providers/billing";
-import { PLAN_EXTRAS_COPY } from "@/app/_lib/billing/copy";
-import { SHOP_ADDON_FIELD, SHOP_ADDON_FIELD_VALUE } from "@/app/_lib/billing/plan-extras";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
 import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
@@ -22,7 +21,6 @@ import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import {
   PLAN_CHANGE_DONE_LINE,
   PLAN_CHANGE_FAILED_LINE,
-  PLAN_CHANGE_HEADING,
   PLAN_CHANGE_RULE_LINE,
   PLAN_CHANGE_PAYMENT_FAILED_LINE,
   PLAN_CHANGE_SECTION,
@@ -83,7 +81,9 @@ export interface AccountViewProps {
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
   readonly planTargets?: readonly Tier[];
   /** ADR-0060: add or remove the store add-on on a running plan. Omitted (SHOP_ENABLED off), no section renders. */
-  readonly shopAddon?: { readonly on: boolean; readonly requestedAt: string; readonly action: (formData: FormData) => void | Promise<void> };
+  readonly shopAddon?: { readonly on: boolean };
+  /** What the add-on confirm page's submit came to (`?addon=`, checked by `shopAddonCode`). */
+  readonly shopAddonLine?: ShopAddonCode;
   /**
    * Embedded billing entry links. Rendered only when the server passes true;
    * omitted or false, the account page is exactly as before. `page.tsx` reads
@@ -216,6 +216,7 @@ export function AccountView({
   shopAddonOffered,
   planTargets,
   shopAddon,
+  shopAddonLine,
   embeddedBilling = false,
   embeddedPayTiers,
 }: AccountViewProps) {
@@ -275,6 +276,15 @@ export function AccountView({
       {query.plan === "changed" && embeddedBilling !== true ? (
         <p className="confirm" role="status">
           {PLAN_CHANGE_DONE_LINE}
+        </p>
+      ) : null}
+      {shopAddonLine === "added" || shopAddonLine === "removed" ? (
+        <p className="confirm" role="status">
+          {SHOP_ADDON_LINES[shopAddonLine]}
+        </p>
+      ) : shopAddonLine ? (
+        <p className="np-error" role="alert">
+          {SHOP_ADDON_LINES[shopAddonLine]}
         </p>
       ) : null}
       {errorMessage(query.error)}
@@ -394,20 +404,11 @@ export function AccountView({
           <h2 className="np-h2">Shop</h2>
           <p className="np-small">{shopAddonPriceLine()}</p>
           <p className="np-small">{PLAN_CHANGE_RULE_LINE}</p>
-          <form action={shopAddon.action}>
-            <input type="hidden" name="addon" value={shopAddon.on ? "remove" : "add"} />
-            <input type="hidden" name="requestedAt" value={shopAddon.requestedAt} />
-            {shopAddon.on ? null : (
-              <label className="np-small">
-                <input type="checkbox" name={SHOP_ADDON_FIELD} value={SHOP_ADDON_FIELD_VALUE} required /> {PLAN_EXTRAS_COPY.shopCheckbox}
-              </label>
-            )}
-            <p>
-              <button type="submit" className="np-btn np-btn-ghost">
-                {shopAddon.on ? "Remove" : PLAN_CHANGE_HEADING}
-              </button>
-            </p>
-          </form>
+          <p>
+            <a className="np-btn np-btn-ghost" href={`/account/plan/shop?do=${shopAddon.on ? "remove" : "add"}`}>
+              {shopAddon.on ? SHOP_ADDON_REMOVE_BUTTON : SHOP_ADDON_SEE_PRICE_BUTTON}
+            </a>
+          </p>
         </section>
       ) : null}
 

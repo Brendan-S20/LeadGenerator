@@ -39,6 +39,7 @@ function stripe(items: { id: string; price: { id: string } }[], env: Record<stri
       return json({ id: ADDON, object: "price", active: true, livemode: false, currency: "usd", type: "recurring", unit_amount: addonAmount, recurring: { interval: "month", interval_count: 1 } });
     }
     if (url.pathname === "/v1/invoices" || url.pathname === "/v1/invoiceitems") return list();
+    if (url.pathname === `/v1/subscriptions/${SUB}` && init?.method === "GET") return json(sub());
     if (url.pathname === `/v1/subscriptions/${SUB}` && init?.method === "POST") {
       const body = new URLSearchParams(String(init.body));
       writes.push(body);
@@ -55,7 +56,7 @@ function stripe(items: { id: string; price: { id: string } }[], env: Record<stri
   return { subs: billing.subscriptions, writes, items: () => current.map((i) => i.price.id) };
 }
 
-const change = (on: boolean) => ({ sessionId: SESSION, on, requestedAt: NOW });
+const change = (on: boolean) => ({ sessionId: SESSION, on, prorationDate: NOW });
 const refused = (code: string) => (err: unknown) => isBillingError(err) && err.code === code;
 
 describe("the store add-on on a running plan", () => {

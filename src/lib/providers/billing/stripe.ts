@@ -228,7 +228,7 @@ import {
   SubscriptionUpdatedObject,
   type StripeEvent,
 } from "./stripe-webhook";
-import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type ShopAddonPreview, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
 import {
   SHOP_ADDON_PLAN,
   SHOP_ADDON_UNIT_AMOUNT_CENTS,
@@ -641,6 +641,17 @@ const InvoicePreview = z.object({
  * amount and whether it is a proration. Only the proration lines are summed;
  * no customer field is kept.
  */
+const ShopAddonPreviewBody = z.object({
+  livemode: z.boolean(),
+  currency: z.string().regex(/^[a-z]{3}$/),
+  total: z.number().int(),
+  amount_due: z.number().int(),
+  lines: z.object({
+    data: z.array(z.object({ parent: z.object({ subscription_item_details: z.object({ proration: z.boolean().optional() }).nullable().optional() }).nullable().optional() })),
+    has_more: z.boolean().optional(),
+  }),
+});
+
 const PlanChangePreviewBody = z.object({
   livemode: z.boolean(),
   currency: z.string().regex(/^[a-z]{3}$/),
@@ -704,6 +715,8 @@ interface Call {
   readonly reconcile?: () => Promise<unknown | null>;
   /** POST only: a key the caller derived, used instead of a fresh one (the checkout create, issue #38). */
   readonly idempotencyKey?: string;
+  /** Sent once, never retried. */
+  readonly once?: boolean;
 }
 
 export function stripeBillingProvider(options: StripeBillingOptions = {}): StripeBillingProvider {
@@ -746,6 +759,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     for (let attempt = 1; ; attempt += 1) {
       const started = Date.now();
       let shouldRetryHeader: string | null = null;
+      let replayed = false;
       try {
         if (attempt > 1 && call.reconcile) {
           const landed = await call.reconcile();
@@ -768,6 +782,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
           signal: AbortSignal.timeout(timeoutMs),
         });
         shouldRetryHeader = res.headers.get("stripe-should-retry");
+        replayed = res.headers.get("idempotent-replayed") === "true";
         if (!res.ok) {
           let stripeCode: string | undefined;
           try {
@@ -795,7 +810,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         const error = asBillingError(raw, call, attempt);
         const stripeCode = (raw as { stripeCode?: string } | null)?.stripeCode;
         const retryable = isRetryable(error) && shouldRetryHeader !== "false";
-        const last = attempt >= maxAttempts || !retryable;
+        const last = call.once === true || attempt >= maxAttempts || !retryable;
         log({
           event: last ? "billing.error" : "billing.retry",
           attempt,
@@ -805,7 +820,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
           ...(stripeCode ? { stripeCode } : {}),
           ...base,
         });
-        if (last) throw error;
+        if (last) throw replayed ? Object.assign(error, { replayed }) : error;
         await sleep(backoffFor(attempt));
       }
     }
@@ -937,6 +952,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         { sessionId, code: "invoices_not_voided", ...(cause?.status != null ? { status: cause.status } : {}), cause: error },
       );
     }
+  }
+
+  /** Only a first-try 4xx says Stripe did not act. A timeout, a 5xx, a 409, a 429 or anything after a retry may have landed. */
+  function refusedOutright(error: BillingError): boolean {
+    return error.attempts === 1 && error.status !== null && error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429;
   }
 
   function nothingSent(error: unknown): never {
@@ -1715,43 +1735,122 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === runningAddonPrice(env()));
   }
 
-  /**
-   * Adds or removes the store add-on on a running plan (ADR-0060), prorated at
-   * once like a plan change. A failed charge leaves the subscription as it was
-   * (`error_if_incomplete`). Adding needs the same sale rule and Price check as
-   * checkout; removing needs only the switch.
-   */
-  async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly requestedAt: Date }): Promise<{ readonly on: boolean }> {
-    const op: Op = "changePlan";
-    const requestedAt = assertProrationDate(args.requestedAt, now());
+  /** The proration's own lines only: the amount shown is for the add-on and nothing else. */
+  async function previewShopAddon(args: { readonly sessionId: string; readonly on: boolean }): Promise<ShopAddonPreview | null> {
+    const op: Op = "previewPlanChange";
     const running = await openRunningPlan(args.sessionId, op);
     const { key, mode, sessionId, sub, e, addonItemId, notChangeable } = running;
     const addonPrice = runningAddonPrice(e);
     if (addonPrice === "") return notChangeable("The store add-on is not sold here.");
-    if (args.on === (addonItemId !== null)) return { on: args.on };
+    if (args.on === (addonItemId !== null)) return null;
     if (args.on) await shopAddonPrice(e, key, mode);
     await assertSettled(running, op);
-    const unix = String(Math.floor(requestedAt.getTime() / 1000));
+    const prorationDate = new Date(Math.floor(now().getTime() / 1000) * 1000);
     const item: [string, string][] = args.on
-      ? [["items[0][price]", addonPrice], ["items[0][quantity]", "1"], ["payment_behavior", "error_if_incomplete"]]
-      : [["items[0][id]", addonItemId!], ["items[0][deleted]", "true"]];
-    const updated = await request(
+      ? [["subscription_details[items][0][price]", addonPrice], ["subscription_details[items][0][quantity]", "1"]]
+      : [["subscription_details[items][0][id]", addonItemId!], ["subscription_details[items][0][deleted]", "true"]];
+    const preview = await request(
       key,
       mode,
       {
         op,
         method: "POST",
-        path: `/v1/subscriptions/${sub.id}`,
-        params: new URLSearchParams([...item, ["proration_behavior", "always_invoice"], ["proration_date", unix]]),
+        path: "/v1/invoices/create_preview",
+        params: new URLSearchParams([
+          ["subscription", sub.id],
+          ...item,
+          ["subscription_details[proration_behavior]", "always_invoice"],
+          ["subscription_details[proration_date]", String(prorationDate.getTime() / 1000)],
+        ]),
         sessionId,
-        idempotencyKey: `cr_addon_${createHash("sha256").update(["addon.v1", sub.id, String(args.on), unix].join("\n"), "utf8").digest("hex")}`,
       },
-      SubscriptionBody,
+      ShopAddonPreviewBody,
     );
-    if (updated.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe changed the add-on in a mode other than the subscription's.", { sessionId });
-    if ((updated.items?.data ?? []).some((i) => priceIdOf(i.price) === addonPrice) !== args.on) {
-      throw new BillingError("malformed_response", "Stripe did not confirm the add-on change.", { sessionId });
+    const unusable = (why: string) => new BillingError("malformed_response", why, { sessionId });
+    if (preview.livemode !== sub.livemode) throw unusable("Stripe previewed the add-on in a mode other than the subscription's.");
+    if (preview.lines.has_more || preview.lines.data.length === 0 || preview.lines.data.some((line) => line.parent?.subscription_item_details?.proration !== true)) {
+      throw unusable("Stripe's preview holds more than the add-on's proration. Nothing was changed.");
     }
+    // Adding: `amount_due` is what reaches the card, after any credit. Removing: the credit is the negative total.
+    const amountCents = args.on ? preview.amount_due : -preview.total;
+    if (amountCents < 0) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
+    return { on: args.on, amountCents, currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
+  }
+
+  /** Whether a fresh read, sent once, shows the add-on. Null: the read cannot say. */
+  async function addonCarriedNow(key: string, mode: "test" | "live", sessionId: string, subId: string, addonPrice: string): Promise<boolean | null> {
+    try {
+      const sub = await request(key, mode, { op: "retrieveSubscription", method: "GET", path: `/v1/subscriptions/${subId}`, sessionId, once: true }, SubscriptionBody);
+      if (sub.items === undefined || sub.items === null || sub.items.has_more) return null;
+      return sub.items.data.some((i) => priceIdOf(i.price) === addonPrice);
+    } catch (error) {
+      if (error instanceof BillingError) return null;
+      throw error;
+    }
+  }
+
+  /**
+   * Adds or removes the store add-on on a running plan (ADR-0060), prorated at
+   * once like a plan change. A failed charge leaves the subscription as it was
+   * (`error_if_incomplete`). Adding needs the same sale rule and Price check as
+   * checkout; removing needs only the switch. The answer to the change is never
+   * the proof: Stripe replays a saved answer to a resent form, so success comes
+   * from a read made after it. A failure that cannot be told apart from a
+   * change that landed (a timeout, a 5xx, an unreadable answer) is read once
+   * too, and only the state asked for settles it.
+   */
+  async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date }): Promise<{ readonly on: boolean }> {
+    const op: Op = "changePlan";
+    // Everything up to the write: a failure here changed nothing.
+    const ready = await (async () => {
+      const prorationDate = assertProrationDate(args.prorationDate, now());
+      const running = await openRunningPlan(args.sessionId, op);
+      const addonPrice = runningAddonPrice(running.e);
+      if (addonPrice === "") return running.notChangeable("The store add-on is not sold here.");
+      if (args.on === (running.addonItemId !== null)) return null;
+      if (args.on) await shopAddonPrice(running.e, running.key, running.mode);
+      await assertSettled(running, op);
+      return { running, addonPrice, prorationDate };
+    })().catch(nothingSent);
+    // Already as asked, by the read just made.
+    if (ready === null) return { on: args.on };
+    const { running, addonPrice, prorationDate } = ready;
+    const { key, mode, sessionId, sub, addonItemId } = running;
+    const unix = String(Math.floor(prorationDate.getTime() / 1000));
+    const item: [string, string][] = args.on
+      ? [["items[0][price]", addonPrice], ["items[0][quantity]", "1"], ["payment_behavior", "error_if_incomplete"]]
+      : [["items[0][id]", addonItemId!], ["items[0][deleted]", "true"]];
+    const outOfDate = () => new BillingError("invalid_request", "That add-on form was out of date. This request made no change.", { sessionId, code: "addon_out_of_date" });
+    try {
+      const updated = await request(
+        key,
+        mode,
+        {
+          op,
+          method: "POST",
+          path: `/v1/subscriptions/${sub.id}`,
+          params: new URLSearchParams([...item, ["proration_behavior", "always_invoice"], ["proration_date", unix]]),
+          sessionId,
+          idempotencyKey: `cr_addon_${createHash("sha256").update(["addon.v1", sub.id, String(args.on), unix].join("\n"), "utf8").digest("hex")}`,
+        },
+        SubscriptionBody,
+      );
+      if (updated.livemode !== sub.livemode) throw new BillingError("malformed_response", "Stripe changed the add-on in a mode other than the subscription's.", { sessionId });
+    } catch (error) {
+      if (!(error instanceof BillingError)) throw error;
+      const replayedFirst = error.attempts === 1 && (error as { replayed?: boolean }).replayed === true;
+      // 402 is the key's own saved result, whichever attempt read it: the card was declined and nothing applied.
+      if (error.status === 402) {
+        if (replayedFirst) throw markNothingChanged(outOfDate());
+        throw markNothingChanged(new BillingError("invalid_request", "The charge for the add-on did not go through. Nothing was changed.", { sessionId, status: 402, code: "payment_failed" }));
+      }
+      if (refusedOutright(error)) throw markNothingChanged(error);
+      if ((await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice)) === args.on) return { on: args.on };
+      throw error;
+    }
+    const carried = await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice);
+    if (carried === null) throw new BillingError("transport", "The add-on change was sent, but the subscription could not be read after it.", { sessionId });
+    if (carried !== args.on) throw outOfDate();
     return { on: args.on };
   }
 
@@ -1831,6 +1930,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
 
   const subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon = {
     shopAddonState,
+    previewShopAddon,
     setShopAddon,
     portalSession,
     previewPlanChange,
@@ -1892,8 +1992,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         { op: "cancelSubscription", method: "POST", path: `/v1/subscriptions/${sub.id}`, params: new URLSearchParams([["cancel_at_period_end", "true"]]), sessionId },
         SubscriptionBody,
       ).catch((error: unknown) => {
-        // Only a first-try 4xx says Stripe did not act. A timeout, a 5xx, a 409 or anything after a retry may have landed.
-        if (error instanceof BillingError && error.attempts === 1 && error.status !== null && error.status >= 400 && error.status < 500 && error.status !== 409 && error.status !== 429) markNothingChanged(error);
+        if (error instanceof BillingError && refusedOutright(error)) markNothingChanged(error);
         throw error;
       });
       const effectiveAt = periodEndOf(updated);

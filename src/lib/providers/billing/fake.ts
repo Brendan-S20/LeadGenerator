@@ -64,7 +64,8 @@ import {
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
-import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
+import { SHOP_ADDON_UNIT_AMOUNT_CENTS } from "./tiers";
+import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type ShopAddonPreview, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
 import { isTierId, tierById, tierRank, type TierId } from "./tiers";
 
 /** The subscription a completed session started, in Stripe's terms: `canceling` is `cancel_at_period_end`. */
@@ -304,8 +305,18 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       return session.subscription?.state === "active" ? session.shopAddon === true : null;
     },
 
+    async previewShopAddon(args): Promise<ShopAddonPreview | null> {
+      const session = requireSession(assertSessionId(args.sessionId));
+      if (session.subscription?.state !== "active") {
+        throw new BillingError("invalid_request", "The subscription cannot change plans right now. The plan was not changed.", { sessionId: session.sessionId, code: "plan_not_changeable" });
+      }
+      if (args.on === (session.shopAddon === true)) return null;
+      // Half a month: the fake keeps no billing period.
+      return { on: args.on, amountCents: (SHOP_ADDON_UNIT_AMOUNT_CENTS / 2) | 0, currency: "usd", prorationDate: new Date(Math.floor(now().getTime() / 1000) * 1000), test: true };
+    },
+
     async setShopAddon(args): Promise<{ readonly on: boolean }> {
-      assertProrationDate(args.requestedAt, now());
+      assertProrationDate(args.prorationDate, now());
       const session = requireSession(assertSessionId(args.sessionId));
       const sub = session.subscription;
       if (session.status !== "complete" || !sub || sub.state !== "active" || sub.paused !== null || sub.openInvoices > 0 || sub.draftInvoices > 0 || sub.pendingItems > 0) {
