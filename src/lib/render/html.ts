@@ -2301,8 +2301,16 @@ ${brandCss}
   .hm-name{max-width:100%}
 }
 /* Shop, blog, legal, location and form result pages carry no call bar, so their header stays pinned
-   for its call button, and a jump there has to clear the taller header. */
-@media (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}
+   for its call button, and a jump there has to clear the taller header. Under
+   390px a long name takes the header past any clearance worth reserving, and on
+   a page with a field it would sit over the field being typed in once the
+   keyboard is up, so in both cases it leaves with the page instead. */
+@media (min-width:390px) and (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}
+@media (max-width:389px){header{position:static}:root{scroll-padding-top:0}}
+@media (max-width:759px){
+  body:has(main :is(input:not([type=hidden]),select,textarea)) header{position:static}
+  :root:has(main :is(input:not([type=hidden]),select,textarea)){scroll-padding-top:0}
+}
 /* A stacked header turns .hbar into a column. It inherited flex-wrap:wrap from
    the bar header, and a wrapping column container sizes its single flex line to
    the widest item's max-content width, which pushed the document to 556px at

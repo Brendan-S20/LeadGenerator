@@ -1012,13 +1012,15 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toMatch(/<nav aria-label="Main"><a href="\/" aria-current="page">Home<\/a><\/nav>/);
   });
 
-  it("on a phone the header scrolls away where the call bar follows, and stays pinned where there is no bar", () => {
+  it("on a phone the header scrolls away where the call bar follows or where it would cover a field or a jump target", () => {
     const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
     const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
     const phone = css.slice(css.indexOf("@media (max-width:759px){"), css.indexOf('body[data-header="stacked"] .hbar'));
     expect(phone).toContain("body:has(.callbar) header{position:static}");
     expect(phone).toContain(":root:has(.callbar){scroll-padding-top:0}");
-    expect(css).toContain("@media (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}");
+    expect(css).toContain("@media (min-width:390px) and (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}");
+    expect(css).toContain("@media (max-width:389px){header{position:static}:root{scroll-padding-top:0}}");
+    expect(css).toContain("body:has(main :is(input:not([type=hidden]),select,textarea)) header{position:static}");
   });
 
   it("issue #437: on a short screen the header scrolls away and jumps stop reserving room for it", () => {
