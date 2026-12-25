@@ -275,7 +275,7 @@ const missingFunction = (error: unknown): boolean => error instanceof DbError &&
 const isUuid = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
 
 export function postgresGbpStore(h: PgHelpers): GbpStore {
-  const { client, run, exec, one, rows, tenantIdFor } = h;
+  const { client, run, exec, one, rows, tenantIdFor, pageAll } = h;
 
   async function tenantIdOrNull(op: string, slug: string): Promise<string | null> {
     try {
@@ -349,10 +349,8 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
 
     invites: () =>
       run("gbp.invites", async () => {
-        const raws = await rows(
-          "gbp.invites",
-          RawInviteWithSlug,
-          client.from(GBP_MANAGER_INVITES_TABLE).select(INVITE_COLS_WITH_SLUG).order("invited_at", { ascending: false }).order("id", { ascending: false }),
+        const raws = await pageAll("gbp.invites", RawInviteWithSlug, (from, to) =>
+          client.from(GBP_MANAGER_INVITES_TABLE).select(INVITE_COLS_WITH_SLUG).order("invited_at", { ascending: false }).order("id", { ascending: false }).range(from, to),
         );
         return raws.map((r) => toInvite(r, slugOf(r.tenants)));
       }),
@@ -432,6 +430,11 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
           client.from(GBP_CONNECTIONS_TABLE).update({ revoked_at: when.toISOString(), snapshot_fetched_at: null, new_review_uri: null, maps_uri: null, average_rating: null, total_review_count: null }).eq("id", connectionId).is("revoked_at", null),
         );
         await exec(op, client.from(REVIEWS_TABLE).delete().eq("connection_id", connectionId));
+      }),
+
+    clearSnapshot: (connectionId) =>
+      run("gbp.clearSnapshot", async () => {
+        await exec("gbp.clearSnapshot", client.from(GBP_CONNECTIONS_TABLE).update({ snapshot_fetched_at: null, new_review_uri: null, maps_uri: null, average_rating: null, total_review_count: null }).eq("id", connectionId));
       }),
 
     grant: (row) =>
@@ -519,7 +522,9 @@ export function postgresGbpStore(h: PgHelpers): GbpStore {
         const op = "gbp.actions";
         const tenantId = await tenantIdOrNull(op, tenantSlug);
         if (tenantId === null) return [];
-        const raws = await rows(op, RawAction, client.from(ACTION_LOG_TABLE).select(ACTION_COLS).eq("tenant_id", tenantId).order("performed_at", { ascending: true }).order("id", { ascending: true }));
+        const raws = await pageAll(op, RawAction, (from, to) =>
+          client.from(ACTION_LOG_TABLE).select(ACTION_COLS).eq("tenant_id", tenantId).order("performed_at", { ascending: true }).order("id", { ascending: true }).range(from, to),
+        );
         return raws.map((r) => toAction(r, tenantSlug));
       }),
 

@@ -8,7 +8,7 @@ import type { ReplyAttempt } from "./attempts";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import type { OwnerReplyDeps } from "./owner";
 import { CLAIM_HOLD_MS, definitelyNotWritten, queuePosted, resolveAttempt, sameWords, wordsHash, type RecoveryContext } from "./recovery";
-import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
+import { approvalOutdated, claimOf, isClaimed, releasedOf, replyOf, rowOf, withdrawnOf, approvalLapsed, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { livePoster, type ReviewReplyGbp } from "./wiring";
 
 /**
@@ -99,6 +99,12 @@ export async function postOne(
       alertOf(deps)({ event: "review_reply.attempt_not_closed", ...ids });
     }
   };
+  /** The connection still stands, and so does the grant the approval was given under. */
+  async function stillAllowed(on: GbpConnection): Promise<boolean> {
+    if ((await gbpStore.liveConnectionForLocation(on.ref.locationId))?.id !== on.id) return false;
+    const grant = await gbpStore.activeGrant(slug, "reviews");
+    return grant !== null && !approvalLapsed(row, grant);
+  }
   /** Clears an approval that no longer fits the review. Null: it still fits. */
   const retire = async (seen: Pick<CachedReview, "rating" | "comment" | "ownerReply">) => {
     // A post is a PUT that replaces any reply on Google. The owner agreed to add
@@ -118,9 +124,21 @@ export async function postOne(
   if (retiredByCache) return retiredByCache;
   const connection = (await liveConnections(gbpStore, slug)).find((c) => c.id === row.connectionId);
   if (!connection) return "failed";
+  // An approval given before the current reply grant does not carry over a
+  // turn-off: it is cleared and the owner approves again. With an attempt open
+  // nothing changes until that is settled.
+  const grant = await gbpStore.activeGrant(slug, "reviews").catch(() => null);
+  if (!grant) return "failed";
+  if (approvalLapsed(row, grant)) {
+    if (attempt) return "failed";
+    return (await replies.swap(row, withdrawnOf(row, now))) ? "review_changed" : "stale";
+  }
   let current;
   try {
-    current = await gbp.getReview(connection.ref, row.reviewId);
+    // The notice check goes first, so consent is asked with only the request left.
+    await gbp.ready?.();
+    if (!(await stillAllowed(connection))) return "failed";
+    current = await (gbp.readNow ?? gbp.getReview)(connection.ref, row.reviewId);
   } catch {
     return "failed";
   }
@@ -144,8 +162,6 @@ export async function postOne(
       return false;
     }
   };
-  const stillAllowed = async () =>
-    (await gbpStore.liveConnectionForLocation(connection.ref.locationId))?.id === connection.id && (await gbpStore.activeGrant(slug, "reviews")) !== null;
   let published: ReviewReplyRow;
   try {
     const reply = await publishApprovedReply({
@@ -155,7 +171,7 @@ export async function postOne(
       // keeps the grant live, so the connection is read in the write step itself.
       gbp: {
         replyToReview: async (args) => {
-          if (!(await stillAllowed())) throw new Error("disconnected before the post");
+          if (!(await stillAllowed(connection))) throw new Error("disconnected before the post");
           // The notice must be queueable before anything is recorded or sent.
           await gbp.ready?.();
           // Recorded before the call: with no record (or no table for it) nothing is sent.
@@ -166,7 +182,7 @@ export async function postOne(
           const recorded = await replies.attempts.get(slug, row.reviewId);
           if (recorded?.textHash !== textHash || recorded.connectionId !== connection.id) throw new Error("no record of this send");
           // Checked again with nothing but the call left to do.
-          if (!(await stillAllowed())) {
+          if (!(await stillAllowed(connection))) {
             if (opened) await closeAttempt();
             throw new Error("disconnected before the post");
           }

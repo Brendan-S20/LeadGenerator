@@ -76,6 +76,7 @@ export interface RecoveryContext {
 /**
  * "recorded": it is posted; logged, the row published, the notice queued.
  * "cleared": not there after `RECHECK_MS`; the record is removed.
+ * "held" is also our words at another time, after `RECHECK_MS`.
  * "pending": not there yet; the record stays and is looked for again.
  * "held": we may not look, or cannot tell whose reply it is; the operator is told.
  * "unresolved": a step failed, or another settler has it; try again.
@@ -129,7 +130,14 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
       if (!ctx.gbp) return "unresolved";
       let answer: ReadAnswer;
       try {
-        answer = { review: await ctx.gbp.getReview(connection.ref, reviewId) };
+        // The notice check can take a while: consent is asked again after it, with only the request left.
+        await ctx.gbp.ready?.();
+        const still = await readableConnection(ctx.gbpStore, attempt);
+        if (!still) {
+          ctx.alert({ event: "review_reply.attempt_unconfirmed", tenant: slug, review: reviewId });
+          return "held";
+        }
+        answer = { review: await (ctx.gbp.readNow ?? ctx.gbp.getReview)(still.ref, reviewId) };
       } catch (error) {
         answer = { error };
       }
@@ -141,9 +149,13 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
         return "held";
       }
       if (ctx.now.getTime() - Date.parse(attempt.sentAt) < RECHECK_MS) return "pending";
-      // Never cleared quietly. The same words at another time may be ours or a copy.
-      const elsewhen = "review" in answer && sameWords(answer.review.ownerReply, attempt);
-      ctx.alert({ event: elsewhen ? "review_reply.attempt_outside_window" : "review_reply.attempt_not_found", tenant: slug, review: reviewId });
+      // Never cleared quietly. The same words at another time may be ours or a
+      // copy: held for ops, up to the retention limit (`./attempt-retention.ts`).
+      if ("review" in answer && sameWords(answer.review.ownerReply, attempt)) {
+        ctx.alert({ event: "review_reply.attempt_outside_window", tenant: slug, review: reviewId });
+        return "held";
+      }
+      ctx.alert({ event: "review_reply.attempt_not_found", tenant: slug, review: reviewId });
       await ctx.replies.attempts.close(slug, reviewId);
       return "cleared";
     });
