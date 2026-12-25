@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { disconnectManager } from "@/app/_lib/gbp/manager";
-import { expireAttempts } from "./attempt-retention";
+import { ATTEMPT_RETENTION_DAYS, expireAttempts } from "./attempt-retention";
 import { resolveAttempt } from "./recovery";
 import { beginLastRead, LAST_READ_PREPARE_MS, LAST_READ_TOTAL_MS } from "./last-read";
 import { editReply, ownerReplyView, skipReply, turnOffReplies } from "./owner";
@@ -307,7 +307,7 @@ describe("an attempt is never cleared quietly (item 4)", () => {
 });
 
 describe("the 30-day limit (item 3)", () => {
-  it("tells ops from day 23, removes at day 30, and keeps a row whose alert fails", async () => {
+  it("tells ops from day 23, removes at day 29, and keeps a row whose alert fails", async () => {
     const e = await unanswered();
     const alert = vi.fn();
     expect(await expireAttempts(e.replies.attempts, at(22 * DAY), alert)).toBe(0);
@@ -316,10 +316,20 @@ describe("the 30-day limit (item 3)", () => {
     const broken = () => {
       throw new Error("alert down");
     };
-    await expect(expireAttempts(e.replies.attempts, at(30 * DAY), broken)).rejects.toThrow("alert down");
+    await expect(expireAttempts(e.replies.attempts, at(29 * DAY), broken)).rejects.toThrow("alert down");
     expect(await open(e)).toHaveLength(1);
-    expect(await expireAttempts(e.replies.attempts, at(30 * DAY), alert)).toBe(1);
+    expect(await expireAttempts(e.replies.attempts, at(29 * DAY), alert)).toBe(1);
     expect(alert).toHaveBeenLastCalledWith({ event: "review_reply.attempt_expired", tenant: SLUG, review: R1 });
+    expect(await open(e)).toEqual([]);
+  });
+
+  it("a row just short of the limit at one daily run is gone by the next, inside 30 days", async () => {
+    const e = await unanswered();
+    const justShort = ATTEMPT_RETENTION_DAYS * DAY - 1;
+    await expireAttempts(e.replies.attempts, at(justShort), vi.fn());
+    expect(await open(e)).toHaveLength(1);
+    expect(justShort + DAY).toBeLessThan(30 * DAY);
+    await expireAttempts(e.replies.attempts, at(justShort + DAY), vi.fn());
     expect(await open(e)).toEqual([]);
   });
 
