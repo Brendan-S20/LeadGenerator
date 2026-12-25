@@ -1002,32 +1002,23 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toContain(".methodname+*{margin-top:var(--gap)}");
   });
 
-  it("item 11: fades the phone nav's right edge with a mask, and drops it once there is width", () => {
+  it("the menu wraps at every width, so no link is off screen or behind a swipe", () => {
     const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
     const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
-    expect(css).toContain("@property --nav-fade");
-    expect(css).toMatch(/nav\{-webkit-mask-image:linear-gradient\(to right,#000 calc\(100% - var\(--nav-fade\)\),transparent\);mask-image:/);
-    /* Scroll driven where supported, a static fade and a trailing spacer elsewhere. */
-    expect(css).toContain("animation-timeline:scroll(self inline)");
-    expect(css).toMatch(/@supports not \(animation-timeline:scroll\(\)\)\{\s*nav\{--nav-fade:32px\}\s*nav::after\{content:"";flex:0 0 14px\}/);
-    const wide = css.slice(css.indexOf("@media (min-width:760px)"));
-    expect(wide).toContain("nav{overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}");
-    expect(wide).toContain("nav::after{display:none}");
-    /* No overlay element: the markup of the header is unchanged. */
+    expect(css).toMatch(/\bnav\{grid-area:nav;min-width:0;display:flex;flex-wrap:wrap;/);
+    expect(css).not.toContain("overflow-x:auto;padding-bottom:2px");
+    expect(css).not.toContain("--nav-fade");
+    /* No script and no toggle: the header markup is the plain list of links. */
     expect(html).toMatch(/<nav aria-label="Main"><a href="\/" aria-current="page">Home<\/a><\/nav>/);
   });
 
-  it("issue #433: a phone nav with keyboard focus inside wraps, so a focused link is never cut under the fade", () => {
+  it("on a phone the header scrolls away where the call bar follows, and stays pinned where there is no bar", () => {
     const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
     const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));
-    const rule = "nav:has(:focus-visible){overflow:visible;flex-wrap:wrap;-webkit-mask-image:none;mask-image:none;animation:none}";
-    expect(css).toContain(rule);
-    expect(css).toContain("nav:has(:focus-visible)::after{display:none}");
-    /* A phone rule, not tied to the wide screen query, and after the scroller and fade rules it overrides. */
-    expect(css.indexOf(rule)).toBeLessThan(css.indexOf("@media (min-width:760px)"));
-    expect(css.indexOf(rule)).toBeGreaterThan(css.indexOf("@supports not (animation-timeline:scroll())"));
-    /* Keyboard only: nothing about the resting scroller changes. */
-    expect(css).toContain("overflow-x:auto;padding-bottom:2px");
+    const phone = css.slice(css.indexOf("@media (max-width:759px){"), css.indexOf('body[data-header="stacked"] .hbar'));
+    expect(phone).toContain("body:has(.callbar) header{position:static}");
+    expect(phone).toContain(":root:has(.callbar){scroll-padding-top:0}");
+    expect(css).toContain("@media (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}");
   });
 
   it("issue #437: on a short screen the header scrolls away and jumps stop reserving room for it", () => {

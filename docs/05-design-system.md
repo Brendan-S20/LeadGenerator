@@ -311,31 +311,26 @@ licence repeat is the one accepted exception, by ruling.
 
 **Rule: a column header never wraps. [M]** Measured on the rendered page. `heritage` is the only
 theme with a stacked header, and its `.hbar` inherited `flex-wrap: wrap` from the bar header. A
-wrapping column flex container sizes its single line to the widest item's max-content width, so
-the nav stopped being a scroller and pushed the document to **556px at a 390px viewport** while the
-other three measured exactly 390. Stacked headers are now `nowrap` with an explicit full width nav
-and `min-width: 0`, so the overflow stays inside the scroller. The nav is centered only where it
-fits, using `justify-content: safe center`, because centering an overflowing scroller puts the
-first link out of reach on a phone.
+wrapping column flex container sizes its single line to the widest item's max-content width, which
+pushed the document to **556px at a 390px viewport** while the other three measured exactly 390.
+Stacked headers are `nowrap` with an explicit full width nav and `min-width: 0`, so the links wrap
+inside the nav, each row centred.
 
 Check it the same way: render, then read `document.documentElement.scrollWidth` at 390, or read the
 PNG width from `npm run shots`, which is 780 at the 2x device scale factor.
 
-**Rule: the phone nav scroller shows that it scrolls. [I], Brendan's ruling 2026-09-26, audit item
-11.** The scroller hides its scrollbar, so the only hint of more links was a link cut at the edge,
-and on Vandenberg "Gutters" happened to end exactly at the edge and read as the whole nav. The nav's
-right edge now fades over 32px. It is a CSS mask on the nav itself, not an overlay, so it fades to
-whatever the header paints (the page surface, or the rail's ink) and adds no colour pair. Where
-scroll driven animation is supported the fade is tied to the nav's own scroll timeline: full at the
-start, gone at the end so the last link reads whole, and absent when the links fit, because a nav
-that does not scroll has an inactive timeline. Elsewhere the fade is always on and a 14px trailing
-spacer (32px with the gap) lets the last link scroll clear of it; the price there is a nav that fits
-sitting 16px off a centred header's axis. A leading spacer to re-centre it was tried and removed: it
-indented the first link 32px on every nav that overflows, which is the common case. Scroll padding
-keeps a focused link clear of the fade. The mask, the spacer and the animation all drop from 760px,
-where the nav wraps. Nothing here has height: the header measured the same before and after on all
-72 renders (103 to 145px by theme), and the call bar still starts below the 844px fold. No
-JavaScript.
+**Rule: the menu wraps and never scrolls sideways. [M]** Measured 2026-12-25. The phone menu was a
+single scrolling row with a faded right edge. At 390 it left Shop off screen and Contact cut off,
+and reaching them meant guessing that the row swipes. It now wraps, to two rows at 390 and three at
+320 on the usual seven links. This replaces the edge fade of audit item 11 and the keyboard focus
+wrap of issue #433, which only the scroller needed. No JavaScript.
+
+**Rule: on a phone, a header above a call bar is not pinned. [I]** A wrapped menu takes a header to
+about 193px at 390, too much to pin over an 844px screen with a call bar under it. Where the page
+carries the call bar, the header scrolls away and the bar is what follows. Shop, blog, legal,
+location and form result pages carry no bar, so their header stays pinned for its call button, with
+a larger jump clearance.
+From 760px nothing changes.
 
 ### 5.2.3 The tab icon
 
