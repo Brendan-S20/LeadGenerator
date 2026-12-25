@@ -18,8 +18,8 @@ import type { ProfileWriteAttempt, ProfileWriteAttemptStore } from "./write-atte
 export const WRITE_SETTLE_AFTER_MS = 10 * 60_000;
 /** How long a change that does not show on Google is still looked for. */
 export const WRITE_RECHECK_MS = 24 * 3_600_000;
-/** The longest a record is kept. */
-export const WRITE_RETENTION_MS = 30 * 24 * 3_600_000;
+/** The age at which the daily job removes a record: 29 days, so none is kept past 30. */
+export const WRITE_RETENTION_MS = 29 * 24 * 3_600_000;
 
 export interface WriteRecoveryDeps {
   readonly enabled?: boolean;

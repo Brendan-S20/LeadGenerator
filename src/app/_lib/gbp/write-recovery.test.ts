@@ -197,6 +197,18 @@ describe("the 30-day limit holds whatever a step does", () => {
     expect(e.events()).toContain("gbp.profile_sync.attempt_expired");
   });
 
+  it("a record just short of the limit at one daily run is gone by the next, inside 30 days", async () => {
+    const e = await lost();
+    vi.spyOn(e.gbp, "getLocation").mockRejectedValue(new GbpError("unavailable", "no answer"));
+    const day = 24 * 3_600_000;
+    const justShort = WRITE_RETENTION_MS - 1;
+    await e.settle(justShort);
+    expect(await e.attempts.all()).toHaveLength(1);
+    expect(justShort + day).toBeLessThan(30 * day);
+    await e.settle(justShort + day);
+    expect(await e.attempts.all()).toEqual([]);
+  });
+
   it("a log that keeps failing does not keep it, and ops hears the owner was never told", async () => {
     const e = await lost();
     logDown = true;

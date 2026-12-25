@@ -1,11 +1,12 @@
 import type { ReplyAttemptStore } from "./attempts";
 
 /**
- * Issue #69: an open attempt is kept at most 30 days. Ops is told from day 23,
- * and again as an unresolved one is removed.
+ * Issue #69: an open attempt is kept at most 30 days. The job that removes it
+ * runs once a day, so the limit is 29 days: the next run is still inside 30.
+ * Ops is told from day 23, and again as an unresolved one is removed.
  */
 
-export const ATTEMPT_RETENTION_DAYS = 30;
+export const ATTEMPT_RETENTION_DAYS = 29;
 export const ATTEMPT_WARN_DAYS = 23;
 
 const DAY = 86_400_000;
