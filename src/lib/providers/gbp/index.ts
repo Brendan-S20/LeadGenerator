@@ -20,7 +20,7 @@ export {
 export { fakeGbpManagerProvider, type FakeGbpManager } from "./fake-manager";
 export { httpGbpProvider, localPostBody, profilePatchBody, ANONYMOUS_REVIEWER, LOCATION_READ_MASK, POST_LIMITS, REVIEW_PAGE_SIZE, type HttpGbpOptions } from "./http";
 export { fakeGbpProvider, type FakeGbp, type FakeGbpWrite } from "./fake";
-export { GbpError, isGbpError, type GbpErrorKind } from "./errors";
+export { GbpError, definitelyNotWritten, isGbpError, type GbpErrorKind } from "./errors";
 export { normalizeHours, hoursToPeriods, periodsToHours } from "./hours";
 export {
   GBP_SCOPE,
@@ -38,8 +38,10 @@ export {
   hoursLine,
   pendingFieldsFrom,
   planProfileSync,
+  showsOnProfile,
   type ProfileChange,
-  type Fingerprint, type RestoreOptions,
+  type Fingerprint,
+  type RestoreOptions,
   type ProfileField,
   type ProfileSyncPlan,
   type SkipReason,

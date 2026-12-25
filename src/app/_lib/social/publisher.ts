@@ -7,6 +7,7 @@ import { isMetaError, openPageToken, type MetaProvider, type MetaPublished } fro
 import { socialStatusOf, type SocialStore } from "@/lib/providers/db/social-connections";
 import type { ClaimedSocialPostJob, SocialPostsStore } from "@/lib/providers/db/social-posts";
 import { claimPost, markPostFailed, markPostPublished, postDue, publishKeyOf, PostStateError, sendMayHaveGone, type PostFailure, type SocialPost } from "@/lib/social/post-state";
+import { googlePostNoticeReady } from "@/app/_lib/owner-notices/gate";
 import { postsConsentLive, unapproved, type PostDeps } from "./posts";
 import { socialAnyOn, socialOn } from "@/app/_lib/test-site/switch";
 
@@ -45,6 +46,8 @@ export interface PublisherDeps extends Pick<PostDeps, "record" | "origin" | "now
   /** The Page token sealing key, or null while unset. */
   readonly key: Buffer | null;
   readonly batch?: number;
+  /** Tests only. Whether a Google post's owner notice can be sent. Falls back to `googlePostNoticeReady`. */
+  readonly postNoticeReady?: (tenantSlug: string) => Promise<boolean>;
   /** Milliseconds, for the run's time budget. `now` is the run's one timestamp; this one moves. */
   readonly clock?: () => number;
   readonly alert?: (line: Record<string, string>) => void;
@@ -213,13 +216,26 @@ async function postToGoogleLocations(
           await hooks.beforeSend(grant.id);
           // Read again right before the send: this location may have been disconnected while others posted.
           if (!(await live()).some((c) => c.id === id)) throw new ChannelError("not_connected", false);
-          const sent = await google.createPost({
-            ref,
-            body: post.text,
-            consentGrantId: grant.id,
-            ...(photoUrl ? { photoUrl } : {}),
-            ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
-          });
+          // And with the token in hand: fetching it takes time, and the grant can go while we wait.
+          let dropped = false;
+          const beforeSend = async () => {
+            dropped = (await deps.gbp.activeGrant(post.tenantSlug, "posts"))?.id !== grant.id || !(await live()).some((c) => c.id === id);
+            return !dropped;
+          };
+          const sent = await google
+            .createPost(
+              {
+                ref,
+                body: post.text,
+                consentGrantId: grant.id,
+                ...(photoUrl ? { photoUrl } : {}),
+                ...(post.linkUrl ? { callToAction: { actionType: post.source === "product" ? "SHOP" : "LEARN_MORE", url: post.linkUrl } } : {}),
+              },
+              { beforeSend },
+            )
+            .catch((error: unknown) => {
+              throw dropped ? new ChannelError("not_connected", false) : error;
+            });
           hooks.onSent({ id: sent.name, url: null });
           return sent;
         },
@@ -245,6 +261,14 @@ async function runOne(job: ClaimedSocialPostJob, deps: PublisherDeps & { posts: 
   // Edited, skipped, already posted, or not due yet: the job has nothing to do.
   if (!post || !postDue(post, now)) {
     await deps.posts.finishJob(job.id, { status: "done" });
+    return "skipped";
+  }
+  // INV-2: no Google post goes out while its owner notice cannot be sent. The post goes back to the owner
+  // as a draft, so it is never shown as sent or failed, and nothing goes out by itself once the notice exists.
+  if (post.channel === "google" && !(await (deps.postNoticeReady ?? googlePostNoticeReady)(post.tenantSlug))) {
+    await deps.posts.save(unapproved(post, now));
+    await deps.posts.finishJob(job.id, { status: "done" });
+    (deps.alert ?? ((l) => console.error(JSON.stringify(l))))({ event: "social.post.held_no_notice", tenantSlug: post.tenantSlug, postId: post.id });
     return "skipped";
   }
   // An auto approval stands only while the switch that made it is still the business's setting (M2 on PR #189).

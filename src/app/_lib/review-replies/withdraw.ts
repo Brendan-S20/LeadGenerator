@@ -133,7 +133,11 @@ export async function sweepReplyContent(deps: SweepDeps): Promise<SweepOutcome> 
       const replying = await gbpStore.activeGrant(slug, "reviews");
       const showing = await gbpStore.activeGrant(slug, "site_reviews");
       let out: Withdrawal;
-      if (replying && (await deps.planAllows(slug)) && !isHealthPack(await deps.packOf(slug))) {
+      const pack = replying && (await deps.planAllows(slug)) ? await deps.packOf(slug) : undefined;
+      if (pack !== undefined && !isHealthPack(pack)) {
+        // No type set is our data gap, not a withdrawn consent: drafting and posting already pause on it
+        // (`packRefusesReplies`), the grant stays, and ops is asked to set the type.
+        if (!pack) alertOf(deps)({ event: "review_reply.no_type", tenant: slug });
         if (showing) continue;
         out = await removeAfterSiteReviewsOff(slug, deps);
       } else {

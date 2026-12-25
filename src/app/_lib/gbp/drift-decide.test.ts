@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { GbpError } from "@/lib/providers/gbp";
 import { testFingerprint } from "@/app/_lib/gbp/testing";
 import { memoryDriftItemStore, runDriftCheck, type DriftRunDeps } from "./drift";
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps } from "./drift-decide";
+import { memoryGbpStore } from "./store";
 import { connectedManager, SLUG, noticeReady } from "./testing";
 
 /** Issue #64 slice 64-B: the owner's decision on a drift item, with fakes. Nothing reaches Google. */
@@ -11,8 +13,8 @@ const hours = { mon: "8:00-17:00", tue: "8:00-17:00", wed: "8:00-17:00", thu: "8
 const facts = (over: Record<string, unknown> = {}) => ({ phone: "313-555-0142", hours, serviceArea: [], services: [], ...over });
 const confirmed = new Set(["phone", "hours"]);
 
-async function setup(opts: { tier?: "command" | "growth" } = {}) {
-  const { store, connection, gbp } = await connectedManager({ now: NOW });
+async function setup(opts: { tier?: "command" | "growth"; failLogAction?: () => boolean } = {}) {
+  const { store, connection, gbp } = await connectedManager({ now: NOW, store: memoryGbpStore({ failLogAction: opts.failLogAction }) });
   const items = memoryDriftItemStore();
   let current = facts();
   const reads: string[] = [];
@@ -116,5 +118,50 @@ describe("dismissDriftItem", () => {
     expect(items.all()[0]!.state).toBe("dismissed");
     expect(gbp.writes).toEqual([]);
     expect(await store.actions(SLUG)).toEqual([]);
+  });
+});
+
+describe("an answer after a write whose outcome is not fully on record", () => {
+  it("is saved, not called failed, when Google took the change and our log did not", async () => {
+    const { deps, gbp, items, item } = await setup({ failLogAction: () => true });
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps)).toEqual({ status: "approved_unlogged" });
+    expect(gbp.writes).toHaveLength(1);
+    expect(items.all()[0]!.state).toBe("approved");
+  });
+
+  it("leave it as it is is not reported saved while a write to that profile is open", async () => {
+    const { deps, gbp, items, item } = await setup();
+    const update = gbp.updateInfo.bind(gbp);
+    vi.spyOn(gbp, "updateInfo").mockImplementationOnce(async (input, opts) => {
+      await update(input, opts);
+      throw new GbpError("unavailable", "no answer");
+    });
+    await expect(approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps)).rejects.toThrow("no answer");
+    expect(await dismissDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps)).toEqual({ status: "refused", reason: "unsettled_write" });
+    expect(items.all()[0]!.state).toBe("open");
+  });
+});
+
+describe("one decision per question", () => {
+  it("a dismiss that lands while an approval is writing changes nothing", async () => {
+    const { deps, gbp, items, item } = await setup();
+    const update = gbp.updateInfo.bind(gbp);
+    let dismissed: unknown;
+    gbp.updateInfo = async (input, opts) => {
+      dismissed = await dismissDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps);
+      return update(input, opts);
+    };
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, deps)).toMatchObject({ status: "approved" });
+    expect(dismissed).toEqual({ status: "not_open" });
+    expect(items.all()[0]!.state).toBe("approved");
+  });
+
+  it("queues the change notice even when the item store fails after the write", async () => {
+    const { deps, gbp, items, item } = await setup();
+    const notify = vi.fn(async () => {});
+    const decide = items.decide.bind(items);
+    const failing = { ...items, decide: async (...a: Parameters<typeof decide>) => (gbp.writes.length ? Promise.reject(new Error("db down")) : decide(...a)) };
+    expect(await approveDriftItem({ tenantSlug: SLUG, itemId: item.id }, { ...deps, items: failing, notify })).toMatchObject({ status: "approved" });
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 });

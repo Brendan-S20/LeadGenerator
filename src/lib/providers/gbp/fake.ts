@@ -1,4 +1,4 @@
-import type { GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReviewPage } from "../types";
+import type { GbpReadOptions, GbpLocation, GbpLocationRef, GbpProfilePatch, GbpProvider, GbpReviewPage } from "../types";
 import { GbpError } from "./errors";
 import { normalizeHours } from "./hours";
 import { localPostBody, profilePatchBody, replyTargetRef } from "./http";
@@ -57,6 +57,10 @@ export function fakeGbpProvider(
     return found;
   }
 
+  async function asked(opts: GbpReadOptions | undefined): Promise<void> {
+    if (opts?.beforeSend && !(await opts.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
+  }
+
   return {
     writes,
     suggest(ref, fields) {
@@ -72,15 +76,17 @@ export function fakeGbpProvider(
       reviews.set(key(ref), page);
     },
     location: (ref) => locations.get(key(ref)),
-    async getLocation(ref) {
+    async getLocation(ref, opts) {
+      await asked(opts);
       return gate(ref);
     },
-    async listReviews(ref) {
+    async listReviews(ref, opts) {
+      await asked(opts);
       gate(ref);
       return reviews.get(key(ref)) ?? { reviews: [] };
     },
     async getReview(ref, reviewId, opts) {
-      if (opts?.beforeSend && !(await opts.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
+      await asked(opts);
       if (pendingRead) {
         const kind = pendingRead;
         pendingRead = null;
@@ -92,14 +98,15 @@ export function fakeGbpProvider(
       return found;
     },
     async replyToReview(args, opts) {
-      if (opts?.beforeSend && !(await opts.beforeSend())) throw new GbpError("unavailable", "the request was dropped before it was sent");
+      await asked(opts);
       const { reviewId, body, consentGrantId } = args;
       if (!UUID.test(consentGrantId ?? "")) throw new GbpError("no_consent", "a write needs the consent grant id it relies on (INV-1)");
       const ref = replyTargetRef(args);
       gate(ref, consentGrantId);
       writes.push({ kind: "replyToReview", ref, reviewId, body, consentGrantId });
     },
-    async createPost(input) {
+    async createPost(input, opts) {
+      await asked(opts);
       const { ref, body, consentGrantId } = input;
       gate(ref, consentGrantId);
       // The same checks as the live adapter, so a bad post fails here too.
@@ -107,7 +114,8 @@ export function fakeGbpProvider(
       writes.push({ kind: "createPost", ref, body, consentGrantId, post });
       return { name: `accounts/${ref.accountId}/locations/${ref.locationId}/localPosts/${writes.length}` };
     },
-    async updateInfo({ ref, patch, consentGrantId }) {
+    async updateInfo({ ref, patch, consentGrantId }, opts) {
+      await asked(opts);
       const current = gate(ref, consentGrantId);
       profilePatchBody(patch);
       writes.push({ kind: "updateInfo", ref, patch, consentGrantId });
@@ -127,7 +135,8 @@ export function fakeGbpProvider(
       }
       return locations.has(key(ref));
     },
-    async listSuggestedEdits(ref) {
+    async listSuggestedEdits(ref, opts) {
+      await asked(opts);
       gate(ref);
       return (suggested.get(key(ref)) ?? []).map((field) => ({ field }));
     },

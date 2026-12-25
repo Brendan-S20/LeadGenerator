@@ -22,6 +22,7 @@
     "photo-link": "tsx scripts/photo-link.ts",
     "ops-account": "tsx scripts/ops-account.ts",
     "review-attempts": "tsx scripts/review-attempts.ts",
+    "profile-writes": "tsx scripts/profile-writes.ts",
     "leads": "tsx scripts/leads.ts",
     "shop:buyer-delete": "tsx scripts/shop-buyer-delete.ts",
     "migrations:status": "tsx scripts/migration-status.ts",

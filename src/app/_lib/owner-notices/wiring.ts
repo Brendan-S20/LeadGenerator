@@ -1,7 +1,8 @@
 import { selectDataBackend, storeDb } from "@/app/_lib/data-backend";
 import { CONTROL_DOMAIN, defaultOwnerAccountAddress } from "@/app/_lib/leads/delivery";
 import { appGbpStore } from "@/app/_lib/gbp/wiring";
-import { loadProspect } from "@/app/_lib/sites/store";
+import { loadProspect, loadProspectVertical } from "@/app/_lib/sites/store";
+import { loadSubscription } from "@/app/_lib/billing/store";
 import { pgHelpersOf } from "@/lib/providers/db/postgres";
 import { transactionalEmailFromEnv } from "@/lib/providers/email/select";
 import type { DrainDeps } from "./drain";
@@ -34,6 +35,15 @@ export function appDrainDeps(store: OutboxStore): DrainDeps {
     ownerAddress: (slug) => defaultOwnerAccountAddress(slug),
     businessName: async (slug) => (await loadProspect(slug))?.facts.displayName ?? null,
     accountUrl: () => `https://${CONTROL_DOMAIN}/account`,
+    ...(gbp
+      ? {
+          waitingDrafts: async (slug: string) => {
+            // Loaded here: the reply wiring imports the gate, which imports this file.
+            const [{ replyWiring }, { replyPlanAllows }, { countWaitingDrafts }] = await Promise.all([import("@/app/_lib/review-replies/wiring"), import("@/app/_lib/review-replies/owner"), import("@/app/_lib/review-replies/waiting")]);
+            return countWaitingDrafts(slug, { gbpStore: gbp, replies: replyWiring().replies, planAllows: async (s) => replyPlanAllows(await loadSubscription(s)), packOf: (s) => loadProspectVertical(s) });
+          },
+        }
+      : {}),
     now: () => new Date(),
     log: (line) => console.warn(line),
     ...(gbp ? { stampNotified: (row, at) => stampNotified(gbp, row, at) } : {}),

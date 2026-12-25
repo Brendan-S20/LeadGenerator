@@ -172,9 +172,9 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
   const legacyUrl = (ref: GbpLocationRef) => `${LEGACY_BASE}/accounts/${ref.accountId}/locations/${ref.locationId}`;
 
   return {
-    async getLocation(ref) {
+    async getLocation(ref, opts) {
       checkRef(ref);
-      const body = await call(`${locationUrl(ref)}?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`, LocationBody);
+      const body = await call(`${locationUrl(ref)}?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`, LocationBody, { beforeSend: opts?.beforeSend });
       const hours = body.regularHours ? periodsToHours(body.regularHours.periods) : undefined;
       const location: GbpLocation = {
         ref,
@@ -189,9 +189,9 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       return location;
     },
 
-    async listReviews(ref): Promise<GbpReviewPage> {
+    async listReviews(ref, opts): Promise<GbpReviewPage> {
       checkRef(ref);
-      const body = await call(`${legacyUrl(ref)}/reviews?pageSize=${REVIEW_PAGE_SIZE}&orderBy=updateTime%20desc`, ReviewList);
+      const body = await call(`${legacyUrl(ref)}/reviews?pageSize=${REVIEW_PAGE_SIZE}&orderBy=updateTime%20desc`, ReviewList, { beforeSend: opts?.beforeSend });
       const reviews: GbpReview[] = [];
       for (const r of body.reviews) {
         const review = reviewOf(r);
@@ -222,18 +222,18 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       await call(`${legacyUrl(ref)}/reviews/${reviewId}/reply`, z.unknown(), { method: "PUT", body: { comment }, beforeSend: opts?.beforeSend });
     },
 
-    async createPost(input) {
+    async createPost(input, opts) {
       checkConsent(input.consentGrantId);
       checkRef(input.ref);
-      const post = await call(`${legacyUrl(input.ref)}/localPosts`, PostBody, { method: "POST", body: localPostBody(input) });
+      const post = await call(`${legacyUrl(input.ref)}/localPosts`, PostBody, { method: "POST", body: localPostBody(input), beforeSend: opts?.beforeSend });
       return { name: post.name };
     },
 
-    async updateInfo({ ref, patch, consentGrantId }) {
+    async updateInfo({ ref, patch, consentGrantId }, opts) {
       checkConsent(consentGrantId);
       checkRef(ref);
       const { body, mask } = profilePatchBody(patch);
-      await call(`${locationUrl(ref)}?updateMask=${encodeURIComponent(mask.join(","))}`, z.unknown(), { method: "PATCH", body });
+      await call(`${locationUrl(ref)}?updateMask=${encodeURIComponent(mask.join(","))}`, z.unknown(), { method: "PATCH", body, beforeSend: opts?.beforeSend });
     },
 
     async accountHoldsLocation(ref) {
@@ -252,9 +252,9 @@ export function httpGbpProvider(options: HttpGbpOptions): GbpProvider {
       return false;
     },
 
-    async listSuggestedEdits(ref) {
+    async listSuggestedEdits(ref, opts) {
       checkRef(ref);
-      const body = await call(`${locationUrl(ref)}:getGoogleUpdated?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`, GoogleUpdated);
+      const body = await call(`${locationUrl(ref)}:getGoogleUpdated?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`, GoogleUpdated, { beforeSend: opts?.beforeSend });
       return body.diffMask
         .split(",")
         .map((f) => f.trim())

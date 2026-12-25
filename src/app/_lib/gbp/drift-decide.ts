@@ -1,9 +1,11 @@
 import type { TierId } from "@/lib/billing/tier-caps";
+import { ConsentRecordError } from "@/lib/consent";
 import type { Fingerprint } from "@/lib/providers/gbp";
 import { restoreFor, type DriftDeps, type DriftInputs, type DriftItemStore } from "./drift";
-import type { GbpConnection } from "./store";
+import type { GbpConnection, GbpStore } from "./store";
+import type { ProfileWriteAttemptStore } from "./write-attempts";
 import type { WrittenProfile } from "./change-notice-send";
-import { previewProfileSync, syncProfile } from "./sync";
+import { attemptsOf, previewProfileSync, syncProfile } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
 
 /**
@@ -15,8 +17,9 @@ import { gbpOn } from "@/app/_lib/test-site/switch";
  * `syncProfile` with `approvedPlanId` set to the item's own plan id (64-A), so
  * a profile or fact that moved since the item opened is never written. It
  * plans again first: a plan that no longer matches closes the item
- * (`plan_moved`) and writes nothing. The item is marked approved only after
- * the write succeeded; a write that throws leaves it open. Both acts are
+ * (`plan_moved`) and writes nothing. The item is claimed as approved before
+ * the write and given back when nothing was written, a write that throws
+ * included. Both acts are
  * tenant-scoped (a slug that does not own the item changes nothing) and answer
  * `disabled` before they read anything while `GBP_ENABLED` is false.
  */
@@ -39,6 +42,9 @@ export interface DriftDecideDeps extends DriftDeps {
 
 export interface DriftDismissDeps {
   readonly enabled?: boolean;
+  /** With `attempts`, says whether a write to the item's location is still unresolved. */
+  readonly store: GbpStore;
+  readonly attempts?: ProfileWriteAttemptStore;
   readonly items: DriftItemStore;
   readonly now?: () => Date;
 }
@@ -48,10 +54,12 @@ export type DriftDecision =
   /** No open item of this tenant has that id (wrong tenant, already decided, or unknown). */
   | { status: "not_open" }
   /** The connection, tier or confirmed facts needed to plan are not there. Nothing changed. */
-  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" | "no_key" }
+  | { status: "refused"; reason: "no_connection" | "not_command" | "no_inputs" | "no_consent" | "revoked" | "no_notice" | "no_key" | "unsettled_write" | "no_record" }
   /** The plan is no longer the one the item named. The item is closed; nothing was written. */
   | { status: "plan_moved" }
   | { status: "approved"; actionId: string }
+  /** Google took the change and our log row did not save: the answer stands, and ops was told. */
+  | { status: "approved_unlogged" }
   | { status: "dismissed" };
 
 export async function approveDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDecideDeps): Promise<DriftDecision> {
@@ -76,13 +84,28 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
     await deps.items.supersede(item.id, args.tenantSlug, now());
     return { status: "plan_moved" };
   }
-  const written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
-  if (written.status === "refused") return { status: "refused", reason: written.reason === "disabled" ? "no_consent" : written.reason };
+  // Claimed before the write, so a dismiss (or a second approval) cannot also succeed.
+  if (!(await deps.items.decide(item.id, args.tenantSlug, "approved", now()))) return { status: "not_open" };
+  // Nothing was written: the question is the owner's to answer again. Best effort; the next drift check asks anew.
+  const giveBack = () => deps.items.reopen(item.id, args.tenantSlug).catch(() => {});
+  let written;
+  try {
+    written = await syncProfile({ ...planArgs, approvedPlanId: item.planId }, deps);
+  } catch (error) {
+    // With `ConsentRecordError` Google has the write, so the claim stands and the owner is not told it failed.
+    if (error instanceof ConsentRecordError) return { status: "approved_unlogged" };
+    await giveBack();
+    throw error;
+  }
+  if (written.status === "refused") {
+    await giveBack();
+    return { status: "refused", reason: written.reason === "disabled" ? "no_consent" : written.reason };
+  }
   if (written.status !== "written") {
+    await giveBack();
     await deps.items.supersede(item.id, args.tenantSlug, now());
     return { status: "plan_moved" };
   }
-  await deps.items.decide(item.id, args.tenantSlug, "approved", now());
   try {
     await deps.notify?.({ slug: args.tenantSlug, actionId: written.actionId, changes: written.changes });
   } catch {
@@ -94,6 +117,9 @@ export async function approveDriftItem(args: { tenantSlug: string; itemId: strin
 /** The owner declines. Writes nothing to Google. */
 export async function dismissDriftItem(args: { tenantSlug: string; itemId: string }, deps: DriftDismissDeps): Promise<DriftDecision> {
   if (!(deps.enabled ?? gbpOn(args.tenantSlug))) return { status: "disabled" };
+  // After a lost answer Google may already hold the change, so "leave it as it is" cannot be promised yet.
+  const item = await deps.items.openItem(args.itemId, args.tenantSlug);
+  if (item && (await attemptsOf(deps).check(args.tenantSlug, item.locationId)) === "held") return { status: "refused", reason: "unsettled_write" };
   const changed = await deps.items.decide(args.itemId, args.tenantSlug, "dismissed", (deps.now ?? (() => new Date()))());
   return changed ? { status: "dismissed" } : { status: "not_open" };
 }

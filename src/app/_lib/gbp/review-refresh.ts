@@ -16,7 +16,8 @@ import { gbpAnyOn, gbpOn } from "@/app/_lib/test-site/switch";
  *
  * Fails closed: `GBP_ENABLED` first (off answers before a store, a tenant or
  * Google is touched), then per tenant an active or past-due Growth plan and a
- * pack that is not a health pack. `syncReviews` checks the connection and the
+ * pack that is not a health pack. A connected customer on any plan with no
+ * business type set is reported to ops and counted (`noType`). `syncReviews` checks the connection and the
  * `site_reviews` grant itself. It reads from Google and writes only our cache;
  * it sends no email. `enabled` is for tests only.
  *
@@ -51,6 +52,8 @@ export interface GrowthReviewSyncDeps {
   /** Built only after the flag check, and only when there is a connection to sync. */
   readonly gbp: () => GbpProvider;
   readonly now?: () => Date;
+  /** Ops line, identifiers only. */
+  readonly alert?: (line: Record<string, string>) => void;
   /** Tests only. Elapsed time for the budget, in milliseconds. */
   readonly clock?: () => number;
 }
@@ -58,7 +61,7 @@ export interface GrowthReviewSyncDeps {
 export type GrowthReviewSyncOutcome =
   | { readonly status: "off" }
   | { readonly status: "no_store" }
-  | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly refused: number; readonly failed: number; readonly deferred: number };
+  | { readonly status: "ran"; readonly connections: number; readonly synced: number; readonly refused: number; readonly failed: number; readonly deferred: number; readonly noType?: number };
 
 export function defaultGrowthReviewSyncDeps(): GrowthReviewSyncDeps {
   return {
@@ -82,11 +85,19 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
   let refused = 0;
   let failed = 0;
   let deferred = 0;
+  let noType = 0;
+  const alert = deps.alert ?? ((line: Record<string, string>) => console.error(JSON.stringify(line)));
   const due: GbpConnection[] = [];
   const slugs = new Set((await store.invites()).filter((i) => i.state === "accepted").map((i) => i.tenantSlug));
   for (const slug of slugs) {
     if (!(deps.enabled ?? gbpOn(slug))) continue;
     try {
+      // Any plan: with no type set, reviews and replies are refused, and only ops can set it.
+      if (!(await deps.packOf(slug)) && (await store.connections(slug)).some((c) => !c.revokedAt)) {
+        noType++;
+        alert({ event: "gbp.review_sync.no_business_type", tenant: slug });
+        continue;
+      }
       const { state, tier } = await deps.subscription(slug);
       if (tier !== "growth" || (state !== "active" && state !== "past_due")) continue;
       if (await siteReviewsRefused(slug, deps.packOf)) continue;
@@ -130,5 +141,5 @@ export async function runGrowthReviewSync(deps: GrowthReviewSyncDeps): Promise<G
     }
     if (item.late) lateSpent += clock() - began;
   }
-  return { status: "ran", connections, synced, refused, failed, deferred };
+  return { status: "ran", connections, synced, refused, failed, deferred, ...(noType ? { noType } : {}) };
 }

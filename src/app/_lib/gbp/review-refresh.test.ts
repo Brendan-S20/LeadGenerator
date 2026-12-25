@@ -174,3 +174,16 @@ describe("runGrowthReviewSync (#64, 64-C)", () => {
     expect(crons.map((c) => c.path)).toContain("/api/cron/gbp-reviews");
   });
 });
+
+describe("a connected customer with no business type", () => {
+  it.each(["growth", "command"] as const)("on %s is reported to ops and counted, and the route answers 500", async (tier) => {
+    const alerts: Record<string, string>[] = [];
+    const { deps, google } = await fakes({ packOf: async () => null, subscription: async () => ({ state: "active", tier }), alert: (l) => void alerts.push(l) });
+    expect(await runGrowthReviewSync(deps)).toEqual({ ...nothing, noType: 1 });
+    expect(alerts).toEqual([{ event: "gbp.review_sync.no_business_type", tenant: SLUG }]);
+    expect(google).not.toHaveBeenCalled();
+    const env = { CRON_SECRET: "c".repeat(32) };
+    const res = await handleGbpReviewsCron(`Bearer ${env.CRON_SECRET}`, { env, run: () => runGrowthReviewSync(deps) });
+    expect(res.status).toBe(500);
+  });
+});

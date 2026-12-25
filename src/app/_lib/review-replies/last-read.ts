@@ -53,8 +53,9 @@ export async function beginLastRead(slug: string, input: LastReadDeps): Promise<
         }
         let left = () => {};
         const gone = new Promise<void>((done) => (left = done));
-        const beforeSend = () => {
-          if (cancelled) return false;
+        // Asked again with the token in hand: a turn-off or disconnect elsewhere may have landed.
+        const beforeSend = async () => {
+          if (cancelled || !(await readableConnection(gbpStore, attempt)) || cancelled) return false;
           left();
           return true;
         };

@@ -102,3 +102,17 @@ describe("stale publishing jobs", () => {
     for (const filter of ["id=eq.7", "type=eq.social_post", "status=eq.running", "locked_at=lt."]) expect(patch.url).toContain(filter);
   });
 });
+
+describe("the posts grant is asked again with the token in hand", () => {
+  it("drops a post whose grant was turned off while the token was fetched", async () => {
+    const { h } = await leasedGooglePost();
+    const create = h.google.createPost.bind(h.google);
+    h.google.createPost = async (input, opts) => {
+      await h.gbp.revokeGrants(SLUG, ["posts"], h.now());
+      return create(input, opts);
+    };
+    h.advance(STUCK_AFTER_MS + 1000);
+    await runSocialPublishing(h.publisher);
+    expect(sends(h)).toBe(0);
+  });
+});

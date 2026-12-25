@@ -12,7 +12,7 @@ import { beginLastRead } from "./last-read";
 import { resolveAttempt } from "./recovery";
 import { replyWiring, type ReviewReplyGbp } from "./wiring";
 
-import { isHealthPack } from "./drafts";
+import { isHealthPack, packRefusesReplies } from "./drafts";
 import { withdrawReplyContent } from "./withdraw";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
@@ -77,7 +77,12 @@ function stores(deps: OwnerReplyDeps): { gbpStore: GbpStore | null; replies: Rev
 }
 
 const enabledOf = (deps: OwnerReplyDeps) => deps.enabled ?? REVIEW_REPLIES_LIVE;
-const healthOf = async (slug: string, deps: OwnerReplyDeps) => isHealthPack(await (deps.packOf ?? loadProspectVertical)(slug));
+/** Why the business type refuses replies, or null. A business with no type set is not told it is a health practice. */
+const refusedByType = async (slug: string, deps: OwnerReplyDeps): Promise<"health" | "no_type" | null> => {
+  const pack = await (deps.packOf ?? loadProspectVertical)(slug);
+  if (!packRefusesReplies(pack)) return null;
+  return isHealthPack(pack) ? "health" : "no_type";
+};
 
 export interface OwnerReplyItem {
   readonly reviewId: string;
@@ -100,7 +105,8 @@ export interface OwnerReplyItem {
 export type OwnerReplyView =
   | { readonly kind: "hidden" }
   /** `consentOn`: a live `reviews` grant remains, so the turn-off control still shows (consent is withdrawable on any plan). */
-  | { readonly kind: "unavailable"; readonly consentOn: boolean }
+  /** `silent`: no line is shown, only the turn-off control (no business type set). */
+  | { readonly kind: "unavailable"; readonly consentOn: boolean; readonly silent?: true }
   | { readonly kind: "health"; readonly consentOn: boolean }
   | { readonly kind: "not_connected" }
   | { readonly kind: "off"; readonly wording: string }
@@ -115,7 +121,12 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
     const { gbpStore, replies } = stores(deps);
     if (!gbpStore) return { kind: "not_connected" };
     if (!replyPlanAllows(subscription)) return { kind: "unavailable", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
-    if (await healthOf(slug, deps)) return { kind: "health", consentOn: (await gbpStore.activeGrant(slug, "reviews")) !== null };
+    const refusal = await refusedByType(slug, deps);
+    if (refusal) {
+      const consentOn = (await gbpStore.activeGrant(slug, "reviews")) !== null;
+      if (refusal === "health") return { kind: "health", consentOn };
+      return consentOn ? { kind: "unavailable", consentOn, silent: true } : { kind: "hidden" };
+    }
     if ((await liveConnections(gbpStore, slug)).length === 0) return { kind: "not_connected" };
     const grant = await gbpStore.activeGrant(slug, "reviews");
     if (!grant) return { kind: "off", wording: REPLY_CONSENT_WORDING };
@@ -163,7 +174,9 @@ async function load(slug: string, subscription: Sub, reviewId: string, deps: Own
   if (!gbpStore) return { ok: false as const, refused: "unavailable" as const };
   const grant = await gbpStore.activeGrant(slug, "reviews");
   if (!grant) return { ok: false as const, refused: "unavailable" as const };
-  if (await healthOf(slug, deps)) return { ok: false as const, refused: "unavailable" as const };
+  const refusal = await refusedByType(slug, deps);
+  // "unavailable" names the plan, which is not why a business with no type is refused.
+  if (refusal) return { ok: false as const, refused: refusal === "health" ? ("unavailable" as const) : ("failed" as const) };
   const row = typeof reviewId === "string" && reviewId.length > 0 && reviewId.length <= 200 ? await replies.get(slug, reviewId) : null;
   if (!row) return { ok: false as const, refused: "not_found" as const };
   // A try that may have posted is settled before anything changes the reply. One
@@ -306,7 +319,8 @@ export async function turnOnReplies(
   if (!enabledOf(deps) || !replyPlanAllows(subscription)) return "unavailable";
   if (REPLY_CONSENT_STATUS !== ("approved" as string) && !deps.allowDraftCopy) return "unavailable";
   if (!input.checked) return "consent_box";
-  if (await healthOf(slug, deps)) return "unavailable";
+  const refusal = await refusedByType(slug, deps);
+  if (refusal) return refusal === "health" ? "unavailable" : "failed";
   try {
     const { gbpStore } = stores(deps);
     if (!gbpStore || (await liveConnections(gbpStore, slug)).length === 0) return "unavailable";
@@ -358,7 +372,7 @@ export async function postApprovedReplies(
   const poster = posterOf(deps);
   if (!gbpStore || !poster) return { status: "refused" };
   // A downgraded or canceled plan, or a health practice, posts nothing it approved earlier.
-  const allowed = replyPlanAllows(subscription) && !(await healthOf(slug, deps));
+  const allowed = replyPlanAllows(subscription) && !(await refusedByType(slug, deps));
   const swept = await sweepAttempts(slug, allowed, recoveryOf(gbpStore, replies, deps));
   let { posted, failed } = swept;
   // A plan that posts nothing still reports what the sweep found.

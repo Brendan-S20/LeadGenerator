@@ -41,6 +41,8 @@ export interface DrainDeps {
   readonly ownerAddress: (slug: string) => Promise<string | null>;
   readonly businessName: (slug: string) => Promise<string | null>;
   readonly accountUrl: () => string;
+  /** Drafts waiting for this owner now. Without it no digest is sent: its queued count may be stale. */
+  readonly waitingDrafts?: (slug: string) => Promise<number>;
   readonly now: () => Date;
   readonly log: (line: string) => void;
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -97,16 +99,36 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
   let gaveUp = 0;
   let overdue = 0;
   let sender: TransactionalEmail | null | undefined;
+  /** Tenants sent a digest in this run: its count covers their other queued ones. */
+  const digested = new Set<string>();
+  const close = (id: string, why: string) => deps.store.markFailed(id, deps.now(), why, true).catch(() => undefined);
   // Held kinds are not read at all: waiting on an approval is not a missed promise, so they are never overdue.
-  for (const row of await deps.store.pending(deps.limit ?? 200, NOTICE_KINDS.filter((k) => approved[k]))) {
-    if (row.dueBy.getTime() < now.getTime()) overdue++;
+  for (const queued of await deps.store.pending(deps.limit ?? 200, NOTICE_KINDS.filter((k) => approved[k]))) {
+    let row = queued;
+    const late = row.dueBy.getTime() < now.getTime() ? 1 : 0;
+    overdue += late;
     if (isSampleSlug(row.tenantSlug)) {
       // A sample is never emailed (SG1); retrying cannot change that, so the row is closed.
       gaveUp++;
-      await deps.store.markFailed(row.id, deps.now(), "sample", true).catch(() => undefined);
+      await close(row.id, "sample");
+      continue;
+    }
+    if (row.payload.kind === "reply_digest" && digested.has(row.tenantSlug)) {
+      overdue -= late;
+      await close(row.id, "covered");
       continue;
     }
     try {
+      if (row.payload.kind === "reply_digest") {
+        if (!deps.waitingDrafts) throw new Unsendable("no_count");
+        const count = await deps.waitingDrafts(row.tenantSlug);
+        if (count < 1) {
+          overdue -= late;
+          await close(row.id, "nothing_waiting");
+          continue;
+        }
+        row = { ...row, payload: { kind: "reply_digest", count } };
+      }
       const [to, businessName] = await Promise.all([deps.ownerAddress(row.tenantSlug), deps.businessName(row.tenantSlug)]);
       if (!to) throw new Unsendable("no_owner_address");
       if (!businessName) throw new Unsendable("no_business_name");
@@ -116,6 +138,7 @@ export async function drainOwnerNotices(deps: DrainDeps): Promise<DrainResult> {
       refuseSampleTenant(row.tenantSlug, "transactional_email");
       await sender.send(message);
       sent++;
+      if (row.payload.kind === "reply_digest") digested.add(row.tenantSlug);
       try {
         await deps.stampNotified?.(row, deps.now());
       } catch {

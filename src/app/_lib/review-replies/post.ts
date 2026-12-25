@@ -136,7 +136,7 @@ export async function postOne(
   let current;
   try {
     // The notice check goes first, so consent is asked with only the request left.
-    await gbp.ready?.();
+    await gbp.ready?.(slug);
     if (!(await stillAllowed(connection))) return "failed";
     // Asked once more with the token in hand: fetching it takes time.
     current = await (gbp.readNow ?? gbp.getReview)(connection.ref, row.reviewId, { beforeSend: () => stillAllowed(connection) });
@@ -174,7 +174,7 @@ export async function postOne(
         replyToReview: async (args) => {
           if (!(await stillAllowed(connection))) throw new Error("disconnected before the post");
           // The notice must be queueable before anything is recorded or sent.
-          await gbp.ready?.();
+          await gbp.ready?.(slug);
           // Recorded before the call: with no record (or no table for it) nothing is sent.
           const sentAt = now.toISOString();
           const textHash = wordsHash(row.text);

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { ConsentError, ConsentRecordError, withConsent, type ConsentStore } from "@/lib/consent";
-import { isGbpError, type GbpErrorKind } from "@/lib/providers/gbp/errors";
+import { definitelyNotWritten, isGbpError } from "@/lib/providers/gbp/errors";
 import { consentStoreOf } from "@/app/_lib/gbp/sync";
 import type { GbpConnection, GbpStore } from "@/app/_lib/gbp/store";
 import { enqueueNotice } from "@/app/_lib/owner-notices/outbox";
+import { postedKey } from "@/app/_lib/owner-notices/posted-key";
 import { appOutboxStore } from "@/app/_lib/owner-notices/wiring";
 import type { GbpReview } from "@/lib/providers/types";
 import type { ReplyAttempt } from "./attempts";
@@ -24,16 +25,11 @@ export const RECHECK_MS = 24 * 3_600_000;
 const BEFORE_SEND_MS = 2 * 60_000;
 const AFTER_SEND_MS = 10 * 60_000;
 
-/** The outbox key for a posted reply: a hash, so a Google review id is not stored as a key. */
-function postedKey(reviewId: string): string {
-  return createHash("sha256").update(reviewId).digest("hex").slice(0, 32);
-}
-
 /** Queues the 48-hour notice, dated when the reply was sent. Never throws; false when it was not queued. */
 export async function queuePosted(deps: OwnerReplyDeps, slug: string, reviewId: string, at: Date): Promise<boolean> {
   try {
     if (deps.notifyPosted) return (await deps.notifyPosted(slug, reviewId, at)) !== false;
-    return await enqueueNotice(appOutboxStore(), { tenantSlug: slug, dedupeKey: postedKey(reviewId), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
+    return await enqueueNotice(appOutboxStore(), { tenantSlug: slug, dedupeKey: postedKey(reviewId, at), payload: { kind: "reply_posted", postedAt: at.toISOString() }, now: at });
   } catch {
     return false;
   }
@@ -56,12 +52,7 @@ function sentByUs(repliedAt: Date, attempt: ReplyAttempt): boolean {
   });
 }
 
-const REFUSALS: readonly GbpErrorKind[] = ["no_consent", "invalid_request", "unauthorized", "not_found", "rate_limited", "crypto"];
-
-/** Google (or our own check before the request) said no. A timeout, a 5xx or an unreadable answer may still have posted. */
-export function definitelyNotWritten(error: unknown): boolean {
-  return isGbpError(error) && error.status !== 408 && REFUSALS.includes(error.kind);
-}
+export { definitelyNotWritten };
 
 export interface RecoveryContext {
   readonly gbpStore: GbpStore;
@@ -132,7 +123,7 @@ export async function resolveAttempt(found: ReplyAttempt, ctx: RecoveryContext):
       let withdrawn = false;
       try {
         // The notice check can take a while: consent is asked again after it, with only the request left.
-        await ctx.gbp.ready?.();
+        await ctx.gbp.ready?.(slug);
         const still = await readableConnection(ctx.gbpStore, attempt);
         if (!still) {
           ctx.alert({ event: "review_reply.attempt_unconfirmed", tenant: slug, review: reviewId });
@@ -227,7 +218,8 @@ export async function record(attempt: ReplyAttempt, ctx: RecoveryContext): Promi
   const published = (from: ReviewReplyRow): ReviewReplyRow => ({ ...from, status: "published", publishedAt: attempt.attemptedAt, actionLogId, updatedAt: new Date(Math.max(now.getTime(), Date.parse(from.updatedAt) + 1)).toISOString() });
   const unsaved = claim ?? (ours?.status === "published" && !ours.actionLogId ? ours : null);
   if (unsaved && !(await replies.swap(unsaved, published(unsaved)))) ctx.alert({ event: "review_reply.post_not_saved", ...ids, actionLog: actionLogId });
-  if (!(await queuePosted(deps, slug, reviewId, at))) {
+  // Keyed on the latest send, as the post itself is, so one reply never gets two notices.
+  if (!(await queuePosted(deps, slug, reviewId, new Date(attempt.sentAt)))) {
     ctx.alert({ event: "review_reply.notice_not_queued", ...ids });
     // Kept, as a post Google has: the sweep queues it again.
     if (!attempt.confirmedAt) await replies.attempts.mark(slug, reviewId, { confirmedAt: now.toISOString() });

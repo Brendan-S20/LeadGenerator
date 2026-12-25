@@ -45,3 +45,10 @@ export function kindForStatus(status: number): GbpErrorKind {
   if (status >= 500) return "unavailable";
   return "invalid_request";
 }
+
+const REFUSALS: readonly GbpErrorKind[] = ["no_consent", "invalid_request", "unauthorized", "not_found", "rate_limited", "crypto"];
+
+/** Google (or our own check before the request) said no. A timeout, a 5xx or an unreadable answer may still have written. */
+export function definitelyNotWritten(error: unknown): boolean {
+  return isGbpError(error) && error.status !== 408 && REFUSALS.includes(error.kind);
+}

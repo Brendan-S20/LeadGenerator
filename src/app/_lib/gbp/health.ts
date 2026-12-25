@@ -1,4 +1,4 @@
-import { isHealthPack } from "@/app/_lib/review-replies/drafts";
+import { packRefusesReplies } from "@/app/_lib/review-replies/drafts";
 import { loadProspectVertical } from "@/app/_lib/sites/store";
 
 /**
@@ -9,6 +9,5 @@ import { loadProspectVertical } from "@/app/_lib/sites/store";
  * health".
  */
 export async function siteReviewsRefused(slug: string, packOf: (slug: string) => Promise<string | null> = loadProspectVertical): Promise<boolean> {
-  const pack = await packOf(slug);
-  return !pack || isHealthPack(pack);
+  return packRefusesReplies(await packOf(slug));
 }

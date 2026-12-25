@@ -197,15 +197,15 @@ export interface GbpReadOptions {
 }
 
 export interface GbpProvider {
-  getLocation(ref: GbpLocationRef): Promise<GbpLocation>;
-  listReviews(ref: GbpLocationRef): Promise<GbpReviewPage>;
+  getLocation(ref: GbpLocationRef, opts?: GbpReadOptions): Promise<GbpLocation>;
+  listReviews(ref: GbpLocationRef, opts?: GbpReadOptions): Promise<GbpReviewPage>;
   /** One review as Google holds it now. Throws, never answers from a cache, when it cannot be read. */
   getReview(ref: GbpLocationRef, reviewId: string, opts?: GbpReadOptions): Promise<GbpReview>;
   replyToReview(args: GbpReplyTarget & { reviewId: string; body: string; consentGrantId: string }, opts?: GbpReadOptions): Promise<void>;
-  createPost(args: GbpPostInput): Promise<{ name: string }>;
-  updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }): Promise<void>;
+  createPost(args: GbpPostInput, opts?: GbpReadOptions): Promise<{ name: string }>;
+  updateInfo(args: { ref: GbpLocationRef; patch: GbpProfilePatch; consentGrantId: string }, opts?: GbpReadOptions): Promise<void>;
   /** Surfaced to the operator and the customer. Never auto-discarded. INV-3. */
-  listSuggestedEdits(ref: GbpLocationRef): Promise<Array<{ field: string }>>;
+  listSuggestedEdits(ref: GbpLocationRef, opts?: GbpReadOptions): Promise<Array<{ field: string }>>;
   /**
    * Whether this token's account `ref.accountId` holds location `ref.locationId`,
    * read from the account's own location list. A location readable by id alone

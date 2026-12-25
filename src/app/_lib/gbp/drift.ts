@@ -81,6 +81,8 @@ export interface DriftItemStore {
   supersede(id: string, tenantSlug: string, at: Date): Promise<void>;
   /** The owner's decision on an open item of this tenant. Returns whether a row changed. */
   decide(id: string, tenantSlug: string, state: "approved" | "dismissed", at: Date): Promise<boolean>;
+  /** Gives a claimed approval back when nothing was written. An item opened since for the location wins. */
+  reopen(id: string, tenantSlug: string): Promise<void>;
   /** INV-6: deletes every tenant's items opened before `cutoff`, in any state. Returns the count. */
   purgeOpenedBefore(cutoff: Date): Promise<number>;
   /** INV-6: deletes a tenant's items in any state, of one location when named. Returns the count. */
@@ -116,6 +118,11 @@ export function memoryDriftItemStore(): DriftItemStore & { all: () => DriftItem[
     async supersede(id, tenantSlug) {
       const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");
       if (i >= 0) rows[i] = { ...rows[i]!, state: "superseded" };
+    },
+    async reopen(id, tenantSlug) {
+      const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "approved");
+      if (i < 0 || rows.some((r) => r.tenantSlug === tenantSlug && r.locationId === rows[i]!.locationId && r.state === "open")) return;
+      rows[i] = { ...rows[i]!, state: "open" };
     },
     async decide(id, tenantSlug, state) {
       const i = rows.findIndex((r) => r.id === id && r.tenantSlug === tenantSlug && r.state === "open");

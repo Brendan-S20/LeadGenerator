@@ -42,6 +42,7 @@ function setup(over: Partial<DrainDeps> = {}) {
     ownerAddress,
     businessName: async () => "Example Roofing",
     accountUrl: () => "https://customerready.example/account",
+    waitingDrafts: async () => 2,
     now: () => NOW,
     log: (l) => void logs.push(l),
     env: ENV,
@@ -171,6 +172,43 @@ describe("with a kind approved (test override)", () => {
     expect(sent).toEqual([]);
     expect(senderBuilt).not.toHaveBeenCalled();
     expect(store.all()[0]!.gaveUpAt).toEqual(NOW);
+  });
+});
+
+describe("a reply digest is recounted when it is sent", () => {
+  const late = () => new Date(NOW.getTime() + 49 * 3600_000);
+
+  it("says how many wait now, not how many there were when it was queued", async () => {
+    const { store, deps, sent } = setup({ approved: ALL_ON, waitingDrafts: async () => 5 });
+    await store.enqueue(digest());
+    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 1 });
+    expect((sent[0] as { data: { count: number } }).data.count).toBe(5);
+  });
+
+  it("is closed unsent, and not overdue, when nothing waits", async () => {
+    const { store, deps, sent, senderBuilt } = setup({ approved: ALL_ON, waitingDrafts: async () => 0, now: late });
+    await store.enqueue(digest());
+    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 0, failed: 0, gaveUp: 0, overdue: 0 });
+    expect(sent).toEqual([]);
+    expect(senderBuilt).not.toHaveBeenCalled();
+    expect(store.all()[0]).toMatchObject({ lastError: "nothing_waiting", gaveUpAt: late() });
+  });
+
+  it("goes once when two are queued for one owner", async () => {
+    const { store, deps, sent } = setup({ approved: ALL_ON });
+    await store.enqueue(digest("d-1"));
+    await store.enqueue(digest("d-2"));
+    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 1, failed: 0 });
+    expect(sent).toHaveLength(1);
+    expect(store.all().filter((r) => r.lastError === "covered")).toHaveLength(1);
+  });
+
+  it("stays queued, never sent with the old count, when the count cannot be read", async () => {
+    const { store, deps, sent } = setup({ approved: ALL_ON, waitingDrafts: undefined });
+    await store.enqueue(digest());
+    expect(await drainOwnerNotices(deps)).toMatchObject({ sent: 0, failed: 1 });
+    expect(sent).toEqual([]);
+    expect(store.all()[0]).toMatchObject({ lastError: "no_count", sentAt: null, gaveUpAt: null });
   });
 });
 

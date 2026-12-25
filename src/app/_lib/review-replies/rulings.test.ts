@@ -240,7 +240,7 @@ describe("the last read never leaves after the revoke", () => {
     let sent = false;
     vi.spyOn(e.gbp, "getReview").mockImplementation(async (_ref, _reviewId, opts) => {
       await new Promise<void>((done) => (token = done));
-      if (opts?.beforeSend && !opts.beforeSend()) throw new Error("dropped");
+      if (opts?.beforeSend && !(await opts.beforeSend())) throw new Error("dropped");
       sent = true;
       throw new Error("sent");
     });
@@ -526,5 +526,21 @@ describe("a review whose read keeps failing", () => {
     expect(await resolveAttempt(attempt!, { gbpStore: e.gbpStore, replies: e.replies, gbp: e.gbp, now, deps: e.deps, alert: e.alert })).toBe("unresolved");
     const lines = e.alert.mock.calls.map((c) => c[0]).filter((l) => l.event === "review_reply.attempt_unreadable");
     expect(lines).toEqual(told ? [{ event: "review_reply.attempt_unreadable", tenant: SLUG, review: R1 }] : []);
+  });
+});
+
+describe("the last read asks again with the token in hand", () => {
+  it("is dropped when the replies grant went while the token was fetched", async () => {
+    const e = await recoveryEnv();
+    await e.lost();
+    let sent = false;
+    vi.spyOn(e.gbp, "getReview").mockImplementation(async (_ref, _reviewId, opts) => {
+      await e.gbpStore.revokeGrants(SLUG, ["reviews"], NOW);
+      if (opts?.beforeSend && !(await opts.beforeSend())) throw new Error("dropped");
+      sent = true;
+      throw new Error("sent");
+    });
+    await (await beginLastRead(SLUG, { gbpStore: e.gbpStore, deps: e.deps }))();
+    expect(sent).toBe(false);
   });
 });
