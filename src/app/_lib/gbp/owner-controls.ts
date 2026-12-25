@@ -5,6 +5,8 @@ import { siteReviewsRefused } from "./health";
 import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import { lastWrittenValues, type GbpStore } from "./store";
 import { gbpOn } from "@/app/_lib/test-site/switch";
+import { stillChecking } from "./unconfirmed";
+import type { ProfileWriteAttemptStore } from "./write-attempts";
 
 /**
  * What /account shows for the change questions and the off switches (issue
@@ -23,6 +25,8 @@ export interface OpenQuestion {
       readonly putsBack?: true;
     }
   >;
+  /** A write to this location is unconfirmed: the message, and no approve button. */
+  readonly checking?: true;
 }
 
 export interface OwnerControlsView {
@@ -45,9 +49,11 @@ export interface OwnerControlsDeps {
   readonly items: () => DriftItemStore | null;
   readonly planOf: GbpPlanOf;
   readonly packOf?: (slug: string) => Promise<string | null>;
+  /** Tests only. Otherwise the app's record of open writes. */
+  readonly attempts?: ProfileWriteAttemptStore;
 }
 
-async function openQuestions(slug: string, store: GbpStore, items: DriftItemStore): Promise<OpenQuestion[]> {
+async function openQuestions(slug: string, store: GbpStore, items: DriftItemStore, attempts?: ProfileWriteAttemptStore): Promise<OpenQuestion[]> {
   const invites = await store.tenantInvites(slug);
   const out: OpenQuestion[] = [];
   for (const connection of await store.connections(slug)) {
@@ -57,7 +63,9 @@ async function openQuestions(slug: string, store: GbpStore, items: DriftItemStor
     // `restores` also covers a fact confirmed again since our write; approving that one puts nothing back.
     // An unreadable log marks nothing and keeps the question.
     const written = item.changes.some((c) => c.restores) ? await lastWrittenValues(store, slug, connection.ref.locationId).catch(() => null) : null;
+    const checking = await stillChecking({ store, attempts }, slug, connection.ref.locationId);
     out.push({
+      ...(checking ? { checking: true as const } : {}),
       id: item.id,
       location: invites.find((i) => i.id === connection.inviteId)?.locationPosition ?? 1,
       changes: item.changes.map((c) => ({ field: c.field, label: PROFILE_FIELD_LABEL[c.field], after: c.after, ...(c.restores ? { restores: c.restores } : {}), ...(c.restores && written?.[c.field] === c.after ? { putsBack: true as const } : {}) })),
@@ -100,7 +108,7 @@ export async function ownerControlsView(slug: string, deps: OwnerControlsDeps, a
     const items = deps.items();
     // A failed read of the questions never hides the off switches.
     if (items) {
-      questions = await openQuestions(slug, deps.store, items).catch(() => []);
+      questions = await openQuestions(slug, deps.store, items, deps.attempts).catch(() => []);
       if (answeredItemId) answered = await wasAnswered(slug, deps.store, items, answeredItemId).catch(() => false);
     }
     if (questions.length > 0) {

@@ -1,4 +1,5 @@
 import { approveDriftItem, dismissDriftItem, type DriftDecideDeps, type DriftDecision } from "./drift-decide";
+import { stillChecking } from "./unconfirmed";
 
 const ITEM_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -14,5 +15,13 @@ export async function decideDriftForOwner(slug: string, itemId: string, decision
   if (!ITEM_ID.test(itemId) || (decision !== "approve" && decision !== "dismiss")) return { status: "unavailable" };
   const built = deps();
   if (!built) return { status: "unavailable" };
-  return decision === "approve" ? approveDriftItem({ tenantSlug: slug, itemId }, built) : dismissDriftItem({ tenantSlug: slug, itemId }, built);
+  if (decision === "dismiss") return dismissDriftItem({ tenantSlug: slug, itemId }, built);
+  try {
+    return await approveDriftItem({ tenantSlug: slug, itemId }, built);
+  } catch (error) {
+    // A lost answer: the question is back with its own message, so it is not "try again later".
+    const item = await built.items.openItem(itemId, slug).catch(() => null);
+    if (item && (await stillChecking(built, slug, item.locationId))) return { status: "refused", reason: "unsettled_write" };
+    throw error;
+  }
 }

@@ -7,6 +7,8 @@ import { gbpPlanAllows, type GbpPlanOf } from "./plan";
 import type { GbpConnection, GbpStore } from "./store";
 import { previewProfileSync, syncProfile, type ProfileSyncResult } from "./sync";
 import { gbpOn } from "@/app/_lib/test-site/switch";
+import { stillChecking } from "./unconfirmed";
+import type { ProfileWriteAttemptStore } from "./write-attempts";
 
 /**
  * The /account profile panel (issue #64, slice 64-A), on the merged engine
@@ -44,7 +46,7 @@ const seenOnGoogle = (payload: string) => createHash("sha256").update(payload).d
 export type OwnerProfileSyncView =
   | { readonly kind: "hidden" }
   | { readonly kind: "matches" }
-  | { readonly kind: "preview"; readonly planId: string; readonly connectionId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean };
+  | { readonly kind: "preview"; readonly planId: string; readonly connectionId: string; readonly changes: readonly ProfileChange[]; readonly moved: boolean; readonly checking?: true };
 
 /**
  * Line 5 claims the profile matches. True only when phone or hours was
@@ -70,6 +72,8 @@ export function profileMatches(skipped: ProfileSyncPlan["skipped"], confirmed: R
 export interface ProfilePanelDeps {
   readonly enabled?: boolean;
   readonly store: GbpStore | null;
+  /** Tests only. Otherwise the app's record of open writes. */
+  readonly attempts?: ProfileWriteAttemptStore;
   /** Built only once the flag is on and a connection exists. */
   readonly gbp: () => GbpProvider;
   /** The signed-in tenant's plan. Foundation is refused before any Google call. */
@@ -112,7 +116,8 @@ export async function ownerProfileSyncView(slug: string, deps: ProfilePanelDeps,
   });
   if (p.status === "nothing_to_write") return profileMatches(p.plan.skipped, a.confirmed) ? { kind: "matches" } : { kind: "hidden" };
   if (p.status !== "preview") return { kind: "hidden" };
-  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes.map(({ seen: _seen, ...change }) => change), moved };
+  const checking = await stillChecking({ store: a.store, attempts: deps.attempts }, slug, a.connection.ref.locationId);
+  return { kind: "preview", planId: p.planId, connectionId: a.connection.id, changes: p.plan.changes.map(({ seen: _seen, ...change }) => change), moved, ...(checking ? { checking: true as const } : {}) };
 }
 
 export type ApproveOutcome = ProfileSyncResult["status"] | "unavailable";
@@ -133,6 +138,7 @@ export async function approveOwnerProfileSync(slug: string, planId: string, conn
   const r = await syncProfile({ connection: a.connection, facts: a.facts, confirmed: a.confirmed, publishedSiteUrl: a.publishedSiteUrl, fingerprint: seenOnGoogle, approvedPlanId: planId }, {
     enabled: on,
     store: a.store,
+    attempts: deps.attempts,
     gbp: deps.gbp(),
     noticeReady: deps.noticeReady,
   });

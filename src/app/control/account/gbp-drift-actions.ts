@@ -21,6 +21,6 @@ export async function gbpDriftDecideAction(formData: FormData): Promise<void> {
     () => ({ status: "unavailable" }) as const,
   );
   // The address names the question, so "saved" is shown only for one that was answered.
-  const path = answerPath(outcome.status).replace("gbp_q=saved", `gbp_q=saved&gbp_item=${encodeURIComponent(itemId)}`);
+  const path = answerPath(outcome.status, "reason" in outcome ? outcome.reason : undefined).replace("gbp_q=saved", `gbp_q=saved&gbp_item=${encodeURIComponent(itemId)}`);
   redirect(path as Parameters<typeof redirect>[0]);
 }

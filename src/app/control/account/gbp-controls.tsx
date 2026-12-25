@@ -17,6 +17,7 @@ import type { GbpConnectClass } from "@/app/_lib/gbp/consent";
 import { isConnectClass } from "@/app/_lib/gbp/permission-off";
 import type { PermissionOnView } from "@/app/_lib/gbp/permission-on";
 import { PROFILE_SYNC_BUTTON, PROFILE_SYNC_LEAD } from "@/app/_lib/gbp/profile-panel";
+import { PROFILE_CHANGE_UNCONFIRMED_LINE } from "@/app/_lib/gbp/unconfirmed-copy";
 
 type Action = (formData: FormData) => Promise<void>;
 
@@ -70,7 +71,7 @@ export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerC
       {failed ? <Message line={MANAGER_UNAVAILABLE_LINE} error /> : saved ? <Message line={CHANGES_SAVED_LINE} /> : null}
       {open ? (
         <>
-          <p className="np-body">{PROFILE_SYNC_LEAD}</p>
+          {view.questions.every((q) => q.checking) ? null : <p className="np-body">{PROFILE_SYNC_LEAD}</p>}
           <ul>
             {view.questions.map((q) => (
               <li key={q.id}>
@@ -79,19 +80,20 @@ export function GbpChangesSection({ view, answerAction, answer }: { view: OwnerC
                     {q.location === 1 ? MANAGER_HEADING : MANAGER_SECOND_HEADING}
                   </h3>
                 ) : null}
+                {q.checking ? <Message line={PROFILE_CHANGE_UNCONFIRMED_LINE} /> : null}
                 <dl id={`gbp-v-${q.id}`}>
                   {q.changes.map((c) => (
                     <div key={c.field}>
                       <dt>{c.label}</dt>
                       <dd>{c.after}</dd>
                       {/* The line asks for an approval, so it goes only where there is a button for one. */}
-                      {c.putsBack && view.canApprove ? <dd className="gbp-ctl-back">{PUT_BACK_LINE}</dd> : null}
+                      {c.putsBack && view.canApprove && !q.checking ? <dd className="gbp-ctl-back">{PUT_BACK_LINE}</dd> : null}
                     </div>
                   ))}
                 </dl>
                 <form action={answerAction} aria-labelledby={several ? `gbp-q-${q.id}` : "gbp-changes-h"}>
                   <input type="hidden" name="itemId" value={q.id} />
-                  {view.canApprove ? (
+                  {view.canApprove && !q.checking ? (
                     <button type="submit" name="decision" value="approve" className="np-btn np-btn-primary" aria-describedby={`gbp-v-${q.id}`}>
                       {PROFILE_SYNC_BUTTON}
                     </button>
