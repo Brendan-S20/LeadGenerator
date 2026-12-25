@@ -4,6 +4,7 @@ import { createDbClient } from "@/lib/providers/db/client";
 import { fakeDb } from "@/lib/providers/db/fake";
 import { pgHelpersOf, postgresDb } from "@/lib/providers/db/postgres";
 import type { Db } from "@/lib/providers/db";
+import { replyGrantEndedIn } from "./past-grant";
 import { memoryReviewRepliesStore, type ReviewReplyRow } from "./store";
 import { postgresReviewRepliesStore, REVIEW_REPLIES_TABLE } from "./store-postgres";
 import { installReplyWiringForTests, replyWiring } from "./wiring";
@@ -89,6 +90,28 @@ function harness(handler: (req: Req) => Response) {
   const { db, requests } = scripted(handler);
   return { store: postgresReviewRepliesStore(pgHelpersOf(db)!), requests };
 }
+
+describe("replyGrantEndedIn", () => {
+  const run = async (handler: (req: Req) => Response) => {
+    const { db, requests } = scripted(handler);
+    return { ended: await replyGrantEndedIn(pgHelpersOf(db)!, SLUG), requests };
+  };
+
+  it("asks for one revoked reply grant of this tenant", async () => {
+    const found = await run((req) => tenantLookup(req) ?? json([{ id: "g1" }]));
+    expect(found.ended).toBe(true);
+    const read = found.requests[1]!;
+    expect(read).toMatchObject({ method: "GET", table: "consent_grants" });
+    expect(Object.fromEntries(read.params)).toEqual({ select: "id", tenant_id: `eq.${TENANT_ID}`, class: "eq.reviews", method: "eq.portal_toggle", revoked_at: "not.is.null", limit: "1" });
+  });
+
+  it("answers no with none, and no for an unknown slug without reading grants", async () => {
+    expect((await run((req) => tenantLookup(req) ?? json([]))).ended).toBe(false);
+    const unknown = await run(() => json([]));
+    expect(unknown.ended).toBe(false);
+    expect(unknown.requests.every((r) => r.table === "tenants")).toBe(true);
+  });
+});
 
 describe("postgresReviewRepliesStore (0001 + 0053)", () => {
   it("insertIfAbsent is one ON CONFLICT (review_id) DO NOTHING insert of 0053's columns, never the reviewer's name or review text", async () => {

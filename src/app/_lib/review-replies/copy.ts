@@ -31,6 +31,11 @@ export const REPLY_EMPTY_LINE = "No reviews are waiting for a reply.";
 export const REPLY_ERROR_LINE = "Your replies can't be shown right now. Try again in a minute.";
 export const REPLY_TURN_OFF_LINE = "Turn off drafted replies. Replies already on Google stay there.";
 
+export const REPLY_UNCONFIRMED_LINE =
+  "We may have posted your reply to a Google review, but we couldn't confirm it. Please check your Google Business Profile.";
+export const REPLY_LAPSED_LINE =
+  "Drafted replies were turned off after you approved this, so it wasn't posted. Read it again, then approve it if you still want it posted.";
+
 export const REPLY_RULE_LABELS: Readonly<Record<string, string>> = {
   empty: "The reply is empty.",
   too_long: "The reply is too long. Keep it under 1,000 characters.",
@@ -52,6 +57,7 @@ export type ReplyMessageCode =
   | "skipped"
   | "rules"
   | "consent_on"
+  | "consent_on_again"
   | "consent_off"
   | "consent_box"
   | "unavailable"
@@ -71,6 +77,7 @@ export const REPLY_MESSAGES: Readonly<Record<ReplyMessageCode, { tone: "ok" | "e
   skipped: { tone: "ok", line: "Skipped. Nothing will be posted for that review." },
   rules: { tone: "error", line: "That reply can't be approved yet. Fix the marked lines first." },
   consent_on: { tone: "ok", line: "Drafted replies are on." },
+  consent_on_again: { tone: "ok", line: "Drafted replies are on. If you approved a reply before turning them off and it wasn't posted, you'll need to approve it again." },
   consent_off: { tone: "ok", line: "Drafted replies are off. Nothing more will be drafted or posted." },
   consent_box: { tone: "error", line: "Check the box to turn on drafted replies." },
   unavailable: { tone: "error", line: REPLY_UNAVAILABLE_LINE },

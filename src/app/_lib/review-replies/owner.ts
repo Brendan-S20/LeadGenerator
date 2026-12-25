@@ -4,6 +4,7 @@ import type { DraftSource } from "@/lib/reviews/drafter";
 import { approveDraft, editDraft, ReplyStateError, reviewVersionOf, skipDraft, tierGetsReplyDrafts, type ReplyActor, type ReplyStatus } from "@/lib/reviews/reply-state";
 import { ANONYMOUS_REVIEWER } from "@/lib/providers/gbp";
 import type { CachedReview, GbpStore } from "@/app/_lib/gbp/store";
+import { replyGrantEnded } from "./past-grant";
 import { REPLY_CONSENT_STATUS, REPLY_CONSENT_WORDING, type ReplyMessageCode } from "./copy";
 import { REVIEW_REPLIES_LIVE } from "./flag";
 import { approvalLapsed, approvalOutdated, isClaimed, replyOf, rowOf, withdrawnOf, storableReplyText, type ReviewRepliesStore, type ReviewReplyRow } from "./store";
@@ -51,6 +52,8 @@ export interface OwnerReplyDeps {
   /** Tests only. Production uses the manager-account poster (`livePoster`), built only with both flags on. */
   readonly gbp?: ReviewReplyGbp | null;
   readonly now?: () => Date;
+  /** Whether an earlier reply grant was revoked. Defaults to `./past-grant.ts`. */
+  readonly grantEnded?: (slug: string) => Promise<boolean>;
   /** Tests only: record a grant while the consent wording is still a draft. */
   readonly allowDraftCopy?: boolean;
   /** The tenant's industry pack id. Defaults to the prospect store's vertical. */
@@ -100,6 +103,12 @@ export interface OwnerReplyItem {
   readonly violations: readonly DraftViolation[];
   readonly approvedAt: string | null;
   readonly publishedAt: string | null;
+  /**
+   * `unconfirmed`: a send is on record and not settled. `lapsed`: approved
+   * before the current reply grant, so drafted replies were turned off since.
+   * Gone once the old approval is cleared.
+   */
+  readonly held?: "unconfirmed" | "lapsed";
 }
 
 export type OwnerReplyView =
@@ -132,13 +141,16 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
     if (!grant) return { kind: "off", wording: REPLY_CONSENT_WORDING };
     const reviews = await cachedReviews(gbpStore, slug);
     const items: OwnerReplyItem[] = [];
+    const sent = new Set((await replies.attempts.list(slug)).map((a) => a.reviewId));
     for (const row of await replies.list(slug)) {
       // INV-6: a reply whose review left the cache is not shown (in postgres it cascades away).
       const review = reviews.get(row.reviewId);
       if (!review) continue;
       const reply = replyOf(row, review);
       // Shown as a draft again; the next action or post clears the stored approval.
-      const outdated = approvalOutdated(row, review) || (approvalLapsed(row, grant) && !isPosting(row, nowOf(deps)));
+      const lapsed = approvalLapsed(row, grant) && !isPosting(row, nowOf(deps));
+      const outdated = approvalOutdated(row, review) || lapsed;
+      const held = sent.has(row.reviewId) ? "unconfirmed" : lapsed ? "lapsed" : undefined;
       const status = outdated ? "drafted" : row.status;
       items.push({
         reviewId: row.reviewId,
@@ -154,6 +166,7 @@ export async function ownerReplyView(slug: string, subscription: Sub, deps: Owne
         violations: status === "drafted" ? checkDraft(row.text, { reviewerDisplayName: reply.reviewerDisplayName }) : [],
         approvedAt: outdated ? null : row.approvedAt,
         publishedAt: row.publishedAt,
+        ...(held ? { held } : {}),
       });
     }
     const byReviewDate = (a: OwnerReplyItem, b: OwnerReplyItem) => b.reviewedAt.localeCompare(a.reviewedAt);
@@ -325,8 +338,10 @@ export async function turnOnReplies(
     const { gbpStore } = stores(deps);
     if (!gbpStore || (await liveConnections(gbpStore, slug)).length === 0) return "unavailable";
     if (await gbpStore.activeGrant(slug, "reviews")) return "consent_on";
+    // A read that fails never blocks turning on; the usual line shows.
+    const again = await (deps.grantEnded ?? replyGrantEnded)(slug).catch(() => false);
     await gbpStore.grant({ tenantSlug: slug, class: "reviews", grantedBy: input.userId, grantedAt: nowOf(deps), method: "portal_toggle", evidence: REPLY_CONSENT_WORDING });
-    return "consent_on";
+    return again ? "consent_on_again" : "consent_on";
   } catch {
     return "failed";
   }
