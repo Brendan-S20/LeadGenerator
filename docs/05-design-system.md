@@ -329,9 +329,10 @@ wrap of issue #433, which only the scroller needed. No JavaScript.
 about 193px at 390, too much to pin over an 844px screen with a call bar under it. Where the page
 carries the call bar, the header scrolls away and the bar is what follows. Shop, blog, legal,
 location and form result pages carry no bar, so their header stays pinned for its call button, with
-a larger jump clearance, with two exceptions where it scrolls away too: under 390px, where a long
-name takes it to 314px and over jump targets, and on a page with a form field, where it would sit
-over the field once the keyboard is up. From 760px nothing changes.
+a larger jump clearance, with three exceptions where it scrolls away too: under 390px, where a long
+name takes it to 314px and over jump targets, on a screen 500px tall or less (a phone held
+sideways), where it takes too much of the height, and on a page with a form field, where it would
+sit over the field once the keyboard is up. From 760px nothing changes.
 
 ### 5.2.3 The tab icon
 

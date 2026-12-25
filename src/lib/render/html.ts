@@ -2302,11 +2302,12 @@ ${brandCss}
 }
 /* Shop, blog, legal, location and form result pages carry no call bar, so their header stays pinned
    for its call button, and a jump there has to clear the taller header. Under
-   390px a long name takes the header past any clearance worth reserving, and on
-   a page with a field it would sit over the field being typed in once the
-   keyboard is up, so in both cases it leaves with the page instead. */
-@media (min-width:390px) and (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}
-@media (max-width:389px){header{position:static}:root{scroll-padding-top:0}}
+   390px a long name takes the header past any clearance worth reserving, on a
+   screen 500px tall or less (a phone held sideways) it takes too much of the
+   height, and on a page with a field it would sit over the field being typed in
+   once the keyboard is up, so in each case it leaves with the page instead. */
+@media (min-width:390px) and (max-width:759px) and (min-height:501px){:root:not(:has(.callbar)){scroll-padding-top:260px}}
+@media (max-width:389px),(max-width:759px) and (max-height:500px){header{position:static}:root{scroll-padding-top:0}}
 @media (max-width:759px){
   body:has(main :is(input:not([type=hidden]),select,textarea)) header{position:static}
   :root:has(main :is(input:not([type=hidden]),select,textarea)){scroll-padding-top:0}

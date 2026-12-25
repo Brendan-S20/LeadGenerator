@@ -1018,8 +1018,8 @@ describe("the 2026-09-26 audit rulings", () => {
     const phone = css.slice(css.indexOf("@media (max-width:759px){"), css.indexOf('body[data-header="stacked"] .hbar'));
     expect(phone).toContain("body:has(.callbar) header{position:static}");
     expect(phone).toContain(":root:has(.callbar){scroll-padding-top:0}");
-    expect(css).toContain("@media (min-width:390px) and (max-width:759px) and (min-height:361px){:root:not(:has(.callbar)){scroll-padding-top:260px}}");
-    expect(css).toContain("@media (max-width:389px){header{position:static}:root{scroll-padding-top:0}}");
+    expect(css).toContain("@media (min-width:390px) and (max-width:759px) and (min-height:501px){:root:not(:has(.callbar)){scroll-padding-top:260px}}");
+    expect(css).toContain("@media (max-width:389px),(max-width:759px) and (max-height:500px){header{position:static}:root{scroll-padding-top:0}}");
     expect(css).toContain("body:has(main :is(input:not([type=hidden]),select,textarea)) header{position:static}");
   });
 
