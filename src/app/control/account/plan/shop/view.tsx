@@ -81,7 +81,8 @@ const CSS = `
 .shop-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:6px}
 .shop-agree{flex:1 0 100%;display:flex;gap:8px;align-items:center;min-height:44px}
 @media (max-width:640px){
-  .shop-actions{flex-direction:column;align-items:stretch}
+  .shop-actions{flex-direction:column;flex-wrap:nowrap;align-items:stretch}
+  .shop-agree{flex:none}
   .shop-actions .np-btn{text-align:center}
 }
 `;
