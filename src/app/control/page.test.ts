@@ -1709,7 +1709,11 @@ function view(state: Partial<LandingState> = {}): string {
 
 /** Every piece of text a visitor or a screen reader meets: text nodes, then alt, aria-label, title and placeholder values. */
 function renderedTexts(html: string): string[] {
-  const body = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "");
+  const body = html
+    .replace(/<style>[\s\S]*?<\/style>/g, "")
+    .replace(/<!-- -->/g, "")
+    // A "Who we build for" row links some of its words; it is still one sentence to read.
+    .replace(/<p class="who-kinds">(.*?)<\/p>/g, (_, inner: string) => `<p>${inner.replace(/<[^>]+>/g, "")}</p>`);
   const attrs = [...body.matchAll(/\s(?:aria-label|alt|title|placeholder)="([^"]*)"/g)].map((m) => m[1] as string);
   return [...attrs, ...body.split(/<[^>]+>/)]
     .map((t) => text(t).trim())
@@ -2328,7 +2332,8 @@ describe("kk5 S1: CSS generated content in the landing and chrome sheets is empt
 
 /** Issue #218: the 13.2 row headings as rendered, in order. */
 function whoKinds(html: string): string[] {
-  return [...html.matchAll(/<p class="who-kinds">([^<]+)<\/p>/g)].map((m) => m[1] as string);
+  // A row may link some of its words; the text compared is what the visitor reads.
+  return [...html.matchAll(/<p class="who-kinds">(.*?)<\/p>/g)].map((m) => (m[1] as string).replace(/<[^>]+>/g, ""));
 }
 
 /** One row heading as the trades it names: "Auto repair, marine service." to ["auto repair", "marine service"]. */
@@ -2447,6 +2452,16 @@ describe("kk4: section 13, pinned lines, computed counts, measured rows", () => 
       expect(any).toContain(COPY.WHO_ANY_KINDS);
       expect([...any.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual([WAITLIST_HREF]);
     }
+  });
+
+  it("links the three words that have a trade page, and no others", async () => {
+    const html = await landing();
+    const links = [...html.matchAll(/<p class="who-kinds">(.*?)<\/p>/g)].flatMap((m) => [...(m[1] as string).matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map((a) => [a[2], a[1]]));
+    expect(links).toEqual([
+      ["Plumbing", "/websites-for-plumbers"],
+      ["emergency heating and cooling", "/websites-for-hvac"],
+      ["Roofing", "/websites-for-roofers"],
+    ]);
   });
 
   it("issue #218: the retired trades are gone from the band and the hero, and the check bites on each", async () => {
