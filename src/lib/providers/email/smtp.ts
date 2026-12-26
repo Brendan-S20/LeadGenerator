@@ -367,7 +367,9 @@ const PRODUCTION_FAILURE_LABELS: Readonly<Record<ProductionErrorAlertData["failu
 
 /** Issue #57. Identifiers only: the failure, the route, the tenant slug if any, the error class, the time in Eastern. */
 function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: string; text: string } {
-  const label = PRODUCTION_FAILURE_LABELS[data.failure];
+  // A saved order with its stock refused, alone or as every order in a summary, was saved: the usual label would say it was not.
+  const onlyStock = data.stockPending === true || (data.unstocked !== undefined && data.unstocked === data.orders);
+  const label = onlyStock ? "a paid shop order's stock was not lowered" : PRODUCTION_FAILURE_LABELS[data.failure];
   const eastern = new Intl.DateTimeFormat("en-US", {
     timeZone: "America/New_York",
     dateStyle: "medium",
@@ -382,6 +384,7 @@ function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: 
     `When: ${eastern}`,
     ...(data.eventId === undefined ? [] : [`Stripe event: ${data.eventId}`]),
     ...(data.orders === undefined ? [] : [`Orders affected: ${data.orders}`]),
+    ...(data.unstocked === undefined ? [] : [`Saved with stock not lowered: ${data.unstocked}`]),
     ...(data.shops === undefined ? [] : [`Shops affected: ${data.shops}`]),
     ...(data.refunds === undefined ? [] : [`Refunds with no order: ${data.refunds}`]),
     ...(data.accounts === undefined ? [] : [`Accounts affected: ${data.accounts}`]),
@@ -392,8 +395,10 @@ function renderProductionErrorAlert(data: ProductionErrorAlertData): { subject: 
         ? "Sent by the 6-hourly check, for refunds received in the last 24 hours. The Vercel logs list up to 100 of their Stripe event IDs."
         : data.failure === "shop_order_refused"
           ? data.eventId === undefined
-            ? "Sent by the 6-hourly check, for orders refused in the last 30 days and still not saved. One may be incomplete: stock unchanged and no owner email. The Vercel logs list up to 100 of their Stripe event IDs."
-            : `${data.incomplete ? "THE ORDER IS INCOMPLETE: part of it is saved, stock is unchanged and the owner has not been emailed. " : ""}${data.retrying ? "Stripe will keep sending it for up to 24 hours from the payment: fix the cause. If it is still not saved after that, resend this event." : "Stripe will not send it again by itself: resend this event once the cause is fixed."} At most one of these sends an hour for each shop, incomplete orders apart, and ten an hour in all; the 6-hourly summary counts the rest.`
+            ? data.unstocked === undefined
+              ? "Sent by the 6-hourly check, for orders refused in the last 30 days and still not saved. One may be incomplete: stock unchanged and no owner email. The Vercel logs list up to 100 of their Stripe event IDs."
+              : "Sent by the 6-hourly check, for orders refused in the last 30 days and still not saved, and for saved orders whose stock is still not lowered. The Vercel logs list up to 100 of their Stripe event IDs."
+            : `${data.stockPending ? "THE ORDER IS SAVED, BUT ITS STOCK HAS NOT BEEN LOWERED. " : ""}${data.incomplete ? "THE ORDER IS INCOMPLETE: part of it is saved, stock is unchanged and the owner has not been emailed. " : ""}${data.retrying ? `Stripe will keep sending it for up to 24 hours from the payment: fix the cause. If ${data.stockPending ? "stock is still not lowered" : "it is still not saved"} after that, resend this event.` : "Stripe will not send it again by itself: resend this event once the cause is fixed."} At most one of these sends an hour for each shop, incomplete orders apart, and ten an hour in all; the 6-hourly summary counts the rest.`
           : "This alert sends at most once an hour for each kind of failure. The Vercel logs have the rest.",
   ];
   return { subject: `CustomerReady ops alert: ${label}`, text: lines.join("\n") };
