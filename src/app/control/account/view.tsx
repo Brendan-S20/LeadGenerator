@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { PackId } from "@/lib/industry/packs";
 import { ownerTimeZone } from "@/lib/geo/us-states";
-import { SHOP_ADDON_LINES, SHOP_ADDON_REMOVE_BUTTON, SHOP_ADDON_SEE_PRICE_BUTTON, type ShopAddonCode } from "@/app/_lib/billing/shop-addon-copy";
+import { SHOP_ADDON_LINES, SHOP_ADDON_OFF_LINE, SHOP_ADDON_REMOVE_BUTTON, SHOP_ADDON_SEE_PRICE_BUTTON, type ShopAddonCode } from "@/app/_lib/billing/shop-addon-copy";
 import { shopAddonPriceLine, tierById, type Tier, type TierSale } from "@/lib/providers/billing";
 import type { SubscriptionRecord } from "@/app/_lib/billing/store";
 import type { ReceiptRowView } from "@/app/_lib/accounts/billing-lines";
@@ -80,7 +80,7 @@ export interface AccountViewProps {
   /** Issue #62: the plans an active plan may move to (`planChangeTargets`). Empty or omitted, no section renders. */
   readonly planTargets?: readonly Tier[];
   /** ADR-0060: add or remove the store add-on on a running plan. Omitted (SHOP_ENABLED off), no section renders. */
-  readonly shopAddon?: { readonly on: boolean };
+  readonly shopAddon?: { readonly on: boolean; readonly shopOff?: boolean };
   /** What the add-on confirm page's submit came to (`?addon=`, checked by `shopAddonCode`). */
   readonly shopAddonLine?: ShopAddonCode;
   /**
@@ -402,6 +402,7 @@ export function AccountView({
         <section className="plan-switch" id="shop-addon">
           <h2 className="np-h2">Shop</h2>
           <p className="np-small">{shopAddonPriceLine()}</p>
+          {shopAddon.shopOff ? <p className="np-small">{SHOP_ADDON_OFF_LINE}</p> : null}
           <p>
             <a className="np-btn np-btn-ghost" href={`/account/plan/shop?do=${shopAddon.on ? "remove" : "add"}`}>
               {shopAddon.on ? SHOP_ADDON_REMOVE_BUTTON : SHOP_ADDON_SEE_PRICE_BUTTON}

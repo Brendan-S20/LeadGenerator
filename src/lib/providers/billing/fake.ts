@@ -305,6 +305,11 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       return session.subscription?.state === "active" ? session.shopAddon === true : null;
     },
 
+    async shopAddonCarried(args): Promise<boolean | null> {
+      const session = requireSession(assertSessionId(args.sessionId));
+      return session.subscription?.state === "active" ? session.shopAddon === true : null;
+    },
+
     async previewShopAddon(args): Promise<ShopAddonPreview | null> {
       const session = requireSession(assertSessionId(args.sessionId));
       if (session.subscription?.state !== "active") {

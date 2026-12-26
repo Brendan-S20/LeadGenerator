@@ -101,3 +101,12 @@ describe("the add-on set to a plan's own Price", () => {
     expect(s.items()).toEqual([ADDON]);
   });
 });
+
+describe("the add-on set to a plan's own Price, with the shop off", () => {
+  it("still removes nothing and offers no removal", async () => {
+    const { s, subs } = setup([PRICES.foundation, PRICES.growth], { SHOP_ENABLED: "false", STRIPE_PRICE_SHOP_ADDON: PRICES.foundation });
+    expect(await outcome(subs.setShopAddon(change(false)))).toBe("certain");
+    expect(await subs.shopAddonCarried({ sessionId: SESSION })).toBeNull();
+    expect(s.writes).toEqual([]);
+  });
+});

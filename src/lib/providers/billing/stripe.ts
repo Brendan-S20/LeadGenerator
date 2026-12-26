@@ -1707,11 +1707,19 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
    * item on a price of ours, no open or draft invoice, no pending item, a
    * different tier, and one this subscription's mode sells with its price set.
    */
-  /** The add-on's Price id while the shop is on, else "": with the switch off no item is ever set aside. */
-  function runningAddonPrice(e: BillingEnv): string {
-    const id = e[SHOP_ENABLED_ENV_NAME] === "true" ? (e[STRIPE_PRICE_SHOP_ADDON_ENV]?.trim() ?? "") : "";
+  /** The add-on's configured Price id whatever the switch says, else "". Only removal and its account-page check read it directly. */
+  function configuredAddonPrice(e: BillingEnv): string {
+    const id = e[STRIPE_PRICE_SHOP_ADDON_ENV]?.trim() ?? "";
     return PRICE_ID.test(id) ? id : "";
   }
+
+  /** The add-on's Price id while the shop is on, else "": with the switch off a plan change never sets an item aside. */
+  function runningAddonPrice(e: BillingEnv): string {
+    return e[SHOP_ENABLED_ENV_NAME] === "true" ? configuredAddonPrice(e) : "";
+  }
+
+  /** Adding needs the switch; removing what a subscription already carries does not. */
+  const addonPriceFor = (e: BillingEnv, on: boolean): string => (on ? runningAddonPrice(e) : configuredAddonPrice(e));
 
   const priceIdOf = (price: string | { id: string } | null | undefined): string | undefined => (typeof price === "string" ? price : price?.id);
 
@@ -1722,8 +1730,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   const addonIsPlanPrice = (price: string, e: BillingEnv): boolean => TIERS.some((tier) => (e[STRIPE_PRICE_ENV[tier.id]]?.trim() ?? "") === price);
   const ADDON_IS_PLAN_PRICE = "The store add-on is set to a plan's Price.";
 
-  /** A running plan that may be changed: its one plan item, and the store add-on's item when it carries one. */
-  async function openRunningPlan(sessionIdArg: string, op: Op) {
+  /**
+   * A running plan that may be changed: its one plan item, and the store add-on's item when it carries one.
+   * Only the add-on's own removal passes `addonPrice`.
+   */
+  async function openRunningPlan(sessionIdArg: string, op: Op, addonPrice: string = runningAddonPrice(env())) {
     const { key, mode, sessionId, sub } = await open(sessionIdArg, op);
     const e = env();
     const notChangeable = (why: string): never => planRefusal(sessionId, op, mode, "plan_not_changeable", `${why} The plan was not changed.`);
@@ -1737,7 +1748,6 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         whileMoneyMoves(error);
       }
     }
-    const addonPrice = runningAddonPrice(e);
     const items = sub.items?.data ?? [];
     const addons = addonPrice === "" ? [] : items.filter((i) => priceIdOf(i.price) === addonPrice);
     const plans = items.filter((i) => !addons.includes(i));
@@ -1786,12 +1796,21 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === runningAddonPrice(env()));
   }
 
+  /** Whether the subscription carries the add-on, shop on or off. No request at all without a configured Price. */
+  async function shopAddonCarried(args: { readonly sessionId: string }): Promise<boolean | null> {
+    const price = configuredAddonPrice(env());
+    if (price === "" || addonIsPlanPrice(price, env())) return null;
+    const { sub } = await open(args.sessionId, "inspectSubscription");
+    if (sub.status !== "active" || sub.items?.has_more) return null;
+    return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === price);
+  }
+
   /** The proration's own lines only: the amount shown is for the add-on and nothing else. */
   async function previewShopAddon(args: { readonly sessionId: string; readonly on: boolean }): Promise<ShopAddonPreview | null> {
     const op: Op = "previewPlanChange";
-    const running = await openRunningPlan(args.sessionId, op);
+    const addonPrice = addonPriceFor(env(), args.on);
+    const running = await openRunningPlan(args.sessionId, op, addonPrice);
     const { key, mode, sessionId, sub, e, addonItemId, notChangeable } = running;
-    const addonPrice = runningAddonPrice(e);
     if (addonPrice === "") return notChangeable("The store add-on is not sold here.");
     if (addonIsPlanPrice(addonPrice, e)) return notChangeable(ADDON_IS_PLAN_PRICE);
     if (args.on === (addonItemId !== null)) return null;
@@ -1869,7 +1888,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   async function addonCarriedBySession(sessionIdArg: string): Promise<boolean | null> {
     try {
       const sessionId = assertSessionId(sessionIdArg);
-      const addonPrice = runningAddonPrice(env());
+      const addonPrice = configuredAddonPrice(env());
       if (addonPrice === "" || addonIsPlanPrice(addonPrice, env())) return null;
       const { key, mode } = gatedSecretKey(env(), options.secretKey);
       const { subscription } = await request(
@@ -1906,8 +1925,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     // Everything up to the write: a failure here changed nothing.
     const ready = await (async () => {
       const prorationDate = assertProrationDate(args.prorationDate, now());
-      const running = await openRunningPlan(args.sessionId, op);
-      const addonPrice = runningAddonPrice(running.e);
+      const addonPrice = addonPriceFor(env(), args.on);
+      const running = await openRunningPlan(args.sessionId, op, addonPrice);
       if (addonPrice === "") return running.notChangeable("The store add-on is not sold here.");
       if (addonIsPlanPrice(addonPrice, running.e)) return running.notChangeable(ADDON_IS_PLAN_PRICE);
       if (args.on === (running.addonItemId !== null)) return null;
@@ -2123,6 +2142,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
 
   const subscriptions: SubscriptionControls & SubscriptionPortal & SubscriptionPlanChange & SubscriptionShopAddon = {
     shopAddonState,
+    shopAddonCarried,
     previewShopAddon,
     setShopAddon,
     portalSession,

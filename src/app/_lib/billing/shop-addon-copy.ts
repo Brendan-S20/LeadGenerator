@@ -11,6 +11,7 @@ export const SHOP_ADDON_SEE_PRICE_BUTTON = "See what you pay today";
 export const SHOP_ADDON_REMOVE_BUTTON = "Remove Shop";
 export const SHOP_ADDON_ADD_BUTTON = "Add Shop";
 export const SHOP_ADDON_BACK = "Go back without changing anything";
+export const SHOP_ADDON_OFF_LINE = "Shop is turned off right now. You can remove it from your plan here.";
 
 const AFTER_THAT = `After that, Shop is $${SHOP_ADDON_PLAN.priceUsd} a month before any tax or discount, billed with your plan.`;
 

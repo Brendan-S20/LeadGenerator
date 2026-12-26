@@ -83,6 +83,8 @@ export interface ShopAddonPreview {
 export interface SubscriptionShopAddon {
   /** Whether the running plan carries the add-on. Null: this deployment cannot tell, so nothing is offered. */
   shopAddonState(args: { readonly sessionId: string }): Promise<boolean | null>;
+  /** The same, whatever SHOP_ENABLED says: an owner who has the add-on can still remove it. Null: no configured Price. */
+  shopAddonCarried(args: { readonly sessionId: string }): Promise<boolean | null>;
   /** Null when the subscription is already as asked, so there is nothing to confirm. */
   previewShopAddon(args: { readonly sessionId: string; readonly on: boolean }): Promise<ShopAddonPreview | null>;
   /**

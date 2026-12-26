@@ -26,7 +26,6 @@ import { confirmFacts, reportFacts } from "@/app/_lib/accounts/fact-confirm";
 import { FACT_CONFIRM_STEP_ENABLED } from "@/app/_lib/accounts/fact-confirm-flag";
 import { planChangeControlsFor, planChangeTargets } from "@/app/_lib/billing/plan-change";
 import { shopAddonChosen } from "@/app/_lib/billing/plan-extras";
-import { shopEnabled } from "@/app/_lib/shop/flag";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { checkoutPreflight } from "@/app/_lib/billing/embedded/checkout-preflight";
 
@@ -338,8 +337,8 @@ export async function changePlanAction(formData: FormData): Promise<void> {
 /**
  * Adds or removes the store add-on on a running plan (issue #181, ADR-0060),
  * from its confirm page, which carries the preview's proration date. Adding
- * needs the ticked box and an offer this deployment can sell
- * (`shopAddonChosen`); removing needs only SHOP_ENABLED.
+ * needs the ticked box and an offer this deployment can sell, SHOP_ENABLED
+ * included (`shopAddonChosen`). Removing works with the shop off too.
  */
 export async function shopAddonAction(formData: FormData): Promise<void> {
   const session = await currentSession();
@@ -348,7 +347,7 @@ export async function shopAddonAction(formData: FormData): Promise<void> {
   if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
 
   const on = formData.get("addon") === "add";
-  if (!shopEnabled() || (on && !shopAddonChosen(formData))) redirect(publicPath("/account?addon=failed"));
+  if (on && !shopAddonChosen(formData)) redirect(publicPath("/account?addon=failed"));
   const subscription = await loadSubscription(session.slug);
   const sessionId = subscription.state === "active" ? subscription.activeSessionId : null;
   const controls = sessionId ? planChangeControlsFor(sessionId) : null;

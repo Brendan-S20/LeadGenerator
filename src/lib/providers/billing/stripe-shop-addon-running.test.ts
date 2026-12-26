@@ -99,11 +99,14 @@ describe("the store add-on on a running plan", () => {
     expect(s.items()).toEqual([ADDON, PRICES.command]);
   });
 
-  it("with SHOP_ENABLED off behaves as before: two items cannot switch, and there is no add-on to read or change", async () => {
+  it("with SHOP_ENABLED off: two items cannot switch and nothing is added, but the add-on can still be removed", async () => {
     const s = stripe([planItem(), addonItem], { ...ENV, SHOP_ENABLED: undefined });
     expect(await s.subs.shopAddonState({ sessionId: SESSION })).toBeNull();
     await expect(s.subs.changePlan({ sessionId: SESSION, tier: "command", prorationDate: NOW })).rejects.toSatisfy(refused("plan_not_changeable"));
-    await expect(s.subs.setShopAddon(change(false))).rejects.toSatisfy(refused("plan_not_changeable"));
+    await expect(s.subs.setShopAddon(change(true))).rejects.toSatisfy(refused("plan_not_changeable"));
     expect(s.writes).toEqual([]);
+    expect(await s.subs.shopAddonCarried({ sessionId: SESSION })).toBe(true);
+    expect(await s.subs.setShopAddon(change(false))).toEqual({ on: false });
+    expect(s.items()).toEqual([PRICES.growth]);
   });
 });
