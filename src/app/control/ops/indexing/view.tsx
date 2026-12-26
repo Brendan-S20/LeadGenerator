@@ -53,12 +53,12 @@ export function IndexingList({ rows, unread }: { rows: readonly IndexingListRow[
       <PageHead
         current="/ops/indexing"
         title="Indexing"
-        purpose="Which published sites may be indexed. Brendan approves one site at a time; everything else stays noindex."
-        aside={<span className="ops-note">{rows.filter((r) => r.approval.approvedAt !== null).length} approved</span>}
+        purpose="Which published sites may be indexed. Only a paying customer's site its owner approved; everything else stays noindex."
+        aside={<span className="ops-note">{rows.filter((r) => r.listed).length} listed</span>}
       />
       <p className="ops-note">
-        A published site sends index, follow only after Brendan approves it here, one site at a time. Everything else is noindex. A
-        prospect (unclaimed) site also waits on PROSPECT_SITES_PUBLIC.
+        A published site sends index, follow only while the switch is on, the plan is paid and live-mode, and the owner approved
+        the live version for search on /account. An operator approval here never lists a site. Everything else is noindex. A prospect (unclaimed) site is never indexed.
       </p>
       {unread ? (
         <p className="ops-err">The site list could not be read.</p>
@@ -83,7 +83,7 @@ export function IndexingList({ rows, unread }: { rows: readonly IndexingListRow[
                   </td>
                   <td>{r.status ?? <span className="ops-none">unread</span>}</td>
                   <td>{r.outreach ? "prospect" : "owned"}</td>
-                  <td>{r.approval.approvedAt === null ? <span className="ops-none">not approved</span> : <strong>{approvalWord(r)}</strong>}</td>
+                  <td>{r.approval.approvedAt === null ? <span className="ops-none">not approved</span> : r.listed ? <strong>listed, {approvalWord(r)}</strong> : <>not listed, {approvalWord(r)}</>}</td>
                 </tr>
               ))}
             </tbody>
@@ -145,13 +145,19 @@ export function IndexingDetail({
         <p className="ops-idx-state">
           {approved ? `Approved ${day(review.approval.approvedAt as string)} by ${review.approval.approvedBy}.` : "Not approved."}{" "}
           The public host sends {review.indexable ? "index, follow" : "noindex, nofollow"}.
-          {review.outreach && approved && !review.prospectPublic ? " A prospect site stays noindex until PROSPECT_SITES_PUBLIC is on." : ""}
+          {review.switchOn ? "" : " The listing switch is off, so no site is listed."}
+          {approved && !review.approval.approvedBy?.startsWith("owner:") ? " An operator approval does not list a site. The owner approves on /account." : ""}
+          {review.outreach && approved ? " A prospect site is never indexed." : ""}
         </p>
         <dl>
           <dt>Site</dt>
           <dd>{review.status ?? "unread"}</dd>
           <dt>Kind</dt>
-          <dd>{review.outreach ? "prospect (unclaimed): the approved notice shows at the top of every page" : "owned"}</dd>
+          <dd>{review.outreach ? "prospect (unclaimed)" : "owned"}</dd>
+          <dt>Paid plan</dt>
+          <dd>{review.paying ? "active and paid" : "no active, paid live-mode plan"}</dd>
+          <dt>Owner approval</dt>
+          <dd>{review.ownerApproved ? "the live version is approved" : "the live version is not approved"}</dd>
           <dt>QA gate</dt>
           <dd>
             {qa === null ? "not run: no publishable site" : qa.passed ? "passed" : <span className="ops-err">blocked: {qa.rules.join(", ") || "see the prospect page"}</span>}
@@ -216,8 +222,9 @@ export function IndexingDetail({
               <form action="/ops/publishing/act" method="post">
                 <h3>Approve indexing</h3>
                 <p className="ops-note">
-                  Every page above sends index, follow, robots.txt allows crawling and sitemap.xml lists them. Disabled while the site is not
-                  live or any QA blocker is open.
+                  This lists nothing. It lifts an operator&apos;s own revoke, so the owner can approve the site on /account while the
+                  switch is on. Disabled while the site is not
+                  live, not paid for, not reviewed by its owner, already approved by its owner, or any QA blocker is open.
                 </p>
                 <input type="hidden" name="action" value="approve_indexing" />
                 <input type="hidden" name="slug" value={review.slug} />

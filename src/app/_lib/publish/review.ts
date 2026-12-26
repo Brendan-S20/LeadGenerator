@@ -5,6 +5,8 @@ import type { PublishLineCode } from "./copy";
 import { defaultPublishSource, readPublishable, type PublishableSite } from "./pages";
 import { isLiveForOwner, ownerPublishHold, publishSite, servedIsUnpublished, type OwnerHoldReason, type PublishDeps } from "./publish";
 import { publishStore, type PublishStore } from "./store";
+import { indexApproval, payingForListing, siteListed } from "@/app/_lib/indexing/approve";
+import { approveListingAsOwner, ownerListingHeld, ownerListingOn, type OwnerListingDeps } from "@/app/_lib/indexing/owner-listing";
 
 /**
  * The owner's review step on /account (ADR-0034 decision 3). The owner sees
@@ -26,7 +28,12 @@ export type OwnerPublishView =
   /** No active plan, or nothing to show. */
   | { readonly kind: "hidden" }
   /** The site is public. */
-  | { readonly kind: "live"; readonly publishedAt: string }
+  | {
+      readonly kind: "live";
+      readonly publishedAt: string;
+      /** Issue #41: absent while `PUBLIC_SITES_INDEXABLE` is off, or when listing is not the owner's to approve right now. */
+      readonly listing?: OwnerListingView;
+    }
   /** Active plan, but the pages cannot be shown (no built site, facts moved on, a read failed, no share secret). */
   | { readonly kind: "unavailable" }
   /** Issue #251: ops took the site offline, or a take-down request is open. No form: only an operator can publish it. */
@@ -40,6 +47,11 @@ export type OwnerPublishView =
       readonly hold: boolean;
     };
 
+/** Listed already, or the box the owner ticks to approve it, with every page as it is live. */
+export type OwnerListingView =
+  | { readonly kind: "listed" }
+  | { readonly kind: "offer"; readonly pages: ReadonlyArray<{ readonly path: string; readonly title: string; readonly href: string }> };
+
 export interface ReviewDeps {
   readonly store?: PublishStore;
   readonly source?: ServedGateAuditSource;
@@ -47,6 +59,8 @@ export interface ReviewDeps {
   readonly live?: boolean;
   /** Issue #251: open take-down requests. Omitted, the take-down store's per-tenant count. */
   readonly openTakedowns?: (slug: string) => Promise<number>;
+  /** Issue #41: omitted, `PUBLIC_SITES_INDEXABLE`. */
+  readonly listing?: OwnerListingDeps;
 }
 
 /** `https://<slug>.<root><path>?k=<token>&view=publish`. */
@@ -72,7 +86,10 @@ export async function ownerPublishView(
     if (isLiveForOwner(state, subscription)) {
       const source = deps.source ?? defaultPublishSource();
       const unnamed = subscription.state === "active" && (await servedIsUnpublished(slug, store, source).catch(() => false));
-      if (!unnamed) return { kind: "live", publishedAt: state.publishedAt! };
+      if (!unnamed) {
+        const listing = await ownerListingView(slug, subscription, link.root, store, deps);
+        return { kind: "live", publishedAt: state.publishedAt!, ...(listing ? { listing } : {}) };
+      }
     }
     if (subscription.state !== "active") return { kind: "hidden" };
     // Issue #251: the same hold the publish step enforces, shown before any form.
@@ -94,6 +111,44 @@ export async function ownerPublishView(
   }
 }
 
+/** What a live site's owner sees about search. Null when the switch is off or listing cannot be approved now. Never throws. */
+async function ownerListingView(slug: string, subscription: Pick<SubscriptionRecord, "state">, root: string, store: PublishStore, deps: ReviewDeps): Promise<OwnerListingView | null> {
+  const listing: OwnerListingDeps = { publish: store, ...(deps.source ? { source: deps.source } : {}), ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}), ...deps.listing };
+  if (!ownerListingOn(listing)) return null;
+  try {
+    const read = await readPublishable(slug, deps.source ?? defaultPublishSource());
+    if (!read.ok || (await store.latestEvent(slug, "publish"))?.siteRef !== read.site.ref) return null;
+    if (await siteListed(slug, await indexApproval(slug, listing), read.site, { publish: store, enabled: true })) return { kind: "listed" };
+    if (subscription.state !== "active" || !(await payingForListing(slug, read.site)) || (await ownerListingHeld(slug, listing))) return null;
+    return { kind: "offer", pages: read.site.index.map((p) => ({ path: p.path, title: p.title, href: `https://${slug}.${root}${p.path}` })) };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The owner's approval on a site that is already public (issue #41): the
+ * business bought a site we had published, a paused plan came back, or the
+ * first payment landed after the publish. The review of the live pages is
+ * recorded first, so the approval always names a version the owner saw.
+ */
+export async function ownerApproveListing(slug: string, who: { readonly accountId: string; readonly email: string }, attested: boolean, deps: ReviewDeps & { readonly now?: () => Date } = {}): Promise<PublishLineCode> {
+  const listing: OwnerListingDeps = { ...(deps.store ? { publish: deps.store } : {}), ...(deps.source ? { source: deps.source } : {}), ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}), ...(deps.now ? { now: deps.now } : {}), ...deps.listing };
+  if (!ownerListingOn(listing)) return "listing_refused";
+  if (!attested) return "review_needed";
+  const store = deps.store ?? publishStore();
+  try {
+    if ((await store.state(slug)).status !== "live") return "listing_refused";
+    const read = await readPublishable(slug, deps.source ?? defaultPublishSource());
+    if (!read.ok || (await store.latestEvent(slug, "publish"))?.siteRef !== read.site.ref) return "listing_refused";
+  } catch {
+    return "listing_refused";
+  }
+  const confirmed = await confirmReview(slug, who, { store, ...(deps.source ? { source: deps.source } : {}), ...(deps.now ? { now: deps.now } : {}) });
+  if (confirmed !== "recorded" && confirmed !== "already_current") return "listing_refused";
+  return (await approveListingAsOwner(slug, who.accountId, listing)) === "listed" ? "listed" : "listing_refused";
+}
+
 /**
  * The owner's "Confirm and publish": the box must be ticked, the plan must be
  * active, then the confirmation is recorded and the publish is tried. Under
@@ -105,7 +160,7 @@ export async function ownerPublish(
   slug: string,
   who: { readonly accountId: string; readonly email: string },
   attested: boolean,
-  deps: PublishDeps = {},
+  deps: PublishDeps & { readonly listing?: OwnerListingDeps } = {},
 ): Promise<PublishLineCode> {
   if (!attested) return "review_needed";
   let sub: SubscriptionRecord;
@@ -123,7 +178,18 @@ export async function ownerPublish(
   if (confirmed === "no_site") return "no_site";
   if (confirmed === "unavailable") return "unavailable";
   const outcome = await publishSite(slug, `owner:${who.accountId}`.slice(0, 128), { ...deps, subscription: async () => sub });
-  return outcome.ok ? "live" : outcome.reason;
+  if (!outcome.ok) return outcome.reason;
+  // Issue #41: with the switch on, the box the owner just ticked also says search engines can list
+  // the pages. The site is public either way; if this does not take, the live site offers it again.
+  await approveListingAsOwner(slug, who.accountId, {
+    ...(deps.store ? { publish: deps.store } : {}),
+    ...(deps.source ? { source: deps.source } : {}),
+    ...(deps.indexing ? { store: deps.indexing } : {}),
+    ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}),
+    ...(deps.now ? { now: deps.now } : {}),
+    ...deps.listing,
+  });
+  return "live";
 }
 
 export type ConfirmOutcome = "recorded" | "already_current" | "no_site" | "unavailable";

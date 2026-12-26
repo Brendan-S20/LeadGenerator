@@ -9,6 +9,7 @@ import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { activePlan, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { approveIndexing, revokeIndexing } from "@/app/_lib/indexing/approve";
+import { indexingStore } from "@/app/_lib/indexing/store";
 import { prospectNoticeText } from "@/app/_lib/indexing/prospect-notice";
 import type { ProofFeed } from "@/lib/schemas/site";
 import { TEXTING_PROGRAM_TENANTS } from "@/lib/compliance/texting";
@@ -19,9 +20,9 @@ import { GET } from "./route";
 
 /**
  * Issue #41, part 2: with PROSPECT_SITES_PUBLIC flipped here only (never in
- * committed code), an index-approved prospect site indexes and carries
- * Brendan's approved notice at the top of every page. Without the approval
- * it is still noindex with today's bottom note.
+ * committed code) and an approval forced into the record, a prospect site
+ * carries the approved notice at the top of every page and is still noindex:
+ * only a paying customer's site is ever listed (2026-12-26).
  */
 
 vi.mock("@/app/_lib/indexing/flag", () => ({ PROSPECT_SITES_PUBLIC: true }));
@@ -75,16 +76,17 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
     expect(html).not.toContain("cr-prospect-note");
   });
 
-  it("index-approved: index, follow on every page, the exact approved notice first in the body, claim and removal links", async () => {
+  it("approval forced: still noindex on every page, the exact approved notice first in the body, claim and removal links", async () => {
     await seedProspect();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: false, reason: "not_paying" });
+    await indexingStore().approve(SLUG, { actor: "operator:op_1", paths: ["/"], at: AT });
     const name = vandenbergFacts().displayName;
     for (const path of ["/", "/roof-repair", "/about"]) {
       const res = await published(path);
       expect(res.status, path).toBe(200);
-      expect(res.headers.get("x-robots-tag"), path).toBe("index, follow");
+      expect(res.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
       const html = await res.text();
-      expect(html).not.toContain('name="robots"');
+      expect(html).toContain('<meta name="robots" content="noindex, nofollow">');
       expect(html).not.toContain('<aside class="outreach-note"');
       const body = html.slice(html.indexOf("<body"));
       const notice = NOTICE.exec(body);
@@ -109,7 +111,7 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
     for (const path of ["/privacy", "/terms"]) {
       const legal = await published(path);
       expect(legal.status, path).toBe(200);
-      expect(legal.headers.get("x-robots-tag"), path).toBe("index, follow");
+      expect(legal.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
       const legalHtml = await legal.text();
       expect(NOTICE.exec(legalHtml.slice(legalHtml.indexOf("<body"))), path).not.toBeNull();
     }
@@ -120,27 +122,30 @@ describe("PROSPECT_SITES_PUBLIC on", () => {
     for (const path of ["/shop", `/shop/p/${hoodie.id}`, "/cart"]) {
       const shop = await published(path);
       expect(shop.status, path).toBe(200);
-      expect(shop.headers.get("x-robots-tag"), path).toBe(path === "/cart" ? "noindex, nofollow" : "index, follow");
+      expect(shop.headers.get("x-robots-tag"), path).toBe("noindex, nofollow");
       const shopHtml = await shop.text();
       expect(NOTICE.exec(shopHtml.slice(shopHtml.indexOf("<body"))), path).not.toBeNull();
       expect(shopHtml).not.toMatch(/[?&]k=/);
     }
     // The site's lead form stays off (LEAD_CAPTURE_LIVE): no form-action grant on the response.
     expect((await published("/")).headers.get("content-security-policy")).toContain("form-action 'none'");
-    expect(await (await published("/robots.txt")).text()).toBe(`User-agent: *\nAllow: /\n\nSitemap: https://${HOST}/sitemap.xml\n`);
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\n");
+    expect((await published("/sitemap.xml")).status).toBe(404);
   });
 
-  it("revoke returns the prospect site to noindex and the bottom note; once the owner pays the top notice is gone", async () => {
+  it("revoke returns the prospect site to noindex and the bottom note; once the owner pays the top notice is gone, and the site stays noindex until they approve it", async () => {
     await seedProspect();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: false, reason: "not_paying" });
+    await indexingStore().approve(SLUG, { actor: "operator:op_1", paths: ["/"], at: AT });
     expect(await revokeIndexing(SLUG, "operator:op_1", "operator", { now: () => AT })).toBe("revoked");
     const res = await published("/");
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(await res.text()).toContain('<aside class="outreach-note"');
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: false, reason: "not_paying" });
+    await indexingStore().approve(SLUG, { actor: "operator:op_1", paths: ["/"], at: AT });
     await overwriteSubscription(activePlan(SLUG));
     const paid = await published("/");
-    expect(paid.headers.get("x-robots-tag")).toBe("index, follow");
+    expect(paid.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     const html = await paid.text();
     expect(html).not.toContain("cr-prospect-note");
     expect(html).not.toContain('<aside class="outreach-note"');

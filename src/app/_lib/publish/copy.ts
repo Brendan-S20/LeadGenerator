@@ -1,4 +1,5 @@
 import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
+import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 
 /**
  * The owner's publish lines on /account (ADR-0034). Plain and short, one fact
@@ -8,13 +9,28 @@ import { NO_PHONE_LINE } from "@/app/_lib/accounts/phone-copy";
 
 export const REVIEW_HEADING = "Review your site before it goes public";
 export const REVIEW_INTRO = "These are the pages that will go public, as visitors will see them. Open each one and look it over.";
-export const REVIEW_CHECKBOX = "I looked at every page and they are ready to go public.";
+/** Issue #41: with the switch on, this box is also the approval to be listed, so it says so. */
+export const REVIEW_CHECKBOX: string = PUBLIC_SITES_INDEXABLE
+  ? "I looked at every page. They are ready to go public, and search engines can list them."
+  : "I looked at every page and they are ready to go public.";
 export const PUBLISH_BUTTON = "Confirm and publish";
 export const REVIEW_UNAVAILABLE = "Your pages aren't ready to review yet.";
 
 export function reviewConfirmedLine(date: string): string {
   return `You confirmed these pages on ${date}.`;
 }
+
+/** Issue #41: the trade pages and the preview link email say the same thing, and change with the switch. */
+export const BUILT_SITE_LISTING: string = PUBLIC_SITES_INDEXABLE
+  ? "Search engines are told not to list the site we build for you until your plan is running and you approve it."
+  : "Search engines are told not to list the site we build for you.";
+
+/** Issue #41: the box on a site that is public and not listed. Shown only while `PUBLIC_SITES_INDEXABLE` is on. */
+export const LISTING_EYEBROW = "Search engines";
+export const LISTING_APPROVE_HEADING = "Let search engines list your site";
+export const LISTING_APPROVE_INTRO = "Your site is public, but search engines are told not to list it. Look over each page, then approve it.";
+export const LISTING_CHECKBOX = "I looked at every page, and search engines can list them.";
+export const LISTING_BUTTON = "Approve my site";
 
 /** The launch hold (`PUBLISH_LIVE` false). */
 export const PUBLISH_HOLD_LINE = "Publishing opens soon. Your site stays at the private link until then.";
@@ -69,6 +85,8 @@ export const PUBLISH_LINES = Object.freeze({
   facts_changed: "Your business facts changed since this site was built, so it can't publish yet. Nothing went public.",
   qa_blocked: "A check found something to fix before your site can go public. Nothing went public.",
   already_live: "Your site is already public.",
+  listed: "You approved your site. Search engines can list it now, and they decide if and when it shows.",
+  listing_refused: "We couldn't record your approval, so search engines are still told not to list your site. Try again later.",
   offline_hold: HELD_LINES.offline_hold,
   takedown: HELD_LINES.takedown,
   takedown_requested: HELD_LINES.takedown_requested,

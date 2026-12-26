@@ -9,7 +9,7 @@ import { readServedSite, saveProspect } from "@/app/_lib/sites/store";
 import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
-import { activePlan } from "@/app/_lib/publish/testing";
+import { paidPlan } from "@/app/_lib/publish/testing";
 import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { installMemoryTakedownRequestsForTests } from "@/app/_lib/takedown/memory";
 import { setProviders } from "@/lib/providers";
@@ -98,7 +98,7 @@ export function request(slug: string, path: string, mode: "published" | "preview
 
 /** Save, build (the first preview request), confirm, publish and approve one auto repair tenant. */
 export async function seedAutoRepair(slug: string, facts: BusinessFacts, opts: { publish?: boolean } = {}): Promise<void> {
-  await overwriteSubscription(activePlan(slug, { tier: "growth" }));
+  await overwriteSubscription(paidPlan(slug, { tier: "growth" }));
   await saveProspect({ slug, facts });
   const first = await request(slug, "/", "preview");
   if (first.status !== 200 || !(await readServedSite(slug))) {
@@ -109,7 +109,7 @@ export async function seedAutoRepair(slug: string, facts: BusinessFacts, opts: {
   expect(await confirmReview(slug, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   const out = await publishSite(slug, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT });
   expect(out.ok ? "published" : JSON.stringify(out).slice(0, 1500)).toBe("published");
-  await approveIndexing(slug, "operator:op_1");
+  await approveIndexing(slug, "owner:acct_alpha");
 }
 
 /** A Monday in December 2026 in Detroit (UTC-5): the clock the open now line reads. */

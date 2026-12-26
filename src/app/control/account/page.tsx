@@ -68,7 +68,7 @@ import { statusPanel } from "./status-panel";
 import { ownerPublishView, type OwnerPublishView } from "@/app/_lib/publish/review";
 import { publishLine } from "@/app/_lib/publish/copy";
 import { PublishSection } from "./publish";
-import { publishAction } from "./publish-actions";
+import { approveListingAction, publishAction } from "./publish-actions";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { ownerReviewView } from "@/app/_lib/review-requests/store";
 import { REVIEW_CSS, ReviewRequestsSection, reviewMessage } from "./review-requests";
@@ -469,7 +469,7 @@ export default async function AccountPage({
       embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
       planTargets={accountPlanTargets(subscription, model.displayState === "active", embeddedOpen)}
       shopAddon={shopAddonControl}
-      publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
+      publish={<PublishSection view={publishView} action={publishAction} listingAction={approveListingAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={
         <>

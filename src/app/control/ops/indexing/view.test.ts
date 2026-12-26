@@ -16,7 +16,9 @@ function review(patch: Partial<IndexingReview> = {}): IndexingReview {
     status: "live",
     approval: { approvedAt: null, approvedBy: null },
     outreach: false,
-    prospectPublic: false,
+    paying: true,
+    ownerApproved: true,
+    switchOn: true,
     indexable: false,
     pages: [
       { path: "/", title: "Home" },
@@ -91,14 +93,21 @@ describe("IndexingDetail", () => {
     expect(html).toContain("2026-11-10: approve by <code>operator:op_1</code>, 2 pages");
     expect(html).toContain("Search Console");
     expect(html).not.toMatch(/<button type="submit" class="ops-idx-danger" disabled="">/);
-    expect(html).toContain("Approved. Every page now sends index, follow");
+    expect(html).toContain("Recorded. This does not list the site.");
   });
 
-  it("an approved prospect site with the flag off says it stays noindex; a read-only session gets no form", () => {
+  it("says why an approved site is not listed: the switch is off, or the approval is an operator's", () => {
+    const html = renderToStaticMarkup(createElement(IndexingDetail, { review: review({ switchOn: false, approval: { approvedAt: AT, approvedBy: "operator:op_1" } }), write: null, banner: null }));
+    expect(html).toContain("The public host sends noindex, nofollow.");
+    expect(html).toContain("The listing switch is off, so no site is listed.");
+    expect(html).toContain("An operator approval does not list a site.");
+  });
+
+  it("an approved prospect site says it is never indexed; a read-only session gets no form", () => {
     const html = renderToStaticMarkup(
       createElement(IndexingDetail, { review: review({ outreach: true, approval: { approvedAt: AT, approvedBy: "operator:op_1" }, indexable: false }), write: null, banner: null }),
     );
-    expect(html).toContain("stays noindex until PROSPECT_SITES_PUBLIC is on");
+    expect(html).toContain("A prospect site is never indexed.");
     expect(html).not.toContain("<form");
     expect(html).toContain("This session is read only.");
   });
@@ -116,17 +125,19 @@ describe("IndexingList", () => {
     const html = renderToStaticMarkup(
       createElement(IndexingList, {
         rows: [
-          { slug: "alpha-roofing", status: "live", approval: { approvedAt: AT, approvedBy: "operator:op_1" }, outreach: false },
-          { slug: "beta-roofing", status: "live", approval: { approvedAt: null, approvedBy: null }, outreach: true },
+          { slug: "alpha-roofing", status: "live", approval: { approvedAt: AT, approvedBy: "owner:acct_alpha" }, listed: true, outreach: false },
+          { slug: "beta-roofing", status: "live", approval: { approvedAt: null, approvedBy: null }, listed: false, outreach: true },
+          { slug: "gamma-roofing", status: "live", approval: { approvedAt: AT, approvedBy: "operator:op_1" }, listed: false, outreach: false },
         ],
         unread: false,
       }),
     );
-    expect(html).toContain("1 approved");
+    expect(html).toContain("1 listed");
     expect(html).toContain('href="/ops/indexing/alpha-roofing"');
-    expect(html).toContain("approved 2026-11-10");
+    expect(html).toContain("<strong>listed, approved 2026-11-10</strong>");
     expect(html).toContain("prospect");
     expect(html).toContain("not approved");
+    expect(html).toContain("not listed, approved 2026-11-10");
     expect(renderToStaticMarkup(createElement(IndexingList, { rows: [], unread: false }))).toContain("No live sites.");
     expect(navPages()).toContainEqual(expect.objectContaining({ href: "/ops/indexing", label: "Indexing" }));
   });

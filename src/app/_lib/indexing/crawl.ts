@@ -11,7 +11,15 @@ export function isTenantCrawlPath(path: string): path is typeof TENANT_ROBOTS_PA
   return path === TENANT_ROBOTS_PATH || path === TENANT_SITEMAP_PATH;
 }
 
-/** Approved: allow everything and name the sitemap. Anything else: `Disallow: /`. */
+/**
+ * A public site that is not listed. Crawling stays allowed on purpose: every
+ * page sends noindex, and a crawler that may not fetch a page never reads it,
+ * so a disallow could leave a site that was listed before in the results. No
+ * sitemap is named, and /sitemap.xml answers 404.
+ */
+export const UNLISTED_ROBOTS_TXT = "User-agent: *\nAllow: /\n";
+
+/** Approved: allow everything and name the sitemap. A preview host: `Disallow: /`. */
 export function tenantRobotsTxt(indexable: boolean, origin: string): string {
   if (!indexable) return "User-agent: *\nDisallow: /\n";
   return `User-agent: *\nAllow: /\n\nSitemap: ${origin}${TENANT_SITEMAP_PATH}\n`;

@@ -3,6 +3,11 @@ import { noticeDate } from "@/app/_lib/accounts/notices";
 import {
   HELD_HEADING,
   HELD_LINES,
+  LISTING_APPROVE_HEADING,
+  LISTING_APPROVE_INTRO,
+  LISTING_BUTTON,
+  LISTING_CHECKBOX,
+  LISTING_EYEBROW,
   PUBLISH_BUTTON,
   PUBLISH_HOLD_LINE,
   REVIEW_CHECKBOX,
@@ -17,7 +22,9 @@ import type { OwnerPublishView } from "@/app/_lib/publish/review";
  * The review step on /account (ADR-0034 decision 3): a link to every page as
  * it will publish, the box, and "Confirm and publish". A pure render of what
  * `page.tsx` read; the action is passed in. Renders nothing for a site that
- * is already public or a plan that cannot publish.
+ * is already public or a plan that cannot publish, except, while
+ * `PUBLIC_SITES_INDEXABLE` is on, the box that approves a public site for
+ * search (issue #41).
  */
 
 type FormAction = (formData: FormData) => void | Promise<void>;
@@ -25,18 +32,56 @@ type FormAction = (formData: FormData) => void | Promise<void>;
 export function PublishSection({
   view,
   action,
+  listingAction,
   message,
   timeZone,
   now,
 }: {
   view: OwnerPublishView;
   action: FormAction;
+  /** Issue #41: the approval on a site that is already public. */
+  listingAction?: FormAction;
   /** The line for the last attempt's code (`publishLine`), or null. */
   message: string | null;
   timeZone?: string;
   now?: Date;
 }): ReactElement | null {
-  if (view.kind === "hidden" || view.kind === "live") return null;
+  if (view.kind === "hidden") return null;
+  if (view.kind === "live") {
+    const offer = view.listing?.kind === "offer" && listingAction ? view.listing : null;
+    if (view.listing === undefined || (offer === null && message === null)) return null;
+    return (
+      <section className="publish np-card" id="publish" aria-labelledby="publish-h" data-listing={view.listing.kind}>
+        <style>{PUBLISH_CSS}</style>
+        <p className="np-eyebrow">{LISTING_EYEBROW}</p>
+        {offer ? (
+          <h2 className="np-h2" id="publish-h">
+            {LISTING_APPROVE_HEADING}
+          </h2>
+        ) : null}
+        {message ? (
+          <p className="publish-message" role="status" id={offer ? undefined : "publish-h"}>
+            {message}
+          </p>
+        ) : null}
+        {offer ? (
+          <>
+            <p className="np-body">{LISTING_APPROVE_INTRO}</p>
+            <PageLinks pages={offer.pages} />
+            <form action={listingAction} className="publish-form">
+              <label className="publish-attest">
+                <input type="checkbox" name="reviewed" value="yes" required />
+                <span>{LISTING_CHECKBOX}</span>
+              </label>
+              <button type="submit" className="np-btn np-btn-primary">
+                {LISTING_BUTTON}
+              </button>
+            </form>
+          </>
+        ) : null}
+      </section>
+    );
+  }
   if (view.kind === "held") {
     // Issue #251: no form. Only an operator can put a held or taken-down site back up.
     return (
@@ -67,16 +112,7 @@ export function PublishSection({
       ) : (
         <>
           <p className="np-body">{REVIEW_INTRO}</p>
-          <ol className="publish-pages">
-            {view.pages.map((p) => (
-              <li key={p.path}>
-                <a href={p.href} target="_blank" rel="noopener">
-                  {p.title}
-                </a>
-                <span className="np-small publish-path">{p.path}</span>
-              </li>
-            ))}
-          </ol>
+          <PageLinks pages={view.pages} />
           {view.confirmedAt ? (
             <p className="np-small publish-confirmed">{reviewConfirmedLine(noticeDate(new Date(view.confirmedAt), now ?? new Date(), timeZone))}</p>
           ) : null}
@@ -93,6 +129,21 @@ export function PublishSection({
         </>
       )}
     </section>
+  );
+}
+
+function PageLinks({ pages }: { pages: ReadonlyArray<{ readonly path: string; readonly title: string; readonly href: string }> }): ReactElement {
+  return (
+    <ol className="publish-pages">
+      {pages.map((p) => (
+        <li key={p.path}>
+          <a href={p.href} target="_blank" rel="noopener">
+            {p.title}
+          </a>
+          <span className="np-small publish-path">{p.path}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 

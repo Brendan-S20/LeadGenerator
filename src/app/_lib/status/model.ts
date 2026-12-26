@@ -1,5 +1,6 @@
 import type { SubscriptionState } from "@/app/_lib/billing/state";
 import type { TenantStatus } from "@/lib/providers/db/types";
+import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 
 /**
  * The one status model (issue #168). Every operator and customer screen that
@@ -399,11 +400,22 @@ export const OWNER_SITE_LABEL: Readonly<Record<OwnerSiteStatus, string>> = {
   offline: "Not live",
 };
 
+/** Issue #41: who approves listing follows the switch, so the three notes change in the same commit that turns it on. */
+const LIVE_NOTES = PUBLIC_SITES_INDEXABLE
+  ? {
+      paid_live: "Anyone with the address can open your site, and your plan serves it. Search engines are told not to list it until you approve it.",
+      live_unreviewed: "Anyone with the address can open your site. Search engines are told not to list it until you approve it. Look over the pages so we know they are right.",
+      live_past_due: "Anyone with the address can open your site. If you approved it, search engines can still list it while we retry your payment. Update your card on Plan & domain.",
+    }
+  : {
+      paid_live: "Anyone with the address can open your site, and your plan serves it. Search engines are told not to list it unless we have approved it for indexing.",
+      live_unreviewed: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Look over the pages so we know they are right.",
+      live_past_due: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Update your card on Plan & domain.",
+    };
+
 /** One plain sentence under the owner label. */
 export const OWNER_SITE_NOTE: Readonly<Record<OwnerSiteStatus, string>> = {
-  paid_live: "Anyone with the address can open your site, and your plan serves it. Search engines are told not to list it unless we have approved it for indexing.",
-  live_unreviewed: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Look over the pages so we know they are right.",
-  live_past_due: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Update your card on Plan & domain.",
+  ...LIVE_NOTES,
   test_live: "Your site is public on a test plan.",
   test_live_unreviewed: "Your site is public on a test plan. Look over the pages so we know they are right.",
   awaiting_review: "Look over your pages. They go public when you confirm them.",

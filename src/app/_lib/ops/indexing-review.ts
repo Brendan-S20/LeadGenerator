@@ -1,6 +1,7 @@
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
-import { indexApproval, siteIndexable, type IndexingDeps } from "@/app/_lib/indexing/approve";
-import { PROSPECT_SITES_PUBLIC } from "@/app/_lib/indexing/flag";
+import { indexApproval, isOwnerApproval, ownerApprovedVersion, payingForListing, siteListed, type IndexingDeps } from "@/app/_lib/indexing/approve";
+import { loadSubscription } from "@/app/_lib/billing/store";
+import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { indexingStore } from "@/app/_lib/indexing/store";
 import { ownerFactsReview, type OwnerFactsReview } from "@/app/_lib/ops/fact-edit-view";
 import { servesAsOutreach } from "@/app/_lib/publish/outreach";
@@ -43,7 +44,10 @@ export interface IndexingReview {
   readonly approval: IndexApprovalState;
   /** Whether this is an unclaimed prospect's outreach site. */
   readonly outreach: boolean;
-  readonly prospectPublic: boolean;
+  /** A live-mode plan that is active and has been paid for, and never a sample or a test tenant. */
+  readonly paying: boolean;
+  /** Whether the owner approved the version that is live. */
+  readonly ownerApproved: boolean;
   /** What the public host sends now. */
   readonly indexable: boolean;
   /** The exact pages, in the site's order, or null when no publishable site exists. */
@@ -53,6 +57,8 @@ export interface IndexingReview {
   readonly facts: readonly FactLine[] | null;
   /** The owner's confirmation of those facts (`FACT_CONFIRM_STEP_ENABLED`). */
   readonly factsReview: { readonly facts: OwnerFactsReview; readonly confirmedAt: string | null };
+  /** `PUBLIC_SITES_INDEXABLE`. Off, no site is listed. */
+  readonly switchOn: boolean;
   readonly events: readonly IndexApprovalEventRow[];
   /** Approve is offered only when every one of these holds. */
   readonly canApprove: boolean;
@@ -61,7 +67,6 @@ export interface IndexingReview {
 export async function indexingReview(slug: string, deps: IndexingDeps & { readonly factsGate?: typeof loadFactsGate } = {}): Promise<IndexingReview> {
   const publish = deps.publish ?? publishStore();
   const store = deps.store ?? indexingStore();
-  const prospectPublic = deps.prospectPublic ?? PROSPECT_SITES_PUBLIC;
   let status: TenantStatus | null = null;
   try {
     status = (await publish.state(slug)).status;
@@ -92,19 +97,31 @@ export async function indexingReview(slug: string, deps: IndexingDeps & { readon
       qa = { passed: false, rules: [] };
     }
   }
+  let paying = false;
+  let ownerApproved = false;
+  if (read.ok) {
+    try {
+      paying = (await loadSubscription(slug)).state === "active" && (await payingForListing(slug, read.site));
+      ownerApproved = await ownerApprovedVersion(slug, read.site.ref, publish);
+    } catch {
+      // Unread is not eligible.
+    }
+  }
   return {
     slug,
     status,
     approval,
     outreach,
-    prospectPublic,
-    indexable: siteIndexable(approval, { outreach, prospectPublic }),
+    paying,
+    ownerApproved,
+    switchOn: deps.enabled ?? PUBLIC_SITES_INDEXABLE,
+    indexable: status === "live" && !outreach && read.ok && (await siteListed(slug, approval, read.site, { publish, enabled: deps.enabled ?? PUBLIC_SITES_INDEXABLE })),
     pages: read.ok ? read.site.index : null,
     pagesReason: read.ok ? null : read.reason === "facts_changed" ? "facts_changed" : "no_site",
     qa,
     facts: read.ok ? jsonLdFactLines(read.site.record.facts) : null,
     factsReview,
     events,
-    canApprove: status === "live" && read.ok && qa !== null && qa.passed && !isSampleSlug(slug),
+    canApprove: status === "live" && read.ok && qa !== null && qa.passed && paying && ownerApproved && !isOwnerApproval(approval) && !isSampleSlug(slug),
   };
 }

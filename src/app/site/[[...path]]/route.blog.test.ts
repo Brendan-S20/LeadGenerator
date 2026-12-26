@@ -1,10 +1,10 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { saveProspect } from "@/app/_lib/sites/store";
-import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { paidPlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
@@ -16,6 +16,23 @@ import type { ProofFeed } from "@/lib/schemas/site";
 import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { memoryBlogStore, type BlogPost, type BlogStore } from "@/lib/providers/db/blog-posts";
 import { GET } from "./route";
+
+// Listing needs the switch, flipped here only.
+vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
+  PUBLIC_SITES_INDEXABLE: true,
+}));
+// A listed site is a paying customer's real build; the test build is a fixture replay, which is never listed.
+vi.mock("@/app/_lib/publish/pages", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/publish/pages")>();
+  return {
+    ...real,
+    readPublishable: async (...args: Parameters<typeof real.readPublishable>) => {
+      const read = await real.readPublishable(...args);
+      return read.ok ? { ok: true as const, site: { ...read.site, channel: "api" } } : read;
+    },
+  };
+});
 
 /**
  * Issue #180: the blog on a tenant site, files mode end to end through the
@@ -117,7 +134,7 @@ describe("the blog on a published host", () => {
   it("serves the pages noindex while the site is not indexable, and no sitemap", async () => {
     process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
     process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
-    await overwriteSubscription(activePlan(A));
+    await overwriteSubscription(paidPlan(A));
     expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
     const res = await GET(get(A, `/blog/${post.slug}`, true), params(`/blog/${post.slug}`));
@@ -162,14 +179,14 @@ describe("the blog on a site Brendan approved for indexing (issue #41, #185)", (
     process.env.NORTHLIGHT_SUBSCRIPTIONS_DIR = join(dir, "subscriptions");
     process.env.NORTHLIGHT_PUBLISH_DIR = join(dir, "publish");
     process.env.NORTHLIGHT_INDEXING_DIR = join(dir, "indexing");
-    await overwriteSubscription(activePlan(A));
+    await overwriteSubscription(paidPlan(A));
     expect(await confirmReview(A, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(A, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
     // Before approval: noindex, no canonical, and no sitemap.
     const before = await GET(get(A, `/blog/${post.slug}`, true), params(`/blog/${post.slug}`));
     expect(before.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(await before.text()).not.toContain('rel="canonical"');
-    expect(await approveIndexing(A, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(A, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     for (const path of ["/blog", `/blog/${post.slug}`]) {
       const res = await GET(get(A, path, true), params(path));
       expect(res.status).toBe(200);
