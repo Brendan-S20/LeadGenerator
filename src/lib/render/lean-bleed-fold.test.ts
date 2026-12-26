@@ -19,16 +19,16 @@ afterAll(async () => {
 });
 
 describe("lean bleed hero on a phone", () => {
-  it("keeps the plate first and the call button on the first screen", async () => {
+  it("sets the copy first, the plate right under it, and the call button on the first screen", async () => {
     expect(PAGE).toContain('class="hero bleed lean"');
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.setContent(PAGE);
     const m = await page.evaluate(() => {
       const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-      return { plate: box(".hero .visual").bottom, copy: box(".hero .hero-copy").top, call: box('.hero a[href^="tel:"]').bottom };
+      return { plate: box(".hero .visual").top, copy: box(".hero .hero-copy").bottom, call: box('.hero a[href^="tel:"]').bottom };
     });
-    expect(m.copy).toBeGreaterThanOrEqual(m.plate);
-    expect(m.copy - m.plate).toBeLessThan(2);
+    expect(m.plate).toBeGreaterThanOrEqual(m.copy - 1);
+    expect(m.plate - m.copy).toBeLessThan(2);
     expect(m.call).toBeLessThanOrEqual(844);
     await page.close();
   });

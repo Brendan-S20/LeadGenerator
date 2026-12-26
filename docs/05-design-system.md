@@ -649,13 +649,17 @@ stays header, hero and bar (docs/06), measured equal on all 35 fixture pages bef
 
 A hero **with** a photo slot draws the plate in the slot until the owner's photo arrives, and in a
 preview the plate still names the photo it is waiting for. A hero **without** one is the lean
-case, the median prospect: the plate is drawn anyway, which fills the empty right half at 1280, and
-on a phone it leads and grows into the first screen, which answers the note that used to close
-section 11 ("roughly 280px of empty above the business name at 390"). The lean hero keeps 150px of
-bottom padding on a phone so the plate only grows into what is above the fold and the call button
-stays on the first screen with the notice on; `dispatch` keeps its notice card first and lets the
-strip under it take the room, because its strip is not a wall. The fold test (6.1) passes with it
-in all five themes and every motif.
+case, the median prospect: the plate is drawn anyway, which fills the empty right half at 1280.
+
+**Rule: on a phone, with no photograph, the headline and buttons come first and the plate follows
+them.** This holds under 760px for both kinds of hero above, in every theme, and replaces the
+earlier rule that the lean plate led on a phone. The plate is the trade and the town, which the
+page already says; the call button is what a visitor came for, and a leading plate pushed it down
+the screen. On a lean hero the plate grows into the room left on the first screen, which still
+answers the note that used to close section 11 ("roughly 280px of empty above the business name at
+390"). A hero with the owner's photo, and every width from 760px, are laid out as before.
+`dispatch`, `marquee` and `bulletin` already set the copy first. The order test
+(`nophoto-order.browser.test.ts`) and the fold test (6.1) hold it.
 
 ## 7. The empty photo slot
 
