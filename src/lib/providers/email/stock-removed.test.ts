@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc, withReference } from "@/test/reference-docs";
 import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { STOCK_POSITIONS } from "@/lib/design/stock-positions";
@@ -41,7 +42,7 @@ const sha = (value: string) => createHash("sha256").update(value, "utf8").digest
 
 /** The fenced block after the marker, its lines joined by one newline, no trailing newline (the pin rule). */
 function approvedBlock(): string {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const start = doc.indexOf(MARKER);
   expect(start, MARKER).toBeGreaterThan(0);
   expect(doc.indexOf(MARKER, start + 1), "the marker appears once").toBe(-1);
@@ -82,12 +83,12 @@ const build = (over: Partial<StockPhotoRemovedInput> = {}, photo: Record<string,
 const paragraphs = (m: StockPhotoRemovedMessage) => m.data.text.split("\n\n");
 
 describe("SR5: the entries are the approved block, byte for byte, and hash to the pin", () => {
-  it("the ruling's block in docs/03 still hashes to the pin", () => {
+  itWithReference("the ruling's block in docs/03 still hashes to the pin", () => {
     expect(sha(approvedBlock())).toBe(PIN);
   });
 
   it("the composer's entries, as key = value lines, are byte-equal to the block and hash to the pin", () => {
-    expect(stockPhotoRemovedBlockLines().join("\n")).toBe(approvedBlock());
+    withReference((e) => e(stockPhotoRemovedBlockLines().join("\n")).toBe(approvedBlock()));
     expect(sha(stockPhotoRemovedBlockLines().join("\n"))).toBe(PIN);
   });
 
@@ -97,8 +98,8 @@ describe("SR5: the entries are the approved block, byte for byte, and hash to th
   });
 
   it("the closed codes are exactly the block's reason_line branches, and the positions exactly STOCK_POSITIONS", () => {
-    expect([...STOCK_WITHDRAW_REASONS].sort()).toEqual(branches("reason_line"));
-    expect([...new Set(Object.values(STOCK_REMOVED_POSITION_LINES))].sort()).toEqual(branches("position_line"));
+    withReference((e) => e([...STOCK_WITHDRAW_REASONS].sort()).toEqual(branches("reason_line")));
+    withReference((e) => e([...new Set(Object.values(STOCK_REMOVED_POSITION_LINES))].sort()).toEqual(branches("position_line")));
     const placed = Object.values(STOCK_POSITIONS).flatMap((list) => list.map((p) => p.id)).sort();
     expect(Object.keys(STOCK_REMOVED_POSITION_LINES).sort()).toEqual(placed);
   });

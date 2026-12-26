@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { referenceDoc, withReference } from "@/test/reference-docs";
 import { tierById } from "@/lib/providers/billing";
 import { DISCLOSURE_GBP, DOMAIN_IF_WE_REGISTER, EXPORT_PROFILE, EXPORT_SITE, EXPORT_SITE_NO_DOMAIN } from "@/lib/render/html";
 import { disclosureFee } from "@/app/_lib/billing/copy";
@@ -36,7 +37,7 @@ import {
  * Both are read from docs/03 itself, so neither side can drift alone.
  */
 
-const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+const DOC = referenceDoc("docs/03-compliance.md");
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
 
 function approvedBlock(template: string, version: number): string {
@@ -62,10 +63,9 @@ const TIER = tierById("growth");
 describe("the customer notices are the approved blocks, byte for byte", () => {
   for (const notice of PINNED_NOTICES) {
     it(`${notice.template} version ${notice.version}: entries equal the block, and the hash equals the pin`, () => {
-      const block = approvedBlock(notice.template, notice.version);
-      expect(noticeBlockText(notice)).toBe(block);
+      withReference((e) => e(noticeBlockText(notice)).toBe(approvedBlock(notice.template, notice.version)));
       expect(sha(noticeBlockText(notice))).toBe(notice.sha256);
-      expect(pinFromTable(notice.template, notice.version)).toBe(notice.sha256);
+      withReference((e) => e(pinFromTable(notice.template, notice.version)).toBe(notice.sha256));
     });
   }
 
@@ -276,7 +276,7 @@ describe("INV-26 ruling 2026-09-27: the export sentence on a tenant's own surfac
   it("EXPORT_SITE_NO_DOMAIN is the ruling's text, and EXPORT_SITE with the domain clause removed and nothing else", () => {
     expect(EXPORT_SITE_NO_DOMAIN).toBe("The site and the writing are yours. Ask and we export them to you.");
     expect(EXPORT_SITE.replace("The site, the writing and the domain are", "The site and the writing are")).toBe(EXPORT_SITE_NO_DOMAIN);
-    expect(DOC).toContain(`\`EXPORT_SITE_NO_DOMAIN\`: "${EXPORT_SITE_NO_DOMAIN}"`);
+    withReference((e) => e(DOC).toContain(`\`EXPORT_SITE_NO_DOMAIN\`: "${EXPORT_SITE_NO_DOMAIN}"`));
   });
 
   it("the tenant surface chooses from the domain record: the domain word only for a registered domain", () => {

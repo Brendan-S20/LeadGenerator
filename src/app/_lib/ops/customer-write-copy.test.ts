@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc, withReference } from "@/test/reference-docs";
 import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
 import { MAGIC_LINK_NOTICE, MAGIC_LINK_NOTICE_V2, MAGIC_LINK_NOTICE_WIRED } from "@/app/_lib/accounts/notices";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
@@ -50,7 +51,7 @@ const VERSIONS: Readonly<Record<keyof typeof PINS, number>> = {
 };
 
 function approvedBlock(template: keyof typeof PINS): string {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const marker = `**Approved verbatim as transactional notice \`${template}\`, version ${VERSIONS[template]}**`;
   const start = doc.indexOf(marker);
   expect(start, marker).toBeGreaterThan(0);
@@ -62,20 +63,20 @@ function approvedBlock(template: keyof typeof PINS): string {
 
 /** The pin table row in docs/03, so a pin in this file cannot drift from the record either. */
 function pinFromTable(template: keyof typeof PINS): string {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const row = new RegExp(`\\| \`${template}\` \\| ${VERSIONS[template]} \\| \`([0-9a-f]{64})\` \\|`).exec(doc);
   expect(row, `${template} pin row`).not.toBeNull();
   return (row as RegExpExecArray)[1] as string;
 }
 
 describe("the pause notice is the approved block, byte for byte", () => {
-  it("renders byte-equal to the ruling's block, read by its marker", () => {
+  itWithReference("renders byte-equal to the ruling's block, read by its marker", () => {
     expect(asBlock(PAUSE_NOTICE_ENTRIES)).toBe(approvedBlock("subscription_paused_by_operator"));
   });
 
   it("hashes to the pin, and the pin is the one in the docs/03 table", () => {
     expect(sha(asBlock(PAUSE_NOTICE_ENTRIES))).toBe(PINS.subscription_paused_by_operator);
-    expect(pinFromTable("subscription_paused_by_operator")).toBe(PINS.subscription_paused_by_operator);
+    withReference((e) => e(pinFromTable("subscription_paused_by_operator")).toBe(PINS.subscription_paused_by_operator));
   });
 
   it("the footer is EMAIL_FOOTER, and the flag stands on these proofs", () => {
@@ -89,25 +90,25 @@ describe("the pause notice is the approved block, byte for byte", () => {
     expect(PAUSE_NOTICE_ENTRIES.find(([k]) => k === "body.4")?.[1]).toBe(
       "Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link to the site still works.",
     );
-    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
-    expect(doc).toContain("| `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |");
+    const doc = referenceDoc("docs/03-compliance.md");
+    withReference((e) => e(doc).toContain("| `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |"));
   });
 
   it("a one-character change breaks both the byte-equality and the pin (the test bites)", () => {
     const edited = PAUSE_NOTICE_ENTRIES.map(([k, v]): NoticeEntry => (k === "body.3" ? [k, v.replace("won't", "will not")] : [k, v]));
-    expect(asBlock(edited)).not.toBe(approvedBlock("subscription_paused_by_operator"));
+    withReference((e) => e(asBlock(edited)).not.toBe(approvedBlock("subscription_paused_by_operator")));
     expect(sha(asBlock(edited))).not.toBe(PINS.subscription_paused_by_operator);
   });
 });
 
 describe("the cancel notice is the approved block, byte for byte", () => {
-  it("renders byte-equal to the ruling's block, read by its marker", () => {
+  itWithReference("renders byte-equal to the ruling's block, read by its marker", () => {
     expect(asBlock(CANCEL_NOTICE_ENTRIES)).toBe(approvedBlock("subscription_canceled_by_operator"));
   });
 
   it("hashes to the pin, and the pin is the one in the docs/03 table", () => {
     expect(sha(asBlock(CANCEL_NOTICE_ENTRIES))).toBe(PINS.subscription_canceled_by_operator);
-    expect(pinFromTable("subscription_canceled_by_operator")).toBe(PINS.subscription_canceled_by_operator);
+    withReference((e) => e(pinFromTable("subscription_canceled_by_operator")).toBe(PINS.subscription_canceled_by_operator));
   });
 
   it("the footer is EMAIL_FOOTER, and the flag stands on these proofs", () => {
@@ -131,15 +132,15 @@ describe("the resend's magic_link is the approved block too: version 2, the wire
   it("the wired notice is version 2, byte-equal to the ruling's version 2 block, hashing to its pin and the docs/03 table row", () => {
     expect(MAGIC_LINK_NOTICE_WIRED).toBe(MAGIC_LINK_NOTICE_V2);
     expect(MAGIC_LINK_NOTICE_WIRED.version).toBe(2);
-    expect(asBlock(MAGIC_LINK_NOTICE_WIRED.entries)).toBe(approvedBlock("magic_link"));
+    withReference((e) => e(asBlock(MAGIC_LINK_NOTICE_WIRED.entries)).toBe(approvedBlock("magic_link")));
     expect(sha(asBlock(MAGIC_LINK_NOTICE_WIRED.entries))).toBe(PINS.magic_link);
     expect(MAGIC_LINK_NOTICE_WIRED.sha256).toBe(PINS.magic_link);
-    expect(pinFromTable("magic_link")).toBe(PINS.magic_link);
+    withReference((e) => e(pinFromTable("magic_link")).toBe(PINS.magic_link));
     expect(MAGIC_LINK_NOTICE_APPROVED).toBe(true);
   });
 
   it("version 1 is the record, not what is sent: it is not the wired block", () => {
-    expect(asBlock(MAGIC_LINK_NOTICE.entries)).not.toBe(approvedBlock("magic_link"));
+    withReference((e) => e(asBlock(MAGIC_LINK_NOTICE.entries)).not.toBe(approvedBlock("magic_link")));
     expect(MAGIC_LINK_NOTICE_WIRED).not.toBe(MAGIC_LINK_NOTICE);
   });
 

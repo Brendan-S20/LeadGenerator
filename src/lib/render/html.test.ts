@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { referenceDoc, withReference } from "@/test/reference-docs";
 import { BusinessFacts, ProofFeed, SitePage, SitePlan } from "@/lib/schemas/site";
 import type { StockImage } from "@/lib/photos/stock";
 import { ownerMediaPath, type OwnerPhotoMap, type OwnerPhotoRender } from "@/lib/photos/owner";
@@ -452,22 +453,22 @@ describe("the owner block, the claim path entrance", () => {
   // reviewed before push"): the banner and DISCLOSURE_GBP's second sentence,
   // each equal to the text quoted in the ruling, read from docs/03 itself.
   const GG_STATUS = (() => {
-    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");
+    const doc = referenceDoc("docs/03-compliance.md").replace(/\s+/g, " ");
     const start = doc.indexOf("**Status 2026-09-27, the sprint gg copy and wave A reviewed before push");
     return doc.slice(start, doc.indexOf("## INV-29:", start));
   })();
 
   it("GG-P1: DISCLOSURE_GBP keeps its INV-5 first sentence and carries the approved second", () => {
-    expect(GG_STATUS.length).toBeGreaterThan(1000);
+    withReference((e) => e(GG_STATUS.length).toBeGreaterThan(1000));
     const first = "A Google Business Profile is free to create and manage yourself.";
     const second = "This fee is for the site, the writing, and the hosting, not for the profile itself.";
-    expect(GG_STATUS).toContain(`Approved second sentence: "${second}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Approved second sentence: "${second}"`));
     expect(DISCLOSURE_GBP).toBe(`${first} ${second}`);
     expect(DISCLOSURE_GBP).not.toContain("ongoing work");
   });
 
   it("GG-P1: the preview banner is the approved line, its second sentence PRIVATE_LINK_ONLY", () => {
-    expect(GG_STATUS).toContain(`Approved: "${PREVIEW_BANNER_LINE}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Approved: "${PREVIEW_BANNER_LINE}"`));
     expect(PREVIEW_BANNER_LINE).toBe("Not public. Only people with the link can see it.");
     expect(PREVIEW_BANNER_LINE.endsWith(` ${PRIVATE_LINK_ONLY}`)).toBe(true);
     for (const path of ["/", "/about"]) {

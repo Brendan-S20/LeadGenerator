@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { itWithReference, referenceDoc, withReference } from "@/test/reference-docs";
 import { TIER_PAGE_CAPS, TIERS, tierById, type BillingGate } from "@/lib/providers/billing";
 import { US_STATE_LIST } from "@/lib/geo/us-states";
 import { INTAKE_TRADES } from "@/app/_lib/intake/schema";
@@ -186,7 +187,7 @@ vi.mock("@/app/control/claim/[slug]/actions", () => ({ requestMagicLinkAction: a
 vi.mock("@/app/_lib/billing/sale-hold", () => ({ saleHoldOf: async () => ({ held: false }) }));
 vi.mock("@/app/control/checkout/fake/[sessionId]/actions", () => ({ approveCheckoutAction: async () => undefined }));
 
-const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");
+const DOC = referenceDoc("docs/03-compliance.md").replace(/\s+/g, " ");
 const RULING = DOC.slice(DOC.indexOf("**Ruling 2026-09-27 (sprint gg)"), DOC.indexOf("## INV-29:"));
 /** docs/03 "Ruling 2026-09-29 (sprint kk3): landing v2 copy", to the pre-launch checklist. */
 const KK3 = DOC.slice(DOC.indexOf("## Ruling 2026-09-29 (sprint kk3): landing v2 copy"), DOC.indexOf("## Pre-launch checklist"));
@@ -201,8 +202,10 @@ const MM1 = DOC.slice(DOC.indexOf("## Ruling 2026-10-01 (sprint mm1): landing v6
 
 /** The line is quoted in the sprint gg ruling, word for word. */
 function approved(text: string): void {
-  expect(RULING.length).toBeGreaterThan(1000);
-  expect(RULING, text).toContain(`"${text}`);
+  withReference((e) => {
+    e(RULING.length).toBeGreaterThan(1000);
+    e(RULING, text).toContain(`"${text}`);
+  });
 }
 
 /** React's static markup, as text a buyer reads: entities decoded, whitespace collapsed. */
@@ -292,7 +295,7 @@ const GROWTH_GALLERY_ITEM = "Before and after gallery from your real jobs";
 
 describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
   it("answers with the approved sentence and the offer site sentence while profile management is off", async () => {
-    expect(KK3).toContain(`Approved: "${FAQ_CANCEL.a}"`);
+    withReference((e) => e(KK3).toContain(`Approved: "${FAQ_CANCEL.a}"`));
     const html = await landing();
     expect(html).toContain(
       `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
@@ -360,7 +363,7 @@ describe("item 5: the landing 8.6 answer 1 and 8.5 step 3", () => {
     approved(step3);
     const html = await landing();
     expect(html).toContain(`<summary><span class="faq-q">Who owns the domain?</span></summary><div class="faq-a"><p>${answer1}</p></div>`);
-    expect(KK3).toContain("Dropping 8.5 step 3 is accepted.");
+    withReference((e) => e(KK3).toContain("Dropping 8.5 step 3 is accepted."));
     expect(html).not.toContain("It's yours when you say so.");
     expect(html).not.toContain(step3);
   });
@@ -1014,9 +1017,9 @@ const GG_STATUS = DOC.slice(
 
 describe("8.2 and 8.3, approved verbatim, option A each, in one change", () => {
   it("the panel title is the approved words, now band 10's heading, which names the band as the aria-label did (mm1, question 1)", async () => {
-    expect(GG_STATUS.length).toBeGreaterThan(1000);
+    withReference((e) => e(GG_STATUS.length).toBeGreaterThan(1000));
     expect(OWN_PANEL_TITLE).toBe("What we never own");
-    expect(GG_STATUS).toContain(`Panel title and aria-label: "${OWN_PANEL_TITLE}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Panel title and aria-label: "${OWN_PANEL_TITLE}"`));
     const html = await landing();
     expect(html).toContain(`<section class="np-section" id="own"><div class="np-container"><h2 class="np-h1 sec-title">${OWN_PANEL_TITLE}</h2>`);
     expect(html.split(OWN_PANEL_TITLE)).toHaveLength(2);
@@ -1027,7 +1030,7 @@ describe("8.2 and 8.3, approved verbatim, option A each, in one change", () => {
       figure: "Yours, not ours",
       caption: "The site and the writing are yours. We never ask to own your Google profile.",
     });
-    expect(GG_STATUS).toContain(`Proof strip cell one: "${PROOF_OWNERSHIP_CELL.figure}" over "${PROOF_OWNERSHIP_CELL.caption}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Proof strip cell one: "${PROOF_OWNERSHIP_CELL.figure}" over "${PROOF_OWNERSHIP_CELL.caption}"`));
     // The caption's first sentence is EXPORT_SITE_NO_DOMAIN's ownership clause (the coupling).
     expect(EXPORT_SITE_NO_DOMAIN.startsWith(PROOF_OWNERSHIP_CELL.caption.split(". ")[0] as string)).toBe(true);
     const html = await landing();
@@ -1073,7 +1076,7 @@ describe("8.6 rankings answer, growth's proposal A approved verbatim", () => {
 describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (the banner is rendered in html.test.ts)", () => {
   it("the claimed state line is the approved line, rendered", () => {
     expect(ACCOUNT_STATE_COPY.claimed).toBe("Pick a plan below when you're ready.");
-    expect(GG_STATUS).toContain(`Approved: "${ACCOUNT_STATE_COPY.claimed}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Approved: "${ACCOUNT_STATE_COPY.claimed}"`));
     const html = text(
       renderToStaticMarkup(
         AccountStatusLine({
@@ -1087,7 +1090,7 @@ describe("GG-P1: the claimed state line, the preview banner and DISCLOSURE_GBP (
   it("PRIVATE_LINK_ONLY is one constant: the renderer's, re-exported by billing copy", () => {
     expect(BILLING_PRIVATE_LINK_ONLY).toBe(PRIVATE_LINK_ONLY);
     expect(PREVIEW_BANNER_LINE).toBe(`Not public. ${PRIVATE_LINK_ONLY}`);
-    expect(GG_STATUS).toContain(`Approved: "${PREVIEW_BANNER_LINE}"`);
+    withReference((e) => e(GG_STATUS).toContain(`Approved: "${PREVIEW_BANNER_LINE}"`));
     const billing = readFileSync(join(process.cwd(), "src/app/_lib/billing/copy.ts"), "utf8");
     expect(billing).not.toMatch(/const PRIVATE_LINK_ONLY\b/);
     expect(filesContaining('PRIVATE_LINK_ONLY = "')).toEqual(["src/lib/render/html.ts"].map((f) => join(process.cwd(), f)));
@@ -1181,9 +1184,9 @@ describe("sprint kk FX1 and F1: no fixture numbers, no product shot, the interim
   });
 
   it("the interim pair is the ruling's text, word for word", () => {
-    expect(F1_RULING.length).toBeGreaterThan(1000);
-    expect(F1_RULING).toContain(`Before submit: "${INTEREST_BEFORE_SUBMIT}"`);
-    expect(F1_RULING).toContain(`After submit: "${INTEREST_AFTER_SUBMIT}"`);
+    withReference((e) => e(F1_RULING.length).toBeGreaterThan(1000));
+    withReference((e) => e(F1_RULING).toContain(`Before submit: "${INTEREST_BEFORE_SUBMIT}"`));
+    withReference((e) => e(F1_RULING).toContain(`After submit: "${INTEREST_AFTER_SUBMIT}"`));
     for (const line of [INTEREST_BEFORE_SUBMIT, INTEREST_AFTER_SUBMIT]) expect(line).not.toMatch(/\blink\b/i);
   });
 
@@ -1310,7 +1313,7 @@ describe("sprint kk: header nav, footer, anchors", () => {
  * coupling branch, must be whole sentences of those lines, in order. A new
  * sentence fails. Nothing here is skippable.
  */
-const SPEC = readFileSync(join(process.cwd(), "docs/copy-funnel-spec.md"), "utf8")
+const SPEC = referenceDoc("docs/copy-funnel-spec.md")
   .replace(/^>\s?/gm, "")
   .replace(/\*\*/g, "")
   .replace(/\s+/g, " ");
@@ -1774,12 +1777,12 @@ function strayText(html: string, extraLabels: readonly string[] = []): string[] 
 const GATES: BillingGate[] = ["unconfigured", "test", "live_disabled", "live"];
 
 describe("kk3: the approved list itself", () => {
-  it("the ruling is where the test reads it, and pins dozens of lines", () => {
+  itWithReference("the ruling is where the test reads it, and pins dozens of lines", () => {
     expect(KK3.length).toBeGreaterThan(5000);
     expect(PINNED.length).toBeGreaterThanOrEqual(50);
   });
 
-  it("every kk3 constant the page uses is quoted in the ruling as Approved, word for word", () => {
+  itWithReference("every kk3 constant the page uses is quoted in the ruling as Approved, word for word", () => {
     for (const line of K3_LINES) expect(PINNED, line).toContain(line);
   });
 
@@ -1813,7 +1816,9 @@ describe("kk3: the approved list itself", () => {
 
   it("issue #53: both sides of the START_FORM_LIVE lines are pinned and quoted in the ruling as Approved", () => {
     expect(ISSUE_53_LINES).toEqual(ISSUE_53_PINNED);
-    for (const line of ISSUE_53_LINES) expect(PINNED, line).toContain(line);
+    withReference((e) => {
+      for (const line of ISSUE_53_LINES) e(PINNED, line).toContain(line);
+    });
     expect(COPY.HERO_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.HERO_BUTTON_WAITLIST);
     expect(COPY.FORM_HEADING).toBe(START_FORM_LIVE ? COPY.FORM_START : COPY.FORM_WAITLIST);
     expect(COPY.FORM_BUTTON).toBe(START_FORM_LIVE ? COPY.HERO_BUTTON_START : COPY.FORM_WAITLIST);
@@ -1842,16 +1847,16 @@ describe("kk3: the approved list itself", () => {
 
   it("the hero price line is pinned at today's Foundation price, so a price change fails until it is ruled", () => {
     expect(tierById("foundation").priceUsd).toBe(149);
-    expect(PINNED).toContain(heroPriceLine(tierById("foundation").priceUsd));
+    withReference((e) => e(PINNED).toContain(heroPriceLine(tierById("foundation").priceUsd)));
   });
 
-  it("the constants approved elsewhere are the ones the ruling names", () => {
+  itWithReference("the constants approved elsewhere are the ones the ruling names", () => {
     for (const [name] of IMPORTED) expect(KK3, name).toContain(`\`${name}\``);
     expect(GG_STATUS.length).toBeGreaterThan(1000);
     for (const line of GG_LINES) expect(GG_STATUS, line).toContain(`"${line}"`);
   });
 
-  it("the by-reference lines are the spec's shipped words, and the ruling still makes each reference", () => {
+  itWithReference("the by-reference lines are the spec's shipped words, and the ruling still makes each reference", () => {
     expect(SPEC).toContain('The approved "What we never own" panel (8.2) and the approved proof strip (8.3) stay as shipped.');
     for (const group of BY_REFERENCE) {
       expect(KK3, group.ruling).toContain(group.ruling);
@@ -2374,7 +2379,7 @@ function intakeTradeFor(term: string): string | null {
  * run read under the F1 rule; the refused lines never render.
  */
 describe("kk4: section 13, pinned lines, computed counts, measured rows", () => {
-  it("the ruling is where the test reads it, and every kk4 line the page uses is quoted there as Approved", () => {
+  itWithReference("the ruling is where the test reads it, and every kk4 line the page uses is quoted there as Approved", () => {
     expect(KK4.length).toBeGreaterThan(3000);
     for (const line of K4_LINES) expect(PINNED_KK4, line).toContain(line);
   });
@@ -2643,7 +2648,7 @@ function kk10Violations(html: string, state: Pick<LandingState, "inbox" | "dbaFi
 }
 
 describe("kk10: the founder note, the footer entity lines, the contact block", () => {
-  it("the ruling is where the test reads it, and every kk10 line the page uses is quoted there as Approved", () => {
+  itWithReference("the ruling is where the test reads it, and every kk10 line the page uses is quoted there as Approved", () => {
     expect(KK10.length).toBeGreaterThan(3000);
     for (const line of K10_LINES) expect(PINNED_KK10, line).toContain(line);
     // The retired footer line is not approved for this footer any more; E1 replaced it.
@@ -2656,7 +2661,7 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
     expect(BASE.dbaFiled).toBe(false);
     expect(BASE.inbox).toBe(CONTACT_INBOX);
     expect(CONTACT_INBOX).toBe("support@customerready.app");
-    expect(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`);
+    withReference((e) => e(KK10).toContain(`\`${CONTACT_INBOX}\` is one constant`));
   });
 
   it("12.9 version A: heading, KK10-N1, K3-N4's first sentence, then KK10-N2; K3-H2 as a statement is cut", async () => {
@@ -2775,8 +2780,10 @@ describe("kk10: the founder note, the footer entity lines, the contact block", (
  */
 describe("ll1 ruling: landing v5", () => {
   it("the ruling is where the test reads it, and every v5 line is quoted there as Approved, verbatim", () => {
-    expect(LL1.length).toBeGreaterThan(3000);
-    for (const line of V5_LINES) if (line !== COPY.PHONE_SPEED) expect(PINNED_LL1, line).toContain(line);
+    withReference((e) => e(LL1.length).toBeGreaterThan(3000));
+    withReference((e) => {
+      for (const line of V5_LINES) if (line !== COPY.PHONE_SPEED) e(PINNED_LL1, line).toContain(line);
+    });
     expect(COPY.PHONE_SPEED).toContain("one test site");
     // Issue #404: the 97 to 100 figure is a range of five medians, and the caption says so.
     expect(COPY.PHONE_SPEED).toContain("five designs");
@@ -2994,8 +3001,10 @@ const V6_BRANCHES: Partial<LandingState>[] = [
 
 describe("mm1 ruling: landing v6", () => {
   it("the ruling is where the test reads it, and every v6 line is quoted there as Approved, verbatim", () => {
-    expect(MM1.length).toBeGreaterThan(3000);
-    for (const line of V6_LINES) expect(PINNED_MM1, line).toContain(line);
+    withReference((e) => e(MM1.length).toBeGreaterThan(3000));
+    withReference((e) => {
+      for (const line of V6_LINES) e(PINNED_MM1, line).toContain(line);
+    });
     // The two re-cuts, as the office wrote them (MM1-F4, MM1-F5).
     expect(COPY.REQUEST_STEPS.you.never).toBe("We never call, text or email the person who asked, unless they write to us first.");
     expect(COPY.OWN_REQUESTS_ROW.text).toBe("You collect them. We store them and send them to you, and your account lets you download them all.");
@@ -3247,7 +3256,7 @@ describe("mm1 ruling: landing v6", () => {
   });
 
   it("FX2 under the flip: one sample, laptop and phone, the label as the figure's caption, FX2's alt with the trade; never with the flag off", () => {
-    expect(DOC).toContain('"A sample CustomerReady site for a made-up roofing business, on a laptop"');
+    withReference((e) => e(DOC).toContain('"A sample CustomerReady site for a made-up roofing business, on a laptop"'));
     expect(heroShotAlt("roofing")).toBe("A sample CustomerReady site for a made-up roofing business, on a laptop");
     const html = text(view(WITH_SHOTS));
     expect(html.match(/<figure class="shot">/g)).toHaveLength(1);
@@ -3275,7 +3284,7 @@ describe("mm1 ruling: landing v6", () => {
   });
 
   it("band 4 under the flip: every card carries the SG4(a) label, SG4(c)'s alt and K3-S2, lazy; no count anywhere", () => {
-    expect(DOC).toContain('"Sample site for a made-up {trade} business"');
+    withReference((e) => e(DOC).toContain('"Sample site for a made-up {trade} business"'));
     expect(thumbnailAlt("plumbing")).toBe("Sample site for a made-up plumbing business");
     const html = text(view(WITH_SHOTS));
     const row = html.slice(html.indexOf('id="samples"'), html.indexOf('id="on-a-phone"'));

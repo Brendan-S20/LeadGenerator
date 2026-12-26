@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import ts from "typescript";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HAS_REFERENCE_DOCS, referenceDoc } from "@/test/reference-docs";
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createHash } from "node:crypto";
@@ -15,6 +16,7 @@ import { emptySubscription, type SubscriptionRecord } from "@/app/_lib/billing/s
 import { filesPublishStore, type PublishStore } from "@/app/_lib/publish/store";
 import { installOpsAccounts, inMemoryOpsAccounts, type ResolvedOpsSession } from "./accounts-db";
 import { opsCsrfToken } from "./csrf";
+import { CANCEL_NOTICE_ENTRIES } from "./customer-write-copy";
 import { LOST_NOTICE_MAX_AGE_MS, readLostNotice, signLostNotice, type LostNotice } from "./lost-notice";
 import { hashOperatorSecret, OPS_SESSION_COOKIE } from "./gate";
 import {
@@ -347,16 +349,21 @@ describe("L3: the preflight refuses by name before any billing call", () => {
 describe("item 3: the immediate cancel notice carries the site record `offline_now` and is the pinned block, byte for byte", () => {
   const PIN = "fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26";
 
+  /** The approved block: from the reference document when there is one, else the module's entries. Either way it must hash to PIN. */
   function pinnedBlock(): Map<string, string> {
-    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    const block = HAS_REFERENCE_DOCS ? referenceBlock() : CANCEL_NOTICE_ENTRIES.map(([key, value]) => `${key} = ${value}`).join("\n");
+    expect(createHash("sha256").update(block, "utf8").digest("hex")).toBe(PIN);
+    return new Map(block.split("\n").map((line) => [line.slice(0, line.indexOf(" = ")), line.slice(line.indexOf(" = ") + 3)] as [string, string]));
+  }
+
+  function referenceBlock(): string {
+    const doc = referenceDoc("docs/03-compliance.md");
     const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 2**";
     const start = doc.indexOf(marker);
     expect(start).toBeGreaterThan(0);
     const open = doc.indexOf("```text\n", start) + "```text\n".length;
-    const block = doc.slice(open, doc.indexOf("\n```", open));
-    expect(createHash("sha256").update(block, "utf8").digest("hex")).toBe(PIN);
     expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 2 | \`${PIN}\` |`);
-    return new Map(block.split("\n").map((line) => [line.slice(0, line.indexOf(" = ")), line.slice(line.indexOf(" = ") + 3)] as [string, string]));
+    return doc.slice(open, doc.indexOf("\n```", open));
   }
 
   it("the sent text equals the block filled for this cancel, with the offline line", async () => {

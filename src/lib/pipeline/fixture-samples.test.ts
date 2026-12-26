@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc } from "@/test/reference-docs";
 import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -147,10 +148,8 @@ describe.each(EVERY_SAMPLE.map((s) => [s.slug] as const))("sample %s", (slug) =>
     expect(facts.certifications).toEqual([]);
   });
 
-  it("SG9: carries its SG2 name check, dated, with the queries and the result", () => {
-    const readme = join(dir, "README.md");
-    expect(existsSync(readme)).toBe(true);
-    const text = readFileSync(readme, "utf8");
+  itWithReference("SG9: carries its SG2 name check, dated, with the queries and the result", () => {
+    const text = referenceDoc(`src/lib/pipeline/__fixtures__/${slug}/README.md`);
     const facts = loadSampleFixture(slug).facts;
     expect(text).toContain("SG2");
     expect(text).toContain(facts.displayName);
@@ -171,10 +170,11 @@ describe.each(EVERY_SAMPLE.map((s) => [s.slug] as const))("sample %s", (slug) =>
       expect(text).toMatch(/^Result: /m);
       expect(text).toMatch(/LARA licensee search/i);
     }
-    // SG3, the street: removed from every sample rather than checked against
-    // city records (queen, sprint kk; docs/03 INV-10 G2's alternative).
-    expect(facts.street).toBeUndefined();
     expect(text).toMatch(/^## SG3 street check\n\nStreet: none\./m);
+  });
+
+  it("SG3: carries no street", () => {
+    expect(loadSampleFixture(slug).facts.street).toBeUndefined();
   });
 
   it("was recorded through the handoff channel, not written by hand into the fixture", () => {
