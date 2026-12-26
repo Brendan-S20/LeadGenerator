@@ -276,7 +276,16 @@ describe("a marked refund with no order", () => {
     }
   });
 
-  it("still applies if the order is recorded later and the refund is sent again", async () => {
+  it("is applied when the order is recorded after the retries ended, and a resend changes nothing", async () => {
+    const findSession = async () => sessionFor("pi_e1");
+    await handleOrderEvent(refund, watched({ findSession, now: hoursLater(48) }));
+    await handleOrderEvent(paidEvent("evt_paid_late", "ship", { paymentIntentId: "pi_e1" }), watched());
+    expect((await orders.forTenant(A))[0]!.refundCents).toBe(500);
+    expect(await handleOrderEvent(refund, watched())).toBe("refund_duplicate");
+  });
+
+  it("where nothing can be kept (0093 unapplied), still applies if the order is recorded later and the refund is sent again", async () => {
+    orders = { ...orders, holdRefund: async () => false };
     const findSession = async () => sessionFor("pi_e1");
     await handleOrderEvent(refund, watched({ findSession, now: hoursLater(48) }));
     await handleOrderEvent(paidEvent("evt_paid_late", "ship", { paymentIntentId: "pi_e1" }), watched());

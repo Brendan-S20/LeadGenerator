@@ -8,7 +8,7 @@ import type { OrderEvent, PaidSession } from "@/lib/providers/billing/stripe-con
 import { findGoodsSession } from "@/lib/providers/billing/stripe-goods-lookup";
 import { isValueRefusal, type DbError } from "@/lib/providers/db/errors";
 import type { ConnectStore } from "@/lib/providers/db/stripe-connect";
-import { isOrderError, orderReference, type Order, type OrderAct, type OrderProblem, type PaidOrderInput, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
+import { isOrderError, ORDER_LIMITS, orderReference, type Order, type OrderAct, type OrderProblem, type PaidOrderInput, type ShopOrderStore } from "@/lib/providers/db/shop-orders";
 import type { TransactionalEmail } from "@/lib/providers/types";
 import { decodeCheckoutMetadata, shippingLabelFor } from "./checkout";
 import { shopEnabled } from "./flag";
@@ -24,7 +24,10 @@ import { shopEnabled } from "./flag";
  * 500 and Stripe retries until one exists.
  *
  * AN EARLY REFUND. Stripe does not order its events, so a refund of a shop
- * charge can arrive before its order. It is retried only when the account has
+ * charge can arrive before its order. What it says is kept at once (0093), and
+ * `recordPaid` applies it whenever the order is recorded, however late. The
+ * order is then looked for once more, in case it arrived between the two. With
+ * 0093 unapplied nothing is kept. The event is retried only when the account has
  * a checkout session of ours behind that payment, and only for
  * REFUND_RETRY_HOURS from the event. Otherwise it is answered 200, noted in
  * the event table and reported to the operator, so the shared endpoint does
@@ -222,6 +225,14 @@ type Refunded = Extract<OrderEvent, { type: "order.refunded" }>;
 /** A marked refund with no order: retry it while it can still be early, else leave a trace and tell the operator. */
 async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: string, deps: OrderDeps): Promise<OrderEventOutcome> {
   const ids = `event ${event.eventId}, account ${event.accountId}, payment ${paymentIntentId}`;
+  // Kept before anything that can fail or take time. Then look again: the order
+  // may have been recorded after the first look and before the refund was kept.
+  const refund = { accountId: event.accountId, paymentIntentId, refundCents: event.refundCents, fully: event.fully, at: event.occurredAt };
+  if (event.refundCents <= ORDER_LIMITS.maxAmountCents && (await deps.orders!.holdRefund(event.eventId, refund))) {
+    const again = await deps.orders!.applyRefund(event.eventId, refund);
+    if (again === "applied") return "refund_applied";
+    if (again === "duplicate") return "refund_duplicate";
+  }
   const held = (await deps.connect!.forTenant(slug))?.accountId === event.accountId;
   let ours = held;
   if (held) {
