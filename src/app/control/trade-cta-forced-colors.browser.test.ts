@@ -23,13 +23,15 @@ afterAll(async () => {
   await browser?.close();
 }, 60_000);
 
-async function readButton(slug: TradeSlug, forcedColors: "active" | "none", focus = false) {
+async function readButton(slug: TradeSlug, forcedColors: "active" | "none", focus = false, at = 0) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, forcedColors });
   try {
     const page = await context.newPage();
     await page.setContent(`<!doctype html><html lang="en"><body>${renderToStaticMarkup(createElement(TradePage, { slug }))}</body></html>`);
-    const cta = page.locator(".trade-cta");
-    expect(await cta.count()).toBe(1);
+    const all = page.locator(".trade-cta");
+    // One under the H1, one at the foot of the page.
+    expect(await all.count()).toBe(2);
+    const cta = all.nth(at);
     if (focus) {
       await page.keyboard.press("Tab");
       await cta.focus();
@@ -52,6 +54,7 @@ describe("trade page button in forced colours", () => {
       expect(plain.style).toBe("none");
       expect(forced).toMatchObject({ style: "solid", width: "2px", offset: "-2px" });
       expect(forced.box).toEqual(plain.box);
+      expect(await readButton(slug, "active", false, 1)).toMatchObject({ style: "solid", width: "2px", offset: "-2px" });
     });
   }
 
