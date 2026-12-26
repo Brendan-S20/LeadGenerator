@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { DbClient } from "./client";
 import { DbError } from "./errors";
 import { SHOP_PRODUCT_VARIANTS_TABLE } from "./shop-catalog";
-import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, refusedOrderEventId, refusedOrderKey, unmatchedRefundEventId, unmatchedRefundKey, type Order, type PaidOrderInput } from "./shop-orders";
+import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, heldRefundEventId, heldRefundKey, refusedOrderEventId, refusedOrderKey, unmatchedRefundEventId, unmatchedRefundKey, type Order, type PaidOrderInput, type RefundInput } from "./shop-orders";
 
 /** The order store's own request helpers. */
 export interface WriteAdapter {
@@ -121,6 +121,67 @@ export async function refusedOrders(adapter: WriteAdapter, receivedAfter: Date):
     for (const row of parse(op, NoteRows, data ?? [])) recorded.add(row.event_id);
   }
   return found.filter((n) => !recorded.has(n.eventId));
+}
+
+// ---------------------------------------------------------- held refunds (0093)
+
+/** 0093's columns are not there: PostgREST says so for a write (PGRST204), Postgres for a read (42703). */
+const columnsMissing = (error: unknown) => error instanceof DbError && (error.code === "PGRST204" || error.code === "42703");
+
+/** Cents and full, as two conditional writes, so refunds landing together cannot lower the amount or undo "refunded". */
+export async function mirrorRefund({ client, exec }: Pick<WriteAdapter, "client" | "exec">, op: string, orderId: string, refund: Pick<RefundInput, "refundCents" | "fully" | "at">): Promise<void> {
+  await exec(op, client.from(SHOP_ORDERS_TABLE).update({ refund_cents: refund.refundCents }).eq("id", orderId).lt("refund_cents", refund.refundCents));
+  if (refund.fully) {
+    await exec(op, client.from(SHOP_ORDERS_TABLE).update({ status: "refunded", refunded_at: refund.at.toISOString() }).eq("id", orderId).neq("status", "refunded"));
+  }
+}
+
+export async function holdRefund({ client, exec }: Pick<WriteAdapter, "client" | "exec">, eventId: string, refund: RefundInput): Promise<boolean> {
+  const row = {
+    event_id: heldRefundKey(eventId),
+    account_id: refund.accountId,
+    type: "charge.refunded",
+    payment_intent_id: refund.paymentIntentId,
+    refund_cents: refund.refundCents,
+    refund_full: refund.fully,
+    // For a held row, when Stripe says the refund happened: the order's refunded_at.
+    received_at: refund.at.toISOString(),
+  };
+  try {
+    await exec("shopOrders.holdRefund", client.from(SHOP_ORDER_EVENTS_TABLE).insert(row));
+  } catch (error) {
+    if (columnsMissing(error)) return false;
+    if (!(error instanceof DbError) || error.kind !== "conflict") throw error;
+  }
+  return true;
+}
+
+const HeldRows = z.array(z.object({ event_id: z.string(), refund_cents: z.number().int(), refund_full: z.boolean(), received_at: z.string() }));
+
+/**
+ * Apply every refund held for this order's payment on this order's account,
+ * then mark those events applied. Safe to repeat: the amount only rises.
+ */
+export async function applyHeldRefunds({ client, exec, parse }: WriteAdapter, op: string, order: { readonly id: string; readonly accountId: string; readonly paymentIntentId: string | null }): Promise<void> {
+  if (order.paymentIntentId === null) return;
+  let data: unknown;
+  try {
+    const query = client.from(SHOP_ORDER_EVENTS_TABLE).select("event_id, refund_cents, refund_full, received_at").eq("account_id", order.accountId).eq("payment_intent_id", order.paymentIntentId).order("received_at").limit(1000);
+    data = (await exec(op, query)).data;
+  } catch (error) {
+    if (columnsMissing(error)) return;
+    throw error;
+  }
+  const rows = parse(op, HeldRows, data ?? []);
+  if (rows.length === 0) return;
+  const full = rows.find((r) => r.refund_full);
+  await mirrorRefund({ client, exec }, op, order.id, {
+    refundCents: Math.max(...rows.map((r) => r.refund_cents)),
+    fully: full !== undefined,
+    at: new Date((full ?? rows[0]!).received_at),
+  });
+  const applied = rows.map((r) => ({ event_id: heldRefundEventId(r.event_id), account_id: order.accountId, type: "charge.refunded" }));
+  await exec(op, client.from(SHOP_ORDER_EVENTS_TABLE).upsert(applied, { onConflict: "event_id", ignoreDuplicates: true }));
 }
 
 const UnsentRows = z.array(z.object({ id: z.string(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) }));

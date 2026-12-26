@@ -82,6 +82,9 @@ export const unmatchedRefundEventId = (key: string) => key.replace(/^evt_unmatch
 /** The note of a paid order the database refused, in the same table. Not the event's own key either. */
 export const refusedOrderKey = (eventId: string) => `evt_refused_${eventId.replace(/^evt_/, "")}`;
 export const refusedOrderEventId = (key: string) => key.replace(/^evt_refused_/, "evt_");
+/** A refund kept until its order is recorded (0093), in the same table. Not the event's own key either. */
+export const heldRefundKey = (eventId: string) => `evt_held_${eventId.replace(/^evt_/, "")}`;
+export const heldRefundEventId = (key: string) => key.replace(/^evt_held_/, "evt_");
 
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
@@ -293,6 +296,8 @@ export interface ShopOrderStore {
   recordPaid(eventId: string, input: PaidOrderInput): Promise<RecordPaidOutcome>;
   /** From the signed `charge.refunded`. Finds the order by connected account and payment intent. */
   applyRefund(eventId: string, refund: RefundInput): Promise<"applied" | "duplicate" | "unknown_order">;
+  /** Keep what a refund that found no order says, for `recordPaid` to apply. False when 0093 is not applied and nothing was kept. */
+  holdRefund(eventId: string, refund: RefundInput): Promise<boolean>;
   /** Keep a durable note of a refund event that found no order. It is stored under its own key, so a resend of the event still applies. */
   noteUnmatchedRefund(eventId: string, accountId: string): Promise<void>;
   /** Across tenants, ids only: every such note received after the time, never a partial list. */
@@ -373,6 +378,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
   const recordedAt = new Map<string, Date>();
   const seen = new Set<string>();
   const claims = new Set<string>();
+  const held = new Map<string, RefundInput>();
   const unmatched = new Map<string, { accountId: string; receivedAt: Date }>();
   const refused = new Map<string, { accountId: string; receivedAt: Date }>();
   const newId = options.newId ?? (() => crypto.randomUUID());
@@ -385,14 +391,33 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
     return o;
   };
 
+  const mirrored = (order: Order, refund: RefundInput): Order =>
+    withCeiling({
+      ...order,
+      refundCents: Math.max(order.refundCents, refund.refundCents),
+      ...(refund.fully ? { status: "refunded" as const, refundedAt: order.refundedAt ?? refund.at } : {}),
+    });
+  /** The order, with every refund held for its payment applied. */
+  const withHeld = (order: Order): Order => {
+    let next = order;
+    for (const [eventId, refund] of held) {
+      if (refund.accountId !== order.accountId || refund.paymentIntentId !== order.paymentIntentId) continue;
+      next = mirrored(next, refund);
+      seen.add(eventId);
+    }
+    return put(next);
+  };
+
   return {
     async recordPaid(eventId, input) {
+      const current = () => [...orders.values()].find((o) => o.checkoutSessionId === input.checkoutSessionId);
       if (seen.has(eventId)) {
-        return { outcome: "duplicate_event", order: [...orders.values()].find((o) => o.checkoutSessionId === input.checkoutSessionId) ?? null };
+        const order = current();
+        return { outcome: "duplicate_event", order: order ? withHeld(order) : null };
       }
       seen.add(eventId);
-      const existing = [...orders.values()].find((o) => o.checkoutSessionId === input.checkoutSessionId);
-      if (existing) return { outcome: "already_recorded", order: existing };
+      const existing = current();
+      if (existing) return { outcome: "already_recorded", order: withHeld(existing) };
       const order: Order = {
         ...input,
         id: newId(),
@@ -408,7 +433,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         buyerScrubbedAt: null,
       };
       recordedAt.set(order.id, options.now?.() ?? new Date());
-      return { outcome: "created", order: put(order) };
+      return { outcome: "created", order: withHeld(order) };
     },
 
     async applyRefund(eventId, refund) {
@@ -416,13 +441,13 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       const order = [...orders.values()].find((o) => o.accountId === refund.accountId && o.paymentIntentId === refund.paymentIntentId);
       if (!order) return "unknown_order";
       seen.add(eventId);
-      const next: Order = {
-        ...order,
-        refundCents: Math.max(order.refundCents, refund.refundCents),
-        ...(refund.fully ? { status: "refunded" as const, refundedAt: order.refundedAt ?? refund.at } : {}),
-      };
-      put(withCeiling(next));
+      put(mirrored(order, refund));
       return "applied";
+    },
+
+    async holdRefund(eventId, refund) {
+      if (!held.has(eventId)) held.set(eventId, refund);
+      return true;
     },
 
     async applyStock(slug, orderId, at) {

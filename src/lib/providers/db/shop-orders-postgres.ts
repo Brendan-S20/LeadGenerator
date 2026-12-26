@@ -23,7 +23,7 @@ import {
   type ShopSettings,
   type ShopSettingsStore,
 } from "./shop-orders";
-import { claimOwnerEmail, noteRefusedOrder, noteUnmatchedRefund, refusedOrders, saveOrderLines, unmatchedRefunds, unsentOwnerEmails } from "./shop-order-writes-postgres";
+import { applyHeldRefunds, claimOwnerEmail, holdRefund, mirrorRefund, noteRefusedOrder, noteUnmatchedRefund, refusedOrders, saveOrderLines, unmatchedRefunds, unsentOwnerEmails } from "./shop-order-writes-postgres";
 
 /**
  * `ShopSettingsStore` and `ShopOrderStore` over migration 0066 (issue #177).
@@ -323,13 +323,18 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       const op = "shopOrders.recordPaid";
       // Whichever way this delivery found the order, it leaves with the lines saved.
       const found = async (order: Order): Promise<RecordPaidOutcome> => {
-        const whole = await complete(op, order, input);
+        await applyHeldRefunds({ client, exec, parse }, op, order);
+        // Read again: a held refund may have changed it.
+        const fresh = (await bySession(op, input.checkoutSessionId)) ?? order;
+        const whole = await complete(op, fresh, input);
         await record(op, eventId, input.accountId, "checkout.session.completed");
         return { outcome: "already_recorded", order: whole };
       };
       if (await seen(op, eventId)) {
         const order = await bySession(op, input.checkoutSessionId);
-        return { outcome: "duplicate_event", order: order ? await complete(op, order, input) : null };
+        if (!order) return { outcome: "duplicate_event", order: null };
+        await applyHeldRefunds({ client, exec, parse }, op, order);
+        return { outcome: "duplicate_event", order: await complete(op, (await bySession(op, input.checkoutSessionId)) ?? order, input) };
       }
       const existing = await bySession(op, input.checkoutSessionId);
       if (existing) return found(existing);
@@ -373,6 +378,8 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
         throw error;
       }
       const orderId = parse(op, IdRow, inserted).id;
+      // As soon as the row exists, so an order whose lines are refused still shows its refund.
+      await applyHeldRefunds({ client, exec, parse }, op, { id: orderId, accountId: input.accountId, paymentIntentId: input.paymentIntentId });
       const written = await one(op, (q) => q.eq("id", orderId).single());
       if (!written) throw new DbError("malformed_response", op, {}, "The order written could not be read back.");
       const order = await complete(op, written, input);
@@ -386,11 +393,7 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       const order = await one(op, (q) => q.eq("account_id", refund.accountId).eq("payment_intent_id", refund.paymentIntentId).maybeSingle());
       // Not recorded: the paid event may still be on its way, and a redelivery must apply then.
       if (!order) return "unknown_order";
-      // Two conditional writes, so refunds landing together cannot lower the amount or undo "refunded".
-      await exec(op, client.from(SHOP_ORDERS_TABLE).update({ refund_cents: refund.refundCents }).eq("id", order.id).lt("refund_cents", refund.refundCents));
-      if (refund.fully) {
-        await exec(op, client.from(SHOP_ORDERS_TABLE).update({ status: "refunded", refunded_at: refund.at.toISOString() }).eq("id", order.id).neq("status", "refunded"));
-      }
+      await mirrorRefund({ client, exec }, op, order.id, refund);
       await record(op, eventId, refund.accountId, "charge.refunded");
       return "applied";
     },
@@ -404,6 +407,7 @@ export function postgresOrderStore(options: PostgresOrderOptions = {}): ShopOrde
       return outcome;
     },
 
+    holdRefund: (eventId, refund) => holdRefund({ client, exec }, eventId, refund),
     noteUnmatchedRefund: (eventId, accountId) => noteUnmatchedRefund({ client, exec }, eventId, accountId),
     unmatchedRefunds: (after) => unmatchedRefunds({ client, exec, parse }, after),
     noteRefusedOrder: (eventId, accountId) => noteRefusedOrder({ client, exec }, eventId, accountId),
