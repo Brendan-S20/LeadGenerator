@@ -613,6 +613,45 @@ describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () =>
     await expect(failing.billing.subscriptions.waitingBill({ sessionId: SESSION })).rejects.toMatchObject({ name: "BillingError" });
   });
 
+  it("lastBillLetGo: only a plan its failed retries ended, with nothing left that Stripe would charge", async () => {
+    const own = { currency: "usd", amount_remaining: 14_900, auto_advance: false, parent: { subscription_details: { subscription: SUB } }, lines: { data: [] } };
+    const ended = { status: "canceled", cancellation_details: { reason: "payment_failed" } };
+    const read = (sub: Record<string, unknown>, open: unknown[] = [own], draft: unknown[] = [], items: unknown[] = [], more = false) => {
+      const h = harness((r) => {
+        if (r.path.startsWith("/v1/checkout/sessions/")) return json(session({ subscription: subscription(sub) }));
+        if (r.path === "/v1/invoiceitems") return json({ data: items });
+        return json({ data: r.query.get("status") === "open" ? open : draft, has_more: more });
+      });
+      return h.billing.subscriptions.lastBillLetGo({ sessionId: SESSION }).then((answer) => {
+        expect(mutations(h.requests)).toEqual([]);
+        return answer;
+      });
+    };
+    expect(await read(ended)).toBe(true);
+    expect(await read(ended, [], [own])).toBe(true);
+    // Uncollectible or void bills are in neither list.
+    expect(await read(ended, [])).toBe(true);
+    for (const kept of [
+      read({ status: "past_due" }),
+      read({ status: "unpaid", cancellation_details: { reason: "payment_failed" } }),
+      read({ status: "canceled" }),
+      read({ status: "canceled", cancellation_details: null }),
+      read({ status: "canceled", cancellation_details: { reason: null } }),
+      read({ status: "canceled", cancellation_details: { reason: "cancellation_requested" } }),
+      read({ status: "canceled", cancellation_details: { reason: "payment_disputed" } }),
+      read(ended, [{ ...own, auto_advance: true }]),
+      read(ended, [{ ...own, auto_advance: null }]),
+      read(ended, [own, { ...own, parent: null }]),
+      read(ended, [], [{ ...own, parent: null }]),
+      read(ended, [own], [], [{ id: "ii_1" }]),
+      read(ended, [own], [], [], true),
+    ]) {
+      expect(await kept).toBe(false);
+    }
+    const failing = harness((r) => (r.path.startsWith("/v1/checkout/sessions/") ? json(session({ subscription: subscription(ended) })) : json({ error: { type: "invalid_request_error" } }, 400)));
+    await expect(failing.billing.subscriptions.lastBillLetGo({ sessionId: SESSION })).rejects.toMatchObject({ name: "BillingError" });
+  });
+
   it("inspect: no upcoming invoice, nothing due or no attempt named is no charge; any other preview failure throws, never reads as none", async () => {
     const none = harness(world(() => json({}, 500), { preview: () => json({ error: { code: "invoice_upcoming_none", message: "no upcoming invoice" } }, 404) }));
     expect(await none.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ nextChargeAt: null });

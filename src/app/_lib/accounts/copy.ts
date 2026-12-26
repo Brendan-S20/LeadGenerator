@@ -146,6 +146,9 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
   canceled: "Your plan is canceled and will not renew. If you have an unpaid bill, we still charge your card for it.",
 };
 
+/** The canceled line when every card retry failed and that ended the plan: the last bill is let go (Brendan, 2026-12-26). */
+export const CANCELED_BILL_LET_GO_LINE = "Your plan is canceled and will not renew.";
+
 /**
  * KK6-F2, approved verbatim (docs/03, "Ruling 2026-09-30 (sprint kk22)", "The
  * three F2 claimed-state lines"): the claimed state line while the confirm

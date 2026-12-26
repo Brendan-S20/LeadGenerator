@@ -75,6 +75,8 @@ interface StoredSubscription {
   cancelAt: Date | null;
   /** When a `canceled` subscription ended. */
   endedAt: Date | null;
+  /** It ended because every retry failed. Set by `exhaustRetries`. */
+  retriesFailed?: boolean;
   /** Collection paused (`pause_collection`), with its resume date or null for indefinite. */
   paused: { resumesAt: Date | null } | null;
   /** Finalized, unpaid invoices (`failPayment` opens one). An immediate cancel voids them; a pause refuses while any exist. */
@@ -143,6 +145,8 @@ export interface FakeBillingProvider extends BillingProvider {
   cancelSubscription(sessionId: string): Promise<void>;
   /** Test-only: simulates the event Stripe would send when a completed session's next invoice fails to charge. */
   failPayment(sessionId: string): Promise<void>;
+  /** Test-only: the last retry fails and the plan ends, its bill left open, as Stripe does when set to cancel then. */
+  exhaustRetries(sessionId: string): Promise<void>;
   /**
    * Test-only: the paid period ends for a subscription `subscriptions.cancel`
    * set to end `at_period_end`. It becomes canceled and `subscription.canceled`
@@ -475,6 +479,11 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       return { kind: "plan", amountCents: tierById(session.tier).priceUsd * 100, periodStart, planEndsAt };
     },
 
+    async lastBillLetGo(args): Promise<boolean> {
+      const { sub } = requireSubscription(args.sessionId, "inspectSubscription");
+      return sub.state === "canceled" && sub.retriesFailed === true && sub.separateBills.length === 0 && sub.pendingItems === 0;
+    },
+
     async resume(args): Promise<SubscriptionResumeResult> {
       const { session, sub } = requireSubscription(args.sessionId, "resumeSubscription");
       const sessionId = session.sessionId;
@@ -648,6 +657,20 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
         occurredAt: now(),
         test: true,
       });
+    },
+
+    async exhaustRetries(sessionId: string): Promise<void> {
+      const session = requireSession(sessionId);
+      const sub = session.subscription;
+      if (!sub || sub.state === "canceled" || sub.openInvoices === 0) {
+        throw new BillingError("invalid_request", `TEST session ${sessionId} has no failed payment to give up on`, { sessionId });
+      }
+      sub.state = "canceled";
+      sub.retriesFailed = true;
+      sub.endedAt = now();
+      sub.cancelAt = null;
+      sub.paused = null;
+      await deliver(canceledEvent(session));
     },
 
     async reachPeriodEnd(sessionId: string): Promise<void> {

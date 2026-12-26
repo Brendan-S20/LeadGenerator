@@ -14,7 +14,7 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { callablePhone } from "@/app/_lib/accounts/phone-gate";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
-import { billingReadOf, waitingBillOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
+import { billingReadOf, lastBillLetGoOf, waitingBillOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
 import { afterCancelBillLine, cancelFinePrint, scheduledCancelLine, type BillingRead, type BillRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { draftPending, loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
@@ -258,7 +258,8 @@ export default async function AccountPage({
     choosable && heldLine === null ? await loadFactsGate(session.slug) : draftPending(paidGate) ? paidGate : { kind: "off" };
   // Issue #54: where a plan could be chosen, or the site could publish, the phone first.
   const phoneMissing = callablePhone(prospect?.facts) === null;
-  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
+  const billLetGo = subscription.state === "canceled" && (await lastBillLetGoOf(session.slug));
+  const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone, billLetGo);
   // Issue #52: a cancel the owner scheduled, read from the same provider read.
   const cancelScheduledLine = scheduledCancelLine(read, new Date(), timeZone);
   const canceledBill = cancelScheduledLine === null ? null : afterCancelBillLine(bill);

@@ -491,6 +491,8 @@ const SubscriptionBody = z.object({
   cancel_at_period_end: z.boolean(),
   canceled_at: Unix.nullable().optional(),
   ended_at: Unix.nullable().optional(),
+  /** Why it ended. `payment_failed`: every retry failed. A person's cancel, in the API or the Dashboard, is `cancellation_requested`. */
+  cancellation_details: z.object({ reason: z.string().nullable().optional() }).nullable().optional(),
   pause_collection: z.object({ behavior: z.string(), resumes_at: Unix.nullable().optional() }).nullable().optional(),
   items: z
     .object({
@@ -1656,6 +1658,36 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     return dateOf(preview.next_payment_attempt);
   }
 
+  /** The customer's open and draft invoices, the plan's own and any other, and whether invoice items wait. */
+  async function customerBills(key: string, mode: "test" | "live", sessionId: string, sub: Subscription) {
+    const customer = customerOf(sub, sessionId);
+    const read = (status: "open" | "draft") =>
+      request(
+        key,
+        mode,
+        {
+          op: "inspectSubscription",
+          method: "GET",
+          path: "/v1/invoices",
+          params: new URLSearchParams([
+            ["customer", customer],
+            ["status", status],
+            ["limit", String(INSPECT_OPEN_LIMIT)],
+          ]),
+          sessionId,
+        },
+        BillList,
+      );
+    const [unpaid, drafts, pending] = await Promise.all([read("open"), read("draft"), hasPendingItems(key, mode, sessionId, sub, "inspectSubscription")]);
+    return { unpaid, drafts, pending };
+  }
+
+  /** The subscription an invoice belongs to, or null for one no plan made. */
+  function ownerOf(bill: z.infer<typeof BillList>["data"][number]): string | null {
+    const id = bill.parent?.subscription_details?.subscription ?? null;
+    return typeof id === "string" ? id : (id?.id ?? null);
+  }
+
   // ------------------------------------------------------- plan switching
 
   function planRefusal(sessionId: string, op: Op, mode: "test" | "live", code: BillingRefusalCode, message: string): never {
@@ -1992,29 +2024,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
 
     async waitingBill(args): Promise<WaitingBill> {
       const { key, mode, sessionId, sub } = await open(args.sessionId, "inspectSubscription");
-      const customer = customerOf(sub, sessionId);
-      const read = (status: "open" | "draft") =>
-        request(
-          key,
-          mode,
-          {
-            op: "inspectSubscription",
-            method: "GET",
-            path: "/v1/invoices",
-            params: new URLSearchParams([
-              ["customer", customer],
-              ["status", status],
-              ["limit", String(INSPECT_OPEN_LIMIT)],
-            ]),
-            sessionId,
-          },
-          BillList,
-        );
-      const [unpaid, drafts, pending] = await Promise.all([read("open"), read("draft"), hasPendingItems(key, mode, sessionId, sub, "inspectSubscription")]);
-      const ownerOf = (bill: (typeof unpaid.data)[number]) => {
-        const id = bill.parent?.subscription_details?.subscription ?? null;
-        return typeof id === "string" ? id : (id?.id ?? null);
-      };
+      const { unpaid, drafts, pending } = await customerBills(key, mode, sessionId, sub);
       const bills = [
         ...unpaid.data,
         // An ended plan's own draft is never finalized, so it is never charged.
@@ -2033,6 +2043,15 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       const onePeriod = period !== undefined && !bill.lines.has_more && bill.lines.data.every((line) => line.period.start === period.start && line.period.end === period.end);
       if (owner !== sub.id || bill.billing_reason !== "subscription_cycle" || !onePeriod || period.end * 1000 !== planEndsAt.getTime()) return { kind: "unclear" };
       return { kind: "plan", amountCents: bill.amount_remaining, periodStart: new Date(period.start * 1000), planEndsAt };
+    },
+
+    async lastBillLetGo(args): Promise<boolean> {
+      const { key, mode, sessionId, sub } = await open(args.sessionId, "inspectSubscription");
+      if (sub.status !== "canceled" || sub.cancellation_details?.reason !== "payment_failed") return false;
+      const { unpaid, drafts, pending } = await customerBills(key, mode, sessionId, sub);
+      if (pending || unpaid.has_more || drafts.has_more) return false;
+      // Stripe turns `auto_advance` off on an ended plan's own bills. One it still collects, or one the plan did not make, is not this case.
+      return [...unpaid.data, ...drafts.data].every((bill) => bill.amount_remaining <= 0 || (ownerOf(bill) === sub.id && bill.auto_advance === false));
     },
 
     async resume(args): Promise<SubscriptionResumeResult> {
