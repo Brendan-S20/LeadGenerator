@@ -2,13 +2,13 @@
 # suite, in two halves side by side.
 #
 # NOT covered here, so a green run says nothing about them:
-# - database suites (*.pg.test.ts), which skip loudly. Run them on
-#   north-worker-1 for any change to supabase/, the stores or what they test.
-# - browser tests (every test file that drives Chromium). Run them on
-#   north-worker-1 for any change to a page, component, theme or font.
+# - database suites (*.pg.test.ts), which skip loudly. Use
+#   ci-db.yml for any change to supabase/, the stores or what they test.
+# - browser tests (every test file that drives Chromium). Use
+#   ci-browser.yml for any change to a page, component, theme or font.
 # - the build. Vercel builds every pull request's preview.
 #
-# Opt-in, to spend private-repo minutes only on heads worth checking: add the
+# Opt-in, to spend runner minutes only on heads worth checking: add the
 # `ci` label to a pull request, or dispatch it by hand with a ref. To run a
 # newer head, remove the label and add it again. No secrets.
 name: ci

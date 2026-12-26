@@ -1,10 +1,10 @@
 # The browser suites (*.browser.test.ts, every file that drives Chromium) on
-# GitHub's runners, so they stop being a by-hand run on north-worker-1. ci.yml
+# GitHub's runners, so they stop being a by-hand run. ci.yml
 # leaves them out and is unchanged.
 #
 # Opt-in, and only by label: add the `ci-browser` label to a pull request, or
 # dispatch it by hand with a ref. It never runs on a push or on its own, so it
-# spends private-repo minutes only on a head someone chose. To run a newer
+# spends runner minutes only on a head someone chose. To run a newer
 # head, remove the label and add it again.
 #
 # It runs in Playwright's own image, pinned by digest (v1.63.0-noble), so the
