@@ -13,6 +13,8 @@ export const START_CSS = minifyCss(`
 .st-intro{margin:0 0 24px}
 .st-title{margin:8px 0 12px;font-size:var(--np-title);line-height:1.08;font-weight:800;letter-spacing:-.02em}
 .st-lead{max-width:60ch;margin:0 0 12px}
+.st-price{margin:0 0 12px;font-weight:700}
+.st-disclosure{max-width:880px;margin:20px auto 0}
 
 /* Sections: one raised panel per group, the legend inside it. */
 .st-group{min-width:0;margin:0 0 20px;padding:20px;border:1px solid var(--np-line);border-radius:var(--np-radius-l);

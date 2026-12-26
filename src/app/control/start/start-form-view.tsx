@@ -48,6 +48,8 @@ export interface StartFormViewProps {
   picked?: PickedNow | undefined;
   /** Called for any input or change inside the form. */
   onFormChange?: FormEventHandler<HTMLFormElement>;
+  /** The home hero's price line, under the heading. */
+  priceLine?: string | undefined;
 }
 
 const FIELD_ID = (name: IntakeField) => `st-${name}`;
@@ -273,7 +275,7 @@ function remainingErrors(state: IntakeState, changed: ReadonlySet<string> | unde
   return kept;
 }
 
-export function StartFormView({ state, action, links, initial = {}, changed, picked, onFormChange }: StartFormViewProps) {
+export function StartFormView({ state, action, links, initial = {}, changed, picked, onFormChange, priceLine }: StartFormViewProps) {
   const errors = remainingErrors(state, changed, picked);
   const values: IntakeValues =
     state.status === "invalid" || state.status === "limited" ? state.values : state.status === "unavailable" ? (state.values ?? initial) : initial;
@@ -284,6 +286,7 @@ export function StartFormView({ state, action, links, initial = {}, changed, pic
       <header className="st-intro">
         <p className="np-eyebrow">{START_EYEBROW}</p>
         <h1 className="st-title">{START_HEADING}</h1>
+        {priceLine ? <p className="st-price">{priceLine}</p> : null}
         <p className="np-lead st-lead">{START_LEAD}</p>
       </header>
 

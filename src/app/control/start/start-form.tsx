@@ -76,10 +76,12 @@ export function StartForm({
   action,
   links,
   initial,
+  priceLine,
 }: {
   action: (prev: IntakeState, form: FormData) => Promise<IntakeState>;
   links: StartFormViewProps["links"];
   initial?: StartFormViewProps["initial"];
+  priceLine?: StartFormViewProps["priceLine"];
 }) {
   const [state, formAction] = useActionState(action, IDLE);
   const shown = useRef<IntakeState | null>(null);
@@ -127,7 +129,7 @@ export function StartForm({
   return (
     <>
       <FunnelMark event="start_view" />
-      <StartFormView state={state} action={formAction} links={links} changed={changed} picked={picked} onFormChange={noteEdit} {...(initial ? { initial } : {})} />
+      <StartFormView state={state} action={formAction} links={links} changed={changed} picked={picked} onFormChange={noteEdit} priceLine={priceLine} {...(initial ? { initial } : {})} />
     </>
   );
 }

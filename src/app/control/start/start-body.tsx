@@ -1,3 +1,6 @@
+import { tierById } from "@/lib/providers/billing";
+import { DISCLOSURE_GBP } from "@/lib/render/html";
+import { heroPriceLine } from "../_components/landing-copy";
 import { PRIVACY_PAGE_APPROVED, TERMS_PAGE_APPROVED } from "../_components/launch-flags";
 import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { submitStartAction } from "./actions";
@@ -22,7 +25,14 @@ export function StartBody({ sent }: { sent: boolean }) {
           ) : (
             <>
               <script dangerouslySetInnerHTML={{ __html: START_MARKS_SCRIPT }} />
-              <StartForm action={submitStartAction} links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }} />
+              {/* The strings are passed in so the renderer and billing stay out of the browser bundle. */}
+              <StartForm
+                action={submitStartAction}
+                links={{ terms: TERMS_PAGE_APPROVED, privacy: PRIVACY_PAGE_APPROVED }}
+                priceLine={heroPriceLine(tierById("foundation").priceUsd)}
+              />
+              {/* docs/03 ll1: the disclosure renders wherever a price is stated. */}
+              <p className="np-disclosure st-disclosure">{DISCLOSURE_GBP}</p>
             </>
           )}
         </div>
