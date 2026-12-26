@@ -1002,6 +1002,20 @@ describe("the 2026-09-26 audit rulings", () => {
     expect(html).toContain(".methodname+*{margin-top:var(--gap)}");
   });
 
+  it("drops the method badge when the band's heading and lead already say it", () => {
+    const { name, promise } = withMethod.methodology!;
+    const band = (heading: string, body: string) => {
+      const html = onePage("foundry", [
+        { kind: "hero", heading: "Roofing on the east side" },
+        { kind: "process", heading, body, items: [{ title: "We come look" }] },
+      ]);
+      return html.slice(html.indexOf('id="process"'));
+    };
+    expect(band(name, promise!)).not.toContain('class="methodname"');
+    /* A lead that says something else keeps the promise on the page. */
+    expect(band(name, "Three visits, in order.")).toContain('class="methodname"');
+  });
+
   it("the menu wraps at every width, so no link is off screen or behind a swipe", () => {
     const html = onePage("dispatch", [{ kind: "hero", heading: "Roofing on the east side" }]);
     const css = html.slice(html.indexOf("<style>"), html.indexOf("</style>"));

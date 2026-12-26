@@ -1414,9 +1414,13 @@ function takeawaysBlock(section: Section): string {
  * above it, the badge named the thing before the page had said what it was,
  * and read as a second heading. Under it, the badge labels the steps it sits on.
  */
-function methodologyBadge(facts: BusinessFacts): string {
+function methodologyBadge(facts: BusinessFacts, band: Section): string {
   const m = facts.methodology;
   if (!m) return "";
+  /* A band headed with the method's name, led by its promise, has said both
+     already; the badge under it would print the same two lines again. */
+  const said = (a: string, b: string | undefined) => a.trim().toLowerCase() === b?.trim().toLowerCase();
+  if (said(m.name, band.heading) && (!m.promise || said(m.promise, band.body))) return "";
   return `<p class="methodname"><strong>${esc(m.name)}</strong>${m.promise ? `<span>${esc(holdClock(m.promise))}</span>` : ""}</p>`;
 }
 
@@ -1597,7 +1601,7 @@ function band(
   const isCta = section.kind === "cta";
   const tone = inverted ? " invert" : !isCta && index % 2 === phase ? " alt" : "";
   const rule = t.shape.rule === "accent-bar" ? '<span class="bar" aria-hidden="true"></span>' : "";
-  const method = section.kind === "process" ? methodologyBadge(facts) : "";
+  const method = section.kind === "process" ? methodologyBadge(facts, section) : "";
 
   let inner = "";
   let mark = "";
