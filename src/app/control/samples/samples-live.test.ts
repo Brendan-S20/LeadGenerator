@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { HERO_BUTTON_START } from "../_components/landing-copy";
 import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
 import { GET, generateStaticParams } from "./[slug]/[[...path]]/route";
 import SamplesPage from "./page";
@@ -23,6 +24,13 @@ describe("the approved samples with the committed flag and real fixtures", () =>
     expect(html.split(SAMPLES_PHOTO_NOTE)).toHaveLength(2);
     expect(html.indexOf(SAMPLES_PHOTO_NOTE)).toBeGreaterThan(html.indexOf('class="np-lead samples-intro"'));
     expect(html.indexOf(SAMPLES_PHOTO_NOTE)).toBeLessThan(html.indexOf('class="samples-grid"'));
+  });
+
+  it("offers the start button once, after the cards", () => {
+    const html = renderToStaticMarkup(SamplesPage());
+    const button = `<a class="np-btn np-btn-primary" href="/start">${HERO_BUTTON_START}</a>`;
+    expect(html.split(button)).toHaveLength(2);
+    expect(html.indexOf(button)).toBeGreaterThan(html.lastIndexOf('class="np-card sample-card"'));
   });
 
   it("lets the three cards fill a wide row, with no empty fourth column (#414)", () => {
