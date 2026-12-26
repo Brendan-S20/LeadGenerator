@@ -82,3 +82,11 @@ export function activePlan(slug: string, patch: Partial<SubscriptionRecord> = {}
     ...patch,
   };
 }
+
+/** `activePlan` with a live invoice that took money: a paying customer (`isPayingPlan`), which is what search listing needs. */
+export function paidPlan(slug: string, patch: Partial<SubscriptionRecord> = {}): SubscriptionRecord {
+  return activePlan(slug, {
+    receipts: [{ key: "invoice.paid:in_1", type: "invoice.paid", at: "2026-11-01T12:00:00.000Z", invoiceId: "in_1", amountPaidCents: 14900, currency: "usd", tier: "foundation", live: true }],
+    ...patch,
+  });
+}

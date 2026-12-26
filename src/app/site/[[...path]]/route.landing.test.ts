@@ -8,7 +8,7 @@ import { saveProspect } from "@/app/_lib/sites/store";
 import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
-import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { paidPlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { installMemoryCommandServiceForTests, memoryCommandService } from "@/app/_lib/command-service/memory";
 import { GET } from "./route";
@@ -21,6 +21,17 @@ import { GET } from "./route";
  * committed values are false (flag.test.ts).
  */
 
+// A listed site is a paying customer's real build; the test build is a fixture replay, which is never listed.
+vi.mock("@/app/_lib/publish/pages", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/publish/pages")>();
+  return {
+    ...real,
+    readPublishable: async (...args: Parameters<typeof real.readPublishable>) => {
+      const read = await real.readPublishable(...args);
+      return read.ok ? { ok: true as const, site: { ...read.site, channel: "api" } } : read;
+    },
+  };
+});
 vi.mock("@/app/_lib/command-service/flag", () => ({ COMMAND_SERVICE_ENABLED: true }));
 vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
@@ -60,7 +71,7 @@ const params = (path: string) => ({ params: Promise.resolve({ path: path === "/"
 async function seed(tier: "command" | "growth" = "command"): Promise<void> {
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   await (await GET(request("/"), params("/"))).text();
-  await overwriteSubscription(activePlan(SLUG, { tier }));
+  await overwriteSubscription(paidPlan(SLUG, { tier }));
   await memoryCommandService().addLandingPage(SLUG, { path: PATH, serviceName: "Roof repair", areaName: "St. Clair Shores", requestNote: "Spring ads", by: "ops:1", at: AT });
 }
 
@@ -83,7 +94,7 @@ describe("/site: an ad landing page", () => {
     await seed();
     expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
     expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     const home = await GET(request("/", { [INDEXABLE_HEADER]: "1" }), params("/"));
     expect(home.headers.get("x-robots-tag")).toBe("index, follow");
     const res = await GET(request(PATH, { [INDEXABLE_HEADER]: "1" }), params(PATH));

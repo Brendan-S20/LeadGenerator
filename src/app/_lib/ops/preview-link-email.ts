@@ -1,4 +1,5 @@
 import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
+import { BUILT_SITE_LISTING } from "@/app/_lib/publish/copy";
 
 /**
  * Issue #56: the email an operator sends a /start requester with the preview
@@ -16,7 +17,7 @@ import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
  * nothing about it was public. Since PUBLISH_LIVE, an unclaimed tenant may be
  * published on customerready.app (ADR-0034 decision 11), so the email now says
  * only what is true of every such site: each page sends noindex
- * (PUBLIC_SITES_INDEXABLE is false, and the share-token preview is noindex too).
+ * (no unpaid site is ever listed, `siteListed`, and the share-token preview is noindex too).
  */
 export const PREVIEW_LINK_EMAIL_APPROVED = false as boolean;
 
@@ -43,7 +44,7 @@ export function previewLinkEmail(input: PreviewLinkEmailInput): { subject: strin
       "",
       input.link,
       "",
-      "This link works for 30 days, and nothing is charged. Search engines are told not to list the site we build for you.",
+      `This link works for 30 days, and nothing is charged. ${BUILT_SITE_LISTING}`,
       "",
       "If a fact on it is wrong, reply to this email and tell us.",
       "",

@@ -99,8 +99,8 @@ async function main(): Promise<void> {
       renderToStaticMarkup(
         <IndexingList
           rows={[
-            { slug: SLUG, status: "live", approval: await indexing.state(SLUG), outreach: true },
-            { slug: "lakeshore-roofing", status: "live", approval: { approvedAt: null, approvedBy: null }, outreach: false },
+            { slug: SLUG, status: "live", approval: await indexing.state(SLUG), outreach: true, listed: false },
+            { slug: "lakeshore-roofing", status: "live", approval: { approvedAt: null, approvedBy: null }, outreach: false, listed: false },
           ]}
           unread={false}
         />,

@@ -8,7 +8,7 @@ import { readServedSite, saveProspect } from "@/app/_lib/sites/store";
 import { overwriteSubscription } from "@/app/_lib/billing/store";
 import { publishSite } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
-import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { paidPlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { approveIndexing } from "@/app/_lib/indexing/approve";
 import { installMemoryTakedownRequestsForTests } from "@/app/_lib/takedown/memory";
 import { townEntry } from "@/lib/pipeline/town-pages.fixture";
@@ -21,6 +21,22 @@ import { GET } from "./route";
  * canonical and the business's LocalBusiness schema.
  */
 
+// Listing needs the switch, flipped here only.
+vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
+  PUBLIC_SITES_INDEXABLE: true,
+}));
+// A listed site is a paying customer's real build; the test build is a fixture replay, which is never listed.
+vi.mock("@/app/_lib/publish/pages", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/publish/pages")>();
+  return {
+    ...real,
+    readPublishable: async (...args: Parameters<typeof real.readPublishable>) => {
+      const read = await real.readPublishable(...args);
+      return read.ok ? { ok: true as const, site: { ...read.site, channel: "api" } } : read;
+    },
+  };
+});
 vi.mock("@/app/_lib/domains/serving", () => ({ customDomainStillServes: async () => "serve" }));
 vi.mock("@/app/_lib/ops/domains", () => ({ tenantDomainForOps: async () => null, listTenantDomains: async () => null }));
 
@@ -57,13 +73,13 @@ const published = (path: string) =>
 
 /** Paid on `tier`, facts with a Harper Woods entry (fourth town), built and published. */
 async function seed(tier: TierId, opts: { approve?: boolean } = {}): Promise<void> {
-  await overwriteSubscription(activePlan(SLUG, { tier }));
+  await overwriteSubscription(paidPlan(SLUG, { tier }));
   await saveProspect({ slug: SLUG, facts: { ...vandenbergFacts(), townEvidence: [townEntry("Harper Woods")] }, proof: ownerSuppliedProof() });
   await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   const out = await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT });
   expect(out).toMatchObject({ ok: true });
-  if (opts.approve !== false) await approveIndexing(SLUG, "operator:op_1");
+  if (opts.approve !== false) await approveIndexing(SLUG, "owner:acct_alpha");
 }
 
 describe("a published Growth site with town evidence", () => {
@@ -130,6 +146,6 @@ describe("a published Growth site with town evidence", () => {
     expect(res.headers.get("x-robots-tag") ?? "").toContain("noindex");
     expect(await res.text()).not.toContain('rel="canonical"');
     expect((await published("/sitemap.xml")).status).toBe(404);
-    expect(await (await published("/robots.txt")).text()).toContain("Disallow: /");
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\n");
   });
 });

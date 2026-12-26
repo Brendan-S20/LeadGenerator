@@ -1,4 +1,5 @@
 import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
+import { PUBLIC_SITES_INDEXABLE } from "./launch-flags";
 
 /**
  * Landing page lines that compliance approved as re-cuts, one constant each so
@@ -56,11 +57,12 @@ export const PROOF_OWNERSHIP_CELL = {
  *
  * Issue #128 and #41: published sites are public on customerready.app, and
  * each one sends noindex until that site is approved for indexing
- * (`siteIndexable`), so the last two sentences say who can open the site and
+ * (`siteListed`), so the last two sentences say who can open the site and
  * when search engines are told not to list it.
  */
-export const RANKINGS_NOTHING_MOVES =
-  "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it unless we have approved that site for indexing.";
+export const RANKINGS_NOTHING_MOVES: string = PUBLIC_SITES_INDEXABLE
+  ? "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it until you approve it."
+  : "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it unless we have approved that site for indexing.";
 
 /**
  * The interest form's interim pair, approved verbatim by the compliance office

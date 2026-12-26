@@ -9,7 +9,7 @@ import {
   TAKEDOWN_SCOPES,
   TAKEDOWN_TARGET_MAX,
 } from "@/lib/providers/db/takedown-requests";
-import { revokeIndexing } from "@/app/_lib/indexing/approve";
+import { revokeIndexing } from "@/app/_lib/indexing/revoke";
 import { autoHold, holdsStore, mediaIdFromTarget, type AutoHoldOutcome } from "./holds";
 import { memoryTakedownRequests } from "./memory";
 

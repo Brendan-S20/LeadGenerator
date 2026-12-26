@@ -6,6 +6,22 @@ import { readServedSite, loadProspect, saveProspect } from "@/app/_lib/sites/sto
 import { servedVersionFacts } from "@/app/_lib/sites/published-facts";
 import { THORNQUAY, HOURS, TOWN_PATH, townEvidence, autoRepairFacts, detroit, request, seedAutoRepair, setClock, setupDirs, teardownDirs } from "./auto-repair-e2e.testing";
 
+// Listing needs the switch, flipped here only.
+vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
+  PUBLIC_SITES_INDEXABLE: true,
+}));
+// A listed site is a paying customer's real build; the test build is a fixture replay, which is never listed.
+vi.mock("@/app/_lib/publish/pages", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/publish/pages")>();
+  return {
+    ...real,
+    readPublishable: async (...args: Parameters<typeof real.readPublishable>) => {
+      const read = await real.readPublishable(...args);
+      return read.ok ? { ok: true as const, site: { ...read.site, channel: "api" } } : read;
+    },
+  };
+});
 vi.mock("@/app/_lib/domains/serving", () => ({ customDomainStillServes: async () => "serve" }));
 vi.mock("@/app/_lib/ops/domains", () => ({ tenantDomainForOps: async () => null, listTenantDomains: async () => null }));
 

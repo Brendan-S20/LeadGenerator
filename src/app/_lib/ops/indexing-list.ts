@@ -1,6 +1,6 @@
-import { indexApproval } from "@/app/_lib/indexing/approve";
+import { indexApproval, siteListed } from "@/app/_lib/indexing/approve";
 import { servesAsOutreach } from "@/app/_lib/publish/outreach";
-import { defaultPublishSource } from "@/app/_lib/publish/pages";
+import { defaultPublishSource, readPublishable } from "@/app/_lib/publish/pages";
 import { publishStore } from "@/app/_lib/publish/store";
 import type { IndexApprovalState } from "@/lib/providers/db/indexing";
 import type { TenantStatus } from "@/lib/providers/db/types";
@@ -18,6 +18,8 @@ export interface IndexingListRow {
   readonly status: TenantStatus | null;
   readonly approval: IndexApprovalState;
   readonly outreach: boolean;
+  /** What the public host does now, by the same rule it serves from. */
+  readonly listed: boolean;
 }
 
 export async function listIndexingRows(): Promise<IndexingListRow[]> {
@@ -32,7 +34,13 @@ export async function listIndexingRows(): Promise<IndexingListRow[]> {
     }
     const approval = await indexApproval(slug);
     if (status !== "live" && approval.approvedAt === null) continue;
-    rows.push({ slug, status, approval, outreach: await servesAsOutreach(slug) });
+    const outreach = await servesAsOutreach(slug);
+    let listed = false;
+    if (status === "live" && !outreach && approval.approvedAt !== null) {
+      const read = await readPublishable(slug);
+      listed = read.ok && (await siteListed(slug, approval, read.site));
+    }
+    rows.push({ slug, status, approval, outreach, listed });
   }
   return rows;
 }

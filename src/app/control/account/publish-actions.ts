@@ -2,7 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { currentSession } from "@/app/_lib/accounts/current-session";
-import { ownerPublish } from "@/app/_lib/publish/review";
+import { ownerApproveListing, ownerPublish } from "@/app/_lib/publish/review";
 import { refuseSampleTenant } from "@/app/_lib/samples/refuse";
 import { loadProspect, readServedSite } from "@/app/_lib/sites/store";
 import { syncServiceDrafts } from "@/app/_lib/social/triggers";
@@ -27,5 +27,14 @@ export async function publishAction(formData: FormData): Promise<void> {
       // The publish stands; the composer's next visit looks again.
     }
   }
+  redirect(`/account?publish=${code}#publish` as Parameters<typeof redirect>[0]);
+}
+
+/** Issue #41: "Approve my site" on a site that is already public. The same session-only identity as the publish. */
+export async function approveListingAction(formData: FormData): Promise<void> {
+  const session = await currentSession();
+  if (!session) redirect("/account?error=signed_out" as Parameters<typeof redirect>[0]);
+  refuseSampleTenant(session.slug, "publish");
+  const code = await ownerApproveListing(session.slug, { accountId: session.accountId, email: session.email }, formData.get("reviewed") === "yes");
   redirect(`/account?publish=${code}#publish` as Parameters<typeof redirect>[0]);
 }

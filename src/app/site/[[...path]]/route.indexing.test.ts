@@ -10,14 +10,13 @@ import { publishSite, unpublishTenant } from "@/app/_lib/publish/publish";
 import { confirmReview } from "@/app/_lib/publish/review";
 import { publishOutreach } from "@/app/_lib/publish/outreach";
 import { OUTREACH_NOTICE_COPY } from "@/app/_lib/publish/outreach-notice";
-import { activePlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
+import { paidPlan, ownerSuppliedProof, useFixtureModels, vandenbergFacts } from "@/app/_lib/publish/testing";
 import { approveIndexing, indexApproval, revokeIndexing } from "@/app/_lib/indexing/approve";
 import { indexingStore } from "@/app/_lib/indexing/store";
 import { PROSPECT_SITES_PUBLIC } from "@/app/_lib/indexing/flag";
 import { prospectNoticeText } from "@/app/_lib/indexing/prospect-notice";
 import { submitTakedown } from "@/app/_lib/takedown/store";
 import { installMemoryTakedownRequestsForTests, memoryTakedownRequests } from "@/app/_lib/takedown/memory";
-import { PUBLIC_SITES_INDEXABLE } from "@/app/control/_components/launch-flags";
 import { handleBillingEvent } from "@/app/_lib/billing/webhook";
 import type { BillingEvent } from "@/lib/providers/billing";
 import { filesIndexingStore } from "@/app/_lib/indexing/store";
@@ -38,6 +37,22 @@ import { GET } from "./route";
  */
 
 const domain = vi.hoisted(() => ({ row: null as TenantDomainRow | null, serves: "serve" as "serve" | "refuse" }));
+// Listing needs the switch, flipped here only.
+vi.mock("@/app/control/_components/launch-flags", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/control/_components/launch-flags")>()),
+  PUBLIC_SITES_INDEXABLE: true,
+}));
+// A listed site is a paying customer's real build; the test build is a fixture replay, which is never listed.
+vi.mock("@/app/_lib/publish/pages", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/_lib/publish/pages")>();
+  return {
+    ...real,
+    readPublishable: async (...args: Parameters<typeof real.readPublishable>) => {
+      const read = await real.readPublishable(...args);
+      return read.ok ? { ok: true as const, site: { ...read.site, channel: "api" } } : read;
+    },
+  };
+});
 vi.mock("@/app/_lib/domains/serving", () => ({ customDomainStillServes: async () => domain.serves }));
 vi.mock("@/app/_lib/ops/domains", () => ({ tenantDomainForOps: async () => domain.row, listTenantDomains: async () => null }));
 
@@ -86,7 +101,7 @@ const published = (path: string, host = HOST) => GET(request(path, host), params
 async function seedOwned(): Promise<void> {
   await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
   await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
-  await overwriteSubscription(activePlan(SLUG));
+  await overwriteSubscription(paidPlan(SLUG));
   expect(await confirmReview(SLUG, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT })).toBe("recorded");
   expect(await publishSite(SLUG, "owner:acct_alpha", { live: true, factsGate: async () => ({ kind: "off" }), pause: async () => null, now: () => AT })).toMatchObject({ ok: true });
 }
@@ -120,7 +135,8 @@ async function expectIndex(path: string, host = HOST): Promise<string> {
 }
 
 describe("the committed flags", () => {
-  it("PUBLIC_SITES_INDEXABLE is false and untouched; PROSPECT_SITES_PUBLIC ships off", () => {
+  it("PUBLIC_SITES_INDEXABLE is false and untouched; PROSPECT_SITES_PUBLIC ships off", async () => {
+    const { PUBLIC_SITES_INDEXABLE } = await vi.importActual<typeof import("@/app/control/_components/launch-flags")>("@/app/control/_components/launch-flags");
     expect(PUBLIC_SITES_INDEXABLE).toBe(false);
     expect(PROSPECT_SITES_PUBLIC).toBe(false);
   });
@@ -135,15 +151,15 @@ describe("an owned (paid, owner-reviewed) site", () => {
     }
     const robots = await published("/robots.txt");
     expect(robots.headers.get("content-type")).toContain("text/plain");
-    expect(await robots.text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(await robots.text()).toBe("User-agent: *\nAllow: /\n");
     expect((await published("/sitemap.xml")).status).toBe(404);
   });
 
   it("approve gives index on both hosts, a canonical on the served host, robots.txt allows and sitemap.xml lists the pages", async () => {
     await seedOwned();
-    const out = await approveIndexing(SLUG, "operator:op_1", { now: () => AT });
+    const out = await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT });
     expect(out).toMatchObject({ ok: true, at: AT.toISOString() });
-    expect(await indexApproval(SLUG)).toEqual({ approvedAt: AT.toISOString(), approvedBy: "operator:op_1" });
+    expect(await indexApproval(SLUG)).toEqual({ approvedAt: AT.toISOString(), approvedBy: "owner:acct_alpha" });
     for (const path of ["/", "/roof-repair"]) {
       await expectIndex(path, HOST);
       await expectIndex(path, CUSTOM);
@@ -168,16 +184,16 @@ describe("an owned (paid, owner-reviewed) site", () => {
 
   it("revoke returns to noindex within one request, and the ledger holds both rows", async () => {
     await seedOwned();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     await expectIndex("/");
     expect(await revokeIndexing(SLUG, "operator:op_1", "operator", { now: () => AT })).toBe("revoked");
     await expectNoindex("/");
     await expectNoindex("/", CUSTOM);
-    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\n");
     expect((await published("/sitemap.xml")).status).toBe(404);
     expect(await revokeIndexing(SLUG, "operator:op_1", "operator")).toBe("not_approved");
     expect((await indexingStore().events(SLUG)).map((e) => [e.action, e.actor, e.reason])).toEqual([
-      ["approve", "operator:op_1", null],
+      ["approve", "owner:acct_alpha", null],
       ["revoke", "operator:op_1", "operator"],
     ]);
   });
@@ -185,7 +201,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
   it("approve refuses a site that is not live, and writes nothing", async () => {
     await saveProspect({ slug: SLUG, facts: vandenbergFacts(), proof: ownerSuppliedProof() });
     await GET(new NextRequest(new URL(`http://${HOST}/`), { headers: new Headers({ host: HOST, "x-northlight-slug": SLUG }) }), params("/"));
-    expect(await approveIndexing(SLUG, "operator:op_1")).toEqual({ ok: false, reason: "not_live", rules: [] });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha")).toEqual({ ok: false, reason: "not_live", rules: [] });
     expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
   });
 
@@ -194,7 +210,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
     domain.row = { slug: SLUG, domain: CUSTOM, status: "verified", records: [], lastCheckedAt: null, verifiedAt: AT.toISOString(), createdAt: AT.toISOString(), ssl: "issued" };
     // Unapproved: the subdomain still serves, noindex, no redirect.
     await expectNoindex("/roof-repair");
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     const moved = await GET(request("/roof-repair?x=1"), params("/roof-repair"));
     expect(moved.status).toBe(301);
     expect(moved.headers.get("location")).toBe(`https://${CUSTOM}/roof-repair?x=1`);
@@ -210,7 +226,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
 
   it("a verified domain with no issued certificate is not canonical: the subdomain keeps serving, no redirect", async () => {
     await seedOwned();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     for (const ssl of [null, "pending", "failed"] as const) {
       domain.row = { slug: SLUG, domain: CUSTOM, status: "verified", records: [], lastCheckedAt: null, verifiedAt: AT.toISOString(), createdAt: AT.toISOString(), ssl };
       const res = await GET(request("/roof-repair"), params("/roof-repair"));
@@ -221,7 +237,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
 
   it("LocalBusiness JSON-LD on an approved page is built from the confirmed facts and nothing else", async () => {
     await seedOwned();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     const html = await expectIndex("/");
     const facts = vandenbergFacts();
     const scripts = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1] as string) as Record<string, unknown>);
@@ -239,7 +255,7 @@ describe("an owned (paid, owner-reviewed) site", () => {
 
 describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpublish)", () => {
   const approve = async () => {
-    expect(await approveIndexing(SLUG, "operator:brendan", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     await expectIndex("/");
   };
   const resume = async () => {
@@ -248,7 +264,7 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     const res = await published("/");
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
-    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\n");
     expect((await published("/sitemap.xml")).status).toBe(404);
   };
 
@@ -271,7 +287,7 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "billing", reason: "billing_unpublish" });
     expect((await published("/")).status).toBe(404);
     // Bought again: an active plan and a fresh publish still serve noindex.
-    await overwriteSubscription(activePlan(SLUG));
+    await overwriteSubscription(paidPlan(SLUG));
     await resume();
   });
 
@@ -281,7 +297,7 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     expect(await indexingStore().events(SLUG)).toEqual([]);
   });
 
-  it("a cancel whose revoke FAILS, then a resume: the site comes back noindex, robots.txt disallows and the sitemap is the 404", async () => {
+  it("a cancel whose revoke FAILS, then a resume: the site comes back noindex, robots.txt names no sitemap and the sitemap is the 404", async () => {
     await seedOwned();
     await approve();
     const real = filesIndexingStore({ indexingRoot: process.env.NORTHLIGHT_INDEXING_DIR as string });
@@ -290,9 +306,9 @@ describe("billing pause and cancel (Brendan, Nov 11 2026: revoke on billing unpu
     expect(await unpublishTenant(SLUG, "canceled", "billing", { indexing: broken, now: () => AT, onIndexRevoke: (o) => reported.push(o) })).toBe("unpublished");
     expect(reported).toEqual(["failed"]);
     // The old approval is still on the record: that is the gap the resume must close.
-    expect(await indexApproval(SLUG)).toMatchObject({ approvedBy: "operator:brendan" });
+    expect(await indexApproval(SLUG)).toMatchObject({ approvedBy: "owner:acct_alpha" });
     expect((await published("/")).status).toBe(404);
-    await overwriteSubscription(activePlan(SLUG));
+    await overwriteSubscription(paidPlan(SLUG));
     await resume();
     expect(await indexApproval(SLUG)).toEqual({ approvedAt: null, approvedBy: null });
     expect((await indexingStore().events(SLUG)).at(-1)).toMatchObject({ action: "revoke", actor: "owner:acct_alpha", reason: "republish" });
@@ -319,7 +335,7 @@ describe("the shop through the per-site approval (issue #176 and #41, this PR la
   it("approved: the shop pages index on the canonical origin, the cart never does, and the sitemap lists the shop beside the site's pages", async () => {
     await seedOwned();
     const hoodie = await shopOn();
-    expect(await approveIndexing(SLUG, "operator:brendan", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "owner:acct_alpha", { now: () => AT })).toMatchObject({ ok: true });
     const shop = await expectIndex("/shop");
     expect(shop).toContain(hoodie.name);
     const product = await expectIndex(`/shop/p/${hoodie.id}`);
@@ -341,14 +357,15 @@ describe("the shop through the per-site approval (issue #176 and #41, this PR la
 });
 
 describe("a prospect (unclaimed, outreach) site", () => {
-  it("index-approved but with PROSPECT_SITES_PUBLIC off: exactly today's serve, noindex with the take-down note at the bottom", async () => {
+  it("cannot be approved, and an approval forced into the record still lists nothing: noindex with the take-down note at the bottom", async () => {
     await seedProspect();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toEqual({ ok: false, reason: "not_paying", rules: [] });
+    await indexingStore().approve(SLUG, { actor: "operator:op_1", paths: ["/"], at: AT });
     const html = await expectNoindex("/");
     expect(html).toContain('<aside class="outreach-note"');
     expect(html).toContain(OUTREACH_NOTICE_COPY.ask);
     expect(html).not.toContain("cr-prospect-note");
-    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
+    expect(await (await published("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\n");
     // Every page: the legal pages carry the note too.
     const privacy = await published("/privacy");
     expect(privacy.status).toBe(200);
@@ -357,7 +374,7 @@ describe("a prospect (unclaimed, outreach) site", () => {
 
   it("a logged take-down request makes the site noindex at once; Take offline then removes it (404)", async () => {
     await seedProspect();
-    expect(await approveIndexing(SLUG, "operator:op_1", { now: () => AT })).toMatchObject({ ok: true });
+    await indexingStore().approve(SLUG, { actor: "operator:op_1", paths: ["/"], at: AT });
     const form = new FormData();
     form.set("name", "Pat Alpha");
     form.set("email", "pat@alpha.example");

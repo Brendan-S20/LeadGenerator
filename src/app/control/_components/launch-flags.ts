@@ -129,10 +129,13 @@ export const LEAD_COUNT_LIVE = false as boolean;
 export const PUBLISH_LIVE = true as boolean;
 
 /**
- * ADR-0034. While false, a published site (on its customerready.app address
- * or a custom domain) serves `noindex, nofollow` in its header and its
- * `<meta name="robots">`. True sends `index, follow`. Brendan approves
- * indexing separately from publishing, in its own commit.
+ * Issue #41, ADR-0055 (amendment of 2026-12-26). Whether an owner's approval
+ * on /account lists their site in search. It lists nothing by itself, and
+ * while it is off no site is listed: `siteListed` still needs a paid live-mode plan, the owner's approval of
+ * the live version, and a recorded approval. While false, "Confirm and
+ * publish" records no listing approval and every line keeps today's words.
+ * True turns on the owner's approval and the new lines together. Turning it on
+ * is a reviewed commit that cites Brendan's go.
  */
 export const PUBLIC_SITES_INDEXABLE = false as boolean;
 

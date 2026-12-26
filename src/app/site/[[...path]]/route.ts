@@ -18,9 +18,9 @@ import { withOutreachNotice } from "@/app/_lib/publish/outreach-notice";
 import { customDomainStillServes } from "@/app/_lib/domains/serving";
 import { tenantDomainForOps } from "@/app/_lib/ops/domains";
 import { isOwnDomain } from "@/lib/domains/host";
-import { indexApproval, siteIndexable } from "@/app/_lib/indexing/approve";
+import { indexApproval, siteListed } from "@/app/_lib/indexing/approve";
 import { PROSPECT_SITES_PUBLIC } from "@/app/_lib/indexing/flag";
-import { isTenantCrawlPath, sitemapDate, TENANT_ROBOTS_PATH, tenantLegalSitemapPaths, tenantRobotsTxt, tenantSitemapXml, withCanonical } from "@/app/_lib/indexing/crawl";
+import { isTenantCrawlPath, sitemapDate, TENANT_ROBOTS_PATH, tenantLegalSitemapPaths, tenantRobotsTxt, tenantSitemapXml, UNLISTED_ROBOTS_TXT, withCanonical } from "@/app/_lib/indexing/crawl";
 import { prospectNoticeLinks, withProspectNotice } from "@/app/_lib/indexing/prospect-notice";
 import { tenantLegalKindOf } from "@/app/_lib/legal/tenant";
 import { defaultTenantLegalDeps, tenantLegalDocument } from "@/app/_lib/legal/tenant-page";
@@ -105,8 +105,8 @@ function htmlResponse(
       // Second lock on the same door as the middleware's own header and the
       // `<meta name="robots">` tag. INV-10. `indexable` is true only for a
       // published page (the middleware's published flag, which only its
-      // SQL-resolved branches set) that Brendan has index-approved
-      // (`siteIndexable`, issue #41, ADR-0055). Every preview, error and
+      // SQL-resolved branches set) of a paid site its owner approved
+      // (`siteListed`, issue #41, ADR-0055). Every preview, error and
       // pending page is noindex.
       "x-robots-tag": indexable ? "index, follow" : "noindex, nofollow",
       // Security review M1: a site document runs no script, so none may run.
@@ -267,21 +267,22 @@ async function servePublished(req: NextRequest, slug: string, activePath: string
   } catch {
     return htmlResponse(retryLaterPageHtml(), 503);
   }
-  // Issue #41, ADR-0055: Brendan's per-site index approval decides robots,
-  // the canonical, robots.txt and sitemap.xml. An outreach (prospect) site
-  // also needs PROSPECT_SITES_PUBLIC; while that is false it serves exactly
-  // as before, noindex with the take-down note at the bottom.
+  // Issue #41, ADR-0055: one verdict, `siteListed`, decides robots, the
+  // canonical, robots.txt and sitemap.xml: a set approval, a paying plan and
+  // the owner's approval of the version being served. An outreach site has no
+  // plan, so it is noindex whatever is set, with its notice as before.
   const outreach = await servesAsOutreach(slug);
   const approval = await indexApproval(slug);
-  const approved = siteIndexable(approval, { outreach });
+  const listable = approval.approvedAt !== null && !outreach ? await readPublishable(slug) : null;
+  const approved = listable !== null && listable.ok && listable.site.ref === liveRef && (await siteListed(slug, approval, listable.site));
   const canonical = await canonicalOrigin(slug, host);
   // Once a custom domain is verified it is the canonical host: an approved
   // page on the subdomain sends its visitor there (301), so one address is
   // in search. A noindex site keeps serving on its subdomain untouched.
   if (approved && canonical.redirect) return permanentRedirect(canonical.origin, activePath, req.nextUrl.search);
-  if (activePath === TENANT_ROBOTS_PATH) return textResponse(tenantRobotsTxt(approved, canonical.origin), "text/plain; charset=utf-8");
+  if (activePath === TENANT_ROBOTS_PATH) return textResponse(approved ? tenantRobotsTxt(true, canonical.origin) : UNLISTED_ROBOTS_TXT, "text/plain; charset=utf-8");
   // Issue #520: inside `servePublishedPinned`, the record carries the live version's own facts.
-  const read = await readPublishable(slug);
+  const read = listable ?? (await readPublishable(slug));
   if (!read.ok) return htmlResponse(refusalBody(), 404);
   if (liveRef !== read.site.ref) return htmlResponse(retryLaterPageHtml(), 503);
   // Issue #485: the card and its tags are a paying customer's only, read from stored records.
