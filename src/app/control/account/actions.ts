@@ -336,8 +336,9 @@ export async function changePlanAction(formData: FormData): Promise<void> {
 }
 
 /**
- * Adds or removes the store add-on on a running plan (issue #181, ADR-0060).
- * Adding needs the ticked box and an offer this deployment can sell
+ * Adds or removes the store add-on on a running plan (issue #181, ADR-0060),
+ * from its confirm page, which carries the preview's proration date. Adding
+ * needs the ticked box and an offer this deployment can sell
  * (`shopAddonChosen`); removing needs only SHOP_ENABLED.
  */
 export async function shopAddonAction(formData: FormData): Promise<void> {
@@ -347,17 +348,26 @@ export async function shopAddonAction(formData: FormData): Promise<void> {
   if (embeddedGate(session.slug).open) redirect(publicPath("/account/billing"));
 
   const on = formData.get("addon") === "add";
-  if (!shopEnabled() || (on && !shopAddonChosen(formData))) redirect(publicPath("/account?error=plan_change_failed"));
+  if (!shopEnabled() || (on && !shopAddonChosen(formData))) redirect(publicPath("/account?addon=failed"));
   const subscription = await loadSubscription(session.slug);
   const sessionId = subscription.state === "active" ? subscription.activeSessionId : null;
   const controls = sessionId ? planChangeControlsFor(sessionId) : null;
-  if (!sessionId || !controls) redirect(publicPath("/account?error=plan_change_failed"));
+  if (!sessionId || !controls) redirect(publicPath("/account?addon=failed"));
 
   try {
-    await controls.setShopAddon({ sessionId, on, requestedAt: new Date(String(formData.get("requestedAt") ?? "")) });
+    const shown = String(formData.get("credit") ?? "");
+    await controls.setShopAddon({ sessionId, on, prorationDate: new Date(String(formData.get("prorationDate") ?? "")), ...(!on && /^[0-9]{1,9}$/.test(shown) ? { shownCreditCents: Number(shown) } : {}) });
   } catch (err) {
-    if (isBillingError(err)) redirect(publicPath("/account?error=plan_change_failed"));
-    throw err;
+    if (!isBillingError(err)) throw err;
+    // An old preview: back to the confirm page, which reads a fresh one and says why.
+    if (err.code === "preview_expired") redirect(publicPath(`/account/plan/shop?do=${on ? "add" : "remove"}&expired=1`));
+    if (err.code === "addon_out_of_date") redirect(publicPath("/account?addon=stale"));
+    if (err.code === "addon_credit_pending") redirect(publicPath("/account?addon=credit_pending"));
+    if (err.code === "payment_failed") redirect(publicPath("/account?addon=declined"));
+    // Which unsure line: only an add that charges today speaks of the card. A missing `due` reads as that one.
+    const due = String(formData.get("due") ?? "");
+    const unsure = on && due !== "credit" && due !== "next_bill" ? "unsure" : "unsure_change";
+    redirect(publicPath(`/account?addon=${leftNothingChanged(err) ? "failed" : unsure}`));
   }
-  redirect(publicPath("/account?plan=changed"));
+  redirect(publicPath(`/account?addon=${on ? "added" : "removed"}`));
 }

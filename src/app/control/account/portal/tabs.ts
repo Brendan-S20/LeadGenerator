@@ -67,6 +67,7 @@ const CODE_TAB: ReadonlyArray<readonly [string, PortalTab]> = [
   ["c_source", "requests"],
   ["domain", "plan"],
   ["plan", "plan"],
+  ["addon", "plan"],
   ["canceled", "plan"],
   ["cancel", "plan"],
   ["checkout_session", "plan"],

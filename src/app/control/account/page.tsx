@@ -39,7 +39,7 @@ import { defaultTownPhotoTables, townPhotoChoices } from "@/app/_lib/accounts/to
 import { TownPagesSection } from "./town-pages";
 import { townEvidenceAction } from "./town-actions";
 import { saveOwnerAddressAction } from "./address-actions";
-import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, shopAddonAction, updateCardAction } from "./actions";
+import { cancelAction, chooseTierAction, confirmFactsAction, reportFactsAction, signOutAction, updateCardAction } from "./actions";
 import { requestAccountLinkAction } from "./sign-in-actions";
 import { accountModel } from "./model";
 import { PAYMENT_CONFIRMING_LINE, paymentConfirming } from "./confirming";
@@ -62,6 +62,7 @@ import { defaultEligibilityDeps, leadFormState } from "@/app/_lib/leads/eligibil
 import { billingGateOf, checkoutTierSale, TIERS, tierSellable } from "@/lib/providers/billing";
 import { embeddedGate } from "@/app/_lib/billing/embedded/gate";
 import { shopAddonOffered } from "@/app/_lib/billing/plan-extras";
+import { shopAddonCode } from "@/app/_lib/billing/shop-addon-copy";
 import { accountPlanTargets, planChangeControlsFor } from "@/app/_lib/billing/plan-change";
 import { liveCheckoutWouldOpen } from "@/app/control/_components/landing-conditions";
 import { statusPanel } from "./status-panel";
@@ -182,7 +183,7 @@ function signedOutError(code: string | undefined) {
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_item?: string; gbp_q?: string; gbp_off?: string; gbp_on?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
+  searchParams: Promise<{ error?: string; link?: string; retry?: string; canceled?: string; facts?: string; change?: string; domain?: string; checkout_session?: string; publish?: string; plan?: string; offer?: string; offer_why?: string; o_text?: string; o_price?: string; o_terms?: string; o_start?: string; o_end?: string; addon?: string; gallery?: string; gallery_why?: string; g_caption?: string; g_before?: string; g_after?: string; reviews?: string; r_added?: string; r_dup?: string; r_lines?: string; call?: string; directory?: string; calls?: string; c_from?: string; c_to?: string; c_source?: string; alerts?: string; gbp?: string; gbp_location?: string; gbp_sync?: string; gbp_item?: string; gbp_q?: string; gbp_off?: string; gbp_on?: string; replies?: string; texts?: string; shop?: string; address?: string; tab?: string; locations?: string }>;
 }) {
   const q = await searchParams;
   const session = await currentSession();
@@ -287,7 +288,7 @@ export default async function AccountPage({
   const addonSession = shopEnabled() && !embeddedOpen && subscription.state === "active" ? subscription.activeSessionId : null;
   const addonOn = addonSession ? await planChangeControlsFor(addonSession)?.shopAddonState({ sessionId: addonSession }).catch(() => null) : null;
   const shopAddonControl =
-    typeof addonOn === "boolean" && (addonOn || shopAddonOffered(process.env)) ? { on: addonOn, requestedAt: new Date().toISOString(), action: shopAddonAction } : undefined;
+    typeof addonOn === "boolean" && (addonOn || shopAddonOffered(process.env)) ? { on: addonOn } : undefined;
   const changeView = await ownerChangeRequestView(session.slug, subscription).catch(() => null);
   // Issue #172: the offer banner (#67) is not drawn in the portal: the public
   // pricing says it is in no plan today, and the portal shows only what the plan
@@ -462,6 +463,7 @@ export default async function AccountPage({
       embeddedPayTiers={TIERS.filter((t) => tierSellable(t.id, checkoutTierSale(process.env)))}
       planTargets={accountPlanTargets(subscription, model.displayState === "active", embeddedOpen)}
       shopAddon={shopAddonControl}
+      shopAddonLine={shopAddonCode(q.addon, addonOn)}
       publish={<PublishSection view={publishView} action={publishAction} message={publishLine(q.publish)} timeZone={timeZone} />}
       publicSiteHeld={publishView.kind === "held"}
       leadCounts={

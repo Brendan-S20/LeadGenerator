@@ -113,7 +113,7 @@ function render(
       cancelAction: noop,
       chooseTierAction: noop,
       updateCardAction: noop,
-      ...(opts.shopAddonOn === undefined ? {} : { shopAddon: { on: opts.shopAddonOn, requestedAt: NOW.toISOString(), action: noop } }),
+      ...(opts.shopAddonOn === undefined ? {} : { shopAddon: { on: opts.shopAddonOn } }),
     }),
   );
   return html.replace(/&#x27;/g, "'");
@@ -399,16 +399,22 @@ describe("the store add-on on a running plan (ADR-0060)", () => {
     expect(render(record(false), inspection())).not.toContain(section);
   });
 
-  it("offers an unticked, required box to add it, and a button to remove it", () => {
+  it("links to the confirm page, with no form that charges from here", () => {
     const add = render(record(false), inspection(), { shopAddonOn: false });
     expect(add).toContain(section);
-    const box = add.match(/<input[^>]*name="shop_addon"[^>]*>/)?.[0] ?? "";
-    expect(box).toContain('type="checkbox"');
-    expect(box).toContain('required=""');
-    expect(box).not.toContain("checked");
-    expect(add).toContain('value="add"');
+    expect(add).toContain('href="/account/plan/shop?do=add"');
+    expect(add).toContain("See what you pay today");
+    expect(add).not.toContain('name="addon"');
     const remove = render(record(false), inspection(), { shopAddonOn: true });
-    expect(remove).toContain('value="remove"');
-    expect(remove).not.toContain('type="checkbox"');
+    expect(remove).toContain('href="/account/plan/shop?do=remove"');
+    expect(remove).toContain("Remove Shop");
+    expect(remove).not.toContain('name="addon"');
+  });
+
+  it("leaves the plan-change rule to the confirm page", () => {
+    const html = render(record(false), inspection(), { shopAddonOn: false });
+    const shop = html.slice(html.indexOf(section), html.indexOf("</section>", html.indexOf(section)));
+    expect(shop).not.toContain("becomes a credit");
+    expect(shop).not.toContain("Today we charge");
   });
 });

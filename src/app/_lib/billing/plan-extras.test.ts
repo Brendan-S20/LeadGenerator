@@ -85,7 +85,7 @@ describe("flags on (tests only): the store add-on is $79 a month everywhere", ()
     expect(landing).toContain("Add a store to any plan for $79 a month. We take no cut of your sales.");
     expect(account).toContain("Add a store to any plan for $79 a month.");
     expect(account).toContain(`<input type="checkbox" name="${SHOP_ADDON_FIELD}" value="yes"/>`);
-    expect(account).toContain("Add the store for $79 a month");
+    expect(account).toContain("Add Shop for $79 a month");
     // Unticked: INV-28 ROSCA (2) (c), no pre-selected add-on.
     expect(account).not.toMatch(/name="shop_addon"[^>]*checked/);
     expect(compare).toContain(PLAN_EXTRAS_COPY.shopRow);

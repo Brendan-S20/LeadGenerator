@@ -65,12 +65,36 @@ export interface SubscriptionPlanChange {
   changePlan(args: PlanChangeArgs & { readonly prorationDate: Date }): Promise<PlanChangeResult>;
 }
 
+/** What adding or removing the store add-on moves today, from the provider's own preview. */
+export interface ShopAddonPreview {
+  readonly on: boolean;
+  /** Adding: the amount for the rest of the month, after any account credit. Removing: the credit made. Integer minor units. */
+  readonly amountCents: number;
+  /** Adding only: charged to the card today, covered by account credit, or too small to charge and put on the next bill. */
+  readonly due?: "card" | "credit" | "next_bill";
+  /** Lowercase ISO 4217. */
+  readonly currency: string;
+  /** The change sends this back, so the proration is the one shown. */
+  readonly prorationDate: Date;
+  readonly test: boolean;
+}
+
 /** Issue #181, ADR-0060: the store add-on on a running plan. A second item on the same subscription. */
 export interface SubscriptionShopAddon {
   /** Whether the running plan carries the add-on. Null: this deployment cannot tell, so nothing is offered. */
   shopAddonState(args: { readonly sessionId: string }): Promise<boolean | null>;
-  /** `requestedAt` is when the form was drawn: one form sends one change, however often it is pressed. */
-  setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly requestedAt: Date }): Promise<{ readonly on: boolean }>;
+  /** Null when the subscription is already as asked, so there is nothing to confirm. */
+  previewShopAddon(args: { readonly sessionId: string; readonly on: boolean }): Promise<ShopAddonPreview | null>;
+  /**
+   * Returns only when a read made after the change shows the state asked for.
+   * A throw marked `leftNothingChanged` changed and charged nothing;
+   * `addon_out_of_date` means this request did not make the change; any other
+   * throw means it may have. `prorationDate` is the preview's, unchanged.
+   * A removal also needs `shownCreditCents`, the preview's amount, and is never
+   * invoiced: it goes on the customer's balance. `addon_credit_pending` means
+   * the add-on is gone and that credit is not there yet.
+   */
+  setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date; readonly shownCreditCents?: number }): Promise<{ readonly on: boolean }>;
 }
 
 /** How far back a preview's proration date may be when the change runs. Older, the owner sees a fresh preview. */
