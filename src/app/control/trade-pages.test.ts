@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalUrl } from "@/app/_lib/page-meta";
 import { sitemapPaths } from "@/app/_lib/crawl";
 import { TIERS } from "@/lib/providers/billing";
+import { DISCLOSURE_GBP } from "@/lib/render/html";
 import { HERO_BUTTON_START, heroPriceLine } from "./_components/landing-copy";
 import { TradePage, saleLine, tradeMetadata } from "./_components/trade-page";
 import { TRADE_PAGES, type TradeSlug } from "./_components/trade-pages-copy";
@@ -62,6 +63,11 @@ describe("trade pages", () => {
         expect(text).toContain(SALE_LINE);
         expect(html.match(/Not for sale yet/g)).toHaveLength(2);
         expect(html).toContain("$149/mo");
+      });
+
+      it("states the Google disclosure exactly once, directly under the plan and price table", () => {
+        expect(text.split(DISCLOSURE_GBP)).toHaveLength(2);
+        expect(html).toContain(`</table></div><p class="np-disclosure trade-disclosure">`);
       });
 
       it("has no noindex, no internal draft text, no off-limits claims, relative links only", () => {
