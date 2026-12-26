@@ -21,6 +21,10 @@ export const START_CSS = minifyCss(`
 .st-grid{clear:both;display:grid;grid-template-columns:minmax(0,1fr);gap:0 24px}
 .st-field{min-width:0}
 .st-help{margin:-2px 0 8px}
+/* A jump to a field (error summary link, the browser's own required-field
+   check) scrolls to the box itself. Its label and help sit above it, so leave
+   them room below the sticky header. */
+.st-field .np-input,.st-radios input{scroll-margin-top:128px}
 .st-area{min-height:120px;resize:vertical;line-height:1.5}
 /* Issue #452: WebKit's native menu list ignores .np-input's padding and
    min-height, so Safari drew both dropdowns 23px tall beside 48px fields.
