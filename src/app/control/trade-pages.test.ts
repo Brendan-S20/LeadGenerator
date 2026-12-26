@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { canonicalUrl } from "@/app/_lib/page-meta";
 import { sitemapPaths } from "@/app/_lib/crawl";
 import { TIERS } from "@/lib/providers/billing";
+import { HERO_BUTTON_START, heroPriceLine } from "./_components/landing-copy";
 import { TradePage, saleLine, tradeMetadata } from "./_components/trade-page";
 import { TRADE_PAGES, type TradeSlug } from "./_components/trade-pages-copy";
 import PlumbersPage, { generateMetadata as plumbersMeta } from "./websites-for-plumbers/page";
@@ -50,6 +51,11 @@ describe("trade pages", () => {
       it("one H1, the draft's", () => {
         expect(html.match(/<h1[ >]/g)).toHaveLength(1);
         expect(text).toContain(copy.h1);
+      });
+
+      it("asks under the H1 with the home hero's button and price line, and again at the foot", () => {
+        expect(html).toContain(`</h1><p><a class="trade-cta" href="/start">${HERO_BUTTON_START}</a></p><p class="trade-price">${heroPriceLine(149)}</p>`);
+        expect(html.match(/class="trade-cta" href="\/start"/g)).toHaveLength(2);
       });
 
       it("carries the exact sale line and 'Not for sale yet' in the table", () => {
