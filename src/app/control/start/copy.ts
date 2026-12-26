@@ -1,8 +1,7 @@
 /**
- * The /start form's words. Plain, short, phone first. Nothing sends an
- * automatic email yet, so every line here says what is true today: a person
- * reads the request and replies by email. No timing, no link, no preview
- * promise (docs/03 ruling kk F1, R1 and R2: what is sent, and the privacy
+ * The /start form's words. Plain, short, phone first. A person reads the
+ * request and replies by email within 2 business days (Brendan, 2026-12-26).
+ * No link and no preview promise (docs/03 ruling kk F1, R1 and R2: what is sent, and the privacy
  * link, beside the button, before submission). ADR-0032 decision 7.
  */
 
@@ -16,7 +15,7 @@ import { START_FORM_LIVE } from "@/app/_lib/intake/flag";
 export const START_EYEBROW = START_FORM_LIVE ? "Get your site started" : "Join the waitlist";
 export const START_HEADING = "Tell us about your business";
 export const START_LEAD = START_FORM_LIVE
-  ? "We build your site from these answers. A person reads them and replies by email. Sending this is free."
+  ? "We build your site from these answers. A person reads them and replies by email within 2 business days. Sending this is free."
   : "We are not building sites yet. When we are, we build yours from these answers. A person reads them and replies by email. Sending this is free.";
 /**
  * Issue #153: the title is in the RSC payload even while the page 404s, so it
@@ -89,7 +88,8 @@ export const START_SENT_HEADING = "We have your request";
 export const START_SENT_LEAD = "Here is what happens next.";
 export const START_SENT_STEPS = [
   "A person on our team reads what you sent.",
-  "They reply to you by email.",
+  "They reply to you by email within 2 business days.",
 ] as const;
+export const START_SENT_BUSINESS_DAYS = "Business days are Monday to Friday, not counting US federal holidays.";
 export const START_SENT_NO_CHARGE = "Sending this request is free.";
 export const START_SENT_HOME = "Back to the home page";

@@ -119,6 +119,8 @@ export {
   type ShopOrderMessage,
 } from "./shop-order";
 
+export { START_RECEIVED_SUBJECT, START_RECEIVED_TEXT, buildStartReceivedEmail, startReceivedProblemOf, type StartReceivedEmailData } from "./start-received";
+
 export { EmailError, isEmailError, isRetryable, type EmailErrorKind, type EmailErrorOptions } from "./errors";
 
 export {

@@ -30,6 +30,7 @@ import type { ReviewReplyDraftsEmailData } from "./review-reply-drafts";
 import type { ReviewReplyPostedEmailData } from "./review-reply-posted";
 import type { ReviewReplyUnconfirmedEmailData } from "./review-reply-unconfirmed";
 import type { ShopOrderPaidEmailData } from "./shop-order";
+import type { StartReceivedEmailData } from "./start-received";
 import type { ManagerDeclineReason } from "@/app/_lib/gbp/store";
 
 export interface MagicLinkData {
@@ -931,6 +932,8 @@ export type EmailMessage =
   // is the support inbox. Gated: every send refuses while
   // REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED is false (`./review-reply-unconfirmed.ts`).
   | { readonly to: string; readonly replyTo: string; readonly template: "review_reply_unconfirmed"; readonly data: ReviewReplyUnconfirmedEmailData }
+  /** The automatic answer to a stored /start request. Fixed words; Reply-To is the support inbox (`./start-received.ts`). */
+  | { readonly to: string; readonly replyTo: string; readonly template: "start_received"; readonly data: StartReceivedEmailData }
   /** Internal, to `OPS_ALERT_TO` only, never a customer; no reply-to (INV-8 amendment 2026-09-27c). */
   | { readonly to: string; readonly template: "ops_alert"; readonly data: OpsAlertPayload };
 
@@ -958,6 +961,7 @@ const TEMPLATE_NAMES: ReadonlySet<string> = new Set<EmailTemplateName>([
   "gbp_profile_changed",
   "review_reply_posted",
   "review_reply_unconfirmed",
+  "start_received",
   "ops_alert",
 ]);
 
@@ -980,6 +984,7 @@ const REPLY_TO_TEMPLATES: ReadonlySet<string> = new Set<ReplyToEmailMessage["tem
   "gbp_profile_changed",
   "review_reply_posted",
   "review_reply_unconfirmed",
+  "start_received",
 ]);
 
 /** True for the templates whose `replyTo` is required (the runtime half, like `isEmailTemplateName`). */

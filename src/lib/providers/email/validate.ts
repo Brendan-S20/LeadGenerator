@@ -21,6 +21,7 @@ import { REVIEW_REPLY_POSTED_NOTICE_APPROVED, reviewReplyPostedProblemOf } from 
 import { REVIEW_REPLY_UNCONFIRMED_NOTICE_APPROVED, reviewReplyUnconfirmedProblemOf } from "./review-reply-unconfirmed";
 import { REVIEW_REPLY_DIGEST_APPROVED, reviewReplyDraftsProblemOf } from "./review-reply-drafts";
 import { SHOP_ORDER_EMAIL_APPROVED, shopOrderProblemOf } from "./shop-order";
+import { startReceivedProblemOf } from "./start-received";
 import { supportReplyToOf } from "./support-inbox";
 import { MANAGER_DECLINE_REASONS } from "@/app/_lib/gbp/store";
 import {
@@ -87,6 +88,11 @@ export function sendProblemOf(message: EmailMessage, env: Readonly<Record<string
 
   if (message.template === "quarterly_call" || message.template === "quarterly_refresh") {
     const problem = commandServiceProblemOf(message);
+    if (problem) return { kind: "invalid_request", message: problem };
+  }
+
+  if (message.template === "start_received") {
+    const problem = startReceivedProblemOf(message);
     if (problem) return { kind: "invalid_request", message: problem };
   }
 

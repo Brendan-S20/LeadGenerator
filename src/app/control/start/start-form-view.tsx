@@ -14,6 +14,7 @@ import {
   START_LEAD,
   START_LIMITED,
   START_SECTIONS,
+  START_SENT_BUSINESS_DAYS,
   START_SENT_EYEBROW,
   START_SENT_HEADING,
   START_SENT_HOME,
@@ -459,6 +460,7 @@ export function StartSent() {
           <li key={step}>{step}</li>
         ))}
       </ol>
+      <p className="st-lead">{START_SENT_BUSINESS_DAYS}</p>
       <p className="st-lead">{START_SENT_NO_CHARGE}</p>
       <p>
         <a className="np-btn np-btn-ghost" href="/">
