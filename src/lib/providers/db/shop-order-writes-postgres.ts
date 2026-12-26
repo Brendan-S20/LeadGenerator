@@ -110,8 +110,17 @@ export async function unmatchedRefunds(adapter: WriteAdapter, receivedAfter: Dat
 }
 
 export async function refusedOrders(adapter: WriteAdapter, receivedAfter: Date): Promise<{ eventId: string; accountId: string }[]> {
-  const found = await notes(adapter, "shopOrders.refusedOrders", "evt_refused_", receivedAfter);
-  return found.map((n) => ({ eventId: refusedOrderEventId(n.key), accountId: n.accountId }));
+  const op = "shopOrders.refusedOrders";
+  const found = (await notes(adapter, op, "evt_refused_", receivedAfter)).map((n) => ({ eventId: refusedOrderEventId(n.key), accountId: n.accountId }));
+  // An event's own id is stored only once its order and lines are: those have recovered. Asked in small groups to keep the URL short.
+  const { client, exec, parse } = adapter;
+  const recorded = new Set<string>();
+  for (let i = 0; i < found.length; i += 100) {
+    const ids = found.slice(i, i + 100).map((n) => n.eventId);
+    const { data } = await exec(op, client.from(SHOP_ORDER_EVENTS_TABLE).select("event_id, account_id").in("event_id", ids));
+    for (const row of parse(op, NoteRows, data ?? [])) recorded.add(row.event_id);
+  }
+  return found.filter((n) => !recorded.has(n.eventId));
 }
 
 const UnsentRows = z.array(z.object({ id: z.string(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) }));

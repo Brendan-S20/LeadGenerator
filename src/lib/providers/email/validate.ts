@@ -358,10 +358,11 @@ const ERROR_CLASS = /^[A-Za-z][A-Za-z0-9_.]{0,63}$/;
  * an error class; a time.
  */
 function productionErrorAlertProblemOf(data: object, invalid: (why: string) => SendProblem): SendProblem | null {
-  const { eventId, orders, shops, refunds, accounts, ...required } = data as Record<string, unknown>;
+  const { eventId, orders, shops, refunds, accounts, retrying, incomplete, ...required } = data as Record<string, unknown>;
   if (!sameKeys(required, PRODUCTION_ERROR_KEYS)) return invalid("carries exactly its declared fields and nothing else");
   if (eventId !== undefined && (typeof eventId !== "string" || !STRIPE_EVENT_ID.test(eventId))) return invalid("names a Stripe event id");
   if ([orders, shops, refunds, accounts].some((n) => n !== undefined && !isCount(n))) return invalid("needs whole counts");
+  if ([retrying, incomplete].some((b) => b !== undefined && typeof b !== "boolean")) return invalid("needs true or false flags");
   const d = data as { failure: unknown; route: unknown; slug: unknown; errorClass: unknown; at: unknown };
   if (typeof d.failure !== "string" || !(PRODUCTION_ERROR_FAILURES as readonly string[]).includes(d.failure)) return invalid("names a failure from the closed list");
   if (typeof d.route !== "string" || !ROUTE_PATH.test(d.route)) return invalid("names a route path");

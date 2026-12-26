@@ -299,7 +299,7 @@ export interface ShopOrderStore {
   unmatchedRefunds(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Note a paid event whose order the database refused. Written once per event; the event can still be applied later. */
   noteRefusedOrder(eventId: string, accountId: string): Promise<void>;
-  /** Every such note received after `receivedAfter`, as the Stripe event and account. */
+  /** Every such note received after `receivedAfter` whose order is still not recorded, as the Stripe event and account. */
   refusedOrders(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
@@ -448,7 +448,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
       if (!refused.has(eventId)) refused.set(eventId, { accountId, receivedAt: options.now?.() ?? new Date() });
     },
     async refusedOrders(after) {
-      return [...refused].filter(([, n]) => n.receivedAt > after).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
+      return [...refused].filter(([eventId, n]) => n.receivedAt > after && !seen.has(eventId)).map(([eventId, n]) => ({ eventId, accountId: n.accountId }));
     },
 
     async unsentOwnerEmails(after, before) {

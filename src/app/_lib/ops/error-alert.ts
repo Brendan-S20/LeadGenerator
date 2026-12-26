@@ -55,6 +55,9 @@ export interface ErrorAlertInput {
   /** Orders and shops the alert stands for. */
   readonly orders?: number;
   readonly shops?: number;
+  /** A refused order Stripe is still sending; one whose order row is stored but unfinished. */
+  readonly retrying?: boolean;
+  readonly incomplete?: boolean;
   /** Refunds and connected accounts the alert stands for. */
   readonly refunds?: number;
   readonly accounts?: number;
@@ -116,6 +119,8 @@ export async function alertProductionError(input: ErrorAlertInput, deps: ErrorAl
         ...(input.eventId === undefined ? {} : { eventId: input.eventId }),
         ...(input.orders === undefined ? {} : { orders: input.orders }),
         ...(input.shops === undefined ? {} : { shops: input.shops }),
+        ...(input.retrying === undefined ? {} : { retrying: input.retrying }),
+        ...(input.incomplete === undefined ? {} : { incomplete: input.incomplete }),
         ...(input.refunds === undefined ? {} : { refunds: input.refunds }),
         ...(input.accounts === undefined ? {} : { accounts: input.accounts }),
       },
