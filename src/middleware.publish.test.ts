@@ -77,6 +77,15 @@ describe("a published subdomain (ADR-0034)", () => {
     expect(calls).toEqual(["alpha-roofing"]);
   });
 
+  it("the owner's review link (view=publish) takes the share-token gate, not the public page", async () => {
+    const token = await mintPreviewToken("alpha-roofing");
+    const res = await middleware(request("alpha-roofing.customerready.app", `/?k=${token}&view=publish`));
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("view=publish");
+    const bare = await middleware(request("alpha-roofing.customerready.app", "/?view=publish"));
+    expectRefused(bare);
+  });
+
   it("a visitor cannot name the published flag, a tenant or the surface", async () => {
     const res = await middleware(
       request("alpha-roofing.customerready.app", "/", { [INDEXABLE_HEADER]: "0", "x-northlight-slug": "bravo-roofing", [SURFACE_HEADER]: "public" }),

@@ -478,7 +478,9 @@ async function tenantOrDomain(req: NextRequest, url: URL, host: string): Promise
     // cached, so an unpublish takes effect on the next request. Every other
     // answer, files mode, an error or a timeout falls through to the gate
     // below, which is exactly what an unpublished tenant always got.
-    if (await isPublicTenant(slug)) return renderTenant(req, url, slug, { published: true });
+    // The owner's review link (`?view=publish`) takes the token gate even on a
+    // live tenant: it shows the version waiting to be published.
+    if (url.searchParams.get("view") !== "publish" && (await isPublicTenant(slug))) return renderTenant(req, url, slug, { published: true });
     return gatedPreview(req, url, slug);
   }
 

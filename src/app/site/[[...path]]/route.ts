@@ -239,10 +239,11 @@ async function servePublishedPinned(req: NextRequest, slug: string, activePath: 
 
 /**
  * A published page: the publish render (`readPublishable`), only while the
- * served version is the one the last publish put live. A regenerate or photo
- * promote after publish changes the version; the public host then answers
- * the retry page until the owner reviews and it publishes again, so nothing
- * the publish gate did not pass is ever public. The plain 200 page is
+ * served version is the one the last publish put live. A photo promote or
+ * stock takedown on a live site publishes its own version when the publish
+ * gate passes it (`publish/media-republish.ts`). Any other swap, a
+ * regenerate included, answers the retry page until the owner reviews and it
+ * publishes again, so nothing the publish gate did not pass is ever public. The plain 200 page is
  * edge-cacheable for a short time (issue #283, `app/_lib/tenant-cache.ts`):
  * the middleware's published check runs before the CDN on every request, and
  * an unpublish, take-down, photo swap, approval change or custom-domain

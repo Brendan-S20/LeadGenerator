@@ -120,7 +120,64 @@ export interface PromoteSites {
   recordFailure(slug: string, failure: PromoteFailureRecord): Promise<void>;
 }
 
+/**
+ * Keeping a live site up through a media swap (ADR-0034): the public host
+ * serves only the version the last `publish` row names, so a swap on a live
+ * site is gated as a publish BEFORE it happens and named right after it.
+ * `livePublishSwap` (`src/app/_lib/publish/media-republish.ts`) is the one
+ * implementation, injected so this module's closure reaches no publish code.
+ */
+export interface LiveSwapPublish {
+  /** The version the live site's last publish row names, or null when the site is not live. */
+  liveRef(slug: string): Promise<string | null>;
+  /** The publish gate over the candidate as it would publish. */
+  check(
+    slug: string,
+    candidate: { readonly inputs: StoredSiteInputs; readonly channel: GenerationRecord["channel"] },
+    record: ProspectRecord,
+    ownerTables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">,
+  ): Promise<{ readonly passed: boolean; readonly rules: readonly string[] }>;
+  /** The publish row for the swapped-in version. Never throws. */
+  publish(slug: string, ref: string): Promise<void>;
+}
+
+export interface LiveSwapGate {
+  /** Publishes the swapped-in version; null when the swap is not to be published. */
+  readonly publish: ((ref: string) => Promise<void>) | null;
+  /** The publish gate's blockers, when the site is live and the candidate may not publish. */
+  readonly refused: readonly Finding[];
+}
+
+/**
+ * Run before the swap. Only a site serving the very version being replaced is
+ * published again: one already past its publish row holds a version nobody
+ * gated or reviewed. A check that cannot run refuses.
+ */
+export async function gateLiveSwap(
+  port: LiveSwapPublish | undefined,
+  slug: string,
+  replaces: string,
+  candidate: Parameters<LiveSwapPublish["check"]>[1],
+  record: ProspectRecord,
+  ownerTables: Parameters<LiveSwapPublish["check"]>[3],
+): Promise<LiveSwapGate> {
+  const refusal = (rules: readonly string[]): LiveSwapGate => ({
+    publish: null,
+    refused: (rules.length > 0 ? rules : ["qa_blocked"]).map((rule) => ({ severity: "blocker", rule, where: "publish gate", detail: rule })),
+  });
+  if (!port) return { publish: null, refused: [] };
+  try {
+    if ((await port.liveRef(slug)) !== replaces) return { publish: null, refused: [] };
+    const gate = await port.check(slug, candidate, record, ownerTables);
+    return gate.passed ? { publish: (ref) => port.publish(slug, ref), refused: [] } : refusal(gate.rules);
+  } catch {
+    return refusal(["publish_check_failed"]);
+  }
+}
+
 export interface PromoteDeps {
+  /** Wired by `promoteDepsFor`. Omitted, the swap writes no publish row. */
+  readonly livePublish?: LiveSwapPublish;
   readonly tables: Pick<PhotoTables, "sitePhotoGrants" | "ownerMedia">;
   readonly review: ReviewTables;
   readonly bytes: Pick<ProviderOwnerBytesStore, "read">;
@@ -1049,21 +1106,33 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
   const media = deps.stockMedia ? await deps.stockMedia(slug) : undefined;
   const gated = gateOwnerPhotos({ inputs: nextInputs, pages, record, map, rows: rowsById, ...(media ? { media } : {}) });
   const sameDraw = drawnAgain.size === nextIds.size && [...nextIds].every((id) => drawnAgain.has(id));
+  const mediaIds = [...nextIds].sort();
+  const recordBlocked = async (findings: readonly Finding[]) => {
+    const count = findings.filter((f) => f.severity === "blocker").length;
+    await deps.sites.recordFailure(slug, {
+      error: `Owner photo promote failed the QA gate: ${count} blocker${count === 1 ? "" : "s"}.`,
+      at: now().toISOString(),
+      findings: [...findings],
+      mediaIds,
+    });
+  };
+  const failed = async (findings: readonly Finding[]): Promise<PromoteOutcome> => {
+    await recordBlocked(findings);
+    const told = await tellGallery();
+    return { kind: "qa_failed", findings: findings.filter((f) => f.severity === "blocker"), mediaIds, ...(told ? { notify: told } : {}) };
+  };
   if (!gated.passed || !sameDraw) {
     const findings: Finding[] = sameDraw
       ? gated.qa.findings
       : [...gated.qa.findings, { severity: "blocker", rule: "ADR-0019 render-unstable", where: "owner photos", detail: "The renderer drew a different set of photos from the same map twice." }];
-    const blockers = findings.filter((f) => f.severity === "blocker");
-    const mediaIds = [...nextIds].sort();
-    await deps.sites.recordFailure(slug, {
-      error: `Owner photo promote failed the QA gate: ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}.`,
-      at: now().toISOString(),
-      findings,
-      mediaIds,
-    });
-    const told = await tellGallery();
-    return { kind: "qa_failed", findings: blockers, mediaIds, ...(told ? { notify: told } : {}) };
+    return failed(findings);
   }
+
+  // 4b. On a live site the publish gate runs too. A version it refuses is not
+  // swapped in, unless a photo is coming off: that one never keeps serving, so
+  // the swap happens unpublished and the host answers the retry page.
+  const onLive = await gateLiveSwap(deps.livePublish, slug, served.ref, { inputs: nextInputs, channel: "promote" }, record, deps.tables);
+  if (onLive.refused.length > 0 && removed.length === 0) return failed(onLive.refused);
 
   // 5. The swap.
   const finishedAt = now();
@@ -1083,6 +1152,8 @@ export async function promoteOwnerPhotos(slug: string, deps: PromoteDeps): Promi
     },
   });
   if (result.outcome === "stale") return { kind: "stale" };
+  if (onLive.refused.length > 0) await recordBlocked(onLive.refused);
+  await onLive.publish?.(result.ref);
 
   // 6 and 7. The ledger, then the notice.
   await writeActions(slug, result.ref, { added, removed, pairPartners }, deps, finishedAt.toISOString());
