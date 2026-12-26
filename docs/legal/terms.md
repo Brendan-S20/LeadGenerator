@@ -1,8 +1,8 @@
 # Terms
 
-**Effective date: December 13, 2026**
+**Effective date: December 26, 2026**
 
-These are the terms for CustomerReady. They are the whole deal. Nobody here will call you, and no one can promise you something that is not written here.
+These are the terms for CustomerReady. They are the whole deal. Nobody here will call you to sell you something, and no one can promise you something that is not written here.
 
 CustomerReady is operated by The North Consulting LLC, 2222 West Grand River Avenue STE A, Okemos, MI 48864. You can reach us at support@customerready.app or 734-987-6199. "You" means the business that signs up, and the person who signs up for it.
 

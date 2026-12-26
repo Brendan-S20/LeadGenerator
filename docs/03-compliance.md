@@ -7987,6 +7987,7 @@ imported and not pinned again.
 - K3-F2. Approved: "Save My Request"
 - K3-F3. Approved: "Nobody will call you. No card, no contract." It is true of submitting the form, and it is the 8.7 line. The Privacy link renders only while `PRIVACY_PAGE_APPROVED` is on, and the standing rule stays: no traffic before then.
   - Amended 2026-12-06 (issue #476, finding 3 of the Dec 6 wording recheck): the line says what is free and drops "No contract", which the terms are (X1). Approved: "Sending the form is free and needs no card. Nobody will call you. Plans are month to month." The button under the band's heading now reads the K3-H5 label (`HERO_BUTTON_START`), like every other button to `/start`; the heading is unchanged.
+  - Amended 2026-12-26 (Brendan): Command owners can book a quarterly call, so the line names the sales call only. Approved: "Sending the form is free and needs no card. We will not call you to sell you something. Plans are month to month." The preview owner note and the Terms opening paragraph say "to sell you something" from the same date.
 - K3-F4. Approved: "Got it."
 
 **12.12, footer.** K3-G1. Approved: "CustomerReady is not affiliated with Google." It may render now, with the first line and the links.

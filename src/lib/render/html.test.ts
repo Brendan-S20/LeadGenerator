@@ -350,7 +350,7 @@ describe("the owner block, the claim path entrance", () => {
     expect(html).toContain('class="ownerblock"');
     expect(html).toContain("This is yours the day you say yes.");
     expect(html).toContain(
-      "We built this from what is public about Vandenberg Roofing. No one else has this link, and no one here is going to call you.",
+      "We built this from what is public about Vandenberg Roofing. No one else has this link, and no one here is going to call you to sell you something.",
     );
     expect(html).toContain("Plans start at $149/mo. Month to month. Cancel from your account, no notice period.");
     expect(html).toContain("Claim This Site");

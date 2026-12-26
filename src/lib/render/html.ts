@@ -1736,7 +1736,7 @@ function ownerBlock(facts: BusinessFacts, slug: string, controlUrl: string): str
       <p class="ob-eyebrow">CustomerReady</p>
       <h2>This is yours the day you say yes.</h2>
       <p class="ob-own">${esc(DOMAIN_IF_WE_REGISTER)} The site and the writing are yours too, and every photo you send us stays yours.</p>
-      <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you.</p>
+      <p>We built this from what is public about ${esc(facts.displayName)}. No one else has this link, and no one here is going to call you to sell you something.</p>
       <p>Plans start at $149/mo. Month to month. Cancel from your account, no notice period.</p>
       <p>${esc(OFFER_EXPORT_SITE)}</p>
       <p class="ob-disclosure">${esc(DISCLOSURE_GBP)}</p>

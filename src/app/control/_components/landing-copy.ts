@@ -232,7 +232,7 @@ export const WILL_NOT_BEFORE_DOMAIN = [
 ] as const;
 /**
  * K3-N4 to K3-N7. N6 couples to the strip's "No sales call" cell and the
- * form's "Nobody will call you": nobody at The North places a sales call
+ * form's "We will not call you to sell you something.": nobody at The North places a sales call
  * while it renders. N7 couples to INV-27 and L10-gg6.
  */
 export const WILL_NOT_AFTER_DOMAIN = [
@@ -306,7 +306,7 @@ export function formHeading(billingLive: boolean, startFormLive: boolean = START
 export function formButton(billingLive: boolean, startFormLive: boolean = START_FORM_LIVE): string {
   return startFormLive ? HERO_BUTTON_START : formHeading(billingLive, false);
 }
-export const FORM_FINE_PRINT = "Sending the form is free and needs no card. Nobody will call you. Plans are month to month.";
+export const FORM_FINE_PRINT = "Sending the form is free and needs no card. We will not call you to sell you something. Plans are month to month.";
 export const FORM_SENT_HEADING = "Got it.";
 
 /** K3-G1. May render now, with the footer's first line and the links. */
