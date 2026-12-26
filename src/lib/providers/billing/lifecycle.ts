@@ -201,6 +201,13 @@ export interface SubscriptionReader {
   inspect(args: InspectSubscriptionArgs): Promise<SubscriptionInspection>;
   /** The customer's unpaid bill, for the cancel wording. A failed read throws; it never reads as none. */
   waitingBill(args: InspectSubscriptionArgs): Promise<WaitingBill>;
+  /**
+   * True only when the plan ended because every card retry failed, and nothing
+   * is left that the provider would charge. That last bill is let go (Brendan,
+   * 2026-12-26). Any other end, or any bill it cannot be sure of, is false. A
+   * failed read throws.
+   */
+  lastBillLetGo(args: InspectSubscriptionArgs): Promise<boolean>;
 }
 
 /**

@@ -206,6 +206,18 @@ export async function waitingBillOf(slug: string, deps: PauseDeps = defaultPause
   }
 }
 
+/** Whether an ended plan's last bill was let go. No session or a failed read is false, so the page keeps its usual line. Never throws. */
+export async function lastBillLetGoOf(slug: string, deps: PauseDeps = defaultPauseDeps()): Promise<boolean> {
+  try {
+    const record = await deps.loadRecord(slug);
+    if (!record.activeSessionId) return false;
+    return await deps.controls(deps.env).lastBillLetGo({ sessionId: record.activeSessionId });
+  } catch (err) {
+    console.error(`[account] last bill read failed: ${errorLabel(err)}`);
+    return false;
+  }
+}
+
 /** A thrown value as a class label (plus a BillingError kind), never a message. */
 function errorLabel(err: unknown): string {
   if (!(err instanceof Error)) return "non_error";

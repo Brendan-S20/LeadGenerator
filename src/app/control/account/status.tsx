@@ -1,4 +1,4 @@
-import { ACCOUNT_STATE_COPY, CLAIMED_FACTS_LINES } from "@/app/_lib/accounts/copy";
+import { ACCOUNT_STATE_COPY, CANCELED_BILL_LET_GO_LINE, CLAIMED_FACTS_LINES } from "@/app/_lib/accounts/copy";
 import { activeStateLine, pastDueLine, type AfterLastRetry, type BillingRead } from "@/app/_lib/accounts/billing-lines";
 
 /**
@@ -43,6 +43,8 @@ export interface StateLineContext {
    * ready."; the other three take their approved line (`CLAIMED_FACTS_LINES`).
    */
   readonly facts?: ClaimedFactsState;
+  /** Canceled only: `lastBillLetGoOf`. Absent or false keeps the line that says an unpaid bill is still charged. */
+  readonly billLetGo?: boolean;
   readonly live: boolean | null;
   readonly read: BillingRead | null;
   readonly now?: Date;
@@ -65,6 +67,7 @@ export function stateLine(state: AccountDisplayState, ctx: StateLineContext): st
   if (state === "active") return activeStateLine(ctx.live);
   if (state === "past_due") return pastDueLine(ctx.read, ctx.afterLastRetry, ctx.now, undefined, ctx.timeZone);
   if (state === "claimed") return claimedLine(ctx.facts);
+  if (state === "canceled" && ctx.billLetGo === true) return CANCELED_BILL_LET_GO_LINE;
   return ACCOUNT_STATE_COPY[state];
 }
 

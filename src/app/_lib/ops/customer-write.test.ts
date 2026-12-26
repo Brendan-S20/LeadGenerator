@@ -117,6 +117,7 @@ function spied(inner: SubscriptionControls): SubscriptionControls {
     },
     resume: async (a) => inner.resume(a),
     waitingBill: async (a) => inner.waitingBill(a),
+    lastBillLetGo: async (a) => inner.lastBillLetGo(a),
   };
 }
 
@@ -538,6 +539,7 @@ function voidFailsOnce(): SubscriptionControls {
       nextPaymentAttemptAt: canceled ? null : new Date("2026-09-30T16:00:00.000Z"),
     }),
     waitingBill: async () => ({ kind: "none" }),
+    lastBillLetGo: async () => false,
     pause: async () => {
       throw new Error("not used");
     },
