@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTAKE_HONEYPOT, parseIntakeForm } from "@/app/_lib/intake/schema";
 import { DISCLOSURE_GBP } from "@/lib/render/html";
-import { START_BESIDE_BUTTON, START_CONSENT, START_SENT_STEPS } from "./copy";
+import { START_BESIDE_BUTTON, START_CONSENT, START_HELP, START_SENT_STEPS } from "./copy";
 import { StartFormView } from "./start-form-view";
 
 /**
@@ -216,6 +216,12 @@ describe("/start as served in files mode", () => {
     // Nothing sends an automatic email or a preview link yet (ADR-0032 decision 7).
     expect(html).not.toMatch(/\bonce\b|preview is ready|we will send|automatic/i);
     expect(START_BESIDE_BUTTON).not.toMatch(/\bonce\b|preview/i);
+  });
+});
+
+describe("/start phone help line", () => {
+  it("says no card, no sales call, and that the number goes on the site", () => {
+    expect(START_HELP.phone).toBe("No card. We will not call you to sell you something. This number goes on your site.");
   });
 });
 
