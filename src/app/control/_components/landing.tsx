@@ -108,9 +108,30 @@ import { FEATURE_CONDITIONS } from "@/app/_lib/billing/copy";
 import { liveCheckoutWouldOpen, photoLinkShips, type LandingState } from "./landing-conditions";
 import { HERO_SAMPLE_SLUG, heroShotAlt, sampleAddress, thumbnailAlt, type SampleShot } from "./sample-shots";
 import { START_FORM_LIVE, WAITLIST_HREF } from "@/app/_lib/intake/flag";
+import { TRADE_PAGES } from "./trade-pages-copy";
 import { TierLadder } from "./tier-ladder";
 import { PricingCompare } from "./pricing-compare";
 import { MAIN_ID, minifyCss, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
+
+/** The words in the "Who we build for" rows that have a trade page of their own. The row's text is unchanged. */
+const WHO_LINKS: readonly (readonly [string, string])[] = [
+  ["Plumbing", TRADE_PAGES.plumbers.path],
+  ["emergency heating and cooling", TRADE_PAGES.hvac.path],
+  ["Roofing", TRADE_PAGES.roofers.path],
+];
+
+function linkedKinds(kinds: string): ReactNode[] {
+  return kinds.split(new RegExp(`(${WHO_LINKS.map(([words]) => words).join("|")})`)).map((part) => {
+    const href = WHO_LINKS.find(([words]) => words === part)?.[1];
+    return href ? (
+      <a key={part} href={href}>
+        {part}
+      </a>
+    ) : (
+      part
+    );
+  });
+}
 
 /**
  * The control host's landing page, v6 (docs/copy-funnel-spec.md section 15,
@@ -1039,7 +1060,7 @@ function WhoWeBuildFor() {
             return (
               <li key={row.kinds} className="who-card">
                 <PackIcon pack={pack} />
-                <p className="who-kinds">{row.kinds}</p>
+                <p className="who-kinds">{linkedKinds(row.kinds)}</p>
                 <p className="who-site">{row.site}</p>
                 <WhoDrawing pack={pack} />
               </li>
@@ -1669,6 +1690,8 @@ export const LANDING_CSS = minifyCss(`
   border:1px solid var(--np-line);border-radius:var(--np-radius-l);box-shadow:var(--np-shadow-raise)}
 .who-card .tile{margin-bottom:4px}
 .who-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
+.who-kinds a{color:var(--np-accent);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;padding:10px 0}
+.who-kinds:has(a){line-height:1.75}
 .who-site{margin:0;color:var(--np-ink-muted)}
 .who-any-kinds{margin:0;font-size:var(--np-h3);line-height:1.3;font-weight:700}
 .who-any-cta{margin:auto 0 0}
