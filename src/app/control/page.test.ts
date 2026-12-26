@@ -1647,7 +1647,7 @@ const ISSUE_131_PINNED: string[] = [
 const ISSUE_128_LINES: string[] = [STEP_BUILD.body, STEP_LOOK.body, STEP_AFTER.stays, RANKINGS_NOTHING_MOVES];
 const ISSUE_128_PINNED: string[] = [
   "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
-  "Your preview is at a private link. Only people with the link can see it. The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
+  "While your site is not published, your preview is at a private link. Only people with the link can see it. You can look at it before you pay, and nothing is charged. We may publish it on a customerready.app address before you pay. The site says you have not reviewed it, and search engines are told not to list it. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
   "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.",
   "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
 ];
@@ -1801,7 +1801,7 @@ describe("kk3: the approved list itself", () => {
   it("issue #128: the re-cut lines are pinned, and none calls the site private", () => {
     expect(ISSUE_128_LINES).toEqual(ISSUE_128_PINNED);
     // Issue #476: step 2 opens with Terms section 1's preview link sentences; the site we may publish is still never called private.
-    const preview = "Your preview is at a private link. Only people with the link can see it. ";
+    const preview = "While your site is not published, your preview is at a private link. Only people with the link can see it. ";
     expect(STEP_LOOK.body.startsWith(preview)).toBe(true);
     for (const line of ISSUE_128_LINES) expect(line.replace(preview, ""), line).not.toMatch(/private|nothing about it is public/i);
   });
