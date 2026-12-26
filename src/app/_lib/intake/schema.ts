@@ -214,9 +214,18 @@ const optional = (label: string, max: number) =>
  */
 export function splitList(raw: string | undefined): string[] {
   const lines = (raw ?? "").split(/[\r\n;]+/).filter((line) => line.trim().length > 0);
-  if (lines.length <= 1) return dedupe(lines.flatMap((line) => line.split(",")));
+  if (lines.length <= 1) return dedupe(lines.flatMap((line) => line.split(",")).map(dropLeadingAnd));
   // Sentry on #530: a comma at either end of a line is a stray separator, not part of the name.
-  return dedupe(lines.map(trimEdgeCommas));
+  return dedupe(lines.map(trimEdgeCommas).map(dropLeadingAnd));
+}
+
+/**
+ * "A, B, and C": the "and" (or "&") before the last entry joins the list, it
+ * is not part of the name. Only at the start of an entry, so "Town and
+ * Country" and "Sinks and faucets" stay as typed.
+ */
+function dropLeadingAnd(part: string): string {
+  return clean(part).replace(/^(?:and |& ?)(?=.)/i, "");
 }
 
 /**
@@ -247,6 +256,8 @@ function trimEdgeCommas(line: string): string {
  * 49509" is still the Michigan town. Every other comma still splits. Two
  * entries for the same town ("Gary", "Gary, IN") count once. The same name in
  * two states ("Kansas City, KS", "Kansas City, MO") is two towns (issue #924).
+ * An "and" that starts an entry is dropped only after the joins are decided,
+ * so "Grand Rapids, and Wyoming" is two towns, not a town and its state.
  */
 export function splitTowns(raw: string | undefined): string[] {
   const items: string[] = [];
@@ -261,10 +272,10 @@ export function splitTowns(raw: string | undefined): string[] {
       const fullName = next !== undefined && !twoZips && (pairLine ? stateAfterTown(next) !== null : isStateWithItsOwnZip(next));
       const joins = next !== undefined && (stateCodeOf(next) !== null || fullName);
       if (joins) {
-        items.push(`${part}, ${next}`);
+        items.push(`${dropLeadingAnd(part)}, ${next}`);
         i += 2;
       } else {
-        items.push(part);
+        items.push(dropLeadingAnd(part));
         i += 1;
       }
     }
