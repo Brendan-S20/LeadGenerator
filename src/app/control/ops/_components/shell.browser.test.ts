@@ -11,7 +11,7 @@ import { renderHomeDocument } from "./home-fixture";
  * Chromium on the same document the screenshot script shoots, so the proof
  * and the picture cannot drift. Needs a Chromium: Playwright's own or
  * CHROMIUM_PATH. With neither it fails and says so; it does not skip (the
- * standing rule of `src/lib/render/fold.test.ts`).
+ * standing rule of `src/lib/render/fold.browser.test.ts`).
  */
 
 const OUT = join(process.cwd(), "out/screenshots/ops-redesign-spec");

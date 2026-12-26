@@ -542,7 +542,7 @@ What ships instead is structural:
 - A short hero is **centered, not top aligned**. Top aligning a 300px hero inside a 778px box is a
   void with a button in it, which is worse than the overlap the rule exists to prevent.
 
-**The rule is a standing test: `src/lib/render/fold.test.ts`, in the default suite. [M]** It loads
+**The rule is a standing test: `src/lib/render/fold.browser.test.ts`, in the default suite. [M]** It loads
 both fixtures, every page, in all five themes and all three hero motifs of each, without the notice
 (the harder case), the home page with it and again with owner photos filled, 165 loads in Chromium
 at 390x844 with the theme fonts served from the page's own origin. Every load must show zero

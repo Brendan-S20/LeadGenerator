@@ -1,6 +1,6 @@
 # The browser suites named *.browser.test.ts on GitHub's runners, so they stop
-# being a by-hand run. ci.yml leaves them out. Chromium test files with any
-# other name are not picked up here and still need a by-hand run.
+# being a by-hand run. ci.yml leaves them out. A Chromium test must have that
+# name: src/test/browser-test-names.test.ts, which ci.yml runs, fails otherwise.
 #
 # Opt-in, and only by label: add the `ci-browser` label to a pull request, or
 # dispatch it by hand with a ref. It never runs on a push or on its own, so it

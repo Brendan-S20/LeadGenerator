@@ -268,7 +268,7 @@ One phone, not a laptop and a phone and an overlapping card. It shows a tenant p
 its content**, as a wireframe **in the product palette**, not in any theme's: a header with a plate
 and a menu, a section heading bar, four service rows, a tinted panel with one trade glyph from the
 icon set, and the call bar pinned at the thumb with the pill. It is the scrolled state on purpose:
-section 6.1 holds the bar off a phone's first screen and `fold.test.ts` enforces it, so a drawing of
+section 6.1 holds the bar off a phone's first screen and `fold.browser.test.ts` enforces it, so a drawing of
 a first screen with the bar on it would show something our sites never do. No words, no name, no
 number, no image file, `aria-hidden`. It draws only for what a site does when the business has a
 phone number. That removes the landing's last dependency on `THEMES` (item 17) and, with the
