@@ -78,6 +78,7 @@ import {
   FAQ_CALLS_COUNT,
   GET_QUOTE_FORM,
   HERO_HEADLINE_LEADS,
+  HERO_LOOK_FIRST,
   PHONE_CALL_FOLLOWS,
   PHONE_CALL_FOLLOWS_IF_ANY,
   PHONE_HEADING,
@@ -289,6 +290,7 @@ export function Landing({ state }: { state: LandingState }) {
                 <a className="np-btn np-btn-primary hero-cta" href={WAITLIST_HREF}>
                   {heroButton(billingLive)}
                 </a>
+                <p className="hero-look">{HERO_LOOK_FIRST}</p>
                 <p className="hero-price">
                   <span className="hero-price-lead">{priceLead}</span> <span>{priceRest}</span>
                 </p>
@@ -1438,6 +1440,7 @@ export const LANDING_CSS = minifyCss(`
 .lp .hero-cta{min-height:56px;padding:0 28px;font-size:17px}
 .hero-cta::after{content:"";width:8px;height:8px;margin-left:2px;border-right:2px solid currentColor;border-top:2px solid currentColor;transform:rotate(45deg)}
 .hero-samples{margin:20px 0 0;font-size:var(--np-body)}.hero-samples a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;color:var(--np-accent)}
+.hero-look{flex-basis:100%;margin:0;font-size:var(--np-small);line-height:1.45;color:var(--np-ink)}
 .hero-price{margin:0;font-size:var(--np-small);line-height:1.45;color:var(--np-ink-muted)}
 .hero-price-lead{display:block;font-size:var(--np-h3);font-weight:700;color:var(--np-ink);letter-spacing:-.005em}
 .hero-disclosure{margin-top:24px;max-width:60ch}

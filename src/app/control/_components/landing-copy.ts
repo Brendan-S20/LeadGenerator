@@ -167,6 +167,9 @@ export function heroButton(billingLive: boolean, startFormLive: boolean = START_
   return billingLive ? HERO_BUTTON_SALE : HERO_BUTTON_WAITLIST;
 }
 
+/** Directly under the hero button, above the price line. */
+export const HERO_LOOK_FIRST = "You can look at it before you pay, and nothing is charged.";
+
 /** 12.5, heading approved as drafted. */
 export const WHAT_YOU_GET_HEADING = "What you get the day you pay";
 
