@@ -4,8 +4,9 @@
 # NOT covered here, so a green run says nothing about them:
 # - database suites (*.pg.test.ts), which skip loudly. Use
 #   ci-db.yml for any change to supabase/, the stores or what they test.
-# - browser tests (every test file that drives Chromium). Use
-#   ci-browser.yml for any change to a page, component, theme or font.
+# - browser tests (every test file that drives Chromium). For any change to a
+#   page, component, theme or font, use ci-browser.yml, which runs the files
+#   named *.browser.test.ts, and run the other Chromium files by hand.
 # - the build. Vercel builds every pull request's preview.
 #
 # Opt-in, to spend runner minutes only on heads worth checking: add the
