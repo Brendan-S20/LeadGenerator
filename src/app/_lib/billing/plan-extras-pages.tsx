@@ -1,6 +1,6 @@
 /**
  * Issue #181: the pricing surfaces as standalone pages, for the viewport spec
- * (`plan-extras.viewport.test.ts`) and the screenshot script
+ * (`plan-extras.viewport.browser.test.ts`) and the screenshot script
  * (`scripts/screenshot-shop-addon.tsx`). The landing band (cards and the
  * compare table) in its 1080px column and the /account picker in its 680px
  * column, on the product palette, with the extras as given. Test and proof

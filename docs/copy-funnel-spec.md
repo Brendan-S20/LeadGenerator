@@ -3158,7 +3158,7 @@ What each row rests on:
 
 - **Row 2:** `.callbar` in `src/lib/render/html.ts` renders `tel:` on every page that has a phone. It
   is sticky inside `.tail`, so it is held off the first screen and pins when the reader scrolls
-  (docs/05 6.1, `src/lib/render/fold.test.ts`). It is hidden at 760px and wider, which is why the row
+  (docs/05 6.1, `src/lib/render/fold.browser.test.ts`). It is hidden at 760px and wider, which is why the row
   says "on a phone". It releases at the end of the content, above the footer. "Stays at the bottom of
   the screen" is true for the whole reading of the page. If compliance reads it as "all the way down",
   use "follows them down the page."
