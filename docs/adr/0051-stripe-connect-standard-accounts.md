@@ -20,7 +20,7 @@ Brendan's decisions, Nov 10 2026, relayed by Helm, in his words:
 2. 2:28 PM "Yes, store is an add-on on any plan, no sales cut".
 3. 2:30 PM "$79 a month for the store add-on" (pricing copy is #177 and #181, not this ADR).
 6. 2:33 PM "Yes, stay on Vercel as one app".
-8. 2:38 PM "Yes, hold Grace's Stitchery until a test order works".
+8. 2:38 PM "Yes, hold [the first shop prospect] until a test order works".
 
 ## Decision
 1. **Connected accounts with Standard-equivalent controller settings.** Stripe's current Accounts
