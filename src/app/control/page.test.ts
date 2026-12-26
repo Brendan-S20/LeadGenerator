@@ -2069,11 +2069,12 @@ describe("kk3: the page, section by section", () => {
     expect([...section.matchAll(/<p>([^<]*)<\/p>/g)].map((m) => m[1])).toEqual(lines);
   });
 
-  it("K3-N6's coupling: the strip's No sales call cell and the form's Nobody will call you render beside it", async () => {
+  it("K3-N6's coupling: the strip's No sales call cell and the form's no sales call line render beside it", async () => {
     const html = await landing();
     expect(html).toContain("We will not call you to sell you something.");
     expect(html).toContain(`<p class="np-h2 stat-figure">${STRIP_CELLS.noCall.figure}</p>`);
     expect(html).toContain(`<p class="np-small fine">${FORM_FINE_PRINT}</p>`);
+    expect(FORM_FINE_PRINT).toBe("Sending the form is free and needs no card. We will not call you to sell you something. Plans are month to month.");
   });
 
   it("issue #267: Organization, WebSite and one Product per plan as JSON-LD, prices from the tiers, and nothing else scripted", async () => {
