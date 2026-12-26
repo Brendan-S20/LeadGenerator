@@ -1,9 +1,12 @@
 import { tenantHasPhone } from "@/app/_lib/accounts/phone-gate";
+import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { alertProductionError } from "@/app/_lib/ops/error-alert";
 import type { LiveSwapPublish } from "@/app/_lib/photos/promote";
+import { ownerMapOf } from "@/app/_lib/sites/inputs";
 import { takedownStore } from "@/app/_lib/takedown/store";
 import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import { defaultPublishSource, gatePublishable, readPublishable } from "./pages";
+import { planRefusal } from "./plan-rule";
 import { publishStore, type PublishStore } from "./store";
 
 /**
@@ -11,7 +14,9 @@ import { publishStore, type PublishStore } from "./store";
  * withdrawn, and a withdrawn library photo. The checks are the publish gate
  * over the candidate read exactly as `publishSite` would read it, plus the two
  * holds that still apply to a live site: an open take-down request and a
- * missing phone. Plan and pause each take the site off `live` themselves.
+ * missing phone. Plan and pause each take the site off `live` themselves,
+ * except on an outreach site, which is live with no plan: it takes owner
+ * photos only with a plan that could publish (ADR-0034 decision 12).
  *
  * Not in `republish.ts`: that reaches the billing provider through
  * `publish.ts`, and the stock takedown may not (INV-29, SR4).
@@ -27,6 +32,7 @@ export function livePublishSwap(
     readonly store?: PublishStore;
     readonly openTakedowns?: (slug: string) => Promise<number>;
     readonly now?: () => Date;
+    readonly subscription?: (slug: string) => Promise<Pick<SubscriptionRecord, "state" | "live">>;
   } = {},
 ): LiveSwapPublish {
   const store = () => deps.store ?? publishStore();
@@ -39,6 +45,11 @@ export function livePublishSwap(
       const open = await (deps.openTakedowns ?? ((s: string) => takedownStore().openCountForTenant(s)))(slug);
       if (open > 0) return { passed: false, rules: ["takedown_requested"] };
       if (!(await tenantHasPhone(slug, async () => record))) return { passed: false, rules: ["no_phone"] };
+      // A plan that cannot be read throws, and the caller refuses the swap's publish.
+      if (Object.keys(ownerMapOf(candidate.inputs)).length > 0 && (await store().latestEvent(slug, "publish"))?.result === OUTREACH) {
+        const plan = planRefusal(await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug));
+        if (plan) return { passed: false, rules: [plan] };
+      }
       const source = {
         ...defaultPublishSource(),
         prospect: async () => record,

@@ -296,14 +296,13 @@ export async function publishOutreach(slug: string, actor: string, deps: Outreac
 
     const event: PublishEventInput = { action: "publish", result: OUTREACH_RESULT, actor, siteRef: site.ref, rules: [], at: now };
     const publishedAt = (again ? state.publishedAt : null) ?? now.toISOString();
+    // Issue #41: no stale index approval rides a republish (publish.ts).
+    if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
     if (again) {
       // As publish.ts: the site is live, and the row is the whole publish.
       await store.logEvent(slug, event);
       await purgeTenantCache(slug);
     } else {
-      // Issue #41: no stale index approval rides a republish (publish.ts).
-      if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
-
       await store.setState(slug, { status: "publishing" });
       await store.setState(slug, { status: "live", publishedAt });
       await logQuietly(store, slug, event);

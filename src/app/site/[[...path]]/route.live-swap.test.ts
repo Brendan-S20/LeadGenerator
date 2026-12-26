@@ -15,6 +15,8 @@ import { publishSite } from "@/app/_lib/publish/publish";
 import { publishOutreach, publishReadiness } from "@/app/_lib/publish/outreach";
 import { confirmReview, ownerPublishView } from "@/app/_lib/publish/review";
 import { publishStore } from "@/app/_lib/publish/store";
+import { livePublishSwap } from "@/app/_lib/publish/media-republish";
+import { indexingStore } from "@/app/_lib/indexing/store";
 import { activePlan } from "@/app/_lib/publish/testing";
 import { promoteOwnerPhotos, type PromoteDeps } from "@/app/_lib/photos/promote";
 import { approvePhotos } from "@/app/_lib/photos/review";
@@ -41,7 +43,7 @@ vi.mock("@/app/_lib/publish/fixture-copy", async (importOriginal) => ({
 
 const AT = new Date("2026-10-17T21:00:00.000Z");
 const OPERATOR = "Test Operator";
-const DIRS = ["PROSPECTS", "SITES", "SUBSCRIPTIONS", "PUBLISH"] as const;
+const DIRS = ["PROSPECTS", "SITES", "SUBSCRIPTIONS", "PUBLISH", "INDEXING"] as const;
 
 const TRADES = [
   { trade: "roofing", slug: "alpha-roofing", fixture: "vandenberg-roofing", slots: ["crew", "job1_before", "job1_after"] },
@@ -275,5 +277,109 @@ describe("a live site whose served version no publish names", () => {
     expect((await visit(ROOFING.slug)).status).toBe(200);
     expect((await lastPublish(ROOFING.slug))?.result).toBe("outreach");
     expect(await publishOutreach(ROOFING.slug, "operator:op1", deps)).toMatchObject({ ok: false, reason: "already_live" });
+  });
+});
+
+const outreachDeps = { live: true, factsGate: async () => ({ kind: "off" as const }), now: () => AT };
+const unpaid = () => overwriteSubscription(activePlan(ROOFING.slug, { state: "claimed", live: undefined, tier: undefined }));
+const shown = (html: string, ids: readonly string[]) => ids.filter((id) => html.includes(id)).length;
+
+async function outreachSite(): Promise<void> {
+  // Outreach carries no reviews, so this tenant is generated without proof.
+  await generate(ROOFING, { withProof: false });
+  expect(await publishOutreach(ROOFING.slug, "operator:op1", outreachDeps)).toMatchObject({ ok: true });
+}
+
+describe("owner photos on a live outreach site", () => {
+  it.each([
+    ["no plan", unpaid, "plan_not_active", undefined],
+    ["a test-mode plan", () => overwriteSubscription(activePlan(ROOFING.slug, { live: false })), "test_mode", undefined],
+    ["a plan that cannot be read", unpaid, "publish_check_failed", async () => Promise.reject(new Error("down"))],
+  ] as const)("are refused with %s", async (_name, seed, rule, subscription) => {
+    await outreachSite();
+    await seed();
+    const ids = await approveNewPhotos(ROOFING);
+    const deps = promoteDeps();
+
+    const outcome = await promoteOwnerPhotos(ROOFING.slug, subscription ? { ...deps, livePublish: livePublishSwap({ subscription }) } : deps);
+
+    expect(outcome).toMatchObject({ kind: "qa_failed", findings: [{ rule }] });
+    const after = await visit(ROOFING.slug);
+    expect(after.status).toBe(200);
+    expect(shown(after.html, ids)).toBe(0);
+  });
+
+  it("apply on the next photo run after the owner subscribes, not by the purchase alone", async () => {
+    await outreachSite();
+    await unpaid();
+    const ids = await approveNewPhotos(ROOFING);
+    await promoteOwnerPhotos(ROOFING.slug, promoteDeps());
+
+    await overwriteSubscription(activePlan(ROOFING.slug));
+    expect(shown((await visit(ROOFING.slug)).html, ids)).toBe(0);
+    expect((await promoteOwnerPhotos(ROOFING.slug, promoteDeps())).kind).toBe("promoted");
+
+    const after = await visit(ROOFING.slug);
+    expect(after.status).toBe(200);
+    expect(shown(after.html, ids)).toBe(ids.length);
+  });
+
+  it("still come off when withdrawn after the plan has ended", async () => {
+    await outreachSite();
+    await overwriteSubscription(activePlan(ROOFING.slug));
+    const ids = await approveNewPhotos(ROOFING);
+    await promoteOwnerPhotos(ROOFING.slug, promoteDeps());
+    await unpaid();
+    await withdraw(ROOFING.slug, ids.slice(0, 1));
+
+    expect((await promoteOwnerPhotos(ROOFING.slug, promoteDeps())).kind).toBe("promoted");
+
+    expect((await visit(ROOFING.slug)).html).not.toContain(ids[0]);
+    expect((await readServedSite(ROOFING.slug))?.pages["/"]).not.toContain(ids[0]);
+  });
+});
+
+describe("the search-listing approval", () => {
+  const approve = () => indexingStore().approve(ROOFING.slug, { actor: "operator:op1", paths: ["/"], at: AT });
+  const approved = async () => (await indexingStore().state(ROOFING.slug)).approvedAt !== null;
+  const unreadable = { state: async () => Promise.reject(new Error("down")) } as never;
+  const owner = { live: true, factsGate: async () => ({ kind: "off" as const }), pause: async () => null, now: () => AT };
+
+  const paths = [
+    ["owner", () => publishedSite(ROOFING), (indexing?: never) => publishSite(ROOFING.slug, "owner:acct_alpha", { ...owner, indexing })],
+    ["outreach", outreachSite, (indexing?: never) => publishOutreach(ROOFING.slug, "operator:op1", { ...outreachDeps, indexing })],
+  ] as const;
+
+  it.each(paths)("is cleared when the %s path publishes a live site again", async (path, seed, publishAgain) => {
+    await seed();
+    await approve();
+    await swapWithoutPublish(ROOFING.slug);
+    if (path === "owner") await confirmReview(ROOFING.slug, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT });
+
+    expect(await publishAgain()).toMatchObject({ ok: true });
+
+    expect(await approved()).toBe(false);
+  });
+
+  it.each(paths)("refuses the %s path, writing no publish row, when it cannot be cleared", async (path, seed, publishAgain) => {
+    await seed();
+    await swapWithoutPublish(ROOFING.slug);
+    if (path === "owner") await confirmReview(ROOFING.slug, { accountId: "acct_alpha", email: "owner@alpha.example" }, { now: () => AT });
+    const before = await lastPublish(ROOFING.slug);
+
+    expect(await publishAgain(unreadable)).toMatchObject({ ok: false, reason: "unavailable" });
+
+    expect(await lastPublish(ROOFING.slug)).toEqual(before);
+    expect((await visit(ROOFING.slug)).status).toBe(503);
+  });
+
+  it("stays through a photo swap that publishes itself", async () => {
+    await publishedSite(ROOFING);
+    await approve();
+    await approveNewPhotos(ROOFING);
+
+    expect((await promoteOwnerPhotos(ROOFING.slug, promoteDeps())).kind).toBe("promoted");
+
+    expect(await approved()).toBe(true);
   });
 });
