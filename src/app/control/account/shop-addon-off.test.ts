@@ -42,6 +42,7 @@ async function submit(addon: "add" | "remove"): Promise<string> {
   data.set("addon", addon);
   data.set("prorationDate", new Date(Math.floor(Date.now() / 1000) * 1000).toISOString());
   data.set("shop_addon", "yes");
+  if (addon === "remove") data.set("credit", "4100");
   try {
     await shopAddonAction(data);
   } catch (err) {
