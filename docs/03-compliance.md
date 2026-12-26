@@ -6105,6 +6105,7 @@ removed once added.
 | `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |
 | `subscription_canceled_by_operator` | 1 | `8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc` |
 | `subscription_canceled_by_operator` | 2 | `fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26` |
+| `subscription_canceled_by_operator` | 3 | `b195395d43092b8e0f3ab0a30014b6e6515960d9330155035c57707cd606bf26` |
 | `magic_link` | 1 | `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd` |
 | `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
 | `receipt` | 2 | `73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750` |
@@ -8393,3 +8394,31 @@ test_line.test = This is a test. No real card was ever charged.
 ```
 
 Pin `fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26`.
+
+**Amendment 2026-12-26, plan-end wording (Brendan).** Approved for the account page after a plan ends (`ACCOUNT_STATE_COPY.canceled`): "Your plan is canceled and will not renew. If you have an unpaid bill, we still charge your card for it." Approved for the billing page while a cancel is scheduled: "Your plan ends on {date} and does not renew. If you have an unpaid bill, we still charge your card for it." The operator cancel notice's `ends_line.at_period_end` takes the same words, so it moves to version 3; every other entry is version 2's.
+
+**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 3**
+
+```text
+subject = Your CustomerReady plan is canceled
+body.1 = Hi,
+body.2 = {reason_line}
+body.3 = {ends_line}
+body.4 = {site_line}
+body.5 = {export_profile}
+body.6 = {export_site}
+body.7 = To get your export, or if this looks wrong, reply to this email.
+body.8 = {test_line}
+body.9 = CustomerReady, a product of The North.
+reason_line.customer_request = We canceled {business_name}'s {tier_name} plan on {canceled_on}, as you asked.
+reason_line.payment_failed = We canceled {business_name}'s {tier_name} plan on {canceled_on} because the payments for it did not go through.
+ends_line.immediately = Your plan has ended. You won't be charged again.
+ends_line.immediately_separate_bill = Your plan has ended. Your separate bill of {amount} is still due, and we will charge your card for it. After that, you won't be charged again.
+ends_line.at_period_end = Your plan ends on {plan_ends_on} and does not renew. If you have an unpaid bill, we still charge your card for it.
+site_line.takedown_scheduled = Your site stays up until {site_off_on}.
+site_line.up = Your site is still up. If that changes, we'll email you first.
+site_line.offline = Your site is offline now.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `b195395d43092b8e0f3ab0a30014b6e6515960d9330155035c57707cd606bf26`.

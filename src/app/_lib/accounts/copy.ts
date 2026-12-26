@@ -123,8 +123,7 @@ export const SEND_LINK_BUTTON = "Send My Link";
  * says every plan stays at a private link (PS6).
  *
  * `canceled` and `paused` are the compliance office's (INV-28 ruling
- * 2026-09-27, "The account page lines"). The canceled line is true because a
- * cancel voids open invoices and nothing collects afterwards (L6); a line
+ * 2026-09-27, "The account page lines"; canceled reworded 2026-12-26). A line
  * naming stopped work returns only when that work exists, reviewed first.
  * `paused` is not a subscription state: it is an active plan whose collection
  * is paused (behavior void, ADR-0025), shown in place of the active line.
@@ -144,7 +143,7 @@ export const ACCOUNT_STATE_COPY: Record<"claimed" | "active" | "paused" | "past_
     "Your plan is paused. You won't be charged for the time it's paused. Your public site is offline until your plan turns back on. If your site changed while it was paused, it can go back up after you review it. Your private link still works.",
   past_due:
     "Your last payment didn't go through. Update your card and we'll try again. Nothing on your site changes while we retry.",
-  canceled: "Your plan is canceled. You won't be charged again.",
+  canceled: "Your plan is canceled and will not renew. If you have an unpaid bill, we still charge your card for it.",
 };
 
 /**

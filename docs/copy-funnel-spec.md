@@ -720,7 +720,7 @@ compliance review. "Nothing on your site changes while we retry." stays only whi
 `past_due` touches the served site (INV-27).
 
 Canceled (state line, compliance's wording, shipped):
-> Your plan is canceled. You won't be charged again.
+> Your plan is canceled and will not renew. If you have an unpaid bill, we still charge your card for it.
 
 Then, in order, each its own paragraph:
 
