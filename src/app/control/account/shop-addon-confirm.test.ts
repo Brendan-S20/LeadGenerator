@@ -59,7 +59,7 @@ function form(addon: "add" | "remove", date: Date = new Date(Math.floor(Date.now
   const data = new FormData();
   data.set("addon", addon);
   data.set("prorationDate", date.toISOString());
-  data.set("requestedAt", date.toISOString());
+  if (addon === "remove") data.set("credit", "4100");
   data.set("shop_addon", "yes");
   return data;
 }

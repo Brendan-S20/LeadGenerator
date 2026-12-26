@@ -73,7 +73,9 @@ export type BillingErrorKind =
  *                          missing. Nothing was created;
  *   addon_out_of_date      a store add-on form was answered with an earlier
  *                          request's saved answer, or the subscription read
- *                          after it is not as it asked.
+ *                          after it is not as it asked;
+ *   addon_credit_pending   the store add-on was removed and the credit for its
+ *                          unused part is not confirmed yet.
  */
 export type BillingRefusalCode =
   | "no_subscription"
@@ -92,6 +94,7 @@ export type BillingRefusalCode =
   | "tier_not_for_sale"
   | "addon_not_for_sale"
   | "addon_out_of_date"
+  | "addon_credit_pending"
   | "payment_failed"
   | "preview_expired";
 

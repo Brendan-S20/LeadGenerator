@@ -16,7 +16,7 @@ function setup(start: readonly string[] = [PRICES.growth]) {
   return { s, subs: billing.subscriptions };
 }
 
-const change = (on: boolean) => ({ sessionId: SESSION, on, prorationDate: NOW, requestedAt: NOW });
+const change = (on: boolean) => ({ sessionId: SESSION, on, prorationDate: NOW, ...(on ? {} : { shownCreditCents: 4100 }) });
 
 /** `certain`: nothing changed. `unsure`: it may have. */
 async function outcome(run: Promise<{ on: boolean }>): Promise<string> {

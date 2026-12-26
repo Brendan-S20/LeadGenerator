@@ -348,7 +348,7 @@ export const PLAN_EXTRAS_COPY = {
   socialApprovalRow: "Approve each post, or post automatically",
   shopRow: "Store add-on, no cut of your sales",
   shopNote: `Add a store to any plan for ${shopAddonPriceLine()}. We take no cut of your sales. Stripe bills its processing fees, and Stripe Tax if you turn it on, to your own Stripe account.`,
-  shopCheckbox: `Add the store for ${shopAddonPriceLine()}`,
+  shopCheckbox: `Add Shop for ${shopAddonPriceLine()}`,
   shopFaq: {
     q: "What does the store add-on cost?",
     a: `${shopAddonPriceLine()} on any plan, billed with your plan. We take no cut of your sales. Payments go to your own Stripe account, and Stripe bills you its processing fees, plus Stripe Tax if you turn it on.`,

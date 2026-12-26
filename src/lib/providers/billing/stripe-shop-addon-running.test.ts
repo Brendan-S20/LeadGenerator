@@ -39,6 +39,10 @@ function stripe(items: { id: string; price: { id: string } }[], env: Record<stri
       return json({ id: ADDON, object: "price", active: true, livemode: false, currency: "usd", type: "recurring", unit_amount: addonAmount, recurring: { interval: "month", interval_count: 1 } });
     }
     if (url.pathname === "/v1/invoices" || url.pathname === "/v1/invoiceitems") return list();
+    // Nothing to credit here: the credit has its own tests.
+    if (url.pathname === "/v1/invoices/create_preview") {
+      return json({ livemode: false, currency: "usd", total: 0, amount_due: 0, starting_balance: 0, lines: { data: [{ amount: 0, parent: { subscription_item_details: { proration: true } } }], has_more: false } });
+    }
     if (url.pathname === `/v1/subscriptions/${SUB}` && init?.method === "GET") return json(sub());
     if (url.pathname === `/v1/subscriptions/${SUB}` && init?.method === "POST") {
       const body = new URLSearchParams(String(init.body));
@@ -56,7 +60,7 @@ function stripe(items: { id: string; price: { id: string } }[], env: Record<stri
   return { subs: billing.subscriptions, writes, items: () => current.map((i) => i.price.id) };
 }
 
-const change = (on: boolean) => ({ sessionId: SESSION, on, prorationDate: NOW });
+const change = (on: boolean) => ({ sessionId: SESSION, on, prorationDate: NOW, ...(on ? {} : { shownCreditCents: 0 }) });
 const refused = (code: string) => (err: unknown) => isBillingError(err) && err.code === code;
 
 describe("the store add-on on a running plan", () => {

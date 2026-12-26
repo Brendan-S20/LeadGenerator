@@ -90,8 +90,11 @@ export interface SubscriptionShopAddon {
    * A throw marked `leftNothingChanged` changed and charged nothing;
    * `addon_out_of_date` means this request did not make the change; any other
    * throw means it may have. `prorationDate` is the preview's, unchanged.
+   * A removal also needs `shownCreditCents`, the preview's amount, and is never
+   * invoiced: it goes on the customer's balance. `addon_credit_pending` means
+   * the add-on is gone and that credit is not there yet.
    */
-  setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date }): Promise<{ readonly on: boolean }>;
+  setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date; readonly shownCreditCents?: number }): Promise<{ readonly on: boolean }>;
 }
 
 /** How far back a preview's proration date may be when the change runs. Older, the owner sees a fresh preview. */
