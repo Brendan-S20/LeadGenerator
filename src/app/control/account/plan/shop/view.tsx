@@ -44,10 +44,11 @@ export function ShopAddonView({ preview, action, expired = false }: { preview: S
               <span className="test-marker">TEST</span> {PLAN_CHANGE_TEST_LINE}
             </p>
           ) : null}
-          <p className="np-body shop-amount">{preview.on ? shopAddonAddLine(preview.amountCents, preview.due) : shopAddonRemoveLine(preview.amountCents)}</p>
+          <p className="np-body shop-amount">{preview.on ? shopAddonAddLine(preview.amountCents, preview.due) : shopAddonRemoveLine(preview.amountCents, preview.due)}</p>
           <form action={action} className="shop-actions">
             <input type="hidden" name="addon" value={preview.on ? "add" : "remove"} />
             <input type="hidden" name="prorationDate" value={preview.prorationDate.toISOString()} />
+            {preview.due ? <input type="hidden" name="due" value={preview.due} /> : null}
             {preview.on ? (
               <label className="np-small shop-agree">
                 <input type="checkbox" name={SHOP_ADDON_FIELD} value={SHOP_ADDON_FIELD_VALUE} required /> {PLAN_EXTRAS_COPY.shopCheckbox}

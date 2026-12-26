@@ -12,7 +12,7 @@ export const SHOP_ADDON_REMOVE_BUTTON = "Remove Shop";
 export const SHOP_ADDON_ADD_BUTTON = "Add Shop";
 export const SHOP_ADDON_BACK = "Go back without changing anything";
 
-const AFTER_THAT = `After that, Shop is $${SHOP_ADDON_PLAN.priceUsd} a month, billed with your plan.`;
+const AFTER_THAT = `After that, Shop is $${SHOP_ADDON_PLAN.priceUsd} a month before any tax or discount, billed with your plan.`;
 
 /** By what the preview says happens today. */
 export function shopAddonAddLine(cents: number, due: "card" | "credit" | "next_bill" = "card"): string {
@@ -24,7 +24,8 @@ export function shopAddonAddLine(cents: number, due: "card" | "credit" | "next_b
 /** The confirm page with no preview to show. It says nothing about charges: a change may be in progress. */
 export const SHOP_ADDON_NO_PREVIEW_LINE = "We can't show the details of this change right now.";
 
-export function shopAddonRemoveLine(cents: number): string {
+export function shopAddonRemoveLine(cents: number, due?: "card" | "credit" | "next_bill"): string {
+  if (due === "next_bill") return `${usd(cents)} for the unused part of this month comes off your next bill.`;
   return `${usd(cents)} for the unused part of this month becomes a credit on your account. It is used on your next bills while you keep your plan.`;
 }
 
@@ -35,7 +36,10 @@ export const SHOP_ADDON_LINES = {
   stale: "That page was out of date, so this change was not made. Check the details below and try again.",
   declined: "The charge for Shop didn't go through, so nothing changed. Check the card on file with your bank, then try again.",
   failed: "We couldn't make that change. Nothing changed and nothing was charged.",
+  /** Only for an add that charges the card today. */
   unsure: "We can't confirm that change yet. It may have gone through, and your card may have been charged. Wait a few minutes, then check your plan on this page before you try again.",
+  /** Every removal, and an add covered by credit or going on the next bill. */
+  unsure_change: "We can't confirm that change yet. It may have gone through. Wait a few minutes, then check your plan on this page before you try again.",
 } as const;
 
 export type ShopAddonCode = keyof typeof SHOP_ADDON_LINES;

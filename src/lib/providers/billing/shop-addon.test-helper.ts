@@ -36,12 +36,17 @@ const refusal = (status: number) => json({ error: { type: status === 402 ? "card
 export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
   let items = start.map((price, i) => ({ id: price === ADDON ? "si_shop" : `si_plan${i}`, price: { id: price } }));
   let added = 0;
-  const saved = new Map<string, { status: number; body: unknown }>();
+  const saved = new Map<string, { status: number; body: unknown; params: string }>();
   let busy: string | null = null;
   const script = {
     fault: "none" as Fault,
     /** Reads of the subscription fail once a change has been sent. */
     readFailsAfterWrite: false,
+    /** Runs after a change applies and before its answer: another tab's change. */
+    between: null as null | (() => void),
+    setItems: (prices: readonly string[]) => {
+      items = prices.map((price, i) => ({ id: price === ADDON ? `si_shop${++added}` : `si_plan${i}`, price: { id: price } }));
+    },
     /** Reads before the change fail. */
     readFails: false,
     preview: null as null | Record<string, unknown>,
@@ -102,20 +107,23 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
       if (fault === "dropped") throw new TypeError("fetch failed");
       if (fault === "unapplied500") return json({ error: { type: "api_error" } }, 500);
       let answer = saved.get(key);
+      // As Stripe refuses a key sent again with other parameters.
+      if (answer !== undefined && answer.params !== String(body)) return json({ error: { type: "idempotency_error" } }, 400);
       const replayed = answer !== undefined;
       if (answer === undefined) {
         const id = body.get("items[0][id]");
-        if (fault === "declined") answer = { status: 402, body: null };
-        else if (fault === "refused" || (id !== null && !items.some((i) => i.id === id))) answer = { status: 400, body: null };
+        if (fault === "declined") answer = { status: 402, body: null, params: String(body) };
+        else if (fault === "refused" || (id !== null && !items.some((i) => i.id === id))) answer = { status: 400, body: null, params: String(body) };
         else {
           const price = body.get("items[0][price]");
           if (body.get("items[0][deleted]") === "true") items = items.filter((i) => i.id !== id);
           else if (id) items = items.map((i) => (i.id === id ? { id, price: { id: price! } } : i));
           else items = [...items, { id: `si_new${++added}`, price: { id: price! } }];
-          answer = { status: 200, body: sub() };
+          answer = { status: 200, body: sub(), params: String(body) };
         }
         saved.set(key, answer);
       }
+      if (!replayed && answer.status === 200) script.between?.();
       if (fault === "lost") throw new TypeError("fetch failed");
       if (fault === "lost500") return json({ error: { type: "api_error" } }, 500);
       if (fault === "garbled") return new Response("<html>", { status: 200 });

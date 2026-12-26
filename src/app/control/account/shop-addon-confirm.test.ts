@@ -93,7 +93,23 @@ describe("the add-on submit", () => {
     use(addon === "add" ? [PRICES.growth] : [PRICES.growth, ADDON]);
     const data = form(addon);
     const landed = await Promise.all([to(() => shopAddonAction(data)), to(() => shopAddonAction(data))]);
-    for (const at of landed) expect([`/account?addon=${addon === "add" ? "added" : "removed"}`, "/account?addon=unsure"]).toContain(at);
+    const unsure = addon === "add" ? "/account?addon=unsure" : "/account?addon=unsure_change";
+    for (const at of landed) expect([`/account?addon=${addon === "add" ? "added" : "removed"}`, unsure]).toContain(at);
+  });
+
+  it.each<["add" | "remove", string | null, string]>([
+    ["add", "card", "unsure"],
+    ["add", null, "unsure"],
+    ["add", "credit", "unsure_change"],
+    ["add", "next_bill", "unsure_change"],
+    ["remove", null, "unsure_change"],
+    ["remove", "next_bill", "unsure_change"],
+  ])("an unsure %s with due=%s lands on addon=%s", async (addon, due, code) => {
+    use(addon === "add" ? [PRICES.growth] : [PRICES.growth, ADDON]);
+    s.fault = "dropped";
+    const data = form(addon);
+    if (due !== null) data.set("due", due);
+    expect(await to(() => shopAddonAction(data))).toBe(`/account?addon=${code}`);
   });
 
   it("an unticked box adds nothing", async () => {
@@ -112,6 +128,8 @@ describe("the add-on confirm page", () => {
     expect(html).toContain("Today we charge $30.00 to your card on file for Shop");
     expect(html).toContain("Add Shop</button>");
     expect(html).toContain('name="prorationDate"');
+    expect(html).toContain('name="due" value="card"');
+    expect(html).toContain("After that, Shop is $79 a month before any tax or discount, billed with your plan.");
     expect(html).toContain('type="checkbox"');
     expect(html).toContain("Go back without changing anything");
     expect(s.writes).toEqual([]);
@@ -122,6 +140,14 @@ describe("the add-on confirm page", () => {
     const html = await open({ do: "remove" });
     expect(html).toContain("$41.00 for the unused part of this month becomes a credit");
     expect(html).toContain("Remove Shop</button>");
+  });
+
+  it("says an amount still owed is reduced, not that credit is left", async () => {
+    use([PRICES.growth, ADDON]);
+    s.preview = { livemode: false, currency: "usd", total: -4100, amount_due: 0, starting_balance: 5000, lines: { data: [{ amount: -4100, parent: { subscription_item_details: { proration: true } } }], has_more: false } };
+    const html = await open({ do: "remove" });
+    expect(html).toContain("$41.00 for the unused part of this month comes off your next bill.");
+    expect(html).not.toContain("becomes a credit");
   });
 
   it("has no submit button when Stripe cannot be read", async () => {
