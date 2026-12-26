@@ -33,7 +33,7 @@ export function shopAddonRemoveLine(cents: number, due?: "card" | "credit" | "ne
 export const SHOP_ADDON_LINES = {
   added: "Shop is now on your plan.",
   removed: "Shop is no longer on your plan.",
-  stale: "That page was out of date, so this change was not made. Check the details below and try again.",
+  stale: "That page was out of date. Check the details below before you try again.",
   declined: "The charge for Shop didn't go through, so nothing changed. Check the card on file with your bank, then try again.",
   failed: "We couldn't make that change. Nothing changed and nothing was charged.",
   /** Only for an add that charges the card today. */
