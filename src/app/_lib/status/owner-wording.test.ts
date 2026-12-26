@@ -30,6 +30,12 @@ describe("ownerSiteStatusOf", () => {
     expect(OWNER_SITE_LABEL.paid_live).toBe("Paid site live");
     expect(OWNER_SITE_LABEL.awaiting_review).toBe("Awaiting your review");
   });
+
+  it("says who can open a live site and when search engines are told not to list it", () => {
+    expect(OWNER_SITE_NOTE.paid_live).toBe("Anyone with the address can open your site, and your plan serves it. Search engines are told not to list it unless we have approved it for indexing.");
+    expect(OWNER_SITE_NOTE.live_unreviewed).toBe("Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Look over the pages so we know they are right.");
+    expect(OWNER_SITE_NOTE.live_past_due).toBe("Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Update your card on Plan & domain.");
+  });
 });
 
 describe("money words (INV-28)", () => {

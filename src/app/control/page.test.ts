@@ -1051,7 +1051,7 @@ describe("8.6 rankings answer, growth's proposal A approved verbatim", () => {
   it("renders the approved sentences between the unchanged ones", async () => {
     // Issue #128 re-cut the last clause; the line is pinned in ISSUE_128_PINNED.
     expect(RANKINGS_NOTHING_MOVES).toBe(
-      "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
+      "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it unless we have approved that site for indexing.",
     );
     const html = await landing();
     // Issue #26 dropped the orphaned opener "A website is different: ".
@@ -1648,7 +1648,7 @@ const ISSUE_128_PINNED: string[] = [
   "We will put together a real site for your business and may publish it on a customerready.app address, before anyone talks to you.",
   "Your preview is at a private link. Only people with the link can see it. The site says you have not reviewed it, and search engines are told not to list it. You can look at it before you pay, and nothing is charged. If you ask us to take it down, we aim to do that within 5 business days of confirming the request is from your business. If you ask us to remove one photo, we replace it with a plain placeholder right away while we look into it.",
   "If we published your site before you paid, the note saying you have not reviewed it comes off. Nothing new goes public until you look it over and confirm.",
-  "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.",
+  "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it unless we have approved that site for indexing.",
 ];
 
 const CORPUS = [

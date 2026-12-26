@@ -229,7 +229,7 @@ describe("issue #251: Overview says nothing rosier than My site while paused or 
       expect(o.waiting.map((w) => w.key)).not.toContain("review_pages");
       const text = JSON.stringify(o);
       expect(text).not.toContain(PUBLISH_BUTTON);
-      expect(text).not.toMatch(/Send a change request|Connect your domain|Review your site and publish it|Your site is public/);
+      expect(text).not.toMatch(/Send a change request|Connect your domain|Review your site and publish it|Your site is public|Anyone with the address can open your site/);
       expect(o.next).toEqual({ key: "none", label: NOTHING_TO_DO, href: null });
     });
   }

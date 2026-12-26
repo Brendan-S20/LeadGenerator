@@ -54,14 +54,13 @@ export const PROOF_OWNERSHIP_CELL = {
  * feature writes to a customer's current site (DISCOVER only reads, INV-23),
  * and the private link is the ladder line's claim.
  *
- * Issue #128: the last clause said the site we build stays at a private link.
- * Since PUBLISH_LIVE, outreach sites (ADR-0034 amendment) and published paid
- * sites are public on customerready.app, so the clause now says only what is
- * true of every one of them: PUBLIC_SITES_INDEXABLE is false, so each page
- * sends noindex. It changes again if that flag turns on.
+ * Issue #128 and #41: published sites are public on customerready.app, and
+ * each one sends noindex until that site is approved for indexing
+ * (`siteIndexable`), so the last two sentences say who can open the site and
+ * when search engines are told not to list it.
  */
 export const RANKINGS_NOTHING_MOVES =
-  "Today, signing up moves nothing. We don't change anything on your current site, and search engines are told not to list the site we build for you.";
+  "Signing up does not change your current site. Once your plan is serving the site we build, anyone with its address can open it. Search engines are told not to list it unless we have approved that site for indexing.";
 
 /**
  * The interest form's interim pair, approved verbatim by the compliance office
