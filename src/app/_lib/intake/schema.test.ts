@@ -206,6 +206,27 @@ describe("parseIntakeForm: a valid request", () => {
     if (parsed.kind === "valid") expect(parsed.data.towns).toEqual(towns);
   });
 
+  it("issue #1003: drops the 'and' that joins the last entry of a typed list", () => {
+    expect(splitTowns("Kentwood, Wyoming, and Walker")).toEqual(["Kentwood", "Wyoming", "Walker"]);
+    expect(splitTowns("Kentwood, Wyoming, & Walker")).toEqual(["Kentwood", "Wyoming", "Walker"]);
+    expect(splitTowns("Kentwood\nWyoming\nAnd  Walker")).toEqual(["Kentwood", "Wyoming", "Walker"]);
+    expect(splitTowns("Toledo, OH, and Monroe, MI")).toEqual(["Toledo, OH", "Monroe, MI"]);
+    expect(splitTowns("Olathe, Kansas 66061, and Lenexa, Kansas 66215")).toEqual(["Olathe, Kansas 66061", "Lenexa, Kansas 66215"]);
+    expect(splitTowns("Walker, and Walker")).toEqual(["Walker"]);
+    expect(splitList("Drain cleaning, water heaters, and leak repair")).toEqual(["Drain cleaning", "water heaters", "leak repair"]);
+    expect(splitList("Drain cleaning,\nWater heaters,\n& leak repair")).toEqual(["Drain cleaning", "Water heaters", "leak repair"]);
+  });
+
+  it("issue #1003: a town after 'and' is never read as the state of the one before it", () => {
+    expect(splitTowns("Grand Rapids, and Wyoming")).toEqual(["Grand Rapids", "Wyoming"]);
+    expect(splitTowns("Columbus, and Delaware 43015")).toEqual(["Columbus", "Delaware 43015"]);
+  });
+
+  it("issue #1003: an 'and' inside a name stays, and so does a word that starts with it", () => {
+    expect(splitTowns("Town and Country, Andover, Anderson")).toEqual(["Town and Country", "Andover", "Anderson"]);
+    expect(splitList("Toilets, sinks and faucets")).toEqual(["Toilets", "sinks and faucets"]);
+  });
+
   it("issue #522: townName drops a trailing state and nothing else", () => {
     expect(townName("Toledo, OH")).toBe("Toledo");
     expect(townName("Toledo, OH 43604")).toBe("Toledo");
