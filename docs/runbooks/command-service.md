@@ -60,6 +60,9 @@ and compliance reviews the change first.
 
 ## 3. Quarterly call
 
+**The call is for site updates only. It is never a sales call:** do not offer or sell a plan, an add-on
+or anything else on it. /start tells every owner "We will not call you to sell you something."
+
 | Step | Who | Where | Minutes |
 |---|---|---|---|
 | 1. Each week, add open times for the next few weeks, in Eastern time. A booked time cannot be withdrawn. | Operator | /ops/command, Open call times | 10 a week, shared |
