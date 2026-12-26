@@ -1709,7 +1709,11 @@ function view(state: Partial<LandingState> = {}): string {
 
 /** Every piece of text a visitor or a screen reader meets: text nodes, then alt, aria-label, title and placeholder values. */
 function renderedTexts(html: string): string[] {
-  const body = html.replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<!-- -->/g, "");
+  const body = html
+    .replace(/<style>[\s\S]*?<\/style>/g, "")
+    .replace(/<!-- -->/g, "")
+    // A "Who we build for" row links some of its words; it is still one sentence to read.
+    .replace(/<p class="who-kinds">(.*?)<\/p>/g, (_, inner: string) => `<p>${inner.replace(/<[^>]+>/g, "")}</p>`);
   const attrs = [...body.matchAll(/\s(?:aria-label|alt|title|placeholder)="([^"]*)"/g)].map((m) => m[1] as string);
   return [...attrs, ...body.split(/<[^>]+>/)]
     .map((t) => text(t).trim())
