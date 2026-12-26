@@ -1,7 +1,8 @@
 import type { Metadata, ResolvingMetadata } from "next";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { canonicalUrl, pageOpenGraph, pageTwitter } from "@/app/_lib/page-meta";
 import { TIERS } from "@/lib/providers/billing";
+import { DISCLOSURE_GBP } from "@/lib/render/html";
 import { LEGAL_CSS, inline, parseLegal } from "./legal";
 import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "./site-chrome";
 import { TRADE_PAGES, type TradeSlug } from "./trade-pages-copy";
@@ -56,6 +57,7 @@ function withLinks(text: string): ReactNode[] {
 
 /** Forced colours drop the fill that draws the button, so an inset outline draws its edge there, as on the sample sites (issues #888 and #712). */
 export const TRADE_CSS = `
+.legal .trade-disclosure{font-size:var(--np-small,.875rem);color:var(--np-ink-muted,inherit)}
 .legal .trade-cta{display:inline-block;margin:0 0 14px;padding:12px 22px;border-radius:8px;background:var(--np-ink,#111);color:var(--np-surface,#fff);font-weight:800;text-decoration:none}
 .legal .trade-cta:focus-visible{outline:3px solid currentColor;outline-offset:3px}
 @media (forced-colors:active){.legal .trade-cta:not(:focus-visible){outline:2px solid;outline-offset:-2px}}
@@ -91,30 +93,34 @@ function TradeBody({ md }: { md: string }) {
             return <p key={i}>{withLinks(b.lines.join(" "))}</p>;
           case "table":
             return (
-              <div key={i} className="legal-table">
-                <table>
-                  <thead>
-                    <tr>
-                      {b.head.map((h, j) => (
-                        <th key={j} scope="col">
-                          {inline(h)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {b.rows.map((row, j) => (
-                      <tr key={j}>
-                        {row.map((c, k) => (
-                          <td key={k} data-label={b.head[k]}>
-                            {inline(c)}
-                          </td>
+              <Fragment key={i}>
+                <div className="legal-table">
+                  <table>
+                    <thead>
+                      <tr>
+                        {b.head.map((h, j) => (
+                          <th key={j} scope="col">
+                            {inline(h)}
+                          </th>
                         ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {b.rows.map((row, j) => (
+                        <tr key={j}>
+                          {row.map((c, k) => (
+                            <td key={k} data-label={b.head[k]}>
+                              {inline(c)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              {/* The Google disclosure sits under the plan and price table (docs/03 ll1: wherever a price is stated). */}
+              <p className="np-disclosure trade-disclosure">{DISCLOSURE_GBP}</p>
+              </Fragment>
             );
           default:
             return null;
