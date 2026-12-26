@@ -58,6 +58,9 @@ export interface ErrorAlertInput {
   /** A refused order Stripe is still sending; one whose order row is stored but unfinished. */
   readonly retrying?: boolean;
   readonly incomplete?: boolean;
+  /** A saved order whose stock is not lowered; in the summary, how many of the orders are those. */
+  readonly stockPending?: boolean;
+  readonly unstocked?: number;
   /** Refunds and connected accounts the alert stands for. */
   readonly refunds?: number;
   readonly accounts?: number;
@@ -121,6 +124,8 @@ export async function alertProductionError(input: ErrorAlertInput, deps: ErrorAl
         ...(input.shops === undefined ? {} : { shops: input.shops }),
         ...(input.retrying === undefined ? {} : { retrying: input.retrying }),
         ...(input.incomplete === undefined ? {} : { incomplete: input.incomplete }),
+        ...(input.stockPending === undefined ? {} : { stockPending: input.stockPending }),
+        ...(input.unstocked === undefined ? {} : { unstocked: input.unstocked }),
         ...(input.refunds === undefined ? {} : { refunds: input.refunds }),
         ...(input.accounts === undefined ? {} : { accounts: input.accounts }),
       },

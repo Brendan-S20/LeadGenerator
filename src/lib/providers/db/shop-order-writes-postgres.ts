@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { DbClient } from "./client";
 import { DbError } from "./errors";
 import { SHOP_PRODUCT_VARIANTS_TABLE } from "./shop-catalog";
-import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, refusedOrderEventId, refusedOrderKey, unmatchedRefundEventId, unmatchedRefundKey, type Order, type PaidOrderInput } from "./shop-orders";
+import { SHOP_ORDERS_TABLE, SHOP_ORDER_EVENTS_TABLE, SHOP_ORDER_LINES_TABLE, refusedOrderEventId, refusedOrderKey, unmatchedRefundEventId, unmatchedRefundKey, unstockedOrderKey, unstockedOrderOfKey, type Order, type PaidOrderInput } from "./shop-orders";
 
 /** The order store's own request helpers. */
 export interface WriteAdapter {
@@ -89,10 +89,13 @@ export const noteUnmatchedRefund = (adapter: Pick<WriteAdapter, "client" | "exec
 export const noteRefusedOrder = (adapter: Pick<WriteAdapter, "client" | "exec">, eventId: string, accountId: string) =>
   note(adapter, "shopOrders.noteRefusedOrder", refusedOrderKey(eventId), accountId, "checkout.session.completed");
 
+export const noteUnstockedOrder = (adapter: Pick<WriteAdapter, "client" | "exec">, eventId: string, accountId: string, orderId: string) =>
+  note(adapter, "shopOrders.noteUnstockedOrder", unstockedOrderKey(eventId, orderId), accountId, "checkout.session.completed");
+
 const NoteRows = z.array(z.object({ event_id: z.string(), account_id: z.string() }));
 
 /** Paged by key until a page comes back empty: the server caps a page, and the counts must be whole. */
-async function notes({ client, exec, parse }: WriteAdapter, op: string, prefix: "evt_unmatched_" | "evt_refused_", receivedAfter: Date): Promise<{ key: string; accountId: string }[]> {
+async function notes({ client, exec, parse }: WriteAdapter, op: string, prefix: "evt_unmatched_" | "evt_refused_" | "evt_stock_", receivedAfter: Date): Promise<{ key: string; accountId: string }[]> {
   const found: { key: string; accountId: string }[] = [];
   let last: string = prefix;
   for (;;) {
@@ -121,6 +124,24 @@ export async function refusedOrders(adapter: WriteAdapter, receivedAfter: Date):
     for (const row of parse(op, NoteRows, data ?? [])) recorded.add(row.event_id);
   }
   return found.filter((n) => !recorded.has(n.eventId));
+}
+
+export async function unstockedOrders(adapter: WriteAdapter): Promise<{ eventId: string; accountId: string }[]> {
+  const op = "shopOrders.unstockedOrders";
+  // No age limit: an order stays listed for as long as its stock is not applied.
+  const byOrder = new Map<string, { eventId: string; accountId: string }>();
+  for (const n of await notes(adapter, op, "evt_stock_", new Date(0))) {
+    const read = unstockedOrderOfKey(n.key);
+    if (read && !byOrder.has(read.orderId)) byOrder.set(read.orderId, { eventId: read.eventId, accountId: n.accountId });
+  }
+  const { client, exec, parse } = adapter;
+  const ids = [...byOrder.keys()];
+  const found: { eventId: string; accountId: string }[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data } = await exec(op, client.from(SHOP_ORDERS_TABLE).select("id").in("id", ids.slice(i, i + 100)).is("stock_applied_at", null));
+    for (const row of parse(op, IdRows, data ?? [])) found.push(byOrder.get(row.id)!);
+  }
+  return found;
 }
 
 const UnsentRows = z.array(z.object({ id: z.string(), tenants: z.union([z.object({ slug: z.string() }), z.array(z.object({ slug: z.string() })).min(1)]) }));

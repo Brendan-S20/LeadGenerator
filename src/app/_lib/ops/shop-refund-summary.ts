@@ -8,7 +8,8 @@
  *
  * Paid orders the database refused (`evt_refused_` rows) are counted the same
  * way by `runShopRefusedOrderAlert`, except that each stays listed until its
- * order is recorded, for up to SHOP_REFUSED_REPORT_DAYS.
+ * order is recorded, for up to SHOP_REFUSED_REPORT_DAYS. It also counts saved
+ * orders whose stock was refused (`evt_stock_` rows), until stock is applied.
  */
 
 import { appStandingOrderStore } from "@/app/_lib/shop/orders-wiring";
@@ -50,16 +51,22 @@ function listed(byAccount: ReadonlyMap<string, readonly string[]>): string[] {
   return out;
 }
 
+interface Note {
+  readonly eventId: string;
+  readonly accountId: string;
+  readonly stockPending?: boolean;
+}
+
 interface NoteCheck {
-  readonly read: (store: ShopOrderStore, since: Date) => Promise<readonly { eventId: string; accountId: string }[]>;
+  readonly read: (store: ShopOrderStore, since: Date) => Promise<readonly Note[]>;
   readonly what: string;
   /** How far back the notes are read. */
   readonly hours: number;
-  readonly alert: (count: number, accounts: number) => ErrorAlertInput;
+  readonly alert: (count: number, accounts: number, stockPending: number) => ErrorAlertInput;
 }
 
 async function summarize(check: NoteCheck, deps: ShopRefundSummaryDeps): Promise<ShopRefundSummaryOutcome> {
-  let rows: readonly { eventId: string; accountId: string }[];
+  let rows: readonly Note[];
   try {
     const store = deps.store();
     if (!store) return { status: "none_unmatched" };
@@ -78,7 +85,7 @@ async function summarize(check: NoteCheck, deps: ShopRefundSummaryDeps): Promise
   }
   const ids = listed(byAccount);
   deps.log(`[ops] shop ${check.what}: ${rows.length} from ${byAccount.size} account(s); ${ids.length} listed: ${ids.join(", ")}`);
-  const sent = await deps.alert(check.alert(rows.length, byAccount.size));
+  const sent = await deps.alert(check.alert(rows.length, byAccount.size, rows.filter((r) => r.stockPending).length));
   return { status: sent.status, count: rows.length, accounts: byAccount.size };
 }
 
@@ -90,10 +97,18 @@ export const runShopRefundSummaryAlert = (deps: ShopRefundSummaryDeps = defaultS
     deps,
   );
 
+/** Refused orders not yet recorded, then saved orders still without their stock lowered. */
+async function refusedAndUnstocked(store: ShopOrderStore, since: Date): Promise<Note[]> {
+  const refused = await store.refusedOrders(since);
+  const listedIds = new Set(refused.map((n) => n.eventId));
+  const unstocked = (await store.unstockedOrders()).filter((n) => !listedIds.has(n.eventId));
+  return [...refused, ...unstocked.map((n) => ({ ...n, stockPending: true }))];
+}
+
 /** The same check for paid orders the database refused. `none_unmatched` here means none were noted. */
 export const runShopRefusedOrderAlert = (deps: ShopRefundSummaryDeps = defaultShopRefundSummaryDeps()): Promise<ShopRefundSummaryOutcome> =>
   summarize(
-    { read: (store, since) => store.refusedOrders(since), what: "paid orders refused", hours: SHOP_REFUSED_REPORT_DAYS * 24, alert: (orders, accounts) => ({ ...summaryAlert, failure: "shop_order_refused", error: "refused", orders, accounts }) },
+    { read: refusedAndUnstocked, what: "paid orders refused", hours: SHOP_REFUSED_REPORT_DAYS * 24, alert: (orders, accounts, unstocked) => ({ ...summaryAlert, failure: "shop_order_refused", error: "refused", orders, accounts, ...(unstocked > 0 ? { unstocked } : {}) }) },
     deps,
   );
 

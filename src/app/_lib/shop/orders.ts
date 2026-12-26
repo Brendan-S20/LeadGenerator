@@ -45,6 +45,11 @@ import { shopEnabled } from "./flag";
  * 6-hourly summary lists the notes until the order is recorded, so a held or
  * unsent alert loses nothing. An outage still throws.
  *
+ * A REFUSED STOCK STEP. The order and its lines are saved but the database will
+ * not lower the stock. The owner's email still goes, as for any order. The order
+ * is noted under its own key, the operator is alerted and the same retry rule
+ * applies; the 6-hourly summary lists it until `stockAppliedAt` is set.
+ *
  * ORDER OF WORK. Record the order and its lines (one row per session; a replay
  * finishes anything missing and adds nothing), then lower stock once
  * (`applyStock`, idempotent in the store), then the owner's email, claimed so
@@ -198,8 +203,19 @@ export async function handleOrderEvent(event: OrderEvent, deps: OrderDeps): Prom
   if (!order) return "duplicate";
   // A replay runs these too: an earlier delivery may have failed after saving the order.
   // Stock once, whichever delivery got here first; the store refuses a second time.
-  if (order.stockAppliedAt === null) await deps.orders.applyStock(slug, order.id, deps.now());
+  let stockRefused: DbError | null = null;
+  if (order.stockAppliedAt === null) {
+    try {
+      await deps.orders.applyStock(slug, order.id, deps.now());
+    } catch (error) {
+      if (!isValueRefusal(error)) throw error;
+      stockRefused = error;
+    }
+  }
+  // Noted and alerted before the email, which a refused stock step does not hold back.
+  const afterEmail = stockRefused === null ? null : await refusedStock(event, order, stockRefused, deps);
   if (order.ownerNotifiedAt === null && order.notifyAttempts < NOTIFY_MAX_ATTEMPTS) await notifyOwner(order, deps);
+  if (afterEmail !== null) throw afterEmail.error;
   return recorded.outcome === "duplicate_event" ? "duplicate" : recorded.outcome === "created" ? "recorded" : "already_recorded";
 }
 
@@ -252,10 +268,45 @@ async function unmatchedRefund(event: Refunded, slug: string, paymentIntentId: s
   return "refund_unmatched";
 }
 
+/** Whether a refused paid order is asked for again: a schema rule, for REFUSED_ORDER_RETRY_HOURS from the event. */
+function retriesRefusal(event: Extract<OrderEvent, { type: "order.paid" }>, error: DbError, deps: OrderDeps): boolean {
+  return error.code!.startsWith("23") && deps.now().getTime() - event.occurredAt.getTime() < REFUSED_ORDER_RETRY_HOURS * 3_600_000;
+}
+
+/**
+ * A saved order whose stock the database will not lower: note it, tell the
+ * operator. Returns what the webhook must still throw once the owner's email has
+ * had its turn, or null to answer 200.
+ */
+async function refusedStock(event: Extract<OrderEvent, { type: "order.paid" }>, order: Order, error: DbError, deps: OrderDeps): Promise<{ error: unknown } | null> {
+  const slug = order.tenantSlug;
+  const retry = retriesRefusal(event, error, deps);
+  let unnoted: unknown = null;
+  try {
+    await deps.orders!.noteUnstockedOrder(event.eventId, event.accountId, order.id);
+  } catch (failure) {
+    unnoted = failure;
+  }
+  deps.log(`[shop] stock not lowered, refused by the database (event ${event.eventId}, shop ${slug}, code ${error.code}${retry ? ", asking Stripe to retry" : ""}${unnoted ? ", not noted" : ""})`);
+  // The same limits as a refused order that is incomplete: one an hour for the shop, ten in all.
+  await alertBriefly(deps, {
+    failure: "shop_order_refused",
+    route: "/api/shop/stripe-connect",
+    slug,
+    scope: `incomplete:${slug}`,
+    eventId: event.eventId,
+    error,
+    retrying: retry,
+    stockPending: true,
+  });
+  if (unnoted !== null && !isValueRefusal(unnoted)) return { error: unnoted };
+  return retry ? { error } : null;
+}
+
 /** A paid order the database will not take: note it, tell the operator, and retry only what may pass. No buyer detail goes anywhere. */
 async function refusedOrder(event: Extract<OrderEvent, { type: "order.paid" }>, input: PaidOrderInput, error: DbError, deps: OrderDeps): Promise<OrderEventOutcome> {
   const slug = input.tenantSlug;
-  const retry = error.code!.startsWith("23") && deps.now().getTime() - event.occurredAt.getTime() < REFUSED_ORDER_RETRY_HOURS * 3_600_000;
+  const retry = retriesRefusal(event, error, deps);
   // Whether the order row was stored before the refusal.
   const incomplete = await deps.orders!.bySession(slug, input.checkoutSessionId).then(
     (order) => order !== null,

@@ -111,5 +111,12 @@ describe("the refused order summary", () => {
       renderMail(buildProductionErrorAlert({ kind: "production_error", failure: "shop_order_refused", route: "/api/shop/stripe-connect", slug: null, errorClass: "refused", at: NOW, ...extra }, { OPS_ALERT_TO: "alerts@thenorth.example" })!).text;
     expect(build({ eventId: "evt_1ABC", slug: "alpha-shirts" })).toContain("resend this event");
     expect(build({ orders: 2, accounts: 2 })).toContain("Orders affected: 2");
+    // Saved orders without their stock are not called unsaved.
+    expect(build({ orders: 2, accounts: 2 })).not.toContain("Saved with stock not lowered");
+    expect(build({ orders: 2, accounts: 2, unstocked: 2 })).toContain("a paid shop order's stock was not lowered");
+    const mixed = build({ orders: 3, accounts: 2, unstocked: 1 });
+    expect(mixed).toContain("a paid shop order could not be saved");
+    expect(mixed).toContain("Saved with stock not lowered: 1");
+    expect(mixed).toContain("and for saved orders whose stock is still not lowered");
   });
 });

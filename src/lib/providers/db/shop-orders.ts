@@ -82,6 +82,12 @@ export const unmatchedRefundEventId = (key: string) => key.replace(/^evt_unmatch
 /** The note of a paid order the database refused, in the same table. Not the event's own key either. */
 export const refusedOrderKey = (eventId: string) => `evt_refused_${eventId.replace(/^evt_/, "")}`;
 export const refusedOrderEventId = (key: string) => key.replace(/^evt_refused_/, "evt_");
+/** A note that a saved order's stock was refused. It carries the order, so the note can tell when stock is applied. */
+export const unstockedOrderKey = (eventId: string, orderId: string) => `evt_stock_${orderId.replace(/-/g, "")}_${eventId.replace(/^evt_/, "")}`;
+export function unstockedOrderOfKey(key: string): { eventId: string; orderId: string } | null {
+  const m = /^evt_stock_([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})_(.+)$/.exec(key);
+  return m ? { orderId: m.slice(1, 6).join("-"), eventId: `evt_${m[6]}` } : null;
+}
 
 export const ORDER_LIMITS = Object.freeze({
   shippingOptions: 2,
@@ -301,6 +307,10 @@ export interface ShopOrderStore {
   noteRefusedOrder(eventId: string, accountId: string): Promise<void>;
   /** Every such note received after `receivedAfter` whose order is still not recorded, as the Stripe event and account. */
   refusedOrders(receivedAfter: Date): Promise<readonly { eventId: string; accountId: string }[]>;
+  /** Note a saved order whose stock the database would not lower. Written once per event and order. */
+  noteUnstockedOrder(eventId: string, accountId: string, orderId: string): Promise<void>;
+  /** Every such note, however old, whose order still has no stock applied: one per order, as the Stripe event and account. */
+  unstockedOrders(): Promise<readonly { eventId: string; accountId: string }[]>;
   /** Lower every tracked variant's stock for the order, once. */
   applyStock(tenantSlug: string, orderId: string, at: Date): Promise<ApplyStockOutcome>;
   /** Take the next email attempt for this order as read; false when another delivery already has it. */
@@ -375,6 +385,7 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
   const claims = new Set<string>();
   const unmatched = new Map<string, { accountId: string; receivedAt: Date }>();
   const refused = new Map<string, { accountId: string; receivedAt: Date }>();
+  const unstocked = new Map<string, { eventId: string; accountId: string }>();
   const newId = options.newId ?? (() => crypto.randomUUID());
   const find = (slug: string, id: string): Order | null => {
     const o = isOrderId(id) ? orders.get(id) : undefined;
@@ -435,6 +446,13 @@ export function memoryOrderStore(options: { readonly catalog: Pick<CatalogStore,
         order.lines.filter((l): l is OrderLine & { variantId: string } => l.variantId !== null).map((l) => ({ variantId: l.variantId, qty: l.qty })),
       );
       return "applied";
+    },
+
+    async noteUnstockedOrder(eventId, accountId, orderId) {
+      if (!unstocked.has(orderId)) unstocked.set(orderId, { eventId, accountId });
+    },
+    async unstockedOrders() {
+      return [...unstocked].filter(([orderId]) => orders.get(orderId)?.stockAppliedAt === null).map(([, n]) => n);
     },
 
     async noteUnmatchedRefund(eventId, accountId) {
