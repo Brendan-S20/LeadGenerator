@@ -219,6 +219,26 @@ export const CANCEL_BUTTON_FINE_PRINT_PAUSED =
 export const CANCEL_BUTTON_FINE_PRINT =
   "Month to month, no retention offer, no fee for canceling. You are not charged again. Your plan and your site stay up until the end of the period you already paid for.";
 
+/*
+ * Under the cancel button when a bill is unpaid, and the line added after a
+ * cancel (Brendan, 2026-12-26). `./billing-lines.ts` picks one; amounts and
+ * dates come from the billing provider, never computed here.
+ */
+export function cancelFinePrintPlanBill(amount: string, startDate: string, endDate: string): string {
+  return `Month to month, no retention offer, no fee for canceling. Your ${amount} bill for ${startDate} to ${endDate} is not paid yet. If you cancel, we will still charge your card for it. After that, you are not charged again. If it is paid, your plan and your site stay up until ${endDate}.`;
+}
+
+export function cancelFinePrintSeparateBill(amount: string, endDate: string): string {
+  return `Month to month, no retention offer, no fee for canceling. You have a separate unpaid bill of ${amount}. If you cancel, we will still charge your card for it. After that, you are not charged again. Your plan and your site stay up until ${endDate}.`;
+}
+
+export const CANCEL_FINE_PRINT_BILL_UNKNOWN =
+  "Month to month, no retention offer, no fee for canceling. If you have an unpaid bill, we will still charge your card for it. Your plan will not renew.";
+
+export function canceledBillLine(amount: string): string {
+  return `Your ${amount} bill is still due. We will charge your card for it. After that, you are not charged again.`;
+}
+
 /** Issue #52: the cancel was refused because invoice items are waiting to be billed (Stripe's L6 refusal). Nothing changed. */
 export const CANCEL_PENDING_CHARGES_LINE =
   "We couldn't schedule your cancel because a charge is still waiting to be billed. Nothing was changed. Contact us and we will sort it out.";

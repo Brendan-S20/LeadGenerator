@@ -4,7 +4,7 @@ import { loadProspect } from "@/app/_lib/sites/store";
 import { ownerTimeZone } from "@/lib/geo/us-states";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { subscriptionLifecycleFromEnv, type SubscriptionInspection, type SubscriptionReader } from "@/lib/providers/billing";
-import { isFullInspection, type BillingRead } from "./billing-lines";
+import { isFullInspection, type BillingRead, type BillRead } from "./billing-lines";
 import type { CanceledSite, TenantDomain } from "./notices";
 import { publishStore } from "@/app/_lib/publish/store";
 import type { TenantStatus } from "@/lib/providers/db/types";
@@ -190,6 +190,18 @@ export async function billingReadOf(slug: string, deps: PauseDeps = defaultPause
     return isFullInspection(inspection) ? { kind: "read", inspection } : { kind: "unknown" };
   } catch (err) {
     console.error(`[account] billing read failed: ${errorLabel(err)}`);
+    return { kind: "unknown" };
+  }
+}
+
+/** The unpaid bill the cancel wording states. No session or a failed read is unknown, never none. Never throws. */
+export async function waitingBillOf(slug: string, deps: PauseDeps = defaultPauseDeps()): Promise<BillRead> {
+  try {
+    const record = await deps.loadRecord(slug);
+    if (!record.activeSessionId) return { kind: "unknown" };
+    return await deps.controls(deps.env).waitingBill({ sessionId: record.activeSessionId });
+  } catch (err) {
+    console.error(`[account] bill read failed: ${errorLabel(err)}`);
     return { kind: "unknown" };
   }
 }

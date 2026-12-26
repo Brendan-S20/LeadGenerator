@@ -63,8 +63,8 @@ describe("the legal pages are published from final files", () => {
     // Terms moved alone on 2026-11-09: Brendan approved section 1 listing Foundation, Growth and Command as for sale.
     // Both moved on 2026-11-10: issue #153 re-cut Terms section 1 and the Privacy waitlist and preview passages to how the product works now.
     // Terms moved alone on 2026-11-18: section 11 gained "As it is", "The most we owe you" and "Your calls, texts and requests" (docs/03 ruling 2026-11-18).
-    // Terms moved alone on 2026-12-26: the opening paragraph says nobody will call "to sell you something".
-    expect(terms).toContain(`Effective date: December 26, 2026`);
+    // Terms moved alone on 2026-12-27 (section 8), after 2026-12-26: the opening paragraph says nobody will call "to sell you something".
+    expect(terms).toContain(`Effective date: December 27, 2026`);
     expect(terms).toContain("Nobody here will call you to sell you something, and no one can promise you something that is not written here.");
     expect(terms).toContain("the most we owe you, for everything together, is what you paid us in the 12 months before it happened.");
     expect(terms).toContain("This does not cover anything we did wrong ourselves.");

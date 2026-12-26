@@ -69,6 +69,7 @@ export {
   type SubscriptionControls,
   type SubscriptionInspection,
   type SubscriptionReader,
+  type WaitingBill,
   type SubscriptionStatus,
   type PauseSubscriptionArgs,
   type ResumeSubscriptionArgs,

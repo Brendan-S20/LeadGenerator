@@ -5,6 +5,7 @@ import { refusalBody } from "@/app/_lib/preview-gate";
 import { loadSubscription, type SubscriptionRecord } from "@/app/_lib/billing/store";
 import { currentFakeBilling } from "@/app/_lib/billing/bootstrap";
 import { buildMagicLinkMessage } from "@/app/_lib/accounts/magic-link-email";
+import { billAmount } from "@/app/_lib/accounts/billing-lines";
 import { exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
 import { ownerTimeZoneOf, pauseOf, PAUSE_UNKNOWN } from "@/app/_lib/accounts/tenant-state";
 import { storeTenantFacts } from "@/app/_lib/photos/wiring";
@@ -978,6 +979,21 @@ export async function lifecycleConfirmView(
 
 // ----------------------------------------------------------------- notices
 
+/**
+ * The one unpaid bill an ended plan leaves, for the immediate notice. Null
+ * when nothing is unpaid. A failed read, or bills one amount cannot state,
+ * throws: the notice is not sent and stays owed (`notice_facts_missing`), and
+ * the operator's repeat reads again.
+ */
+async function separateBillOf(ok: PreflightOk, deps: CustomerWriteDeps): Promise<string | null> {
+  const sessionId = ok.record.activeSessionId;
+  if (!sessionId) throw new Error("cancel notice has no billing session");
+  const bill = await deps.lifecycle(deps.env).waitingBill({ sessionId });
+  if (bill.kind === "none") return null;
+  if (bill.kind !== "separate") throw new Error("cancel notice bill unclear");
+  return billAmount(bill.amountCents);
+}
+
 async function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: string, deps: CustomerWriteDeps): Promise<EmailMessage> {
   const now = deps.now();
   const test = facts.billing === "test";
@@ -1020,6 +1036,7 @@ async function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: strin
   }
   const endsAt = new Date(facts.effectiveAt);
   const canceledAt = timing === "immediately" ? endsAt : confirmedAt;
+  const separateBill = timing === "immediately" ? await separateBillOf(ok, deps) : null;
   const site = await cancelSiteOf(slug, timing, endsAt, now, deps);
   const copy = composeCancelNotice({
     businessName: ok.businessName,
@@ -1029,6 +1046,7 @@ async function composeFor(facts: NoticeRecordFacts, ok: PreflightOk, slug: strin
     canceledAt,
     endsAt,
     site: site.line,
+    separateBill,
     exportSite: deps.exportSite(slug),
     exportProfile: deps.exportProfile(slug),
     test,

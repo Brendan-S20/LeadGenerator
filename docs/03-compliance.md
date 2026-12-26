@@ -6104,6 +6104,7 @@ removed once added.
 | `site_rebuilt` | 1 | `91a7c4a736138bb41723bde7e957720b16786fb6f2b286a423da924056fd4373` |
 | `subscription_paused_by_operator` | 1 | `24b9619e16d85646d51dd003b978a8c272af6b531f9d7a2087d7c8ffb3eae9a5` |
 | `subscription_canceled_by_operator` | 1 | `8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc` |
+| `subscription_canceled_by_operator` | 2 | `fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26` |
 | `magic_link` | 1 | `800901619e3f8b7b8acad89d4676c3337781d4cf4c3bcb7e6614f6588ae07bbd` |
 | `receipt` | 1 | `ac4692039291530812de58ece5461416e1c679d378f141135821b68cd8be6b2d` |
 | `receipt` | 2 | `73887c383774202fa359491a479898a99170e73ed604f6571310bbc67ba49750` |
@@ -7974,6 +7975,7 @@ imported and not pinned again.
 **12.10, questions.** Answers 4 to 6 are unchanged and approved; answer 5 keeps the pair as two sentences, profile first.
 - Answer 5, amended 2026-12-06 (issue #476, finding 8): the first paragraph now says what happens to the site, with the facts of Terms section 8. Approved: "Cancel from your account. No fee, no notice period. You are not charged again. Your site stays up until the end of the period you already paid for, then it comes down. There is no money-back guarantee." The export paragraphs under it are unchanged. K3-Q7 stays out: there is still no money-back question.
 - Answer 5, amended 2026-12-09 (approved by Brendan via SIC): the site sentence now names the plan too. Before: "Your site stays up until the end of the period you already paid for, then it comes down." After: "Your plan and your site stay up until the end of the period you already paid for, then your site comes down." Approved: "Cancel from your account. No fee, no notice period. You are not charged again. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee." Every other word of the answer is unchanged, including "You are not charged again." and "There is no money-back guarantee."
+- Answer 5, amended 2026-12-26 (Brendan): the renewal sentence. Before: "You are not charged again." After: "Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it." Approved: "Cancel from your account. No fee, no notice period. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee." Terms section 8 and the three trade pages take the same words. Every other word of the answer is unchanged.
 - K3-Q1. Approved: "Do you work for Google?" Approved: "No. We are not a Google partner, and we can't promise you a spot on Google." Then `DISCLOSURE_GBP`'s first sentence, derived from the constant in code, never retyped.
 - K3-Q2. Approved: "Will this get me more calls?" Approved: "We can't promise that, and we won't guess. We have no customer results to show you yet." Off the day it is false. Any result shown later comes here first.
 - K3-Q3, changed. Approved: "Who writes the site? Is it AI?" Approved: "Yes. AI software writes it from what is public about your business. Every page is checked before you see it: plain words, short pages, and nothing made up." "Software writes it" did not answer the question the page asks, and the dodge is the misleading part. K3-D4's confirmation applies.
@@ -8363,3 +8365,31 @@ Approval of words is not approval to switch on or send: `GBP_ENABLED`, `REVIEW_R
 Still owed: approval of both emails before those permissions can be given; approval of the manager steps words and the posting consent; and each switch, which is its own decision. The list under 2026-12-23 still applies to posting replies. The marker flip did not wait for it; the refusal above covers its first item.
 
 **Amendment 2026-12-25, /privacy covers a connected Google Business Profile (issue #64).** Brendan approved the section "If you connect your Google Business Profile" and the changed Google row on 2026-12-24, and its first retention lines on 2026-12-25: "While you are connected, we refresh stored reviews once a day. We delete any copy we have not refreshed within 30 days. A draft is deleted with its review." The effective date moves to December 25, 2026. It is published before any profile is connected. The three limits behind it are 29 days each, and a test pins them. The AI paragraph changes in the same release that moves drafting to an AI model. No switch changes.
+
+**Amendment 2026-12-26, cancel wording (Brendan).** The line under the account page's cancel button names an unpaid bill when there is one, and a line is added after a cancel; with no unpaid bill the button's line is unchanged. The words are in `src/app/_lib/accounts/copy.ts` (`cancelFinePrintPlanBill`, `cancelFinePrintSeparateBill`, `CANCEL_FINE_PRINT_BILL_UNKNOWN`, `canceledBillLine`). The operator cancel notice gains one branch, so it moves to version 2; every other entry is version 1's.
+
+**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 2**
+
+```text
+subject = Your CustomerReady plan is canceled
+body.1 = Hi,
+body.2 = {reason_line}
+body.3 = {ends_line}
+body.4 = {site_line}
+body.5 = {export_profile}
+body.6 = {export_site}
+body.7 = To get your export, or if this looks wrong, reply to this email.
+body.8 = {test_line}
+body.9 = CustomerReady, a product of The North.
+reason_line.customer_request = We canceled {business_name}'s {tier_name} plan on {canceled_on}, as you asked.
+reason_line.payment_failed = We canceled {business_name}'s {tier_name} plan on {canceled_on} because the payments for it did not go through.
+ends_line.immediately = Your plan has ended. You won't be charged again.
+ends_line.immediately_separate_bill = Your plan has ended. Your separate bill of {amount} is still due, and we will charge your card for it. After that, you won't be charged again.
+ends_line.at_period_end = Your plan ends on {plan_ends_on}. You won't be charged after that.
+site_line.takedown_scheduled = Your site stays up until {site_off_on}.
+site_line.up = Your site is still up. If that changes, we'll email you first.
+site_line.offline = Your site is offline now.
+test_line.test = This is a test. No real card was ever charged.
+```
+
+Pin `fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26`.

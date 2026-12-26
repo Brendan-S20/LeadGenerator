@@ -96,7 +96,7 @@ const noop = async () => undefined;
 function render(
   subscription: SubscriptionRecord,
   read: BillingRead | null,
-  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry; cancelScheduledLine?: string | null; shopAddonOn?: boolean } = {},
+  opts: { previewLink?: string | null; query?: { error?: string }; afterLastRetry?: AfterLastRetry; cancelScheduledLine?: string | null; canceledBillLine?: string; cancelLine?: string; shopAddonOn?: boolean } = {},
 ): string {
   const model = accountModel(subscription, read, NOW, opts.afterLastRetry);
   const html = renderToStaticMarkup(
@@ -109,6 +109,8 @@ function render(
       receiptRows: model.receiptRows,
       statusView: { state: model.displayState, line: model.line, canceledSiteLine: null, exportProfile: null, exportSite: null },
       cancelScheduledLine: opts.cancelScheduledLine ?? null,
+      canceledBillLine: opts.canceledBillLine ?? null,
+      cancelLine: opts.cancelLine,
       query: opts.query ?? {},
       cancelAction: noop,
       chooseTierAction: noop,
@@ -131,6 +133,12 @@ function expectNeverHidden(html: string): void {
 }
 
 describe("the account page for an active test plan (unchanged)", () => {
+  it("shows the cancel line it is given, and the bill line only beside a scheduled cancel", () => {
+    expect(render(record(false), inspection(), { cancelLine: "GIVEN LINE", canceledBillLine: "BILL LINE" })).toMatch(/GIVEN LINE(?![\s\S]*BILL LINE)/);
+    const after = render(record(false), inspection(), { cancelScheduledLine: "ENDS LINE", canceledBillLine: "BILL LINE" });
+    expect(after).toMatch(/ENDS LINE[\s\S]*BILL LINE/);
+  });
+
   it("not paused: the test active line and the synthetic renewal date", () => {
     const html = render(record(false), inspection());
     expect(html).toContain(ACCOUNT_STATE_COPY.active);

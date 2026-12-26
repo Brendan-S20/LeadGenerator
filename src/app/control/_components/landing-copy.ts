@@ -359,7 +359,7 @@ export const FAQ_DOMAIN = {
 /** Answer 5: this line, then `EXPORT_PROFILE`, then `OFFER_EXPORT_SITE`, three paragraphs, never merged. */
 export const FAQ_CANCEL = {
   q: "What if I cancel?",
-  a: "Cancel from your account. No fee, no notice period. You are not charged again. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee.",
+  a: "Cancel from your account. No fee, no notice period. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee.",
 } as const;
 /**
  * Answer 6: `before` + `RANKINGS_NOTHING_MOVES` + `after` as one paragraph.

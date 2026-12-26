@@ -114,6 +114,7 @@ function spied(inner: SubscriptionControls): SubscriptionControls {
       return inner.cancel(a);
     },
     resume: async (a) => inner.resume(a),
+    waitingBill: async (a) => inner.waitingBill(a),
   };
 }
 
@@ -344,17 +345,17 @@ describe("L3: the preflight refuses by name before any billing call", () => {
  * true of the timing (issue #804): `site_line.offline` for an immediate cancel.
  */
 describe("item 3: the immediate cancel notice carries the site record `offline_now` and is the pinned block, byte for byte", () => {
-  const PIN = "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc";
+  const PIN = "fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26";
 
   function pinnedBlock(): Map<string, string> {
     const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
-    const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 1**";
+    const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 2**";
     const start = doc.indexOf(marker);
     expect(start).toBeGreaterThan(0);
     const open = doc.indexOf("```text\n", start) + "```text\n".length;
     const block = doc.slice(open, doc.indexOf("\n```", open));
     expect(createHash("sha256").update(block, "utf8").digest("hex")).toBe(PIN);
-    expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 1 | \`${PIN}\` |`);
+    expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 2 | \`${PIN}\` |`);
     return new Map(block.split("\n").map((line) => [line.slice(0, line.indexOf(" = ")), line.slice(line.indexOf(" = ") + 3)] as [string, string]));
   }
 
@@ -529,6 +530,7 @@ function voidFailsOnce(): SubscriptionControls {
       nextChargeAt: null,
       nextPaymentAttemptAt: canceled ? null : new Date("2026-09-30T16:00:00.000Z"),
     }),
+    waitingBill: async () => ({ kind: "none" }),
     pause: async () => {
       throw new Error("not used");
     },
@@ -564,6 +566,21 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
     expect(data.text).toContain(EXPORT_SITE_NO_DOMAIN);
     expect(data.text).not.toContain("domain");
     expect(auditRows("subscription.cancel")[0]?.detail).toMatchObject({ timing: "immediately", voidedInvoices: 0, notice: "sent", billing: "test" });
+  });
+
+  it("immediately, with one separate bill: the notice states its amount; when the bill cannot be stated it stays owed until a repeat can", async () => {
+    billing.stageInvoices(record.activeSessionId as string, { separateBills: [2500, 1000] });
+    const first = await applyCustomerWrite(req(cancel()), gate, deps());
+    expect(location(first)).toContain("life=canceled&notice=notice_facts_missing");
+    expect(sent).toEqual([]);
+    expect(await lifecycleNeedsAttention(ledger)).toHaveLength(1);
+
+    billing.stageInvoices(record.activeSessionId as string, { separateBills: [2500] });
+    const repeat = await applyCustomerWrite(req(cancel()), gate, deps());
+    expect(location(repeat)).toContain("life=notice_sent&notice=sent");
+    const { text } = (sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data;
+    expect(text).toContain("Your plan has ended. Your separate bill of $25.00 is still due, and we will charge your card for it. After that, you won't be charged again.");
+    expect(await lifecycleNeedsAttention(ledger)).toEqual([]);
   });
 
   it("invoices_not_voided: the landed cancel is audited with the notice held, nothing sends, and a clean repeat sends it", async () => {

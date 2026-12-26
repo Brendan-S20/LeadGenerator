@@ -48,7 +48,7 @@ describe("pauseOf", () => {
   });
 
   it("a failed read is unknown, never null (which would show the active line) and never a pause", async () => {
-    const broken = { inspect: async () => Promise.reject(new BillingError("upstream", "invoice list failed")) };
+    const broken = { ...billing.subscriptions, inspect: async () => Promise.reject(new BillingError("upstream", "invoice list failed")) };
     expect(await pauseOf(SLUG, deps({ controls: () => broken }))).toBe(PAUSE_UNKNOWN);
     expect(await pauseOf(SLUG, deps({ loadRecord: async () => Promise.reject(new Error("store down")) }))).toBe(PAUSE_UNKNOWN);
   });
@@ -88,6 +88,7 @@ describe("billingReadOf", () => {
 
   it("an inspection missing a sprint hh field, a failed read, and no session are unknown", async () => {
     const partial = {
+      ...billing.subscriptions,
       inspect: async (a: { sessionId: string }) => {
         const { nextPaymentAttemptAt: _drop, ...rest } = await billing.subscriptions.inspect(a);
         // A provider answer missing a field the type now requires: the runtime guard still has to catch it.
@@ -95,7 +96,7 @@ describe("billingReadOf", () => {
       },
     };
     expect(await billingReadOf(SLUG, deps({ controls: () => partial }))).toEqual({ kind: "unknown" });
-    const broken = { inspect: async () => Promise.reject(new BillingError("live_disabled", "live billing is off")) };
+    const broken = { ...billing.subscriptions, inspect: async () => Promise.reject(new BillingError("live_disabled", "live billing is off")) };
     expect(await billingReadOf(SLUG, deps({ controls: () => broken }))).toEqual({ kind: "unknown" });
     record = { ...record, activeSessionId: null };
     expect(await billingReadOf(SLUG, deps())).toEqual({ kind: "unknown" });
