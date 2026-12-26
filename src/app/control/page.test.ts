@@ -1295,7 +1295,7 @@ describe("sprint kk: header nav, footer, anchors", () => {
       "We build your site first",
       // The pricing panel now lists the TIER_LINEUPS items, so the card no
       // longer repeats the photo sentence.
-      "We don't change anything on your current site, and search engines are told not to list the site we build for you",
+      "Once your plan is serving the site we build, anyone with its address can open it",
     ]);
   });
 });
