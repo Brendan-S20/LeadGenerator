@@ -37,7 +37,7 @@ const PINS = {
   magic_link: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
   /** Version 2 (issue #251): body.4 says the public site is offline while paused. */
   subscription_paused_by_operator: "488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e",
-  subscription_canceled_by_operator: "fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26",
+  subscription_canceled_by_operator: "b195395d43092b8e0f3ab0a30014b6e6515960d9330155035c57707cd606bf26",
 } as const;
 
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
@@ -47,7 +47,7 @@ const asBlock = (entries: readonly NoticeEntry[]) => entries.map(([key, value]) 
 const VERSIONS: Readonly<Record<keyof typeof PINS, number>> = {
   magic_link: 2,
   subscription_paused_by_operator: 2,
-  subscription_canceled_by_operator: 2,
+  subscription_canceled_by_operator: 3,
 };
 
 function approvedBlock(template: keyof typeof PINS): string {
@@ -247,7 +247,7 @@ describe("composing the cancel notice", () => {
 
   it("at_period_end names the end date; payment_failed has its own line", () => {
     const later = composeCancelNotice(cancelFacts({ timing: "at_period_end", endsAt: new Date("2026-10-20T15:00:00.000Z") }));
-    expect(later.paragraphs[2]).toBe("Your plan ends on Tuesday, October 20. You won't be charged after that.");
+    expect(later.paragraphs[2]).toBe("Your plan ends on Tuesday, October 20 and does not renew. If you have an unpaid bill, we still charge your card for it.");
     const failed = composeCancelNotice(cancelFacts({ reason: "payment_failed", test: true }));
     expect(failed.paragraphs[1]).toBe(
       "We canceled Vandenberg Roofing's Growth plan on Sunday, September 27 because the payments for it did not go through.",

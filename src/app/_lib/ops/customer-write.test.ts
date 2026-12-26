@@ -347,7 +347,7 @@ describe("L3: the preflight refuses by name before any billing call", () => {
  * true of the timing (issue #804): `site_line.offline` for an immediate cancel.
  */
 describe("item 3: the immediate cancel notice carries the site record `offline_now` and is the pinned block, byte for byte", () => {
-  const PIN = "fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26";
+  const PIN = "b195395d43092b8e0f3ab0a30014b6e6515960d9330155035c57707cd606bf26";
 
   /** The approved block: from the reference document when there is one, else the module's entries. Either way it must hash to PIN. */
   function pinnedBlock(): Map<string, string> {
@@ -358,11 +358,11 @@ describe("item 3: the immediate cancel notice carries the site record `offline_n
 
   function referenceBlock(): string {
     const doc = referenceDoc("docs/03-compliance.md");
-    const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 2**";
+    const marker = "**Approved verbatim as transactional notice `subscription_canceled_by_operator`, version 3**";
     const start = doc.indexOf(marker);
     expect(start).toBeGreaterThan(0);
     const open = doc.indexOf("```text\n", start) + "```text\n".length;
-    expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 2 | \`${PIN}\` |`);
+    expect(doc).toContain(`| \`subscription_canceled_by_operator\` | 3 | \`${PIN}\` |`);
     return doc.slice(open, doc.indexOf("\n```", open));
   }
 
@@ -622,7 +622,7 @@ describe("L6: cancel timing, invoices_not_voided, pending charges, payment_faile
     billing.stageInvoices(record.activeSessionId as string, { pendingItems: 0 });
     const fake = await applyCustomerWrite(req(cancel({ timing: "at_period_end" })), gate, deps());
     expect(location(fake)).toContain("life=canceled&notice=sent");
-    expect((sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data.text).toMatch(/Your plan ends on \w+day, \w+ \d+\. You won't be charged after that\./);
+    expect((sent[0] as Extract<EmailMessage, { template: "subscription_canceled_by_operator" }>).data.text).toMatch(/Your plan ends on \w+day, \w+ \d+ and does not renew\. If you have an unpaid bill, we still charge your card for it\./);
   });
 
   it("payment_failed is refused unless the PROVIDER shows past due, and only with timing immediately", async () => {
@@ -980,7 +980,7 @@ describe("issue #804: the cancel notice's site line is true when the email goes 
     expect(calls).not.toContain("unpublish");
     expect(sentCancel().data.site).toEqual({ case: "stays_up_until", until: ends });
     expect(sentCancel().data.text).toContain("Your site stays up until Monday, October 26.");
-    expect(sentCancel().data.text).toContain("Your plan ends on Monday, October 26. You won't be charged after that.");
+    expect(sentCancel().data.text).toContain("Your plan ends on Monday, October 26 and does not renew. If you have an unpaid bill, we still charge your card for it.");
     expect(sentCancel().data.text).not.toContain(STILL_UP);
     expect(sentCancel().data.text).not.toMatch(/offline now/);
   });
@@ -1023,7 +1023,7 @@ describe("issue #804: the cancel notice's site line is true when the email goes 
 
   describe("at period end, the line is the site's own state at the moment of each send", () => {
     const periodEnd = () => cancel({ timing: "at_period_end" });
-    const PLAN_ENDS = /Your plan ends on \w+day, \w+ \d+\. You won't be charged after that\./;
+    const PLAN_ENDS = /Your plan ends on \w+day, \w+ \d+ and does not renew\. If you have an unpaid bill, we still charge your card for it\./;
 
     const neverPublished = () => filesPublishStore({ publishRoot: join(publishDir, "never") });
     const takeDown = (status: "paused" | "offboarding") => publish.setState(SLUG, { status });

@@ -77,7 +77,7 @@ export const PAUSE_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["test_line.test", "This is a test. No real card was ever charged."],
 ] as const);
 
-/** `subscription_canceled_by_operator`, version 2, in the approved block's order. */
+/** `subscription_canceled_by_operator`, version 3, in the approved block's order. */
 export const CANCEL_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["subject", "Your CustomerReady plan is canceled"],
   ["body.1", "Hi,"],
@@ -99,7 +99,7 @@ export const CANCEL_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
     "ends_line.immediately_separate_bill",
     "Your plan has ended. Your separate bill of {amount} is still due, and we will charge your card for it. After that, you won't be charged again.",
   ],
-  ["ends_line.at_period_end", "Your plan ends on {plan_ends_on}. You won't be charged after that."],
+  ["ends_line.at_period_end", "Your plan ends on {plan_ends_on} and does not renew. If you have an unpaid bill, we still charge your card for it."],
   ["site_line.takedown_scheduled", "Your site stays up until {site_off_on}."],
   ["site_line.up", "Your site is still up. If that changes, we'll email you first."],
   ["site_line.offline", "Your site is offline now."],

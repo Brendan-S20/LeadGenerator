@@ -57,7 +57,7 @@ export const BILLING = {
   planHeading: "Your plan",
   nextCharge: "Next charge",
   noNextCharge: "No further charge is scheduled.",
-  endsOn: (date: string) => `Your plan ends on ${date}. You will not be charged again.`,
+  endsOn: (date: string) => `Your plan ends on ${date} and does not renew. If you have an unpaid bill, we still charge your card for it.`,
   cardHeading: "Card on file",
   noCard: "No card on file.",
   cardLine: (brand: string, last4: string, exp: string) => `${brand} ending ${last4}, expires ${exp}`,

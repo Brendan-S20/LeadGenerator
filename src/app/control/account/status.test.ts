@@ -40,7 +40,7 @@ describe("AccountStatusLine", () => {
     const html = render(canceledToday);
     expect(html).toContain('data-state="canceled"');
     const body = text(html);
-    expect(body).toContain("Your plan is canceled. You won't be charged again.");
+    expect(body).toContain("Your plan is canceled and will not renew. If you have an unpaid bill, we still charge your card for it.");
     expect(body).toContain("Your site is offline now.");
     expect(body).not.toContain("still up");
     expect(body).toContain(EXPORT_SITE_NO_DOMAIN);
