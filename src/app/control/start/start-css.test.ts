@@ -28,7 +28,8 @@ describe("START_CSS dropdowns (issue #452)", () => {
 
 describe("START_CSS field jumps", () => {
   it("leaves room for the label and help above a field the page scrolls to", () => {
-    // The tallest label-plus-help at 390px is about 102px, on top of the root's scroll padding.
+    // Label plus help is up to 102px at 390 and 124px at 320; with the root's
+    // 80px padding, 110px or more keeps it below the 65px header at both.
     const margin = START_CSS.match(/\.st-field \.np-input,\.st-radios input\{scroll-margin-top:(\d+)px\}/)?.[1];
     expect(Number(margin)).toBeGreaterThanOrEqual(110);
   });
