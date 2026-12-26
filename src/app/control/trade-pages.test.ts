@@ -6,6 +6,7 @@ import { sitemapPaths } from "@/app/_lib/crawl";
 import { TIERS } from "@/lib/providers/billing";
 import { TradePage, saleLine, tradeMetadata } from "./_components/trade-page";
 import { TRADE_PAGES, type TradeSlug } from "./_components/trade-pages-copy";
+import { DOMAIN_IF_WE_REGISTER } from "@/lib/render/html";
 import PlumbersPage, { generateMetadata as plumbersMeta } from "./websites-for-plumbers/page";
 import RoofersPage, { generateMetadata as roofersMeta } from "./websites-for-roofers/page";
 import HvacPage, { generateMetadata as hvacMeta } from "./websites-for-hvac/page";
@@ -45,6 +46,14 @@ describe("trade pages", () => {
         expect((m.twitter as { title: string }).title).toBe(copy.title);
         expect(JSON.stringify(m)).not.toMatch(/noindex/i);
         expect((await tradeMetadata(slug as TradeSlug, PARENT)).robots).toBeUndefined();
+      });
+
+      it("says domain registration is not offered, once, and promises none", () => {
+        expect(text.split(DOMAIN_IF_WE_REGISTER)).toHaveLength(2);
+        expect(text).toContain(`${DOMAIN_IF_WE_REGISTER} If you bring your own domain, it stays where it is. We do not hold it.`);
+        expect(text).not.toMatch(/register a domain for you|check that at the registrar/i);
+        expect(text).not.toMatch(/product name for this trade|does not say every state|plumbing also requires/i);
+        expect(text.includes("We ask whether you take emergency calls.")).toBe(slug === "plumbers");
       });
 
       it("one H1, the draft's", () => {
