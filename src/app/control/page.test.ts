@@ -70,6 +70,7 @@ import {
   GET_PHOTO_LINK,
   GET_WEBSITE,
   HERO_BUTTON,
+  HERO_LOOK_FIRST,
   HERO_EYEBROW,
   HERO_HEADLINE,
   HERO_SUBHEAD,
@@ -1652,6 +1653,7 @@ const ISSUE_128_PINNED: string[] = [
 ];
 
 const CORPUS = [
+  HERO_LOOK_FIRST,
   // Issue #476: under each plan card's button while it opens /start.
   START_BUTTON_NOTE,
   ...ISSUE_26_LINES,
@@ -1927,6 +1929,9 @@ describe("kk3: the page, section by section", () => {
     const [lead, rest] = [price.slice(0, price.indexOf(". ") + 1), price.slice(price.indexOf(". ") + 2)];
     expect(html).toContain(`<p class="hero-price"><span class="hero-price-lead">${lead}</span> <span>${rest}</span></p>`);
     expect(at(HERO_BUTTON)).toBeLessThan(at(lead));
+    // The one line under the button, above the price line.
+    expect(HERO_LOOK_FIRST).toBe("You can look at it before you pay, and nothing is charged.");
+    expect(html).toContain(`${HERO_BUTTON}</a><p class="hero-look">${HERO_LOOK_FIRST}</p><p class="hero-price">`);
     expect(html).not.toContain(`<p class="np-disclosure hero-disclosure"`);
     // The ownership panel left the hero for band 10 (mm1, question 1).
     const hero = html.slice(at('<section class="np-section hero">'), at('class="np-section on-ink tight strip"'));
