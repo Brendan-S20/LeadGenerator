@@ -83,7 +83,7 @@ list, needs to say how goods reach the buyer, and needs a tax posture. Brendan's
 ## Consequences
 - A test-mode order can run from storefront to cart to hosted Checkout on a connected test account,
   be recorded with its lines, lower stock once, and show on /account, once 0055, 0056 and 0066 are
-  applied and the flag is on. Decision 8 on #173 (Grace's Stitchery held until a test order works)
+  applied and the flag is on. Decision 8 on #173 (the first shop prospect held until a test order works)
   waits on that run, which is Brendan's.
 - With no store wired (postgres mode before 0066) the cart says checkout is not open, `/_checkout`
   refuses, and the paid webhook answers 500 so Stripe retries until a store exists.

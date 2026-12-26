@@ -277,7 +277,7 @@ For Brendan:
 - accepting S8 in writing;
 - the settings page stating the $79 add-on price while `SHOP_ADDON_BILLED` is false (#181);
 - whether store orders join the INV-27 owner export;
-- the Grace's Stitchery test run under S5's carve-out.
+- the first shop prospect's test run under S5's carve-out.
 
 **Status 2026-11-12, applied on PR #193 after the ruling (platform-engineer, recorded for the officer's re-check).** In the working tree: S1 and S2 (0066 gains `buyer_purge_after` with the earlier-only trigger, `buyer_scrubbed_at`, and `shop_scrub_order_buyer`; the daily cron `/api/cron/shop-buyer-scrub` behind `CRON_SECRET`, run whatever the flag says, answers 500 on a failed run or a row more than 7 days past its date, which `withCronAlert` turns into the counts-only production_error ops alert); S3's plan-end shortening through the same ended-plan read the lead purge uses, with a test (the add-on's own end waits on #181); S4's CLI `npm run shop:buyer-delete` (the owner-side control waits, before `CONNECT_LIVE_ALLOWED`); S9's two lines, the outbox withholding and the union count below (the gate stays false; the words await the officer's character check); S10's three lines and the thank-you pin; S11 in full. Open: S5, S6 and S7 (legal), S8 (Brendan, in writing). The migration the ruling names as 0061 was renumbered to 0066 on 2026-11-13 at CustomerReady Product's direction (0062 and 0064 applied in production meanwhile); the file is unchanged otherwise and the numbers above read 0066 for that reason.
 
