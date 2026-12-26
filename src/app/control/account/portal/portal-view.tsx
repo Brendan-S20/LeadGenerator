@@ -271,6 +271,8 @@ export function HelpSection({
   exportSite,
   canCancel,
   cancelScheduledLine = null,
+  canceledBillLine = null,
+  cancelLine,
   paused = false,
   extra,
   inbox = contactInbox(),
@@ -289,6 +291,10 @@ export function HelpSection({
   canCancel: boolean;
   /** The approved scheduled-cancel line, when a cancel is already scheduled: the plan runs to the period end. */
   cancelScheduledLine?: string | null;
+  /** The bill still to be charged after that cancel, as on Plan & domain. */
+  canceledBillLine?: string | null;
+  /** The line under the cancel button on Plan & domain, repeated here. Omitted, the line for no unpaid bill. */
+  cancelLine?: string;
   /** Issue #251: the plan reads paused, or ops holds the public site offline, so the cancel line is the paused one, as on Plan & domain. */
   paused?: boolean;
   /** Sections behind their own flags (the named contact and quarterly call). */
@@ -340,13 +346,16 @@ export function HelpSection({
         {canCancel ? (
           <>
             <p className="np-body">{CANCEL_WHERE}</p>
-            <p className="np-small">{paused ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT}</p>
+            <p className="np-small">{cancelLine ?? (paused ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT)}</p>
             <a className="np-btn np-btn-ghost portal-btn" href={tabHref("plan", "cancel")}>
               {CANCEL_GO}
             </a>
           </>
         ) : cancelScheduledLine ? (
-          <p className="np-body">{cancelScheduledLine}</p>
+          <>
+            <p className="np-body">{cancelScheduledLine}</p>
+            {canceledBillLine ? <p className="np-body">{canceledBillLine}</p> : null}
+          </>
         ) : (
           <p className="np-body">{CANCEL_NO_PLAN}</p>
         )}

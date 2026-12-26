@@ -91,8 +91,8 @@ export const BILLING = {
   cancelButton: "Cancel my plan",
   cancelAsk: (date: string | null) =>
     date
-      ? `If you cancel, your plan and your site run until ${date}, the end of the month you paid for. You will not be charged again. We do not refund any part of a month you already paid for.`
-      : "If you cancel, your plan and your site run to the end of the month you paid for. You will not be charged again. We do not refund any part of a month you already paid for.",
+      ? `If you cancel, your plan and your site run until ${date}, the end of the month you paid for. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. We do not refund any part of a month you already paid for.`
+      : "If you cancel, your plan and your site run to the end of the month you paid for. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. We do not refund any part of a month you already paid for.",
   cancelConfirm: "Yes, cancel at the end of the month",
   cancelKeep: "No, keep my plan",
   cancelDone: (date: string) => `Your plan is set to end on ${date}. Until then everything keeps working.`,

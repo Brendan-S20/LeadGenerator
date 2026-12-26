@@ -61,6 +61,7 @@ import {
   type SubscriptionInspection,
   type SubscriptionPauseResult,
   type SubscriptionResumeResult,
+  type WaitingBill,
 } from "./lifecycle";
 import { defaultBillingLogger, type BillingLogger } from "./log";
 import { assertReturnUrl, controlDomainOf, type PortalSessionResult, type SubscriptionPortal } from "./portal";
@@ -84,6 +85,8 @@ interface StoredSubscription {
   draftInvoices: number;
   /** The customer's invoice items on no invoice yet. A cancel at period end refuses while any exist (L6). */
   pendingItems: number;
+  /** Unpaid bills the plan did not make, in cents. Set by `stageInvoices`. */
+  separateBills: readonly number[];
   /** The "Extra location" line's quantity (issue #62). */
   extraLocations: number;
   /** Test-only: the next increase's charge fails. */
@@ -153,7 +156,7 @@ export interface FakeBillingProvider extends BillingProvider {
    * `failPayment`, as before. `nextPaymentAttemptAt` replaces the retry date
    * `failPayment` set on the open invoices (null: no retry scheduled).
    */
-  stageInvoices(sessionId: string, state: { readonly draftInvoices?: number; readonly pendingItems?: number; readonly nextPaymentAttemptAt?: Date | null }): void;
+  stageInvoices(sessionId: string, state: { readonly draftInvoices?: number; readonly pendingItems?: number; readonly separateBills?: readonly number[]; readonly nextPaymentAttemptAt?: Date | null }): void;
 }
 
 let counter = 0;
@@ -458,6 +461,20 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       };
     },
 
+    async waitingBill(args): Promise<WaitingBill> {
+      const { session, sub } = requireSubscription(args.sessionId, "inspectSubscription");
+      const planBills = sub.state === "canceled" ? 0 : sub.openInvoices + sub.draftInvoices;
+      const count = planBills + sub.separateBills.length;
+      if (count === 0) return { kind: "none" };
+      if (count > 1 || sub.pendingItems > 0) return { kind: "unclear" };
+      const planEndsAt = sub.cancelAt ?? periodEnd(session);
+      const separate = sub.separateBills[0];
+      if (separate !== undefined) return { kind: "separate", amountCents: separate, planEndsAt };
+      const periodStart = new Date(planEndsAt.getTime());
+      periodStart.setUTCMonth(periodStart.getUTCMonth() - 1);
+      return { kind: "plan", amountCents: tierById(session.tier).priceUsd * 100, periodStart, planEndsAt };
+    },
+
     async resume(args): Promise<SubscriptionResumeResult> {
       const { session, sub } = requireSubscription(args.sessionId, "resumeSubscription");
       const sessionId = session.sessionId;
@@ -599,7 +616,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       }
       session.status = "complete";
       session.completedAt = now();
-      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, retryAt: null, draftInvoices: 0, pendingItems: 0, extraLocations: 0, failNextCharge: false };
+      session.subscription = { state: "active", cancelAt: null, endedAt: null, paused: null, openInvoices: 0, retryAt: null, draftInvoices: 0, pendingItems: 0, separateBills: [], extraLocations: 0, failNextCharge: false };
       await deliver({
         type: "checkout.completed",
         sessionId: session.sessionId,
@@ -658,6 +675,7 @@ export function fakeBillingProvider(options: FakeBillingOptions = {}): FakeBilli
       };
       sub.draftInvoices = count(state.draftInvoices, sub.draftInvoices);
       sub.pendingItems = count(state.pendingItems, sub.pendingItems);
+      if (state.separateBills !== undefined) sub.separateBills = state.separateBills.map((cents) => count(cents, 0));
       if (state.nextPaymentAttemptAt !== undefined) {
         const at = state.nextPaymentAttemptAt;
         if (at !== null && (!(at instanceof Date) || Number.isNaN(at.getTime()))) throw new BillingError("invalid_request", "stageInvoices takes a Date or null for nextPaymentAttemptAt.", { sessionId });

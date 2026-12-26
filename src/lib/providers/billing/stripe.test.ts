@@ -571,6 +571,48 @@ describe("inspect, and the L4, L4a and L6 refusals (ADR-0025 owed items)", () =>
     }
   });
 
+  it("waitingBill: one bill is stated from Stripe's own amount and period; anything one amount cannot state is unclear; a failed list throws", async () => {
+    const line = { period: { start: PERIOD_END - 2_678_400, end: PERIOD_END } };
+    const bill = (over: Record<string, unknown> = {}) => ({
+      currency: "usd",
+      amount_remaining: 14_900,
+      auto_advance: true,
+      collection_method: "charge_automatically",
+      billing_reason: "subscription_cycle",
+      parent: { subscription_details: { subscription: SUB } },
+      lines: { data: [line] },
+      ...over,
+    });
+    const separate = bill({ amount_remaining: 2_500, billing_reason: "manual", parent: null });
+    const read = (open: unknown[], draft: unknown[] = [], items: unknown[] = [], sub: Record<string, unknown> = {}) =>
+      harness((r) => {
+        if (r.path.startsWith("/v1/checkout/sessions/")) return json(session({ subscription: subscription(sub) }));
+        if (r.path === "/v1/invoiceitems") return json({ data: items });
+        expect(r.query.get("customer")).toBe("cus_PRIVATE");
+        return json({ data: r.query.get("status") === "open" ? open : draft });
+      }).billing.subscriptions.waitingBill({ sessionId: SESSION });
+    const planEndsAt = new Date(PERIOD_END * 1000);
+    expect(await read([])).toEqual({ kind: "none" });
+    expect(await read([bill({ amount_remaining: 0 })])).toEqual({ kind: "none" });
+    expect(await read([], [bill({ amount_remaining: 9_900 })])).toEqual({ kind: "plan", amountCents: 9_900, periodStart: new Date(line.period.start * 1000), planEndsAt });
+    expect(await read([separate])).toEqual({ kind: "separate", amountCents: 2_500, planEndsAt });
+    for (const unclear of [
+      read([bill(), separate]),
+      read([separate], [], [{ id: "ii_1" }]),
+      read([bill({ auto_advance: false })]),
+      read([bill({ collection_method: "send_invoice" })]),
+      read([bill({ billing_reason: "subscription_update" })]),
+      read([bill({ parent: { subscription_details: { subscription: "sub_other" } } })]),
+    ]) {
+      expect(await unclear).toEqual({ kind: "unclear" });
+    }
+    // An ended plan's own draft is never charged; a separate one is.
+    expect(await read([], [bill()], [], { status: "canceled" })).toEqual({ kind: "none" });
+    expect(await read([], [bill(), separate], [], { status: "canceled" })).toEqual({ kind: "separate", amountCents: 2_500, planEndsAt });
+    const failing = harness((r) => (r.path.startsWith("/v1/checkout/sessions/") ? json(session()) : json({ error: { type: "invalid_request_error" } }, 400)));
+    await expect(failing.billing.subscriptions.waitingBill({ sessionId: SESSION })).rejects.toMatchObject({ name: "BillingError" });
+  });
+
   it("inspect: no upcoming invoice, nothing due or no attempt named is no charge; any other preview failure throws, never reads as none", async () => {
     const none = harness(world(() => json({}, 500), { preview: () => json({ error: { code: "invoice_upcoming_none", message: "no upcoming invoice" } }, 404) }));
     expect(await none.billing.subscriptions.inspect({ sessionId: SESSION })).toMatchObject({ nextChargeAt: null });

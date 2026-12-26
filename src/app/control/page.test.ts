@@ -295,7 +295,7 @@ describe("item 2, the blocker: the landing FAQ 'What if I cancel?'", () => {
     expect(KK3).toContain(`Approved: "${FAQ_CANCEL.a}"`);
     const html = await landing();
     expect(html).toContain(
-      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period. You are not charged again. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
+      `<summary><span class="faq-q">What if I cancel?</span></summary><div class="faq-a"><p>Cancel from your account. No fee, no notice period. Your plan does not renew. If you have an unpaid bill when you cancel, we still charge your card for it. Your plan and your site stay up until the end of the period you already paid for, then your site comes down. There is no money-back guarantee.</p><p class="qa-exit">${EXPORT_SITE_NO_DOMAIN}</p></div>`,
     );
     expect(html).not.toContain(EXPORT_PROFILE);
   });

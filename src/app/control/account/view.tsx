@@ -73,6 +73,10 @@ export interface AccountViewProps {
    * renders in the status card and no second cancel button renders.
    */
   readonly cancelScheduledLine?: string | null;
+  /** `afterCancelBillLine`: the bill still to be charged once a cancel is scheduled, under that line. */
+  readonly canceledBillLine?: string | null;
+  /** `cancelFinePrint`: the line under the cancel button. Omitted, the line for no unpaid bill. */
+  readonly cancelLine?: string;
   readonly query: { readonly error?: string; readonly canceled?: string; readonly facts?: string; readonly plan?: string };
   /** Issue #62: which tiers the plan buttons may choose (`checkoutTierSale`). Omitted, the available ones. */
   readonly tierSale?: TierSale;
@@ -188,6 +192,8 @@ export function AccountView({
   receiptRows,
   statusView,
   cancelScheduledLine,
+  canceledBillLine,
+  cancelLine,
   query,
   cancelAction,
   chooseTierAction,
@@ -289,6 +295,7 @@ export function AccountView({
             {cancelScheduledLine}
           </p>
         ) : null}
+        {cancelScheduledLine && canceledBillLine ? <p className="np-body canceled-bill">{canceledBillLine}</p> : null}
         {/* docs/copy-funnel-spec.md 6.2, approved (docs/03 INV-28, sprint hh
             ruling): past due only, under the state line, the same in both
             modes and never waiting on the live flag or the read. The action
@@ -447,7 +454,7 @@ export function AccountView({
           </form>
           <p className="np-small fine">
             {/* Issue #251: a paused plan's public site is offline, and so is one ops holds, so the general line's "stay up" is not shown. */}
-            {statusView.state === "paused" || publicSiteHeld ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT}
+            {cancelLine ?? (statusView.state === "paused" || publicSiteHeld ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT)}
           </p>
         </section>
       )}

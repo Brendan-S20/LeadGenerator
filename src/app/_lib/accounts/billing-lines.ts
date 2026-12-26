@@ -1,10 +1,16 @@
 import { tierById } from "@/lib/providers/billing";
-import type { SubscriptionInspection } from "@/lib/providers/billing";
+import type { SubscriptionInspection, WaitingBill } from "@/lib/providers/billing";
 import type { ReceiptLine, SubscriptionRecord } from "@/app/_lib/billing/store";
 import {
   ACCOUNT_ACTIVE_LIVE,
   ACCOUNT_STATE_COPY,
   AFTER_LAST_RETRY,
+  CANCEL_BUTTON_FINE_PRINT,
+  CANCEL_BUTTON_FINE_PRINT_PAUSED,
+  CANCEL_FINE_PRINT_BILL_UNKNOWN,
+  canceledBillLine,
+  cancelFinePrintPlanBill,
+  cancelFinePrintSeparateBill,
   PAST_DUE_NO_RETRY,
   PORTAL_UPDATE_CHARGES_OPEN_INVOICE,
   pastDueRetryLine,
@@ -175,4 +181,31 @@ export const RECEIPT_PAID_LINE_LIVE = PAID_LINE_LIVE;
 export function scheduledCancelLine(read: BillingRead | null, now: Date, timeZone: string): string | null {
   if (!read || read.kind !== "read" || !read.inspection.cancelScheduled || !read.inspection.cancelAt) return null;
   return canceledSiteLine({ kind: "takedown_scheduled", offOn: read.inspection.cancelAt }, now, timeZone);
+}
+
+/** The provider's answer on the unpaid bill, or unknown when the read failed. */
+export type BillRead = WaitingBill | { readonly kind: "unknown" };
+
+/** A bill's amount as the owner reads it, in the receipts' form. */
+export function billAmount(cents: number): string {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * The line under the cancel button. A bill is named only when it is the one
+ * charge left, so "After that, you are not charged again" stays true; any
+ * other bill, a failed read, or a bill beside a site that is already offline
+ * (whose "stay up" would be false) takes the line that names no amount.
+ */
+export function cancelFinePrint(bill: BillRead, siteOffline: boolean, now: Date, timeZone: string): string {
+  if (bill.kind === "none") return siteOffline ? CANCEL_BUTTON_FINE_PRINT_PAUSED : CANCEL_BUTTON_FINE_PRINT;
+  if (siteOffline || bill.kind === "unclear" || bill.kind === "unknown") return CANCEL_FINE_PRINT_BILL_UNKNOWN;
+  const amount = billAmount(bill.amountCents);
+  const endDate = noticeDate(bill.planEndsAt, now, timeZone);
+  return bill.kind === "plan" ? cancelFinePrintPlanBill(amount, noticeDate(bill.periodStart, now, timeZone), endDate) : cancelFinePrintSeparateBill(amount, endDate);
+}
+
+/** The line added once a cancel is scheduled: only for the one bill still to be charged. */
+export function afterCancelBillLine(bill: BillRead): string | null {
+  return bill.kind === "plan" || bill.kind === "separate" ? canceledBillLine(billAmount(bill.amountCents)) : null;
 }

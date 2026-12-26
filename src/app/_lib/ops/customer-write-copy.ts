@@ -77,7 +77,7 @@ export const PAUSE_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["test_line.test", "This is a test. No real card was ever charged."],
 ] as const);
 
-/** `subscription_canceled_by_operator`, version 1, in the approved block's order. */
+/** `subscription_canceled_by_operator`, version 2, in the approved block's order. */
 export const CANCEL_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
   ["subject", "Your CustomerReady plan is canceled"],
   ["body.1", "Hi,"],
@@ -95,6 +95,10 @@ export const CANCEL_NOTICE_ENTRIES: readonly NoticeEntry[] = Object.freeze([
     "We canceled {business_name}'s {tier_name} plan on {canceled_on} because the payments for it did not go through.",
   ],
   ["ends_line.immediately", "Your plan has ended. You won't be charged again."],
+  [
+    "ends_line.immediately_separate_bill",
+    "Your plan has ended. Your separate bill of {amount} is still due, and we will charge your card for it. After that, you won't be charged again.",
+  ],
   ["ends_line.at_period_end", "Your plan ends on {plan_ends_on}. You won't be charged after that."],
   ["site_line.takedown_scheduled", "Your site stays up until {site_off_on}."],
   ["site_line.up", "Your site is still up. If that changes, we'll email you first."],
@@ -271,6 +275,8 @@ export interface CancelNoticeFacts {
   /** The provider's `effectiveAt`: when the plan ends. */
   readonly endsAt: Date;
   readonly site: CancelSiteLine;
+  /** `immediately` only: the one unpaid bill the plan did not make, as `$25.00`, or absent when nothing is unpaid. */
+  readonly separateBill?: string | null;
   /** `EXPORT_SITE` or `EXPORT_SITE_NO_DOMAIN` by the domain record, imported by the caller, never typed. */
   readonly exportSite: string | null;
   /** `EXPORT_PROFILE` only with manager access to a Google Business Profile, else null (dropped). */
@@ -284,10 +290,11 @@ export interface CancelNoticeFacts {
 export function composeCancelNotice(facts: CancelNoticeFacts): ComposedNotice {
   if (!isCancelReason(facts.reason)) throw new NoticeFactMissing("reason_line");
   if (facts.reason === "payment_failed" && facts.timing !== "immediately") throw new NoticeFactMissing("ends_line");
+  const separateBill = facts.timing === "immediately" ? (facts.separateBill ?? null) : null;
   return renderNotice(CANCEL_NOTICE_ENTRIES, {
     branches: {
       reason_line: facts.reason,
-      ends_line: facts.timing,
+      ends_line: separateBill === null ? facts.timing : "immediately_separate_bill",
       site_line: facts.site,
       test_line: facts.test ? "test" : null,
     },
@@ -299,6 +306,7 @@ export function composeCancelNotice(facts: CancelNoticeFacts): ComposedNotice {
       business_name: need(facts.businessName, "business_name"),
       tier_name: need(facts.tierName, "tier_name"),
       canceled_on: noticeDate(facts.canceledAt, facts.now, facts.timeZone),
+      ...(separateBill === null ? {} : { amount: separateBill }),
       ...(facts.timing === "at_period_end" ? { plan_ends_on: noticeDate(facts.endsAt, facts.now, facts.timeZone) } : {}),
       // The provider's own end date, in the owner's zone: the day the webhook that records the end takes the site down.
       ...(facts.site === "takedown_scheduled" ? { site_off_on: noticeDate(facts.endsAt, facts.now, facts.timeZone) } : {}),

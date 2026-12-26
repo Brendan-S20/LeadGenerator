@@ -36,7 +36,7 @@ const PINS = {
   magic_link: "6ba41739a6615e2d5ceef865130c48263eb5b8199a7dbec7a4ee252c066fbb44",
   /** Version 2 (issue #251): body.4 says the public site is offline while paused. */
   subscription_paused_by_operator: "488168ec3304b615da9770ede7b8a25f09469e833ddd2a16932d12617831316e",
-  subscription_canceled_by_operator: "8a3dbd58422d64a0f308702459ece7ce5508934b2903a64ffa7a2dfc8af9d6cc",
+  subscription_canceled_by_operator: "fc5a31047985156d3689f54e338c0732e5e8e564b78ac72dc5b960a18f745c26",
 } as const;
 
 const sha = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
@@ -46,7 +46,7 @@ const asBlock = (entries: readonly NoticeEntry[]) => entries.map(([key, value]) 
 const VERSIONS: Readonly<Record<keyof typeof PINS, number>> = {
   magic_link: 2,
   subscription_paused_by_operator: 2,
-  subscription_canceled_by_operator: 1,
+  subscription_canceled_by_operator: 2,
 };
 
 function approvedBlock(template: keyof typeof PINS): string {

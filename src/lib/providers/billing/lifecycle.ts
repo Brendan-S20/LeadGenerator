@@ -199,7 +199,27 @@ export interface SubscriptionInspection {
  */
 export interface SubscriptionReader {
   inspect(args: InspectSubscriptionArgs): Promise<SubscriptionInspection>;
+  /** The customer's unpaid bill, for the cancel wording. A failed read throws; it never reads as none. */
+  waitingBill(args: InspectSubscriptionArgs): Promise<WaitingBill>;
 }
+
+/**
+ * The bills the customer has not paid yet, across the whole customer and not
+ * only the plan, reduced to what the cancel wording can state.
+ *   none     no unpaid bill;
+ *   plan     exactly one, for the plan's current period, dates included;
+ *   separate exactly one, not made by the plan;
+ *   unclear  anything one amount cannot describe: more than one bill, an
+ *            invoice item waiting beside a bill, a bill the provider will not
+ *            collect by itself, or a plan bill for other dates.
+ * `amountCents` is what the provider will charge, account credit or balance
+ * included. No invoice id, customer field or card is kept.
+ */
+export type WaitingBill =
+  | { readonly kind: "none" }
+  | { readonly kind: "unclear" }
+  | { readonly kind: "plan"; readonly amountCents: number; readonly periodStart: Date; readonly planEndsAt: Date }
+  | { readonly kind: "separate"; readonly amountCents: number; readonly planEndsAt: Date };
 
 /** The lifecycle and its read, as both adapters provide them. */
 export type SubscriptionControls = SubscriptionLifecycle & SubscriptionReader;

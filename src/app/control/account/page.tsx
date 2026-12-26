@@ -14,8 +14,8 @@ import { loadSubscription } from "@/app/_lib/billing/store";
 import { currentSession } from "@/app/_lib/accounts/current-session";
 import { callablePhone } from "@/app/_lib/accounts/phone-gate";
 import { canceledSiteLine, exportProfileSentence, exportSiteSentence } from "@/app/_lib/accounts/notices";
-import { billingReadOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
-import { scheduledCancelLine, type BillingRead } from "@/app/_lib/accounts/billing-lines";
+import { billingReadOf, waitingBillOf, canceledSiteOf, profileManagerAccessOf, tenantDomainOf } from "@/app/_lib/accounts/tenant-state";
+import { afterCancelBillLine, cancelFinePrint, scheduledCancelLine, type BillingRead, type BillRead } from "@/app/_lib/accounts/billing-lines";
 import { mintPreviewToken } from "@/app/_lib/preview-token";
 import { draftPending, loadFactsGate, type FactsGate } from "@/app/_lib/accounts/fact-confirm";
 import {
@@ -237,8 +237,10 @@ export default async function AccountPage({
   // renewal line's next charge, and the past-due retry date. A failed read is
   // "unknown": the page then claims neither paused nor active, shows no
   // renewal date, and the past-due line takes its read-failed branch.
-  const read: BillingRead | null =
-    subscription.state === "active" || subscription.state === "past_due" ? await billingReadOf(session.slug) : null;
+  const paying = subscription.state === "active" || subscription.state === "past_due";
+  const [read, bill]: [BillingRead | null, BillRead] = paying
+    ? await Promise.all([billingReadOf(session.slug), waitingBillOf(session.slug)])
+    : [null, { kind: "none" }];
   // L10-kk2: the confirm step, only where a plan can be chosen. `off`, with no
   // read, while FACT_CONFIRM_STEP_ENABLED is false. Read before the model, so
   // the claimed line follows it (KK6-F2).
@@ -259,6 +261,7 @@ export default async function AccountPage({
   const model = accountModel(subscription, read, new Date(), undefined, factsGate.kind, timeZone);
   // Issue #52: a cancel the owner scheduled, read from the same provider read.
   const cancelScheduledLine = scheduledCancelLine(read, new Date(), timeZone);
+  const canceledBill = cancelScheduledLine === null ? null : afterCancelBillLine(bill);
   const baseView = await statusViewFor(session.slug, model.displayState, model.line, timeZone);
   // Back from Stripe's success page before the webhook landed: one Stripe
   // read of that session (paid, ours) shows the confirming line in place of
@@ -413,7 +416,7 @@ export default async function AccountPage({
     panel,
     change: changeView,
     cancelScheduled: cancelScheduledLine !== null,
-    cancelScheduledLine,
+    cancelScheduledLine: canceledBill === null ? cancelScheduledLine : `${cancelScheduledLine} ${canceledBill}`,
     // Paused, past due and canceled: the same line Plan & domain shows (paused joined with #251).
     planStateLine: planStateLineFor(model.displayState, shownStatusView.line),
     held: publishView.kind === "held" ? publishView.reason : null,
@@ -421,7 +424,8 @@ export default async function AccountPage({
     exportOffered: paidEver,
     timeZone,
   });
-  const onPlan = subscription.state === "active" || subscription.state === "past_due";
+  const onPlan = paying;
+  const cancelLine = cancelFinePrint(bill, model.displayState === "paused" || publishView.kind === "held", new Date(), timeZone);
 
   const view = (
     <AccountView
@@ -434,6 +438,8 @@ export default async function AccountPage({
       receiptRows={model.receiptRows}
       statusView={shownStatusView}
       cancelScheduledLine={cancelScheduledLine}
+      canceledBillLine={canceledBill}
+      cancelLine={cancelLine}
       query={{ ...q, error: signedInError(await shownError(q.error, session.slug, subscription), cancelScheduledLine !== null) }}
       cancelAction={cancelAction}
       chooseTierAction={chooseTierAction}
@@ -655,7 +661,9 @@ export default async function AccountPage({
           exportSite={paidEver ? exportSiteSentence(domain) : null}
           canCancel={onPlan && cancelScheduledLine === null}
           cancelScheduledLine={cancelScheduledLine}
+          canceledBillLine={canceledBill}
           paused={model.displayState === "paused" || publishView.kind === "held"}
+          cancelLine={cancelLine}
           extra={
             <CommandServiceSection
               view={commandView}
