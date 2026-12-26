@@ -65,8 +65,7 @@ export type IndexApproveOutcome =
   | { readonly ok: true; readonly paths: readonly string[]; readonly at: string }
   | { readonly ok: false; readonly reason: IndexApproveRefusal; readonly rules: readonly string[] };
 
-export type IndexRevokeReason = "operator" | "takedown_request" | "operator_hold" | "owner_takedown_request" | "billing_unpublish" | "republish";
-export type IndexRevokeOutcome = "revoked" | "not_approved" | "failed";
+export { revokeIndexing, type IndexRevokeOutcome, type IndexRevokeReason } from "./revoke";
 
 export interface IndexingDeps {
   /** Omitted, `PUBLIC_SITES_INDEXABLE`. */
@@ -99,19 +98,6 @@ export async function approveIndexing(slug: string, actor: string, deps: Indexin
     return { ok: true, paths, at: now.toISOString() };
   } catch {
     return { ok: false, reason: "unavailable", rules: [] };
-  }
-}
-
-export async function revokeIndexing(slug: string, actor: string, reason: IndexRevokeReason, deps: IndexingDeps = {}): Promise<IndexRevokeOutcome> {
-  const now = (deps.now ?? (() => new Date()))();
-  const store = deps.store ?? indexingStore();
-  try {
-    if ((await store.state(slug)).approvedAt === null) return "not_approved";
-    await store.revoke(slug, { actor, reason, at: now });
-    await purgeTenantCache(slug);
-    return "revoked";
-  } catch {
-    return "failed";
   }
 }
 
