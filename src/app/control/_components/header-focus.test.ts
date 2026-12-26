@@ -14,6 +14,9 @@ describe("the sticky header never hides keyboard focus", () => {
   });
 
   it("adds no second header-sized margin that would double the gap on a jump", () => {
-    for (const css of [SITE_CHROME_CSS, START_CSS, LANDING]) expect(css).not.toMatch(/scroll-margin-top:[1-9]\d+px/);
+    // /start's one exception is not for the header: it is room for the label
+    // and help that sit above a field, which the scroll padding cannot know.
+    const start = START_CSS.replace(/\.st-field \.np-input,\.st-radios input\{scroll-margin-top:\d+px\}/, "");
+    for (const css of [SITE_CHROME_CSS, start, LANDING]) expect(css).not.toMatch(/scroll-margin-top:[1-9]\d+px/);
   });
 });
