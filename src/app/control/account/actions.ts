@@ -361,7 +361,10 @@ export async function shopAddonAction(formData: FormData): Promise<void> {
     if (err.code === "preview_expired") redirect(publicPath(`/account/plan/shop?do=${on ? "add" : "remove"}&expired=1`));
     if (err.code === "addon_out_of_date") redirect(publicPath("/account?addon=stale"));
     if (err.code === "payment_failed") redirect(publicPath("/account?addon=declined"));
-    redirect(publicPath(`/account?addon=${leftNothingChanged(err) ? "failed" : "unsure"}`));
+    // Which unsure line: only an add that charges today speaks of the card. A missing `due` reads as that one.
+    const due = String(formData.get("due") ?? "");
+    const unsure = on && due !== "credit" && due !== "next_bill" ? "unsure" : "unsure_change";
+    redirect(publicPath(`/account?addon=${leftNothingChanged(err) ? "failed" : unsure}`));
   }
   redirect(publicPath(`/account?addon=${on ? "added" : "removed"}`));
 }

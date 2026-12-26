@@ -21,7 +21,6 @@ import { disclosureFee, DISCLOSURE_GBP } from "@/app/_lib/billing/copy";
 import {
   PLAN_CHANGE_DONE_LINE,
   PLAN_CHANGE_FAILED_LINE,
-  PLAN_CHANGE_RULE_LINE,
   PLAN_CHANGE_PAYMENT_FAILED_LINE,
   PLAN_CHANGE_SECTION,
   planChangeLinkLabel,
@@ -403,7 +402,7 @@ export function AccountView({
         <section className="plan-switch" id="shop-addon">
           <h2 className="np-h2">Shop</h2>
           <p className="np-small">{shopAddonPriceLine()}</p>
-          <p className="np-small">{shopAddon.shopOff ? SHOP_ADDON_OFF_LINE : PLAN_CHANGE_RULE_LINE}</p>
+          {shopAddon.shopOff ? <p className="np-small">{SHOP_ADDON_OFF_LINE}</p> : null}
           <p>
             <a className="np-btn np-btn-ghost" href={`/account/plan/shop?do=${shopAddon.on ? "remove" : "add"}`}>
               {shopAddon.on ? SHOP_ADDON_REMOVE_BUTTON : SHOP_ADDON_SEE_PRICE_BUTTON}

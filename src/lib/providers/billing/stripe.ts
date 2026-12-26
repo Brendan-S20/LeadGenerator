@@ -238,6 +238,7 @@ import {
   tierSellable,
   type TierId,
   type TierSale,
+  TIERS,
 } from "./tiers";
 import { STRIPE_WEBHOOK_SECRET_ENV, verifyStripeSignature, type WebhookSignatureProblem } from "./webhook-signature";
 
@@ -712,6 +713,8 @@ interface Call {
   readonly path: string;
   /** GET and DELETE: the query. POST: the form body. */
   readonly params?: URLSearchParams;
+  /** Told about a successful answer: whether Stripe replayed it, and on which attempt. */
+  readonly answered?: (replayed: boolean, attempt: number) => void;
   /** Ours and opaque, logged. Absent on the invoice read, before the session is known. */
   readonly sessionId?: string;
   /** A 404 on this call means the session is unknown (the session read), not a malformed request. */
@@ -790,14 +793,16 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         replayed = res.headers.get("idempotent-replayed") === "true";
         if (!res.ok) {
           let stripeCode: string | undefined;
+          let idempotencyMismatch = false;
           try {
             const parsed = StripeErrorBody.safeParse(await res.json());
+            if (parsed.success) idempotencyMismatch = parsed.data.error.type === "idempotency_error";
             if (parsed.success && parsed.data.error.code && /^[a-z_]{1,64}$/.test(parsed.data.error.code)) stripeCode = parsed.data.error.code;
           } catch {
             // Not JSON. The status is enough.
           }
           const kind = statusKind(res.status, call.notFound ?? "invalid_request");
-          throw Object.assign(new BillingError(kind, `Stripe ${call.op} answered ${res.status}${stripeCode ? ` (${stripeCode})` : ""}.`, { status: res.status, sessionId: call.sessionId, attempts: attempt }), { stripeCode });
+          throw Object.assign(new BillingError(kind, `Stripe ${call.op} answered ${res.status}${stripeCode ? ` (${stripeCode})` : ""}.`, { status: res.status, sessionId: call.sessionId, attempts: attempt }), { stripeCode, idempotencyMismatch });
         }
         let body: unknown;
         try {
@@ -810,6 +815,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
           throw new BillingError("malformed_response", `Stripe ${call.op} returned a body that is not the shape asked for.`, { status: res.status, sessionId: call.sessionId, attempts: attempt });
         }
         log({ event: "billing.ok", attempt, ms: Date.now() - started, status: res.status, ...base });
+        call.answered?.(replayed, attempt);
         return parsed.data;
       } catch (raw) {
         const error = asBillingError(raw, call, attempt);
@@ -1703,6 +1709,13 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   const priceIdOf = (price: string | { id: string } | null | undefined): string | undefined => (typeof price === "string" ? price : price?.id);
 
   /**
+   * The add-on set to a plan's own Price cannot be told apart from the plan's
+   * item, so removing it could delete the plan. Nothing is offered or changed.
+   */
+  const addonIsPlanPrice = (price: string, e: BillingEnv): boolean => TIERS.some((tier) => (e[STRIPE_PRICE_ENV[tier.id]]?.trim() ?? "") === price);
+  const ADDON_IS_PLAN_PRICE = "The store add-on is set to a plan's Price.";
+
+  /**
    * A running plan that may be changed: its one plan item, and the store add-on's item when it carries one.
    * Only the add-on's own removal passes `addonPrice`.
    */
@@ -1762,7 +1775,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   }
 
   async function shopAddonState(args: { readonly sessionId: string }): Promise<boolean | null> {
-    if (runningAddonPrice(env()) === "") return null;
+    if (runningAddonPrice(env()) === "" || addonIsPlanPrice(runningAddonPrice(env()), env())) return null;
     const { sub } = await open(args.sessionId, "inspectSubscription");
     if (sub.status !== "active" || sub.items?.has_more) return null;
     return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === runningAddonPrice(env()));
@@ -1771,7 +1784,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
   /** Whether the subscription carries the add-on, shop on or off. No request at all without a configured Price. */
   async function shopAddonCarried(args: { readonly sessionId: string }): Promise<boolean | null> {
     const price = configuredAddonPrice(env());
-    if (price === "" || tierOfPrice(price, env()) !== null) return null;
+    if (price === "" || addonIsPlanPrice(price, env())) return null;
     const { sub } = await open(args.sessionId, "inspectSubscription");
     if (sub.status !== "active" || sub.items?.has_more) return null;
     return (sub.items?.data ?? []).some((i) => priceIdOf(i.price) === price);
@@ -1784,6 +1797,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     const running = await openRunningPlan(args.sessionId, op, addonPrice);
     const { key, mode, sessionId, sub, e, addonItemId, notChangeable } = running;
     if (addonPrice === "") return notChangeable("The store add-on is not sold here.");
+    if (addonIsPlanPrice(addonPrice, e)) return notChangeable(ADDON_IS_PLAN_PRICE);
     if (args.on === (addonItemId !== null)) return null;
     if (args.on) await shopAddonPrice(e, key, mode);
     await assertSettled(running, op);
@@ -1818,8 +1832,18 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (amountCents < 0 || (args.on && preview.total <= 0)) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
     // An amount already owed is inside `amount_due`, so no line about Shop alone would be true.
     if (args.on && preview.starting_balance > 0) throw unusable("The customer owes a balance, so the preview is not the add-on's amount alone. Nothing was changed.");
-    // The preview does not apply Stripe's minimum charge: the invoice itself carries a smaller amount to the next bill.
-    const due = !args.on ? undefined : amountCents === 0 ? "credit" : amountCents < STRIPE_MIN_CHARGE_CENTS ? "next_bill" : "card";
+    // Removing: a balance already owed that is at least the credit (an add too small to charge, say) takes all
+    // of it, so it comes off the next bill and none is left as credit.
+    // Adding: the preview does not apply Stripe's minimum charge, so the invoice itself carries a smaller amount to the next bill.
+    const due = !args.on
+      ? amountCents > 0 && preview.starting_balance >= amountCents
+        ? "next_bill"
+        : undefined
+      : amountCents === 0
+        ? "credit"
+        : amountCents < STRIPE_MIN_CHARGE_CENTS
+          ? "next_bill"
+          : "card";
     return { on: args.on, amountCents, ...(due ? { due } : {}), currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
   }
 
@@ -1840,7 +1864,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     try {
       const sessionId = assertSessionId(sessionIdArg);
       const addonPrice = configuredAddonPrice(env());
-      if (addonPrice === "") return null;
+      if (addonPrice === "" || addonIsPlanPrice(addonPrice, env())) return null;
       const { key, mode } = gatedSecretKey(env(), options.secretKey);
       const { subscription } = await request(
         key,
@@ -1877,6 +1901,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       const addonPrice = addonPriceFor(env(), args.on);
       const running = await openRunningPlan(args.sessionId, op, addonPrice);
       if (addonPrice === "") return running.notChangeable("The store add-on is not sold here.");
+      if (addonIsPlanPrice(addonPrice, running.e)) return running.notChangeable(ADDON_IS_PLAN_PRICE);
       if (args.on === (running.addonItemId !== null)) return null;
       if (args.on) await shopAddonPrice(running.e, running.key, running.mode);
       await assertSettled(running, op).catch(whileMoneyMoves);
@@ -1895,6 +1920,8 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       ? [["items[0][price]", addonPrice], ["items[0][quantity]", "1"], ["payment_behavior", "error_if_incomplete"]]
       : [["items[0][id]", addonItemId!], ["items[0][deleted]", "true"]];
     const outOfDate = () => new BillingError("invalid_request", "That add-on form was out of date. This request made no change.", { sessionId, code: "addon_out_of_date" });
+    // True when the answer is one Stripe saved for this key before this request was made.
+    let savedAnswer = false;
     try {
       const updated = await request(
         key,
@@ -1903,6 +1930,9 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
           op,
           method: "POST",
           path: `/v1/subscriptions/${sub.id}`,
+          answered: (replayed, attempt) => {
+            savedAnswer = replayed && attempt === 1;
+          },
           params: new URLSearchParams([...item, ["proration_behavior", "always_invoice"], ["proration_date", unix]]),
           sessionId,
           idempotencyKey: `cr_addon_${createHash("sha256").update(["addon.v1", sub.id, String(args.on), unix].join("\n"), "utf8").digest("hex")}`,
@@ -1919,6 +1949,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         if (replayedFirst) throw markNothingChanged(outOfDate());
         throw markNothingChanged(new BillingError("invalid_request", "The charge for the add-on did not go through. Nothing was changed.", { sessionId, status: 402, code: "payment_failed" }));
       }
+      // The same key sent with another item: a removal form from before Shop was added again. Stripe did nothing with it.
+      if ((error as { idempotencyMismatch?: boolean }).idempotencyMismatch) {
+        if ((await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice)) === args.on) return { on: args.on };
+        throw markNothingChanged(outOfDate());
+      }
       // A refusal can be a second request arriving after the first one's change, so it is read too.
       const after = await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice);
       if (after === args.on) return { on: args.on };
@@ -1927,7 +1962,11 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     }
     const carried = await addonCarriedNow(key, mode, sessionId, sub.id, addonPrice);
     if (carried === null) throw new BillingError("transport", "The add-on change was sent, but the subscription could not be read after it.", { sessionId });
-    if (carried !== args.on) throw outOfDate();
+    if (carried !== args.on) {
+      if (savedAnswer) throw outOfDate();
+      // This request's own change applied, and something else changed it back before the read.
+      throw new BillingError("transport", "The add-on change applied, but the subscription no longer shows it.", { sessionId });
+    }
     return { on: args.on };
   }
 

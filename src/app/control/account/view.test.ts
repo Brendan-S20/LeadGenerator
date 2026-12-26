@@ -410,4 +410,11 @@ describe("the store add-on on a running plan (ADR-0060)", () => {
     expect(remove).toContain("Remove Shop");
     expect(remove).not.toContain('name="addon"');
   });
+
+  it("leaves the plan-change rule to the confirm page", () => {
+    const html = render(record(false), inspection(), { shopAddonOn: false });
+    const shop = html.slice(html.indexOf(section), html.indexOf("</section>", html.indexOf(section)));
+    expect(shop).not.toContain("becomes a credit");
+    expect(shop).not.toContain("Today we charge");
+  });
 });
