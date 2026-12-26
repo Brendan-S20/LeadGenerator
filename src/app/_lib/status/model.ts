@@ -402,9 +402,7 @@ export const OWNER_SITE_LABEL: Readonly<Record<OwnerSiteStatus, string>> = {
 /** One plain sentence under the owner label. */
 export const OWNER_SITE_NOTE: Readonly<Record<OwnerSiteStatus, string>> = {
   paid_live: "Anyone with the address can open your site, and your plan serves it. Search engines are told not to list it unless we have approved it for indexing.",
-  // PROPOSED wording (opening sentences), not yet approved.
   live_unreviewed: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Look over the pages so we know they are right.",
-  // PROPOSED wording (opening sentences), not yet approved.
   live_past_due: "Anyone with the address can open your site. Search engines are told not to list it unless we have approved it for indexing. Update your card on Plan & domain.",
   test_live: "Your site is public on a test plan.",
   test_live_unreviewed: "Your site is public on a test plan. Look over the pages so we know they are right.",
