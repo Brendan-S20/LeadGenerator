@@ -1,12 +1,13 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { SAMPLES_DESCRIPTION, canonicalUrl, pageOpenGraph, pageTwitter } from "@/app/_lib/page-meta";
 import { notFound } from "next/navigation";
+import { WAITLIST_HREF } from "@/app/_lib/intake/flag";
 import { SAMPLE_LABEL } from "@/lib/schemas/sample";
 import { SAMPLES_GALLERY_APPROVED } from "../_components/launch-flags";
 import { MAIN_ID, SITE_CHROME_CSS, SiteFooter, SiteHeader } from "../_components/site-chrome";
 import { readySamples } from "./_lib/build";
 import { sampleHref } from "./_lib/document";
-import { SAMPLES_INTRO_V5 } from "../_components/landing-copy";
+import { HERO_BUTTON, SAMPLES_INTRO_V5 } from "../_components/landing-copy";
 import { SAMPLE_SHOTS, thumbnailAlt, type SampleShot } from "../_components/sample-shots";
 import { SAMPLES_HEADING, SAMPLES_PHOTO_NOTE, SAMPLE_CARD_LINK } from "./_lib/copy";
 
@@ -88,6 +89,11 @@ export default function SamplesPage() {
                 </li>
               ))}
             </ul>
+            <p className="samples-start">
+              <a className="np-btn np-btn-primary" href={WAITLIST_HREF.startsWith("#") ? `/${WAITLIST_HREF}` : WAITLIST_HREF}>
+                {HERO_BUTTON}
+              </a>
+            </p>
           </div>
         </section>
       </main>
@@ -108,4 +114,5 @@ const SAMPLES_CSS = `
 .sample-label{margin:0;font-size:15px;line-height:1.5;font-weight:700;color:var(--np-ink);
   background:var(--np-surface-alt);border-left:3px solid var(--np-accent);padding:8px 10px;border-radius:4px}
 .sample-card .np-btn{margin-top:auto}
+.samples-start{margin:28px 0 0}
 `;
