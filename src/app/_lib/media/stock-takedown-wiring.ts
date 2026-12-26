@@ -6,6 +6,7 @@ import { accountAddress, photoTablesFor, reviewTablesFor, siteLinkFor } from "@/
 import { opsAccounts } from "@/app/_lib/ops/accounts-db";
 import { recordOpsAudit } from "@/app/_lib/ops/write-audit";
 import { tenantsUsingStockPhotoForOps } from "@/app/_lib/ops/stock";
+import { livePublishSwap } from "@/app/_lib/publish/media-republish";
 import { watchedReplyTo } from "@/app/_lib/photos/email";
 import { postgresLifecycleLedger } from "@/lib/providers/db";
 import { isEmailError } from "@/lib/providers/email/errors";
@@ -143,6 +144,7 @@ export class LedgerUnavailableError extends Error {
 export function takedownWiring(tables: StockTables, backend: DataBackend = selectDataBackend()): TakedownWiring {
   const redress: RedressDeps = {
     stock: { stockMedia: tables.stockMedia },
+    livePublish: livePublishSwap(),
     sites: {
       readServed: (slug) => readServedSite(slug),
       promote: (slug, args) => promoteServedSite(slug, args),

@@ -3,7 +3,7 @@ import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { PUBLISH_LIVE } from "@/app/control/_components/launch-flags";
 import type { PublishLineCode } from "./copy";
 import { defaultPublishSource, readPublishable, type PublishableSite } from "./pages";
-import { isLiveForOwner, ownerPublishHold, publishSite, type OwnerHoldReason, type PublishDeps } from "./publish";
+import { isLiveForOwner, ownerPublishHold, publishSite, servedIsUnpublished, type OwnerHoldReason, type PublishDeps } from "./publish";
 import { publishStore, type PublishStore } from "./store";
 
 /**
@@ -67,7 +67,13 @@ export async function ownerPublishView(
   const store = deps.store ?? publishStore();
   try {
     const state = await store.state(slug);
-    if (isLiveForOwner(state, subscription)) return { kind: "live", publishedAt: state.publishedAt! };
+    // A live site whose served version no publish names goes on to the review:
+    // publishing it is the way back. A read that fails leaves it reading live.
+    if (isLiveForOwner(state, subscription)) {
+      const source = deps.source ?? defaultPublishSource();
+      const unnamed = subscription.state === "active" && (await servedIsUnpublished(slug, store, source).catch(() => false));
+      if (!unnamed) return { kind: "live", publishedAt: state.publishedAt! };
+    }
     if (subscription.state !== "active") return { kind: "hidden" };
     // Issue #251: the same hold the publish step enforces, shown before any form.
     const hold = await ownerPublishHold(slug, { store, ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}) });

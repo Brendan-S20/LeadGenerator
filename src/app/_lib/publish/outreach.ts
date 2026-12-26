@@ -3,13 +3,14 @@ import { checkoutAllowed, type FactsGate } from "@/app/_lib/accounts/fact-confir
 import { loadFactsGate } from "@/app/_lib/accounts/fact-confirm";
 import { PAUSE_UNKNOWN, pauseOf, type PauseRead } from "@/app/_lib/accounts/tenant-state";
 import { phoneDigits } from "@/app/_lib/intake/schema";
+import { purgeTenantCache } from "@/app/_lib/tenant-cache";
 import type { ServedGateAuditSource } from "@/app/_lib/ops/served-gate-audit";
 import { ownerMapOf } from "@/app/_lib/sites/inputs";
 import { PUBLISH_LIVE, PUBLISH_TEST_MODE_ALLOWED } from "@/app/control/_components/launch-flags";
 import { isSampleSlug } from "@/lib/pipeline/fixture-samples";
 import type { PublishEventInput, TenantStatus } from "@/lib/providers/db/types";
 import { defaultPublishSource, gatePublishable, readPublishable, type PublishableSite } from "./pages";
-import { clearIndexApprovalOnPublish, planRefusal, PUBLISHABLE_FROM } from "./publish";
+import { clearIndexApprovalOnPublish, planRefusal, PUBLISHABLE_FROM, servedIsUnpublished } from "./publish";
 import { publishStore, type PublishStore } from "./store";
 import { indexingStore } from "@/app/_lib/indexing/store";
 import type { IndexingTable } from "@/lib/providers/db/indexing";
@@ -176,8 +177,9 @@ export async function publishReadiness(slug: string, deps: OutreachDeps = {}): P
   const store = deps.store ?? publishStore();
   try {
     status = (await store.state(slug)).status;
-    if (status === "live") add("already_live");
-    else if (!PUBLISHABLE_FROM.has(status)) add("unavailable");
+    const unnamed = status === "live" && (await servedIsUnpublished(slug, store, deps.source ?? defaultPublishSource()));
+    if (status === "live" && !unnamed) add("already_live");
+    else if (status !== "live" && !PUBLISHABLE_FROM.has(status)) add("unavailable");
     if (status !== "live" && (await takedownHonored(store, slug))) add("takedown_requested");
   } catch {
     add("unavailable");
@@ -272,14 +274,15 @@ export async function publishOutreach(slug: string, actor: string, deps: Outreac
 
   try {
     const state = await store.state(slug);
-    if (state.status === "live") return refuse("already_live");
-    if (!PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
+    const source = deps.source ?? defaultPublishSource();
+    const again = state.status === "live";
+    if (again && !(await servedIsUnpublished(slug, store, source))) return refuse("already_live");
+    if (!again && !PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
 
     const sub = await (deps.subscription ?? ((s: string) => loadSubscription(s)))(slug);
     if (sub.state !== "none") return refuse("owner_claimed");
     if (await takedownHonored(store, slug)) return refuse("takedown_requested");
 
-    const source = deps.source ?? defaultPublishSource();
     const read = await readPublishable(slug, source);
     if (!read.ok) return refuse(read.reason === "facts_changed" ? "facts_changed" : "no_site");
     const site = read.site;
@@ -291,13 +294,20 @@ export async function publishOutreach(slug: string, actor: string, deps: Outreac
     const qa = await gatePublishable(slug, site, source);
     if (!qa.passed) return refuse("qa_blocked", qa.rules);
 
-    // Issue #41: no stale index approval rides a republish (publish.ts).
-    if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
+    const event: PublishEventInput = { action: "publish", result: OUTREACH_RESULT, actor, siteRef: site.ref, rules: [], at: now };
+    const publishedAt = (again ? state.publishedAt : null) ?? now.toISOString();
+    if (again) {
+      // As publish.ts: the site is live, and the row is the whole publish.
+      await store.logEvent(slug, event);
+      await purgeTenantCache(slug);
+    } else {
+      // Issue #41: no stale index approval rides a republish (publish.ts).
+      if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
 
-    const publishedAt = now.toISOString();
-    await store.setState(slug, { status: "publishing" });
-    await store.setState(slug, { status: "live", publishedAt });
-    await logQuietly(store, slug, { action: "publish", result: OUTREACH_RESULT, actor, siteRef: site.ref, rules: [], at: now });
+      await store.setState(slug, { status: "publishing" });
+      await store.setState(slug, { status: "live", publishedAt });
+      await logQuietly(store, slug, event);
+    }
     return { ok: true, publishedAt, ref: site.ref };
   } catch {
     return refuse("unavailable");

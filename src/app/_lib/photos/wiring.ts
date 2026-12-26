@@ -11,6 +11,7 @@ import {
   type StoreRoots,
 } from "@/app/_lib/sites/store";
 import { ownerGalleryStore } from "@/app/_lib/owner-gallery/store";
+import { livePublishSwap } from "@/app/_lib/publish/media-republish";
 import { galleryShowingIds, galleryTakedowns, type GalleryLedgerReads } from "@/app/_lib/owner-gallery/takedown";
 import { PACK_IDS, type PackId } from "@/lib/industry/packs";
 import { transactionalPhotoEmailSender, watchedReplyTo } from "./email";
@@ -195,6 +196,7 @@ export function promoteDepsFor(
     email: transactionalPhotoEmailSender(),
     replyTo: watchedReplyTo(env),
     gallery: galleryReadsFor(backend, roots),
+    livePublish: livePublishSwap(),
     ...(backend === "postgres"
       ? {
           stockMedia: async (slug: string) =>

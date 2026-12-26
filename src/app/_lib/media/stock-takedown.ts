@@ -2,7 +2,7 @@ import type { Finding } from "@/lib/pipeline/qa";
 import { factsDigest, ownerMapOf, proofDigest, type StoredSiteInputs } from "@/app/_lib/sites/inputs";
 import { renderFromInputs } from "@/app/_lib/sites/render";
 import type { ProspectRecord } from "@/app/_lib/sites/store";
-import { gateOwnerPhotos, idsOf, mediaIdsIn, ownerLedgerUnfinished, removalCause, type PromoteSites } from "@/app/_lib/photos/promote";
+import { gateOwnerPhotos, idsOf, mediaIdsIn, ownerLedgerUnfinished, removalCause, gateLiveSwap, type LiveSwapPublish, type PromoteSites } from "@/app/_lib/photos/promote";
 import type { ReviewTables } from "@/app/_lib/photos/review-tables";
 import type { OwnerMediaRow, PhotoTables } from "@/app/_lib/photos/tables";
 import type { LedgerRow } from "@/app/_lib/ops/customer-write";
@@ -221,6 +221,8 @@ export interface RedressDeps {
     readonly review: Pick<ReviewTables, "siteActions">;
   };
   readonly notice: NoticeDeps;
+  /** Publishes the re-dressed version of a live site (`LiveSwapPublish`). Omitted, the swap writes no publish row. */
+  readonly livePublish?: LiveSwapPublish;
   readonly now?: () => Date;
 }
 
@@ -364,6 +366,9 @@ async function redressUnsafe(slug: string, stockPhotoId: string, deps: RedressDe
     return { kind: "qa_failed", blockers: blockers.length };
   }
 
+  // A live site is published again when the re-dress passes the publish gate.
+  // When it does not, the swap still happens: the withdrawn photo never stays.
+  const onLive = await gateLiveSwap(deps.livePublish, slug, served.ref, { inputs: nextInputs, channel: STOCK_REDRESS_CHANNEL }, record, deps.owner.tables);
   const finishedAt = now();
   const result = await deps.sites.promote(slug, {
     replaces: served.ref,
@@ -381,6 +386,15 @@ async function redressUnsafe(slug: string, stockPhotoId: string, deps: RedressDe
     },
   });
   if (result.outcome === "stale") return { kind: "stale" };
+  if (onLive.refused.length > 0) {
+    await deps.sites.recordFailure(slug, {
+      error: `Stock takedown re-dress failed the QA gate: ${onLive.refused.length} blocker${onLive.refused.length === 1 ? "" : "s"}.`,
+      at: now().toISOString(),
+      findings: [...onLive.refused],
+      mediaIds: [...photoIds].sort(),
+    });
+  }
+  await onLive.publish?.(result.ref);
   return { kind: "promoted", ref: result.ref, positionIds: [...new Set(dropped.map((ref) => ref.positionId))].sort(), businessName: record.facts.displayName };
 }
 

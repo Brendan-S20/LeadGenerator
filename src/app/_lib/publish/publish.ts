@@ -60,6 +60,11 @@ import { textingOnPublish } from "@/app/_lib/sms/on-publish";
  * there and cannot be cleared, the publish refuses (`unavailable`), so a
  * stale approval can never ride a resume. Nothing restores an approval.
  *
+ * One live site may publish again: one whose served version no publish row
+ * names (a regenerate or a refused swap since the last publish), which the
+ * public host answers with the retry page. Every check above runs, the status
+ * and the index approval stay, and only the publish row is written.
+ *
  * `unpublishTenant` moves a live (or half published) tenant off `live`:
  * pause to `paused`, cancel and offboarding to `offboarding`. The edge rule
  * reads `status = 'live'`, so the public host returns to the share-token
@@ -168,6 +173,12 @@ export const isOperatorActor = (actor: string): boolean => actor.startsWith("ope
 /** Statuses a publish may start from. `live` is already there; `closed` is final. */
 export const PUBLISHABLE_FROM: ReadonlySet<TenantStatus> = new Set(["preview", "publishing", "paused", "offboarding"]);
 
+/** Whether a live tenant's served version is one no publish row names, so the public host is not serving it. */
+export async function servedIsUnpublished(slug: string, store: PublishStore, source: ServedGateAuditSource): Promise<boolean> {
+  const served = await source.served(slug);
+  return served !== null && (await store.latestEvent(slug, "publish"))?.siteRef !== served.ref;
+}
+
 /** Why this plan cannot publish, or null when it can. */
 export function planRefusal(sub: Pick<SubscriptionRecord, "state" | "live">, allowTestMode: boolean = PUBLISH_TEST_MODE_ALLOWED): "plan_not_active" | "test_mode" | null {
   if (sub.state !== "active") return "plan_not_active";
@@ -197,8 +208,10 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
 
   try {
     const state = await store.state(slug);
-    if (state.status === "live") return refuse("already_live");
-    if (!PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
+    const source = deps.source ?? defaultPublishSource();
+    const again = state.status === "live";
+    if (again && !(await servedIsUnpublished(slug, store, source))) return refuse("already_live");
+    if (!again && !PUBLISHABLE_FROM.has(state.status)) return refuse("unavailable");
     // Issue #251: a hold or take-down stands until an operator publishes.
     if (!isOperatorActor(actor)) {
       const hold = await ownerPublishHold(slug, { store, ...(deps.openTakedowns ? { openTakedowns: deps.openTakedowns } : {}) });
@@ -219,7 +232,6 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     // Issue #54: a call-only site with no phone a customer could call never goes public.
     if (!(await (deps.hasPhone ?? ((s: string) => tenantHasPhone(s)))(slug))) return refuse("no_phone");
 
-    const source = deps.source ?? defaultPublishSource();
     const read = await readPublishable(slug, source);
     if (!read.ok) return refuse(read.reason === "facts_changed" ? "facts_changed" : "no_site");
     const site = read.site;
@@ -231,14 +243,20 @@ export async function publishSite(slug: string, actor: string, deps: PublishDeps
     const qa = await gatePublishable(slug, site, source);
     if (!qa.passed) return refuse("qa_blocked", qa.rules);
 
-    // Issue #41: no stale approval rides a resume (see the module comment).
-    if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
+    const event: PublishEventInput = { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now };
+    const publishedAt = (again ? state.publishedAt : null) ?? now.toISOString();
+    if (again) {
+      // The row is the whole publish here, so a write that fails is a refusal.
+      await store.logEvent(slug, event);
+    } else {
+      // Issue #41: no stale approval rides a resume (see the module comment).
+      if ((await clearIndexApprovalOnPublish(deps.indexing ?? indexingStore(), slug, actor, now)) === "failed") return refuse("unavailable");
 
-    // Every check passed. The two writes, then the ledger row.
-    const publishedAt = now.toISOString();
-    await store.setState(slug, { status: "publishing" });
-    await store.setState(slug, { status: "live", publishedAt });
-    await logQuietly(store, slug, { action: "publish", result: "live", actor, siteRef: site.ref, rules: [], at: now });
+      // Every check passed. The two writes, then the ledger row.
+      await store.setState(slug, { status: "publishing" });
+      await store.setState(slug, { status: "live", publishedAt });
+      await logQuietly(store, slug, event);
+    }
     await purgeTenantCache(slug);
     // Issue #12: the client's texting account. The site is already live.
     await (deps.texting ?? textingOnPublish)(slug, sub).catch(() => undefined);
