@@ -49,6 +49,7 @@ export function ShopAddonView({ preview, action, expired = false }: { preview: S
             <input type="hidden" name="addon" value={preview.on ? "add" : "remove"} />
             <input type="hidden" name="prorationDate" value={preview.prorationDate.toISOString()} />
             {preview.due ? <input type="hidden" name="due" value={preview.due} /> : null}
+            {preview.on ? null : <input type="hidden" name="credit" value={preview.amountCents} />}
             {preview.on ? (
               <label className="np-small shop-agree">
                 <input type="checkbox" name={SHOP_ADDON_FIELD} value={SHOP_ADDON_FIELD_VALUE} required /> {PLAN_EXTRAS_COPY.shopCheckbox}

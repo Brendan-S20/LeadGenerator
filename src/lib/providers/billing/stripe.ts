@@ -228,6 +228,7 @@ import {
   SubscriptionUpdatedObject,
   type StripeEvent,
 } from "./stripe-webhook";
+import { owesShopCredit, payShopCredits, shopCreditMarker } from "./shop-addon-credit";
 import { assertProrationDate, splitProration, type PlanChangePreview, type PlanChangeResult, type ShopAddonPreview, type SubscriptionPlanChange, type SubscriptionShopAddon } from "./plan-change";
 import {
   SHOP_ADDON_PLAN,
@@ -507,7 +508,9 @@ const SubscriptionBody = z.object({
     .optional(),
   /** Set while a `pending_if_incomplete` change waits on its payment. Read by plan switching only. */
   pending_update: z.unknown().nullable().optional(),
-  /** The id, or the object when expanded. Read only for the pending invoice item read. */
+  /** Read only for a store add-on credit still owed (`./shop-addon-credit`). */
+  metadata: z.record(z.string(), z.string()).nullable().optional(),
+  /** The id, or the object when expanded. Read for the pending invoice item read and the add-on credit. */
   customer: z.union([z.string().regex(/^cus_[A-Za-z0-9_]+$/), z.object({ id: z.string().regex(/^cus_[A-Za-z0-9_]+$/) })]).optional(),
 });
 type Subscription = z.infer<typeof SubscriptionBody>;
@@ -642,6 +645,11 @@ const InvoicePreview = z.object({
  * amount and whether it is a proration. Only the proration lines are summed;
  * no customer field is kept.
  */
+const BalanceTransactionList = z.object({
+  data: z.array(z.object({ id: z.string().regex(/^cbtxn_[A-Za-z0-9_]+$/), metadata: z.record(z.string(), z.string()).nullable().optional() })),
+  has_more: z.boolean(),
+});
+
 /** Stripe charges no card for less than this (USD); the invoice carries it to the next bill. */
 const STRIPE_MIN_CHARGE_CENTS = 50;
 
@@ -1531,13 +1539,20 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       return { outcome: "ignored", eventId: event.id, type: event.type, reason: "unhandled_type" };
     }
 
+    // A credit that still cannot be added must not hold back the plan's own state, so its failure is thrown last.
+    const unpaid = await payCreditFromEvent(event, e).then(
+      () => null,
+      (error: unknown) => ({ error }),
+    );
     const mapped = await mapStripeEvent(event, e);
     if ("ignore" in mapped) {
+      if (unpaid) throw unpaid.error;
       webhookLog("ignored", mapped.ignore, event);
       return { outcome: "ignored", eventId: event.id, type: event.type, reason: mapped.ignore };
     }
     if (!handler) throw new BillingError("not_configured", "No billing event handler registered. Call onEvent before receiving a webhook.");
     await handler(mapped.event);
+    if (unpaid) throw unpaid.error;
     webhookLog("delivered", "applied", event);
     return { outcome: "delivered", eventId: event.id, type: event.type, event: mapped.event };
   }
@@ -1802,7 +1817,17 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     if (args.on) await shopAddonPrice(e, key, mode);
     await assertSettled(running, op);
     const prorationDate = new Date(Math.floor(now().getTime() / 1000) * 1000);
-    const item: [string, string][] = args.on
+    return readShopAddonPreview(running, args.on, addonPrice, prorationDate, op);
+  }
+
+  /**
+   * The provider's preview of the add-on's proration from `prorationDate`. A
+   * removal is previewed this way only to learn the amount: it is then made with
+   * no proration and the amount goes on the customer's balance.
+   */
+  async function readShopAddonPreview(running: Awaited<ReturnType<typeof openRunningPlan>>, on: boolean, addonPrice: string, prorationDate: Date, op: Op): Promise<ShopAddonPreview> {
+    const { key, mode, sessionId, sub, addonItemId } = running;
+    const item: [string, string][] = on
       ? [["subscription_details[items][0][price]", addonPrice], ["subscription_details[items][0][quantity]", "1"]]
       : [["subscription_details[items][0][id]", addonItemId!], ["subscription_details[items][0][deleted]", "true"]];
     const preview = await request(
@@ -1828,14 +1853,14 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       throw unusable("Stripe's preview holds more than the add-on's proration. Nothing was changed.");
     }
     // Adding: `amount_due` is the proration after any credit. Removing: the credit is the negative total.
-    const amountCents = args.on ? preview.amount_due : -preview.total;
-    if (amountCents < 0 || (args.on && preview.total <= 0)) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
+    const amountCents = on ? preview.amount_due : -preview.total;
+    if (amountCents < 0 || (on && preview.total <= 0)) throw unusable("Stripe's preview runs the wrong way for this change. Nothing was changed.");
     // An amount already owed is inside `amount_due`, so no line about Shop alone would be true.
-    if (args.on && preview.starting_balance > 0) throw unusable("The customer owes a balance, so the preview is not the add-on's amount alone. Nothing was changed.");
+    if (on && preview.starting_balance > 0) throw unusable("The customer owes a balance, so the preview is not the add-on's amount alone. Nothing was changed.");
     // Removing: a balance already owed that is at least the credit (an add too small to charge, say) takes all
     // of it, so it comes off the next bill and none is left as credit.
     // Adding: the preview does not apply Stripe's minimum charge, so the invoice itself carries a smaller amount to the next bill.
-    const due = !args.on
+    const due = !on
       ? amountCents > 0 && preview.starting_balance >= amountCents
         ? "next_bill"
         : undefined
@@ -1844,7 +1869,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
         : amountCents < STRIPE_MIN_CHARGE_CENTS
           ? "next_bill"
           : "card";
-    return { on: args.on, amountCents, ...(due ? { due } : {}), currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
+    return { on, amountCents, ...(due ? { due } : {}), currency: preview.currency, prorationDate, test: mode === "test" && !sub.livemode };
   }
 
   /** Whether a fresh read, sent once, shows the add-on. Null: the read cannot say. */
@@ -1886,14 +1911,16 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
    * Adds or removes the store add-on on a running plan (ADR-0060), prorated at
    * once like a plan change. A failed charge leaves the subscription as it was
    * (`error_if_incomplete`). Adding needs the same sale rule and Price check as
-   * checkout; removing needs only the switch. The answer to the change is never
+   * checkout; removing needs only the switch. A removal is not invoiced: the
+   * item goes with no proration, and the amount the owner was shown is then
+   * added to their balance (`creditRemovedAddon`). The answer to the change is never
    * the proof: Stripe replays a saved answer to a resent form, so success comes
    * from a read made after it. A failure that cannot be told apart from a
    * change that landed (a timeout, a 5xx, an unreadable answer) is read once
    * too, and only the state asked for settles it. So is anything a second,
    * parallel request could have caused: unsettled, it is never "nothing changed".
    */
-  async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date }): Promise<{ readonly on: boolean }> {
+  async function changeShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date; readonly shownCreditCents?: number }): Promise<{ readonly on: boolean }> {
     const op: Op = "changePlan";
     // Everything up to the write: a failure here changed nothing.
     const ready = await (async () => {
@@ -1905,7 +1932,15 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       if (args.on === (running.addonItemId !== null)) return null;
       if (args.on) await shopAddonPrice(running.e, running.key, running.mode);
       await assertSettled(running, op).catch(whileMoneyMoves);
-      return { running, addonPrice, prorationDate };
+      let credit: ShopAddonPreview | null = null;
+      if (!args.on) {
+        credit = await readShopAddonPreview(running, false, addonPrice, prorationDate, op);
+        // The amount credited is the amount shown. A price or discount changed since shows a fresh page.
+        if (credit.amountCents !== args.shownCreditCents) {
+          return planRefusal(running.sessionId, op, running.mode, "preview_expired", "The store add-on's credit is no longer the amount shown. Nothing was changed.");
+        }
+      }
+      return { running, addonPrice, prorationDate, credit };
     })().catch(async (error: unknown) => {
       if (!(error instanceof BillingError) || !mayBeParallel(error)) return nothingSent(error);
       if ((await addonCarriedBySession(args.sessionId)) === args.on) return null;
@@ -1913,12 +1948,15 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
     });
     // Already as asked, by a read just made.
     if (ready === null) return { on: args.on };
-    const { running, addonPrice, prorationDate } = ready;
+    const { running, addonPrice, prorationDate, credit } = ready;
     const { key, mode, sessionId, sub, addonItemId } = running;
     const unix = String(Math.floor(prorationDate.getTime() / 1000));
     const item: [string, string][] = args.on
       ? [["items[0][price]", addonPrice], ["items[0][quantity]", "1"], ["payment_behavior", "error_if_incomplete"]]
       : [["items[0][id]", addonItemId!], ["items[0][deleted]", "true"]];
+    const billing: [string, string][] = args.on
+      ? [["proration_behavior", "always_invoice"], ["proration_date", unix]]
+      : [["proration_behavior", "none"], ...(credit!.amountCents > 0 ? [shopCreditMarker(addonItemId!, credit!.amountCents, credit!.currency)] : [])];
     const outOfDate = () => new BillingError("invalid_request", "That add-on form was out of date. This request made no change.", { sessionId, code: "addon_out_of_date" });
     // True when the answer is one Stripe saved for this key before this request was made.
     let savedAnswer = false;
@@ -1933,7 +1971,7 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
           answered: (replayed, attempt) => {
             savedAnswer = replayed && attempt === 1;
           },
-          params: new URLSearchParams([...item, ["proration_behavior", "always_invoice"], ["proration_date", unix]]),
+          params: new URLSearchParams([...item, ...billing]),
           sessionId,
           idempotencyKey: `cr_addon_${createHash("sha256").update(["addon.v1", sub.id, String(args.on), unix].join("\n"), "utf8").digest("hex")}`,
         },
@@ -1968,6 +2006,64 @@ export function stripeBillingProvider(options: StripeBillingOptions = {}): Strip
       throw new BillingError("transport", "The add-on change applied, but the subscription no longer shows it.", { sessionId });
     }
     return { on: args.on };
+  }
+
+  /** Adds whatever credit the subscription still records as owed (`./shop-addon-credit`). */
+  async function payOwedShopCredit(key: string, mode: "test" | "live", sessionId: string, sub: Subscription): Promise<void> {
+    if (!owesShopCredit(sub.metadata)) return;
+    await payShopCredits(
+      {
+        listBalance: (customer, after) =>
+          request(
+            key,
+            mode,
+            { op: "listCustomerBalance", method: "GET", path: `/v1/customers/${customer}/balance_transactions`, params: new URLSearchParams([["limit", "100"], ...(after ? [["starting_after", after]] : [])]), sessionId },
+            BalanceTransactionList,
+          ),
+        addCredit: (customer, params, idempotencyKey) =>
+          request(key, mode, { op: "creditCustomerBalance", method: "POST", path: `/v1/customers/${customer}/balance_transactions`, params, sessionId, idempotencyKey }, z.object({ id: z.string() })),
+        clearMarker: (subId, marker) =>
+          request(key, mode, { op: "clearShopCredit", method: "POST", path: `/v1/subscriptions/${subId}`, params: new URLSearchParams([[`metadata[${marker}]`, ""], ["proration_behavior", "none"]]), sessionId }, z.object({ id: z.string() })),
+      },
+      { id: sub.id, status: sub.status, customer: customerOf(sub, sessionId), metadata: sub.metadata },
+    );
+  }
+
+  /**
+   * After a removal, and after any repeat of one. A failure says the add-on is
+   * gone and its credit is not there yet: the marker stays, and Stripe's
+   * subscription events try again (`payCreditFromEvent`).
+   */
+  async function creditRemovedAddon(sessionIdArg: string): Promise<void> {
+    try {
+      const { key, mode, sessionId, sub } = await open(sessionIdArg, "changePlan");
+      await payOwedShopCredit(key, mode, sessionId, sub);
+    } catch (error) {
+      if (!(error instanceof BillingError)) throw error;
+      throw new BillingError("upstream", "The add-on was removed, and its credit is not confirmed yet.", { sessionId: sessionIdArg, code: "addon_credit_pending" });
+    }
+  }
+
+  async function setShopAddon(args: { readonly sessionId: string; readonly on: boolean; readonly prorationDate: Date; readonly shownCreditCents?: number }): Promise<{ readonly on: boolean }> {
+    const done = await changeShopAddon(args);
+    if (!args.on) await creditRemovedAddon(args.sessionId);
+    return done;
+  }
+
+  /**
+   * The webhook's retry of a credit still owed. The event only says which
+   * subscription to read: what is owed comes from a fresh read of it.
+   */
+  async function payCreditFromEvent(event: StripeEvent, e: BillingEnv): Promise<void> {
+    if (event.type !== "customer.subscription.updated" && event.type !== "customer.subscription.deleted") return;
+    const seen = SubscriptionDeletedObject.safeParse(event.data.object);
+    if (!seen.success || !owesShopCredit(seen.data.metadata)) return;
+    const owner = await sessionOfSubscription(e, seen.data.id, event.livemode);
+    if (owner === null) return;
+    const { key, mode } = gatedSecretKey(e, options.secretKey);
+    const sub = await readSubscription(key, mode, owner.sessionId, seen.data.id, "retrieveSubscription");
+    if (sub.livemode !== event.livemode) throw new BillingError("malformed_response", "A signed event and its subscription disagree on mode.");
+    await payOwedShopCredit(key, mode, owner.sessionId, sub);
   }
 
   async function previewPlanChange(args: { readonly sessionId: string; readonly tier: TierId }): Promise<PlanChangePreview> {

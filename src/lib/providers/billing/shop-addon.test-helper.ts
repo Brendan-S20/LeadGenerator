@@ -38,7 +38,22 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
   let added = 0;
   const saved = new Map<string, { status: number; body: unknown; params: string }>();
   let busy: string | null = null;
+  const metadata: Record<string, string> = {};
+  const credited = new Map<string, { id: string; params: string }>();
   const script = {
+    status: "active",
+    /** The customer balance transactions, newest first as Stripe lists them. */
+    balance: [] as { id: string; amount: number; currency: string; metadata: Record<string, string> }[],
+    /** How adding the credit goes wrong, on every attempt. `lost`: added, the answer never arrives. */
+    creditFault: "none" as "none" | "dropped" | "lost" | "unapplied500",
+    /** Clearing the owed-credit marker fails. */
+    clearFails: false,
+    /** Stripe forgets saved answers after a day. */
+    forgetKeys: () => {
+      saved.clear();
+      credited.clear();
+    },
+    metadata: () => ({ ...metadata }),
     fault: "none" as Fault,
     /** Reads of the subscription fail once a change has been sent. */
     readFailsAfterWrite: false,
@@ -57,7 +72,7 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
     items: () => items.map((i) => i.price.id),
     fetch: undefined as unknown as typeof fetch,
   };
-  const sub = () => ({ id: SUB, livemode: false, status: "active", cancel_at_period_end: false, customer: "cus_PRIVATE", items: { data: items, has_more: false } });
+  const sub = () => ({ id: SUB, livemode: false, status: script.status, cancel_at_period_end: false, customer: "cus_PRIVATE", metadata: { ...metadata }, items: { data: items, has_more: false } });
 
   script.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
@@ -66,6 +81,10 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
     if (url.pathname === `/v1/checkout/sessions/${SESSION}`) {
       if (script.readFails) throw new TypeError("fetch failed");
       return json({ id: SESSION, livemode: false, subscription: sub(), customer: "cus_PRIVATE" });
+    }
+    // The webhook finds the subscription's tenant by its checkout session.
+    if (url.pathname === "/v1/checkout/sessions" && method === "GET") {
+      return json({ object: "list", data: [{ id: SESSION, livemode: false, client_reference_id: "alpha-roofing" }], has_more: false });
     }
     if (url.pathname === `/v1/prices/${ADDON}`) {
       return json({ id: ADDON, object: "price", active: true, livemode: false, currency: "usd", type: "recurring", unit_amount: 7900, recurring: { interval: "month", interval_count: 1 } });
@@ -84,6 +103,23 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
         },
       );
     }
+    if (url.pathname === "/v1/customers/cus_PRIVATE/balance_transactions") {
+      if (method === "GET") return json({ object: "list", data: script.balance, has_more: false });
+      const body = new URLSearchParams(String(init!.body));
+      const key = (init!.headers as Record<string, string>)["Idempotency-Key"] ?? "";
+      if (script.creditFault === "dropped") throw new TypeError("fetch failed");
+      if (script.creditFault === "unapplied500") return json({ error: { type: "api_error" } }, 500);
+      let done = credited.get(key);
+      if (done !== undefined && done.params !== String(body)) return json({ error: { type: "idempotency_error" } }, 400);
+      if (done === undefined) {
+        done = { id: `cbtxn_${script.balance.length + 1}`, params: String(body) };
+        credited.set(key, done);
+        const tags = Object.fromEntries([...body].filter(([name]) => name.startsWith("metadata[")).map(([name, value]) => [name.slice(9, -1), value]));
+        script.balance.unshift({ id: done.id, amount: Number(body.get("amount")), currency: body.get("currency")!, metadata: tags });
+      }
+      if (script.creditFault === "lost") throw new TypeError("fetch failed");
+      return json({ id: done.id });
+    }
     if (url.pathname === "/v1/invoices" || url.pathname === "/v1/invoiceitems") {
       const open = busy !== null && url.pathname === "/v1/invoices" && url.searchParams.get("status") === "open";
       return json({ object: "list", data: open ? [{ id: "in_moving", object: "invoice", status: "open" }] : [], has_more: false });
@@ -95,6 +131,18 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
     if (url.pathname === `/v1/subscriptions/${SUB}` && method === "POST") {
       const body = new URLSearchParams(String(init!.body));
       const key = (init!.headers as Record<string, string>)["Idempotency-Key"] ?? "";
+      const tags = [...body].filter(([name]) => name.startsWith("metadata[")).map(([name, value]) => [name.slice(9, -1), value] as const);
+      // A metadata-only write is the marker being cleared, not an add-on change.
+      if (tags.length > 0 && [...body].every(([name]) => name.startsWith("metadata[") || (name === "proration_behavior" && !body.has("items[0][id]")))) {
+        // As Stripe would add a proration to a canceled subscription written without this.
+        if (body.get("proration_behavior") !== "none") throw new Error("a metadata write must not prorate");
+        if (script.clearFails) return json({ error: { type: "api_error" } }, 500);
+        for (const [name, value] of tags) {
+          if (value === "") delete metadata[name];
+          else metadata[name] = value;
+        }
+        return json(sub());
+      }
       script.writes.push(body);
       if (script.hold !== null) {
         // As Stripe answers a second request while the first is still charging.
@@ -119,6 +167,7 @@ export function scriptedStripe(start: readonly string[] = [PRICES.growth]) {
           if (body.get("items[0][deleted]") === "true") items = items.filter((i) => i.id !== id);
           else if (id) items = items.map((i) => (i.id === id ? { id, price: { id: price! } } : i));
           else items = [...items, { id: `si_new${++added}`, price: { id: price! } }];
+          for (const [name, value] of tags) metadata[name] = value;
           answer = { status: 200, body: sub(), params: String(body) };
         }
         saved.set(key, answer);

@@ -354,12 +354,14 @@ export async function shopAddonAction(formData: FormData): Promise<void> {
   if (!sessionId || !controls) redirect(publicPath("/account?addon=failed"));
 
   try {
-    await controls.setShopAddon({ sessionId, on, prorationDate: new Date(String(formData.get("prorationDate") ?? "")) });
+    const shown = String(formData.get("credit") ?? "");
+    await controls.setShopAddon({ sessionId, on, prorationDate: new Date(String(formData.get("prorationDate") ?? "")), ...(!on && /^[0-9]{1,9}$/.test(shown) ? { shownCreditCents: Number(shown) } : {}) });
   } catch (err) {
     if (!isBillingError(err)) throw err;
     // An old preview: back to the confirm page, which reads a fresh one and says why.
     if (err.code === "preview_expired") redirect(publicPath(`/account/plan/shop?do=${on ? "add" : "remove"}&expired=1`));
     if (err.code === "addon_out_of_date") redirect(publicPath("/account?addon=stale"));
+    if (err.code === "addon_credit_pending") redirect(publicPath("/account?addon=credit_pending"));
     if (err.code === "payment_failed") redirect(publicPath("/account?addon=declined"));
     // Which unsure line: only an add that charges today speaks of the card. A missing `due` reads as that one.
     const due = String(formData.get("due") ?? "");

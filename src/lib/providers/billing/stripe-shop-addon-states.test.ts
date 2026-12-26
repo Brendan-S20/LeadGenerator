@@ -18,7 +18,7 @@ function setup(start: readonly string[] = [PRICES.growth], env: Record<string, s
   return { s, subs: billing.subscriptions };
 }
 
-const change = (on: boolean, prorationDate: Date = NOW) => ({ sessionId: SESSION, on, prorationDate, requestedAt: NOW });
+const change = (on: boolean, prorationDate: Date = NOW) => ({ sessionId: SESSION, on, prorationDate, requestedAt: NOW, ...(on ? {} : { shownCreditCents: 4100 }) });
 
 async function outcome(run: Promise<unknown>): Promise<string> {
   try {
