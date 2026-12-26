@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { INTAKE_HONEYPOT, parseIntakeForm } from "@/app/_lib/intake/schema";
+import { DISCLOSURE_GBP } from "@/lib/render/html";
 import { START_BESIDE_BUTTON, START_CONSENT, START_SENT_STEPS } from "./copy";
 import { StartFormView } from "./start-form-view";
 
@@ -96,6 +97,17 @@ describe("/start gate", () => {
     expect(m.openGraph?.images).toBeDefined();
     // Issue #376: the X card says /start, not the home page.
     expect(m.twitter).toMatchObject({ card: "summary_large_image", title: `${(await import("./copy")).START_HEADING} | CustomerReady`, description: START_DESCRIPTION });
+  });
+
+  it("states the price under the H1 and the Google disclosure after the form, on the form view only", async () => {
+    const price = "Plans start at $149/mo. Month to month. Cancel anytime.";
+    const form = await renderPage("files");
+    expect(form).toContain(`</h1><p class="st-price">${price}</p>`);
+    expect(form.split(DISCLOSURE_GBP.replace(/'/g, "&#x27;"))).toHaveLength(2);
+    expect(form.indexOf('class="np-disclosure st-disclosure"')).toBeGreaterThan(form.indexOf("</form>"));
+    const sent = await renderPage("files", { sent: "1" });
+    expect(sent).not.toContain(price);
+    expect(sent).not.toContain('class="np-disclosure st-disclosure"');
   });
 
   it("serves in files mode", async () => {
