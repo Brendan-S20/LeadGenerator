@@ -64,7 +64,7 @@ export const START_HELP = {
   tradeDescription: "Required if you picked Other business. For example: Dog grooming. A person reads it and tells you by email if we can build your site.",
   website: "We read it when we build your site. Leave it blank if you have none.",
   email: "We use it only for this request.",
-  phone: "No card. We will not call you to sell you something. This number goes on your site.",
+  phone: "The number customers call. No card. We will not call you to sell you something. This number goes on your site.",
   towns: "One per line. Add the state if it is not the same as your main city.",
   services: "One per line. For example: Drain cleaning.",
   hours: "For example: Mon to Fri 7am to 6pm. Required for plumbing, drain, HVAC and locksmith work.",

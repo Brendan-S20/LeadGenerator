@@ -221,7 +221,7 @@ describe("/start as served in files mode", () => {
 
 describe("/start phone help line", () => {
   it("says no card, no sales call, and that the number goes on the site", () => {
-    expect(START_HELP.phone).toBe("No card. We will not call you to sell you something. This number goes on your site.");
+    expect(START_HELP.phone).toBe("The number customers call. No card. We will not call you to sell you something. This number goes on your site.");
   });
 });
 
