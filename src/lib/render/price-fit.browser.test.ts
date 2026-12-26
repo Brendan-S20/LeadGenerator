@@ -61,3 +61,62 @@ describe("price ranges", () => {
     expect(spilled).toEqual([]);
   }, 180_000);
 });
+
+/**
+ * A price row keeps a gap between what is priced and the range, and "What moves
+ * the number" keeps a readable column, at every width and theme.
+ */
+describe("price rows and price drivers", () => {
+  it("keep the label clear of the range and the drivers readable", async () => {
+    const tight: string[] = [];
+    let rows = 0;
+    let items = 0;
+    for (const slug of ["cobbanridge-roofing", "tessaloma-plumbing"]) {
+      const dir = join(process.cwd(), "src", "lib", "pipeline", "__fixtures__", slug);
+      setProviders({ models: fakeModelProvider(dir), places: null as never, gbp: null as never, domains: null as never, email: null as never, outbound: null as never });
+      const facts = BusinessFacts.parse(JSON.parse(readFileSync(join(dir, "facts.json"), "utf8")));
+      const site = await generateSite(facts, { surface: "preview" });
+      for (const width of [390, 820, 1024, 1440]) {
+        const context = await browser.newContext({ viewport: { width, height: 900 } });
+        const page = await context.newPage();
+        for (const theme of THEME_IDS) {
+          for (const p of site.pages) {
+            const html = renderSite({ facts, plan: { ...site.plan, theme }, pages: site.pages, activePath: p.path, siteUrl: "https://x.customerready.app", previewBanner: true });
+            if (!html.includes('class="p-range"')) continue;
+            await page.setContent(html);
+            const found = await page.evaluate(() => {
+              const textBox = (el: Element) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return [...range.getClientRects()];
+              };
+              const gaps: number[] = [];
+              for (const tr of document.querySelectorAll(".prices tr")) {
+                const label = [...tr.querySelectorAll("th > span")].flatMap(textBox);
+                const price = textBox(tr.querySelector("td.p-range")!);
+                for (const a of label) {
+                  for (const b of price) {
+                    if (a.top < b.bottom && b.top < a.bottom) gaps.push(b.left - a.right);
+                  }
+                }
+              }
+              const drivers = [...document.querySelectorAll(".drivers li")].map((li) => li.getBoundingClientRect().width);
+              return { gaps, drivers };
+            });
+            rows += found.gaps.length;
+            items += found.drivers.length;
+            const where = `${slug} ${theme} ${p.path} ${width}`;
+            const gap = Math.min(...found.gaps);
+            if (gap < 12) tight.push(`${where}: label ${Math.round(gap)}px from the range`);
+            const column = Math.min(...found.drivers);
+            if (column < 180) tight.push(`${where}: driver column ${Math.round(column)}px`);
+          }
+        }
+        await context.close();
+      }
+    }
+    expect(rows).toBeGreaterThan(0);
+    expect(items).toBeGreaterThan(0);
+    expect(tight).toEqual([]);
+  }, 180_000);
+});

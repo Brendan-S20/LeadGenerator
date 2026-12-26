@@ -53,7 +53,7 @@ import { LeadRequestsSection } from "./lead-requests";
 import { ownerFilesByLead } from "@/app/_lib/shop/custom-order-owner";
 import { deleteLeadAction, notRequestLeadAction } from "./lead-actions";
 import { ownerChangeRequestView, CHANGE_REQUEST_LIMIT_MESSAGE, CHANGE_REQUEST_PAUSED_MESSAGE } from "@/app/_lib/change-requests/store";
-import { ChangeRequestsSection } from "./change-requests";
+import { CHANGE_REQUEST_SENT_MESSAGE, ChangeRequestsSection } from "./change-requests";
 import { submitChangeRequestAction } from "./change-actions";
 import { DOMAIN_CSS, DomainSection, domainMessage } from "./domain";
 import { checkDomainAction, connectDomainAction, removeDomainAction } from "./domain-actions";
@@ -714,7 +714,7 @@ function changeRequestMessage(value: string | undefined): string | undefined {
   if (value === "limit") return CHANGE_REQUEST_LIMIT_MESSAGE;
   if (value === "paused") return CHANGE_REQUEST_PAUSED_MESSAGE;
   if (value === "unavailable") return "Change requests are available after purchase.";
-  if (value === "sent") return "Request received.";
+  if (value === "sent") return CHANGE_REQUEST_SENT_MESSAGE;
   return undefined;
 }
 
