@@ -2484,21 +2484,18 @@ ${p.motif.heroCss}
 .tp-word.long{font-size:clamp(26px, 7vw, 46px);line-height:1.02;letter-spacing:-.02em}
 .tp-town{font-size:12px;line-height:1.3;letter-spacing:.14em;text-transform:uppercase;font-weight:700;padding:6px 10px;background:var(--accent-ink);color:var(--accent)}
 ${plateCss}
-/* The lean hero, no photo slot, on a phone: the plate leads and takes the
-   room a centred short hero used to leave empty above the name. */
+/* No photograph, on a phone: the headline and buttons come first and the
+   plate follows them (docs/05 7.0). With no photo slot the plate grows into
+   the room left on the first screen, so none is left empty under it. */
 @media (max-width:759px){
-  /* The hero box runs past the fold by the header's height (6.1), so the
-     plate may only grow into what is on the first screen: the bottom padding
-     keeps the copy and its call button above 844 with the notice on. */
-  .hero.lean{padding-bottom:150px}
+  .hero.lean{padding-bottom:var(--band-y)}
   .hero.lean>.wrap{flex:1 1 auto;display:flex;flex-direction:column;gap:0}
-  .hero.lean .visual{order:-1;flex:1 1 auto;margin:0 0 26px;min-height:190px}
-  /* Issue #412: the promise and offer heroes keep the copy first and wrap the
-     plate in .vis-wrap, so the wrapper is the flex child that grows into the
-     room under the call button, and the 150px kept for copy under a leading
-     plate goes back to the hero's own bottom band. Without it that room is an
-     empty band under the plate. */
-  .hero.lean.promise,.hero.lean.offer{padding-bottom:var(--band-y)}
+  .hero.lean .visual{flex:1 1 auto;margin:26px 0 0;min-height:190px}
+  /* The card hero's notice and strip keep the room they had (issue #412 and
+     the ticket motif): it already set the copy first. */
+  .hero.lean.card{padding-bottom:150px}
+  /* Issue #412: the promise and offer heroes wrap the plate in .vis-wrap, so
+     the wrapper is the flex child that grows. */
   .hero.lean.promise>.wrap>.vis-wrap,.hero.lean.offer>.wrap>.vis-wrap{flex:1 1 auto;display:flex;flex-direction:column}
   .hero.lean.promise>.wrap>.vis-wrap>.visual,.hero.lean.offer>.wrap>.vis-wrap>.visual{margin:0}
 }

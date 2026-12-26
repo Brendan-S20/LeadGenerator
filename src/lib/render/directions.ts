@@ -249,11 +249,15 @@ body[data-header="rail"] .bmark{box-shadow:0 0 0 2px var(--surface)}
 .hero.bleed h1{max-width:18ch}
 .hero.bleed .lead{color:var(--surface)}
 .hero.bleed .btn.solid{border-radius:var(--radius)}
-/* A bleed hero with no photo slot, on a phone: the wrap is a grid, so the
-   hero's min-height was shared between the plate's row and the copy's row. The
-   plate did not grow with its row, which left an empty band and pushed the call
-   button below the first screen (docs/05 7.0). */
-@media (max-width:759px){.hero.bleed.lean>.wrap{align-content:start}.hero.bleed.lean .visual{margin:0}}
+/* No photograph, on a phone: the copy comes before the plate (docs/05 7.0).
+   With no photo slot the wrap is as tall as the hero's min-height, so the copy
+   keeps its own height and the plate's row takes the rest. */
+@media (max-width:759px){
+  .hero.bleed:has(.visual.tplate) .vis-wrap{order:2}
+  .hero.bleed.lean>.wrap{grid-template-rows:auto 1fr}
+  .hero.bleed.lean .vis-wrap{display:flex;flex-direction:column}
+  .hero.bleed.lean .visual{flex:1 1 auto;margin:0}
+}
 /* The thin trust band under the hero: surface-alt (white on cream), serif values. */
 .trustbar{background:var(--surface-alt);color:var(--ink);border-bottom:1px solid var(--line)}
 .trustbar .wrap{grid-template-columns:1fr 1fr}
