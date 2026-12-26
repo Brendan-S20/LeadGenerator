@@ -254,6 +254,7 @@ export function renderMail(message: EmailMessage): { subject: string; text: stri
     case "gbp_profile_changed":
     case "review_reply_posted":
     case "review_reply_unconfirmed":
+    case "start_received":
       return { subject: message.data.subject, text: message.data.text };
     case "receipt":
     case "subscription_canceled":

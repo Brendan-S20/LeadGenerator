@@ -392,6 +392,17 @@ CustomerReady, a product of The North.",
 }
 `;
 
+exports[`issue #126: every transactional text part is byte-identical to base > start_received: subject and text unchanged 1`] = `
+{
+  "subject": "We have your request",
+  "text": "We got your request for a CustomerReady site. A person will read it and reply by email within 2 business days (Monday to Friday, not counting US federal holidays).
+
+Sending it was free. If you did not send it, you can ignore this email.
+
+CustomerReady, a product of The North Consulting, 2222 West Grand River Avenue STE A, Okemos, MI 48864",
+}
+`;
+
 exports[`issue #126: every transactional text part is byte-identical to base > stock_photo_removed: subject and text unchanged 1`] = `
 {
   "subject": "We took a photo off your website",

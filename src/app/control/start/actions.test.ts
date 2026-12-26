@@ -7,7 +7,7 @@ import { INTERNAL_FIELD, START_INTERNAL_HEADER } from "@/app/_lib/analytics/funn
  * as a real request or counted as `intake_submitted`.
  */
 
-const h = vi.hoisted(() => ({ headers: new Headers(), submit: vi.fn(), track: vi.fn() }));
+const h = vi.hoisted(() => ({ headers: new Headers(), submit: vi.fn(), track: vi.fn(), after: vi.fn(), confirm: vi.fn() }));
 
 vi.mock("next/headers", () => ({ headers: async () => h.headers }));
 vi.mock("next/navigation", () => ({
@@ -15,6 +15,8 @@ vi.mock("next/navigation", () => ({
     throw new Error(`REDIRECT ${to}`);
   },
 }));
+vi.mock("next/server", () => ({ after: h.after }));
+vi.mock("@/app/_lib/intake/confirmation", () => ({ sendStartConfirmation: h.confirm }));
 vi.mock("@/app/_lib/intake/serve", () => ({ startFormServesNow: () => true }));
 vi.mock("@/app/_lib/intake/store", () => ({ intakeStoreFor: () => ({ insert: async () => undefined }) }));
 vi.mock("@/app/_lib/accounts/throttle", () => ({ takeSlots: async () => true }));
@@ -33,6 +35,8 @@ beforeEach(() => {
   h.headers = new Headers();
   h.submit.mockReset();
   h.track.mockReset();
+  h.after.mockReset();
+  h.confirm.mockReset();
   h.submit.mockImplementation(async (_form: FormData, deps: { store: { insert: (r: unknown) => Promise<unknown> } }) => {
     await deps.store.insert({});
     return { status: "sent" };
@@ -56,5 +60,19 @@ describe("submitStartAction internal mark (#305)", () => {
   it("neither mark: a real request, counted once", async () => {
     expect((await run(new FormData())).isTest).toBe(false);
     expect(h.track).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("submitStartAction confirmation", () => {
+  it("queues the confirmation for after the response, with the stored address and the client", async () => {
+    h.headers = new Headers({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" });
+    h.submit.mockImplementation(async (_form: FormData, deps: { confirm: (r: unknown) => void }) => {
+      deps.confirm({ email: "sam@example.com" });
+      return { status: "sent" };
+    });
+    await expect(submitStartAction({ status: "idle" }, new FormData())).rejects.toThrow("REDIRECT /start?sent=1");
+    expect(h.confirm).not.toHaveBeenCalled();
+    await h.after.mock.calls[0]![0]();
+    expect(h.confirm).toHaveBeenCalledWith("sam@example.com", "203.0.113.9");
   });
 });

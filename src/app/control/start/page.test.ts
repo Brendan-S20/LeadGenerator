@@ -184,7 +184,7 @@ describe("/start as served in files mode", () => {
     expect(html).toContain(START_BESIDE_BUTTON);
     // Issue #476: the lead, button and note, word for word.
     const read = html.replace(/<!-- -->/g, "");
-    expect(read).toContain("We build your site from these answers. A person reads them and replies by email. Sending this is free.");
+    expect(read).toContain("We build your site from these answers. A person reads them and replies by email within 2 business days. Sending this is free.");
     expect(read).toMatch(/<button type="submit"[^>]*>Get your site started<\/button>/);
     expect(read).toContain("We email you only about the site you asked for here. Nothing else.");
   });
@@ -202,18 +202,20 @@ describe("/start as served in files mode", () => {
     }
   });
 
-  it("shows the confirmation on ?sent=1 and nothing about speed", async () => {
+  it("shows the confirmation on ?sent=1, word for word, with no other promise about speed", async () => {
     const html = await renderPage("files", { sent: "1" });
     expect(html).not.toContain("<form");
-    for (const step of START_SENT_STEPS) expect(html).toContain(step);
-    expect(html).toContain("Sending this request is free.");
-    expect(html).not.toMatch(/\b(minutes?|hours?|days?|today|tomorrow|fast|quick|instantly)\b/i);
+    expect(START_SENT_STEPS).toEqual(["A person on our team reads what you sent.", "They reply to you by email within 2 business days."]);
+    expect(html).toContain(
+      `<ol class="st-steps">${START_SENT_STEPS.map((s) => `<li>${s}</li>`).join("")}</ol><p class="st-lead">Business days are Monday to Friday, not counting US federal holidays.</p><p class="st-lead">Sending this request is free.</p>`,
+    );
+    expect(html.replace(/within 2 business days|Business days are/g, "")).not.toMatch(/\b(minutes?|hours?|days?|today|tomorrow|fast|quick|instantly)\b/i);
   });
 
   it("promises only what happens today: a person reads it and replies by email", async () => {
     const html = await renderPage("files", { sent: "1" });
     expect(html).toContain("reply to you by email");
-    // Nothing sends an automatic email or a preview link yet (ADR-0032 decision 7).
+    // The page promises the person's reply, never the automatic email, which limits can hold back.
     expect(html).not.toMatch(/\bonce\b|preview is ready|we will send|automatic/i);
     expect(START_BESIDE_BUTTON).not.toMatch(/\bonce\b|preview/i);
   });

@@ -8,7 +8,8 @@ import type { TradeIntakeRecord, TradeIntakeWriter } from "./store";
  * the throttle and the client address.
  *
  * Order: honeypot, shape, throttle, store, then the new request notice to
- * ops (issue #39), which can never undo the store. A filled honeypot gets
+ * ops (issue #39) and the sender's own confirmation, neither of which can
+ * undo the store. A filled honeypot gets
  * the same "sent" answer a person gets, stores nothing and tells no one, so a
  * bot learns nothing.
  * The throttle is the one /api/interest uses (shared insert-if-absent slots),
@@ -45,6 +46,8 @@ export interface SubmitDeps {
    * swallowed, and the caller's own function logs its failures.
    */
   notify?: (record: TradeIntakeRecord) => Promise<unknown>;
+  /** Queues the sender's confirmation email. Called once, only after the insert succeeds; a throw here is swallowed. */
+  confirm?: (record: TradeIntakeRecord) => void;
 }
 
 export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<IntakeState> {
@@ -73,6 +76,11 @@ export async function submitIntake(form: FormData, deps: SubmitDeps): Promise<In
     } catch {
       // The request is stored; ops still sees it in the intake list.
     }
+  }
+  try {
+    deps.confirm?.(record);
+  } catch {
+    // The request is stored, and a person replies either way.
   }
   return { status: "sent" };
 }

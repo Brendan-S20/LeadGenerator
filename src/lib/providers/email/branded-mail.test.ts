@@ -36,6 +36,7 @@ import { brandedHtmlFromText, companyFooterHtml, companyFooterText, escapeHtml, 
 import { silentEmailLogger } from "./log";
 import { writeOutbox } from "./outbox";
 import { renderMail, renderMailHtml, smtpTransactionalEmailProvider, transactionalMailOf, type SmtpMail } from "./smtp";
+import { buildStartReceivedEmail } from "./start-received";
 import { stockPhotoRemovedCopy } from "./stock-removed";
 import {
   buildDuplicateCheckoutAlert,
@@ -121,6 +122,7 @@ function brandedMailFixtures(): ReadonlyArray<readonly [string, EmailMessage]> {
   const callFacts = { businessName: BIZ, when: "Tuesday, November 10 at 2:00 PM EST", minutes: 30, contact: SUPPORT };
 
   return [
+    ["start_received", buildStartReceivedEmail(OWNER)],
     ["magic_link", { to: OWNER, replyTo: "support@customerready.example", template: "magic_link", data: { businessName: BIZ, linkUrl: "https://customerready.app/auth/verify?token=abc123&next=%2Faccount", expiresAt: NOW, subject: magic.subject, text: magic.text } }],
     [
       "receipt",
@@ -408,6 +410,7 @@ const TEMPLATES: Record<Exclude<EmailMessage["template"], "ops_alert">, true> = 
   gbp_profile_changed: true,
   review_reply_posted: true,
   review_reply_unconfirmed: true,
+  start_received: true,
 };
 const OPS_KINDS: Record<OpsAlertPayload["kind"], true> = {
   action_log_unnotified: true,

@@ -155,7 +155,7 @@ describe("INV-8: no template crosses", () => {
     expect(outbound).toContain("preview_invite");
   });
 
-  it("the transactional union is exactly the eighteen INV-8 names, seventeen customer-facing and one internal", () => {
+  it("the transactional union is exactly the INV-8 names, one of them internal", () => {
     expect([...new Set(transactional)].sort()).toEqual([
       // Issue #64: the owner's profile change notice. INV-8 amendment 2026-12-15 (docs/03):
       // every send refuses with notice_unapproved while GBP_CHANGE_NOTICE_APPROVED is false.
@@ -184,6 +184,8 @@ describe("INV-8: no template crosses", () => {
       // every send refuses with notice_unapproved while SHOP_ORDER_EMAIL_APPROVED is false.
       "shop_order_paid",
       "site_rebuilt",
+      // The automatic answer to a stored /start request, fixed words (Brendan, 2026-12-26).
+      "start_received",
       "stock_photo_removed",
       "subscription_canceled",
       "subscription_canceled_by_operator",

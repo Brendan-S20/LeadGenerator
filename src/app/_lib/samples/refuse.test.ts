@@ -215,6 +215,9 @@ describe("transactional_email", () => {
       // Issue #12: the usage spike ops alert goes to OPS_ALERT_TO only, a
       // tenant slug and numbers, never to a tenant, sample or real.
       "src/app/_lib/ops/sms-spike-mail.ts",
+      // The /start confirmation: fixed words to the address on the request, about
+      // no tenant, for the same reason as the new request alert above.
+      "src/app/_lib/intake/confirmation.ts",
     ]);
     const walk = (dir: string): string[] =>
       readdirSync(dir).flatMap((n) => {

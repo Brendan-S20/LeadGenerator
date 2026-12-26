@@ -2,7 +2,9 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { takeSlots } from "@/app/_lib/accounts/throttle";
+import { sendStartConfirmation } from "@/app/_lib/intake/confirmation";
 import { startFormServesNow } from "@/app/_lib/intake/serve";
 import { intakeStoreFor } from "@/app/_lib/intake/store";
 import { submitIntake, type IntakeState } from "@/app/_lib/intake/submit";
@@ -28,6 +30,8 @@ function clientKey(h: Headers): string {
  * timestamp only: never a name, an email, or a phone number. Each stored
  * request sends one new request alert to the support inbox (issue #39,
  * `src/app/_lib/ops/intake-alert.ts`); a failed alert never loses the request.
+ * The sender's confirmation (`src/app/_lib/intake/confirmation.ts`) goes after
+ * the response, so a slow or failed send cannot hold it up or lose it.
  */
 export async function submitStartAction(_prev: IntakeState, form: FormData): Promise<IntakeState> {
   if (!startFormServesNow()) return { status: "unavailable" };
@@ -48,12 +52,14 @@ export async function submitStartAction(_prev: IntakeState, form: FormData): Pro
   // from the counts.
   const h = await headers();
   const isTest = form.get(INTERNAL_FIELD) === "1" || h.get(START_INTERNAL_HEADER) === "1";
+  const client = clientKey(h);
   const result = await submitIntake(form, {
     store,
     isTest,
     throttle: (rules) => takeSlots(rules),
-    client: clientKey(h),
+    client,
     notify: (record) => alertIntakeReceived(record, defaultIntakeAlertDeps()),
+    confirm: (record) => after(() => sendStartConfirmation(record.email, client)),
   });
   if (result.status !== "sent") return result;
   console.log(`[intake] ${new Date().toISOString()}`);
