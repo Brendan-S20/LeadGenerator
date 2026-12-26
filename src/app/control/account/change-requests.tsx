@@ -33,6 +33,9 @@ export function periodWords(label: string): string {
 
 type Action = (formData: FormData) => Promise<void>;
 
+/** What a filed request shows: a success line, never drawn as an error. */
+export const CHANGE_REQUEST_SENT_MESSAGE = "Request received.";
+
 export function ChangeRequestsSection({
   view,
   submitAction,
@@ -73,7 +76,11 @@ export function ChangeRequestsSection({
           weekends. {left} left in {periodWords(view.periodLabel)}.
         </p>
       )}
-      {message && !(paused && message === CHANGE_REQUEST_PAUSED_MESSAGE) ? (
+      {message === CHANGE_REQUEST_SENT_MESSAGE ? (
+        <p className="change-sent" role="status">
+          {message}
+        </p>
+      ) : message && !(paused && message === CHANGE_REQUEST_PAUSED_MESSAGE) ? (
         <p className="np-error" role="alert">
           {message}
         </p>

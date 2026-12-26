@@ -498,6 +498,18 @@ export function ctaFor(id: PackId, facts: FactsForOffers): ResolvedCta {
 }
 
 /**
+ * The packs whose phone call bar carries a Text link: those of the trades
+ * /start offers. Kept apart from `cta.gated`, which also feeds the build prompt
+ * and the quality check, so this changes what is drawn and nothing else.
+ */
+const CALL_BAR_TEXT_PACKS: ReadonlySet<PackId> = new Set(["trades_emergency", "trades_replacement", "auto_marine"]);
+
+/** True when the call bar draws a Text link. Only on a recorded yes: INV-9. */
+export function callBarTexts(id: PackId, facts: FactsForOffers): boolean {
+  return CALL_BAR_TEXT_PACKS.has(id) && facts.acceptsTexts === true;
+}
+
+/**
  * The business_facts fields a section kind is written from. A section of a
  * listed kind has nothing true to say when none of its fields is populated, so
  * the planner drops it and the gate refuses it (pipeline-engineer wires both).

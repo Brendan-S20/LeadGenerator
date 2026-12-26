@@ -22,7 +22,7 @@ import {
   type Presentation,
   type PresentationRecord,
 } from "@/lib/design/variation";
-import { ctaFor, HOME_PAIR_PLACE_PACKS, leadFormFor, pack } from "@/lib/industry/packs";
+import { callBarTexts, ctaFor, HOME_PAIR_PLACE_PACKS, leadFormFor, pack } from "@/lib/industry/packs";
 import { leadFormGoesHere, type LeadForm } from "@/lib/schemas/lead";
 import { leadFormCss, leadFormHtml } from "./lead-form";
 import { breadcrumbJsonLd } from "@/lib/seo";
@@ -2894,6 +2894,9 @@ footer p{font-size:14px;color:var(--ink-muted)}
 .callbar .cb-num{white-space:nowrap}
 .callbar a+a{border-left:1px solid color-mix(in srgb, var(--accent-ink) 30%, transparent)}
 .callbar a:active{background:color-mix(in srgb, var(--accent-ink) 16%, var(--accent))}
+/* Call, Text and a third link do not fit a 320px phone at full size. The short
+   prefix keeps the scheme itself out of pages whose number takes no texts. */
+@media (max-width:359px){.callbar:has(a[href^="sm"]:not(:last-child)) a{padding-left:6px;padding-right:6px;font-size:16px;letter-spacing:0}}
 /* The preview notice. It is the first bar on the first screen of a cold link,
    so it is a one line ribbon and not a paragraph: it used to take 170 of 844
    phone pixels, which is 20 percent of the only viewport that matters. */
@@ -2984,7 +2987,10 @@ ${proofWideCss ? `  ${proofWideCss.split("\n").join("\n  ")}` : ""}
   .prices tr{display:table-row;padding:0}
   .prices th,.prices td{display:table-cell;padding:16px 0;border-bottom:1px solid var(--line);vertical-align:top}
   .prices td{margin-top:0}
+  .prices th{padding-right:24px}
   .drivers .plain{grid-template-columns:1fr}
+  /* A price board sits in a band's content column, too narrow for the drivers beside the table. */
+  .priceboard .pricing{grid-template-columns:1fr;gap:var(--gap)}
   body[data-header="split"] nav{border-top:0;padding-top:0;margin-top:0}
   body[data-header="stacked"] .hbar{grid-template-columns:minmax(0,1fr);grid-template-areas:"brand" "call" "nav"}
   body[data-header="stacked"] .brand{flex-direction:row;gap:12px}
@@ -3062,7 +3068,7 @@ function stickyBar(
 
   // Only when the record says the number takes texts. A text link to a line
   // that cannot receive one is a dead end the caller never hears about. INV-9.
-  if (ctaFor(industry.id, facts).secondary.includes("Text Us")) {
+  if (callBarTexts(industry.id, facts)) {
     links.push(`<a href="sms:+1${digits}">Text</a>`);
   }
   if (industry.id === "medical_dental") {
