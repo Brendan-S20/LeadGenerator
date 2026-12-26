@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc, withReference } from "@/test/reference-docs";
 import { EMAIL_FOOTER } from "@/app/_lib/photos/copy";
 import {
   composeSiteRebuiltEmail,
@@ -30,7 +31,7 @@ const sha = (value: string) => createHash("sha256").update(value, "utf8").digest
 
 /** The fenced block after the marker, its lines joined by one newline, no trailing newline (the ruling's pin rule). */
 function approvedBlock(): string {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const start = doc.indexOf(MARKER);
   expect(start, MARKER).toBeGreaterThan(0);
   expect(doc.indexOf(MARKER, start + 1), "the marker appears once").toBe(-1);
@@ -50,12 +51,12 @@ const FACTS = {
 const NOW = new Date("2026-09-27T16:06:00.000Z");
 
 describe("(a) the composer's text is the approved block, byte for byte, and hashes to the pin", () => {
-  it("the ruling's block in docs/03 still hashes to the pin", () => {
+  itWithReference("the ruling's block in docs/03 still hashes to the pin", () => {
     expect(sha(approvedBlock())).toBe(PIN);
   });
 
   it("the composer's entries, rendered as key = value lines, are byte-equal to the block", () => {
-    expect(siteRebuiltBlockLines().join("\n")).toBe(approvedBlock());
+    withReference((e) => e(siteRebuiltBlockLines().join("\n")).toBe(approvedBlock()));
     expect(sha(siteRebuiltBlockLines().join("\n"))).toBe(PIN);
   });
 

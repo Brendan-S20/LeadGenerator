@@ -12,6 +12,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { referenceDoc, withReference } from "@/test/reference-docs";
 import { withCompanyFooterText } from "@/lib/email-chrome";
 import { tierById } from "@/lib/providers/billing";
 import { isEmailError } from "./errors";
@@ -30,7 +31,7 @@ const REPLY_TO = "help@customerready.example";
 
 /** The `key = value` block after the ruling's marker for this template, version 1. */
 function pinnedBlock(template: string): string[] {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const marker = `**Approved verbatim as transactional notice \`${template}\`, version 1**`;
   const at = doc.indexOf(marker);
   expect(at, marker).toBeGreaterThan(0);
@@ -175,12 +176,12 @@ async function acceptedByBoth(message: EmailMessage): Promise<void> {
 describe("operator reasons: the closed lists are the pinned reason_line branches", () => {
   it("pause is customer_request and billing_question, the paused notice's two branches", () => {
     expect([...OPERATOR_PAUSE_REASONS].sort()).toEqual(["billing_question", "customer_request"]);
-    expect([...OPERATOR_PAUSE_REASONS].sort()).toEqual(reasonBranches("subscription_paused_by_operator"));
+    withReference((e) => e([...OPERATOR_PAUSE_REASONS].sort()).toEqual(reasonBranches("subscription_paused_by_operator")));
   });
 
   it("cancel is customer_request and payment_failed, the canceled notice's two branches", () => {
     expect([...OPERATOR_CANCEL_REASONS].sort()).toEqual(["customer_request", "payment_failed"]);
-    expect([...OPERATOR_CANCEL_REASONS].sort()).toEqual(reasonBranches("subscription_canceled_by_operator"));
+    withReference((e) => e([...OPERATOR_CANCEL_REASONS].sort()).toEqual(reasonBranches("subscription_canceled_by_operator")));
   });
 
   it("the runtime checks take each act's own codes and nothing else", () => {

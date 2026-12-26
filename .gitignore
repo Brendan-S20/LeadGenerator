@@ -54,3 +54,12 @@ out/
 
 # Suppression events (INV-25). Real addresses, never committed.
 /data/suppression/*
+
+# Kept outside this repository. Only the two published legal pages live in docs/.
+/.claude/
+/.helm/
+/docs/*
+!/docs/legal/
+/docs/legal/*
+!/docs/legal/terms.md
+!/docs/legal/privacy.md

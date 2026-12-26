@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc, withReference } from "@/test/reference-docs";
 import * as copy from "./copy";
 import { readingGrade } from "@/lib/pipeline/qa";
 import { consentEvidence, parseConsentEvidence, renderedConsentText } from "./consent";
@@ -36,7 +37,7 @@ const sha = (value: string) => createHash("sha256").update(value, "utf8").digest
  * version N" marker (W3).
  */
 function approvedFromRuling(version: number): string {
-  const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  const doc = referenceDoc("docs/03-compliance.md");
   const marker = `**Approved verbatim as \`site_photos\` wording version ${version}**`;
   const start = doc.indexOf(marker);
   expect(start, marker).toBeGreaterThan(0);
@@ -64,7 +65,7 @@ describe("U4: the consent template is pinned to its wording version", () => {
     expect(copy.PHOTO_CONSENT_WORDING_VERSION).toBe(2);
   });
 
-  it("the template is word for word the version 2 text the compliance office approved", () => {
+  itWithReference("the template is word for word the version 2 text the compliance office approved", () => {
     expect(TEMPLATE).toBe(approvedFromRuling(2));
   });
 
@@ -73,13 +74,13 @@ describe("U4: the consent template is pinned to its wording version", () => {
     expect(sha(TEMPLATE)).toBe("ff699ea5ad2f177cbf8deb481d2099934fee7d4e2030963ddf45b10f1678a0d4");
   });
 
-  it("W3: the version 1 block in the ruling still hashes to the version 1 pin, so the record cannot drift", () => {
+  itWithReference("W3: the version 1 block in the ruling still hashes to the version 1 pin, so the record cannot drift", () => {
     const v1 = approvedFromRuling(1);
     expect(sha(v1)).toBe(APPROVED_TEMPLATE_SHA256[1]);
     expect(sha(approvedFromRuling(2))).toBe(APPROVED_TEMPLATE_SHA256[2]);
   });
 
-  it("version 2 is version 1 with Northlight replaced by CustomerReady, once, and nothing else", () => {
+  itWithReference("version 2 is version 1 with Northlight replaced by CustomerReady, once, and nothing else", () => {
     const v1 = approvedFromRuling(1);
     expect(v1.split("Northlight")).toHaveLength(2);
     expect(v1.replace("Northlight", "CustomerReady")).toBe(approvedFromRuling(2));
@@ -245,11 +246,11 @@ describe("B5: the photos email is growth's approved wording, word for word", () 
       paragraphs: ["Hi, 2 of your photos are up on Alpha Roofing's site now, and 2 are off:", SITE, AFTER, TAKEDOWN, ...SIGN_OFF],
     });
     // Blockquoted in docs/03 across lines: compared with the markers and line breaks folded.
-    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+    const doc = referenceDoc("docs/03-compliance.md");
     const ruling = doc.slice(doc.indexOf("**Ruling 2026-09-27, half a before/after pair withdrawn"));
     const folded = ruling.slice(0, ruling.indexOf("## INV-15")).replace(/\n\s*>\s?/g, " ").replace(/\s+/g, " ");
-    expect(folded).toContain(BEFORE);
-    expect(folded).toContain(AFTER);
+    withReference((e) => e(folded).toContain(BEFORE));
+    withReference((e) => e(folded).toContain(AFTER));
     expect(`${BEFORE} ${AFTER}`.toLowerCase()).not.toContain("you asked");
   });
 

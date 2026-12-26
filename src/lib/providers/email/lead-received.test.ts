@@ -19,6 +19,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc } from "@/test/reference-docs";
 import type { TransactionalEmail } from "../types";
 import { isEmailError } from "./errors";
 import { fakeTransactionalEmailProvider } from "./fake";
@@ -204,8 +205,8 @@ describe("ll3's condition: every requester-typed field is defanged; the Reply-To
 });
 
 describe("the words are ll3's pins, character for character", () => {
-  it("every Approved line in the ruling's email section is the module's, and nothing else is", () => {
-    const doc = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+  itWithReference("every Approved line in the ruling's email section is the module's, and nothing else is", () => {
+    const doc = referenceDoc("docs/03-compliance.md");
     const start = doc.indexOf("**The email's words.");
     const end = doc.indexOf("**`LEAD_RECEIVED_APPROVED` may flip when**");
     expect(start).toBeGreaterThan(0);

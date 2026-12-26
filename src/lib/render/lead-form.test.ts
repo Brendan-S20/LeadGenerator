@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
+import { itWithReference, referenceDoc } from "@/test/reference-docs";
 import { BusinessFacts, type ProofFeed, type SitePage, type SitePlan } from "@/lib/schemas/site";
 import { LEAD_CONSENT_ATTR, LEAD_FORM_INERT_OPEN, LEAD_HONEYPOT_FIELD, leadFormGoesHere, liveLeadFormOpen } from "@/lib/schemas/lead";
 import { leadFormFor } from "@/lib/industry/packs";
@@ -26,7 +27,7 @@ import { LEAD_FORM_COPY, LEAD_NOTICE_PATH, leadFormCss } from "./lead-form";
 
 const FIXTURE_DIR = join(process.cwd(), "src", "lib", "pipeline", "__fixtures__");
 const FIXTURES = readdirSync(FIXTURE_DIR).filter((f) => statSync(join(FIXTURE_DIR, f)).isDirectory()).sort();
-const DOC = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8").replace(/\s+/g, " ");
+const DOC = referenceDoc("docs/03-compliance.md").replace(/\s+/g, " ");
 
 interface Generated {
   facts: BusinessFacts;
@@ -93,7 +94,7 @@ describe("the quote form's words", () => {
     expect(LEAD_FORM_COPY.inertCall).toBe(LEAD_COPY.INERT_CALL_LINE);
   });
 
-  it("are each quoted in docs/03 as Approved, and SG6's sentence is SG6's", () => {
+  itWithReference("are each quoted in docs/03 as Approved, and SG6's sentence is SG6's", () => {
     for (const line of [
       ...Object.values(LEAD_FORM_COPY.labels),
       LEAD_FORM_COPY.consent,

@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { referenceDoc, withReference } from "@/test/reference-docs";
 import { fakeDb, type FakeDb } from "@/lib/providers/db";
 import { inMemoryOpsAccounts, type OpsAccounts, type OpsAuditEntry } from "@/app/_lib/ops/accounts-db";
 import type { AttestationStore, FactCorrectionRecord } from "./attestations";
@@ -69,8 +70,10 @@ describe("the sources", () => {
   });
 
   it("is written into docs/11 and both commands' help", async () => {
-    const doc = readFileSync(join(process.cwd(), "docs/11-running-locally.md"), "utf8").replace(/\s+/g, " ");
-    for (const line of PRACTICE_AREA_RULE_LINES) expect(doc).toContain(line.replace(/\s+/g, " "));
+    const doc = referenceDoc("docs/11-running-locally.md").replace(/\s+/g, " ");
+    withReference((e) => {
+      for (const line of PRACTICE_AREA_RULE_LINES) e(doc).toContain(line.replace(/\s+/g, " "));
+    });
     const err: string[] = [];
     await runFactCorrectionsCli([], { out: () => {}, err: (l) => err.push(l) }, { store: null });
     await runImportCli([], { out: () => {}, err: (l) => err.push(l) }, { db: () => fakeDb(), roots: { prospectsRoot: "/nonexistent", sitesRoot: "/nonexistent" } });

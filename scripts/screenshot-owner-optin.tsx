@@ -20,7 +20,10 @@ import { PRODUCT_SURFACE_CSS } from "@/app/control/_components/product-surface";
 import { ACCOUNT_CSS } from "@/app/control/account/view";
 import { OwnerAlertsSection } from "@/app/control/account/owner-alerts";
 import { OWNER_OPT_IN_CHECKBOX_TEXT, ownerOptInStatement } from "@/app/_lib/growth-sms/copy";
-import { OWNER_OPT_IN_SCREENSHOT_FILE, SAMPLE } from "@/app/_lib/sms/campaign-paste";
+
+/** The public image this script writes, and the fictional business on it. */
+const OWNER_OPT_IN_SCREENSHOT_FILE = "public/marketing/sms/owner-alerts-opt-in.png";
+const SAMPLE = { business: "Alder Creek Plumbing" } as const;
 
 const SHOTS = ".helm/screenshots/issue-12-b5-optin";
 const HTML = join("out", "screenshots", "issue-12-b5-optin.html");

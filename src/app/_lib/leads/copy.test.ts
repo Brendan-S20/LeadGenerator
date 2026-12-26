@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { referenceDoc, withReference } from "@/test/reference-docs";
 import { FOOTER_ENTITY_LINE } from "@/app/control/_components/landing-copy";
 import * as copy from "./copy";
 
@@ -75,7 +76,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   ["NOTICE_CONTACT_US", "CustomerReady: {PV1 address}"],
 ];
 
-const DOCS = readFileSync(join(process.cwd(), "docs/03-compliance.md"), "utf8");
+const DOCS = referenceDoc("docs/03-compliance.md");
 
 describe("pinned lead copy (ll2, ll3, ll3b), character for character", () => {
   for (const [name, text] of PINS) {
@@ -83,7 +84,7 @@ describe("pinned lead copy (ll2, ll3, ll3b), character for character", () => {
       expect((copy.LEAD_COPY as Record<string, string>)[name]).toBe(text);
       // Either `Approved: "<text>"`, or an Approved line with its condition before the colon.
       const approved = DOCS.includes(`Approved: "${text}"`) || DOCS.split("\n").some((l) => /Approved[^"]*: "/.test(l) && l.includes(`: "${text}"`));
-      expect(approved, `docs/03 approves ${JSON.stringify(text)}`).toBe(true);
+      withReference((e) => e(approved, `approved: ${JSON.stringify(text)}`).toBe(true));
     });
   }
 
@@ -105,7 +106,9 @@ describe("pinned lead copy (ll2, ll3, ll3b), character for character", () => {
       vehicle_long: "Please go back and shorten your year, make and model to 100 characters or fewer.",
     });
     expect(copy.NOT_SENT_OR_CALL).toBe("Or call {business} at {phone}.");
-    for (const text of [...Object.values(copy.NOT_SENT_FIELD_COPY), copy.NOT_SENT_OR_CALL]) expect(DOCS).toContain(`Approved: "${text}"`);
+    withReference((e) => {
+      for (const text of [...Object.values(copy.NOT_SENT_FIELD_COPY), copy.NOT_SENT_OR_CALL]) e(DOCS).toContain(`Approved: "${text}"`);
+    });
   });
 
   it("P2 is KK10-E1, imported, never retyped", () => {
